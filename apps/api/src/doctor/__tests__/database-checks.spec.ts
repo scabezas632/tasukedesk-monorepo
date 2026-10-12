@@ -4,7 +4,7 @@ import { checkClock } from '../checks/clock.check.js';
 import { checkDatabases } from '../checks/databases.check.js';
 import { checkMigrations } from '../checks/migrations.check.js';
 import { checkMongo } from '../checks/mongo.check.js';
-import type { DoctorDatabase, MongoServerInfo, RecordedMigrations } from '../doctor-ports.js';
+import type { DoctorDatabase, MailboxCounts, MongoServerInfo, RecordedMigrations } from '../doctor-ports.js';
 
 const serverInfo = (overrides: Partial<MongoServerInfo> = {}): MongoServerInfo => ({
   version: '8.2.1',
@@ -42,6 +42,9 @@ class FakeDatabase implements DoctorDatabase {
   }
   recordedMigrations(): Promise<RecordedMigrations[]> {
     return Promise.resolve(this.records);
+  }
+  mailboxCounts(): Promise<MailboxCounts> {
+    return Promise.resolve({ connected: 0, notConnected: 0, disconnected: 0, readOnly: 0, failingMessages: 0 });
   }
 }
 

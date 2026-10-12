@@ -7,7 +7,10 @@ import { directoryDatabaseOf } from '../shared/infrastructure/directory/director
 import { databaseLocationsIn } from '../shared/infrastructure/directory/mongo-global-directory.js';
 import { MIGRATIONS_COLLECTION } from '../shared/infrastructure/migrations/migration-runner.js';
 import { TX_OPTIONS } from '../shared/infrastructure/persistence/mongo.setup.js';
-import type { DoctorDatabase, MongoServerInfo, RecordedMigrations } from './doctor-ports.js';
+import { MAX_INTAKE_ATTEMPTS } from '../email/application/process-inbound-email.js';
+import { EMAIL_INTAKE_FAILURES_COLLECTION } from '../email/infrastructure/persistence/mongo-intake-failure.store.js';
+import { SUPPORT_MAILBOXES_COLLECTION } from '../email/infrastructure/persistence/support-mailbox.schema.js';
+import type { DoctorDatabase, MailboxCounts, MongoServerInfo, RecordedMigrations } from './doctor-ports.js';
 
 /** The one collection `doctor` writes to, in each database it probes; every probe document is deleted, and the collection dropped once empty. */
 export const DOCTOR_PROBES_COLLECTION = 'doctor_probes';
@@ -112,6 +115,27 @@ export class MongoDoctorDatabase implements DoctorDatabase {
       records.push({ location, target, ids: ids.sort() });
     }
     return records;
+  }
+
+  async mailboxCounts(): Promise<MailboxCounts> {
+    const connection = await this.open();
+    const [, ...organizations] = await this.databases();
+    const counts = { connected: 0, notConnected: 0, disconnected: 0, readOnly: 0, failingMessages: 0 };
+    const field = { CONNECTED: 'connected', NOT_CONNECTED: 'notConnected', DISCONNECTED: 'disconnected' } as const;
+    for (const database of organizations) {
+      const db = this.dbOf(connection.useDb(database, { useCache: true }));
+      const groups = await db
+        .collection(SUPPORT_MAILBOXES_COLLECTION)
+        .aggregate<{ _id: { status: string; mode: string }; count: number }>([{ $group: { _id: { status: '$status', mode: '$mode' }, count: { $sum: 1 } } }])
+        .toArray();
+      for (const { _id, count } of groups) {
+        const key = field[_id.status as keyof typeof field] as keyof MailboxCounts | undefined;
+        if (key !== undefined) counts[key] += count;
+        if (_id.mode === 'READ_ONLY') counts.readOnly += count;
+      }
+      counts.failingMessages += await db.collection(EMAIL_INTAKE_FAILURES_COLLECTION).countDocuments({ attempts: { $gte: MAX_INTAKE_ATTEMPTS } });
+    }
+    return counts;
   }
 
   /** The connection to the shared database, opened: what the GridFS attachment store probes in. */

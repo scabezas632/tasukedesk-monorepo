@@ -19,6 +19,17 @@ export interface RecordedMigrations {
   readonly ids: readonly string[];
 }
 
+/** The support mailboxes of every organization database (ADR-0048), by status, and the messages whose intake keeps failing (the quarantine threshold). */
+export interface MailboxCounts {
+  readonly connected: number;
+  readonly notConnected: number;
+  readonly disconnected: number;
+  /** Mailboxes in READ_ONLY mode, whatever their status. */
+  readonly readOnly: number;
+  /** Messages that failed their intake at least `MAX_INTAKE_ATTEMPTS` times in the last week: quarantined, or about to be. */
+  readonly failingMessages: number;
+}
+
 /**
  * The database as `doctor` sees it: read-only but for its own probes, which it removes. Every method may throw a driver error; the checks classify it by name and
  * code, never by its message (it can echo the connection string).
@@ -32,6 +43,8 @@ export interface DoctorDatabase {
   /** Writes, reads back and deletes a probe in `database`. */
   probeWrite(database: string): Promise<void>;
   recordedMigrations(): Promise<RecordedMigrations[]>;
+  /** Counts only: never an address. */
+  mailboxCounts(): Promise<MailboxCounts>;
 }
 
 /** The public address from where the API runs: name resolution, then a verified TLS handshake (chain and host name), as a browser would make it. */

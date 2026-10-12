@@ -1,4 +1,6 @@
 import { InvalidEnvironmentError, parseEnv } from '../../config/env.js';
+import { parseGmailEnv } from '../../email/infrastructure/gmail.config.js';
+import type { GmailOAuthSettings } from '../../email/infrastructure/gmail.config.js';
 import { parsePublicUrlEnv } from '../../config/public-url.config.js';
 import { parseTrustedProxiesEnv } from '../../config/trusted-proxies.config.js';
 import { parseAgentAuthEnv } from '../../identity/infrastructure/config/agent-auth.config.js';
@@ -41,6 +43,7 @@ const PARSERS = {
   exchangeRateLimit: parseExchangeRateLimitEnv,
   signInOptionsRateLimit: parseSignInOptionsRateLimitEnv,
   tenantLookupRateLimit: parseTenantLookupRateLimitEnv,
+  gmail: parseGmailEnv,
 } as const satisfies Record<string, (env: NodeJS.ProcessEnv) => unknown>;
 
 type Part = keyof typeof PARSERS;
@@ -59,6 +62,10 @@ export interface DoctorConfig {
   readonly providers?: readonly AgentIdentityProviderConfig[];
   readonly attachments?: AttachmentsConfig;
   readonly migrations?: MigrationsConfig;
+  /** The master keys are configured (`SECRET_SEALING_KEYS`): what a mailbox's access is sealed with. */
+  readonly sealing?: boolean;
+  /** The Gmail OAuth client (ADR-0048); `undefined` when there is none or its variables are invalid. */
+  readonly gmail?: GmailOAuthSettings;
 }
 
 /** `entry 2` from `Invalid environment configuration: X (entry 2)`: a position, never a value. */
@@ -80,6 +87,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     scheduler: parsed.scheduler.enabled,
     migrationsAutoRun: parsed.migrations.autoRun,
     trustedProxies: parsed.trustedProxies.length,
+    gmailClient: parsed.gmail.oauth !== undefined,
   };
 }
 
@@ -108,6 +116,8 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...(parsed.agentAuth !== undefined && { providers: parsed.agentAuth.providers }),
     ...(parsed.attachments !== undefined && { attachments: parsed.attachments }),
     ...(parsed.migrations !== undefined && { migrations: parsed.migrations }),
+    ...(parsed.secretSealing !== undefined && { sealing: parsed.secretSealing.keyring !== undefined }),
+    ...(parsed.gmail?.oauth !== undefined && { gmail: parsed.gmail.oauth }),
   };
   if (variables.size > 0) {
     const facts: Facts = { variables: [...variables].sort(), ...(where.size > 0 && { where: [...where] }) };

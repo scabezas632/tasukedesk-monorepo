@@ -16,6 +16,7 @@ const reachable: DoctorDatabase = {
   databases: () => Promise.resolve(['tasuke_directory', 'tasuke']),
   probeWrite: () => Promise.resolve(),
   recordedMigrations: () => Promise.resolve([]),
+  mailboxCounts: () => Promise.resolve({ connected: 0, notConnected: 0, disconnected: 0, readOnly: 0, failingMessages: 0 }),
 };
 const unreachable: DoctorDatabase = { ...reachable, serverInfo: () => Promise.reject(Object.assign(new Error('getaddrinfo ENOTFOUND mongo'), { name: 'MongoServerSelectionError' })) };
 const discovery: ProviderDiscovery = { discover: () => Promise.resolve(Ok({ authorizationEndpoint: 'https://a', tokenEndpoint: 'https://t', jwksUri: 'https://j' })) };
@@ -33,9 +34,10 @@ const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
 
 describe('runDoctor', () => {
   it('runs every check, in order', async () => {
-    const findings = await runDoctor(installationEnv(), adapters());
+    const findings = await runDoctor(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }), adapters());
 
     expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
+    expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
     expect(findings.every((item) => item.status === 'ok')).toBe(true);
   });
 

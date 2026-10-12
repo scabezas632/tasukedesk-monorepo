@@ -57,6 +57,15 @@ describe('MongoDoctorDatabase', () => {
     expect(collections).toEqual([]);
   });
 
+  it('counts the mailboxes of every organization database by status, and the messages that keep failing their intake', async () => {
+    const mailbox = (status: string, mode = 'ACTIVE'): Record<string, unknown> => ({ _id: randomUUID(), status, mode });
+    await admin.collection('support_mailboxes').insertMany([mailbox('CONNECTED'), mailbox('CONNECTED', 'READ_ONLY'), mailbox('DISCONNECTED')] as never[]);
+    await admin.useDb(tenantDatabase).collection('support_mailboxes').insertMany([mailbox('NOT_CONNECTED')] as never[]);
+    await admin.collection('email_intake_failures').insertMany([{ attempts: 5 }, { attempts: 2 }] as never[]);
+
+    expect(await database.mailboxCounts()).toEqual({ connected: 2, notConnected: 1, disconnected: 1, readOnly: 1, failingMessages: 1 });
+  });
+
   it('reads what every location recorded, by target', async () => {
     expect(await database.recordedMigrations()).toEqual([
       { location: 'DIRECTORY', target: 'directory', ids: ['2026-10-11-001-directory-baseline'] },

@@ -21,6 +21,7 @@ describe('the configuration check', () => {
           scheduler: true,
           migrationsAutoRun: true,
           trustedProxies: 1,
+          gmailClient: false,
         },
       },
     ]);
@@ -28,6 +29,16 @@ describe('the configuration check', () => {
     expect(config.publicUrl).toBe('https://desk.example.com');
     expect(config.providers?.map((provider) => provider.name)).toEqual(['google']);
     expect(config.attachments?.store).toBe('gridfs');
+    expect(config.sealing).toBe(true);
+    expect(config.gmail).toBeUndefined();
+  });
+
+  it('reads the Gmail client, its redirect URI derived from PUBLIC_URL', () => {
+    const { findings, config } = checkConfiguration(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }));
+
+    expect(findings[0]?.facts).toMatchObject({ gmailClient: true });
+    expect(config.gmail?.redirectUri).toBe('https://desk.example.com/mailboxes/callback');
+    expect(JSON.stringify(findings)).not.toContain('gmail-secret');
   });
 
   it('names every invalid variable, never its value, and keeps the parts that parsed', () => {

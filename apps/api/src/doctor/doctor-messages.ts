@@ -15,6 +15,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   clock: 'Reloj',
   attachments: 'Adjuntos',
   'sign-in': 'Ingreso de agentes',
+  mailboxes: 'Casillas de correo',
   'public-url': 'Dirección pública',
 };
 
@@ -58,6 +59,14 @@ export const NOTES = {
   PUBLIC_URL_READY: { text: (f) => `${show(f, 'publicUrl')} resuelve en DNS y su certificado cubre ${show(f, 'host')} (vence el ${show(f, 'expiresAt')}).` },
   PUBLIC_URL_LOCAL: { text: fixed('PUBLIC_URL es una dirección de esta máquina (kubectl port-forward): no hay DNS ni certificado que comprobar.') },
   PUBLIC_URL_UNSET: { text: fixed('PUBLIC_URL no está configurada (panel y API en dos nombres): la dirección pública no se comprueba.') },
+  GMAIL_CLIENT_CONFIGURED: {
+    text: fixed('El cliente OAuth de Gmail está configurado (su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
+  },
+  MAILBOXES_STATUS: {
+    text: (f) =>
+      `Casillas: ${show(f, 'connected')} conectadas, ${show(f, 'notConnected')} sin conectar, ${show(f, 'disconnected')} desconectadas (${show(f, 'readOnly')} en solo lectura). Se conectan en el panel: Organización › Casillas de correo.`,
+  },
+  GMAIL_NOT_CONFIGURED: { text: fixed('Sin cliente OAuth de Gmail (GMAIL_OAUTH_CLIENT_ID): el canal de correo está apagado y no hay casillas registradas.') },
   SKIPPED_NO_DATABASE: { text: fixed('Omitido: necesita una conexión a MongoDB que funcione (ver MongoDB).') },
   SKIPPED_INVALID_CONFIGURATION: { text: fixed('Omitido: la configuración que necesita no es válida (ver Configuración).') },
 } as const satisfies Record<string, NoteMessage>;
@@ -171,6 +180,26 @@ export const PROBLEMS = {
     text: (f) => `El certificado de ${show(f, 'host')} vence el ${show(f, 'expiresAt')}.`,
     cause: fixed('Vence en menos de 14 días y todavía no se renovó.'),
     fix: fixed('Revise la renovación automática: ACM valida por DNS (su registro CNAME debe seguir existiendo); Caddy necesita el puerto 80 abierto.'),
+  },
+  GMAIL_SEALING_MISSING: {
+    text: fixed('El cliente de Gmail está configurado, pero falta la clave maestra que sella el acceso a las casillas.'),
+    cause: fixed('Sin SECRET_SEALING_KEYS la API no puede guardar el acceso de una casilla y el panel rechaza conectarla.'),
+    fix: fixed('Restaure las claves generadas (docs/14) o defina SECRET_SEALING_KEYS y SECRET_SEALING_ACTIVE_KEY_ID.'),
+  },
+  GMAIL_CLIENT_MISSING: {
+    text: (f) => `Hay ${show(f, 'mailboxes')} casillas registradas, pero no hay cliente OAuth de Gmail.`,
+    cause: fixed('Sin GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET ninguna casilla se puede conectar, y las respuestas esperan.'),
+    fix: fixed('Configure el cliente de Gmail (docs/13 en Compose, api.gmail.clientId en docs/15) con la dirección de retorno <PUBLIC_URL>/mailboxes/callback.'),
+  },
+  MAILBOXES_DISCONNECTED: {
+    text: (f) => `Hay ${show(f, 'disconnected')} casillas desconectadas.`,
+    cause: fixed('Se revocó el acceso en Google o un administrador las desconectó: no se lee el correo entrante ni salen respuestas por ellas.'),
+    fix: fixed('Vuelva a conectarlas en el panel (Organización › Casillas de correo) con la cuenta de cada casilla.'),
+  },
+  MAILBOX_MESSAGES_FAILING: {
+    text: (f) => `${show(f, 'messages')} correos fallaron repetidamente al entrar en la última semana.`,
+    cause: fixed('Cada uno falló 5 veces o más: queda (o quedará, pasados 15 minutos desde el primer intento) con la etiqueta Tasuke/Error en su casilla, sin crear ticket.'),
+    fix: fixed('Búsquelos en Gmail con label:Tasuke/Error y el motivo en el log de la API (email_quarantined).'),
   },
   CHECK_CRASHED: {
     text: fixed('El diagnóstico no pudo completar esta comprobación.'),

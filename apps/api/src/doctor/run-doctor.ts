@@ -9,13 +9,14 @@ import { checkClock } from './checks/clock.check.js';
 import { checkConfiguration } from './checks/configuration.check.js';
 import { checkDatabases } from './checks/databases.check.js';
 import { checkGeneratedSecrets } from './checks/generated-secrets.check.js';
+import { checkMailboxes } from './checks/mailboxes.check.js';
 import { checkMigrations } from './checks/migrations.check.js';
 import { checkMongo, errorLabel } from './checks/mongo.check.js';
 import { checkPublicUrl } from './checks/public-url.check.js';
 import { checkSignInProviders } from './checks/sign-in-providers.check.js';
 import { DoctorStatus, finding } from './doctor-finding.js';
 import type { DoctorCheck, DoctorFinding } from './doctor-finding.js';
-import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from './doctor-ports.js';
+import type { DoctorDatabase, MailboxCounts, MongoServerInfo, PublicUrlProbe } from './doctor-ports.js';
 
 /** What the checks reach the outside through: real adapters in `doctor.command.ts`, fakes in the tests. */
 export interface DoctorAdapters {
@@ -85,6 +86,12 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
 
   const providers = config.providers;
   findings.push(...(providers === undefined ? skipped('sign-in', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('sign-in', () => checkSignInProviders(providers, adapters.discovery))));
+  findings.push(
+    ...(await guarded('mailboxes', async () => {
+      const counts: MailboxCounts | undefined = reachable === undefined ? undefined : await reachable.mailboxCounts();
+      return checkMailboxes(config.gmail, { sealing: config.sealing ?? false, counts, unavailable: noDatabase });
+    })),
+  );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));
   return findings;
 }
