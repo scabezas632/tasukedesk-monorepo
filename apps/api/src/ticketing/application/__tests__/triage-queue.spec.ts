@@ -19,6 +19,7 @@ import { GetTriageTicket } from '../get-triage-ticket.js';
 import { ListTriageProducts } from '../list-triage-products.js';
 import { ListTriageTickets } from '../list-triage-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { encodeListCursor } from '../ticket-cursor.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -125,6 +126,15 @@ describe('the triage queue (ADR-0018, ADR-0051)', () => {
       expectErr(await list.execute({ actor: member, limit: 0 }), InvalidTicketQueryError);
       expectErr(await list.execute({ actor: member, limit: 101 }), InvalidTicketQueryError);
       expectErr(await list.execute({ actor: member, cursor: 'garbage' }), InvalidTicketQueryError);
+    });
+
+    it('refuses a cursor of another sort of the agents\' list, and one of the triage sort without its rank', async () => {
+      const at = new Date('2026-06-01T12:00:00.000Z');
+      const id = '00000000-0000-7000-8000-0000000000d1';
+      expectErr(await list.execute({ actor: member, cursor: encodeListCursor({ sort: 'newest', createdAt: at, id }) }), InvalidTicketQueryError);
+      expectErr(await list.execute({ actor: member, cursor: encodeListCursor({ sort: 'priority', createdAt: at, id, priorityRank: 2 }) }), InvalidTicketQueryError);
+      expectErr(await list.execute({ actor: member, cursor: encodeListCursor({ sort: 'triage', createdAt: at, id }) }), InvalidTicketQueryError);
+      expectOk(await list.execute({ actor: member, cursor: encodeListCursor({ sort: 'triage', createdAt: at, id, priorityRank: 2 }) }));
     });
   });
 
