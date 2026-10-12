@@ -240,6 +240,39 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
 - Un cliente que escribe un correo nuevo con el número en el asunto abre un ticket nuevo; el panel le muestra al agente
   el posible ticket relacionado.
 
+## Nota de implementación (SP-4, piloto)
+
+Lo implementado sigue esta decisión; estas precisiones no la cambian:
+
+- **Contexto propio.** Las casillas viven en un contexto `email` (no en `products`): la casilla de un producto es una
+  casilla con `productId`, y la casilla por defecto, una sin producto. El cursor de historial de cada casilla se guarda
+  aparte (`mailbox_sync`), fuera del agregado, porque cambia en cada lectura.
+- **Idempotencia en el mensaje.** La clave única es el `Message-ID` del mensaje en la organización (índice parcial
+  `{tenantId, email.messageId}`), no el `externalId` del ticket: un `Message-ID` puede pasar de 200 caracteres y la misma
+  clave cubre también los correos que se agregan a un ticket existente. Un correo con copia a dos casillas abre un solo
+  ticket.
+- **Primera conexión.** El cursor empieza en el historial actual de la casilla: el correo anterior a la conexión no se
+  importa.
+- **Resincronización acotada.** Cuando Google ya no conserva el historial desde el cursor, se relee solo la bandeja de
+  entrada de los últimos 7 días sin la etiqueta `Tasuke/Procesado`. No se garantiza que no se pierda correo: lo anterior
+  a esos 7 días no se lee (se registra `mailbox_resynchronized`).
+- **Casilla desconectada.** El sondeo se pausa una hora por vez y despierta al reconectar; las respuestas esperan en
+  `SENDING` sin gastar intentos.
+- **Reintento de un envío dudoso.** Antes de reenviar, el canal busca el envío en su registro (`email_sent_replies`, con
+  el id que Gmail informó) y luego en los enviados por `rfc822msgid:`. Si Gmail reescribió el `Message-ID` y además se
+  perdió la respuesta del envío, el reintento puede duplicar la respuesta (se registra `email_message_id_replaced` cuando
+  se detecta la reescritura).
+- **Archivos derivados.** El HTML original y el texto completo de un correo largo se guardan como adjuntos derivados,
+  solo para agentes; el cliente nunca los ve ni los descarga.
+- **Sin métricas todavía.** Los descartados por motivo, la resincronización y las desconexiones se ven en el log.
+- **Pendiente:** el aviso del sistema de ADR-0035 a un correo a un ticket descartado como `NOT_SUPPORT`.
+
+**A comprobar con Gmail real durante el piloto** (las pruebas usan un falso de Google): que `messages.send` conserve
+el `Message-ID` que pone Tasuke (de eso depende el hilado por `In-Reply-To` y la búsqueda `rfc822msgid:`); la forma de
+`Authentication-Results` de `mx.google.com`; que sacar un correo del spam aparezca en el historial como `labelRemoved`;
+la sintaxis de búsqueda de la resincronización (`in:inbox -label:tasuke-procesado newer_than:7d`); la subida multipart
+de mensajes grandes; y que las respuestas lleguen al cliente en su mismo hilo.
+
 ## Alternativas consideradas
 - **Notificaciones push de Gmail (Pub/Sub):** menos latencia, pero exige un endpoint público o una suscripción de
   Pub/Sub, otra pieza que configurar en una instalación propia.

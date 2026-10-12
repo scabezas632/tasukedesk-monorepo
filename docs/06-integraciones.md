@@ -56,7 +56,10 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
 - **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail, conectado desde el panel con el consentimiento
   OAuth de la propia casilla (cliente OAuth interno de la instalación, alcance `gmail.modify`, refresh token sellado),
   ingreso por sondeo del historial (15 s, sin endpoint público) y salida en el hilo de Gmail. Si Google revoca el
-  token, el panel pide reconectar y no se pierde correo. IMAP/SMTP llega después.
+  token, la casilla queda desconectada, el panel pide reconectar y el ingreso se pausa; al reconectar, el sondeo sigue
+  desde su cursor o, si Google ya no conserva ese historial, relee solo la bandeja de entrada de los últimos 7 días que
+  no tenga la etiqueta `Tasuke/Procesado` (la resincronización está acotada: el correo más antiguo no se lee). IMAP/SMTP
+  llega después.
 - **Remitente autenticado para hilar (ADR-0048):** un correo que apunta a un ticket existente solo entra si pasó SPF o
   DKIM alineado con su `From` y es participante del ticket; si no, abre un ticket nuevo.
 - **Respuestas (ADR-0048):** sale de la casilla del producto con el nombre de remitente que elige el producto (agente y
@@ -64,7 +67,16 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   fallo de entrega pasa a `FAILED` tras 3 reintentos (4 intentos en total) y el panel ofrece reenviar.
 - **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
   a través de la API, con la autorización del mensaje. La entrega de una respuesta ya entrega al canal sus propios
-  archivos (nombre, tipo, tamaño, SHA-256 y una forma de leer sus bytes); el adaptador de correo los adjunta (SP-4).
+  archivos (nombre, tipo, tamaño, SHA-256 y una forma de leer sus bytes); el adaptador de correo los adjunta.
+- **Implementación del piloto (SP-4):** contexto `email` en `apps/api/src/email`. Casillas en `support_mailboxes` (una por
+  producto y una por defecto) con sus direcciones únicas en el directorio global (`mailbox_addresses`); conexión
+  `POST /v1/mailboxes/{id}/connection` → consentimiento de Google → `/mailboxes/callback` del panel →
+  `POST /v1/mailbox-connections`. Cada casilla conectada tiene una tarea recurrente del scheduler (`email.poll-mailbox`)
+  que lee el historial de Gmail, filtra (ADR-0024 y las propias casillas), decide el producto por los destinatarios y
+  entrega el correo a `ReceiveEmail` de `ticketing`, que hila, autentica, resuelve el contacto y guarda adjuntos. La
+  idempotencia es el `Message-ID` del mensaje, único en la organización: un correo con copia oculta a dos casillas abre
+  un solo ticket. Las respuestas salen por el canal de correo enchufado al puerto `CustomerReplyChannel`. Lo que hay que
+  comprobar con Gmail real durante el piloto está en la nota de implementación de ADR-0048.
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
   sumo uno por ticket.
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto

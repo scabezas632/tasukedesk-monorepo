@@ -63,6 +63,11 @@ el dominio no importa NestJS, Mongoose ni SDKs externos.
 
 Detalle operativo para el desarrollo: `.claude/skills/tasuke-architecture/SKILL.md`.
 
+**Contexto `email` (ADR-0048).** Las casillas de soporte, su conexión OAuth, el adaptador de Gmail del puerto `Mailbox`
+(HTTPS con `fetch`), el sondeo como tarea recurrente del scheduler, el análisis MIME (`postal-mime`, `html-to-text`,
+`email-reply-parser`) y el canal de salida. Traduce cada correo a `ReceiveEmail` de `ticketing` y enchufa su canal en el
+`CustomerReplyChannel` de `ticketing` al arrancar: `ticketing` nunca importa al contexto de correo.
+
 ## Manejo de errores
 
 Los fallos esperados del negocio (regla de dominio violada, acceso denegado, recurso no

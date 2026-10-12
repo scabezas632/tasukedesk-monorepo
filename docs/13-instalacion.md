@@ -131,6 +131,15 @@ cuenta de administración del Workspace:
 Ya no hace falta conocer el identificador de Google (`sub`) de la primera persona administradora: se reclama con el
 código de configuración (paso 6).
 
+### Casilla de soporte (Gmail)
+
+Para recibir y responder correo, en el mismo proyecto de Google Cloud: habilitar la **Gmail API**, agregar el alcance
+`gmail.modify` a la pantalla de consentimiento (tipo **Interno**) y crear **otro** ID de cliente de OAuth (aplicación web)
+con el URI de redireccionamiento exacto `https://desk.example.com/mailboxes/callback`. Sus valores van en `api.env`
+(`GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REDIRECT_URI`, [09](09-autenticacion.md#casillas-de-correo-adr-0048)).
+Se puede dejar para después: sin ellos la instalación funciona y las respuestas a tickets de correo esperan. El dominio
+de la casilla debe tener SPF, DKIM y DMARC configurados en Google Workspace para que las respuestas lleguen.
+
 ## 4. Copiar el kit y crear la configuración
 
 Copiar la carpeta `deploy/compose` del repositorio en la misma versión que las imágenes (la etiqueta `vX.Y.Z`) al
@@ -300,6 +309,12 @@ en `IBU-1042`; único en la organización, no se puede cambiar después y `TRI` 
 que el producto trae de serie, y el panel lo lleva a la configuración del producto nuevo
 ([ADR-0030 §4](adr/0030-workspace-multi-tenant.md)). Si la desmarca, el producto se crea igual y después le da el rol a
 otra persona en **Organización › Agentes**.
+
+**Casilla de soporte.** Con el producto creado y el cliente OAuth configurado: en el panel, **Organización › Casillas de
+correo**, registrar la dirección de soporte (con su producto, o sin producto como casilla por defecto, que manda todo a
+triage), pulsar **Conectar** e iniciar sesión en Google **con la cuenta de la casilla**. Escribir un correo a esa
+dirección desde otra cuenta: en menos de un minuto aparece como ticket; responderlo desde el panel y comprobar que llega
+en el mismo hilo.
 
 ## Solución de problemas
 

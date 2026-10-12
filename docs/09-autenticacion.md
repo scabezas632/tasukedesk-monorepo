@@ -614,6 +614,34 @@ origen (el navegador no envía `product-key` en él; un estado de organización 
 responde 403 `ORIGIN_NOT_ALLOWED` sin procesarla. Siempre `Vary: Origin`, nunca `*` ni credenciales; una petición sin
 `Origin` (de servidor a servidor) no cambia.
 
+## Casillas de correo (ADR-0048)
+
+La casilla de soporte se conecta con su **propio consentimiento OAuth**: la instalación tiene un cliente OAuth de tipo
+**Interno** y una persona inicia sesión en Google con la cuenta de la casilla y concede solo
+`https://www.googleapis.com/auth/gmail.modify`. Tasuke comprueba con `users.getProfile` que la cuenta es la dirección
+registrada, sella el refresh token con `SECRET_SEALING_KEYS` (contexto `mailbox:<organización>:<casilla>`) y nunca lo
+devuelve ni lo registra. Sin clave maestra no se puede conectar ninguna casilla.
+
+En la consola de Google Cloud (el mismo proyecto del ingreso de agentes sirve):
+
+1. **APIs y servicios › Biblioteca:** habilitar la **Gmail API**.
+2. **Pantalla de consentimiento de OAuth:** tipo **Interno**; agregar el alcance `.../auth/gmail.modify`.
+3. **Credenciales › ID de cliente de OAuth**, tipo **Aplicación web**, con un URI de redireccionamiento exacto:
+   `https://<panel>/mailboxes/callback` (en local, `http://localhost:3001/mailboxes/callback`).
+4. En la API: `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` y `GMAIL_OAUTH_REDIRECT_URI` (los tres o ninguno).
+   `GMAIL_POLL_INTERVAL_SECONDS` (15 por defecto) fija el sondeo. Las variables `GMAIL_API_URL` y
+   `GMAIL_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` existen solo para apuntar a un falso de Google en las pruebas.
+
+En el panel, **Organización › Casillas de correo** (administrador de la organización) o **Producto › Casilla de correo**
+(`PRODUCT_ADMIN`): registrar la dirección, pulsar **Conectar** e iniciar sesión **como la casilla**. Si Google revoca el
+acceso (cambio de contraseña de la casilla, acceso retirado), la casilla queda **desconectada**, el panel lo muestra y pide
+**Reconectar**; mientras tanto el ingreso se pausa y las respuestas esperan sin gastar intentos.
+
+Para trabajar en local sin Google: `corepack pnpm --filter api fake-google` levanta un falso de Google en el puerto 3625
+(`FAKE_GOOGLE_PORT`), con cliente `tasuke-e2e` y secreto `secret` (`FAKE_GOOGLE_CLIENT_ID`, `FAKE_GOOGLE_CLIENT_SECRET`);
+apuntar las variables de prueba de arriba a él. Acepta el consentimiento como la cuenta de `login_hint` y deja entregar
+correos con `POST /_fake/deliver`.
+
 ## Servicios
 
 API keys por producto con permisos acotados, guardadas hasheadas, rotables y revocables.

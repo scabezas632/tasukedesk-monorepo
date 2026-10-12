@@ -13,8 +13,27 @@
 5. Las reglas de notificación del producto publican el ticket en su canal de Slack y se
    guarda el `thread_ts` para el hilo.
 
-Si el correo es respuesta a un hilo existente (`In-Reply-To`), se agrega como mensaje
-del cliente en vez de crear un ticket.
+Si el correo es respuesta a un hilo existente, se agrega como mensaje del cliente en vez de crear un ticket (ver
+«Correo entrante»).
+
+## Correo entrante (ADR-0048)
+
+1. La tarea recurrente de cada casilla conectada (`email.poll-mailbox`, cada 15 s) lee de Gmail lo que cambió desde su
+   cursor (mensajes nuevos y los que una persona sacó del spam). Si Google ya no conserva el historial desde el cursor,
+   relee la bandeja de entrada de los últimos 7 días sin la etiqueta `Tasuke/Procesado`, y lo deja en el log
+   (`mailbox_resynchronized`): lo anterior a esos 7 días no se lee.
+2. Lo enviado por la propia casilla no se toca. Lo automático, masivo, los rebotes, el spam de Gmail y el correo de otra
+   casilla de la instalación se ignoran: no se guardan, se etiquetan y queda una línea de log con el motivo.
+3. Los destinatarios (`To`, `Cc`, sin la subdirección) deciden el producto: casillas de un producto → ese producto;
+   de varios, o solo la casilla por defecto → triage; ninguna (copia oculta, reenvío) → la casilla en la que llegó.
+4. `ReceiveEmail`: un `Message-ID` ya recibido en la organización no escribe nada. Busca el ticket por los `Message-ID`
+   guardados a los que responde, por el número de nuestro `Message-ID` o por la subdirección (`soporte+IBU-1042@`),
+   nunca por el asunto. Si el remitente pasó SPF o DKIM alineado (según `mx.google.com`) y participa del ticket, el
+   correo se agrega (un agente activo de la organización deja una nota interna; un `SOLVED` se reabre, un `CLOSED` pasa
+   a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
+   verificado» cuando no pasó.
+5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
+   entregaron: un corte a mitad se vuelve a leer (sin duplicar nada).
 
 ## Correo automático y descarte (ADR-0024)
 
@@ -92,8 +111,10 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
    entrega por el puerto `CustomerReplyChannel`, con un id de entrega estable (el id del mensaje). Si una
    ejecución anterior pudo haber enviado (un `SENDING` que vuelve), el canal lo busca por ese id antes de
    enviar de nuevo. Un ticket del widget o de la API no tiene canal de salida: el cliente lee la respuesta
-   donde escribió, así que se marca `SENT` al reclamarla. Hasta que exista la casilla de correo (SP-4), las
-   respuestas a tickets de correo esperan en `SENDING` sin gastar intentos.
+   donde escribió, así que se marca `SENT` al reclamarla. Un ticket de correo sale por la casilla conectada de su
+   producto, en el hilo de Gmail del cliente, con `In-Reply-To`/`References`, la cita del último mensaje del cliente,
+   `Reply-To` con subdirección y el número al pie; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
+   de reenviar un intento dudoso busca el envío por su registro y en los enviados por `rfc822msgid:`.
 6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): hoy,
    la primera respuesta del SLA, el conteo de mensajes y la última actividad del ticket. El cambio de estado
    y las notificaciones se agregarán ahí cuando existan; ningún documento fija aún a qué estado pasa el

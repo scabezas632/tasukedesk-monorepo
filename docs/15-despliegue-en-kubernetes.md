@@ -155,7 +155,8 @@ imágenes en los valores. `TASUKE_VERSION` queda registrada con cada migración 
 ## 3. Secretos
 
 **Lo que aporta el operador:** un Secret, `tasuke-api` (`api.existingSecret`), con `MONGODB_URI` y el secreto de cada
-proveedor de identidad con el nombre que indica su `clientSecretVariable` (por ejemplo `GOOGLE_CLIENT_SECRET`).
+proveedor de identidad con el nombre que indica su `clientSecretVariable` (por ejemplo `GOOGLE_CLIENT_SECRET`), y
+`GMAIL_OAUTH_CLIENT_SECRET` si hay casilla de correo (`api.gmail.clientId`).
 
 **Lo que genera el chart** (`generatedSecrets.enabled`, encendido por defecto): en la primera instalación crea el Secret
 `<release>-generated` (con la release `tasuke-desk`, `tasuke-desk-generated`) con `AGENT_TOKEN_SIGNING_KEY` (Ed25519 en
@@ -438,6 +439,15 @@ parada, y `terminationGracePeriodSeconds` deja tiempo además para el cierre ord
 la espera es menor que el retraso de desregistro o si el plazo de terminación no la supera. La etiqueta
 `elbv2.k8s.aws/pod-readiness-gate-inject=enabled` del namespace (paso 6) completa el otro lado: un pod nuevo no cuenta
 como listo hasta que el ALB lo considera sano, así que el despliegue no detiene un pod viejo antes de tiempo.
+
+### Casilla de correo (ADR-0048)
+
+`api.gmail.clientId` activa la conexión de casillas con el cliente OAuth interno del proyecto de Google Cloud (Gmail API
+habilitada, [09](09-autenticacion.md#casillas-de-correo-adr-0048)); el chart fija `GMAIL_OAUTH_REDIRECT_URI` en
+`https://<hosts.panel>/mailboxes/callback`, que el cliente debe registrar exactamente, y `GMAIL_POLL_INTERVAL_SECONDS`
+(`api.gmail.pollIntervalSeconds`, 15). El secreto va en el Secret de la API como `GMAIL_OAUTH_CLIENT_SECRET`. La API
+sale a `gmail.googleapis.com` y `oauth2.googleapis.com` por HTTPS: un filtro de salida debe permitirlos. Con una réplica
+de la API (el piloto) el sondeo corre dentro de ella; con varias, el scheduler reparte cada casilla a una sola.
 
 ## 6. Instalar
 

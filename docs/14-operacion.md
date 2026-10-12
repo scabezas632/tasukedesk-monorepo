@@ -203,6 +203,21 @@ docker compose logs caddy mongo
 - Para enviar los logs a un sistema central, se cambia el controlador de logging del bloque `x-logging` del Compose
   (por ejemplo `journald` o `syslog`).
 
+### Casillas de correo
+
+- **Casilla desconectada:** el panel la muestra como «Desconectada» (con el aviso de que Google revocó el acceso) y el
+  log tiene `mailbox_disconnected`. Se resuelve en el panel con **Reconectar**, iniciando sesión como la casilla.
+  Mientras tanto las respuestas esperan en «Enviando» sin gastar intentos.
+- **Resincronización:** `mailbox_resynchronized` (con `days: 7`) dice que Google ya no conservaba el historial y que se
+  releyó solo la bandeja de entrada de los últimos 7 días sin la etiqueta `Tasuke/Procesado`. El correo anterior que
+  nunca se procesó no se lee: una casilla desconectada por más de unos días debe revisarse a mano en Gmail.
+- **Correo ignorado:** `email_ignored` con el motivo (`AUTO_SUBMITTED`, `PRECEDENCE_BULK`, `DELIVERY_STATUS`,
+  `SPAM_VERDICT`, `OWN_MAILBOX`, `NO_SENDER`, `UNREADABLE`) y el id de Gmail; el mensaje sigue en Gmail con la etiqueta
+  `Tasuke/Procesado`. `email_refused` es un correo que no se pudo convertir en ticket (con el código). Todavía no hay
+  métricas: el conteo por motivo sale de estas líneas.
+- **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
+  subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
+
 ## Salud y monitoreo
 
 Todas en la única dirección pública (`PUBLIC_URL`, aquí `https://desk.tuempresa.com`): `/v1` va a la API y el resto al
