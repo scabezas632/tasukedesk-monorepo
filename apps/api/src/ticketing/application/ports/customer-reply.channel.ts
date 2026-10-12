@@ -16,6 +16,22 @@ export interface OutboundAttachment {
 }
 
 /**
+ * What an e-mail reply carries of its conversation (ADR-0048 §8), built from the PUBLIC messages of the ticket only (golden rule 2): never a note.
+ */
+export interface OutboundConversation {
+  /** The other participants of the ticket (ADR-0048 §4), its contact excepted: the `Cc`. PERSONAL DATA. */
+  readonly cc: readonly string[];
+  /** The provider's conversation of the ticket in each mailbox it came through, the latest first: a reply from that mailbox goes there. */
+  readonly threads: ReadonlyArray<{ readonly mailboxId: string; readonly threadId: string }>;
+  /** The `Message-ID` of the last public message the customer saw (theirs, or a reply that left), for `In-Reply-To`; `null` when none has one. */
+  readonly inReplyTo: string | null;
+  /** The `Message-ID`s of the public messages, oldest first (the last 20), for `References`. */
+  readonly references: readonly string[];
+  /** The last message of a customer, its quoted history left out, quoted under the reply. PERSONAL DATA. */
+  readonly quote: { readonly body: string; readonly at: Date } | null;
+}
+
+/**
  * One reply handed to the customer channel. Only the PUBLIC message being delivered is ever here (golden rule 2): its body, its signature and its sender
  * name, never another message of the thread nor a note. The address is the ticket's contact, the one personal datum an e-mail cannot leave without.
  */
@@ -40,6 +56,8 @@ export interface OutboundReply {
   readonly attachments: readonly OutboundAttachment[];
   /** True when an earlier attempt of this delivery may have reached the channel: look it up by `deliveryId` before sending. */
   readonly previousAttemptUncertain: boolean;
+  /** For a ticket that came by e-mail: its conversation (ADR-0048 §8). */
+  readonly conversation?: OutboundConversation;
 }
 
 /** Why a channel refused a reply for good: the closed set of `ReplyFailed` (ADR-0048 §9). */
@@ -47,13 +65,13 @@ export type PermanentReplyFailure = 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED';
 
 /**
  * What the channel did with a reply:
- * - `SENT`: it reached the channel (or an earlier uncertain attempt is found to have reached it).
+ * - `SENT`: it reached the channel (or an earlier uncertain attempt is found to have reached it); an e-mail channel says the `Message-ID` it left with.
  * - `TRANSIENT_FAILURE`: try again later (network, 5xx, 429, quota), at `retryAt` when the provider said so; it spends an attempt.
  * - `PERMANENT_FAILURE`: never (invalid recipient, rejected message).
  * - `UNAVAILABLE`: the channel cannot be used now (no mailbox configured, a mailbox disconnected): wait until `until` WITHOUT spending an attempt.
  */
 export type ReplyDeliveryOutcome =
-  | { readonly kind: 'SENT' }
+  | { readonly kind: 'SENT'; readonly emailMessageId?: string }
   | { readonly kind: 'TRANSIENT_FAILURE'; readonly retryAt?: Date }
   | { readonly kind: 'PERMANENT_FAILURE'; readonly reason: PermanentReplyFailure }
   | { readonly kind: 'UNAVAILABLE'; readonly until?: Date };

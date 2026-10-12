@@ -32,6 +32,7 @@ describe('email through the app: inbound mail', () => {
   beforeEach(async () => {
     await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'attachments', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    google.reset();
     admin = await world.productAdminOf(w.productA);
     support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
   });

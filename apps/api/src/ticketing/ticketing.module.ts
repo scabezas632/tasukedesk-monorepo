@@ -47,6 +47,7 @@ import type { CustomerReplyChannel } from './application/ports/customer-reply.ch
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
 import { NotConfiguredReplyChannel } from './infrastructure/delivery/not-configured-reply-channel.js';
+import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
 import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
@@ -359,7 +360,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
-    { provide: CUSTOMER_REPLY_CHANNEL, useFactory: (clock: Clock) => new NotConfiguredReplyChannel(clock), inject: [CLOCK] },
+    // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
+    { provide: CUSTOMER_REPLY_CHANNEL, useFactory: (clock: Clock) => new SwitchableReplyChannel(new NotConfiguredReplyChannel(clock)), inject: [CLOCK] },
     {
       provide: ReplyToCustomer,
       useFactory: (
@@ -405,9 +407,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: DeliverReply,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore) =>
-        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore, conversations: EmailConversationRepository) =>
+        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY],
     },
     {
       provide: ApplyReplyDeliveredEffects,
@@ -457,6 +459,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
   ],
-  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

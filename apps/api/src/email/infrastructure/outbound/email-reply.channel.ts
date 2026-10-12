@@ -1,0 +1,141 @@
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
+import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import type { CustomerReplyChannel, OutboundReply, ReplyDeliveryOutcome } from '../../../ticketing/application/ports/customer-reply.channel.js';
+import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
+import type { Mailbox, MailboxAccess, SentMail } from '../../application/ports/mailbox.js';
+import { domainOfAddress } from '../../domain/email-address.js';
+import type { SupportMailbox } from '../../domain/support-mailbox.js';
+import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
+import { composeEmail, replySubjectOf, replyTextOf } from './compose-email.js';
+
+/** What a send left in the mailbox, kept by delivery the moment the provider answered (ADR-0048 §9: a retry never sends twice). */
+export type SentRecord = SentMail;
+
+/** The sends of the e-mail channel by delivery id, in the organization of the work in progress. */
+export interface SentReplyLedger {
+  find(deliveryId: string): Promise<Option<SentRecord>>;
+  record(deliveryId: string, sent: SentRecord): Promise<void>;
+}
+
+export class InMemorySentReplyLedger implements SentReplyLedger {
+  private readonly records = new Map<string, SentRecord>();
+
+  find(deliveryId: string): Promise<Option<SentRecord>> {
+    const found = this.records.get(deliveryId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+
+  record(deliveryId: string, sent: SentRecord): Promise<void> {
+    this.records.set(deliveryId, sent);
+    return Promise.resolve();
+  }
+}
+
+export interface EmailReplyChannelDeps {
+  readonly mailboxes: SupportMailboxRepository;
+  readonly mailbox: Mailbox;
+  readonly settings: ReplySettingsDirectory;
+  readonly ledger: SentReplyLedger;
+  readonly contexts: DomainContextFactory;
+  readonly clock: Clock;
+  readonly logger: AppLogger;
+  /** The organization of the delivery in progress (the scheduler runs it inside it). */
+  readonly tenantId: () => TenantId;
+}
+
+/** How long a reply waits when its product has no connected mailbox: the channel is asked again then (no attempt spent). */
+const NO_MAILBOX_WAIT_MS = 60_000;
+
+/**
+ * The customer channel of e-mail tickets (ADR-0048 §8-9, golden rules 1 and 2): `DeliverReply` hands it the one PUBLIC reply it delivers, and it sends it
+ * from the connected mailbox of the ticket's product, in the provider's thread of that mailbox when the ticket's mail came through it.
+ *
+ * - Our `Message-ID` is `<NUMBER.<delivery id>@<domain of the mailbox>>`: the same for every attempt of a delivery, so an attempt whose outcome is unknown is
+ *   looked for before sending again, first in what this channel recorded the moment a send returned, then in the mailbox's Sent mail by that `Message-ID`
+ *   (`rfc822msgid:`). If Gmail replaced our `Message-ID` AND the answer of the send was lost, the search cannot find it and the reply is sent again: the gap
+ *   to check against real Gmail during the pilot.
+ * - No connected mailbox (none configured, disconnected, revoked): UNAVAILABLE, the reply waits without spending attempts. A revoked grant found here
+ *   disconnects the mailbox.
+ * - Quota, 429, 5xx, network: TRANSIENT_FAILURE (retried 1, 5 and 15 minutes later). An invalid recipient or a refused message: PERMANENT_FAILURE.
+ */
+export class EmailReplyChannel implements CustomerReplyChannel {
+  constructor(private readonly deps: EmailReplyChannelDeps) {}
+
+  async deliver(reply: OutboundReply): Promise<ReplyDeliveryOutcome> {
+    const { clock, ledger } = this.deps;
+    const wait: ReplyDeliveryOutcome = { kind: 'UNAVAILABLE', until: new Date(clock.now().getTime() + NO_MAILBOX_WAIT_MS) };
+    const found = await this.deps.mailboxes.findByProduct(reply.productId);
+    const mailbox = found.isSome() ? found.unwrap() : undefined;
+    const refreshToken = mailbox?.refreshToken ?? null;
+    if (mailbox === undefined || !mailbox.isConnected || refreshToken === null) return wait;
+    const access: MailboxAccess = { tenantId: this.deps.tenantId(), mailboxId: mailbox.id, refreshToken };
+    const messageId = `${reply.ticketNumber}.${reply.deliveryId.replaceAll('-', '').toLowerCase()}@${domainOfAddress(mailbox.address)}`;
+
+    if (reply.previousAttemptUncertain) {
+      const recorded = await ledger.find(reply.deliveryId);
+      if (recorded.isSome()) return { kind: 'SENT', emailMessageId: recorded.unwrap().messageIdHeader ?? messageId };
+      const searched = await this.deps.mailbox.findSent(access, messageId);
+      if (searched.isErr()) return this.failed(searched.unwrapErr(), mailbox, wait);
+      if (searched.unwrap().isSome()) {
+        const sent = searched.unwrap().unwrap();
+        await ledger.record(reply.deliveryId, sent);
+        return { kind: 'SENT', emailMessageId: sent.messageIdHeader ?? messageId };
+      }
+    }
+
+    const raw = await this.compose(reply, mailbox, messageId);
+    const threadId = reply.conversation?.threads.find((thread) => thread.mailboxId === mailbox.id)?.threadId ?? null;
+    const sent = await this.deps.mailbox.send(access, { raw, threadId });
+    if (sent.isErr()) {
+      const failure = sent.unwrapErr();
+      if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
+      return this.failed(failure, mailbox, wait);
+    }
+    await ledger.record(reply.deliveryId, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
+    if (sent.unwrap().messageIdHeader !== null && sent.unwrap().messageIdHeader !== messageId) this.deps.logger.warn('email_message_id_replaced', { mailboxId: mailbox.id, deliveryId: reply.deliveryId });
+    return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
+  }
+
+  private async compose(reply: OutboundReply, mailbox: SupportMailbox, messageId: string): Promise<Uint8Array> {
+    const settings = await this.deps.settings.replySettingsFor(reply.productId);
+    const language = settings.isSome() ? settings.unwrap().customerLanguage : CustomerLanguage.ES;
+    const conversation = reply.conversation;
+    const [local = '', domain = ''] = mailbox.address.split('@');
+    const attachments = [];
+    for (const file of reply.attachments) {
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of await file.open()) chunks.push(chunk);
+      attachments.push({ filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
+    }
+    return composeEmail({
+      from: { name: reply.senderName, address: mailbox.address },
+      to: { name: reply.to.displayName, address: reply.to.email },
+      cc: conversation?.cc ?? [],
+      replyTo: mailbox.plusAddressing ? `${local}+${reply.ticketNumber}@${domain}` : mailbox.address,
+      subject: replySubjectOf(reply.customerSubject, language),
+      messageId,
+      inReplyTo: conversation?.inReplyTo ?? null,
+      references: conversation?.references ?? [],
+      date: this.deps.clock.now(),
+      text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote: conversation?.quote ?? null }),
+      attachments,
+    });
+  }
+
+  private async failed(failure: { readonly kind: string; readonly retryAt?: Date }, mailbox: SupportMailbox, wait: ReplyDeliveryOutcome): Promise<ReplyDeliveryOutcome> {
+    if (failure.kind === 'REVOKED') {
+      const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: this.deps.tenantId(), reason: 'reply-delivery' } });
+      if (mailbox.disconnect('REVOKED', ctx)) {
+        const saved = await this.deps.mailboxes.save(mailbox);
+        if (saved.isOk()) this.deps.logger.warn('mailbox_disconnected', { mailboxId: mailbox.id, reason: 'REVOKED' });
+      }
+      return wait;
+    }
+    return failure.retryAt === undefined ? { kind: 'TRANSIENT_FAILURE' } : { kind: 'TRANSIENT_FAILURE', retryAt: failure.retryAt };
+  }
+}

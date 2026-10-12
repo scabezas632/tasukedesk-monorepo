@@ -42,7 +42,14 @@ import type { SupportMailboxRepository } from './domain/support-mailbox.reposito
 import { IdentityModule } from '../identity/identity.module.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_EXISTENCE_DIRECTORY } from '../products/products.tokens.js';
+import { PRODUCT_EXISTENCE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
+import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
+import type { CustomerReplyChannel } from '../ticketing/application/ports/customer-reply.channel.js';
+import { CUSTOMER_REPLY_CHANNEL } from '../ticketing/ticketing.tokens.js';
+import { SwitchableReplyChannel } from '../ticketing/infrastructure/delivery/switchable-reply-channel.js';
+import { EmailReplyChannel } from './infrastructure/outbound/email-reply.channel.js';
+import { MongoSentReplyLedger, SentReplySchema } from './infrastructure/persistence/mongo-sent-reply.ledger.js';
+import type { SentReplyDoc } from './infrastructure/persistence/mongo-sent-reply.ledger.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
@@ -64,17 +71,23 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { SupportMailboxSchema } from './infrastructure/persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from './infrastructure/persistence/support-mailbox.schema.js';
 
-/** Registers the poller of the mailboxes in the scheduler before the runner starts (ADR-0006). */
+/**
+ * Registers the poller of the mailboxes in the scheduler before the runner starts (ADR-0006), and plugs the e-mail channel into ticketing's customer channel
+ * (ADR-0048 §8): replies to e-mail tickets leave by the mailbox of their product from now on.
+ */
 @Injectable()
 class EmailTaskRegistration implements OnModuleInit {
   constructor(
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(PollMailbox) private readonly poll: PollMailbox,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(CUSTOMER_REPLY_CHANNEL) private readonly customerChannel: CustomerReplyChannel,
+    @Inject(EmailReplyChannel) private readonly emailChannel: EmailReplyChannel,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new PollMailboxTaskHandler(this.poll, this.clock, new NestAppLogger(PollMailboxTaskHandler.name)));
+    if (this.customerChannel instanceof SwitchableReplyChannel) this.customerChannel.use(this.emailChannel);
   }
 }
 
@@ -167,6 +180,16 @@ class EmailEventRegistration implements OnModuleInit {
       useFactory: (mailboxes: SupportMailboxRepository, cursors: MailboxCursorStore, mailbox: Mailbox, process: ProcessInboundEmail, contexts: DomainContextFactory, clock: Clock, config: ConfigType<typeof gmailConfig>) =>
         new PollMailbox({ mailboxes, cursors, mailbox, process, contexts, clock, logger: new NestAppLogger(PollMailbox.name), intervalMs: config.pollIntervalSeconds * 1000 }),
       inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CURSORS, MAILBOX, ProcessInboundEmail, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY],
+    },
+    // The way out (ADR-0048 §8-9): the customer channel of e-mail tickets.
+    {
+      provide: EmailReplyChannel,
+      useFactory: (mailboxes: SupportMailboxRepository, mailbox: Mailbox, settings: ReplySettingsDirectory, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock) =>
+        new EmailReplyChannel({
+          mailboxes, mailbox, settings, contexts, clock, logger: new NestAppLogger(EmailReplyChannel.name), tenantId: () => tenants.current(),
+          ledger: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
+        }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TICKET_REPLY_SETTINGS_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK],
     },
     EmailTaskRegistration,
     {

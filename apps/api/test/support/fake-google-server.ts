@@ -143,6 +143,17 @@ export class FakeGoogle {
     return account;
   }
 
+  /** Forgets every account, code, failure and request: a test starts from an empty Google. */
+  reset(): void {
+    this.accounts.clear();
+    this.codes.clear();
+    this.failures.length = 0;
+    this.requests.length = 0;
+    this.rewriteMessageId = false;
+    this.consentAs = undefined;
+    this.denyConsent = false;
+  }
+
   /** A refresh token of `email` minted without the consent screen (a test that starts connected). */
   refreshTokenFor(email: string): string {
     const token = `1//refresh-${base64url(randomBytes(12))}`;

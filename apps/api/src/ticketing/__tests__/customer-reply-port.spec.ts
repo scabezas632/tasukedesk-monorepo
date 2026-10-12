@@ -23,6 +23,16 @@ describe('the outbound customer port (golden rule 1)', () => {
       .map((file) => relative(SRC, file))
       .sort();
 
-    expect(importers).toEqual(['ticketing/application/deliver-reply.ts', 'ticketing/infrastructure/delivery/not-configured-reply-channel.ts', 'ticketing/ticketing.module.ts'].sort());
+    expect(importers).toEqual(
+      [
+        'ticketing/application/deliver-reply.ts',
+        'ticketing/infrastructure/delivery/not-configured-reply-channel.ts',
+        'ticketing/infrastructure/delivery/switchable-reply-channel.ts',
+        'ticketing/ticketing.module.ts',
+        // ADR-0048 §8: the e-mail adapter of the port, and the module that plugs it in.
+        'email/infrastructure/outbound/email-reply.channel.ts',
+        'email/email.module.ts',
+      ].sort(),
+    );
   });
 });

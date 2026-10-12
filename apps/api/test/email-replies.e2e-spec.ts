@@ -1,0 +1,100 @@
+import { randomBytes } from 'node:crypto';
+import PostalMime from 'postal-mime';
+import type { Connection } from 'mongoose';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { PollMailbox } from '../src/email/application/poll-mailbox.js';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { DeliverReply } from '../src/ticketing/application/deliver-reply.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { FakeGoogle } from './support/fake-google-server.js';
+import { connectMailbox } from './support/mailbox-connection.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+const SUPPORT = 'soporte@acme.example.com';
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
+await google.start();
+
+/** A reply of the panel leaving by the mailbox of the product, and the customer's answer coming back (ADR-0048 §8-9), against the fake of Gmail. */
+describe('email through the app: replies', () => {
+  const world = configurationWorld({
+    gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
+    secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+    scheduler: { enabled: false },
+  });
+  const { w } = world;
+  let support: string;
+  let ticketId: string;
+
+  afterAll(async () => {
+    await google.stop();
+  });
+  beforeEach(async () => {
+    await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'attachments', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    google.reset();
+    support = await connectMailbox(w, await world.productAdminOf(w.productA), google, SUPPORT, w.productA);
+    google.deliver(SUPPORT, ['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Cc: bo@example.org', 'Subject: Mi pedido', 'Message-ID: <first@example.org>', 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', '', 'No llega'].join('\r\n'));
+    await poll();
+    ticketId = fromBinary((await w.connection.collection('tickets').findOne({}))?._id as never);
+  });
+
+  const poll = () => w.app.get(PollMailbox).execute({ tenantId: TEST_TENANT_ID, mailboxId: support });
+  const deliver = (messageId: string, attempt = 1) => w.app.get(DeliverReply).execute({ tenantId: TEST_TENANT_ID, messageId, attempt });
+  const reply = async (body: string, attachmentIds: string[] = []): Promise<string> => {
+    const sent = await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body, ...(attachmentIds.length === 0 ? {} : { attachmentIds }) }).expect(201);
+    w.clock.advance({ seconds: 11 }); // past the undo window
+    return (sent.body as { id: string }).id;
+  };
+
+  it('leaves in the customer\'s Gmail thread with the conversation\'s headers, the subaddressed Reply-To and the file, and the customer\'s answer threads back', async () => {
+    const upload = await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.ada)).attach('file', PNG, { filename: 'captura.png', contentType: 'image/png' }).expect(201);
+    const replyId = await reply('Ya salió hoy.', [(upload.body as { id: string }).id]);
+    expect(await deliver(replyId)).toEqual({ kind: 'COMPLETED' });
+
+    const [sent] = google.sent(SUPPORT);
+    const inbox = google.account(SUPPORT).messages;
+    expect(sent?.threadId).toBe([...inbox.values()][0]?.threadId);
+    const parsed = await PostalMime.parse(sent?.raw ?? '');
+    expect(parsed).toMatchObject({
+      from: { address: SUPPORT },
+      to: [{ address: 'jane@example.org' }],
+      cc: [{ address: 'bo@example.org' }],
+      replyTo: [{ address: 'soporte+AAA-1@acme.example.com' }],
+      subject: 'Re: Mi pedido',
+      inReplyTo: '<first@example.org>',
+    });
+    expect(parsed.messageId).toMatch(/^<AAA-1\.[0-9a-f]{32}@acme\.example\.com>$/);
+    expect(parsed.text).toContain('Ya salió hoy.');
+    expect(parsed.text).toContain('> No llega');
+    expect(parsed.attachments.map((file) => file.filename)).toEqual(['captura.png']);
+    const stored = await w.connection.collection('messages').findOne({ 'reply.status': 'SENT' });
+    expect(`<${String((stored?.['email'] as { messageId: string }).messageId)}>`).toBe(parsed.messageId);
+
+    google.deliver(SUPPORT, ['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <answer@example.org>', `In-Reply-To: ${parsed.messageId ?? ''}`, 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', '', 'Llegó, gracias'].join('\r\n'));
+    await poll();
+    expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
+    expect(await w.connection.collection('messages').countDocuments({ 'email.messageId': 'answer@example.org' })).toBe(1);
+  });
+
+  it('never sends twice: an attempt whose answer was lost is found in the Sent mail by our Message-ID', async () => {
+    const replyId = await reply('Una sola vez');
+    expect(await deliver(replyId)).toEqual({ kind: 'COMPLETED' });
+    await w.connection.collection('messages').updateOne({ 'reply.status': 'SENT' }, { $set: { 'reply.status': 'SENDING' } }); // as if the runner died after sending
+    await w.connection.collection('email_sent_replies').deleteMany({}); // and the record of the send was lost too
+    expect(await deliver(replyId, 2)).toEqual({ kind: 'COMPLETED' });
+    expect(google.sent(SUPPORT)).toHaveLength(1);
+  });
+
+  it('waits without spending attempts while the mailbox is disconnected, and says the mailbox needs connecting', async () => {
+    const replyId = await reply('Cuando vuelva la casilla');
+    google.revoke(SUPPORT);
+    const waited = await deliver(replyId);
+    expect(waited.kind).toBe('DEFERRED');
+    const waiting = await w.connection.collection('messages').findOne({ 'reply.status': 'SENDING' });
+    expect(waiting?.['reply']).toMatchObject({ status: 'SENDING' });
+    expect(((await w.as(w.http.get('/v1/mailboxes'), await world.productAdminOf(w.productA)).expect(200)).body as { items: Array<{ status: string }> }).items[0]?.status).toBe('DISCONNECTED');
+    expect(google.sent(SUPPORT)).toHaveLength(0);
+  });
+});

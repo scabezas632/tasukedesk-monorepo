@@ -7,13 +7,14 @@ import { DeliveryStatus, ReplyFailureReason } from '../domain/message.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { TicketSource } from '../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
 import { moveReply } from './load-reply.js';
 import { ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import type { CustomerReplyChannel, OutboundAttachment, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
 export const REPLY_DELIVERY_ATTEMPTS = 4;
@@ -53,7 +54,12 @@ export interface DeliverReplyDeps {
   /** The rows and the bytes of the files a reply sends (ADR-0049); without them, a reply with files is a wiring fault. */
   readonly attachments?: AttachmentRepository;
   readonly store?: AttachmentStore;
+  /** The e-mail conversations (ADR-0048 §8): who is in copy and where the thread is. Without it, an e-mail reply carries no conversation. */
+  readonly conversations?: EmailConversationRepository;
 }
+
+/** At most this many `Message-ID`s go in `References`: the newest ones. */
+const MAX_REFERENCES = 20;
 
 /**
  * The delivery half of `ReplyToCustomer` (ADR-0008, ADR-0048 §8-9), run by the scheduler task the reply scheduled: the only holder of the outbound customer
@@ -117,11 +123,12 @@ export class DeliverReply {
       to: { displayName: ticket.contact.displayName, email: ticket.contact.email },
       attachments: files,
       previousAttemptUncertain,
+      ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket.id, reply.id, ticket.contact.email) }),
     };
     const outcome = await this.handOver(outbound);
     switch (outcome.kind) {
       case 'SENT':
-        return this.delivered(reply, ctx);
+        return this.delivered(reply, ctx, outcome.emailMessageId);
       case 'PERMANENT_FAILURE':
         logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
         return this.fail(reply, outcome.reason, ctx);
@@ -196,9 +203,29 @@ export class DeliverReply {
     }
   }
 
-  private async delivered(reply: Message, ctx: DomainContext): Promise<TaskOutcome> {
-    await this.move(reply.id, (message) => message.markDelivered(ctx));
+  private async delivered(reply: Message, ctx: DomainContext, emailMessageId?: string): Promise<TaskOutcome> {
+    await this.move(reply.id, (message) => message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId }));
     return TaskOutcome.completed();
+  }
+
+  /**
+   * The conversation of an e-mail ticket as the reply carries it (ADR-0048 §8): the participants in copy, the provider's threads, the `Message-ID`s the
+   * customer has seen and the last message of a customer to quote. Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
+   */
+  private async conversationOf(ticketId: string, replyId: string, contactAddress: string): Promise<OutboundConversation> {
+    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticketId)).map((found) => found.toSnapshot());
+    const thread = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== replyId && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
+    const seen = thread.flatMap((message) => message.emailMessageId ?? []);
+    const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined);
+    const quote = lastCustomer === undefined ? null : lastCustomer.toSnapshot();
+    const contact = contactAddress.trim().toLowerCase();
+    return {
+      cc: conversation.isSome() ? conversation.unwrap().participants.filter((address) => address !== contact) : [],
+      threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
+      inReplyTo: seen[seen.length - 1] ?? null,
+      references: seen.slice(-MAX_REFERENCES),
+      quote: quote === null ? null : { body: (quote.email?.quoteStart === null || quote.email?.quoteStart === undefined ? quote.body : quote.body.slice(0, quote.email.quoteStart)).trimEnd(), at: quote.createdAt },
+    };
   }
 
   private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
