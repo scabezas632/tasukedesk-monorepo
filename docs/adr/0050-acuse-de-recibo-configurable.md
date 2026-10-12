@@ -91,3 +91,40 @@ dos excepciones.
   cuerpo de un spam.
 - **Enviar el acuse por `ReplyToCustomer`:** necesitaría un agente como autor y contaría como primera respuesta del SLA.
 - **Acuse también en triage, con el número `TRI-`:** sin producto no hay plantilla, idioma ni remitente que elegir.
+
+## Nota de implementación (SP-5, piloto)
+
+Lo implementado sigue esta decisión; estas precisiones no la cambian:
+
+- **Ajuste y API.** `products` guarda `acknowledgement: { enabled, template }` (`null` hasta configurarlo: apagado).
+  `GET`/`PUT /v1/products/:productId/acknowledgement`: lo leen todos los agentes con rol en el producto, junto con el texto
+  sugerido en el idioma del cliente (`defaultTemplate`); lo cambia el `PRODUCT_ADMIN` (422
+  `INVALID_ACKNOWLEDGEMENT_SETTINGS` para un campo desconocido, un texto mal formado o encenderlo sin plantilla). El
+  evento `products.acknowledgement-configured` solo lleva el id del producto. La regla de la plantilla vive en el núcleo
+  compartido porque la aplican `products` al guardar y `ticketing` al enviar.
+- **Panel.** El editor está en Producto › Respuestas al cliente, debajo de los ajustes de respuesta: interruptor, «Usar
+  el texto sugerido», selector de campos que los inserta donde está el cursor, vista previa con el remitente (el nombre
+  del equipo) y el asunto (`Re:` y un asunto de ejemplo), y la lista de cuándo no se envía.
+- **Una vez por ticket (§4.4).** La marca no vive en el documento del ticket sino en `system_notices`, un registro por
+  ticket y tipo de aviso con índice único `{tenantId, ticketId, kind}`, abierto con un upsert: la escritura condicional
+  que pide la decisión, sin tocar el agregado `Ticket` ni su versión. Solo un registro `PENDING` cambia; queda `SENT`,
+  `SKIPPED` (con el motivo) o `FAILED`.
+- **Límite por dirección (§4.5).** `system_notice_quotas` guarda, por dirección, producto y tipo de aviso, los instantes de
+  las últimas 24 horas; una sola actualización atómica agrega el nuevo solo si hay menos de 3 (vale con varias réplicas).
+  La dirección se guarda solo como SHA-256 de su forma normalizada. Pasado el límite se registra `RATE_LIMITED` y una
+  línea de log `system_notice_rate_limited`, que hace de métrica hasta que la instalación tenga métricas.
+- **Correo automático (§4.3).** El filtro de ADR-0024 corre antes de abrir el ticket: un correo automático nunca abre uno,
+  así que no llega a pedir acuse. El acuse revisa además las direcciones de sistema (`noreply` y sus variantes,
+  `mailer-daemon`, `postmaster`, `bounce`) y las casillas de la instalación (el directorio global de direcciones).
+- **Disparo (§5).** Un consumidor de `TicketOpened` (`ticketing-acknowledgement`) programa la tarea
+  `ticketing.send-system-notice` para un ticket de producto con fuente `EMAIL`, incluido el seguimiento de un `CLOSED`.
+  Una división (`origin.kind = SPLIT`) no tiene acuse: el cliente no escribió nada nuevo.
+- **Envío (§5).** `SendSystemNotice` es el único que tiene el puerto `SystemNoticeChannel` (una prueba de arquitectura
+  revisa las importaciones). El correo va solo al contacto del ticket, sin copias, con `In-Reply-To` y `References` al
+  correo que abrió el ticket y con el `Message-ID` `<NÚMERO.<id del aviso>@dominio>`, que una respuesta del cliente usa para
+  hilarse. Se reintenta 4 veces (1, 5 y 15 minutos); sin casilla conectada espera hasta una hora sin gastar intentos y
+  después se abandona con el motivo `CHANNEL_UNAVAILABLE`.
+- **Línea de tiempo (§5).** El acuse enviado emite `ticketing.acknowledgement-sent` (ids), que queda en la auditoría del
+  ticket. La vista del ticket en el panel todavía no muestra esa línea.
+- **Pendiente.** El `Message-ID` del acuse no se suma a los `References` de las respuestas siguientes (sí el del correo
+  del cliente), y el contador por motivo es una línea de log.

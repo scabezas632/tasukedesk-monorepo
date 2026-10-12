@@ -75,3 +75,19 @@ se defina. El estado visible para el cliente sigue pendiente (conflicto C14 de d
 - **Guardar en silencio el mensaje del widget en un `DISCARDED`:** el cliente no sabría que nadie lo va a leer.
 - **Restaurar o abrir un ticket nuevo ante un mensaje a un `DISCARDED`:** el spam esquivaría el descarte.
 - **Avisar también ante `SPAM` o `AUTOMATED`:** confirma casillas y arma bucles de respuestas automáticas.
+
+## Nota de implementación (SP-5, aviso de `NOT_SUPPORT`)
+
+Lo implementado sigue esta decisión (§3 y §4, con la ampliación de ADR-0050); estas precisiones no la cambian:
+
+- Un correo que `ReceiveEmail` guarda en un ticket descartado como `NOT_SUPPORT` (o en el descartado al final de una cadena
+  de seguimientos) programa, en la misma transacción, la tarea `ticketing.send-system-notice`. `SPAM` y `AUTOMATED` nunca la
+  programan.
+- `SendSystemNotice` lo envía por el puerto de avisos del sistema con las mismas reglas que el acuse de ADR-0050: un
+  registro por ticket en `system_notices` (a lo sumo un aviso por ticket descartado), solo a remitentes autenticados que no
+  sean direcciones de sistema ni casillas de la instalación, nunca por una casilla en solo lectura y a lo sumo 3 por
+  dirección y producto en 24 horas. Si el ticket ya no está descartado por `NOT_SUPPORT` cuando corre, no sale.
+- El texto y el asunto son fijos, en el idioma del cliente del producto («Tu mensaje no llegó a soporte»): no repiten el
+  asunto del cliente ni el número del ticket. El `Message-ID` es `<notice.<id>@dominio>` y el `Reply-To` es la dirección de
+  la casilla, sin subdirección. Lleva `Auto-Submitted: auto-replied` y `X-Auto-Response-Suppress: All`.
+- Lo enviado emite `ticketing.not-support-notice-sent` (ids), que queda en la auditoría del ticket.

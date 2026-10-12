@@ -35,6 +35,28 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
 5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
    entregaron: un corte a mitad se vuelve a leer (sin duplicar nada).
 
+## Acuse de recibo y aviso de `NOT_SUPPORT` (ADR-0050, ADR-0035 §3-4)
+
+1. `TicketOpened` de un ticket nuevo por correo de un producto (también el seguimiento de un `CLOSED`) llega desde el
+   outbox a su consumidor, que programa la tarea `ticketing.send-system-notice` con el ticket y el correo que lo abrió.
+   Nunca para el widget, la API, un ticket en triage ni una división. Un correo que se guarda en un ticket descartado como
+   `NOT_SUPPORT` programa la misma tarea, en la misma transacción, para el aviso fijo; `SPAM` y `AUTOMATED` nunca.
+2. `SendSystemNotice` abre primero el registro del ticket y del tipo de aviso (uno solo por ticket: una segunda ejecución
+   no envía nada). Después decide: el acuse solo si el producto lo tiene encendido y el ticket sigue en su producto sin
+   descartar; el aviso solo si el ticket sigue descartado por `NOT_SUPPORT`; ambos solo a un remitente autenticado (SPF o
+   DKIM alineado) que no sea una dirección de sistema (`noreply`, `mailer-daemon`, `postmaster`, `bounce`) ni una casilla
+   de la instalación, y nunca por una casilla en solo lectura. Al final cuenta el límite: 3 por dirección y producto en
+   24 horas. Lo que no sale queda en el registro con su motivo y en una línea de log sin datos personales.
+3. El texto es la plantilla del producto con sus campos (`{{ticket.number}}`, `{{ticket.subject}}` recortado a 120
+   caracteres en una línea, `{{product.name}}`) o el texto fijo del aviso en el idioma del cliente; nunca el mensaje.
+4. Sale por el puerto de avisos del sistema: desde la casilla del producto, en el hilo del correo, solo al contacto, con
+   el nombre del equipo (`PRODUCT_ONLY`), `Auto-Submitted: auto-replied` y `X-Auto-Response-Suppress: All`. El acuse
+   lleva `Re:` y el asunto del cliente, un `Message-ID` con el número y el `Reply-To` con subdirección si la casilla lo
+   tiene encendido; el aviso tiene asunto fijo y no nombra el ticket.
+5. Un fallo se reintenta como una respuesta (1, 5 y 15 minutos); sin casilla conectada espera hasta una hora; después se
+   abandona con un log. El ticket no cambia. Lo enviado queda en la auditoría del ticket
+   (`ticketing.acknowledgement-sent`, `ticketing.not-support-notice-sent`).
+
 ## Correo automático y descarte (ADR-0024)
 
 El adaptador de correo ignora, sin almacenarlos, los mensajes con `Auto-Submitted` distinto de
@@ -45,7 +67,9 @@ no agrega mensaje ni reabre el ticket). Solo queda un log sin datos personales y
 Lo que igualmente entra y no es soporte se descarta: cualquier agente con equipo (ticket en
 `PENDING_TRIAGE`, ADR-0051) o del `ownerTeamId` (ticket de producto en categoría `NEW` sin respuesta
 pública previa) ejecuta `DiscardTicket` con motivo `SPAM`, `AUTOMATED` o `NOT_SUPPORT`. El ticket pasa a
-`DISCARDED`, no se borra, no se avisa al cliente y no cuenta en el SLA ni en las métricas de soporte.
+`DISCARDED`, no se borra, no se avisa al cliente y no cuenta en el SLA ni en las métricas de soporte. Si después el cliente
+escribe por correo a un ticket descartado como `NOT_SUPPORT`, recibe una sola vez el aviso fijo de ADR-0035 (ver «Acuse de
+recibo y aviso de `NOT_SUPPORT`»).
 `RestoreDiscardedTicket` lo devuelve a su estado anterior hasta 30 días después.
 
 ## Triage
@@ -68,8 +92,9 @@ Si no es soporte, quien atiende la cola lo descarta (`DiscardTicket`). Restaurar
 ticket descartado desde triage todavía no está disponible (SP-9).
 
 En la Fase 2, el ticket se anuncia en un canal de triage configurable y, al clasificarse, el
-hilo se mueve o enlaza al canal del producto; el cliente puede recibir un acuse de recibo con
-el número `TRI-` mientras está en triage (ADR-0018).
+hilo se mueve o enlaza al canal del producto. El cliente no recibe acuse de recibo en triage ni
+al clasificarse: sin producto no hay plantilla, idioma ni remitente (ADR-0050 §4, que modifica
+ADR-0018).
 
 ## Derivación
 

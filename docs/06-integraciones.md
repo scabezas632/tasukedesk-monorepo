@@ -83,12 +83,23 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   ingreso es idéntico (tickets, hilos, adjuntos, triage), pero nada sale hacia el cliente desde los tickets de esa casilla
   (la que recibió el correo o la del producto): `ReplyToCustomer` y el reenvío responden 409 `MAILBOX_READ_ONLY`, una
   respuesta que esperaba al cambiar de modo falla con ese motivo y no se envía al volver a Activa, y el acuse de
-  ADR-0050 y el aviso de ADR-0035 consultarán la misma verificación. Sirve para un piloto en paralelo con otra mesa de
+  ADR-0050 y el aviso de ADR-0035 consultan la misma verificación y no salen (motivo `MAILBOX_READ_ONLY`). Sirve para un piloto en paralelo con otra mesa de
   ayuda: Tasuke lee la casilla con la API y solo agrega sus etiquetas (`Tasuke/Procesado`, o `Tasuke/Error` para un correo
   que no pudo tomar), sin archivar ni borrar
   ([13](13-instalacion.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
-- **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
-  sumo uno por ticket.
+- **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto; lo escribe el `PRODUCT_ADMIN` en el panel
+  (Producto › Respuestas al cliente) desde un texto sugerido en el idioma del cliente, con un selector de campos
+  (`{{ticket.number}}`, `{{ticket.subject}}`, `{{product.name}}`) y una vista previa. Lo dispara `TicketOpened` desde el
+  outbox y sale por el puerto de avisos del sistema (`SystemNoticeChannel`), desde la casilla del producto, en el hilo del
+  correo, solo al remitente, con el nombre del equipo, `Re:` y el asunto original, un `Message-ID` con el número, el
+  `Reply-To` con subdirección si la casilla lo tiene encendido, `Auto-Submitted: auto-replied` y
+  `X-Auto-Response-Suppress: All`. Solo a remitentes autenticados que no sean `noreply`, `mailer-daemon`, `postmaster`,
+  `bounce` ni otra casilla de la instalación; nunca en triage ni por una casilla en solo lectura; a lo sumo uno por
+  ticket y 3 por dirección y producto en 24 horas (contados en Mongo, guardando solo un hash de la dirección). Los fallos se
+  reintentan como una respuesta y luego se abandonan con un log; el ticket no cambia.
+- **Aviso de `NOT_SUPPORT` (ADR-0035 §3-4):** un correo que llega a un ticket descartado como `NOT_SUPPORT` se guarda sin
+  reabrirlo y recibe, una sola vez por ticket, un aviso de texto fijo (en el idioma del cliente, con asunto fijo, sin el
+  número ni nada del ticket) por el mismo puerto y con las mismas reglas. Nunca para `SPAM` ni `AUTOMATED`.
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto
   de `no` (RFC 3834), `Precedence: bulk|list|junk`, rebotes (`multipart/report` con
   `report-type=delivery-status`) y los marcados como spam por el proveedor, tanto para tickets
