@@ -42,7 +42,12 @@ const { t, locale } = useI18n();
         class="attached__blocked"
         data-part="attachment-blocked"
       >{{ attachment.filename }} · {{ t(`tickets.attachments.scan.${attachment.scanStatus}`) }}</span>
-      <span class="attached__meta">{{ formatBytes(attachment.size, locale) }}<template v-if="attachment.scanStatus === 'NOT_SCANNED'"> · {{ t('tickets.attachments.notScanned') }}</template></span>
+      <span class="attached__meta">{{ formatBytes(attachment.size, locale) }}<template v-if="attachment.scanStatus === 'NOT_SCANNED' && !attachment.derived"> · {{ t('tickets.attachments.notScanned') }}</template></span>
+      <span
+        v-if="attachment.derived"
+        class="attached__meta"
+        data-part="attachment-derived"
+      >{{ t('tickets.attachments.derived') }}</span>
     </li>
   </ul>
 </template>

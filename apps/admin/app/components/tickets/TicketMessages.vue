@@ -4,6 +4,8 @@ import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
+import { formatBytes } from '../../utils/attachments';
+import { splitQuote } from '../../utils/email-message';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import InternalNote from './InternalNote.vue';
@@ -84,9 +86,44 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           >{{ t('tickets.message.public') }}</span>
         </header>
         <p
+          v-if="message.email && !message.email.senderAuthenticated"
+          class="message__unverified"
+          data-part="unverified-sender"
+          :title="t('tickets.email.unverifiedHint')"
+        >
+          {{ t('tickets.email.unverified') }}
+        </p>
+        <p
           class="message__body"
           data-part="body"
-        >{{ message.body }}</p>
+        >{{ splitQuote(message.body, message.email?.quoteStart).visible }}</p>
+        <details
+          v-if="splitQuote(message.body, message.email?.quoteStart).quoted !== ''"
+          class="message__quote"
+          data-part="quoted"
+        >
+          <summary>{{ t('tickets.email.showQuoted') }}</summary>
+          <p class="message__body">{{ splitQuote(message.body, message.email?.quoteStart).quoted }}</p>
+        </details>
+        <p
+          v-if="message.email?.truncated"
+          class="message__note"
+          data-part="truncated"
+        >
+          {{ t('tickets.email.truncated') }}
+        </p>
+        <ul
+          v-if="message.email && message.email.rejectedAttachments.length > 0"
+          class="message__note"
+          data-part="rejected-attachments"
+        >
+          <li
+            v-for="(file, index) in message.email.rejectedAttachments"
+            :key="index"
+          >
+            {{ t('tickets.email.rejected', { name: file.filename, size: formatBytes(file.size, locale), reason: t(`tickets.email.rejectedReason.${file.reason}`) }) }}
+          </li>
+        </ul>
         <MessageAttachments
           :ticket-id="ticketId"
           :attachments="message.attachments"
@@ -253,5 +290,22 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
 .message__split {
   margin-inline-start: auto;
   min-height: 2.25rem;
+}
+
+.message__unverified {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--triage-urgent-ink);
+}
+
+.message__quote summary,
+.message__note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.message__quote > .message__body {
+  color: var(--color-ink-muted);
 }
 </style>

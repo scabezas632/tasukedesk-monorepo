@@ -63,6 +63,7 @@ export {
   assignTicketRequestSchema,
   attachmentScanStatusSchema,
   attachmentSchema,
+  messageEmailSchema,
   noteRequestSchema,
   changeTicketPriorityRequestSchema,
   changeTicketTopicRequestSchema,

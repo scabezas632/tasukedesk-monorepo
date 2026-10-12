@@ -58,6 +58,23 @@ describe('email through the app: inbound mail', () => {
     expect(JSON.stringify(outbox)).not.toMatch(/jane|pedido/i);
   });
 
+  it('shows the agents the e-mail details: an unverified sender, the original HTML as a derived file, the files it could not keep', async () => {
+    const raw = [
+      'From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Captura', 'Message-ID: <html@example.org>', 'Content-Type: multipart/mixed; boundary=b', '',
+      '--b', 'Content-Type: text/html; charset=utf-8', '', '<p>Mira <b>esto</b></p>',
+      '--b', 'Content-Type: application/octet-stream; name=setup.exe', 'Content-Disposition: attachment; filename=setup.exe', 'Content-Transfer-Encoding: base64', '', 'TVqQAAMAAAA=',
+      '--b--',
+    ].join('\r\n');
+    google.deliver(SUPPORT, raw);
+    await poll();
+    const ticketId = fromBinary((await tickets())[0]?._id as never);
+    const view = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { messages: Array<{ body: string; email: unknown; attachments: Array<{ filename: string; derived?: boolean; contentType: string }> }> };
+    const [message] = view.messages;
+    expect(message?.body).toBe('Mira esto');
+    expect(message?.email).toEqual({ senderAuthenticated: false, quoteStart: null, truncated: false, rejectedAttachments: [{ filename: 'setup.exe', size: 8, reason: 'TYPE_NOT_ALLOWED' }] });
+    expect(message?.attachments).toEqual([expect.objectContaining({ filename: 'correo-original.html.txt', derived: true, contentType: 'text/plain; charset=utf-8' })]);
+  });
+
   it('threads an answer back by In-Reply-To and by the subaddress, and opens a new ticket for an unauthenticated non-participant', async () => {
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
     await poll();

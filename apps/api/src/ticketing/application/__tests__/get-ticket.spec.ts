@@ -220,9 +220,9 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         excerpt: 'My invoice is wrong',
         discard: null,
         messages: [
-          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [] },
-          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [] },
-          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [] },
+          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
+          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },
+          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [], email: null },
         ],
       });
       expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data

@@ -277,6 +277,8 @@ export class FakeGoogle {
         const message = this.deliver(String(input['email']), Buffer.from(String(input['raw']), 'base64'), { labelIds: input['labelIds'] as string[] | undefined });
         return send(response, 200, { id: message.id, threadId: message.threadId });
       }
+      case '/_fake/health':
+        return send(response, 200, { ok: true });
       case '/_fake/sent':
         return send(response, 200, { sent: this.sent(String(input['email'])) });
       case '/_fake/revoke':

@@ -350,6 +350,20 @@
         "PENDING": "En análisis, bloqueado",
         "CLEAN": "Analizado",
         "INFECTED": "Bloqueado: el antivirus encontró un problema"
+      },
+      "derived": "Generado del correo · solo agentes"
+    },
+    "email": {
+      "unverified": "Remitente no verificado",
+      "unverifiedHint": "El correo no pasó SPF ni DKIM alineados con su remitente: puede no ser de quien dice.",
+      "showQuoted": "Mostrar texto citado",
+      "truncated": "El correo era más largo: el texto completo está en el adjunto «mensaje-completo.txt».",
+      "rejected": "No se guardó {name} ({size}): {reason}.",
+      "rejectedReason": {
+        "TOO_LARGE": "es demasiado grande",
+        "TOO_MANY": "el correo trae demasiados archivos",
+        "TYPE_NOT_ALLOWED": "el tipo de archivo no está permitido",
+        "EMPTY": "está vacío"
       }
     }
   },

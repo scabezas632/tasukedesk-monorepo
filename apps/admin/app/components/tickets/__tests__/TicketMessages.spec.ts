@@ -38,6 +38,24 @@ describe('the conversation', () => {
     expect(note!.find('[data-part="visibility"]').exists()).toBe(false);
   });
 
+  it('marks an unverified e-mail sender, folds the quoted history and names the files that were not kept (ADR-0048 §4, §6)', () => {
+    const email = { senderAuthenticated: false, quoteStart: 9, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 1024, reason: 'TYPE_NOT_ALLOWED' as const }] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body: 'Gracias!\n\nEl lunes Ana escribió:\n> hola', email }] }).find('article');
+    expect(article.get('[data-part="unverified-sender"]').text()).toBe('Remitente no verificado');
+    expect(article.get('[data-part="body"]').text()).toBe('Gracias!');
+    expect(article.get('[data-part="quoted"] summary').text()).toBe('Mostrar texto citado');
+    expect(article.get('[data-part="quoted"]').text()).toContain('> hola');
+    expect(article.find('[data-part="truncated"]').exists()).toBe(true);
+    expect(article.get('[data-part="rejected-attachments"]').text()).toContain('setup.exe');
+  });
+
+  it('shows a message of an authenticated sender without the mark', () => {
+    const email = { senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, email }] }).find('article');
+    expect(article.find('[data-part="unverified-sender"]').exists()).toBe(false);
+    expect(article.find('[data-part="quoted"]').exists()).toBe(false);
+  });
+
   it('shows the body as text, never as markup', () => {
     const wrapper = make({ messages: [{ ...ticket().messages[0]!, body: '<img src=x onerror=alert(1)>' }] });
     expect(wrapper.find('img').exists()).toBe(false);

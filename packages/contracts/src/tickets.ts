@@ -95,8 +95,31 @@ export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLE
  * message), the type detected from its content, its size and what the scanner said. Never where its bytes are: they are downloaded through the API only.
  */
 export const attachmentSchema = z
-  .object({ id, filename: z.string(), contentType: z.string(), size: z.number().int().min(0), scanStatus: attachmentScanStatusSchema })
+  .object({
+    id,
+    filename: z.string(),
+    contentType: z.string(),
+    size: z.number().int().min(0),
+    scanStatus: attachmentScanStatusSchema,
+    /** Made by Tasuke from an e-mail (ADR-0048 §6: the original HTML, the whole text of a long body): agents only, never in the customer's view. */
+    derived: z.boolean().optional(),
+  })
   .meta({ id: 'Attachment' });
+
+/**
+ * What the agents read of a message that came by e-mail (ADR-0048 §4, §6): whether its sender passed SPF or DKIM aligned with From (the panel marks it «not
+ * verified» otherwise), where the quoted history starts in the body (folded by the panel), whether the body was cut at 20,000 characters (the whole text is a
+ * derived file), and the files that were not kept, with why.
+ */
+export const messageEmailSchema = z
+  .object({
+    senderAuthenticated: z.boolean(),
+    quoteStart: z.number().int().min(0).nullable(),
+    truncated: z.boolean(),
+    rejectedAttachments: z.array(z.object({ filename: z.string(), size: z.number().int().min(0), reason: z.enum(['TOO_LARGE', 'TOO_MANY', 'TYPE_NOT_ALLOWED', 'EMPTY']) })),
+  })
+  .meta({ id: 'MessageEmail' });
+export type MessageEmail = z.infer<typeof messageEmailSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
 
 /** The delivery state of a reply (ADR-0008, ADR-0048 §9): `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
@@ -225,6 +248,11 @@ export const agentTicketViewSchema = z
         reply: replyDeliverySchema.nullable(),
         /** Its files (ADR-0049), with what the scanner said; those of a note are as internal as the note. */
         attachments: z.array(attachmentSchema),
+        /**
+         * What the e-mail channel knows of a customer's e-mail (ADR-0048); `null` for every other message, an agent's e-mail note and a reply included. Optional
+         * in the contract so that clients built before the e-mail channel keep reading the view; the API always sends it.
+         */
+        email: messageEmailSchema.nullable().optional(),
       }),
     ),
   })

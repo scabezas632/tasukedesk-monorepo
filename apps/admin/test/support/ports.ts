@@ -6,6 +6,8 @@ export const ports = {
   /** The development servers that serve the component catalog (`/_design` exists only in development): one for the checks, one for the screenshots, so two specs never start the same port. */
   design: Number(process.env.E2E_DESIGN_PORT ?? 3102),
   designShots: Number(process.env.E2E_DESIGN_PORT ?? 3102) + 1,
+  /** A fake of Google's OAuth and Gmail endpoints (the API's `fake-google` script): the mailbox of the stack (ADR-0048), no real Google call. */
+  google: Number(process.env.E2E_FAKE_GOOGLE_PORT ?? 3109),
 };
 
 /** `localhost` for the panel and `127.0.0.1` for the provider: two different sites, as in production, so the cross-site form POST of the handoff is really exercised. */
@@ -15,7 +17,11 @@ export const urls = {
   idp: `http://127.0.0.1:${ports.idp}`,
   design: `http://localhost:${ports.design}`,
   designShots: `http://localhost:${ports.designShots}`,
+  google: `http://127.0.0.1:${ports.google}`,
 };
+
+/** The OAuth client the API has at the fake of Google, and the support mailbox the tests connect (ADR-0048). */
+export const gmail = { clientId: 'tasuke-e2e', clientSecret: 'e2e-google-secret' } as const;
 
 /** The agent the API seeds from BOOTSTRAP_ADMIN_* and the identity the test types into the provider's page. */
 export const agent = { provider: 'dev-idp', subject: 'e2e-admin', displayName: 'Ada Playwright', email: 'ada@example.test' } as const;

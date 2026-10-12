@@ -350,6 +350,20 @@
         "PENDING": "Being scanned, blocked",
         "CLEAN": "Scanned",
         "INFECTED": "Blocked: the antivirus found a problem"
+      },
+      "derived": "Made from the e-mail · agents only"
+    },
+    "email": {
+      "unverified": "Unverified sender",
+      "unverifiedHint": "The e-mail did not pass SPF or DKIM aligned with its sender: it may not be from who it says.",
+      "showQuoted": "Show quoted text",
+      "truncated": "The e-mail was longer: the whole text is in the attachment «mensaje-completo.txt».",
+      "rejected": "{name} ({size}) was not kept: {reason}.",
+      "rejectedReason": {
+        "TOO_LARGE": "it is too large",
+        "TOO_MANY": "the e-mail brings too many files",
+        "TYPE_NOT_ALLOWED": "its file type is not allowed",
+        "EMPTY": "it is empty"
       }
     }
   },

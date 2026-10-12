@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { agent, oidcProvider, ports, urls } from './ports';
+import { agent, gmail, oidcProvider, ports, urls } from './ports';
 import { stopGroup, waitForFreePorts } from './processes';
 
 /**
@@ -46,7 +46,7 @@ export async function waitFor(name: string, url: string): Promise<void> {
 }
 
 export async function startStack(): Promise<Stack> {
-  await waitForFreePorts([ports.api, ports.admin, ports.idp]); // a previous run's API may still be shutting down: its health check would answer for ours
+  await waitForFreePorts([ports.api, ports.admin, ports.idp, ports.google]); // a previous run's API may still be shutting down: its health check would answer for ours
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env.E2E_MONGODB_URI;
   if (mongoUri === undefined) {
@@ -75,6 +75,9 @@ export async function startStack(): Promise<Stack> {
   const oidcCallback = `${urls.admin}/auth/oidc/callback`;
   try {
     children.push({ name: 'dev-idp', port: ports.idp, child: start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }) });
+    // The mailbox of the stack (ADR-0048): Google's consent and the Gmail API are a fake the API reaches over GMAIL_* (the tests drive it over /_fake/*).
+    children.push({ name: 'fake-google', port: ports.google, child: start('fake-google', 'api', { FAKE_GOOGLE_PORT: String(ports.google), FAKE_GOOGLE_CLIENT_ID: gmail.clientId, FAKE_GOOGLE_CLIENT_SECRET: gmail.clientSecret }, 'fake-google') });
+    await waitFor('fake-google', `${urls.google}/_fake/health`);
     // The API reads the discovery document of an OIDC entry at boot and does not create the provider when it cannot (docs/09): the provider must answer first.
     await waitFor('dev-idp', `${urls.idp}/oidc/.well-known/openid-configuration`);
     children.push({
@@ -106,6 +109,14 @@ export async function startStack(): Promise<Stack> {
         BOOTSTRAP_ADMIN_SUBJECT: agent.subject,
         BOOTSTRAP_ADMIN_NAME: agent.displayName,
         TRUSTED_PROXIES: 'loopback', // the panel runs on this machine: its X-Forwarded-For is honored
+        GMAIL_OAUTH_CLIENT_ID: gmail.clientId,
+        GMAIL_OAUTH_CLIENT_SECRET: gmail.clientSecret,
+        GMAIL_OAUTH_REDIRECT_URI: `${urls.admin}/mailboxes/callback`,
+        GMAIL_OAUTH_AUTHORIZATION_URL: `${urls.google}/o/oauth2/v2/auth`,
+        GMAIL_OAUTH_TOKEN_URL: `${urls.google}/token`,
+        GMAIL_OAUTH_REVOKE_URL: `${urls.google}/revoke`,
+        GMAIL_API_URL: urls.google,
+        GMAIL_POLL_INTERVAL_SECONDS: '5',
       }),
     });
     children.push({

@@ -233,6 +233,7 @@ export const AttachmentScanStatus = {
 
 export interface Attachment {
   contentType: string;
+  derived?: boolean;
   filename: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -242,6 +243,38 @@ export interface Attachment {
      * @maximum 9007199254740991
      */
   size: number;
+}
+
+export type MessageEmailRejectedAttachmentsItemReason = typeof MessageEmailRejectedAttachmentsItemReason[keyof typeof MessageEmailRejectedAttachmentsItemReason];
+
+
+export const MessageEmailRejectedAttachmentsItemReason = {
+  TOO_LARGE: 'TOO_LARGE',
+  TOO_MANY: 'TOO_MANY',
+  TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED',
+  EMPTY: 'EMPTY',
+} as const;
+
+export type MessageEmailRejectedAttachmentsItem = {
+  filename: string;
+  reason: MessageEmailRejectedAttachmentsItemReason;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+};
+
+export interface MessageEmail {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  quoteStart: number | null;
+  rejectedAttachments: MessageEmailRejectedAttachmentsItem[];
+  senderAuthenticated: boolean;
+  truncated: boolean;
 }
 
 export type ReplyFailureReason = typeof ReplyFailureReason[keyof typeof ReplyFailureReason];
@@ -290,6 +323,7 @@ export type AgentTicketViewMessagesItem = {
   body: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  email?: MessageEmail | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   reply: ReplyDelivery | null;

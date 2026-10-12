@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeMailboxConnectionRequestSchema, mailboxSchema, registerMailboxRequestSchema, updateMailboxRequestSchema } from '../index.js';
+import { completeMailboxConnectionRequestSchema, messageEmailSchema, mailboxSchema, registerMailboxRequestSchema, updateMailboxRequestSchema } from '../index.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -24,5 +24,14 @@ describe('mailbox contracts (ADR-0048 §2-3)', () => {
 
   it('never declares the token of a mailbox in what it answers', () => {
     expect(Object.keys(mailboxSchema.shape)).not.toContain('refreshToken');
+  });
+});
+
+describe('the e-mail details of a message (ADR-0048 §4, §6)', () => {
+  it('says whether the sender was verified, where the quote starts, whether it was cut and which files were refused, with a closed set of reasons', () => {
+    const details = { senderAuthenticated: false, quoteStart: 12, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 10, reason: 'TYPE_NOT_ALLOWED' }] };
+    expect(messageEmailSchema.safeParse(details).success).toBe(true);
+    expect(messageEmailSchema.safeParse({ ...details, rejectedAttachments: [{ filename: 'x', size: 1, reason: 'VIRUS' }] }).success).toBe(false);
+    expect(messageEmailSchema.safeParse({ ...details, quoteStart: -1 }).success).toBe(false);
   });
 });

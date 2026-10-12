@@ -56,6 +56,7 @@ function toWire(view: TicketView): WireTicketView {
       ...m,
       createdAt: iso(m.createdAt),
       attachments: [...m.attachments],
+      email: m.email === null ? null : { ...m.email, rejectedAttachments: m.email.rejectedAttachments.map((file) => ({ ...file })) },
       reply:
         m.reply === null
           ? null

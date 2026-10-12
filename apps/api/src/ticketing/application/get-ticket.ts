@@ -4,7 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import type { DeliveryStatus, Message, ReplyFailureReason } from '../domain/message.js';
+import type { DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { customerSubjectOf } from '../domain/ticket.js';
 import type { Ticket } from '../domain/ticket.js';
@@ -23,6 +23,8 @@ export interface AttachmentView {
   readonly contentType: string;
   readonly size: number;
   readonly scanStatus: ScanStatus;
+  /** Made by Tasuke from an e-mail (ADR-0048 §6): agents only. Set for the agents' view only. */
+  readonly derived?: boolean;
 }
 
 export interface GetTicketQuery {
@@ -87,6 +89,8 @@ export interface AgentTicketView {
     readonly reply: AgentReplyView | null;
     /** Its files (ADR-0049), with what the scanner said. */
     readonly attachments: readonly AttachmentView[];
+    /** What the e-mail channel knows of a customer's e-mail (ADR-0048 §4, §6); `null` for any other message. */
+    readonly email: { readonly senderAuthenticated: boolean; readonly quoteStart: number | null; readonly truncated: boolean; readonly rejectedAttachments: ReadonlyArray<{ readonly filename: string; readonly size: number; readonly reason: RejectedAttachmentReason }> } | null;
   }>;
 }
 
@@ -182,7 +186,7 @@ export class GetTicket {
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, createdAt, reply } = message.toSnapshot();
+        const { id, visibility, author, body, createdAt, reply, email } = message.toSnapshot();
         return {
           id,
           visibility,
@@ -191,6 +195,7 @@ export class GetTicket {
           createdAt,
           reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince },
           attachments: files(message),
+          email: email === undefined || author.type !== 'CONTACT' ? null : { senderAuthenticated: email.senderAuthenticated, quoteStart: email.quoteStart, truncated: email.truncated, rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })) },
         };
       }),
     };
@@ -206,12 +211,13 @@ export class GetTicket {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const view = (attachment: Attachment): AttachmentView => {
       const { id, filename, size, scanStatus } = attachment.toSnapshot();
-      return { id, filename, contentType: attachment.contentType, size, scanStatus };
+      return { id, filename, contentType: attachment.contentType, size, scanStatus, ...(reader === 'AGENT' && attachment.isDerived ? { derived: true } : {}) };
     };
     return (message) =>
       message.attachmentIds.flatMap((id) => {
         const row = byId.get(id);
-        return row === undefined || (reader === 'CONTACT' && !row.isAvailable) ? [] : [view(row)];
+        // A derived file (ADR-0048 §6) is the agents' only: the customer never even learns it exists.
+        return row === undefined || (reader === 'CONTACT' && (!row.isAvailable || row.isDerived)) ? [] : [view(row)];
       });
   }
 }
