@@ -292,6 +292,11 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
 - Estado de entrega de respuestas públicas:
   `SCHEDULED → SENDING → SENT | FAILED`, o `SCHEDULED → CANCELLED`. Una respuesta `FAILED` vuelve a `SCHEDULED`
   cuando un miembro de la mesa de ayuda dueña la reenvía (`FAILED → SCHEDULED`, ADR-0048).
+- Una respuesta guarda, además del cuerpo, la firma resuelta y el nombre del remitente con que sale (datos personales del
+  agente, bajo `pii`), el instante de envío previsto y, al entregarse, el instante real. El cliente solo lee los mensajes
+  `PUBLIC` que escribió y las respuestas `SENT`; la consulta lo pide así al almacén.
+- Eventos: `ReplyScheduled`, `ReplyCancelled`, `ReplyDelivered`, `ReplyFailed` (con un motivo: `RECIPIENT_REJECTED`,
+  `MESSAGE_REJECTED` o `RETRIES_EXHAUSTED`) y `ReplyResent`; solo ids, nunca el texto, la firma ni la dirección.
 
 ## Derivación
 

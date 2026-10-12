@@ -74,16 +74,26 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
 
 1. El agente envía la respuesta (modal de Slack o panel).
 2. `ReplyToCustomer` valida la política y crea el mensaje en `SCHEDULED` con
-   `sendAt = ahora + ventana` (configurable por producto; 0 lo desactiva), y una tarea
-   programada.
+   `sendAt = ahora + ventana` (configurable por producto, 10 s por defecto; 0 lo desactiva), y una tarea
+   programada (`ticketing.deliver-reply`) en la misma transacción.
 3. Slack muestra: `⏳ Se enviará a Juan Pérez (Empresa X) en 30 s · [Deshacer] [Enviar ahora]`.
-   En el panel, un toast con cuenta regresiva.
-4. **Deshacer:** actualización condicional `SCHEDULED → CANCELLED`; se reabre el modal
-   con el texto cargado.
-5. **Envío:** el scheduler reclama con `SCHEDULED → SENDING`, envía y marca `SENT`.
-   Emite `ReplyDelivered`, que dispara el cambio de estado, el registro de primera
-   respuesta del SLA y las notificaciones. El mensaje de Slack se actualiza a `📤 Enviado`.
-6. Si el cliente escribe durante la ventana, se muestra un aviso (no se cancela solo).
+   En el panel, la respuesta muestra la cuenta regresiva y, a su autor, el botón «Deshacer»; el panel
+   vuelve a leer el ticket mientras haya una respuesta en camino.
+4. **Deshacer:** actualización condicional `SCHEDULED → CANCELLED`; el texto vuelve al editor.
+5. **Envío:** el scheduler reclama con `SCHEDULED → SENDING` (guardado antes de llamar al canal) y
+   entrega por el puerto `CustomerReplyChannel`, con un id de entrega estable (el id del mensaje). Si una
+   ejecución anterior pudo haber enviado (un `SENDING` que vuelve), el canal lo busca por ese id antes de
+   enviar de nuevo. Un ticket del widget o de la API no tiene canal de salida: el cliente lee la respuesta
+   donde escribió, así que se marca `SENT` al reclamarla. Hasta que exista la casilla de correo (SP-4), las
+   respuestas a tickets de correo esperan en `SENDING` sin gastar intentos.
+6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): hoy,
+   la primera respuesta del SLA, el conteo de mensajes y la última actividad del ticket. El cambio de estado
+   y las notificaciones se agregarán ahí cuando existan; ningún documento fija aún a qué estado pasa el
+   ticket. Un fallo transitorio se reintenta a los 1, 5 y 15 minutos (4 intentos); agotados, o ante un
+   fallo permanente, la respuesta pasa a `FAILED` con `ReplyFailed` (un motivo de un conjunto cerrado) y sin
+   efectos. Un canal no disponible (casilla desconectada) pausa la entrega sin gastar intentos. La mesa de
+   ayuda dueña puede reenviar una respuesta `FAILED` (`FAILED → SCHEDULED`, inmediata).
+7. Si el cliente escribe durante la ventana, se muestra un aviso (no se cancela solo).
 
 Cancelar y enviar usan la misma actualización condicional: exactamente uno gana.
 
