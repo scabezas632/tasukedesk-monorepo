@@ -2,7 +2,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { MailboxAdministrationNotAllowedError } from '../domain/email.errors.js';
-import type { DisconnectReason, MailboxStatus } from '../domain/support-mailbox.js';
+import type { DisconnectReason, MailboxMode, MailboxStatus } from '../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../domain/support-mailbox.repository.js';
 import type { MailboxCursorStore } from './ports/mailbox-cursor.store.js';
 import { seesMailbox } from './mailbox-administration.policy.js';
@@ -15,6 +15,7 @@ export interface MailboxView {
   readonly productId: string | null;
   readonly isDefault: boolean;
   readonly plusAddressing: boolean;
+  readonly mode: MailboxMode;
   readonly status: MailboxStatus;
   readonly connectedAt: Date | null;
   readonly disconnectedAt: Date | null;
@@ -41,7 +42,7 @@ export class ListMailboxes {
     return Ok(
       visible.map((mailbox) => {
         const s = mailbox.toSnapshot();
-        return { id: s.id, address: s.address, aliases: s.aliases, productId: s.productId, isDefault: s.productId === null, plusAddressing: s.plusAddressing, status: s.status, connectedAt: s.connectedAt, disconnectedAt: s.disconnectedAt, disconnectReason: s.disconnectReason, lastSyncAt: synced.get(s.id) ?? null };
+        return { id: s.id, address: s.address, aliases: s.aliases, productId: s.productId, isDefault: s.productId === null, plusAddressing: s.plusAddressing, mode: s.mode, status: s.status, connectedAt: s.connectedAt, disconnectedAt: s.disconnectedAt, disconnectReason: s.disconnectReason, lastSyncAt: synced.get(s.id) ?? null };
       }),
     );
   }

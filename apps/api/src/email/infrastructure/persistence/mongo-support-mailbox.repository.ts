@@ -8,7 +8,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import type { MailboxAddressDirectory } from '../../application/ports/mailbox-address.directory.js';
 import { MailboxAddressTakenError, MailboxAlreadyExistsError } from '../../domain/email.errors.js';
-import { MAILBOX_STATUSES, SupportMailbox } from '../../domain/support-mailbox.js';
+import { MAILBOX_STATUSES, MailboxMode, SupportMailbox } from '../../domain/support-mailbox.js';
 import type { DisconnectReason, MailboxStatus } from '../../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
 import type { SupportMailboxDoc } from './support-mailbox.schema.js';
@@ -22,6 +22,7 @@ function toAggregate(doc: SupportMailboxDoc): SupportMailbox {
     aliases: [...doc.aliases],
     productId: doc.productId === null ? null : fromBinary(doc.productId),
     plusAddressing: doc.plusAddressing,
+    mode: doc.mode === MailboxMode.READ_ONLY ? MailboxMode.READ_ONLY : MailboxMode.ACTIVE,
     status: doc.status as MailboxStatus,
     refreshToken: doc.refreshToken as SealedSecret | null,
     connectedAt: doc.connectedAt,
@@ -69,6 +70,7 @@ export class MongoSupportMailboxRepository implements SupportMailboxRepository {
       productId: s.productId === null ? null : toBinary(s.productId),
       isDefault: s.productId === null,
       plusAddressing: s.plusAddressing,
+      mode: s.mode,
       status: s.status,
       refreshToken: s.refreshToken,
       connectedAt: s.connectedAt,

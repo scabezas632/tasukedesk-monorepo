@@ -11,7 +11,7 @@ const productId = z.uuid().nullable();
 export const emailEventSchemas = {
   'email.mailbox-registered': z.strictObject({ mailboxId, productId }),
   /** Which settings changed, never their values. */
-  'email.mailbox-updated': z.strictObject({ mailboxId, productId, fields: z.array(z.enum(['aliases', 'plusAddressing'])).min(1) }),
+  'email.mailbox-updated': z.strictObject({ mailboxId, productId, fields: z.array(z.enum(['aliases', 'plusAddressing', 'mode'])).min(1) }),
   /** The mailbox consented (ADR-0048 §2): audited without the token. */
   'email.mailbox-connected': z.strictObject({ mailboxId, productId }),
   /** The provider revoked the token (a password change, a revoked grant) or an administrator disconnected it. */

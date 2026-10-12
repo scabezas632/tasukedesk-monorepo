@@ -7,6 +7,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidMailboxDataError } from '../domain/email.errors.js';
 import type { MailboxAddressTakenError, MailboxAdministrationNotAllowedError, MailboxAlreadyExistsError } from '../domain/email.errors.js';
 import { SupportMailbox } from '../domain/support-mailbox.js';
+import type { MailboxMode } from '../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../domain/support-mailbox.repository.js';
 import { canManageMailbox } from './mailbox-administration.policy.js';
 import type { MailboxProductDirectory } from './ports/mailbox-connection.js';
@@ -18,6 +19,7 @@ export interface RegisterMailboxCommand {
   /** `null`: the organization's default mailbox, whose mail goes to triage (P8). */
   readonly productId: string | null;
   readonly plusAddressing?: boolean;
+  readonly mode?: MailboxMode;
 }
 
 export type RegisterMailboxError = MailboxAdministrationNotAllowedError | InvalidMailboxDataError | MailboxAlreadyExistsError | MailboxAddressTakenError | ConcurrencyError;
@@ -41,7 +43,7 @@ export class RegisterMailbox {
     if (allowed.isErr()) return allowed;
     if (productId !== null && !(await this.products.exists(productId))) return Err(new InvalidMailboxDataError('productId'));
     const ctx = this.contexts.create({ actor: command.actor });
-    const registered = SupportMailbox.register({ address: command.address, aliases: command.aliases ?? [], productId, ...(command.plusAddressing === undefined ? {} : { plusAddressing: command.plusAddressing }) }, ctx);
+    const registered = SupportMailbox.register({ address: command.address, aliases: command.aliases ?? [], productId, ...(command.plusAddressing === undefined ? {} : { plusAddressing: command.plusAddressing }), ...(command.mode === undefined ? {} : { mode: command.mode }) }, ctx);
     if (registered.isErr()) return registered;
     const mailbox = registered.unwrap();
     const saved = await this.mailboxes.save(mailbox);

@@ -5,6 +5,9 @@ const id = z.uuid();
 const address = z.string().trim().min(3).max(254);
 
 /** ADR-0048 §2: registered, connected by the mailbox's own consent, disconnected when Google revokes the token or an administrator does. */
+/** ACTIVE: Tasuke reads the mailbox and replies through it. READ_ONLY: it reads the same, and never sends anything to a customer (a shadow pilot). */
+export const mailboxModeSchema = z.enum(['ACTIVE', 'READ_ONLY']).meta({ id: 'MailboxMode' });
+
 export const mailboxStatusSchema = z.enum(['NOT_CONNECTED', 'CONNECTED', 'DISCONNECTED']).meta({ id: 'MailboxStatus' });
 
 /** A support mailbox as its administrators read it (ADR-0048 §3): configuration and the state of its connection. Never the token. */
@@ -17,6 +20,7 @@ export const mailboxSchema = z
     productId: id.nullable(),
     isDefault: z.boolean(),
     plusAddressing: z.boolean().meta({ description: 'Replies carry Reply-To: <mailbox>+<ticket number>@<domain> (ADR-0048 §8).' }),
+    mode: mailboxModeSchema,
     status: mailboxStatusSchema,
     connectedAt: z.iso.datetime().nullable(),
     disconnectedAt: z.iso.datetime().nullable(),
@@ -35,6 +39,7 @@ export const registerMailboxRequestSchema = z
     aliases: z.array(address).max(10).optional(),
     productId: id.nullable().meta({ description: 'The product whose mail this is; null for the default mailbox of the organization (its mail goes to triage).' }),
     plusAddressing: z.boolean().optional().meta({ description: 'Default false.' }),
+    mode: mailboxModeSchema.optional().meta({ description: 'Default ACTIVE.' }),
   })
   .meta({ id: 'RegisterMailboxRequest' });
 export type RegisterMailboxRequest = z.infer<typeof registerMailboxRequestSchema>;
@@ -43,7 +48,9 @@ export const mailboxCreatedSchema = z.object({ id }).meta({ id: 'MailboxCreated'
 export type MailboxCreated = z.infer<typeof mailboxCreatedSchema>;
 
 /** The settings of a mailbox that change; the address never does. */
-export const updateMailboxRequestSchema = z.strictObject({ aliases: z.array(address).max(10), plusAddressing: z.boolean() }).meta({ id: 'UpdateMailboxRequest' });
+export const updateMailboxRequestSchema = z
+  .strictObject({ aliases: z.array(address).max(10), plusAddressing: z.boolean(), mode: mailboxModeSchema.optional().meta({ description: 'Unchanged when absent.' }) })
+  .meta({ id: 'UpdateMailboxRequest' });
 export type UpdateMailboxRequest = z.infer<typeof updateMailboxRequestSchema>;
 
 /** Where the panel sends the browser to consent as the mailbox (Google's consent screen). Carries a state and a PKCE challenge, never a secret. */

@@ -14,6 +14,15 @@ export const MailboxStatus = { NOT_CONNECTED: 'NOT_CONNECTED', CONNECTED: 'CONNE
 export type MailboxStatus = (typeof MailboxStatus)[keyof typeof MailboxStatus];
 export const MAILBOX_STATUSES: readonly MailboxStatus[] = Object.freeze(Object.values(MailboxStatus));
 
+/**
+ * What Tasuke may do with a mailbox (decision of 2026-10-12): ACTIVE reads it and replies through it; READ_ONLY (a «shadow» pilot next to another help desk)
+ * reads it exactly the same, but nothing ever leaves for a customer from its tickets.
+ */
+export const MailboxMode = { ACTIVE: 'ACTIVE', READ_ONLY: 'READ_ONLY' } as const;
+export type MailboxMode = (typeof MailboxMode)[keyof typeof MailboxMode];
+export const MAILBOX_MODES: readonly MailboxMode[] = Object.freeze(Object.values(MailboxMode));
+const isMailboxMode = (value: unknown): value is MailboxMode => (MAILBOX_MODES as readonly unknown[]).includes(value);
+
 /** Why a mailbox stopped being connected: the provider revoked the token (a password change, a revoked grant), or an administrator disconnected it. */
 export const DisconnectReason = { REVOKED: 'REVOKED', BY_ADMIN: 'BY_ADMIN' } as const;
 export type DisconnectReason = (typeof DisconnectReason)[keyof typeof DisconnectReason];
@@ -36,6 +45,8 @@ export interface SupportMailboxSnapshot {
   productId: string | null;
   /** ADR-0048 §8: replies carry `Reply-To: soporte+IBU-1042@…`. Off by default (decision of 2026-10-12). */
   plusAddressing: boolean;
+  /** ACTIVE by default; READ_ONLY never sends to a customer (decision of 2026-10-12). */
+  mode: MailboxMode;
   status: MailboxStatus;
   /** The OAuth refresh token of the mailbox, sealed (ADR-0048 §2). Never returned by the API, never logged; dropped on disconnection. */
   refreshToken: SealedSecret | null;
@@ -50,11 +61,13 @@ export interface RegisterMailboxInput {
   readonly aliases: readonly string[];
   readonly productId: string | null;
   readonly plusAddressing?: boolean;
+  readonly mode?: MailboxMode;
 }
 
 export interface UpdateMailboxInput {
   readonly aliases?: readonly string[];
   readonly plusAddressing?: boolean;
+  readonly mode?: MailboxMode;
 }
 
 const invalid = (field: MailboxField): Result<never, InvalidMailboxDataError> => Err(new InvalidMailboxDataError(field));
@@ -91,6 +104,7 @@ export class SupportMailbox extends AggregateRoot<string> {
     if (aliases === undefined) return invalid('aliases');
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId');
     if (input.plusAddressing !== undefined && typeof input.plusAddressing !== 'boolean') return invalid('plusAddressing');
+    if (input.mode !== undefined && !isMailboxMode(input.mode)) return invalid('mode');
     const mailbox = new SupportMailbox({
       id: ctx.nextId(),
       version: 0,
@@ -98,6 +112,7 @@ export class SupportMailbox extends AggregateRoot<string> {
       aliases,
       productId: input.productId,
       plusAddressing: input.plusAddressing ?? false, // off by default: the customer only ever sees the real address (decision of 2026-10-12)
+      mode: input.mode ?? MailboxMode.ACTIVE,
       status: MailboxStatus.NOT_CONNECTED,
       refreshToken: null,
       connectedAt: null,
@@ -138,6 +153,15 @@ export class SupportMailbox extends AggregateRoot<string> {
     return this.state.plusAddressing;
   }
 
+  get mode(): MailboxMode {
+    return this.state.mode;
+  }
+
+  /** A shadow mailbox: its mail becomes tickets, and nothing is ever sent to a customer from them (decision of 2026-10-12). */
+  get isReadOnly(): boolean {
+    return this.state.mode === MailboxMode.READ_ONLY;
+  }
+
   /** The sealed refresh token while connected. */
   get refreshToken(): SealedSecret | null {
     return this.state.refreshToken;
@@ -149,7 +173,7 @@ export class SupportMailbox extends AggregateRoot<string> {
   }
 
   update(input: UpdateMailboxInput, ctx: DomainContext): Result<void, InvalidMailboxDataError> {
-    const fields: Array<'aliases' | 'plusAddressing'> = [];
+    const fields: Array<'aliases' | 'plusAddressing' | 'mode'> = [];
     let next = this.state;
     if (input.aliases !== undefined) {
       const aliases = aliasesOf(input.aliases, this.state.address);
@@ -164,6 +188,13 @@ export class SupportMailbox extends AggregateRoot<string> {
       if (input.plusAddressing !== this.state.plusAddressing) {
         next = { ...next, plusAddressing: input.plusAddressing };
         fields.push('plusAddressing');
+      }
+    }
+    if (input.mode !== undefined) {
+      if (!isMailboxMode(input.mode)) return invalid('mode');
+      if (input.mode !== this.state.mode) {
+        next = { ...next, mode: input.mode };
+        fields.push('mode');
       }
     }
     if (fields.length === 0) return Ok(undefined);

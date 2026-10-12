@@ -2,7 +2,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // The e-mail channel (ADR-0048). Messages name fields and ids only: never an address, a token or anything of a message.
 
-export type MailboxField = 'address' | 'aliases' | 'productId' | 'plusAddressing' | 'redirectUri' | 'mailboxId';
+export type MailboxField = 'address' | 'aliases' | 'productId' | 'plusAddressing' | 'mode' | 'redirectUri' | 'mailboxId';
 
 export class InvalidMailboxDataError extends DomainError {
   readonly code = 'INVALID_MAILBOX_DATA';

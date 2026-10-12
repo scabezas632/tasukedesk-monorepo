@@ -1124,6 +1124,14 @@ export const MailboxDisconnectReason = {
   BY_ADMIN: 'BY_ADMIN',
 } as const;
 
+export type MailboxMode = typeof MailboxMode[keyof typeof MailboxMode];
+
+
+export const MailboxMode = {
+  ACTIVE: 'ACTIVE',
+  READ_ONLY: 'READ_ONLY',
+} as const;
+
 export type MailboxStatus = typeof MailboxStatus[keyof typeof MailboxStatus];
 
 
@@ -1160,6 +1168,7 @@ export interface Mailbox {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   lastSyncAt: string | null;
+  mode: MailboxMode;
   /** Replies carry Reply-To: <mailbox>+<ticket number>@<domain> (ADR-0048 §8). */
   plusAddressing: boolean;
   /**
@@ -1438,6 +1447,8 @@ export interface RegisterMailboxRequest {
      * @items.maxLength 254
      */
   aliases?: string[];
+  /** Default ACTIVE. */
+  mode?: MailboxMode;
   /** Default false. */
   plusAddressing?: boolean;
   /**
@@ -2126,6 +2137,8 @@ export interface UpdateMailboxRequest {
      * @items.maxLength 254
      */
   aliases: string[];
+  /** Unchanged when absent. */
+  mode?: MailboxMode;
   plusAddressing: boolean;
 }
 

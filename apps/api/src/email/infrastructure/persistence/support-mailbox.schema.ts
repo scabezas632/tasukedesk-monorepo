@@ -14,6 +14,7 @@ export interface SupportMailboxDoc {
   /** Derived: `productId` is null. What the unique index of the default mailbox reads. */
   isDefault: boolean;
   plusAddressing: boolean;
+  mode: string;
   status: string;
   refreshToken: string | null;
   connectedAt: Date | null;
@@ -32,6 +33,7 @@ export const SupportMailboxSchema = new Schema<SupportMailboxDoc>(
     productId: { type: Schema.Types.UUID, default: null },
     isDefault: { type: Boolean, required: true },
     plusAddressing: { type: Boolean, required: true },
+    mode: { type: String, required: true, enum: ['ACTIVE', 'READ_ONLY'] },
     status: { type: String, required: true, enum: ['NOT_CONNECTED', 'CONNECTED', 'DISCONNECTED'] },
     refreshToken: { type: String, default: null },
     connectedAt: { type: Date, default: null },

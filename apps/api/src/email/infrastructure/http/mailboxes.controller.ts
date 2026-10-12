@@ -61,7 +61,7 @@ export class MailboxesController {
   @ApiOk(mailboxCreatedSchema, { status: 201, description: 'The mailbox was registered, not connected yet' })
   @ApiProblems(401, 403, 409, 422, 500)
   async register(@Body({ schema: registerMailboxRequestSchema }) body: RegisterMailboxRequest, @CurrentActor() actor: AgentActorRef): Promise<MailboxCreated> {
-    const { mailboxId } = orProblem(await this.registerMailbox.execute({ actor, address: body.address, productId: body.productId, ...(body.aliases === undefined ? {} : { aliases: body.aliases }), ...(body.plusAddressing === undefined ? {} : { plusAddressing: body.plusAddressing }) }));
+    const { mailboxId } = orProblem(await this.registerMailbox.execute({ actor, address: body.address, productId: body.productId, ...(body.aliases === undefined ? {} : { aliases: body.aliases }), ...(body.plusAddressing === undefined ? {} : { plusAddressing: body.plusAddressing }), ...(body.mode === undefined ? {} : { mode: body.mode }) }));
     return { id: mailboxId };
   }
 
@@ -70,7 +70,7 @@ export class MailboxesController {
   @ApiNoContent({ description: 'The settings are the ones sent' })
   @ApiProblems(401, 404, 409, 422, 500)
   async update(@Param({ schema: mailboxPath }) path: MailboxPath, @Body({ schema: updateMailboxRequestSchema }) body: UpdateMailboxRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.updateMailbox.execute({ actor, mailboxId: path.id, aliases: body.aliases, plusAddressing: body.plusAddressing }));
+    orProblem(await this.updateMailbox.execute({ actor, mailboxId: path.id, aliases: body.aliases, plusAddressing: body.plusAddressing, ...(body.mode === undefined ? {} : { mode: body.mode }) }));
   }
 
   /**

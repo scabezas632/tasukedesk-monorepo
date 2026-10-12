@@ -44,7 +44,7 @@ describe('email through the app: /v1/mailboxes', () => {
 
   it('registers the mailbox of a product, connects it by its own consent and disconnects it, audited without the address or the token', async () => {
     const { id } = (await register(admin, { address: 'Soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
-    expect(await list(admin)).toEqual([expect.objectContaining({ id, address: 'soporte@acme.example.com', productId: w.productA, isDefault: false, plusAddressing: false, status: 'NOT_CONNECTED' })]);
+    expect(await list(admin)).toEqual([expect.objectContaining({ id, address: 'soporte@acme.example.com', productId: w.productA, isDefault: false, plusAddressing: false, mode: 'ACTIVE', status: 'NOT_CONNECTED' })]);
 
     const answer = await consent(admin, id);
     expect((await w.as(w.http.post('/v1/mailbox-connections'), admin).send(answer).expect(200)).body).toEqual({ mailboxId: id });
@@ -87,6 +87,16 @@ describe('email through the app: /v1/mailboxes', () => {
     await w.http.get('/v1/mailboxes').expect(401);
     const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
     expect(w.problem(await w.as(w.http.post(`/v1/mailboxes/${id}/connection`), w.agent(w.sam)).expect(404)).code).toBe('MAILBOX_NOT_FOUND');
+  });
+
+  it('registers a mailbox READ_ONLY, shows its mode and switches it (decision of 2026-10-12)', async () => {
+    const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA, mode: 'READ_ONLY' }).expect(201)).body as { id: string };
+    expect((await list(admin))[0]).toMatchObject({ id, mode: 'READ_ONLY' });
+    await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: [], plusAddressing: false, mode: 'ACTIVE' }).expect(204);
+    expect((await list(admin))[0]).toMatchObject({ mode: 'ACTIVE' });
+    await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: [], plusAddressing: false }).expect(204); // the mode is optional: it stays
+    expect((await list(admin))[0]).toMatchObject({ mode: 'ACTIVE' });
+    expect(w.problem(await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: [], plusAddressing: false, mode: 'SILENT' }).expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
   it('changes the aliases and the subaddress option', async () => {

@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { InvalidMailboxDataError } from '../email.errors.js';
-import { MailboxStatus, SupportMailbox } from '../support-mailbox.js';
+import { MailboxMode, MailboxStatus, SupportMailbox } from '../support-mailbox.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
@@ -69,6 +69,22 @@ describe('SupportMailbox (ADR-0048 §2, §3)', () => {
     expect(mailbox.pullEvents().map((event) => [event.type, event.payload])).toEqual([['email.mailbox-updated', { mailboxId: mailbox.id, productId: PRODUCT, fields: ['aliases', 'plusAddressing'] }]]);
     expectOk(mailbox.update({ aliases: ['ayuda@acme.example.com'], plusAddressing: true }, ctx()));
     expect(mailbox.pullEvents()).toEqual([]); // nothing changed: nothing recorded
+  });
+
+  it('is ACTIVE by default, may be registered READ_ONLY, and switches its mode naming the field (decision of 2026-10-12)', () => {
+    const active = registered();
+    expect(active.mode).toBe(MailboxMode.ACTIVE);
+    expect(active.isReadOnly).toBe(false);
+    const shadow = registered({ mode: MailboxMode.READ_ONLY });
+    expect(shadow.isReadOnly).toBe(true);
+    active.pullEvents();
+    expectOk(active.update({ mode: MailboxMode.READ_ONLY }, ctx()));
+    expect(active.toSnapshot().mode).toBe(MailboxMode.READ_ONLY);
+    expect(active.pullEvents().map((event) => event.payload)).toEqual([{ mailboxId: active.id, productId: PRODUCT, fields: ['mode'] }]);
+    expectOk(active.update({ mode: MailboxMode.READ_ONLY }, ctx()));
+    expect(active.pullEvents()).toEqual([]);
+    expect(expectErr(active.update({ mode: 'SILENT' as never }, ctx()), InvalidMailboxDataError).field).toBe('mode');
+    expect(expectErr(SupportMailbox.register({ address: 'x@acme.example.com', aliases: [], productId: PRODUCT, mode: 'SILENT' as never }, ctx()), InvalidMailboxDataError).field).toBe('mode');
   });
 
   it('is connected with a sealed refresh token, and disconnected when the token is revoked: the token is dropped and polling stops', () => {
