@@ -374,6 +374,10 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return this.state.slug;
   }
 
+  get displayName(): string {
+    return this.state.displayName;
+  }
+
   get managedBy(): ProviderManagement {
     return this.state.managedBy;
   }

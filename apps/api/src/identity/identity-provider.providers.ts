@@ -20,6 +20,7 @@ import { IdentityProviderAdministrationPolicy } from './application/identity-pro
 import { ListIdentityProviders } from './application/list-identity-providers.js';
 import { SetIdentityProviderEnabled } from './application/set-identity-provider-enabled.js';
 import { UpdateIdentityProvider } from './application/update-identity-provider.js';
+import { EnableJustInTimeForOwnDomain } from './application/enable-just-in-time-for-own-domain.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
@@ -106,6 +107,13 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
       clock: Clock,
     ) => new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery, clientKeys, clock }),
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY, CLIENT_KEY_FACTORY, CLOCK],
+  },
+  // SP-13d: the «Primeros pasos» click that turns JIT on for the administrator's own e-mail domain, through the edit above.
+  {
+    provide: EnableJustInTimeForOwnDomain,
+    useFactory: (agents: AgentRepository, providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, update: UpdateIdentityProvider) =>
+      new EnableJustInTimeForOwnDomain(agents, providers, policy, update),
+    inject: [AGENT_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UpdateIdentityProvider],
   },
   // The client keys of private_key_jwt (ADR-0046 §3): rotation and removal by the TENANT_ADMIN, and the public key set the provider fetches.
   {

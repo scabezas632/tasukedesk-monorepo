@@ -250,3 +250,14 @@ export class SetupCodeRefusedError extends DomainError {
     super('The setup code is not valid');
   }
 }
+
+/**
+ * SP-13d: just-in-time sign-in by the administrator's own e-mail domain was asked for, but their account keeps no e-mail (the identity that signed them in did not verify
+ * one). A state of the account, not of the request: 409. The message names nobody.
+ */
+export class OwnEmailDomainUnknownError extends DomainError {
+  readonly code = 'OWN_EMAIL_DOMAIN_UNKNOWN';
+  constructor() {
+    super('The account has no verified e-mail domain');
+  }
+}

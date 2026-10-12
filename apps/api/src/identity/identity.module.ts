@@ -69,6 +69,8 @@ import { AgentStoreModule } from './agent-store.module.js';
 import { TICKET_INTERNAL_SENDER_DIRECTORY, TICKET_AGENT_DIRECTORY, AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
+import { ListIdentityProviders } from './application/list-identity-providers.js';
+import { EnableJustInTimeForOwnDomain } from './application/enable-just-in-time-for-own-domain.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
@@ -344,6 +346,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     ...ADMINISTRATION_USE_CASES,
     ListAgents,
     GetAgent,
+    ListIdentityProviders, // SP-13d: the «Primeros pasos» of the installation read the providers and their JIT
+    EnableJustInTimeForOwnDomain,
     ActorRefAssembler,
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapTenantAdmin,
