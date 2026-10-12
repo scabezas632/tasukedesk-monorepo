@@ -2,8 +2,8 @@
  * A fake of the Google endpoints the e-mail channel uses (ADR-0048 §2): the OAuth consent and token endpoints, the revocation endpoint and the parts of the
  * Gmail API the adapter calls (profile, history, messages, labels, send). No real Google endpoint is ever called by the tests.
  *
- * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node test/support/fake-google-server.ts`, the
- * `fake-google` script of this package) for the browser tests of the panel, which drive it over `/_fake/*`.
+ * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node apps/api/test/support/fake-google-server.ts`
+ * from the repository; deliberately not a script of the package, which becomes the image) for the browser tests of the panel, which drive it over `/_fake/*`.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';

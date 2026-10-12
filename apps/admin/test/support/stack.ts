@@ -45,6 +45,20 @@ export async function waitFor(name: string, url: string): Promise<void> {
   }
 }
 
+/** The fake of Google (test code of the API, never a script of its package: the package becomes the image), run by node from the repository. */
+function startFakeGoogle(env: Record<string, string>): ChildProcess {
+  const child = spawn('node', ['apps/api/test/support/fake-google-server.ts'], {
+    cwd: repositoryRoot,
+    detached: true, // its own process group, like the others
+    stdio: process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit',
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env },
+  });
+  child.on('exit', (code, signal) => {
+    if (code !== 0 && code !== null && signal === null) console.error(`fake-google exited with code ${String(code)} (set E2E_VERBOSE=1 to see its output)`);
+  });
+  return child;
+}
+
 export async function startStack(): Promise<Stack> {
   await waitForFreePorts([ports.api, ports.admin, ports.idp, ports.google]); // a previous run's API may still be shutting down: its health check would answer for ours
   let memory: MongoMemoryReplSet | undefined;
@@ -76,7 +90,7 @@ export async function startStack(): Promise<Stack> {
   try {
     children.push({ name: 'dev-idp', port: ports.idp, child: start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }) });
     // The mailbox of the stack (ADR-0048): Google's consent and the Gmail API are a fake the API reaches over GMAIL_* (the tests drive it over /_fake/*).
-    children.push({ name: 'fake-google', port: ports.google, child: start('fake-google', 'api', { FAKE_GOOGLE_PORT: String(ports.google), FAKE_GOOGLE_CLIENT_ID: gmail.clientId, FAKE_GOOGLE_CLIENT_SECRET: gmail.clientSecret }, 'fake-google') });
+    children.push({ name: 'fake-google', port: ports.google, child: startFakeGoogle({ FAKE_GOOGLE_PORT: String(ports.google), FAKE_GOOGLE_CLIENT_ID: gmail.clientId, FAKE_GOOGLE_CLIENT_SECRET: gmail.clientSecret }) });
     await waitFor('fake-google', `${urls.google}/_fake/health`);
     // The API reads the discovery document of an OIDC entry at boot and does not create the provider when it cannot (docs/09): the provider must answer first.
     await waitFor('dev-idp', `${urls.idp}/oidc/.well-known/openid-configuration`);

@@ -637,7 +637,7 @@ En el panel, **Organización › Casillas de correo** (administrador de la organ
 acceso (cambio de contraseña de la casilla, acceso retirado), la casilla queda **desconectada**, el panel lo muestra y pide
 **Reconectar**; mientras tanto el ingreso se pausa y las respuestas esperan sin gastar intentos.
 
-Para trabajar en local sin Google: `corepack pnpm --filter api fake-google` levanta un falso de Google en el puerto 3625
+Para trabajar en local sin Google: `node apps/api/test/support/fake-google-server.ts` (desde la raíz del repositorio; es código de pruebas y no está en la imagen) levanta un falso de Google en el puerto 3625
 (`FAKE_GOOGLE_PORT`), con cliente `tasuke-e2e` y secreto `secret` (`FAKE_GOOGLE_CLIENT_ID`, `FAKE_GOOGLE_CLIENT_SECRET`);
 apuntar las variables de prueba de arriba a él. Acepta el consentimiento como la cuenta de `login_hint` y deja entregar
 correos con `POST /_fake/deliver`.

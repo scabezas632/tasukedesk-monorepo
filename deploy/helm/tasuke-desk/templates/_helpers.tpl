@@ -167,8 +167,14 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
      returns to the panel's /mailboxes/callback, which the OAuth client registers exactly. Without a client id, no mailbox can be connected. */ -}}
 {{- define "tasuke.gmailEnv" -}}
 {{- $g := .Values.api.gmail -}}
+{{- $interval := $g.pollIntervalSeconds | default 15 -}}
+{{- if not (regexMatch "^[0-9]+$" (toString $interval)) }}{{ fail "api.gmail.pollIntervalSeconds must be a whole number of seconds, from 5 to 3600" }}{{ end -}}
+{{- if or (lt (int $interval) 5) (gt (int $interval) 3600) }}{{ fail "api.gmail.pollIntervalSeconds must be from 5 to 3600 seconds" }}{{ end -}}
+{{- with $g.clientId }}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+\\.apps\\.googleusercontent\\.com$" .) }}{{ fail "api.gmail.clientId must be the ID of a Google OAuth client (….apps.googleusercontent.com); its secret goes in api.existingSecret as GMAIL_OAUTH_CLIENT_SECRET (docs/15)" }}{{ end -}}
+{{- end }}
 - name: GMAIL_POLL_INTERVAL_SECONDS
-  value: {{ $g.pollIntervalSeconds | default 15 | toString | quote }}
+  value: {{ $interval | toString | quote }}
 {{- with $g.clientId }}
 - name: GMAIL_OAUTH_CLIENT_ID
   value: {{ . | quote }}

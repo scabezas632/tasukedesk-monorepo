@@ -12,8 +12,7 @@
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "lint": "eslint .",
     "openapi": "tsc -p tsconfig.build.json --outDir .openapi-build && node .openapi-build/openapi.js",
-    "keys:generate": "node scripts/generate-agent-token-key.mjs",
-    "fake-google": "node test/support/fake-google-server.ts"
+    "keys:generate": "node scripts/generate-agent-token-key.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
