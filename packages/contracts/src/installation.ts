@@ -46,3 +46,42 @@ export const installationStatusSchema = z
   })
   .meta({ id: 'InstallationStatus' });
 export type InstallationStatus = z.infer<typeof installationStatusSchema>;
+
+/**
+ * SP-13d: the «Primeros pasos» of a claimed self-hosted installation, for its administrator (TENANT_ADMIN, single mode). Each step is `done` from the real state of the
+ * organization (read on every request): `CREATE_PRODUCT` a product exists, `CONNECT_MAILBOX` a support mailbox is connected, `ENABLE_JIT` just-in-time sign-in is on for the
+ * administrator's e-mail domain, `REVIEW_TRIAGE` an agent belongs to a team (whoever has a team works triage), `INVITE_AGENTS` another active agent has a role. `dismissed`
+ * once an administrator put them away. `justInTime` says what the one-click JIT step can do: the administrator's own e-mail domain (never the address; `null` when their
+ * account keeps none), whether it is a public one (JIT is never offered for it) and each sign-in provider with whether the click works on it (`eligible`). Clients tolerate
+ * new steps.
+ */
+export const firstStepsSchema = z
+  .object({
+    dismissed: z.boolean(),
+    steps: z.array(z.object({ id: z.enum(['CREATE_PRODUCT', 'CONNECT_MAILBOX', 'ENABLE_JIT', 'REVIEW_TRIAGE', 'INVITE_AGENTS']), done: z.boolean() })),
+    justInTime: z.object({
+      emailDomain: z.string().nullable(),
+      publicDomain: z.boolean(),
+      providers: z.array(
+        z.object({
+          id: z.string(),
+          slug: z.string(),
+          displayName: z.string(),
+          kind: z.enum(['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE']),
+          managedBy: z.enum(['ENVIRONMENT', 'TENANT']),
+          jitEnabled: z.boolean(),
+          eligible: z.boolean(),
+        }),
+      ),
+    }),
+  })
+  .meta({ id: 'FirstSteps' });
+export type FirstSteps = z.infer<typeof firstStepsSchema>;
+
+/** The provider in which to turn on just-in-time sign-in for the administrator's own e-mail domain. */
+export const enableJustInTimeRequestSchema = z.strictObject({ providerId: z.string().min(1).max(100) }).meta({ id: 'EnableJustInTimeRequest' });
+export type EnableJustInTimeRequest = z.infer<typeof enableJustInTimeRequestSchema>;
+
+/** The domain just-in-time sign-in was turned on for. */
+export const justInTimeEnabledSchema = z.object({ domain: z.string() }).meta({ id: 'JustInTimeEnabled' });
+export type JustInTimeEnabled = z.infer<typeof justInTimeEnabledSchema>;

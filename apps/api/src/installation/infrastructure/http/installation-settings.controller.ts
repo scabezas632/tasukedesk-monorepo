@@ -1,6 +1,9 @@
-import { Controller, Get, Header, Inject, UseGuards } from '@nestjs/common';
-import { installationStatusSchema } from '@tasuke/contracts';
-import type { InstallationStatus } from '@tasuke/contracts';
+import { Body, Controller, Get, Header, HttpCode, Inject, Post, UseGuards } from '@nestjs/common';
+import { enableJustInTimeRequestSchema, firstStepsSchema, installationStatusSchema, justInTimeEnabledSchema } from '@tasuke/contracts';
+import type { EnableJustInTimeRequest, FirstSteps, InstallationStatus, JustInTimeEnabled } from '@tasuke/contracts';
+import { EnableJustInTimeForOwnDomain } from '../../../identity/application/enable-just-in-time-for-own-domain.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { DismissFirstSteps, GetFirstSteps } from '../../application/first-steps.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -23,6 +26,9 @@ import { SingleModeGuard } from './single-mode.guard.js';
 export class InstallationSettingsController {
   constructor(
     private readonly getStatus: GetInstallationStatus,
+    private readonly getFirstSteps: GetFirstSteps,
+    private readonly dismissFirstSteps: DismissFirstSteps,
+    private readonly enableJustInTime: EnableJustInTimeForOwnDomain,
     @Inject(INSTALLATION_ADDRESSES) private readonly addresses: InstallationAddresses,
   ) {}
 
@@ -43,5 +49,37 @@ export class InstallationSettingsController {
       findings: view.findings.map(({ cause, fix, ...item }) => ({ ...item, ...(cause === undefined ? {} : { cause }), ...(fix === undefined ? {} : { fix }), facts: { ...item.facts } as InstallationStatus['findings'][number]['facts'] })),
       ...this.addresses,
     };
+  }
+
+  /** SP-13d: the «Primeros pasos», each done or pending from the organization's real state, and what the one-click JIT step can do. */
+  @Get('first-steps')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(firstStepsSchema, { description: 'The first steps of the installation, done or pending, and whether they were dismissed' })
+  @ApiProblems(401, 403, 404, 500)
+  async firstSteps(@CurrentActor() actor: AgentActorRef): Promise<FirstSteps> {
+    const view = orProblem(await this.getFirstSteps.execute({ actor }));
+    return { dismissed: view.dismissed, steps: [...view.steps], justInTime: { ...view.justInTime, providers: [...view.justInTime.providers] } };
+  }
+
+  /** SP-13d: puts the first steps away for the organization. Idempotent. */
+  @Post('first-steps/dismissal')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The first steps are dismissed for the organization' })
+  @ApiProblems(401, 403, 404, 500)
+  async dismiss(@CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.dismissFirstSteps.execute({ actor }));
+  }
+
+  /**
+   * SP-13d: turns on just-in-time sign-in in a provider of the organization for the administrator's own e-mail domain, keeping the rest of the provider as it is (the
+   * provider's usual edit: 422 `INVALID_IDENTITY_PROVIDER_DATA` on `jit` for a public domain, personal Google accounts, a Workspace provider of other domains or a bridge;
+   * 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT` for a provider of the environment; 409 `OWN_EMAIL_DOMAIN_UNKNOWN` when the account keeps no e-mail). Idempotent.
+   */
+  @Post('first-steps/just-in-time')
+  @HttpCode(200)
+  @ApiOk(justInTimeEnabledSchema, { description: 'Just-in-time sign-in is on for this domain in that provider' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async justInTime(@Body({ schema: enableJustInTimeRequestSchema }) body: EnableJustInTimeRequest, @CurrentActor() actor: AgentActorRef): Promise<JustInTimeEnabled> {
+    return orProblem(await this.enableJustInTime.execute({ actor, providerId: body.providerId }));
   }
 }

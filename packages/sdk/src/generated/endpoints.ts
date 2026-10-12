@@ -49,13 +49,16 @@ import type {
   CustomerTicketList,
   CustomerTopicList,
   DiscardTicketRequest,
+  EnableJustInTimeRequest,
   ExchangeTokenRequest,
+  FirstSteps,
   GrantProductRoleRequest,
   HealthStatus,
   IdentityProviderCreated,
   IdentityProviderList,
   InstallationSetup,
   InstallationStatus,
+  JustInTimeEnabled,
   LinkContactCompanyRequest,
   LinkIdentityRequest,
   LinkTicketCustomerCompanyRequest,
@@ -1155,6 +1158,83 @@ export const identityProvidersEnable = async (id: string, options?: Parameters<t
     method: 'PUT'
 
 
+  }
+);}
+
+
+
+export const getInstallationSettingsFirstStepsUrl = () => {
+
+
+
+
+  return `/v1/installation/first-steps`
+}
+
+export const installationSettingsFirstSteps = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<FirstSteps> => {
+
+  return tasukeFetch<FirstSteps>(getInstallationSettingsFirstStepsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsDismissUrl = () => {
+
+
+
+
+  return `/v1/installation/first-steps/dismissal`
+}
+
+export const installationSettingsDismiss = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getInstallationSettingsDismissUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsJustInTimeUrl = () => {
+
+
+
+
+  return `/v1/installation/first-steps/just-in-time`
+}
+
+export const installationSettingsJustInTime = async (enableJustInTimeRequest: EnableJustInTimeRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<JustInTimeEnabled> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<JustInTimeEnabled>(getInstallationSettingsJustInTimeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(enableJustInTimeRequest)
   }
 );}
 

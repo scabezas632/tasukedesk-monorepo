@@ -1624,6 +1624,20 @@
         ],
         "type": "object"
       },
+      "EnableJustInTimeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "providerId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "providerId"
+        ],
+        "type": "object"
+      },
       "ExchangeTokenRequest": {
         "properties": {
           "subjectToken": {
@@ -1639,6 +1653,113 @@
         },
         "required": [
           "subjectToken"
+        ],
+        "type": "object"
+      },
+      "FirstSteps": {
+        "additionalProperties": false,
+        "properties": {
+          "dismissed": {
+            "type": "boolean"
+          },
+          "justInTime": {
+            "additionalProperties": false,
+            "properties": {
+              "emailDomain": {
+                "nullable": true,
+                "type": "string"
+              },
+              "providers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "eligible": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "jitEnabled": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "enum": [
+                        "BRIDGE",
+                        "OIDC",
+                        "GOOGLE_WORKSPACE",
+                        "GOOGLE"
+                      ],
+                      "type": "string"
+                    },
+                    "managedBy": {
+                      "enum": [
+                        "ENVIRONMENT",
+                        "TENANT"
+                      ],
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "displayName",
+                    "kind",
+                    "managedBy",
+                    "jitEnabled",
+                    "eligible"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "publicDomain": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "emailDomain",
+              "publicDomain",
+              "providers"
+            ],
+            "type": "object"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "enum": [
+                    "CREATE_PRODUCT",
+                    "CONNECT_MAILBOX",
+                    "ENABLE_JIT",
+                    "REVIEW_TRIAGE",
+                    "INVITE_AGENTS"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "done"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dismissed",
+          "steps",
+          "justInTime"
         ],
         "type": "object"
       },
@@ -2027,6 +2148,18 @@
           "publicUrl",
           "redirectUris",
           "gmailClient"
+        ],
+        "type": "object"
+      },
+      "JustInTimeEnabled": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
         ],
         "type": "object"
       },
@@ -7526,6 +7659,212 @@
         },
         "tags": [
           "IdentityProviders"
+        ]
+      }
+    },
+    "/v1/installation/first-steps": {
+      "get": {
+        "operationId": "installationSettingsFirstSteps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstSteps"
+                }
+              }
+            },
+            "description": "The first steps of the installation, done or pending, and whether they were dismissed"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      }
+    },
+    "/v1/installation/first-steps/dismissal": {
+      "post": {
+        "operationId": "installationSettingsDismiss",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "The first steps are dismissed for the organization"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      }
+    },
+    "/v1/installation/first-steps/just-in-time": {
+      "post": {
+        "operationId": "installationSettingsJustInTime",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableJustInTimeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JustInTimeEnabled"
+                }
+              }
+            },
+            "description": "Just-in-time sign-in is on for this domain in that provider"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
         ]
       }
     },

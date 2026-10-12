@@ -984,6 +984,14 @@ export interface DiscardTicketRequest {
   reason: DiscardTicketRequestReason;
 }
 
+export interface EnableJustInTimeRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  providerId: string;
+}
+
 export interface ExchangeTokenRequest {
   /**
      * @minLength 1
@@ -995,6 +1003,63 @@ export interface ExchangeTokenRequest {
      * @maxLength 63
      */
   tenant?: string;
+}
+
+export type FirstStepsJustInTimeProvidersItemKind = typeof FirstStepsJustInTimeProvidersItemKind[keyof typeof FirstStepsJustInTimeProvidersItemKind];
+
+
+export const FirstStepsJustInTimeProvidersItemKind = {
+  BRIDGE: 'BRIDGE',
+  OIDC: 'OIDC',
+  GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE',
+  GOOGLE: 'GOOGLE',
+} as const;
+
+export type FirstStepsJustInTimeProvidersItemManagedBy = typeof FirstStepsJustInTimeProvidersItemManagedBy[keyof typeof FirstStepsJustInTimeProvidersItemManagedBy];
+
+
+export const FirstStepsJustInTimeProvidersItemManagedBy = {
+  ENVIRONMENT: 'ENVIRONMENT',
+  TENANT: 'TENANT',
+} as const;
+
+export type FirstStepsJustInTimeProvidersItem = {
+  displayName: string;
+  eligible: boolean;
+  id: string;
+  jitEnabled: boolean;
+  kind: FirstStepsJustInTimeProvidersItemKind;
+  managedBy: FirstStepsJustInTimeProvidersItemManagedBy;
+  slug: string;
+};
+
+export type FirstStepsJustInTime = {
+  /** @nullable */
+  emailDomain: string | null;
+  providers: FirstStepsJustInTimeProvidersItem[];
+  publicDomain: boolean;
+};
+
+export type FirstStepsStepsItemId = typeof FirstStepsStepsItemId[keyof typeof FirstStepsStepsItemId];
+
+
+export const FirstStepsStepsItemId = {
+  CREATE_PRODUCT: 'CREATE_PRODUCT',
+  CONNECT_MAILBOX: 'CONNECT_MAILBOX',
+  ENABLE_JIT: 'ENABLE_JIT',
+  REVIEW_TRIAGE: 'REVIEW_TRIAGE',
+  INVITE_AGENTS: 'INVITE_AGENTS',
+} as const;
+
+export type FirstStepsStepsItem = {
+  done: boolean;
+  id: FirstStepsStepsItemId;
+};
+
+export interface FirstSteps {
+  dismissed: boolean;
+  justInTime: FirstStepsJustInTime;
+  steps: FirstStepsStepsItem[];
 }
 
 export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[keyof typeof GrantProductRoleRequestRole];
@@ -1162,6 +1227,10 @@ export interface InstallationStatus {
   publicUrl: string | null;
   redirectUris: InstallationStatusRedirectUris;
   summary: InstallationStatusSummary;
+}
+
+export interface JustInTimeEnabled {
+  domain: string;
 }
 
 export interface LinkContactCompanyRequest {

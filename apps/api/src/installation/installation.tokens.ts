@@ -4,3 +4,7 @@ export const INSTALLATION_DIAGNOSIS = Symbol('InstallationDiagnosis');
 export const INSTALLATION_RATE_LIMITER = Symbol('InstallationRateLimiter');
 /** `InstallationAddresses`: `PUBLIC_URL` and the return addresses, from the configuration the boot read. */
 export const INSTALLATION_ADDRESSES = Symbol('InstallationAddresses');
+/** `FirstStepsFacts` (SP-13d): what the first steps read of the organization. */
+export const FIRST_STEPS_FACTS = Symbol('FirstStepsFacts');
+/** `FirstStepsDismissal` (SP-13d): `installation_settings`, per organization. */
+export const FIRST_STEPS_DISMISSAL = Symbol('FirstStepsDismissal');
