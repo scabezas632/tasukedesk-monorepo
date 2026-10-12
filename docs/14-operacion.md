@@ -216,9 +216,10 @@ docker compose logs caddy mongo
   `Tasuke/Procesado`. Todavía no hay métricas: el conteo por motivo sale de estas líneas.
 - **Correo en cuarentena:** un correo que no se pudo convertir en ticket nunca bloquea la casilla. Si Tasuke lo rechaza
   (una dirección inválida, la nota de un agente que no ve el ticket o en un ticket cerrado) queda en Gmail con la
-  etiqueta `Tasuke/Error` y el log `email_quarantined` (con el código). Si el ingreso falla (la base no responde, un
-  conflicto), se reintenta en los sondeos siguientes (`email_intake_failed`, con el intento) y al quinto fallo pasa a
-  cuarentena igual. Revisar la etiqueta `Tasuke/Error` en Gmail: esos correos no están en Tasuke; la resincronización
+  etiqueta `Tasuke/Error` y el log `email_quarantined` (con el código). Una caída (la base o la red no responden, un
+  tiempo agotado) o un conflicto solo posterga el sondeo (`email_intake_deferred`) y no cuenta para la cuarentena. Un
+  correo que falla por sí mismo se reintenta en los sondeos siguientes (`email_intake_failed`, con el intento) y pasa a
+  cuarentena tras 5 fallos que abarquen al menos 15 minutos. Revisar la etiqueta `Tasuke/Error` en Gmail: esos correos no están en Tasuke; la resincronización
   tampoco los vuelve a leer.
 - **Casilla en solo lectura:** sus tickets no envían nada al cliente (piloto en paralelo, decisión del 2026-10-12). Una
   respuesta que esperaba al cambiar el modo queda «Fallida» con el motivo `MAILBOX_READ_ONLY` y no se envía al volver a
