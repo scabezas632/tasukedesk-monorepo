@@ -76,11 +76,25 @@ api:
     enabled: false
     allowedCidrs: []   # e.g. [10.20.0.0/24, 10.20.1.0/24]
 
+  # Where the attachments live (ADR-0049, docs/15). gridfs keeps them in MongoDB (on Atlas: storage cost and tier caps);
+  # s3 keeps them in a private bucket, reached with the IAM role of serviceAccount.irsaRoleArn (no static keys). The role
+  # needs s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/* (deploy/terraform/attachments-bucket);
+  # while one is missing, readiness fails and the API's log names it. Downloads always go through the API.
+  attachments:
+    store: gridfs        # gridfs | s3
+    s3:
+      bucket: ""         # required with s3
+      region: ""         # required with s3
+      prefix: attachments
+      kmsKeyId: ""       # optional: SSE-KMS with this key (the bucket's KMS key); empty, SSE-S3
+      endpoint: ""       # optional: an S3-compatible store, addressed path-style; empty, AWS itself
+
   # Non-secret settings, as plain strings (docs/09 and apps/api/.env.template list them), e.g.
   #   AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google",...}]'
   #   BOOTSTRAP_ADMIN_PROVIDER: google
-  # Set by the chart, not here: PORT, NO_COLOR, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES and
-  # MIGRATIONS_AUTO_RUN (see migrations). A name set here wins over the same key in the Secret.
+  # Set by the chart, not here: PORT, NO_COLOR, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
+  # MIGRATIONS_AUTO_RUN (see migrations) and ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments). The limits of the
+  # attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
   env: {}
   # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.
   extraEnv: []

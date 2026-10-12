@@ -11,6 +11,12 @@ api:
   existingSecret: tasuke-api
   # The ALB's two public subnets and the panel pods' two private subnets.
   trustedProxies: 10.0.0.0/24,10.0.1.0/24,10.0.16.0/20,10.0.32.0/20
+  attachments:
+    store: s3
+    s3:
+      bucket: example-tasuke-attachments
+      region: us-east-1
+      kmsKeyId: arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000
   networkPolicy:
     enabled: true
     allowedCidrs:

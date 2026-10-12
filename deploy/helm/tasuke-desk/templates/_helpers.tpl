@@ -85,7 +85,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -100,8 +100,33 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
   value: {{ printf "https://%s/problems" (include "tasuke.apiHost" .) | quote }}
 - name: TRUSTED_PROXIES
   value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}
+{{ include "tasuke.attachmentsEnv" . }}
 {{- with .Values.api.extraEnv }}
 {{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- /* ADR-0049, P10: where the attachments live. s3 needs a bucket and a region; credentials come from the IRSA role. */ -}}
+{{- define "tasuke.attachmentsEnv" -}}
+{{- $a := .Values.api.attachments -}}
+{{- if not (has $a.store (list "gridfs" "s3")) }}{{ fail "api.attachments.store must be gridfs or s3" }}{{ end -}}
+- name: ATTACHMENT_STORE
+  value: {{ $a.store | quote }}
+{{- if eq $a.store "s3" }}
+- name: ATTACHMENT_S3_BUCKET
+  value: {{ required "api.attachments.s3.bucket is required with the s3 store" $a.s3.bucket | quote }}
+- name: ATTACHMENT_S3_REGION
+  value: {{ required "api.attachments.s3.region is required with the s3 store" $a.s3.region | quote }}
+- name: ATTACHMENT_S3_PREFIX
+  value: {{ $a.s3.prefix | default "" | quote }}
+{{- with $a.s3.kmsKeyId }}
+- name: ATTACHMENT_S3_KMS_KEY_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- with $a.s3.endpoint }}
+- name: ATTACHMENT_S3_ENDPOINT
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 

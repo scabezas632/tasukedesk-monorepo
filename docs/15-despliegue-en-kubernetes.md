@@ -222,9 +222,8 @@ un ejemplo para copiar al Terraform propio de la organización:
   bucket nuevo que nunca lo tuvo.
 
 Entradas: nombre del bucket, prefijo, clave KMS opcional, ARN y URL del proveedor OIDC del cluster, namespace y nombre
-de la ServiceAccount. Salidas: nombre del bucket y ARN del rol, que va en `serviceAccount.irsaRoleArn`. El almacén de
-adjuntos en S3 de la API llega con la funcionalidad de adjuntos; hasta entonces el rol no se usa, pero el chart ya lo
-deja configurado.
+de la ServiceAccount. Salidas: nombre del bucket y ARN del rol, que va en `serviceAccount.irsaRoleArn`; el bucket, la
+región, el prefijo y la clave KMS van en `api.attachments` (paso 5).
 
 ## 5. Valores del chart
 
@@ -256,6 +255,15 @@ panel:
   env:
     NUXT_AGENT_PROVIDERS: '[{"name":"google","label":"Google Workspace","kind":"GOOGLE_WORKSPACE"}]'
 
+  # Adjuntos en el bucket del paso 4 (ADR-0049). Sin este bloque quedan en MongoDB (GridFS), que en Atlas cuesta más y tiene tope por nivel.
+  attachments:
+    store: s3
+    s3:
+      bucket: <bucket del paso 4>
+      region: <región>
+      prefix: attachments                 # el mismo prefijo que el módulo de Terraform
+      kmsKeyId: <ARN de la clave KMS>     # solo si el bucket usa SSE-KMS; si no, SSE-S3
+
 serviceAccount:
   irsaRoleArn: arn:aws:iam::<cuenta>:role/<rol del paso 4>
 
@@ -268,7 +276,15 @@ El primer administrador ([13 §6](13-instalacion.md#6-primer-administrador)) y e
 ([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace)) son iguales que en Compose. El chart arma lo que depende
 de la topología y se niega a renderizar si `api.env` o `panel.env` lo repiten: `PORT`, `API_PUBLIC_URL`,
 `PROBLEM_TYPE_BASE_URI` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `NUXT_PANEL_ORIGIN` y
-`NUXT_TRUSTED_PROXY_HOPS` del panel; y `MIGRATIONS_AUTO_RUN` (ver «Actualizar»).
+`NUXT_TRUSTED_PROXY_HOPS` del panel; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); y `ATTACHMENT_STORE` y
+`ATTACHMENT_S3_*`, que salen de `api.attachments`.
+
+**Adjuntos** ([ADR-0049](adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
+de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
+`region`; `endpoint` solo hace falta para un almacén compatible con S3 que no es AWS. Los límites (`ATTACHMENT_MAX_*`) y
+`ATTACHMENT_EXTRA_TYPES` van en `api.env` ([13](13-instalacion.md#adjuntos)). La API prueba el almacén al arrancar y en
+cada consulta de preparación (como mucho cada cinco minutos): si al rol le falta `s3:PutObject`, `s3:GetObject` o
+`s3:DeleteObject` (o el permiso de la clave KMS), el pod no queda listo y su log dice cuál.
 
 **Proxies de confianza detrás del ALB** ([07](07-requisitos-no-funcionales.md)). A la API llegan dos saltos que
 informan la dirección del visitante en `X-Forwarded-For`: el ALB, desde direcciones de las subredes donde vive
@@ -460,4 +476,5 @@ de vida falla.
 | La API reinicia con `Invalid environment configuration: …` | Un valor inválido o de ejemplo | El error nombra la variable (nunca el valor); corregir el Secret o los valores |
 | El certificado no aparece en el ALB | ARN de otra región, certificado sin emitir o nombres que no cubre | Estado `Issued` en ACM, misma región que el cluster, ambos nombres incluidos |
 | Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y en `redirectUris` |
+| Los pods de la API no quedan listos y el log dice `attachment_store_probe_failed` | El rol de IRSA no puede escribir, leer o borrar en `<bucket>/<prefijo>/*`, o el bucket o la región están mal | El log nombra el permiso (`permission=s3:PutObject`); revisar el rol, `serviceAccount.irsaRoleArn` y `api.attachments` |
 | Todos los ingresos del panel reciben `RATE_LIMITED` a la vez | `TRUSTED_PROXIES` no cubre el panel o el ALB | `api.trustedProxies` con las subredes del ALB y las de los pods del panel |
