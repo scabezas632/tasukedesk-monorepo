@@ -8,7 +8,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { urlUnder } from '../domain/oidc-settings.js';
-import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import { AuthenticationFailedError, SetupCodeRefusedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { SignInAttemptStore, SignInSecrets } from './ports/oidc-sign-in.js';
 import type { ProviderDiscoveryRefresher } from './provider-discovery-refresher.js';
 
@@ -39,7 +39,7 @@ export interface StartedOidcSignIn {
   readonly expiresAt: Date;
 }
 
-export type StartOidcSignInError = AuthenticationFailedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
+export type StartOidcSignInError = AuthenticationFailedError | SetupCodeRefusedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
 
 /** What the context of a sealed PKCE verifier is: the attempt it belongs to (its state digest). */
 export const verifierContextOf = (stateHash: string): string => `sign-in-attempt:${stateHash}:code-verifier`;
@@ -78,7 +78,7 @@ export class StartOidcSignIn {
     if (redirectUri === undefined || !settings.redirectUris.includes(redirectUri)) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     if (command.redirectOrigin !== undefined && new URL(redirectUri).origin !== command.redirectOrigin) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     const setupCodeHash = command.setupCode === undefined ? undefined : await this.setupCodes?.validHashOf(command.setupCode, command.tenantId);
-    if (command.setupCode !== undefined && setupCodeHash === undefined) return Err(new AuthenticationFailedError('SETUP_CODE_INVALID', provider.slug));
+    if (command.setupCode !== undefined && setupCodeHash === undefined) return Err(new SetupCodeRefusedError());
     const [state, nonce, verifier] = [this.secrets.random(), this.secrets.random(), this.secrets.random()];
     const stateHash = this.secrets.digestOf(state);
     const sealed = await this.sealer.seal(verifier, verifierContextOf(stateHash));

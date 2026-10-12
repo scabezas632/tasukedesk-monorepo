@@ -62,6 +62,10 @@ describe('claiming a self-hosted installation with the setup code (ADR-0052)', (
   const generic401 = (res: request.Response): void => {
     expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
   };
+  /** A wrong setup code: 401 with a code of its own, so the setup screen never mistakes another refusal for it. */
+  const codeRefused = (res: request.Response): void => {
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'SETUP_CODE_INVALID']);
+  };
 
   it('offers one code at boot, kept as its digest only, and tells the panel the installation is unclaimed', async () => {
     const stored = await codes().find().toArray();
@@ -72,14 +76,15 @@ describe('claiming a self-hosted installation with the setup code (ADR-0052)', (
     expect([installationSetupSchema.parse(res.body), res.headers['cache-control']]).toEqual([{ status: 'UNCLAIMED' }, 'no-store']);
   });
 
-  it('refuses a wrong code with the generic 401 and keeps no attempt', async () => {
-    generic401(await start('ZZZZZ-YYYYY-XXXXX-WWWWW-VVVVV-TTTTT'));
+  it('refuses a wrong code with 401 SETUP_CODE_INVALID and keeps no attempt; another refusal stays the generic 401', async () => {
+    codeRefused(await start('ZZZZZ-YYYYY-XXXXX-WWWWW-VVVVV-TTTTT'));
+    generic401(await http.post('/v1/auth/oidc/authorizations').send({ provider: 'nope', redirectUri: CALLBACK, setupCode: CODES[0] }));
     expect(await app.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sign_in_attempts').countDocuments()).toBe(0);
   });
 
   it('limits the attempts with a code per address, whatever the code (429 with Retry-After)', async () => {
     limiter.reset();
-    for (let attempt = 0; attempt < 2; attempt++) generic401(await start('wrong'));
+    for (let attempt = 0; attempt < 2; attempt++) codeRefused(await start('wrong'));
     const valid = await start(CODES[0]);
     expect(valid.status).toBe(201);
     const braked = await start(CODES[0]);
@@ -96,15 +101,48 @@ describe('claiming a self-hosted installation with the setup code (ADR-0052)', (
     expect(me).toMatchObject({ kind: 'AGENT', displayName: 'Ada Lovelace', platformAdmin: true });
     expect(await codes().countDocuments()).toBe(0);
     expect(installationSetupSchema.parse((await http.get('/v1/installation/setup').expect(200)).body)).toEqual({ status: 'CLAIMED' });
-    generic401(await start(CODES[0]));
+    codeRefused(await start(CODES[0]));
     const audit = await app.get<Connection>(MONGO_CONNECTION).collection('outbox').find({ 'actor.id': 'installation-setup' }).project({ type: 1, _id: 0 }).toArray();
     expect(audit.map((event) => String(event['type']))).toEqual(['identity.agent-registered', 'identity.identity-linked']);
   });
 
-  it('never accepts a code with a sign-in that started before the claim', async () => {
-    // A second person who started with the code before it was burned comes back after the claim: refused, and nobody else becomes an administrator.
+  it('refuses a code once it was burned', async () => {
     expect(await codes().countDocuments()).toBe(0);
-    generic401(await start('01234-56789-ABCDE-FGHJK-MNPQR-STVWX'));
+    codeRefused(await start('01234-56789-ABCDE-FGHJK-MNPQR-STVWX'));
+  });
+});
+
+describe('two people who started with the same setup code come back at once (ADR-0052)', () => {
+  let app: TestApp;
+  let http: ReturnType<typeof request>;
+  let idp: OidcTestProvider;
+
+  beforeAll(async () => {
+    const clock = new FakeClock(TTL_SAFE_EPOCH);
+    idp = await OidcTestProvider.start(ISSUER, clock);
+    idp.register({ clientId: 'tasuke', method: 'client_secret_basic', secret: SECRET });
+    app = await createTestApp({ clock, agentAuth: auth, secretSealing: sealing, oidcFetch: idp.fetch, setupCode: { secrets: new ScriptedSetupCodeSecrets() } });
+    http = request(app.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('makes exactly one of them the administrator: the other is refused and nothing of it is kept', async () => {
+    const returns = [];
+    for (const subject of ['subject-of-ada', 'subject-of-eve']) {
+      const { authorizationUrl } = oidcAuthorizationSchema.parse((await http.post('/v1/auth/oidc/authorizations').send({ provider: 'acme-sso', redirectUri: CALLBACK, setupCode: CODES[0] }).expect(201)).body);
+      returns.push(idp.authorize(authorizationUrl, { subject, claims: { email: `${subject}@acme.example.com`, email_verified: true, name: subject } }));
+    }
+    // Both attempts hold the code; both returns run at once, in two transactions that each lock the administration of the organization.
+    const outcomes = await Promise.all(returns.map(({ state, code }) => http.post('/v1/auth/oidc/sessions').send({ state, code })));
+    expect(outcomes.map((res) => res.status).sort()).toEqual([201, 401]);
+    const refused = outcomes.find((res) => res.status === 401);
+    expect(problemDetailsSchema.parse(refused?.body).code).toBe('AUTHENTICATION_FAILED');
+    const admins = await app.get<Connection>(MONGO_CONNECTION).collection('agents').find({ tenantAdmin: true }).toArray();
+    expect(admins).toHaveLength(1);
+    expect(await app.get<Connection>(MONGO_CONNECTION).collection('agents').countDocuments()).toBe(1);
+    expect(await app.get<Connection>(DIRECTORY_CONNECTION).collection('installation_setup_codes').countDocuments()).toBe(0);
   });
 });
 

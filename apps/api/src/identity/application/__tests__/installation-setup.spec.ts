@@ -9,6 +9,8 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { Agent } from '../../domain/agent.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
@@ -163,6 +165,27 @@ describe('the setup code of a self-hosted installation (ADR-0052)', () => {
       await offer();
       await signIn(hashOf(CODES[0] ?? ''), claims({ emailVerified: false }));
       expect(agents.snapshots()[0]?.email).toBeNull();
+    });
+
+    it('refuses claims no agent can hold without burning the code', async () => {
+      await offer();
+      expect(await signIn(hashOf(CODES[0] ?? ''), claims({ email: 'not an address' }))).toBeNull();
+      expect(codes.entries).toHaveLength(1);
+      expect(logger.warnings.map((line) => line.fields)).toContainEqual({ outcome: 'INVALID_CLAIMS', provider: 'google' });
+    });
+
+    it('says a claim lost to a concurrent one as such, not as a taken identity', async () => {
+      class LosingRepository extends InMemoryAgentRepository {
+        override save(): ReturnType<InMemoryAgentRepository['save']> {
+          return Promise.resolve(Err(new ConcurrencyError('Agent', 'x')));
+        }
+      }
+      const losing = new LosingRepository();
+      const lost = claimingAgentOf(new ClaimInstallation(losing, losing, codes, new InMemoryUnitOfWork(), contexts, clock, logger), () => Promise.resolve(null));
+      await offer();
+      const of = provider();
+      expect(await lost({ provider: of, settings: of.oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID, setupCodeHash: hashOf(CODES[0] ?? '') })).toBeNull();
+      expect(logger.warnings.map((line) => line.fields)).toContainEqual({ outcome: 'CONCURRENT_CLAIM', provider: 'google' });
     });
 
     it('refuses the same code a second time: it was burned', async () => {

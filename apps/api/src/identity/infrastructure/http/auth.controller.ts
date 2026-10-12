@@ -52,7 +52,7 @@ import { OpenAgentSession } from '../../application/open-agent-session.js';
 import type { OpenedAgentSession } from '../../application/open-agent-session.js';
 import { RefreshAgentSession } from '../../application/refresh-agent-session.js';
 import { RevokeAgentSession } from '../../application/revoke-agent-session.js';
-import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SetupCodeRefusedError, SignInMustRestartError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
@@ -331,6 +331,7 @@ export class AuthController {
     if (result.isOk()) return;
     const error = result.unwrapErr();
     if (error instanceof AuthenticationFailedError) this.logger.warn(`${door}_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
+    if (error instanceof SetupCodeRefusedError) this.logger.warn(`${door}_failed reason=SETUP_CODE_INVALID`); // never the code
     if (error instanceof RateLimitedError) {
       this.logger.warn(`${door}_rate_limited scope=${scope}`); // nothing about the identity or the session
       throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });

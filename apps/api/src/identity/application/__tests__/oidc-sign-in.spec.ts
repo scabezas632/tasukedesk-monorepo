@@ -20,7 +20,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { Agent } from '../../domain/agent.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import type { CreateOidcProviderInput } from '../../domain/agent-identity-provider.js';
-import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { SetupCodeRefusedError, AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { GOOGLE_ISSUER, NO_JIT } from '../../domain/oidc-settings.js';
 import { AgentSessionOpener } from '../agent-session-opener.js';
 import { CompleteOidcSignIn, linkedAgentOf } from '../complete-oidc-sign-in.js';
@@ -225,8 +225,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
 
     it('refuses a setup code that is not valid with the generic 401, keeping no attempt', async () => {
       await aProvider();
-      const refused = expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'WRONG' }), AuthenticationFailedError);
-      expect(refused.reason).toBe('SETUP_CODE_INVALID');
+      // Its own error (401 SETUP_CODE_INVALID): the screen that typed the code must not read another refusal (a provider, a redirect URI) as a wrong code.
+      expect(expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'WRONG' }), SetupCodeRefusedError).code).toBe('SETUP_CODE_INVALID');
       expect(attempts.attempts.size).toBe(0);
     });
 
@@ -235,7 +235,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
       const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
       const hosted = new StartOidcSignIn(providers, attempts, new CountingSecrets(), sealer, clock, true, refresher);
-      expect(expectErr(await hosted.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' }), AuthenticationFailedError).reason).toBe('SETUP_CODE_INVALID');
+      expectErr(await hosted.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' }), SetupCodeRefusedError);
     });
 
     it('keeps no setup code with an attempt that started without one', async () => {
@@ -297,6 +297,14 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       arrange(url);
       expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe(reason);
       expect(sessions.snapshots()).toEqual([]);
+    });
+
+    // ADR-0052: a return that started with a setup code and was not let in failed its claim; the log says so, not that an agent was missing.
+    it('logs a refused claim of the installation as such', async () => {
+      await aProvider();
+      const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' })).authorizationUrl);
+      lastNonce = url.searchParams.get('nonce') ?? undefined;
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('SETUP_CLAIM_REFUSED');
     });
 
     it('refuses an identity no active agent holds: unknown, or deactivated (never revived)', async () => {

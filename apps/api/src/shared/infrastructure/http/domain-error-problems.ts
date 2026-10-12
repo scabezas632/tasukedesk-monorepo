@@ -25,6 +25,7 @@ import {
   IdentityNotLinkedError,
   IdentityProviderUnavailableError,
   SignInMustRestartError,
+  SetupCodeRefusedError,
   InsufficientRoleError,
   TenantSuspendedError,
   InvalidAgentDataError,
@@ -168,6 +169,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [IdentityProviderUnavailableError, 503, 'Identity provider unavailable'],
   // F48: the OIDC code flow's 503: the attempt is spent, a new sign-in is the only way on.
   [SignInMustRestartError, 503, 'Sign in must be started again'],
+  // ADR-0052 §4: a wrong setup code, told apart from the generic refusal so the setup screen can say so.
+  [SetupCodeRefusedError, 401, 'Setup code invalid'],
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
   [ApiKeyNotFoundError, 404, 'API key not found'],
   [InvalidApiKeyDataError, 422, 'Invalid API key data'],

@@ -104,7 +104,8 @@ export class CompleteOidcSignIn {
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
     const admitted = await this.agentOf({ provider, settings, claims, tenantId: attempt.tenantId, ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }) });
-    if (admitted === null) return refused('AGENT_UNAVAILABLE', provider.slug);
+    // ADR-0052: a sign-in that started with a setup code was a claim of the installation; its refusal is logged as such (the claim logged why).
+    if (admitted === null) return refused(attempt.setupCodeHash === undefined ? 'AGENT_UNAVAILABLE' : 'SETUP_CLAIM_REFUSED', provider.slug);
     return this.opener.open(admitted, attempt.tenantId);
   }
 

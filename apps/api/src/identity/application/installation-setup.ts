@@ -2,6 +2,7 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
@@ -77,7 +78,7 @@ export class SetupCodeCheck {
 }
 
 /** Why a claim was refused: a constant for the log, with the provider slug. Never the e-mail, the name or the subject. */
-export type ClaimRefusal = 'ALREADY_CLAIMED' | 'CODE_INVALID' | 'IDENTITY_TAKEN' | 'INVALID_CLAIMS';
+export type ClaimRefusal = 'ALREADY_CLAIMED' | 'CODE_INVALID' | 'IDENTITY_TAKEN' | 'INVALID_CLAIMS' | 'CONCURRENT_CLAIM';
 
 /**
  * ADR-0052 §4: the sign-in that started with a valid setup code came back with a verified identity. In ONE unit of work, under the administration lock: the organization
@@ -102,7 +103,7 @@ export class ClaimInstallation {
     const claimed = await this.unitOfWork.run(async (): Promise<Result<string, ClaimRefusal>> => {
       await this.agents.lockTenantAdministration();
       if ((await this.agents.countActiveTenantAdmins()) > 0) return Err('ALREADY_CLAIMED');
-      if (!(await this.codes.consume(setupCodeHash, tenantId, this.clock.now()))) return Err('CODE_INVALID');
+      // The admin is prepared first and the code burned only right before the write: a claim refused on the way never spends it, even in a store without a transaction.
       const holder = await this.identities.findActive(provider.slug, claims.subject);
       let agent: Agent;
       if (holder.isSome()) {
@@ -117,8 +118,13 @@ export class ClaimInstallation {
         agent = registered.unwrap();
         if (agent.linkIdentity({ provider: provider.slug, subject: claims.subject }, ctx).isErr()) return Err('INVALID_CLAIMS');
       }
+      if (!(await this.codes.consume(setupCodeHash, tenantId, this.clock.now()))) return Err('CODE_INVALID');
       const saved = await this.agents.save(agent);
-      if (saved.isErr()) return Err('IDENTITY_TAKEN'); // the identity belongs to a deactivated agent, or another claim just won: nothing is kept
+      if (saved.isErr()) {
+        // Either refusal rolls the unit of work back, the code with it. A ConcurrencyError is another claim (or edit) that won the race; IdentityAlreadyLinked is a
+        // deactivated agent that holds the identity (never revived).
+        return Err(saved.unwrapErr() instanceof ConcurrencyError ? 'CONCURRENT_CLAIM' : 'IDENTITY_TAKEN');
+      }
       return Ok(agent.id);
     });
     if (claimed.isErr()) {

@@ -143,7 +143,10 @@ export type AuthenticationFailureReason =
   | 'NONCE_MISMATCH'
   | 'DOMAIN_NOT_ALLOWED'
   // ADR-0052 §4: a setup code that is not one of the organization's valid codes (wrong, expired, burned, or hosted mode, which has none).
-  | 'SETUP_CODE_INVALID';
+  | 'SETUP_CODE_INVALID'
+  // ADR-0052 §4: the return of a sign-in that started with a setup code could not claim the installation (already claimed, code burned meanwhile, identity of a
+  // deactivated agent, a concurrent claim won).
+  | 'SETUP_CLAIM_REFUSED';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the
@@ -233,5 +236,17 @@ export class AuthenticationNotConfiguredError extends DomainError {
   readonly code = 'AUTHENTICATION_NOT_CONFIGURED';
   constructor(readonly variable: string) {
     super('Authentication is not configured');
+  }
+}
+
+/**
+ * ADR-0052 §4: the setup code a sign-in started with is not a valid code of the organization (wrong, expired, burned; hosted mode accepts none). 401 like any refused
+ * sign-in, with its own code so the setup screen that sent it can say the code is wrong without mistaking another refusal (a provider, a redirect URI) for it. A code
+ * has 150 random bits: telling it apart reveals nothing worth guessing.
+ */
+export class SetupCodeRefusedError extends DomainError {
+  readonly code = 'SETUP_CODE_INVALID';
+  constructor() {
+    super('The setup code is not valid');
   }
 }
