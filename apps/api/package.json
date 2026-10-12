@@ -20,6 +20,7 @@
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
+    "@aws-sdk/client-s3": "catalog:",
     "@tasuke/contracts": "workspace:*",
     "jose": "catalog:",
     "mongoose": "^9.10.4",

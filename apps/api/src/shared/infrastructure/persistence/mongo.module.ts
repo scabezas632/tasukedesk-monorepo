@@ -14,6 +14,7 @@ import { MIGRATIONS } from '../migrations/registry.js';
 import { SystemClock } from '../system-clock.js';
 import { CommitNotifier } from './commit-notifier.js';
 import { MongoConnectionLifecycle } from './mongo-connection.lifecycle.js';
+import { ReadinessChecks } from '../../application/readiness-probe.js';
 import { MongoReadinessProbe } from './mongo-readiness-probe.js';
 import { MongoTransactionRunner } from './mongo-transaction-runner.js';
 import { COMMIT_NOTIFIER, DIRECTORY_CONNECTION, MONGO_CONNECTION, READINESS_PROBE, UNIT_OF_WORK } from './persistence.tokens.js';
@@ -42,7 +43,8 @@ const READINESS_TIMEOUT_MS = 2000;
     },
     {
       provide: READINESS_PROBE,
-      useFactory: (connection: Connection) => new MongoReadinessProbe(connection, READINESS_TIMEOUT_MS),
+      // `ReadinessChecks`: MongoDB, then what other modules register (the attachment store).
+      useFactory: (connection: Connection) => new ReadinessChecks(new MongoReadinessProbe(connection, READINESS_TIMEOUT_MS)),
       inject: [MONGO_CONNECTION],
     },
     // The data migrations of this build, run by the lifecycle at boot (MIGRATIONS_AUTO_RUN) or by the `migrate` command.

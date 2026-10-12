@@ -8,6 +8,7 @@ import { InvalidEnvironmentError } from '../src/config/env.js';
 import { MongoConnectionLifecycle } from '../src/shared/infrastructure/persistence/mongo-connection.lifecycle.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { createTestApp } from './support/app.js';
+import { FakeS3Server } from './support/fake-s3-server.js';
 import type { TestApp } from './support/app.js';
 
 describe('health endpoints', () => {
@@ -57,6 +58,40 @@ describe('readiness when MongoDB is gone', () => {
       expect(JSON.stringify(ready.body)).not.toMatch(/mongo/i);
 
       await http.get('/v1/health').expect(200, { status: 'ok' });
+    } finally {
+      await testApp.close();
+    }
+  });
+});
+
+describe('readiness with an attachment store the role cannot write to (P10)', () => {
+  const server = new FakeS3Server();
+  const saved = { id: process.env['AWS_ACCESS_KEY_ID'], secret: process.env['AWS_SECRET_ACCESS_KEY'] };
+  let endpoint: string;
+  beforeAll(async () => {
+    endpoint = await server.start();
+    // The default credential chain of the SDK (what IRSA feeds on EKS) reads these here.
+    process.env['AWS_ACCESS_KEY_ID'] = 'test';
+    process.env['AWS_SECRET_ACCESS_KEY'] = 'test';
+  });
+  afterAll(async () => {
+    await server.stop();
+    for (const [name, value] of [['AWS_ACCESS_KEY_ID', saved.id], ['AWS_SECRET_ACCESS_KEY', saved.secret]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  it('answers 503 while s3:PutObject is denied, and 200 once the role may write, read and delete', async () => {
+    server.deny.add('PUT');
+    const testApp = await createTestApp({ attachments: { store: 's3', s3: { bucket: 'tasuke-attachments', region: 'eu-west-1', prefix: 'org-files', endpoint } } });
+    try {
+      const http = request(testApp.app.getHttpServer());
+      const ready = await http.get('/v1/health/ready').expect(503);
+      expect(JSON.stringify(ready.body)).not.toMatch(/s3|bucket/i);
+      server.deny.clear();
+      await http.get('/v1/health/ready').expect(200);
+      expect(server.keys()).toEqual([]);
     } finally {
       await testApp.close();
     }

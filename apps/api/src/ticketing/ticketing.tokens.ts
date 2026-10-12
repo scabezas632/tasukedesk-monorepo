@@ -15,3 +15,5 @@ export const OPEN_ESCALATIONS_READER = Symbol('OpenEscalationsReader');
 export const CUSTOMER_REPLY_CHANNEL = Symbol('CustomerReplyChannel');
 /** `TicketContactPresenceReader`: implements the contacts port `ContactTicketPresenceReader` (ADR-0032). Bound in contacts through `TicketStoreModule`. */
 export const TICKET_CONTACT_PRESENCE_READER = Symbol('TicketContactPresenceReader');
+/** `AttachmentStore`: where the bytes of the attachments live (ADR-0049 §1, P10), GridFS or S3 by `ATTACHMENT_STORE`. */
+export const ATTACHMENT_STORE = Symbol('AttachmentStore');

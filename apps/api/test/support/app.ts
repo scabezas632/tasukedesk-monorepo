@@ -29,6 +29,8 @@ import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/prob
 import { DEFAULT_DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { attachmentsConfig, DEFAULT_ATTACHMENTS_CONFIG } from '../../src/ticketing/infrastructure/attachments/attachments.config.js';
+import type { AttachmentsConfig } from '../../src/ticketing/infrastructure/attachments/attachments.config.js';
 import { DEFAULT_SCHEDULER_CONFIG, schedulerConfig } from '../../src/shared/infrastructure/scheduling/scheduler.config.js';
 import type { SchedulerConfig } from '../../src/shared/infrastructure/scheduling/scheduler.config.js';
 import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
@@ -106,6 +108,8 @@ export interface TestAppOptions {
   readonly dispatcher?: Partial<DispatcherConfig>;
   /** The scheduler (`SCHEDULER_*`). Left out: the defaults (on, polling every 2 s), whatever the process environment holds. */
   readonly scheduler?: Partial<SchedulerConfig>;
+  /** The attachment store and its limits (`ATTACHMENT_*`, ADR-0049). Left out: GridFS with the default limits, whatever the process environment holds. */
+  readonly attachments?: AttachmentsConfig;
   /** The tenancy configuration (`TENANCY_MODE`, `TENANT_RESERVED_SLUGS`). Left out: single mode with no extra reserved subdomains, whatever the process environment holds. */
   readonly tenancy?: Partial<TenancyConfig>;
   /** Replaces the `RequestTenant` of the configured mode (ADR-0030), built over the app's own `TenantContext`: a test proves WHICH tenant a route stamps, or what a failed stamp answers. */
@@ -159,6 +163,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   builder = builder.overrideProvider(schedulerConfig.KEY).useValue({ ...DEFAULT_SCHEDULER_CONFIG, ...options.scheduler } satisfies SchedulerConfig);
+  builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

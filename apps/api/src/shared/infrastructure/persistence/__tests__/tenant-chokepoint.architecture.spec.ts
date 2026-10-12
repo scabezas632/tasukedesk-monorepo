@@ -67,6 +67,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   { file: 'shared/infrastructure/migrations/migration.ts', classes: [], reason: 'Declares the database handle a migration receives: its whole database, outside any tenant.' },
   { file: 'shared/infrastructure/migrations/migration-lock.ts', classes: ['MigrationLock'], reason: 'The one migration lock of the installation, a lease in the directory database.' },
   {
+    file: 'ticketing/infrastructure/attachments/gridfs-attachment.store.ts',
+    classes: ['GridFsAttachmentStore'],
+    reason: 'GridFS needs the raw database of the location (ADR-0049 §1); every file carries metadata.tenantId and every read and delete filters on it.',
+  },
+  {
     file: 'audit/infrastructure/persistence/mongo-audit-entry.repository.ts',
     classes: ['MongoAuditEntryRepository'],
     reason: 'Appended by the dispatcher inside the tenant of each event; no route reads it yet. The first read for a tenant moves it behind the chokepoint.',

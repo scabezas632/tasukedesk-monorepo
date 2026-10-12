@@ -147,6 +147,14 @@ export class TenantModels {
     return this.registered<TDoc>(connection, name);
   }
 
+  /**
+   * The connection of `location`, prepared: for a store that keeps collections of its own there and scopes every access to the tenant itself (the GridFS
+   * content of the attachments, ADR-0049 §1, a listed exception of the chokepoint).
+   */
+  connectionAt(location: DataLocation): Promise<Connection> {
+    return this.prepare(location);
+  }
+
   private resolve<TDoc>(name: string): Model<TDoc> {
     const location = this.where.get(this.tenants.current());
     if (location === undefined) throw new TenantLocationError('The data location of the tenant in context is not loaded');

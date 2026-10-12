@@ -1,5 +1,8 @@
+import { S3Client } from '@aws-sdk/client-s3';
 import { Inject, Injectable, Module } from '@nestjs/common';
-import type { OnModuleInit } from '@nestjs/common';
+import type { OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
@@ -13,6 +16,14 @@ import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/sche
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
+import type { ReadinessChecks } from '../shared/application/readiness-probe.js';
+import type { AttachmentStore } from './application/ports/attachment.store.js';
+import { AttachmentStoreReadiness } from './infrastructure/attachments/attachment-store.probe.js';
+import type { AttachmentStoreProbe } from './infrastructure/attachments/attachment-store.probe.js';
+import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
+import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
+import { GridFsAttachmentStore } from './infrastructure/attachments/gridfs-attachment.store.js';
+import { S3AttachmentStore } from './infrastructure/attachments/s3-attachment.store.js';
 import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
 import { DeliverReply } from './application/deliver-reply.js';
@@ -34,7 +45,7 @@ import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { READINESS_PROBE, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -85,25 +96,46 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { CUSTOMER_REPLY_CHANNEL, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
- * effects follow the delivery only (golden rule 4). Both before the runner and the dispatcher start.
+ * effects follow the delivery only (golden rule 4). Both before the runner and the dispatcher start. It also puts the attachment store in the readiness of
+ * the API (P10) and probes it once at boot, without holding the boot: a store that fails keeps readiness at 503 and says which permission is missing.
  */
 @Injectable()
-class TicketingHandlerRegistration implements OnModuleInit {
+class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstrap {
+  private readonly storeReadiness: AttachmentStoreReadiness;
+
   constructor(
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
     @Inject(DeliverReply) private readonly deliver: DeliverReply,
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
-  ) {}
+    @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
+    @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
+    @Inject(CLOCK) clock: Clock,
+  ) {
+    this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
+  }
 
   onModuleInit(): void {
     this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
     this.events.register(new ReplyDeliveredHandler(this.effects));
+    this.readiness.register(this.storeReadiness);
   }
+
+  onApplicationBootstrap(): void {
+    this.storeReadiness.check().catch(() => undefined); // logged by the readiness itself; the readiness route keeps asking
+  }
+}
+
+/** The store `ATTACHMENT_STORE` names: GridFS in the organization's database, or S3 with the default credential chain of the SDK (IRSA on EKS, no static keys). */
+function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): AttachmentStore & AttachmentStoreProbe {
+  const s3 = config.s3;
+  if (config.store !== 's3' || s3 === undefined) return new GridFsAttachmentStore(models);
+  const client = new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }) });
+  return new S3AttachmentStore(client, { bucket: s3.bucket, prefix: s3.prefix, ...(s3.kmsKeyId === undefined ? {} : { kmsKeyId: s3.kmsKeyId }) });
 }
 
 /**
@@ -120,9 +152,10 @@ class TicketingHandlerRegistration implements OnModuleInit {
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController],
   providers: [
+    { provide: ATTACHMENT_STORE, useFactory: (config: ConfigType<typeof attachmentsConfig>, models: TenantModels) => attachmentStoreOf(config, models), inject: [attachmentsConfig.KEY, TENANT_MODELS] },
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {
       provide: MESSAGE_REPOSITORY,
