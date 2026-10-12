@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3';
 import type { AgentProvider } from './agent-providers';
 import { resolveClientAddress } from './client-address';
-import { cachedProviders, parsePanelOrigin, parseTrustedProxyHops } from './config-values';
+import { cachedProviders, configuredPanelOrigin, parseTrustedProxyHops } from './config-values';
 import { panelContextOf } from './panel-context';
 
 /**
@@ -14,12 +14,12 @@ export const loginProviders = (event: H3Event): readonly AgentProvider[] => cach
 
 /**
  * The origin the browser sees: on a hosted panel (S9) the organization's own, rebuilt from `NUXT_PANEL_BASE_URL` and the slug of its subdomain; else `NUXT_PANEL_ORIGIN` when
- * set (behind a reverse proxy it must be), else what the request says. Used for the Origin check and every return address of a sign-in.
+ * set (behind a reverse proxy it must be), else `PUBLIC_URL` (ADR-0052), else what the request says. Used for the Origin check and every return address of a sign-in.
  */
 export function panelOrigin(event: H3Event): string {
   const panel = panelContextOf(event);
   if (panel.mode === 'HOSTED') return panel.host === 'ORGANIZATION' ? panel.origin : panel.base.origin;
-  return parsePanelOrigin(useRuntimeConfig(event).panelOrigin) ?? getRequestURL(event).origin;
+  return configuredPanelOrigin({ panelOrigin: useRuntimeConfig(event).panelOrigin }) ?? getRequestURL(event).origin;
 }
 
 /**

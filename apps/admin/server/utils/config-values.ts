@@ -39,6 +39,46 @@ export function parsePanelOrigin(raw: unknown): string | undefined {
   return url.origin;
 }
 
+const PUBLIC_URL_RULE =
+  'Invalid configuration: PUBLIC_URL must be an https URL without a path, query or credentials (http only on localhost or 127.0.0.1), for example https://desk.example.com';
+const LOOPBACK = new Set(['localhost', '127.0.0.1']);
+
+/**
+ * `PUBLIC_URL` (ADR-0052): the one public address of a self-hosted installation, the same variable the API reads; the panel is served on it and `/v1` is routed to the
+ * API. Blank or unset: not configured. An origin only, https, or plain http on this machine (`kubectl port-forward`, local development). A bad value fails naming the
+ * variable and the rule, never the value.
+ */
+export function parsePublicUrl(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string') throw new Error(PUBLIC_URL_RULE);
+  const text = raw.trim();
+  if (text === '') return undefined;
+  if (!URL.canParse(text)) throw new Error(PUBLIC_URL_RULE);
+  const url = new URL(text);
+  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname));
+  const bare = url.pathname === '/' && url.search === '' && url.hash === '' && url.username === '' && url.password === '' && !text.includes('?') && !text.includes('#');
+  if (!secure || !bare) throw new Error(PUBLIC_URL_RULE);
+  return url.origin;
+}
+
+/**
+ * What names the panel's public address: the runtime configuration's two settings and, ADR-0052, `PUBLIC_URL`. Not a `runtimeConfig` key (that would be `NUXT_PUBLIC_URL`):
+ * the operator sets one `PUBLIC_URL` for the API and the panel alike, so it is read from the process environment unless the caller gives it (tests do).
+ */
+export interface PanelAddressConfig {
+  readonly panelBaseUrl?: unknown;
+  readonly panelOrigin: unknown;
+  readonly publicUrl?: unknown;
+}
+
+/** `PUBLIC_URL` of `config`, or of the process environment when `config` does not carry the key. */
+export const publicUrlOf = (config: PanelAddressConfig): unknown => ('publicUrl' in config ? config.publicUrl : process.env['PUBLIC_URL']);
+
+/** The configured public origin of a single panel (ADR-0052 precedence): `NUXT_PANEL_ORIGIN` when set, else `PUBLIC_URL`; `undefined` lets the request decide. */
+export function configuredPanelOrigin(config: PanelAddressConfig): string | undefined {
+  return parsePanelOrigin(config.panelOrigin) ?? parsePublicUrl(publicUrlOf(config));
+}
+
 let providers: { readonly raw: unknown; readonly parsed: readonly AgentProvider[] } | undefined;
 
 /** The login providers, parsed once per configured value (the runtime configuration does not change while the process runs). A failure is not remembered. */

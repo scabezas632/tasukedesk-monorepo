@@ -8,6 +8,7 @@ const NEUTRAL: Readonly<Record<string, string>> = {
   NUXT_AGENT_PROVIDERS: '',
   NUXT_PANEL_ORIGIN: '',
   NUXT_PANEL_BASE_URL: '',
+  PUBLIC_URL: '', // ADR-0052: read from the process environment, not runtimeConfig
   NUXT_TRUSTED_PROXY_HOPS: '0',
   NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
   NUXT_SESSION_MAX_AGE: '36000',

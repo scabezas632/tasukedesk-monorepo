@@ -1,4 +1,5 @@
-import { parsePanelOrigin } from './config-values';
+import { configuredPanelOrigin } from './config-values';
+import type { PanelAddressConfig } from './config-values';
 import type { PanelContext } from './panel-context';
 import { parsePanelBaseUrl } from './panel-tenancy';
 
@@ -46,7 +47,7 @@ export const PANEL_COOKIES = {
 } as const;
 
 /** The name of the panel's session cookie for this configuration: what the session plugin gives nuxt-auth-utils and what the auth gate takes out of a request. */
-export function panelSessionCookieName(config: { readonly panelBaseUrl: unknown; readonly panelOrigin: unknown }): string {
+export function panelSessionCookieName(config: PanelAddressConfig): string {
   return panelCookieName(PANEL_COOKIES.session.name, config);
 }
 
@@ -54,12 +55,12 @@ export function panelSessionCookieName(config: { readonly panelBaseUrl: unknown;
  * The name of a cookie of the panel (S9): with the `__Host-` prefix whenever the configured public address is https (the cookie is then Secure, on `/`, without a Domain, so no
  * other subdomain can set or read it); today's name otherwise (local http development, or no address configured).
  */
-export function panelCookieName(name: string, config: { readonly panelBaseUrl: unknown; readonly panelOrigin: unknown }): string {
+export function panelCookieName(name: string, config: PanelAddressConfig): string {
   return securePanel(config) ? `__Host-${name}` : name;
 }
 
-/** Whether the configured public address of the panel is https. */
-export function securePanel(config: { readonly panelBaseUrl: unknown; readonly panelOrigin: unknown }): boolean {
-  const address = parsePanelBaseUrl(config.panelBaseUrl)?.origin ?? parsePanelOrigin(config.panelOrigin);
+/** Whether the configured public address of the panel is https: the base URL, else the origin, else `PUBLIC_URL` (ADR-0052). */
+export function securePanel(config: PanelAddressConfig): boolean {
+  const address = parsePanelBaseUrl(config.panelBaseUrl)?.origin ?? configuredPanelOrigin(config);
   return address?.startsWith('https:') === true;
 }

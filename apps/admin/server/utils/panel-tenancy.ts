@@ -1,5 +1,6 @@
 import { isOrganizationSlug } from '../../shared/utils/organization-slug';
-import { parsePanelOrigin } from './config-values';
+import { parsePanelOrigin, parsePublicUrl, publicUrlOf } from './config-values';
+import type { PanelAddressConfig } from './config-values';
 
 /**
  * S9: the panel of a hosted installation serves every organization from a subdomain of one base domain (`NUXT_PANEL_BASE_URL`, e.g. `https://desk.example.com`):
@@ -31,11 +32,16 @@ export function parsePanelBaseUrl(raw: unknown): URL | undefined {
   return new URL(url.origin);
 }
 
-/** The two ways to name the panel's public address exclude each other: the base URL names every organization's subdomain, the origin a single panel. Checked at boot. */
-export function assertOnePanelAddress(config: { readonly panelBaseUrl: unknown; readonly panelOrigin: unknown }): void {
+/**
+ * The ways to name the panel's public address: the base URL names every organization's subdomain (hosted), the origin or `PUBLIC_URL` (ADR-0052) a single panel, so the
+ * base URL excludes both. The origin may sit next to `PUBLIC_URL` and wins over it. Checked at boot, each value validated.
+ */
+export function assertOnePanelAddress(config: PanelAddressConfig): void {
   const base = parsePanelBaseUrl(config.panelBaseUrl);
   const origin = parsePanelOrigin(config.panelOrigin);
+  const publicUrl = parsePublicUrl(publicUrlOf(config));
   if (base !== undefined && origin !== undefined) throw new Error('Invalid configuration: NUXT_PANEL_BASE_URL and NUXT_PANEL_ORIGIN cannot both be set');
+  if (base !== undefined && publicUrl !== undefined) throw new Error('Invalid configuration: PUBLIC_URL and NUXT_PANEL_BASE_URL cannot both be set');
 }
 
 /** What the `Host` of a request names under the base domain: the base itself, exactly one organization's label, or anything else. */

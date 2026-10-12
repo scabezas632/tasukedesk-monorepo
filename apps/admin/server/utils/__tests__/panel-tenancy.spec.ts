@@ -54,6 +54,18 @@ describe('assertOnePanelAddress (S9)', () => {
     expect(() => assertOnePanelAddress(config)).not.toThrow();
   });
 
+  it('refuses PUBLIC_URL together with NUXT_PANEL_BASE_URL: the one address of a self-hosted installation is not a hosted base domain (ADR-0052)', () => {
+    expect(() => assertOnePanelAddress({ panelBaseUrl: 'https://desk.example.com', panelOrigin: '', publicUrl: 'https://desk.example.com' })).toThrow(
+      /^Invalid configuration: PUBLIC_URL and NUXT_PANEL_BASE_URL cannot both be set$/,
+    );
+  });
+
+  it('accepts PUBLIC_URL alone or next to NUXT_PANEL_ORIGIN (the origin wins), and validates it', () => {
+    expect(() => assertOnePanelAddress({ panelBaseUrl: '', panelOrigin: '', publicUrl: 'https://desk.example.com' })).not.toThrow();
+    expect(() => assertOnePanelAddress({ panelBaseUrl: '', panelOrigin: 'https://panel.example.com', publicUrl: 'https://desk.example.com' })).not.toThrow();
+    expect(() => assertOnePanelAddress({ panelBaseUrl: '', panelOrigin: '', publicUrl: 'http://desk.example.com' })).toThrow(/PUBLIC_URL/);
+  });
+
   it('validates each value it is given', () => {
     expect(() => assertOnePanelAddress({ panelBaseUrl: 'http://desk.example.com', panelOrigin: '' })).toThrow(/NUXT_PANEL_BASE_URL/);
   });

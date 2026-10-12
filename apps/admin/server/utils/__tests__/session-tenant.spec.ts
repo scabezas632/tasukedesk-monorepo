@@ -44,6 +44,8 @@ describe('panelCookieName (S9: __Host- cookies whenever they are Secure)', () =>
     ['a local http base URL', { panelBaseUrl: 'http://localhost:3001', panelOrigin: '' }, 'tasuke-login'],
     ['a local http origin', { panelBaseUrl: '', panelOrigin: 'http://localhost:3001' }, 'tasuke-login'],
     ['nothing configured (the request decides: local development)', { panelBaseUrl: '', panelOrigin: '' }, 'tasuke-login'],
+    ['an https PUBLIC_URL (ADR-0052)', { panelBaseUrl: '', panelOrigin: '', publicUrl: 'https://desk.example.com' }, '__Host-tasuke-login'],
+    ['a local http PUBLIC_URL (port-forward)', { panelBaseUrl: '', panelOrigin: '', publicUrl: 'http://localhost:3001' }, 'tasuke-login'],
   ])('names the cookie for %s', (_, config, name) => {
     expect(panelCookieName('tasuke-login', config)).toBe(name);
   });
