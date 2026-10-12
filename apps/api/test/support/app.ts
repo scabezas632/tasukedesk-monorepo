@@ -12,7 +12,8 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER, SETUP_CODE_CONFIG, SETUP_CODE_RATE_LIMITER, SETUP_CODE_SECRETS, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import type { SetupCodeSecrets } from '../../src/identity/application/ports/setup-codes.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { apiPublicUrlConfig } from '../../src/identity/infrastructure/config/api-public-url.config.js';
@@ -120,6 +121,11 @@ export interface TestAppOptions {
   readonly oidcFetch?: GuardedFetch;
   /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
   readonly apiPublicUrl?: string;
+  /**
+   * ADR-0052 §4: the setup code of an installation without an administrator. Left out: the boot offers none (every other test app has no administrator and would keep a
+   * code nobody asked for) and the starts with a code are not limited. Given: the boot offers one, with these secrets (scripted codes) and this per-address limiter.
+   */
+  readonly setupCode?: { readonly secrets?: SetupCodeSecrets; readonly rateLimiter?: RateLimiter };
   /** The database of this app (an existing one, for a test that prepares it before the boot). Left out: a new one. */
   readonly dbName?: string;
   /**
@@ -152,6 +158,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(SETUP_CODE_CONFIG).useValue({ offerAtBoot: options.setupCode !== undefined });
+  builder = builder.overrideProvider(SETUP_CODE_RATE_LIMITER).useValue(options.setupCode?.rateLimiter ?? new UnlimitedRateLimiter());
+  if (options.setupCode?.secrets !== undefined) builder = builder.overrideProvider(SETUP_CODE_SECRETS).useValue(options.setupCode.secrets);
   builder = builder.overrideProvider(TENANT_LOOKUP_RATE_LIMITER).useValue(options.tenantLookupRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
   builder = builder.overrideProvider(migrationsConfig.KEY).useValue({ autoRun: true, allowDowngrade: false, ...options.migrations?.config } satisfies MigrationsConfig);

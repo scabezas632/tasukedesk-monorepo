@@ -1023,6 +1023,18 @@ export interface IdentityProviderList {
   items: IdentityProvider[];
 }
 
+export type InstallationSetupStatus = typeof InstallationSetupStatus[keyof typeof InstallationSetupStatus];
+
+
+export const InstallationSetupStatus = {
+  UNCLAIMED: 'UNCLAIMED',
+  CLAIMED: 'CLAIMED',
+} as const;
+
+export interface InstallationSetup {
+  status: InstallationSetupStatus;
+}
+
 export interface LinkContactCompanyRequest {
   /**
      * @nullable
@@ -1380,6 +1392,11 @@ export interface StartOidcSignInRequest {
      * @maxLength 2048
      */
   redirectUri: string;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  setupCode?: string;
   /**
      * @minLength 1
      * @maxLength 63

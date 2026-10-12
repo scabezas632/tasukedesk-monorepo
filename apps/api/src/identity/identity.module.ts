@@ -16,6 +16,10 @@ import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/e
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { OIDC_SIGN_IN_PROVIDERS } from './oidc-sign-in.providers.js';
+import { INSTALLATION_SETUP_PROVIDERS } from './installation-setup.providers.js';
+import { OfferInstallationSetupCode } from './application/installation-setup.js';
+import { InstallationController } from './infrastructure/http/installation.controller.js';
+import { SETUP_CODE_CONFIG } from './identity.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -131,7 +135,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig)],
-  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
+  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     { provide: TICKET_AGENT_DIRECTORY, useFactory: (agents: AgentRepository) => new TicketAgentDirectory(agents), inject: [AGENT_REPOSITORY] },
@@ -219,9 +223,18 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     {
       provide: BootstrapAdminSeeder,
       // The first admin belongs to the default tenant (ADR-0030): the seeder awaits the tenant's seeding first. Hosted mode (S9) has none: the seeder does nothing.
-      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapTenantAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder, tenancy: ConfigType<typeof tenancyConfig>) =>
-        new BootstrapAdminSeeder(config.admin, bootstrap, tenants, tenancy.mode === TenancyMode.HOSTED ? undefined : DEFAULT_TENANT_ID, defaultTenant),
-      inject: [bootstrapAdminConfig.KEY, BootstrapTenantAdmin, TENANT_CONTEXT, DefaultTenantSeeder, tenancyConfig.KEY],
+      // ADR-0052 §4: without BOOTSTRAP_ADMIN_*, the boot offers a setup code to claim the first admin.
+      useFactory: (
+        config: ConfigType<typeof bootstrapAdminConfig>,
+        bootstrap: BootstrapTenantAdmin,
+        tenants: TenantContext,
+        defaultTenant: DefaultTenantSeeder,
+        tenancy: ConfigType<typeof tenancyConfig>,
+        setupCode: OfferInstallationSetupCode,
+        setupCodeConfig: { readonly offerAtBoot: boolean },
+      ) =>
+        new BootstrapAdminSeeder(config.admin, bootstrap, tenants, tenancy.mode === TenancyMode.HOSTED ? undefined : DEFAULT_TENANT_ID, defaultTenant, setupCodeConfig.offerAtBoot ? setupCode : undefined),
+      inject: [bootstrapAdminConfig.KEY, BootstrapTenantAdmin, TENANT_CONTEXT, DefaultTenantSeeder, tenancyConfig.KEY, OfferInstallationSetupCode, SETUP_CODE_CONFIG],
     },
     {
       provide: AGENT_TOKENS,
@@ -316,6 +329,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     ...API_KEY_PROVIDERS,
     ...IDENTITY_PROVIDER_PROVIDERS,
     ...OIDC_SIGN_IN_PROVIDERS,
+    ...INSTALLATION_SETUP_PROVIDERS,
     IdentityEventRegistration,
   ],
   exports: [

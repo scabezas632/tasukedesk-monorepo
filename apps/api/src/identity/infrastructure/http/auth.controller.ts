@@ -58,6 +58,8 @@ import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
+import { SetupCodeAddressGuard } from './setup-code-address.guard.js';
+import { TenancyMode } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
@@ -230,10 +232,11 @@ export class AuthController {
    * ADR-0046 §3: starts a sign-in through an OIDC or Google Workspace provider of the organization (the body names it by its slug, as the exchange does): the API is the OIDC client,
    * the BFF sends the browser to the URL this answers. The redirect URI must be one the provider registered, exactly, and in hosted mode also on the organization's own panel subdomain (F82). An unknown organization or provider, a bridge, a disabled
    * provider or another redirect URI are the generic 401. Spends a unit of the address brake and gives none back: starting proves nothing, and each start keeps an attempt for ten
-   * minutes. 404 without a signing key (no session could be opened at the end).
+   * minutes. 404 without a signing key (no session could be opened at the end). ADR-0052 §4: `setupCode` (single mode only) makes the return claim an installation without an
+   * administrator; a code that is not valid, and any code in hosted mode, is the generic 401, and the starts that bring one have their own limit per address.
    */
   @Post('oidc/authorizations')
-  @UseGuards(ExchangeAddressGuard)
+  @UseGuards(ExchangeAddressGuard, SetupCodeAddressGuard)
   @Header('Cache-Control', 'no-store')
   @ApiOk(oidcAuthorizationSchema, { status: 201, description: 'Where to send the browser: the provider\'s authorization endpoint with the state, the nonce and the PKCE challenge of a new attempt' })
   @ApiProblems(401, 404, 409, 422, 500)
@@ -245,7 +248,14 @@ export class AuthController {
     const rule = redirectOriginRuleOf(this.tenancy, body.tenant);
     if (rule.kind === 'UNAVAILABLE') return this.refuseSignIn('oidc_sign_in_start', 'REDIRECT_URI_NOT_ALLOWED'); // fail closed: the use case never runs
     const redirectOrigin = rule.kind === 'ORIGIN' ? rule.origin : undefined;
-    const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri, ...(redirectOrigin !== undefined && { redirectOrigin }) });
+    if (body.setupCode !== undefined && this.tenancy.mode !== TenancyMode.SINGLE) return this.refuseSignIn('oidc_sign_in_start', 'SETUP_CODE_INVALID'); // ADR-0052: never in hosted mode
+    const result = await this.startOidcSignIn.execute({
+      tenantId,
+      provider: body.provider,
+      redirectUri: body.redirectUri,
+      ...(redirectOrigin !== undefined && { redirectOrigin }),
+      ...(body.setupCode !== undefined && { setupCode: body.setupCode }),
+    });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
     const started = orProblem(result);
     return { authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt.toISOString() };

@@ -70,7 +70,16 @@ const providerSlug = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
  * redirect URI must be one the provider registered, exactly; an unknown organization or provider, or another redirect URI, is the generic 401 of any failed sign-in.
  */
 export const startOidcSignInRequestSchema = z
-  .object({ provider: providerSlug, redirectUri: z.string().min(1).max(2048), tenant: tenantSlug.optional() })
+  .object({
+    provider: providerSlug,
+    redirectUri: z.string().min(1).max(2048),
+    tenant: tenantSlug.optional(),
+    /**
+     * ADR-0052: the one-time setup code of a self-hosted installation without an administrator (single mode only). The return of this sign-in makes the person the
+     * administrator of the organization. A code that is not valid is the generic 401.
+     */
+    setupCode: z.string().min(1).max(128).optional(),
+  })
   .meta({ id: 'StartOidcSignInRequest' });
 export type StartOidcSignInRequest = z.infer<typeof startOidcSignInRequestSchema>;
 

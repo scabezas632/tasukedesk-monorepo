@@ -14,6 +14,8 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AgentSessionOpener } from './application/agent-session-opener.js';
 import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
 import { jitAgentOf } from './application/provision-agent-just-in-time.js';
+import { ClaimInstallation, claimingAgentOf } from './application/installation-setup.js';
+import type { SetupCodeCheck } from './application/installation-setup.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -44,6 +46,7 @@ import {
   SIGN_IN_ATTEMPT_STORE,
   SIGN_IN_SECRETS,
   SIGN_IN_TENANT,
+  SETUP_CODE_CHECK,
 } from './identity.tokens.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
 import { CryptoSignInSecrets } from './infrastructure/crypto-sign-in-secrets.js';
@@ -91,9 +94,17 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StartOidcSignIn,
-    useFactory: (providers: AgentIdentityProviderRepository, attempts: SignInAttemptStore, secrets: SignInSecrets, sealer: SecretSealer, clock: Clock, opener: AgentSessionOpener, refresher: ProviderDiscoveryRefresher) =>
-      new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled, refresher),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher],
+    useFactory: (
+      providers: AgentIdentityProviderRepository,
+      attempts: SignInAttemptStore,
+      secrets: SignInSecrets,
+      sealer: SecretSealer,
+      clock: Clock,
+      opener: AgentSessionOpener,
+      refresher: ProviderDiscoveryRefresher,
+      setupCodes: SetupCodeCheck | undefined,
+    ) => new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled, refresher, setupCodes),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher, SETUP_CODE_CHECK],
   },
   {
     provide: CompleteOidcSignIn,
@@ -113,10 +124,13 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       unitOfWork: UnitOfWork,
       contexts: DomainContextFactory,
       refresher: ProviderDiscoveryRefresher,
-    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts, new NestAppLogger('JitProvisioning')), opener, clock, refresher),
+      claim: ClaimInstallation,
+    ) =>
+      // ADR-0052 §4: a sign-in that started with a setup code claims the installation; any other admits the linked agent or provisions one (JIT).
+      new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, claimingAgentOf(claim, jitAgentOf(agents, store, unitOfWork, contexts, new NestAppLogger('JitProvisioning'))), opener, clock, refresher),
     inject: [
       SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
-      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ProviderDiscoveryRefresher,
+      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ProviderDiscoveryRefresher, ClaimInstallation,
     ],
   },
 ];

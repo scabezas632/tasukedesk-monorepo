@@ -56,3 +56,14 @@ export const OIDC_TOKEN_CLIENT = Symbol('OidcTokenClient');
 export const ID_TOKEN_VERIFIER = Symbol('IdTokenVerifier');
 /** `RsaClientKeyFactory`: the key pairs of `private_key_jwt` (ADR-0046 §3), their private half sealed. */
 export const CLIENT_KEY_FACTORY = Symbol('ClientKeyFactory');
+/** ADR-0052 §4: the setup codes of unclaimed installations (`MongoSetupCodeStore`, directory database) and their Mongoose model. */
+export const SETUP_CODE_MODEL = Symbol('SetupCodeModel');
+export const SETUP_CODE_STORE = Symbol('SetupCodeStore');
+/** `CryptoSetupCodeSecrets`: generates the codes and their digests. */
+export const SETUP_CODE_SECRETS = Symbol('SetupCodeSecrets');
+/** The per-address limit of the sign-in starts that bring a setup code. */
+export const SETUP_CODE_RATE_LIMITER = Symbol('SetupCodeRateLimiter');
+/** `{ offerAtBoot }`: whether the boot offers a setup code to an organization without an administrator (always in production; the tests choose). */
+export const SETUP_CODE_CONFIG = Symbol('SetupCodeConfig');
+/** `SetupCodeCheck` in single mode, `undefined` in hosted mode (which accepts no code). */
+export const SETUP_CODE_CHECK = Symbol('SetupCodeCheck');

@@ -51,6 +51,7 @@ import type {
   HealthStatus,
   IdentityProviderCreated,
   IdentityProviderList,
+  InstallationSetup,
   LinkContactCompanyRequest,
   LinkIdentityRequest,
   LinkTicketCustomerCompanyRequest,
@@ -1142,6 +1143,27 @@ export const identityProvidersEnable = async (id: string, options?: Parameters<t
   {
     ...options,
     method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getInstallationSetupUrl = () => {
+
+
+
+
+  return `/v1/installation/setup`
+}
+
+export const installationSetup = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<InstallationSetup> => {
+
+  return tasukeFetch<InstallationSetup>(getInstallationSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

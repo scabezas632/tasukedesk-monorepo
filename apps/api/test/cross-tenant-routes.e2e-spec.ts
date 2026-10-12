@@ -95,6 +95,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/auth/sign-in-options': () => [probe('anonymous', 'GET', '/v1/auth/sign-in-options', 200)],
   // S9: the organization of a panel subdomain, public by design for any ACTIVE one (B's slug names B's own sign-in page); the hidden default organization (A) is never found.
   'GET /v1/tenants/by-slug/{slug}': () => [probe('anonymous', 'GET', '/v1/tenants/by-slug/default', NOT_FOUND)],
+  // ADR-0052: whether the default organization (single mode) still waits for its first administrator; it reads only a count of A's own admins.
+  'GET /v1/installation/setup': () => [probe('anonymous', 'GET', '/v1/installation/setup', 200)],
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
