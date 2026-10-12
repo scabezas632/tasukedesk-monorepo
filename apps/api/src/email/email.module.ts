@@ -27,6 +27,8 @@ import { GmailMailbox } from './infrastructure/gmail/gmail-mailbox.js';
 import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js';
 import { gmailConfig } from './infrastructure/gmail.config.js';
 import { mailboxAddressModelOf, MongoMailboxAddressDirectory } from './infrastructure/persistence/mongo-mailbox-address.directory.js';
+import { EmailIntakeFailureSchema, MongoIntakeFailureStore } from './infrastructure/persistence/mongo-intake-failure.store.js';
+import type { EmailIntakeFailureDoc } from './infrastructure/persistence/mongo-intake-failure.store.js';
 import { MongoSupportMailboxRepository } from './infrastructure/persistence/mongo-support-mailbox.repository.js';
 import { MailboxConnectionAttemptSchema, MongoConnectionAttemptStore } from './infrastructure/persistence/mongo-connection-attempt.store.js';
 import type { MailboxConnectionAttemptDoc } from './infrastructure/persistence/mongo-connection-attempt.store.js';
@@ -182,9 +184,12 @@ class EmailEventRegistration implements OnModuleInit {
     { provide: StartMailboxPolling, useFactory: (cursors: MailboxCursorStore, scheduler: Scheduler, clock: Clock) => new StartMailboxPolling(cursors, scheduler, clock), inject: [MAILBOX_CURSORS, SCHEDULER, CLOCK] },
     {
       provide: ProcessInboundEmail,
-      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail) =>
-        new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name) }),
-      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail],
+      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail, models: TenantModels, tenants: TenantContext, clock: Clock) =>
+        new ProcessInboundEmail({
+          mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name), clock,
+          failures: new MongoIntakeFailureStore(new TenantScopedCollection(models.model<EmailIntakeFailureDoc>('EmailIntakeFailure', EmailIntakeFailureSchema), tenants)),
+        }),
+      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail, TENANT_MODELS, TENANT_CONTEXT, CLOCK],
     },
     {
       provide: PollMailbox,

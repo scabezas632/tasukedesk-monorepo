@@ -1,3 +1,4 @@
+import type { IntakeFailureStore } from '../../src/email/application/ports/intake-failure.store.js';
 import type { MailboxAuthorizer, AuthorizationExchange, MailboxConnectionAttempt, MailboxConnectionAttemptStore, MailboxProductDirectory, ConnectionSecrets } from '../../src/email/application/ports/mailbox-connection.js';
 import type { Mailbox, MailboxAccess } from '../../src/email/application/ports/mailbox.js';
 import type { AgentActorRef } from '../../src/identity/application/actor-ref.assembler.js';
@@ -103,4 +104,15 @@ export function stubMailbox(methods: Partial<Mailbox>): Mailbox & { readonly cal
     },
   };
   return new Proxy({}, handler) as Mailbox & { readonly calls: Array<{ method: string; access: MailboxAccess }> };
+}
+
+/** Intake failures by message, in memory. */
+export class InMemoryIntakeFailures implements IntakeFailureStore {
+  readonly counts = new Map<string, number>();
+
+  recordFailure(mailboxId: string, providerMessageId: string): Promise<number> {
+    const key = `${mailboxId}:${providerMessageId}`;
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    return Promise.resolve(this.counts.get(key) ?? 0);
+  }
 }

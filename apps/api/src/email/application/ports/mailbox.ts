@@ -72,6 +72,8 @@ export interface Mailbox {
   fetch(access: MailboxAccess, providerMessageId: string): Promise<Result<FetchedMail, MailboxFailure>>;
   /** Puts the processed label (`Tasuke/Procesado`) on a message the adapter evaluated, accepted or ignored. */
   markProcessed(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxFailure>>;
+  /** Puts the quarantine label (`Tasuke/Error`) on a message intake could not take: it stays in the mailbox for a person, and is not read again. */
+  markQuarantined(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxFailure>>;
   /** Sends `raw` (RFC 5322) from the mailbox, in the conversation `threadId` when given. */
   send(access: MailboxAccess, message: { readonly raw: Uint8Array; readonly threadId: string | null }): Promise<Result<SentMail, MailboxFailure | SendRejection>>;
   /** A message the mailbox sent that carries `messageIdHeader` (without angle brackets), if any: how an uncertain attempt is found before sending again (ADR-0048 §9). */

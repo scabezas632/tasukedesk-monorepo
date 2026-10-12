@@ -1,10 +1,12 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { domainOfAddress, withoutPlusTag } from '../domain/email-address.js';
 import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, plusNumbersOf, routeOf, senderAuthenticated, truncatedBody } from './inbound-rules.js';
 import type { IgnoreReason, MailboxRoute } from './inbound-rules.js';
+import type { IntakeFailureStore } from './ports/intake-failure.store.js';
 import type { MailboxAddressDirectory } from './ports/mailbox-address.directory.js';
 import type { InboundEmailParser, ParsedEmail } from './ports/inbound-email-parser.js';
 import type { FetchedMail, Mailbox, MailboxAccess, MailboxFailure } from './ports/mailbox.js';
@@ -30,15 +32,24 @@ export interface ProcessInboundEmailDeps {
   readonly directory: MailboxAddressDirectory;
   readonly intake: TicketIntake;
   readonly logger: AppLogger;
+  readonly failures: IntakeFailureStore;
+  readonly clock: Clock;
 }
 
 const lower = (address: string): string => address.trim().toLowerCase();
 
+/** How many times a message whose intake fails (a fault, a conflict) is tried, one poll apart, before it is quarantined. */
+export const MAX_INTAKE_ATTEMPTS = 5;
+/** Codes ticketing answers for a passing condition: tried again, like a fault. */
+const TRANSIENT_CODES: ReadonlySet<string> = new Set(['CONCURRENT_MODIFICATION']);
+
 /**
  * One message of a mailbox (ADR-0048 §2-6): read, filtered, routed and handed to ticketing, then labelled processed in the mailbox. Mail the mailbox sent
  * itself is not intake and is left alone. Ignored mail (ADR-0024: automatic, bulk, delivery reports, spam; our own mailboxes, §5) is not stored: one log line
- * with the reason and the provider's id, never the sender, subject or body. A message that cannot be read, or that ticketing refuses, is labelled and logged
- * too, so one bad message never stops a mailbox. A failure of the provider is answered as it is: the poller stops there and reads it again next time.
+ * with the reason and the provider's id, never the sender, subject or body. A message that cannot be read is labelled and logged too. A message ticketing
+ * refuses for good is quarantined (`Tasuke/Error`, logged with ids): it stays in the mailbox for a person and never stops it. A message whose intake fails
+ * (a fault, a conflict) is tried again on the next polls, at most `MAX_INTAKE_ATTEMPTS` times, then quarantined: one poison message never blocks a mailbox.
+ * A failure of the provider is answered as it is: the poller stops there and reads it again next time.
  */
 export class ProcessInboundEmail {
   constructor(private readonly deps: ProcessInboundEmailDeps) {}
@@ -61,9 +72,27 @@ export class ProcessInboundEmail {
     const fromMailbox = withoutPlusTag(from);
     if (fromMailbox !== undefined && (await this.deps.directory.isMailboxAddress(fromMailbox))) return this.ignore(context, mail, 'OWN_MAILBOX');
 
-    const answer = await this.deps.intake.receive(this.commandOf(context, mail, parsed, from));
-    if (answer.kind === 'REFUSED') this.deps.logger.warn('email_refused', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code: answer.code });
+    let answer: Awaited<ReturnType<TicketIntake['receive']>>;
+    try {
+      answer = await this.deps.intake.receive(this.commandOf(context, mail, parsed, from));
+    } catch {
+      return this.failed(context, mail, 'INTAKE_FAULT'); // never the error's text: it may carry personal data
+    }
+    if (answer.kind === 'REFUSED') return TRANSIENT_CODES.has(answer.code) ? this.failed(context, mail, answer.code) : this.quarantine(context, mail, answer.code);
     return this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
+  }
+
+  /** One more failed attempt of the message: read again on the next poll (the cursor stays), until the bound, then quarantined. */
+  private async failed(context: InboundContext, mail: FetchedMail, code: string): Promise<Result<void, MailboxFailure>> {
+    const attempts = await this.deps.failures.recordFailure(context.mailboxId, mail.providerMessageId, this.deps.clock.now());
+    if (attempts >= MAX_INTAKE_ATTEMPTS) return this.quarantine(context, mail, code);
+    this.deps.logger.warn('email_intake_failed', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code, attempt: attempts });
+    return Err({ kind: 'UNAVAILABLE' });
+  }
+
+  private async quarantine(context: InboundContext, mail: FetchedMail, code: string): Promise<Result<void, MailboxFailure>> {
+    this.deps.logger.warn('email_quarantined', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code });
+    return this.deps.mailbox.markQuarantined(context.access, mail.providerMessageId);
   }
 
   private async ignore(context: InboundContext, mail: FetchedMail, reason: IgnoreReason): Promise<Result<void, MailboxFailure>> {

@@ -363,7 +363,7 @@ Para probar Tasuke junto al sistema actual (por ejemplo Zendesk) sin escribir nu
 
 - Zendesk sigue como está, con su reenvío desde la casilla; no hay que cambiar nada en él.
 - En Tasuke, registrar la misma casilla en modo **Solo lectura** y conectarla. Tasuke lee la casilla con la API, crea
-  los tickets (con hilos, adjuntos y triage) y solo agrega la etiqueta `Tasuke/Procesado`: no archiva, no borra y no
+  los tickets (con hilos, adjuntos y triage) y solo agrega sus etiquetas (`Tasuke/Procesado`; `Tasuke/Error` para un correo que no pudo tomar): no archiva, no borra y no
   marca como leído.
 - Desde esos tickets no sale nada hacia el cliente: el panel muestra un aviso y el editor de respuestas desactivado;
   la API rechaza las respuestas (409 `MAILBOX_READ_ONLY`). Las notas internas funcionan.

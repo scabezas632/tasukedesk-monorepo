@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { InMemoryMailboxAddressDirectory } from '../../../../test/in-memory/in-memory-support-mailbox.repository.js';
-import { stubMailbox } from '../../../../test/support/email-world.js';
+import { InMemoryIntakeFailures, stubMailbox } from '../../../../test/support/email-world.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { PostalMimeEmailParser } from '../mime/postal-mime-email.parser.js';
 import type { FetchedMail } from '../../application/ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntakeAnswer } from '../../application/ports/ticket-intake.js';
-import { FULL_TEXT_FILENAME, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
+import { FULL_TEXT_FILENAME, MAX_INTAKE_ATTEMPTS, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
 import type { InboundContext } from '../../application/process-inbound-email.js';
 
 const access = { tenantId: TEST_TENANT_ID, mailboxId: 'm-ibu', refreshToken: 'sealed' as SealedSecret };
@@ -40,6 +41,8 @@ const HUMAN = [
 describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', () => {
   let mails: Map<string, FetchedMail>;
   let marked: string[];
+  let quarantined: string[];
+  let intakeThrows: boolean;
   let received: ReceiveEmailCommand[];
   let answer: TicketIntakeAnswer;
   let logger: FakeAppLogger;
@@ -49,6 +52,8 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
   beforeEach(async () => {
     mails = new Map();
     marked = [];
+    quarantined = [];
+    intakeThrows = false;
     received = [];
     answer = { kind: 'RECEIVED', outcome: { kind: 'OPENED', ticketId: 't', messageId: 'm' } };
     logger = new FakeAppLogger();
@@ -60,8 +65,18 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
         marked.push(id);
         return Promise.resolve(Ok(undefined));
       },
+      markQuarantined: (_, id) => {
+        quarantined.push(id);
+        return Promise.resolve(Ok(undefined));
+      },
     });
-    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake: { receive: (command) => { received.push(command); return Promise.resolve(answer); } }, logger });
+    const intake = {
+      receive: (command: ReceiveEmailCommand) => {
+        received.push(command);
+        return intakeThrows ? Promise.reject(new Error('the database is down')) : Promise.resolve(answer);
+      },
+    };
+    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, failures: new InMemoryIntakeFailures(), clock: new FakeClock(new Date('2026-10-12T10:00:00.000Z')) });
   });
   const arrive = (id: string, lines: readonly string[], facts: Partial<FetchedMail> = {}): void => {
     mails.set(id, { providerMessageId: id, threadId: `thr-${id}`, raw: raw(lines), spam: false, sentByMailbox: false, processed: false, ...facts });
@@ -128,12 +143,38 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     expect(marked).toEqual([]);
   });
 
-  it('labels and logs an e-mail ticketing refuses, so one message never stops the mailbox', async () => {
+  it('quarantines and logs an e-mail ticketing refuses, so one message never stops the mailbox and none is lost silently', async () => {
     answer = { kind: 'REFUSED', code: 'INVALID_TICKET_DATA' };
     arrive('g5', HUMAN);
     expect((await process.execute(context, 'g5')).isOk()).toBe(true);
-    expect(marked).toEqual(['g5']);
-    expect(logger.warnings).toEqual([{ event: 'email_refused', fields: { mailboxId: 'm-ibu', providerMessageId: 'g5', code: 'INVALID_TICKET_DATA' } }]);
+    expect(quarantined).toEqual(['g5']);
+    expect(logger.warnings).toEqual([{ event: 'email_quarantined', fields: { mailboxId: 'm-ibu', providerMessageId: 'g5', code: 'INVALID_TICKET_DATA' } }]);
     expect(JSON.stringify(logger.lines())).not.toMatch(/jane|pedido|llegar/i);
+  });
+
+  describe('a message intake cannot take (review round 2: no poison message)', () => {
+    it('retries an e-mail whose intake throws a bounded number of times, then quarantines it and lets the mailbox move on', async () => {
+      arrive('g9', HUMAN);
+      intakeThrows = true;
+      for (let attempt = 1; attempt < MAX_INTAKE_ATTEMPTS; attempt += 1) expect((await process.execute(context, 'g9')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      expect(quarantined).toEqual([]);
+      expect((await process.execute(context, 'g9')).isOk()).toBe(true);
+      expect(quarantined).toEqual(['g9']);
+      expect(marked).toEqual([]);
+      expect(logger.warnings.map((line) => line.event)).toEqual([...Array.from({ length: MAX_INTAKE_ATTEMPTS - 1 }, () => 'email_intake_failed'), 'email_quarantined']);
+      expect(JSON.stringify(logger.warnings)).not.toMatch(/jane|pedido|database/i);
+    });
+
+    it('quarantines at once an e-mail ticketing refuses for good, and retries a conflict', async () => {
+      arrive('g10', HUMAN);
+      answer = { kind: 'REFUSED', code: 'NOTE_NOT_ALLOWED' };
+      expect((await process.execute(context, 'g10')).isOk()).toBe(true);
+      expect(quarantined).toEqual(['g10']);
+      expect(marked).toEqual([]);
+      arrive('g11', HUMAN);
+      answer = { kind: 'REFUSED', code: 'CONCURRENT_MODIFICATION' };
+      expect((await process.execute(context, 'g11')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      expect(quarantined).toEqual(['g10']);
+    });
   });
 });

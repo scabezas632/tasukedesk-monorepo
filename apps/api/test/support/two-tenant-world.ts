@@ -51,7 +51,7 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
   'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries', 'attachments',
-  'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies',
+  'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
 ] as const;
 
 interface TestKey {

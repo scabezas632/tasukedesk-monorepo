@@ -84,7 +84,8 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   (la que recibió el correo o la del producto): `ReplyToCustomer` y el reenvío responden 409 `MAILBOX_READ_ONLY`, una
   respuesta que esperaba al cambiar de modo falla con ese motivo y no se envía al volver a Activa, y el acuse de
   ADR-0050 y el aviso de ADR-0035 consultarán la misma verificación. Sirve para un piloto en paralelo con otra mesa de
-  ayuda: Tasuke lee la casilla con la API y solo agrega la etiqueta `Tasuke/Procesado`, sin archivar ni borrar
+  ayuda: Tasuke lee la casilla con la API y solo agrega sus etiquetas (`Tasuke/Procesado`, o `Tasuke/Error` para un correo
+  que no pudo tomar), sin archivar ni borrar
   ([13](13-instalacion.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
   sumo uno por ticket.

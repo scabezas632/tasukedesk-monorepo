@@ -11,7 +11,10 @@ import type { GoogleOAuthClient } from './google-oauth.client.js';
 /** ADR-0048 §2: every message the adapter evaluated, accepted or ignored, carries it in Gmail. */
 export const PROCESSED_LABEL = 'Tasuke/Procesado';
 /** How Gmail's search names a label: lower case, slashes and spaces as hyphens. */
-const PROCESSED_SEARCH = `-label:${PROCESSED_LABEL.toLowerCase().replace(/[/\s]/g, '-')}`;
+/** Review round 2: a message intake could not take, kept in the mailbox under its own label for a person to look at (never deleted). */
+export const QUARANTINE_LABEL = 'Tasuke/Error';
+const searchLabel = (name: string): string => `-label:${name.toLowerCase().replace(/[/\s]/g, '-')}`;
+const PROCESSED_SEARCH = `${searchLabel(PROCESSED_LABEL)} ${searchLabel(QUARANTINE_LABEL)}`;
 const TIMEOUT_MS = 30_000;
 /** An access token is used until a minute before it expires. */
 const EXPIRY_MARGIN_MS = 60_000;
@@ -132,7 +135,7 @@ export class GmailMailbox implements Mailbox {
     const body = answer.unwrap().body;
     const labels = Array.isArray(body['labelIds']) ? body['labelIds'].map(String) : [];
     if (typeof body['raw'] !== 'string' || typeof body['threadId'] !== 'string') return Err(unavailable());
-    const processed = await this.processedLabelId(access);
+    const processed = await this.labelId(access, PROCESSED_LABEL);
     return Ok({
       providerMessageId,
       threadId: body['threadId'],
@@ -144,13 +147,22 @@ export class GmailMailbox implements Mailbox {
   }
 
   async markProcessed(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
+    return this.label(access, providerMessageId, PROCESSED_LABEL);
+  }
+
+  async markQuarantined(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
+    return this.label(access, providerMessageId, QUARANTINE_LABEL);
+  }
+
+  /** Puts a label of Tasuke on a message; a label a person deleted in Gmail is found, or created, again (once). */
+  private async label(access: MailboxAccess, providerMessageId: string, name: string): Promise<Result<void, MailboxFailure>> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const label = await this.processedLabelId(access);
+      const label = await this.labelId(access, name);
       if (label.isErr()) return label;
       const answer = await this.call(access, { method: 'POST', path: `/gmail/v1/users/me/messages/${encodeURIComponent(providerMessageId)}/modify`, json: { addLabelIds: [label.unwrap()] } }, true);
       if (answer.isErr()) return answer;
       if (answer.unwrap().status < 300) return Ok(undefined);
-      this.labels.delete(access.mailboxId); // the label this process knew is gone (a person deleted it in Gmail): looked up, or created, again
+      this.labels.delete(`${access.mailboxId}:${name}`); // the label this process knew is gone (a person deleted it in Gmail): looked up, or created, again
     }
     return Err(unavailable());
   }
@@ -199,24 +211,25 @@ export class GmailMailbox implements Mailbox {
     return Ok({ providerMessageId, threadId: body['threadId'], messageIdHeader: value === '' ? null : value });
   }
 
-  /** The id of the processed label in this mailbox, created the first time. */
-  private async processedLabelId(access: MailboxAccess): Promise<Result<string, MailboxFailure>> {
-    const known = this.labels.get(access.mailboxId);
+  /** The id of a label of Tasuke in this mailbox, created the first time. */
+  private async labelId(access: MailboxAccess, name: string): Promise<Result<string, MailboxFailure>> {
+    const key = `${access.mailboxId}:${name}`;
+    const known = this.labels.get(key);
     if (known !== undefined) return Ok(known);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const listed = await this.call(access, { method: 'GET', path: '/gmail/v1/users/me/labels' });
       if (listed.isErr()) return listed;
       const labels = Array.isArray(listed.unwrap().body['labels']) ? (listed.unwrap().body['labels'] as unknown[]) : [];
-      const found = labels.find((label) => isRecord(label) && label['name'] === PROCESSED_LABEL);
+      const found = labels.find((label) => isRecord(label) && label['name'] === name);
       if (isRecord(found) && typeof found['id'] === 'string') {
-        this.labels.set(access.mailboxId, found['id']);
+        this.labels.set(key, found['id']);
         return Ok(found['id']);
       }
-      const created = await this.call(access, { method: 'POST', path: '/gmail/v1/users/me/labels', json: { name: PROCESSED_LABEL, labelListVisibility: 'labelShow', messageListVisibility: 'show' } }, true);
+      const created = await this.call(access, { method: 'POST', path: '/gmail/v1/users/me/labels', json: { name, labelListVisibility: 'labelShow', messageListVisibility: 'show' } }, true);
       if (created.isErr()) return created;
       const id = created.unwrap().body['id'];
       if (created.unwrap().status === 200 && typeof id === 'string') {
-        this.labels.set(access.mailboxId, id);
+        this.labels.set(key, id);
         return Ok(id);
       }
       // 409: another poller created it meanwhile; it is read again.

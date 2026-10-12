@@ -129,6 +129,16 @@ describe('GmailMailbox (ADR-0048 §2) against a fake of the Gmail API', () => {
     expect(second.changes.map((change) => change.providerMessageId)).toEqual(ids.slice(4));
   });
 
+  it('quarantines a message under Tasuke/Error, and the bounded resync does not read it again', async () => {
+    const poison = google.deliver(ADDRESS, message('poison'));
+    const fine = google.deliver(ADDRESS, message('fine'));
+    expect((await mailbox.markQuarantined(access, poison.id)).isOk()).toBe(true);
+    expect(google.labelsOf(ADDRESS, poison.id)).toContain('Tasuke/Error');
+    const ids = (await mailbox.recent(access, 7)).unwrap().changes.map((change) => change.providerMessageId);
+    expect(ids).toContain(fine.id);
+    expect(ids).not.toContain(poison.id);
+  });
+
   it('finds the processed label again when a person deleted it in Gmail', async () => {
     const one = google.deliver(ADDRESS, message('label-1'));
     expect((await mailbox.markProcessed(access, one.id)).isOk()).toBe(true);

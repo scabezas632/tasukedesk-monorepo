@@ -213,8 +213,13 @@ docker compose logs caddy mongo
   nunca se procesó no se lee: una casilla desconectada por más de unos días debe revisarse a mano en Gmail.
 - **Correo ignorado:** `email_ignored` con el motivo (`AUTO_SUBMITTED`, `PRECEDENCE_BULK`, `DELIVERY_STATUS`,
   `SPAM_VERDICT`, `OWN_MAILBOX`, `NO_SENDER`, `UNREADABLE`) y el id de Gmail; el mensaje sigue en Gmail con la etiqueta
-  `Tasuke/Procesado`. `email_refused` es un correo que no se pudo convertir en ticket (con el código). Todavía no hay
-  métricas: el conteo por motivo sale de estas líneas.
+  `Tasuke/Procesado`. Todavía no hay métricas: el conteo por motivo sale de estas líneas.
+- **Correo en cuarentena:** un correo que no se pudo convertir en ticket nunca bloquea la casilla. Si Tasuke lo rechaza
+  (una dirección inválida, la nota de un agente que no ve el ticket o en un ticket cerrado) queda en Gmail con la
+  etiqueta `Tasuke/Error` y el log `email_quarantined` (con el código). Si el ingreso falla (la base no responde, un
+  conflicto), se reintenta en los sondeos siguientes (`email_intake_failed`, con el intento) y al quinto fallo pasa a
+  cuarentena igual. Revisar la etiqueta `Tasuke/Error` en Gmail: esos correos no están en Tasuke; la resincronización
+  tampoco los vuelve a leer.
 - **Casilla en solo lectura:** sus tickets no envían nada al cliente (piloto en paralelo, decisión del 2026-10-12). Una
   respuesta que esperaba al cambiar el modo queda «Fallida» con el motivo `MAILBOX_READ_ONLY` y no se envía al volver a
   Activa; el agente puede reenviarla a mano después.
