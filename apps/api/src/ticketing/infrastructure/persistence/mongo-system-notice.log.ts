@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
 import { Schema } from 'mongoose';
 import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { NoticeChange, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../application/ports/system-notice.log.js';
+import type { KeyedHasher } from '../../../shared/application/keyed-hasher.js';
+import { assertQuotaOptions } from '../../application/ports/system-notice.log.js';
+import type { NoticeChange, QuotaAnswer, QuotaPlace, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../application/ports/system-notice.log.js';
 import type { SystemNoticeKind } from '../../application/system-notice.policy.js';
 
 export const SYSTEM_NOTICES_COLLECTION = 'system_notices';
@@ -22,6 +23,7 @@ export interface SystemNoticeDoc {
   reason: string | null;
   admitted: boolean;
   handedOver: number;
+  waitingSince: Date | null;
   createdAt: Date;
   settledAt: Date | null;
 }
@@ -37,6 +39,7 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
     reason: { type: String, default: null },
     admitted: { type: Boolean, required: true },
     handedOver: { type: Number, required: true },
+    waitingSince: { type: Date, default: null },
     createdAt: { type: Date, required: true },
     settledAt: { type: Date, default: null },
   },
@@ -45,22 +48,28 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
 // The conditional write that makes a notice unique per ticket and kind.
 SystemNoticeSchema.index({ tenantId: 1, ticketId: 1, kind: 1 }, { unique: true });
 
-/** The notices of one recipient of one product and kind, in the last window (ADR-0050 §4.5): the recipient only as a SHA-256 of its normalized address. */
+/**
+ * The places of one recipient of one product and kind in the last window (ADR-0050 §4.5): the recipient only as a keyed hash (HMAC with a key derived from the
+ * sealing key), each place by the notice that holds it. `expiresAt` is a window after the latest place: the TTL index forgets a recipient nobody wrote to since.
+ */
 export interface SystemNoticeQuotaDoc {
   tenantId: Binary;
   key: string;
-  stamps: Date[];
+  places: Array<{ noticeId: string; at: Date }>;
+  expiresAt: Date;
 }
 
 export const SystemNoticeQuotaSchema = new Schema<SystemNoticeQuotaDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
     key: { type: String, required: true },
-    stamps: { type: [Date], default: [] },
+    places: { type: [new Schema({ noticeId: { type: String, required: true }, at: { type: Date, required: true } }, { _id: false })], default: [] },
+    expiresAt: { type: Date, required: true },
   },
   { collection: SYSTEM_NOTICE_QUOTAS_COLLECTION, versionKey: false, timestamps: false },
 );
 SystemNoticeQuotaSchema.index({ tenantId: 1, key: 1 }, { unique: true });
+SystemNoticeQuotaSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   id: fromBinary(doc._id),
@@ -71,6 +80,7 @@ const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   reason: doc.reason as SystemNoticeRecord['reason'],
   admitted: doc.admitted,
   handedOver: doc.handedOver,
+  waitingSince: doc.waitingSince ?? null,
   createdAt: doc.createdAt,
 });
 
@@ -80,7 +90,7 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
 
   async open(input: { readonly id: string; readonly ticketId: string; readonly kind: SystemNoticeKind; readonly productId: string; readonly at: Date }): Promise<SystemNoticeRecord> {
     const filter = { ticketId: toBinary(input.ticketId), kind: input.kind };
-    const insert = { $setOnInsert: { _id: toBinary(input.id), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, createdAt: input.at, settledAt: null } };
+    const insert = { $setOnInsert: { _id: toBinary(input.id), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
     try {
       const doc = await this.notices.findOneAndUpdate(filter, insert, { upsert: true });
       if (doc !== null) return recordOf(doc);
@@ -100,6 +110,14 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     return this.pending(id, { $inc: { handedOver: 1 } });
   }
 
+  async waitForChannel(id: string, at: Date): Promise<Date | undefined> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return undefined;
+    await this.notices.updateOne({ _id: toBinary(canonical), status: 'PENDING', waitingSince: null }, { $set: { waitingSince: at } });
+    const doc = await this.notices.findOne({ _id: toBinary(canonical), status: 'PENDING' });
+    return doc?.waitingSince ?? undefined;
+  }
+
   settle(id: string, change: NoticeChange): Promise<boolean> {
     return this.pending(id, { $set: { status: change.status, reason: change.status === 'SENT' ? null : change.reason, settledAt: change.at } });
   }
@@ -112,29 +130,47 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
   }
 }
 
+/** The purpose of the keyed hash of a quota's recipient: its own HMAC key. */
+const QUOTA_HASH_PURPOSE = 'system-notice-quota/v1';
+
 /**
- * `SystemNoticeQuota` in Mongo, shared by the replicas (ADR-0050 §4.5). One document per recipient, product and kind holds the instants admitted within the
- * window: the old ones are pulled, then one atomic update pushes the new instant only while fewer than `limit` remain. Two first admissions at once race on the
- * unique key: the loser asks again against the document the winner wrote. It runs outside any transaction (a duplicate key would abort it).
+ * `SystemNoticeQuota` in Mongo, shared by the replicas (ADR-0050 §4.5). One document per recipient, product and kind holds the places taken within the window:
+ * the old ones are pulled, then ONE atomic update pushes the notice's place only while it holds none and fewer than `limit` remain. A notice that already holds
+ * one is answered RESERVED again (a retried run, two runs at once). Two first reservations race on the unique key: the loser asks once more against the
+ * document the winner wrote. It runs outside any transaction (a duplicate key would abort it). Without a sealing key it cannot hash the recipient: UNAVAILABLE.
  */
 export class MongoSystemNoticeQuota implements SystemNoticeQuota {
   constructor(
     private readonly quotas: TenantScopedCollection<SystemNoticeQuotaDoc>,
+    private readonly hasher: KeyedHasher,
     private readonly options: { readonly limit: number; readonly windowMs: number },
-  ) {}
+  ) {
+    assertQuotaOptions(options);
+  }
 
-  async admit(input: { readonly productId: string; readonly kind: SystemNoticeKind; readonly recipient: string; readonly at: Date }): Promise<boolean> {
-    const key = createHash('sha256').update(`${input.productId}:${input.kind}:${input.recipient.trim().toLowerCase()}`).digest('hex');
-    await this.quotas.updateOne({ key }, { $pull: { stamps: { $lte: new Date(input.at.getTime() - this.options.windowMs) } } });
-    for (let attempt = 1; ; attempt += 1) {
+  async reserve(input: QuotaPlace & { readonly at: Date }): Promise<QuotaAnswer> {
+    const key = this.keyOf(input);
+    if (key === undefined) return 'UNAVAILABLE';
+    await this.quotas.updateOne({ key }, { $pull: { places: { at: { $lte: new Date(input.at.getTime() - this.options.windowMs) } } } });
+    const filter = { key, 'places.noticeId': { $ne: input.noticeId }, [`places.${this.options.limit - 1}`]: { $exists: false } };
+    const update = { $push: { places: { noticeId: input.noticeId, at: input.at } }, $max: { expiresAt: new Date(input.at.getTime() + this.options.windowMs) } };
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const doc = await this.quotas.findOneAndUpdate({ key, [`stamps.${this.options.limit - 1}`]: { $exists: false } }, { $push: { stamps: input.at } }, { upsert: true, outsideTransaction: true });
-        return doc !== null;
+        if ((await this.quotas.findOneAndUpdate(filter, update, { upsert: true, outsideTransaction: true })) !== null) return 'RESERVED';
       } catch (error) {
-        // The document is there and full (or a first admission won the race to write it: asked once more against it).
-        if (!isDuplicateKey(error)) throw error;
-        if (attempt >= 2) return false;
+        if (!isDuplicateKey(error)) throw error; // full, holds this notice already, or a first reservation won the race to write it
       }
     }
+    return (await this.quotas.findOne({ key, 'places.noticeId': input.noticeId })) === null ? 'LIMITED' : 'RESERVED';
+  }
+
+  async release(input: QuotaPlace): Promise<void> {
+    const key = this.keyOf(input);
+    if (key === undefined) return;
+    await this.quotas.updateOne({ key }, { $pull: { places: { noticeId: input.noticeId } } });
+  }
+
+  private keyOf(place: QuotaPlace): string | undefined {
+    return this.hasher.digest(QUOTA_HASH_PURPOSE, `${place.productId}:${place.kind}:${place.recipient.trim().toLowerCase()}`);
   }
 }

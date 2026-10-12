@@ -1,4 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto';
 import type { Model } from 'mongoose';
+import { createKeyedHasher } from '../../../../shared/infrastructure/secrets/keyed-hasher.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -22,17 +24,34 @@ describe('MongoSystemNoticeLog and MongoSystemNoticeQuota', () => {
   });
 
   systemNoticeLogContract(() => Promise.resolve(new MongoSystemNoticeLog(scoped(notices))));
+  const hasher = createKeyedHasher({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } });
   systemNoticeQuotaContract(async (options) => {
     await quotas.deleteMany({});
-    return new MongoSystemNoticeQuota(scoped(quotas), options);
+    return new MongoSystemNoticeQuota(scoped(quotas), hasher, options);
   });
 
-  it('keeps no address: the quota holds a keyed hash, the log ids and codes only', async () => {
+  const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+  const NOTICE = '00000000-0000-7000-8000-0000000000f1';
+  const reserve = (quota: MongoSystemNoticeQuota, at = new Date('2026-10-12T12:00:00.000Z')) => quota.reserve({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', noticeId: NOTICE, at });
+
+  it('keeps no recoverable address: a keyed hash, never the address nor its bare SHA-256 (a dictionary would reverse it)', async () => {
     await quotas.deleteMany({});
-    const quota = new MongoSystemNoticeQuota(scoped(quotas), { limit: 3, windowMs: 86_400_000 });
-    await quota.admit({ productId: '00000000-0000-7000-8000-0000000000aa', kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', at: new Date() });
+    expect(await reserve(new MongoSystemNoticeQuota(scoped(quotas), hasher, { limit: 3, windowMs: 86_400_000 }))).toBe('RESERVED');
     const stored = JSON.stringify(await quotas.collection.find().toArray());
-    expect(stored).not.toContain('jane');
-    expect(stored).not.toContain('example.org');
+    expect(stored).not.toMatch(/jane|example\.org/);
+    for (const input of ['jane@example.org', `${PRODUCT}:ACKNOWLEDGEMENT:jane@example.org`]) expect(stored).not.toContain(createHash('sha256').update(input).digest('hex'));
+  });
+
+  it('forgets a recipient a window after its last notice (TTL), so the collection does not grow', async () => {
+    await quotas.deleteMany({});
+    await reserve(new MongoSystemNoticeQuota(scoped(quotas), hasher, { limit: 3, windowMs: 86_400_000 }));
+    expect((await quotas.collection.findOne({}))?.['expiresAt']).toEqual(new Date('2026-10-13T12:00:00.000Z'));
+    expect((await quotas.collection.indexes()).some((index) => JSON.stringify(index.key) === '{"expiresAt":1}' && index.expireAfterSeconds === 0)).toBe(true);
+  });
+
+  it('reserves nothing without a sealing key, and writes nothing', async () => {
+    await quotas.deleteMany({});
+    expect(await reserve(new MongoSystemNoticeQuota(scoped(quotas), createKeyedHasher({ keyring: undefined }), { limit: 3, windowMs: 86_400_000 }))).toBe('UNAVAILABLE');
+    expect(await quotas.countDocuments()).toBe(0);
   });
 });

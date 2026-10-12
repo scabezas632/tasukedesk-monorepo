@@ -1,4 +1,5 @@
-import type { NoticeChange, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../src/ticketing/application/ports/system-notice.log.js';
+import { assertQuotaOptions } from '../../src/ticketing/application/ports/system-notice.log.js';
+import type { NoticeChange, QuotaAnswer, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../src/ticketing/application/ports/system-notice.log.js';
 import type { SystemNoticeKind } from '../../src/ticketing/application/system-notice.policy.js';
 import { TenantRows } from './tenant-rows.js';
 
@@ -9,7 +10,7 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
   open(input: { readonly id: string; readonly ticketId: string; readonly kind: SystemNoticeKind; readonly productId: string; readonly at: Date }): Promise<SystemNoticeRecord> {
     const existing = this.rows.values().find((row) => row.ticketId === input.ticketId && row.kind === input.kind);
     if (existing !== undefined) return Promise.resolve({ ...existing });
-    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, createdAt: input.at };
+    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
     this.rows.set(input.id, record);
     return Promise.resolve({ ...record });
   }
@@ -20,6 +21,12 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
 
   handOver(id: string): Promise<boolean> {
     return Promise.resolve(this.change(id, (row) => ({ ...row, handedOver: row.handedOver + 1 })));
+  }
+
+  waitForChannel(id: string, at: Date): Promise<Date | undefined> {
+    this.change(id, (row) => ({ ...row, waitingSince: row.waitingSince ?? at }));
+    const row = this.rows.get(id);
+    return Promise.resolve(row?.status === 'PENDING' ? (row.waitingSince ?? undefined) : undefined);
   }
 
   settle(id: string, change: NoticeChange): Promise<boolean> {
@@ -39,20 +46,37 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
   }
 }
 
-/** Same contract as the Mongo quota: at most `limit` admissions per product, kind and recipient within the window before `at`. */
+/** Same contract as the Mongo quota: at most `limit` places per product, kind and recipient within the window before `at`, one per notice. */
 export class InMemorySystemNoticeQuota implements SystemNoticeQuota {
-  private readonly stamps = new TenantRows<Date[]>();
+  private readonly places = new TenantRows<Array<{ readonly noticeId: string; readonly at: Date }>>();
 
-  constructor(private readonly options: { readonly limit: number; readonly windowMs: number }) {}
+  constructor(
+    private readonly options: { readonly limit: number; readonly windowMs: number },
+    /** False: as without a sealing key, it cannot count. */
+    private readonly available = true,
+  ) {
+    assertQuotaOptions(options);
+  }
 
-  admit(input: { readonly productId: string; readonly kind: SystemNoticeKind; readonly recipient: string; readonly at: Date }): Promise<boolean> {
-    const key = `${input.productId}:${input.kind}:${input.recipient.trim().toLowerCase()}`;
-    const recent = (this.stamps.get(key) ?? []).filter((stamp) => stamp.getTime() > input.at.getTime() - this.options.windowMs);
-    if (recent.length >= this.options.limit) return Promise.resolve(false);
-    this.stamps.set(key, [...recent, input.at]);
-    return Promise.resolve(true);
+  reserve(input: QuotaPlace & { readonly at: Date }): Promise<QuotaAnswer> {
+    if (!this.available) return Promise.resolve('UNAVAILABLE');
+    const key = keyOf(input);
+    const recent = (this.places.get(key) ?? []).filter((place) => place.at.getTime() > input.at.getTime() - this.options.windowMs);
+    if (recent.some((place) => place.noticeId === input.noticeId)) return Promise.resolve('RESERVED');
+    if (recent.length >= this.options.limit) return Promise.resolve('LIMITED');
+    this.places.set(key, [...recent, { noticeId: input.noticeId, at: input.at }]);
+    return Promise.resolve('RESERVED');
+  }
+
+  release(input: QuotaPlace): Promise<void> {
+    const key = keyOf(input);
+    const held = this.places.get(key);
+    if (held !== undefined) this.places.set(key, held.filter((place) => place.noticeId !== input.noticeId));
+    return Promise.resolve();
   }
 }
+
+const keyOf = (place: QuotaPlace): string => `${place.productId}:${place.kind}:${place.recipient.trim().toLowerCase()}`;
 
 /** The installation's mailbox addresses, set by the test. */
 export class InMemorySupportAddressDirectory implements SupportAddressDirectory {

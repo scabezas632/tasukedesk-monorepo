@@ -55,6 +55,7 @@ import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TriageController } from './infrastructure/http/triage.controller.js';
 import { TRIAGE_PROVIDERS } from './triage.providers.js';
+import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
@@ -188,7 +189,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
   providers: [
     // Attachments (ADR-0049, P10).

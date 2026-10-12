@@ -40,7 +40,9 @@ describe('SendSystemNotice', () => {
   let events: InMemoryEventRecorder;
   let logger: FakeAppLogger;
   let readOnly: boolean;
+  let quota: InMemorySystemNoticeQuota;
   let send: SendSystemNotice;
+  let build: () => SendSystemNotice;
   let number = 1041;
   const clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -63,12 +65,13 @@ describe('SendSystemNotice', () => {
     logger = new FakeAppLogger();
     readOnly = false;
     const gate = { anyReadOnly: () => Promise.resolve(readOnly) };
-    send = new SendSystemNotice({
-      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts,
-      quota: new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 }),
+    quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
+    build = () => new SendSystemNotice({
+      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, quota,
       channelCheck: new CustomerChannelCheck(gate, conversations),
       unitOfWork: new InMemoryUnitOfWork(),
     });
+    send = build();
   });
 
   const openTicket = async (options: { from?: string; authenticated?: boolean; subject?: string | null; triage?: boolean } = {}): Promise<{ ticketId: string; messageId: string; number: string }> => {
@@ -196,13 +199,82 @@ describe('SendSystemNotice', () => {
       expect(channel.handed).toHaveLength(1);
     });
 
-    it('waits for an unavailable channel without spending attempts, and gives up after an hour', async () => {
+    it('waits for an unavailable channel without spending attempts, never past an hour from the first wait, and then gives up without calling it again', async () => {
       const opened = await openTicket();
-      channel.answer({ kind: 'UNAVAILABLE' }, { kind: 'UNAVAILABLE' });
-      expect(await run(opened)).toEqual({ kind: 'DEFERRED', until: new Date(clock.now().getTime() + 60_000) });
+      const firstWait = clock.now().getTime();
+      channel.answer({ kind: 'UNAVAILABLE' }, { kind: 'UNAVAILABLE', until: new Date(firstWait + 2 * NOTICE_UNAVAILABLE_LIMIT_MS) });
+      expect(await run(opened)).toEqual({ kind: 'DEFERRED', until: new Date(firstWait + 60_000) });
+      clock.advance({ minutes: 1 });
+      expect(await run(opened)).toEqual({ kind: 'DEFERRED', until: new Date(firstWait + NOTICE_UNAVAILABLE_LIMIT_MS) }); // a later «until» is cut to the cap
+      clock.advance({ milliseconds: NOTICE_UNAVAILABLE_LIMIT_MS - 60_000 });
+      expect(await run(opened)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed).toHaveLength(2);
+      expect(recordOf(opened.ticketId)).toMatchObject({ status: 'FAILED', reason: 'CHANNEL_UNAVAILABLE' });
+    });
+
+    it('counts the hour from the first wait for the channel, not from the first attempt', async () => {
+      const opened = await openTicket();
+      channel.answer({ kind: 'TRANSIENT_FAILURE' }, { kind: 'UNAVAILABLE' }, { kind: 'SENT' });
+      expect((await run(opened, 'ACKNOWLEDGEMENT', 1)).kind).toBe('RETRY');
+      clock.advance({ minutes: 50 });
+      expect((await run(opened, 'ACKNOWLEDGEMENT', 2)).kind).toBe('DEFERRED');
+      clock.advance({ minutes: 15 }); // 65 minutes after the first attempt, 15 after the first wait
+      expect(await run(opened, 'ACKNOWLEDGEMENT', 2)).toEqual({ kind: 'COMPLETED' });
+      expect(recordOf(opened.ticketId)?.status).toBe('SENT');
+    });
+
+    it('waits, as for the channel, when the per-address limit cannot be counted (no sealing key)', async () => {
+      quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 }, false);
+      send = build();
+      const opened = await openTicket();
+      expect((await run(opened)).kind).toBe('DEFERRED');
       clock.advance({ milliseconds: NOTICE_UNAVAILABLE_LIMIT_MS });
       expect(await run(opened)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed).toEqual([]);
       expect(recordOf(opened.ticketId)).toMatchObject({ status: 'FAILED', reason: 'CHANNEL_UNAVAILABLE' });
+    });
+
+    it('gives the place of a notice that never left back to its address: a failure consumes no acknowledgement', async () => {
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'MESSAGE_REJECTED' });
+      const outcomes: string[] = [];
+      for (let i = 0; i < 4; i += 1) {
+        const opened = await openTicket();
+        await run(opened);
+        outcomes.push(recordOf(opened.ticketId)?.reason ?? 'SENT');
+      }
+      expect(outcomes).toEqual(['MESSAGE_REJECTED', 'SENT', 'SENT', 'SENT']);
+    });
+
+    it('keeps the place of a notice another run sent: a late failure of a stale run gives nothing back', async () => {
+      const first = await openTicket();
+      const stale = log.settle.bind(log);
+      log.settle = async (id, change) => (change.status === 'FAILED' ? (await stale(id, { status: 'SENT', at: clock.now() }), false) : stale(id, change)); // another run sent it first
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'MESSAGE_REJECTED' });
+      await run(first);
+      log.settle = stale;
+      const outcomes: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const opened = await openTicket();
+        await run(opened);
+        outcomes.push(recordOf(opened.ticketId)?.reason ?? 'SENT');
+      }
+      expect(outcomes).toEqual(['SENT', 'SENT', 'RATE_LIMITED']);
+    });
+
+    it('takes one place per notice when a run dies after reserving it and the next run reserves again', async () => {
+      const original = log.admit.bind(log);
+      let failures = 1;
+      log.admit = (id: string) => (failures-- > 0 ? Promise.reject(new Error('store down')) : original(id));
+      const first = await openTicket();
+      await expect(run(first)).rejects.toThrow('store down');
+      expect(await run(first, 'ACKNOWLEDGEMENT', 2)).toEqual({ kind: 'COMPLETED' });
+      const outcomes: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const opened = await openTicket();
+        await run(opened);
+        outcomes.push(recordOf(opened.ticketId)?.reason ?? 'SENT');
+      }
+      expect(outcomes).toEqual(['SENT', 'SENT', 'RATE_LIMITED']);
     });
   });
 

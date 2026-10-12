@@ -21,6 +21,8 @@ export interface SystemNoticeRecord {
   readonly admitted: boolean;
   /** Runs that handed it to the channel: after the first, an attempt may have left. */
   readonly handedOver: number;
+  /** Since when it waits for its channel (no connected mailbox, no sealing key): the hour it may wait is counted from here (ADR-0050 §5). `null` until it waits. */
+  readonly waitingSince: Date | null;
   readonly createdAt: Date;
 }
 
@@ -40,16 +42,37 @@ export interface SystemNoticeLog {
   admit(id: string): Promise<boolean>;
   /** Counts one more hand-over to the channel. False when it is no longer PENDING. */
   handOver(id: string): Promise<boolean>;
+  /** It waits for its channel: the first instant is kept, a later one changes nothing. The instant it waits since; `undefined` when it is no longer PENDING. */
+  waitForChannel(id: string, at: Date): Promise<Date | undefined>;
   /** Settles it. False when it was no longer PENDING (another run settled it first). */
   settle(id: string, change: NoticeChange): Promise<boolean>;
 }
 
+/** What the quota answers: a place was reserved for the notice (or it already held one), the limit is reached, or it cannot count (no sealing key). */
+export type QuotaAnswer = 'RESERVED' | 'LIMITED' | 'UNAVAILABLE';
+
+export interface QuotaPlace {
+  readonly productId: string;
+  readonly kind: SystemNoticeKind;
+  /** PERSONAL DATA: kept only as a keyed hash (HMAC), never recoverable from the store. */
+  readonly recipient: string;
+  /** The notice that takes the place: a run that reserves again takes no second one. */
+  readonly noticeId: string;
+}
+
 /**
- * ADR-0050 §4.5: at most `limit` notices of a kind per recipient and product in `windowMs`, counted in Mongo so that several replicas share it. `admit` decides and
- * counts in one step; the address is kept only as a keyed hash.
+ * ADR-0050 §4.5: at most `limit` notices of a kind per recipient and product in `windowMs`, counted in Mongo so that several replicas share it. `reserve` decides
+ * and takes the place in one atomic step, idempotent per notice; `release` gives back the place of a notice that never left, so a failure consumes nothing.
  */
 export interface SystemNoticeQuota {
-  admit(input: { readonly productId: string; readonly kind: SystemNoticeKind; readonly recipient: string; readonly at: Date }): Promise<boolean>;
+  reserve(input: QuotaPlace & { readonly at: Date }): Promise<QuotaAnswer>;
+  release(input: QuotaPlace): Promise<void>;
+}
+
+/** A bug of the wiring, never input: a limit that cannot count. */
+export function assertQuotaOptions(options: { readonly limit: number; readonly windowMs: number }): void {
+  if (!Number.isInteger(options.limit) || options.limit < 1) throw new RangeError('A notice quota allows at least one notice, a whole number');
+  if (!Number.isFinite(options.windowMs) || options.windowMs <= 0) throw new RangeError('A notice quota counts over a positive window');
 }
 
 /** The addresses of the installation's support mailboxes (ADR-0048 §5): a notice never answers one. Implemented by the e-mail context; without it, none. */

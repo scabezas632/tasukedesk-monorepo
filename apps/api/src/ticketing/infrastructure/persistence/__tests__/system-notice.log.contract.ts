@@ -15,7 +15,7 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       const log = await make();
       const ticketId = anId();
       const first = await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT });
-      expect(first).toMatchObject({ ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, status: 'PENDING', reason: null, admitted: false, handedOver: 0, createdAt: AT });
+      expect(first).toMatchObject({ ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: AT });
       const again = await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: new Date(AT.getTime() + 1000) });
       expect(again).toEqual(first);
       const other = await log.open({ id: anId(), ticketId, kind: 'NOT_SUPPORT', productId: PRODUCT, at: AT });
@@ -36,6 +36,18 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect(await log.handOver(record.id)).toBe(false);
       expect(await log.admit(record.id)).toBe(false);
       expect(await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).toMatchObject({ status: 'FAILED', reason: 'RETRIES_EXHAUSTED' });
+    });
+
+    it('remembers since when a notice waits for its channel: the first wait, never a later one, and only while pending', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const record = await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT });
+      expect(record.waitingSince).toBeNull();
+      expect(await log.waitForChannel(record.id, AT)).toEqual(AT);
+      expect(await log.waitForChannel(record.id, new Date(AT.getTime() + 60_000))).toEqual(AT);
+      expect((await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).waitingSince).toEqual(AT);
+      expect(await log.settle(record.id, { status: 'FAILED', reason: 'CHANNEL_UNAVAILABLE', at: AT })).toBe(true);
+      expect(await log.waitForChannel(record.id, AT)).toBeUndefined();
     });
 
     it('keeps the skip reason of a notice that did not leave', async () => {
@@ -59,34 +71,62 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
   });
 }
 
-/** ADR-0050 §4.5: at most `limit` per recipient, product and kind in the window, counted in one step. Run against the in-memory quota and the Mongo one. */
+/**
+ * ADR-0050 §4.5: at most `limit` notices per recipient, product and kind in the window, counted in one atomic step and shared by the replicas. A notice RESERVES
+ * its place (idempotent by its id: a retried run takes no second place) and RELEASES it when it never left, so a failure consumes nothing. Run against the
+ * in-memory quota and the Mongo one.
+ */
 export function systemNoticeQuotaContract(make: (options: { readonly limit: number; readonly windowMs: number }) => Promise<SystemNoticeQuota>): void {
   describe('SystemNoticeQuota contract', () => {
     const DAY = 24 * 3_600_000;
     const at = (minutes: number): Date => new Date(AT.getTime() + minutes * 60_000);
+    const place = (recipient: string, noticeId = anId(), overrides: { productId?: string; kind?: 'ACKNOWLEDGEMENT' | 'NOT_SUPPORT' } = {}) => ({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT' as const, recipient, noticeId, ...overrides });
 
-    it('admits up to the limit within the window, then refuses until the oldest leaves it', async () => {
+    it('reserves up to the limit within the window, then refuses until the oldest leaves it', async () => {
       const quota = await make({ limit: 3, windowMs: DAY });
-      const ask = (minutes: number) => quota.admit({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', at: at(minutes) });
-      expect([await ask(0), await ask(10), await ask(20), await ask(30)]).toEqual([true, true, true, false]);
-      expect(await ask(24 * 60 - 1)).toBe(false);
-      expect(await ask(24 * 60 + 1)).toBe(true); // the first left the window
-      expect(await ask(24 * 60 + 2)).toBe(false);
+      const ask = (minutes: number) => quota.reserve({ ...place('jane@example.org'), at: at(minutes) });
+      expect([await ask(0), await ask(10), await ask(20), await ask(30)]).toEqual(['RESERVED', 'RESERVED', 'RESERVED', 'LIMITED']);
+      expect(await ask(24 * 60 - 1)).toBe('LIMITED');
+      expect(await ask(24 * 60 + 1)).toBe('RESERVED'); // the first left the window
+      expect(await ask(24 * 60 + 2)).toBe('LIMITED');
     });
 
     it('counts each product, kind and address apart, the address in any letter case as one', async () => {
       const quota = await make({ limit: 1, windowMs: DAY });
-      expect(await quota.admit({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', at: AT })).toBe(true);
-      expect(await quota.admit({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'Jane@Example.org', at: AT })).toBe(false);
-      expect(await quota.admit({ productId: OTHER_PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', at: AT })).toBe(true);
-      expect(await quota.admit({ productId: PRODUCT, kind: 'NOT_SUPPORT', recipient: 'jane@example.org', at: AT })).toBe(true);
-      expect(await quota.admit({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'bo@example.org', at: AT })).toBe(true);
+      expect(await quota.reserve({ ...place('jane@example.org'), at: AT })).toBe('RESERVED');
+      expect(await quota.reserve({ ...place('Jane@Example.org'), at: AT })).toBe('LIMITED');
+      expect(await quota.reserve({ ...place('jane@example.org', anId(), { productId: OTHER_PRODUCT }), at: AT })).toBe('RESERVED');
+      expect(await quota.reserve({ ...place('jane@example.org', anId(), { kind: 'NOT_SUPPORT' }), at: AT })).toBe('RESERVED');
+      expect(await quota.reserve({ ...place('bo@example.org'), at: AT })).toBe('RESERVED');
     });
 
-    it('admits exactly the limit when several replicas ask at once', async () => {
+    it('takes one place per notice, however many times its runs reserve it, even at once', async () => {
+      const quota = await make({ limit: 2, windowMs: DAY });
+      const same = place('retry@example.org');
+      expect(await Promise.all(Array.from({ length: 5 }, () => quota.reserve({ ...same, at: AT })))).toEqual(Array(5).fill('RESERVED'));
+      expect(await quota.reserve({ ...place('retry@example.org'), at: AT })).toBe('RESERVED');
+      expect(await quota.reserve({ ...place('retry@example.org'), at: AT })).toBe('LIMITED');
+      expect(await quota.reserve({ ...same, at: at(5) })).toBe('RESERVED'); // still its own place
+    });
+
+    it('gives the place of a notice that never left back, and nothing for one it does not hold', async () => {
+      const quota = await make({ limit: 1, windowMs: DAY });
+      const failed = place('back@example.org');
+      expect(await quota.reserve({ ...failed, at: AT })).toBe('RESERVED');
+      await quota.release(place('back@example.org'));
+      expect(await quota.reserve({ ...place('back@example.org'), at: AT })).toBe('LIMITED');
+      await quota.release(failed);
+      expect(await quota.reserve({ ...place('back@example.org'), at: AT })).toBe('RESERVED');
+    });
+
+    it('reserves exactly the limit when several replicas ask for different notices at once', async () => {
       const quota = await make({ limit: 3, windowMs: DAY });
-      const answers = await Promise.all(Array.from({ length: 8 }, () => quota.admit({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'race@example.org', at: AT })));
-      expect(answers.filter(Boolean)).toHaveLength(3);
+      const answers = await Promise.all(Array.from({ length: 8 }, () => quota.reserve({ ...place('race@example.org'), at: AT })));
+      expect(answers.filter((answer) => answer === 'RESERVED')).toHaveLength(3);
+    });
+
+    it.each([[{ limit: 0, windowMs: DAY }], [{ limit: 1.5, windowMs: DAY }], [{ limit: 3, windowMs: 0 }]])('refuses a limit that cannot count: %j', async (options) => {
+      await expect(make(options)).rejects.toThrow(RangeError);
     });
   });
 }

@@ -16,7 +16,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } from './ports/system-notice.channel.js';
-import type { NoticeChange, NoticeFailureReason, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
+import type { NoticeChange, NoticeFailureReason, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import { NoticeSkipReason, systemNoticeRefusal, SystemNoticeKind } from './system-notice.policy.js';
 
@@ -132,16 +132,19 @@ export class SendSystemNotice {
     }
     const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now });
     if (record.status !== 'PENDING') return TaskOutcome.completed();
-    if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, 'RETRIES_EXHAUSTED', ctx);
+    const snapshot = ticket.toSnapshot();
+    const recipient = snapshot.contact.email;
+    const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, recipient: normalized(recipient), noticeId: record.id };
+    if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, place, 'RETRIES_EXHAUSTED', ctx);
+    // ADR-0050 §5: the hour it may wait for its channel is counted from the first wait; past it, the channel is never called again.
+    if (record.waitingSince !== null && ctx.now.getTime() - record.waitingSince.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);
 
     const settings = await this.deps.settings.replySettingsFor(ticket.productId);
-    if (settings.isNone()) return this.skip(record, NoticeSkipReason.NOT_APPLICABLE, ctx);
+    if (settings.isNone()) return this.skip(record, place, NoticeSkipReason.NOT_APPLICABLE, ctx);
     const product = settings.unwrap();
     const message = await this.deps.messages.findById(run.messageId);
     const email = message.isSome() && message.unwrap().ticketId === ticket.id ? message.unwrap().toSnapshot().email : undefined;
-    const snapshot = ticket.toSnapshot();
     const state = ticket.ticketState;
-    const recipient = snapshot.contact.email;
     const refusal = systemNoticeRefusal({
       kind: run.kind,
       source: snapshot.source,
@@ -153,21 +156,23 @@ export class SendSystemNotice {
       recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
       mailboxReadOnly: await this.deps.channelCheck.isReadOnly({ id: ticket.id, source: snapshot.source, productId: ticket.productId }),
     });
-    if (refusal !== undefined) return this.skip(record, refusal, ctx);
+    if (refusal !== undefined) return this.skip(record, place, refusal, ctx);
 
     if (!record.admitted) {
-      const admitted = await this.deps.quota.admit({ productId: ticket.productId, kind: run.kind, recipient: normalized(recipient), at: ctx.now });
-      if (!admitted) {
+      // The place is reserved by the notice's id (a run that died here and runs again takes no second one), then recorded; a notice that never leaves gives it back.
+      const answer = await this.deps.quota.reserve({ ...place, at: ctx.now });
+      if (answer === 'UNAVAILABLE') return this.wait(record, place, undefined, ctx);
+      if (answer === 'LIMITED') {
         logger.warn('system_notice_rate_limited', { ticketId: ticket.id, kind: run.kind });
-        return this.skip(record, NoticeSkipReason.RATE_LIMITED, ctx);
+        return this.skip(record, place, NoticeSkipReason.RATE_LIMITED, ctx);
       }
-      if (!(await this.deps.log.admit(record.id))) return TaskOutcome.completed(); // another run settled it meanwhile
+      if (!(await this.deps.log.admit(record.id))) return this.released(place); // another run settled it meanwhile
     }
 
     const notice = await this.noticeOf(run, ticket, product, record, email?.messageId ?? null);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
     const outcome = await this.handOver(notice);
-    return this.after(outcome, record, run, ctx);
+    return this.after(outcome, record, place, run, ctx);
   }
 
   private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, inReplyTo: string | null): Promise<OutboundSystemNotice> {
@@ -207,22 +212,33 @@ export class SendSystemNotice {
     }
   }
 
-  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, run: SendSystemNoticeRun, ctx: DomainContext): Promise<TaskOutcome> {
+  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, place: QuotaPlace, run: SendSystemNoticeRun, ctx: DomainContext): Promise<TaskOutcome> {
     switch (outcome.kind) {
       case 'SENT':
         return this.sent(record, ctx);
       case 'PERMANENT_FAILURE':
-        return this.fail(record, outcome.reason, ctx);
+        return this.fail(record, place, outcome.reason, ctx);
       case 'UNAVAILABLE':
-        if (ctx.now.getTime() - record.createdAt.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, 'CHANNEL_UNAVAILABLE', ctx);
-        return TaskOutcome.deferred(outcome.until ?? new Date(ctx.now.getTime() + UNAVAILABLE_WAIT_MS));
+        return this.wait(record, place, outcome.until, ctx);
       case 'TRANSIENT_FAILURE':
         this.deps.logger.warn('system_notice_transient_failure', { ticketId: record.ticketId, kind: record.kind, attempt: run.attempt });
-        return run.attempt >= NOTICE_ATTEMPTS ? this.fail(record, 'RETRIES_EXHAUSTED', ctx) : TaskOutcome.retry(outcome.retryAt);
+        return run.attempt >= NOTICE_ATTEMPTS ? this.fail(record, place, 'RETRIES_EXHAUSTED', ctx) : TaskOutcome.retry(outcome.retryAt);
     }
   }
 
-  /** SENT, and the event of the ticket's audit trail, in one unit of work: a notice another run settled first records nothing. */
+  /**
+   * The channel (or the quota) cannot be used now: the notice waits without spending an attempt, at most an hour from its FIRST wait, and never past it, whatever
+   * `until` the channel asked for. Past the hour it is given up.
+   */
+  private async wait(record: SystemNoticeRecord, place: QuotaPlace, until: Date | undefined, ctx: DomainContext): Promise<TaskOutcome> {
+    const since = await this.deps.log.waitForChannel(record.id, ctx.now);
+    if (since === undefined) return TaskOutcome.completed(); // another run settled it
+    const deadline = since.getTime() + NOTICE_UNAVAILABLE_LIMIT_MS;
+    if (ctx.now.getTime() >= deadline) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);
+    return TaskOutcome.deferred(new Date(Math.min((until ?? new Date(ctx.now.getTime() + UNAVAILABLE_WAIT_MS)).getTime(), deadline)));
+  }
+
+  /** SENT, and the event of the ticket's audit trail, in one unit of work: a notice another run settled first records nothing. Its quota place stays taken. */
   private async sent(record: SystemNoticeRecord, ctx: DomainContext): Promise<TaskOutcome> {
     await this.deps.unitOfWork.run(async () => {
       if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
@@ -234,19 +250,28 @@ export class SendSystemNotice {
     return TaskOutcome.completed();
   }
 
-  private async skip(record: SystemNoticeRecord, reason: NoticeSkipReason, ctx: DomainContext): Promise<TaskOutcome> {
-    await this.settle(record, { status: 'SKIPPED', reason, at: ctx.now });
+  private async skip(record: SystemNoticeRecord, place: QuotaPlace, reason: NoticeSkipReason, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.settle(record, place, { status: 'SKIPPED', reason, at: ctx.now });
     this.deps.logger.info('system_notice_skipped', { ticketId: record.ticketId, kind: record.kind, reason });
     return TaskOutcome.completed();
   }
 
-  private async fail(record: SystemNoticeRecord, reason: NoticeFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
-    await this.settle(record, { status: 'FAILED', reason, at: ctx.now });
+  private async fail(record: SystemNoticeRecord, place: QuotaPlace, reason: NoticeFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.settle(record, place, { status: 'FAILED', reason, at: ctx.now });
     this.deps.logger.warn('system_notice_failed', { ticketId: record.ticketId, kind: record.kind, reason });
     return TaskOutcome.completed();
   }
 
-  private async settle(record: SystemNoticeRecord, change: NoticeChange): Promise<void> {
-    await this.deps.log.settle(record.id, change);
+  /**
+   * A notice that did not leave gives back any place it held in the per-address limit (a no-op when it held none): a failure consumes nothing. Only when THIS
+   * run settled it: a notice another run settled first (SENT) keeps its place.
+   */
+  private async settle(record: SystemNoticeRecord, place: QuotaPlace, change: NoticeChange): Promise<void> {
+    if (await this.deps.log.settle(record.id, change)) await this.deps.quota.release(place);
+  }
+
+  private async released(place: QuotaPlace): Promise<TaskOutcome> {
+    await this.deps.quota.release(place);
+    return TaskOutcome.completed();
   }
 }

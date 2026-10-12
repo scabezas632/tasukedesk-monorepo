@@ -58,6 +58,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"aggregateType":1,"aggregateId":1,"aggregateVersion":1}', reason: 'Replay and debugging by aggregate id, which is unique across tenants; no request reads it.' },
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
   { collection: 'mailbox_connection_attempts', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a mailbox connection attempt once it expired (ADR-0048 §2).' },
+  { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
   { collection: 'email_intake_failures', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets the failed intake attempts of a message a week after the last one.' },
   { collection: 'migrations', key: ID_KEY, reason: 'The data migrations applied to this database (docs/14), keyed by the migration id: about the database, not about a tenant.' },
   // The scheduler's queue (ADR-0006): one runner claims due tasks across tenants and runs each in the tenant of its task. The dedupe index leads with tenantId.

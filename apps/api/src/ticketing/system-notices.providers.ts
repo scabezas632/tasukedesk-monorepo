@@ -1,6 +1,8 @@
 import type { Provider } from '@nestjs/common';
 import { TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { KeyedHasher } from '../shared/application/keyed-hasher.js';
+import { KEYED_HASHER } from '../shared/infrastructure/secrets/secrets.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -41,9 +43,9 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
   },
   {
     provide: SYSTEM_NOTICE_QUOTA,
-    useFactory: (models: TenantModels, tenants: TenantContext) =>
-      new MongoSystemNoticeQuota(new TenantScopedCollection(models.model<SystemNoticeQuotaDoc>('SystemNoticeQuota', SystemNoticeQuotaSchema), tenants), { limit: NOTICE_LIMIT_PER_ADDRESS, windowMs: NOTICE_LIMIT_WINDOW_MS }),
-    inject: [TENANT_MODELS, TENANT_CONTEXT],
+    useFactory: (models: TenantModels, tenants: TenantContext, hasher: KeyedHasher) =>
+      new MongoSystemNoticeQuota(new TenantScopedCollection(models.model<SystemNoticeQuotaDoc>('SystemNoticeQuota', SystemNoticeQuotaSchema), tenants), hasher, { limit: NOTICE_LIMIT_PER_ADDRESS, windowMs: NOTICE_LIMIT_WINDOW_MS }),
+    inject: [TENANT_MODELS, TENANT_CONTEXT, KEYED_HASHER],
   },
   {
     provide: SendSystemNotice,
