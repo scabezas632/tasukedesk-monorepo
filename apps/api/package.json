@@ -15,16 +15,19 @@
     "keys:generate": "node scripts/generate-agent-token-key.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/config": "~12.0.1",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
-    "@aws-sdk/client-s3": "catalog:",
     "@tasuke/contracts": "workspace:*",
+    "email-reply-parser": "catalog:",
+    "html-to-text": "catalog:",
     "jose": "catalog:",
     "mongoose": "^9.10.4",
     "oxide.ts": "1.1.0",
+    "postal-mime": "catalog:",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "uuid": "^14.0.2",
@@ -33,6 +36,7 @@
   "devDependencies": {
     "@nestjs/testing": "catalog:",
     "@swc/core": "^1.16.13",
+    "@types/html-to-text": "catalog:",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
     "mongodb-memory-server": "^11.3.0",

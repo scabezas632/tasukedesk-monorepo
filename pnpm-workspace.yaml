@@ -22,6 +22,12 @@ catalog:
   jose: ^6.2.12
   # Attachments on S3 (ADR-0049, P10): the store adapter of the API, credentials from the default chain (IRSA on EKS)
   "@aws-sdk/client-s3": ^3.1140.0
+  # E-mail channel (ADR-0048): MIME parsing of inbound mail (no dependencies), HTML to sanitized text, and where the quoted
+  # history of a reply starts. Gmail itself is reached with plain `fetch` (no googleapis client).
+  postal-mime: ^4.0.5
+  html-to-text: ^10.0.1
+  "@types/html-to-text": ^9.0.4
+  email-reply-parser: ^2.3.9
   # Admin panel (Nuxt line pinned by the monorepo skill; patch updates only)
   nuxt: ~4.5.1
   "@playwright/test": ~1.63.0
