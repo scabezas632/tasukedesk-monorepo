@@ -39,6 +39,13 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ memberships: [] }), P1).directory).toEqual([]);
   });
 
+  it('give the «Instalación» page to the organization admin of a self-hosted installation only (ADR-0052 §5)', () => {
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual({ id: 'installation', labelKey: 'shell.platform.installation', to: '/platform/installation' });
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('installation');
+    expect(entitledEntries(me(), P1, { installation: true }).platform).toEqual([]);
+    expect(navigation(me({ platformAdmin: true }), P1, undefined, { installation: true }).platform?.map((item) => item.id)).toContain('installation');
+  });
+
   it('do not mistake a supervisor for an admin', () => {
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toEqual([]);
   });

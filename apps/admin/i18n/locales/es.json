@@ -410,7 +410,8 @@
       "agents": "Agentes",
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
-      "mailboxes": "Casillas de correo"
+      "mailboxes": "Casillas de correo",
+      "installation": "Instalación"
     },
     "directory": {
       "title": "Directorio",
@@ -1710,6 +1711,57 @@
       "working": "Conectando la casilla…",
       "failed": "No se pudo conectar la casilla",
       "back": "Volver a las casillas"
+    }
+  },
+  "installation": {
+    "title": "Instalación",
+    "description": "El estado de esta instalación de Tasuke Desk, las direcciones que hay que autorizar en Google y lo que falta. Son las mismas comprobaciones que el comando doctor.",
+    "checkedAt": "Revisado: {time}",
+    "refresh": "Revisar de nuevo",
+    "summary": {
+      "ok": "Todo está en orden.",
+      "warn": "Hay avisos: la instalación funciona, pero conviene revisarlos.",
+      "fail": "Algo no funciona: revisa las comprobaciones con falla."
+    },
+    "status": {
+      "ok": "Bien",
+      "warn": "Aviso",
+      "fail": "Falla",
+      "skip": "Omitida"
+    },
+    "checks": "Comprobaciones",
+    "cause": "Causa",
+    "fix": "Solución",
+    "languageNote": "Los textos de las comprobaciones son los del comando doctor, en español.",
+    "addresses": {
+      "title": "Direcciones para copiar",
+      "text": "Cópialas tal cual en los clientes OAuth de Google Cloud: una letra distinta y Google rechaza el inicio de sesión.",
+      "publicUrl": "Dirección pública (PUBLIC_URL)",
+      "signIn": "Retorno del ingreso de agentes",
+      "signInHelp": "Autorízala en el cliente OAuth del proveedor de ingreso (URI de redireccionamiento autorizado).",
+      "mailboxes": "Retorno de las casillas de Gmail",
+      "mailboxesHelp": "Autorízala en el cliente OAuth de Gmail.",
+      "unset": "Sin PUBLIC_URL (instalación con dos nombres): las direcciones salen de las variables de cada servicio. Revísalas en las comprobaciones de abajo."
+    },
+    "gmail": {
+      "title": "Cliente OAuth de Gmail",
+      "environment": "Viene de las variables de entorno GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET: se cambia allí, no en el panel.",
+      "clientId": "ID de cliente",
+      "none": "No hay cliente OAuth de Gmail: ninguna casilla se puede conectar todavía.",
+      "stepsTitle": "Cómo crearlo en Google Cloud",
+      "steps": {
+        "enableApi": "En Google Cloud, en el proyecto de tu empresa, habilita la API de Gmail.",
+        "consent": "En la pantalla de consentimiento OAuth, elige el tipo Interno.",
+        "client": "Crea un ID de cliente OAuth de tipo Aplicación web y agrega como URI de redireccionamiento autorizado la dirección de retorno de las casillas.",
+        "configure": "Configura el ID y el secreto en GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET y reinicia la API."
+      },
+      "reconnect": "Si cambias el ID de cliente, las casillas conectadas con el anterior dejan de funcionar: desconéctalas y vuelve a conectarlas en Casillas de correo."
+    },
+    "copy": {
+      "action": "Copiar",
+      "of": "Copiar {label}",
+      "done": "Copiado.",
+      "failed": "No se pudo copiar: selecciona el texto y cópialo a mano."
     }
   }
 }

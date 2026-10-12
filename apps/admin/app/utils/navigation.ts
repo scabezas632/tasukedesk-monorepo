@@ -12,7 +12,12 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'companies', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'companies', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation']);
+
+/** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5). */
+export interface NavigationOptions {
+  readonly installation?: boolean;
+}
 
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` }));
 
@@ -21,12 +26,12 @@ export const administersProduct = (me: AgentMe, productId: string | undefined): 
   productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
 
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
-export function entitledEntries(me: AgentMe, productId: string | undefined): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
+export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
   const readsCompanies = me.platformAdmin || me.memberships.length > 0;
   return {
     product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox']) : [],
-    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']) : [],
+    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : [],
     directory: readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : [],
   };
 }
@@ -38,8 +43,8 @@ export interface Navigation {
   readonly directory: NavItem[] | null;
 }
 
-export function navigation(me: AgentMe, productId: string | undefined, built: ReadonlySet<string> = BUILT_ENTRIES): Navigation {
-  const entitled = entitledEntries(me, productId);
+export function navigation(me: AgentMe, productId: string | undefined, built: ReadonlySet<string> = BUILT_ENTRIES, options: NavigationOptions = {}): Navigation {
+  const entitled = entitledEntries(me, productId, options);
   const shown = (list: NavItem[]): NavItem[] | null => {
     const available = list.filter((item) => built.has(item.id));
     return available.length === 0 ? null : available;

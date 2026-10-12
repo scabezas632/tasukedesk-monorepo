@@ -410,7 +410,8 @@
       "agents": "Agents",
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
-      "mailboxes": "Mailboxes"
+      "mailboxes": "Mailboxes",
+      "installation": "Installation"
     },
     "directory": {
       "title": "Directory",
@@ -1710,6 +1711,57 @@
       "working": "Connecting the mailbox…",
       "failed": "The mailbox could not be connected",
       "back": "Back to the mailboxes"
+    }
+  },
+  "installation": {
+    "title": "Installation",
+    "description": "The state of this Tasuke Desk installation, the addresses to authorize at Google and what is left to do. These are the same checks as the doctor command.",
+    "checkedAt": "Checked: {time}",
+    "refresh": "Check again",
+    "summary": {
+      "ok": "Everything is in order.",
+      "warn": "There are warnings: the installation works, but they deserve a look.",
+      "fail": "Something does not work: look at the failed checks."
+    },
+    "status": {
+      "ok": "OK",
+      "warn": "Warning",
+      "fail": "Failed",
+      "skip": "Skipped"
+    },
+    "checks": "Checks",
+    "cause": "Cause",
+    "fix": "Fix",
+    "languageNote": "The texts of the checks are those of the doctor command, in Spanish.",
+    "addresses": {
+      "title": "Addresses to copy",
+      "text": "Copy them exactly into the OAuth clients in Google Cloud: one different character and Google refuses the sign-in.",
+      "publicUrl": "Public address (PUBLIC_URL)",
+      "signIn": "Agent sign-in return address",
+      "signInHelp": "Authorize it in the sign-in provider's OAuth client (authorized redirect URI).",
+      "mailboxes": "Gmail mailbox return address",
+      "mailboxesHelp": "Authorize it in the Gmail OAuth client.",
+      "unset": "No PUBLIC_URL (an installation with two names): the addresses come from each service's variables. Check them in the checks below."
+    },
+    "gmail": {
+      "title": "Gmail OAuth client",
+      "environment": "It comes from the environment variables GMAIL_OAUTH_CLIENT_ID and GMAIL_OAUTH_CLIENT_SECRET: change it there, not in the panel.",
+      "clientId": "Client ID",
+      "none": "There is no Gmail OAuth client: no mailbox can be connected yet.",
+      "stepsTitle": "How to create it in Google Cloud",
+      "steps": {
+        "enableApi": "In Google Cloud, in your company's project, enable the Gmail API.",
+        "consent": "On the OAuth consent screen, choose the Internal type.",
+        "client": "Create an OAuth client ID of type Web application and add the mailbox return address as an authorized redirect URI.",
+        "configure": "Set the ID and the secret in GMAIL_OAUTH_CLIENT_ID and GMAIL_OAUTH_CLIENT_SECRET and restart the API."
+      },
+      "reconnect": "If you change the client ID, the mailboxes connected with the previous one stop working: disconnect them and connect them again in Mailboxes."
+    },
+    "copy": {
+      "action": "Copy",
+      "of": "Copy {label}",
+      "done": "Copied.",
+      "failed": "Could not copy: select the text and copy it by hand."
     }
   }
 }
