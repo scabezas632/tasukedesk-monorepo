@@ -371,7 +371,8 @@ de un minuto.
 
 - [ ] `docker compose ps`: `mongo`, `api` y `panel` en `healthy`; `caddy` en `Up` (no tiene healthcheck).
 - [ ] `docker compose run --rm api doctor` termina con código 0 y `Resultado: 0 con falla`
-      ([14, «Diagnóstico»](14-operacion.md#diagnóstico)).
+      ([14, «Diagnóstico»](14-operacion.md#diagnóstico)). Las mismas comprobaciones están en el panel, en
+      **Organización › Instalación** ([La página «Instalación»](#la-página-instalación)).
 - [ ] `curl -fsS https://desk.tuempresa.com/v1/health/ready` responde `{"status":"ready"}`.
 - [ ] `curl -fsS https://desk.tuempresa.com/v1/auth/sign-in-options` lista el proveedor `google`.
 - [ ] `https://desk.tuempresa.com` abre la página de ingreso con un certificado válido, el botón de Google Workspace y
@@ -399,6 +400,26 @@ dirección de retorno `http://localhost:8080/auth/oidc/callback`. El instalador 
 dirección. El resto de la guía no cambia. `http` solo se acepta
 en `localhost` o `127.0.0.1`: para una instalación real, el nombre con `https`.
 
+## La página «Instalación»
+
+Una vez reclamada, el administrador de la organización tiene **Organización › Instalación** en el panel (solo en la
+instalación propia, `TENANCY_MODE=single`; en el modo `hosted` la página y sus rutas no existen,
+[ADR-0052 §5](adr/0052-instalacion-sin-friccion.md)):
+
+- **Comprobaciones:** las mismas de `doctor` (configuración, MongoDB y su replica set, migraciones, reloj, almacén de
+  adjuntos, proveedores de ingreso, `PUBLIC_URL`, cliente de Gmail y casillas), corridas por la propia API con su
+  entorno, cada una con su resultado y, si es un problema, su causa y su solución. El texto es el del informe de
+  `doctor`. Una revisión sirve 30 segundos (las pruebas salen a la red); «Revisar de nuevo» corre otra pasado ese tiempo,
+  y cada administrador tiene un límite de lecturas por minuto (429 con `Retry-After`). Nunca muestra un secreto.
+- **Direcciones para copiar:** `PUBLIC_URL`, la de retorno del ingreso de agentes (`<PUBLIC_URL>/auth/oidc/callback`) y
+  la de las casillas de Gmail (`GMAIL_OAUTH_REDIRECT_URI`, o `<PUBLIC_URL>/mailboxes/callback`), cada una con un botón
+  para copiarla tal cual en el cliente OAuth. Las de cada proveedor del entorno aparecen en su comprobación.
+- **Cliente OAuth de Gmail:** de dónde viene (las variables `GMAIL_OAUTH_*`) y su ID, nunca su secreto, con los pasos de
+  Google Cloud. Cambiar el ID de cliente deja sin servicio las casillas conectadas con el anterior: hay que
+  desconectarlas y volver a conectarlas (ver [Desconexión y reconexión](#4-desconexión-y-reconexión)).
+
+La API la sirve en `GET /v1/installation/status`, solo para un `TENANT_ADMIN`.
+
 ## Primeros pasos
 
 Con la instalación verificada, el administrador inicial crea el primer producto desde el panel, sin usar la API:
@@ -408,6 +429,28 @@ en `IBU-1042`; único en la organización, no se puede cambiar después y `TRI` 
 que el producto trae de serie, y el panel lo lleva a la configuración del producto nuevo
 ([ADR-0030 §4](adr/0030-workspace-multi-tenant.md)). Si la desmarca, el producto se crea igual y después le da el rol a
 otra persona en **Organización › Agentes**.
+
+### La lista de primeros pasos
+
+Después del reclamo, el panel muestra al administrador de la organización una tarjeta «Primeros pasos de la
+instalación» que lleva a **Primeros pasos** (también desde la página «Instalación»). Cada paso se marca solo, a partir
+del estado real de la organización, y lleva a la pantalla donde se hace:
+
+| Paso | Hecho cuando |
+|---|---|
+| Crear el primer producto | existe un producto |
+| Conectar la casilla de soporte | hay una casilla conectada (en solo lectura si otra mesa de ayuda lee la misma casilla: [Piloto en paralelo](#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)) |
+| Dejar entrar a los compañeros por el dominio de la empresa | el alta automática (JIT) está activa para el dominio del correo del administrador en un proveedor habilitado |
+| Revisar el triage | algún agente pertenece a un equipo (quien tiene equipo trabaja el triage) |
+| Sumar a los agentes | otro agente activo tiene un rol en algún producto |
+
+El paso de JIT es la opción sugerida: con un clic, y tras una confirmación que explica qué hace, activa el alta
+automática para el dominio del correo del administrador en un proveedor de la organización `OIDC` o `GOOGLE_WORKSPACE`
+(en este, solo si el dominio está entre sus dominios). Es la misma edición del proveedor, con todas sus reglas
+([09, «Alta automática»](09-autenticacion.md#alta-automática-jit-adr-0046-13)): nunca un dominio de correo público ni
+cuentas personales de Google. En un proveedor del entorno (`AGENT_IDENTITY_PROVIDERS`) el panel muestra lo que hay que
+agregar a su entrada (`"jit": { "enabled": true, "allowedDomains": ["<dominio>"] }`), porque esos proveedores no se
+cambian desde el panel. «Ocultar los primeros pasos» los guarda para toda la organización.
 
 ## Conectar la casilla de soporte (Gmail)
 

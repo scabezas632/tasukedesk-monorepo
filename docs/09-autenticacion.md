@@ -286,7 +286,9 @@ del proveedor) o, en un proveedor `OIDC`, el dominio del correo. Un proveedor `G
 identidad. Un subdominio no cuenta como el dominio. La lista de dominios de JIT nunca puede tener un
 dominio de correo público (`gmail.com`, `googlemail.com`, `outlook.com`, `hotmail.com`, `live.com`, `yahoo.com`, `icloud.com`, `proton.me`, `protonmail.com` y otros de la
 lista del dominio; ADR-0047): cualquiera abre una cuenta ahí, así que no prueba pertenecer a la organización. Un agente con una de esas direcciones entra solo cuando un
-administrador vincula su identidad. El nombre del agente es el `name` del ID token o, si falta o está
+administrador vincula su identidad. En una instalación propia, los «Primeros pasos» del panel ofrecen activarla con un clic para el dominio del correo del
+administrador que hace clic (`POST /v1/installation/first-steps/just-in-time`, la misma edición del proveedor; 409 `OWN_EMAIL_DOMAIN_UNKNOWN` si su cuenta no guarda un
+correo; [13](13-instalacion.md#la-lista-de-primeros-pasos)). El nombre del agente es el `name` del ID token o, si falta o está
 en blanco, la parte local del correo. Cada decisión queda en el log como `jit_provisioning provider=<slug> outcome=<motivo>` (`PROVISIONED`, `JOINED_CONCURRENT`,
 `DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`, `INVALID_CLAIMS`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el
 401 genérico. `INVALID_CLAIMS` es un dato del ID token que un agente no admite (un correo con un espacio o demasiado largo): se rechaza así y el log nombra solo el

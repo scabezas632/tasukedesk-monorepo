@@ -565,6 +565,8 @@ correr el diagnóstico y qué falta (la dirección de retorno en Google y conect
    ([14, «Diagnóstico»](14-operacion.md#diagnóstico)). Falla si alguna comprobación falla; los avisos no la hacen fallar
    (`doctor.allowWarnings`). El pod queda hasta el próximo `helm test`: `kubectl logs tasuke-desk-doctor -n tasuke`.
    `doctor.helmTest: false` lo quita.
+   Las mismas comprobaciones están en el panel, en **Organización › Instalación**
+   ([13, «La página Instalación»](13-instalacion.md#la-página-instalación)).
 5. **Respaldar** el Secret `tasuke-desk-generated` (paso 3).
 
 ### Sin dominio: port-forward
