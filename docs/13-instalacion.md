@@ -131,14 +131,9 @@ cuenta de administración del Workspace:
 Ya no hace falta conocer el identificador de Google (`sub`) de la primera persona administradora: se reclama con el
 código de configuración (paso 6).
 
-### Casilla de soporte (Gmail)
-
-Para recibir y responder correo, en el mismo proyecto de Google Cloud: habilitar la **Gmail API**, agregar el alcance
-`gmail.modify` a la pantalla de consentimiento (tipo **Interno**) y crear **otro** ID de cliente de OAuth (aplicación web)
-con el URI de redireccionamiento exacto `https://desk.example.com/mailboxes/callback`. Sus valores van en `api.env`
-(`GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REDIRECT_URI`, [09](09-autenticacion.md#casillas-de-correo-adr-0048)).
-Se puede dejar para después: sin ellos la instalación funciona y las respuestas a tickets de correo esperan. El dominio
-de la casilla debe tener SPF, DKIM y DMARC configurados en Google Workspace para que las respuestas lleguen.
+La casilla de soporte usa su propio cliente OAuth en este mismo proyecto: se configura después, en
+[Conectar la casilla de soporte (Gmail)](#conectar-la-casilla-de-soporte-gmail). Sin él la instalación funciona y las
+respuestas a tickets de correo esperan.
 
 ## 4. Copiar el kit y crear la configuración
 
@@ -310,12 +305,79 @@ que el producto trae de serie, y el panel lo lleva a la configuración del produ
 ([ADR-0030 §4](adr/0030-workspace-multi-tenant.md)). Si la desmarca, el producto se crea igual y después le da el rol a
 otra persona en **Organización › Agentes**.
 
-**Casilla de soporte.** Con el producto creado y el cliente OAuth configurado: en el panel, **Organización › Casillas de
-correo**, registrar la dirección de soporte (con su producto, o sin producto como casilla por defecto, que manda todo a
-triage; la opción «Responder con subdirección» viene apagada y conviene dejarla así salvo que los clientes usen programas
-de correo que pierden el hilo), pulsar **Conectar** e iniciar sesión en Google **con la cuenta de la casilla**. Escribir un correo a esa
-dirección desde otra cuenta: en menos de un minuto aparece como ticket; responderlo desde el panel y comprobar que llega
-en el mismo hilo.
+## Conectar la casilla de soporte (Gmail)
+
+Tasuke lee la casilla de soporte con la Gmail API y responde desde ella (ADR-0048). La casilla es una cuenta de Google
+Workspace con su propia bandeja (no un alias ni un grupo de otra cuenta). Detalle de la autorización en
+[09](09-autenticacion.md#casillas-de-correo-adr-0048).
+
+### 1. Google Cloud (una vez)
+
+En el mismo proyecto del paso 3, con una cuenta de administración:
+
+1. **APIs y servicios › Biblioteca:** habilitar la **Gmail API**.
+2. **Pantalla de consentimiento de OAuth:** tipo **Interno**; agregar el alcance
+   `https://www.googleapis.com/auth/gmail.modify`.
+3. **Credenciales › Crear credenciales › ID de cliente de OAuth**, tipo **Aplicación web**, con el URI de
+   redireccionamiento exacto `https://desk.example.com/mailboxes/callback`. Tasuke espera un cliente propio para la
+   casilla (variables `GMAIL_OAUTH_*`, aparte de las del ingreso de agentes); se recomienda uno separado, aunque también
+   sirve el del ingreso si se le agrega ese URI y se repiten su ID y secreto en las variables `GMAIL_OAUTH_*`.
+4. En `api.env`: `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` y
+   `GMAIL_OAUTH_REDIRECT_URI=https://desk.example.com/mailboxes/callback` (los tres o ninguno), y reiniciar la API
+   (`docker compose up -d api`).
+
+El dominio de la casilla debe tener SPF, DKIM y DMARC configurados en Google Workspace para que las respuestas lleguen.
+
+### 2. Consola de administración de Google Workspace
+
+Si la organización restringe las aplicaciones de terceros (**Seguridad › Acceso y control de datos › Controles de API ›
+Acceso de apps de terceros**), buscar el cliente OAuth de Tasuke por su ID y marcarlo **De confianza** (o permitir el
+alcance de Gmail); si no, Google bloquea el consentimiento.
+
+### 3. En Tasuke
+
+1. En el panel, **Organización › Casillas de correo** (o **Producto › Casilla de correo** para el administrador de un
+   producto): **Registrar casilla** con la dirección existente, y su producto, o sin producto como casilla por defecto
+   (su correo va a triage).
+2. Elegir el **modo**: **Activa** (Tasuke crea tickets y responde desde la casilla) o **Solo lectura** (crea tickets y
+   no envía nada a los clientes; ver [Piloto en paralelo](#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
+   La opción «Responder con subdirección» viene apagada y conviene dejarla así salvo que los clientes usen programas de
+   correo que pierden el hilo.
+3. Pulsar **Conectar**, iniciar sesión en Google **con la cuenta de la casilla** (no con la propia) y aceptar.
+4. Probar: escribir a la dirección desde otra cuenta; en menos de un minuto aparece como ticket. En modo Activa,
+   responderlo desde el panel y comprobar que llega en el mismo hilo.
+
+Tasuke lee el correo nuevo desde la conexión (no importa el anterior) y marca cada mensaje procesado con la etiqueta
+`Tasuke/Procesado`; no archiva ni borra nada.
+
+### 4. Desconexión y reconexión
+
+Si cambia la contraseña de la casilla o alguien retira el acceso, Google revoca la autorización: la casilla aparece
+**Desconectada**, el ingreso se pausa y las respuestas esperan. Se resuelve con **Reconectar**, iniciando sesión otra
+vez como la casilla. Si estuvo desconectada más de unos días, ver la resincronización acotada en
+[14](14-operacion.md#casillas-de-correo).
+
+### Piloto en paralelo con otra mesa de ayuda (solo lectura)
+
+Para probar Tasuke junto al sistema actual (por ejemplo Zendesk) sin escribir nunca a los clientes:
+
+- Zendesk sigue como está, con su reenvío desde la casilla; no hay que cambiar nada en él.
+- En Tasuke, registrar la misma casilla en modo **Solo lectura** y conectarla. Tasuke lee la casilla con la API, crea
+  los tickets (con hilos, adjuntos y triage) y solo agrega la etiqueta `Tasuke/Procesado`: no archiva, no borra y no
+  marca como leído.
+- Desde esos tickets no sale nada hacia el cliente: el panel muestra un aviso y el editor de respuestas desactivado;
+  la API rechaza las respuestas (409 `MAILBOX_READ_ONLY`). Las notas internas funcionan.
+- Al pasar la casilla a **Activa**, las respuestas nuevas salen por ella; lo que estaba en espera no se envía.
+
+### 5. Problemas al conectar
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| Google muestra «admin_policy_enforced» o vuelve al panel con el consentimiento rechazado (`access_denied`) | La organización bloquea apps de terceros, o se canceló el consentimiento | Marcar el cliente como De confianza (punto 2) y volver a **Conectar** |
+| «No se pudo conectar» después de iniciar sesión | Se aceptó con otra cuenta que no es la casilla | **Conectar** otra vez e iniciar sesión con la cuenta de la casilla (Tasuke revoca el acceso de la cuenta equivocada) |
+| «No se pudo conectar» con la cuenta correcta | La Gmail API no está habilitada en el proyecto, o falta el alcance `gmail.modify` | Habilitarla y agregar el alcance (punto 1); volver a **Conectar** |
+| Google responde `redirect_uri_mismatch` | El URI del cliente no coincide con `GMAIL_OAUTH_REDIRECT_URI` | El mismo URI, exacto, en ambos |
+| El botón **Conectar** responde que no está configurado | Faltan las variables `GMAIL_OAUTH_*` o la clave maestra (`SECRET_SEALING_KEYS`) | Completar `api.env` y reiniciar la API |
 
 ## Solución de problemas
 

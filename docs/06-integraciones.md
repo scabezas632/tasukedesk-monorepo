@@ -79,6 +79,13 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   idempotencia es el `Message-ID` del mensaje, único en la organización: un correo con copia oculta a dos casillas abre
   un solo ticket. Las respuestas salen por el canal de correo enchufado al puerto `CustomerReplyChannel`. Lo que hay que
   comprobar con Gmail real durante el piloto está en la nota de implementación de ADR-0048.
+- **Modo solo lectura (decisión del 2026-10-12):** cada casilla es **Activa** o **Solo lectura**. En solo lectura el
+  ingreso es idéntico (tickets, hilos, adjuntos, triage), pero nada sale hacia el cliente desde los tickets de esa casilla
+  (la que recibió el correo o la del producto): `ReplyToCustomer` y el reenvío responden 409 `MAILBOX_READ_ONLY`, una
+  respuesta que esperaba al cambiar de modo falla con ese motivo y no se envía al volver a Activa, y el acuse de
+  ADR-0050 y el aviso de ADR-0035 consultarán la misma verificación. Sirve para un piloto en paralelo con otra mesa de
+  ayuda: Tasuke lee la casilla con la API y solo agrega la etiqueta `Tasuke/Procesado`, sin archivar ni borrar
+  ([13](13-instalacion.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
   sumo uno por ticket.
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto

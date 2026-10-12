@@ -442,12 +442,8 @@ como listo hasta que el ALB lo considera sano, así que el despliegue no detiene
 
 ### Casilla de correo (ADR-0048)
 
-`api.gmail.clientId` activa la conexión de casillas con el cliente OAuth interno del proyecto de Google Cloud (Gmail API
-habilitada, [09](09-autenticacion.md#casillas-de-correo-adr-0048)); el chart fija `GMAIL_OAUTH_REDIRECT_URI` en
-`https://<hosts.panel>/mailboxes/callback`, que el cliente debe registrar exactamente, y `GMAIL_POLL_INTERVAL_SECONDS`
-(`api.gmail.pollIntervalSeconds`, 15). El secreto va en el Secret de la API como `GMAIL_OAUTH_CLIENT_SECRET`. La API
-sale a `gmail.googleapis.com` y `oauth2.googleapis.com` por HTTPS: un filtro de salida debe permitirlos. Con una réplica
-de la API (el piloto) el sondeo corre dentro de ella; con varias, el scheduler reparte cada casilla a una sola.
+`api.gmail.clientId` activa la conexión de casillas; el resto está en
+[Conectar la casilla de soporte (Gmail)](#conectar-la-casilla-de-soporte-gmail).
 
 ## 6. Instalar
 
@@ -492,6 +488,33 @@ kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
 
 El panel llega a la API dentro del cluster; el widget y los backends de los productos no llegan a la API en este modo.
 El chart rechaza `http` fuera de `localhost` o `127.0.0.1`, y una dirección `http` con la Ingress encendida.
+
+## Conectar la casilla de soporte (Gmail)
+
+Los pasos en Google y en el panel son los de [13](13-instalacion.md#conectar-la-casilla-de-soporte-gmail); en
+Kubernetes cambia dónde va la configuración.
+
+1. **Google Cloud (una vez):** en el proyecto del ingreso de agentes, habilitar la **Gmail API**, agregar el alcance
+   `https://www.googleapis.com/auth/gmail.modify` a la pantalla de consentimiento (tipo **Interno**) y crear un ID de
+   cliente de OAuth (aplicación web) con el URI de redireccionamiento exacto `https://<hosts.panel>/mailboxes/callback`.
+   Tasuke espera un cliente propio para la casilla; se recomienda uno separado del ingreso, aunque también sirve el del
+   ingreso si se le agrega ese URI.
+2. **Valores y Secret:** `api.gmail.clientId` con el ID del cliente (el chart fija `GMAIL_OAUTH_REDIRECT_URI` en
+   `https://<hosts.panel>/mailboxes/callback` y `GMAIL_POLL_INTERVAL_SECONDS` con `api.gmail.pollIntervalSeconds`, 15);
+   el secreto, en el Secret de la API como `GMAIL_OAUTH_CLIENT_SECRET` (paso 3). La API sale a
+   `gmail.googleapis.com` y `oauth2.googleapis.com` por HTTPS: un filtro de salida debe permitirlos. Con una réplica de
+   la API el sondeo corre dentro de ella; con varias, el scheduler reparte cada casilla a una sola.
+3. **Consola de administración de Google Workspace:** si la organización restringe las apps de terceros
+   (**Seguridad › Acceso y control de datos › Controles de API › Acceso de apps de terceros**), marcar el cliente de
+   Tasuke **De confianza** o permitir el alcance de Gmail; si no, el consentimiento queda bloqueado.
+4. **En Tasuke:** registrar la dirección existente (con su producto, o como casilla por defecto), elegir el modo
+   (**Activa** o **Solo lectura**, para un piloto junto a otra mesa de ayuda), pulsar **Conectar**, iniciar sesión en
+   Google **con la cuenta de la casilla** y aceptar.
+5. **Desconectada:** un cambio de contraseña o un acceso retirado la deja **Desconectada**; se resuelve con
+   **Reconectar**.
+
+Los problemas al conectar (`admin_policy_enforced`/`access_denied`, cuenta equivocada, Gmail API sin habilitar) y el
+piloto en solo lectura están en [13](13-instalacion.md#5-problemas-al-conectar).
 
 ## Actualizar
 

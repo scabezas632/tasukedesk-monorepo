@@ -215,6 +215,9 @@ docker compose logs caddy mongo
   `SPAM_VERDICT`, `OWN_MAILBOX`, `NO_SENDER`, `UNREADABLE`) y el id de Gmail; el mensaje sigue en Gmail con la etiqueta
   `Tasuke/Procesado`. `email_refused` es un correo que no se pudo convertir en ticket (con el código). Todavía no hay
   métricas: el conteo por motivo sale de estas líneas.
+- **Casilla en solo lectura:** sus tickets no envían nada al cliente (piloto en paralelo, decisión del 2026-10-12). Una
+  respuesta que esperaba al cambiar el modo queda «Fallida» con el motivo `MAILBOX_READ_ONLY` y no se envía al volver a
+  Activa; el agente puede reenviarla a mano después.
 - **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
   subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
 

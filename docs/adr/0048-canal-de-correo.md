@@ -268,6 +268,12 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
 - **Archivos derivados.** El HTML original y el texto completo de un correo largo se guardan como adjuntos derivados,
   solo para agentes; el cliente nunca los ve ni los descarga.
 - **Sin métricas todavía.** Los descartados por motivo, la resincronización y las desconexiones se ven en el log.
+- *Modificado por la decisión del usuario del 2026-10-12: modo solo lectura por casilla.* Una casilla es `ACTIVE` (por
+  defecto) o `READ_ONLY`. En `READ_ONLY` el ingreso no cambia, y nada se envía al cliente de un ticket cuya casilla de
+  ingreso o la de su producto esté en solo lectura: la regla vive en los casos de uso (`ReplyToCustomer`, `ResendReply`
+  responden 409 `MAILBOX_READ_ONLY`; `DeliverReply` falla con ese motivo una respuesta que esperaba, en vez de
+  retenerla, para que volver a `ACTIVE` no envíe nada retroactivamente). El acuse (ADR-0050) y el aviso de ADR-0035
+  deben consultar la misma verificación (`CustomerChannelCheck`).
 - **Casilla con cuenta propia.** La conexión exige que la cuenta que da el consentimiento sea la dirección registrada
   (`users.getProfile`): la casilla de soporte es una cuenta de Google Workspace con su propia bandeja. Conectar un alias
   o grupo de otra cuenta queda como seguimiento.
