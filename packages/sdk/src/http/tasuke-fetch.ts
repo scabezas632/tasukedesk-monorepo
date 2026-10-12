@@ -52,13 +52,18 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
   return response;
 };
 
-/** Text-like answers are read as text (a PEM certificate); any other one that is not JSON is a file, read as a `Blob` (ADR-0049: a download). */
-const isTextual = (contentType: string): boolean => contentType.startsWith('text/') || contentType.startsWith('application/x-pem-file');
+/**
+ * The operations whose answer is a file (ADR-0049: `GET /v1/tickets/{id}/attachments/{attachmentId}`, `attachmentsDownload`): their body is read as a `Blob`,
+ * whatever its type, so the bytes come back intact. Every other operation keeps the rule it always had: JSON parsed, anything else as text.
+ */
+const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [{ method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ }];
+
+const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));
 
 export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
   const response = await tasukeResponse(path, options);
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
-  if (contentType !== '' && !contentType.includes('json') && !isTextual(contentType) && response.status !== 204 && response.status !== 205) {
+  if (answersAFile(path, options.method) && response.status !== 204 && response.status !== 205) {
     try {
       return (await response.blob()) as T;
     } catch (error) {

@@ -19,6 +19,23 @@ describe('attachments (ADR-0049)', () => {
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdf);
   });
 
+  it.each([
+    ['a PEM certificate', 'application/x-pem-file', '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n'],
+    ['plain text', 'text/plain; charset=utf-8', 'ok'],
+    ['an XML answer', 'application/xml', '<ok/>'],
+    ['a body declared as bytes', 'application/octet-stream', 'raw'],
+    ['an unusual vendor type', 'application/vnd.example+yaml', 'a: 1'],
+  ])('keeps answering %s of any other operation as text, as before downloads existed', async (_, contentType, body) => {
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, fetch: () => Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': contentType } })) });
+    await expect(client.healthLive()).resolves.toBe(body);
+  });
+
+  it('reads as a Blob the download only, not another route under the attachments of a ticket', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response('{"id":"a1"}', { status: 201, headers: { 'content-type': 'application/json' } })));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    await expect(client.attachmentsUpload('t1', { file: new Blob(['x']) })).resolves.toEqual({ id: 'a1' });
+  });
+
   it('opens a download as the raw response, to stream it through (a BFF), with the token and the disposition', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
     const client = createClient({ baseUrl: 'https://desk.example.com/', auth: { type: 'bearer', getToken: () => 'agent-token' }, fetch });
