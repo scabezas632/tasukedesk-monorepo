@@ -10,7 +10,8 @@ import type { AggregateWriter } from '../shared/infrastructure/persistence/aggre
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { DIRECTORY_CONNECTION, TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
@@ -161,8 +162,12 @@ class EmailEventRegistration implements OnModuleInit {
         clock: Clock,
         contexts: DomainContextFactory,
         polling: StartMailboxPolling,
-      ): MailboxConnectionDeps => ({ mailboxes, attempts, authorizer, sealer, secrets: new CryptoConnectionSecrets(), mailbox, clock, contexts, onConnected: (connected) => polling.execute(connected) }),
-      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_AUTHORIZER, SECRET_SEALER, MAILBOX, CLOCK, DOMAIN_CONTEXT_FACTORY, StartMailboxPolling],
+        unitOfWork: UnitOfWork,
+      ): MailboxConnectionDeps => ({
+        mailboxes, attempts, authorizer, sealer, secrets: new CryptoConnectionSecrets(), mailbox, clock, contexts, unitOfWork, logger: new NestAppLogger('MailboxConnection'),
+        onConnected: (connected) => polling.execute(connected),
+      }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_AUTHORIZER, SECRET_SEALER, MAILBOX, CLOCK, DOMAIN_CONTEXT_FACTORY, StartMailboxPolling, UNIT_OF_WORK],
     },
     { provide: StartMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new StartMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },
     { provide: CompleteMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new CompleteMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },

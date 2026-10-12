@@ -39,7 +39,8 @@ export interface MailboxConnectionAttempt {
 /** The attempts in progress, in the organization of the work. `consume` is atomic: of two returns with one state exactly one gets it; an expired one is nobody's. */
 export interface MailboxConnectionAttemptStore {
   save(attempt: MailboxConnectionAttempt): Promise<void>;
-  consume(stateHash: string, now: Date): Promise<Option<MailboxConnectionAttempt>>;
+  /** The attempt of `stateHash` started by `agentId`, unexpired and not consumed yet, consumed now; nothing for anybody else (the attempt stays). */
+  consume(stateHash: string, agentId: string, now: Date): Promise<Option<MailboxConnectionAttempt>>;
 }
 
 /** The random values of an attempt (RFC 7636) and the digests they are kept as. */

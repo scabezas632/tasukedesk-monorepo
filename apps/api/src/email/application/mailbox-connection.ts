@@ -1,4 +1,6 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
@@ -35,7 +37,10 @@ export interface MailboxConnectionDeps {
   readonly mailbox: Mailbox;
   readonly clock: Clock;
   readonly contexts: DomainContextFactory;
-  /** Starts reading the mailbox from `cursor` (the poller of the mailbox); called after the connection is saved. */
+  /** The connection and the start of its poller commit together: a connected mailbox is never left without a poller. */
+  readonly unitOfWork: UnitOfWork;
+  readonly logger: AppLogger;
+  /** Starts reading the mailbox from `cursor` (the poller of the mailbox); runs in the unit of work that saves the connection. */
   readonly onConnected: (connected: MailboxConnected) => Promise<void>;
 }
 
@@ -86,8 +91,10 @@ export class CompleteMailboxConnection {
 
   async execute(command: { readonly actor: ActorRef; readonly state: string; readonly code: string }): Promise<Result<{ readonly mailboxId: string }, CompleteMailboxConnectionError>> {
     const { attempts, secrets, sealer, authorizer, clock, mailboxes } = this.deps;
-    const consumed = await attempts.consume(secrets.digestOf(command.state), clock.now());
-    if (consumed.isNone() || command.actor.type !== 'AGENT' || consumed.unwrap().agentId !== command.actor.agentId) return Err(new MailboxConnectionFailedError('UNKNOWN_ATTEMPT'));
+    if (command.actor.type !== 'AGENT') return Err(new MailboxConnectionFailedError('UNKNOWN_ATTEMPT'));
+    // Only the agent who started the attempt consumes it: anybody else holding the state burns nothing.
+    const consumed = await attempts.consume(secrets.digestOf(command.state), command.actor.agentId, clock.now());
+    if (consumed.isNone()) return Err(new MailboxConnectionFailedError('UNKNOWN_ATTEMPT'));
     const attempt = consumed.unwrap();
     const loaded = await loadManagedMailbox(mailboxes, command.actor, attempt.mailboxId);
     if (loaded.isErr()) return loaded;
@@ -95,32 +102,43 @@ export class CompleteMailboxConnection {
 
     const codeVerifier = await sealer.unseal(attempt.codeVerifier, connectionVerifierContext(attempt.stateHash));
     const exchanged = await authorizer.exchange({ code: command.code, codeVerifier });
-    if (exchanged.kind === 'UNAVAILABLE') return Err(new MailboxProviderUnavailableError());
-    if (exchanged.kind === 'REJECTED') return Err(new MailboxConnectionFailedError('CODE_REJECTED'));
+    if (exchanged.kind === 'UNAVAILABLE') return this.failed(mailbox.id, new MailboxProviderUnavailableError());
+    if (exchanged.kind === 'REJECTED') return this.failed(mailbox.id, new MailboxConnectionFailedError('CODE_REJECTED'));
     const { refreshToken } = exchanged;
-    if (refreshToken === null) return Err(new MailboxConnectionFailedError('NO_REFRESH_TOKEN'));
-    if (!exchanged.scope.split(/\s+/).includes(GMAIL_MODIFY_SCOPE)) {
-      await this.forget(refreshToken);
-      return Err(new MailboxConnectionFailedError('SCOPE_MISSING'));
-    }
+    if (refreshToken === null) return this.failed(mailbox.id, new MailboxConnectionFailedError('NO_REFRESH_TOKEN'));
 
-    const tenantId = command.actor.tenantId;
-    const sealed = await sealer.seal(refreshToken, mailboxTokenContext(tenantId, mailbox.id));
-    if (sealed.isErr()) return sealed;
-    const started = await this.deps.mailbox.start({ tenantId, mailboxId: mailbox.id, refreshToken: sealed.unwrap() });
-    if (started.isErr()) {
-      if (started.unwrapErr().kind === 'UNAVAILABLE') return Err(new MailboxProviderUnavailableError());
-      return Err(new MailboxConnectionFailedError('CODE_REJECTED'));
+    // From here Google gave a grant: unless the connection commits, it is revoked, whatever made it fail (a refusal, the master key, Google, the store, a throw).
+    let kept = false;
+    try {
+      if (!exchanged.scope.split(/\s+/).includes(GMAIL_MODIFY_SCOPE)) return this.failed(mailbox.id, new MailboxConnectionFailedError('SCOPE_MISSING'));
+      const tenantId = command.actor.tenantId;
+      const sealed = await sealer.seal(refreshToken, mailboxTokenContext(tenantId, mailbox.id));
+      if (sealed.isErr()) return this.failed(mailbox.id, sealed.unwrapErr());
+      const started = await this.deps.mailbox.start({ tenantId, mailboxId: mailbox.id, refreshToken: sealed.unwrap() });
+      if (started.isErr()) {
+        // Gmail refusing a grant it just gave: the Gmail API is not enabled in the project, or the organization blocks the scope.
+        return this.failed(mailbox.id, started.unwrapErr().kind === 'UNAVAILABLE' ? new MailboxProviderUnavailableError() : new MailboxConnectionFailedError('MAILBOX_ACCESS_REFUSED'));
+      }
+      if (mailboxAddressOf(started.unwrap().address) !== mailbox.address) return this.failed(mailbox.id, new MailboxConnectionFailedError('ADDRESS_MISMATCH'));
+      mailbox.connect(sealed.unwrap(), this.deps.contexts.create({ actor: command.actor }));
+      const committed = await this.deps.unitOfWork.run(async (): Promise<Result<void, CompleteMailboxConnectionError>> => {
+        const saved = await mailboxes.save(mailbox);
+        if (saved.isErr()) return saved;
+        await this.deps.onConnected({ tenantId, mailboxId: mailbox.id, cursor: started.unwrap().cursor });
+        return Ok(undefined);
+      });
+      if (committed.isErr()) return this.failed(mailbox.id, committed.unwrapErr());
+      kept = true;
+      return Ok({ mailboxId: mailbox.id });
+    } finally {
+      if (!kept) await this.forget(refreshToken);
     }
-    if (mailboxAddressOf(started.unwrap().address) !== mailbox.address) {
-      await this.forget(refreshToken);
-      return Err(new MailboxConnectionFailedError('ADDRESS_MISMATCH'));
-    }
-    mailbox.connect(sealed.unwrap(), this.deps.contexts.create({ actor: command.actor }));
-    const saved = await mailboxes.save(mailbox);
-    if (saved.isErr()) return saved;
-    await this.deps.onConnected({ tenantId, mailboxId: mailbox.id, cursor: started.unwrap().cursor });
-    return Ok({ mailboxId: mailbox.id });
+  }
+
+  /** Logs why a connection failed (the reason, never a token or an address) and answers the error. */
+  private failed<E extends CompleteMailboxConnectionError>(mailboxId: string, error: E): Result<never, E> {
+    this.deps.logger.warn('mailbox_connection_failed', { mailboxId, code: error.code, ...(error instanceof MailboxConnectionFailedError ? { reason: error.reason } : {}) });
+    return Err(error);
   }
 
   /** A grant Tasuke will not keep is revoked at once; a failure of the revocation changes nothing (it is kept nowhere). */
@@ -138,11 +156,15 @@ export class DisconnectMailbox {
     if (loaded.isErr()) return loaded;
     const mailbox = loaded.unwrap();
     const sealed = mailbox.refreshToken;
-    if (sealed === null || !mailbox.disconnect('BY_ADMIN', this.deps.contexts.create({ actor: command.actor }))) return Ok(undefined);
+    if (sealed === null) return Ok(undefined);
+    // Opened before the save: a token that cannot be opened (a master key retired) still lets the administrator disconnect; only the revocation is lost.
+    const refreshToken = await this.deps.sealer.unseal(sealed, mailboxTokenContext(command.actor.tenantId, mailbox.id)).catch(() => undefined);
+    if (!mailbox.disconnect('BY_ADMIN', this.deps.contexts.create({ actor: command.actor }))) return Ok(undefined);
     const saved = await this.deps.mailboxes.save(mailbox);
     if (saved.isErr()) return saved;
-    const refreshToken = await this.deps.sealer.unseal(sealed, mailboxTokenContext(command.actor.tenantId, mailbox.id));
-    await this.deps.authorizer.revoke(refreshToken).catch(() => undefined);
+    // Revoked after the save (a failed save keeps a working connection); a grant left at Google is visible in the log, with ids only.
+    const revoked = refreshToken === undefined ? false : await this.deps.authorizer.revoke(refreshToken).then(() => true, () => false);
+    if (!revoked) this.deps.logger.warn('mailbox_grant_not_revoked', { mailboxId: mailbox.id });
     return Ok(undefined);
   }
 }

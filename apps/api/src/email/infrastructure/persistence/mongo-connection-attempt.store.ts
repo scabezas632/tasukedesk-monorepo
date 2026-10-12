@@ -48,8 +48,8 @@ export class MongoConnectionAttemptStore implements MailboxConnectionAttemptStor
   }
 
   /** One conditional update: of two returns with one state exactly one finds it unconsumed. */
-  async consume(stateHash: string, now: Date): Promise<Option<MailboxConnectionAttempt>> {
-    const doc = await this.attempts.findOneAndUpdate({ _id: stateHash, consumedAt: null, expiresAt: { $gt: now } }, { $set: { consumedAt: now } });
+  async consume(stateHash: string, agentId: string, now: Date): Promise<Option<MailboxConnectionAttempt>> {
+    const doc = await this.attempts.findOneAndUpdate({ _id: stateHash, agentId: toBinary(agentId), consumedAt: null, expiresAt: { $gt: now } }, { $set: { consumedAt: now } });
     if (doc === null) return None;
     return Some({ stateHash: doc._id, mailboxId: fromBinary(doc.mailboxId), agentId: fromBinary(doc.agentId), codeVerifier: doc.codeVerifier as SealedSecret, createdAt: doc.createdAt, expiresAt: doc.expiresAt });
   }

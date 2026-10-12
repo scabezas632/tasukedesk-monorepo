@@ -52,11 +52,12 @@ export class MailboxConnectionNotConfiguredError extends DomainError {
 
 /**
  * Connecting the mailbox failed: the consent was refused or expired, the account that consented is not the mailbox's address (ADR-0048 §2), the scope was not
- * granted, or the attempt is unknown. One code for all; the reason is for the log.
+ * granted, Gmail refused the fresh grant (`MAILBOX_ACCESS_REFUSED`: the Gmail API is not enabled, or the organization blocks the scope), or the attempt is
+ * unknown. One code for all; the reason is for the log (`mailbox_connection_failed`).
  */
 export class MailboxConnectionFailedError extends DomainError {
   readonly code = 'MAILBOX_CONNECTION_FAILED';
-  constructor(readonly reason: 'UNKNOWN_ATTEMPT' | 'CODE_REJECTED' | 'ADDRESS_MISMATCH' | 'SCOPE_MISSING' | 'NO_REFRESH_TOKEN') {
+  constructor(readonly reason: 'UNKNOWN_ATTEMPT' | 'CODE_REJECTED' | 'ADDRESS_MISMATCH' | 'SCOPE_MISSING' | 'NO_REFRESH_TOKEN' | 'MAILBOX_ACCESS_REFUSED') {
     super(`The mailbox could not be connected: ${reason}`);
   }
 }

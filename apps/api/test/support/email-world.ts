@@ -62,8 +62,9 @@ export class InMemoryConnectionAttempts implements MailboxConnectionAttemptStore
     return Promise.resolve();
   }
 
-  consume(stateHash: string, now: Date): Promise<Option<MailboxConnectionAttempt>> {
+  consume(stateHash: string, agentId: string, now: Date): Promise<Option<MailboxConnectionAttempt>> {
     const attempt = this.attempts.get(stateHash);
+    if (attempt?.agentId !== agentId) return Promise.resolve(None);
     this.attempts.delete(stateHash);
     return Promise.resolve(attempt === undefined || attempt.expiresAt.getTime() <= now.getTime() ? None : Some(attempt));
   }

@@ -61,6 +61,18 @@ describe('email through the app: /v1/mailboxes', () => {
     expect(JSON.stringify(outbox)).not.toMatch(/acme|refresh/);
   });
 
+  it('answers 503 when Google cannot redeem the code, revokes nothing it never got, and a new attempt connects', async () => {
+    const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
+    const first = await consent(admin, id);
+    google.failNext('POST', /\/token$/, 503);
+    expect(w.problem(await w.as(w.http.post('/v1/mailbox-connections'), admin).send(first).expect(503)).code).toBe('MAILBOX_PROVIDER_UNAVAILABLE');
+    expect((await list(admin))[0]?.status).toBe('NOT_CONNECTED');
+    const second = await consent(admin, id);
+    await w.as(w.http.post('/v1/mailbox-connections'), admin).send(second).expect(200);
+    expect((await list(admin))[0]?.status).toBe('CONNECTED');
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: `email.poll-mailbox:${id}` })).toBe(1); // polling started with the connection
+  });
+
   it('refuses the consent of another account than the mailbox, and a state used twice', async () => {
     const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
     google.consentAs = 'ana@acme.example.com';
