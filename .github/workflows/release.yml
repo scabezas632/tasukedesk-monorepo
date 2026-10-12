@@ -49,7 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0 # main must be readable to check that the tag is on it
+          # Full history of every branch: origin/main is already here for the check below, so this job never fetches
+          # again (the repository is private and the credentials are not persisted).
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Resolve the version
@@ -81,7 +83,10 @@ jobs:
             fi
             version="${REF_NAME#v}"
             if [ "$push" = "true" ]; then
-              git fetch --no-tags origin main
+              if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+                echo "::error::origin/main is missing from the checkout"
+                exit 1
+              fi
               if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
                 echo "::error::The commit of $REF_NAME is not on main: release only from main"
                 exit 1
