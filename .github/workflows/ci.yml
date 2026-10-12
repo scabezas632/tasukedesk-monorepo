@@ -141,21 +141,44 @@ jobs:
           tar -xzf kubeconform.tar.gz -C bin kubeconform
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      # Three modes: two names with every secret from existing Secrets (ci-values), one public address with the keys the
+      # chart generates (ADR-0052, single-address-values), and port-forward without an Ingress (port-forward-values).
       - name: Lint the chart
-        run: helm lint --strict "$CHART" -f "$CHART/ci/ci-values.yaml"
+        run: |
+          for values in ci-values single-address-values port-forward-values; do
+            helm lint --strict "$CHART" -f "$CHART/ci/$values.yaml"
+          done
 
       - name: Render the chart and validate the manifests
         run: |
-          helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/ci-values.yaml" > rendered.yaml
-          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" rendered.yaml
+          for values in ci-values single-address-values port-forward-values; do
+            helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/$values.yaml" > "rendered-$values.yaml"
+            kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "rendered-$values.yaml"
+          done
 
-      # The chart never renders a secret value: secrets are only referenced by Secret name.
-      - name: No Secret objects are rendered
+      # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
+      # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with
+      # exactly the keys it generates.
+      - name: No Secret object carries operator values
         run: |
-          if grep -nE '^kind: Secret$' rendered.yaml; then
-            echo "::error::The chart must not render Secret objects (docs/15)"
-            exit 1
-          fi
+          python3 - rendered-*.yaml <<'EOF'
+          import re, sys
+          allowed = {'AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID', 'AGENT_SESSION_TOKEN_SECRET', 'SECRET_SEALING_KEYS', 'SECRET_SEALING_ACTIVE_KEY_ID', 'NUXT_SESSION_PASSWORD'}
+          failed = False
+          for path in sys.argv[1:]:
+              for doc in open(path).read().split('\n---\n'):
+                  if not re.search(r'^kind: Secret$', doc, re.M):
+                      continue
+                  source = re.search(r'^# Source: (\S+)$', doc, re.M)
+                  name = re.search(r'^  name: (\S+)$', doc, re.M)
+                  keys = set(re.findall(r'^  ([A-Za-z0-9_.-]+): ', doc.split('\ndata:\n', 1)[1], re.M)) if '\ndata:\n' in doc else set()
+                  ok = (source is not None and source.group(1) == 'tasuke-desk/templates/generated-secret.yaml'
+                        and name is not None and name.group(1) == 'tasuke-desk-generated' and keys == allowed and '\nstringData:' not in doc)
+                  if not ok:
+                      failed = True
+                      print(f"::error::{path}: a Secret other than the chart's generated keys is rendered (docs/15)")
+          sys.exit(1 if failed else 0)
+          EOF
 
   # ADR-0016: inside a major version (/v1) the API only grows. This compares the committed OpenAPI document
   # with the one of the base commit and fails on ERR-level breaking changes (removed paths or fields, new

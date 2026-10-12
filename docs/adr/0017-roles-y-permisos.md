@@ -1,7 +1,8 @@
 # ADR-0017: Roles y permisos de Tasuke Desk
 
 - Estado: Aceptada
-- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio),
+  [ADR-0052](0052-instalacion-sin-friccion.md) (el primer administrador de la instalación propia, con un código de configuración)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -77,6 +78,9 @@ Las políticas usan helpers de dominio puros (`roleIn(actor, productId)` y
 - Cada petición carga membresías y equipos del agente; un cambio de rol o de equipo rige de
   inmediato, sin esperar a que expire un token.
 - El primer `PLATFORM_ADMIN` se crea en el despliegue (semilla de configuración), no por la API.
+  > Modificado por [ADR-0052](0052-instalacion-sin-friccion.md): en la instalación propia (modo `single`), sin
+  > `BOOTSTRAP_ADMIN_*`, la primera persona lo reclama con un código de un solo uso que la API escribe en su log; nunca
+  > por la API sin ese código, y nunca en el modo `hosted`.
 - Tasuke Desk gestiona el ciclo de vida de los agentes; el proveedor de identidad solo prueba
   quién es la persona.
 - La **lectura** de agentes no es administración: un `PRODUCT_ADMIN` lee los agentes de su producto

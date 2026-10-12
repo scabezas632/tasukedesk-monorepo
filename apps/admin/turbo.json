@@ -3,9 +3,10 @@
   "extends": ["//"],
   "tasks": {
     "test:e2e": {
-      // The browser test starts the API, the development identity provider and the panel from their builds, over a throwaway MongoDB.
+      // The browser test starts the API, the development identity provider and the panel from their builds, over a throwaway MongoDB; the setup
+      // spec (ADR-0052) starts a second, unclaimed stack on E2E_SETUP_PORT and the two next ports.
       "dependsOn": ["$TURBO_EXTENDS$", "api#build", "dev-idp#build"],
-      "passThroughEnv": ["$TURBO_EXTENDS$", "E2E_API_PORT", "E2E_ADMIN_PORT", "E2E_IDP_PORT", "E2E_MONGODB_URI", "E2E_VERBOSE", "MONGOMS_VERSION"]
+      "passThroughEnv": ["$TURBO_EXTENDS$", "E2E_API_PORT", "E2E_ADMIN_PORT", "E2E_IDP_PORT", "E2E_SETUP_PORT", "E2E_MONGODB_URI", "E2E_VERBOSE", "MONGOMS_VERSION"]
     }
   }
 }
