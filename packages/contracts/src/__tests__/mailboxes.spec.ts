@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { completeMailboxConnectionRequestSchema, mailboxSchema, registerMailboxRequestSchema, updateMailboxRequestSchema } from '../index.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+
+describe('mailbox contracts (ADR-0048 §2-3)', () => {
+  it('registers a product mailbox or the default one, and nothing else', () => {
+    expect(registerMailboxRequestSchema.safeParse({ address: 'soporte@acme.example.com', productId: PRODUCT }).success).toBe(true);
+    expect(registerMailboxRequestSchema.safeParse({ address: 'contacto@acme.example.com', productId: null, aliases: ['a@acme.example.com'], plusAddressing: false }).success).toBe(true);
+    expect(registerMailboxRequestSchema.safeParse({ address: 'soporte@acme.example.com' }).success).toBe(false); // the product must be said, even when it is none
+    expect(registerMailboxRequestSchema.safeParse({ address: 'soporte@acme.example.com', productId: PRODUCT, refreshToken: 'x' }).success).toBe(false);
+    expect(registerMailboxRequestSchema.safeParse({ address: 'soporte@acme.example.com', productId: PRODUCT, aliases: Array.from({ length: 11 }, () => 'a@b.cl') }).success).toBe(false);
+  });
+
+  it('replaces the aliases and the subaddress option together', () => {
+    expect(updateMailboxRequestSchema.safeParse({ aliases: [], plusAddressing: true }).success).toBe(true);
+    expect(updateMailboxRequestSchema.safeParse({ plusAddressing: true }).success).toBe(false);
+  });
+
+  it('completes a connection with the state and the code only', () => {
+    expect(completeMailboxConnectionRequestSchema.safeParse({ state: 's', code: 'c' }).success).toBe(true);
+    expect(completeMailboxConnectionRequestSchema.safeParse({ state: 's', code: 'c', mailboxId: PRODUCT }).success).toBe(false);
+  });
+
+  it('never declares the token of a mailbox in what it answers', () => {
+    expect(Object.keys(mailboxSchema.shape)).not.toContain('refreshToken');
+  });
+});

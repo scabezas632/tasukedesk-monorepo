@@ -150,3 +150,15 @@ export type {
   TriageTicketRequest,
   TriagedTicket,
 } from './triage.js';
+export {
+  completeMailboxConnectionRequestSchema,
+  mailboxAuthorizationSchema,
+  mailboxConnectedSchema,
+  mailboxCreatedSchema,
+  mailboxListSchema,
+  mailboxSchema,
+  mailboxStatusSchema,
+  registerMailboxRequestSchema,
+  updateMailboxRequestSchema,
+} from './mailboxes.js';
+export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
