@@ -88,6 +88,16 @@ y sin adjuntos se sigue rechazando.
 Los adjuntos siguen al mensaje: el anonimizador de la Fase 4 (ADR-0021) borra su contenido y su nombre junto con el
 cuerpo. El contenido de un ticket descartado se purga con la misma política.
 
+### Nota de implementación (2026-10-11, decisión P10 del piloto)
+El piloto de la empresa corre en AWS (EKS y MongoDB Atlas), donde guardar archivos en la base es caro y tiene tope por
+nivel. Por eso el adaptador S3 se construye junto con GridFS desde el inicio, no después: `ATTACHMENT_STORE=gridfs|s3`
+elige uno (GridFS por defecto). El adaptador S3 usa la cadena de credenciales por defecto del SDK (el rol IAM del pod por
+IRSA, sin claves estáticas), cifrado SSE-KMS con `ATTACHMENT_S3_KMS_KEY_ID` o SSE-S3, claves
+`<prefijo>/<organización>/<id>` sin nombres de archivo, y trata un 403 al leer como «no existe» (el rol no tiene
+`s3:ListBucket`). La descarga sigue pasando por la API y el BFF con la autorización del mensaje: no hay URLs prefirmadas.
+Una prueba de preparación escribe, lee y borra un objeto propio y deja la API sin `ready` nombrando el permiso que falta.
+Las decisiones de este ADR no cambian.
+
 ## Consecuencias
 - Sin piezas nuevas en el perfil liviano; el respaldo de la base ya incluye los adjuntos, y la base crece con ellos: la
   guía de instalación debe dimensionar el disco de Mongo.

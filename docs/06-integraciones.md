@@ -63,7 +63,8 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Un
   fallo de entrega pasa a `FAILED` tras 3 reintentos (4 intentos en total) y el panel ofrece reenviar.
 - **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
-  a través de la API, con la autorización del mensaje.
+  a través de la API, con la autorización del mensaje. La entrega de una respuesta ya entrega al canal sus propios
+  archivos (nombre, tipo, tamaño, SHA-256 y una forma de leer sus bytes); el adaptador de correo los adjunta (SP-4).
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
   sumo uno por ticket.
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto
@@ -123,8 +124,10 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   `brand="off"`. Español por defecto, inglés con `lang="en"`.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
-- **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y los adjuntos (su
-  regla de descarga está en [ADR-0049](adr/0049-adjuntos.md)).
+- **Adjuntos:** la vista del cliente lista los archivos de sus mensajes visibles y la API los descarga con el token del
+  cliente (`GET /v1/tickets/{id}/attachments/{attachmentId}`, ADR-0049 §4). El widget todavía no los muestra.
+- **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y la subida de
+  archivos del cliente.
 
 ## API externa
 

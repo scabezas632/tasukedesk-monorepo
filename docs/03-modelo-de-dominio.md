@@ -298,6 +298,21 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
 - Eventos: `ReplyScheduled`, `ReplyCancelled`, `ReplyDelivered`, `ReplyFailed` (con un motivo: `RECIPIENT_REJECTED`,
   `MESSAGE_REJECTED` o `RETRIES_EXHAUSTED`) y `ReplyResent`; solo ids, nunca el texto, la firma ni la dirección.
 
+### Adjuntos (ADR-0049)
+
+- `Attachment` (`attachments`): un archivo de un mensaje. Se sube primero como `PENDING`, ligado al agente que lo subió y
+  al ticket; la nota interna o la respuesta que lo nombra lo vincula (`LINKED`, con el id del mensaje) en su propia
+  transacción, y nunca cambia de mensaje. Un pendiente sin vincular se borra a las 24 horas (`DELETING` mientras se
+  borra). Hereda la visibilidad de su mensaje (regla de oro 2): el de una nota nunca sale al cliente.
+- El tipo se detecta por el contenido (firma de bytes y, en Office y OpenDocument, sus partes), se compara con la
+  extensión del nombre y debe estar en la lista de permitidos; ejecutables, scripts, instaladores, archivos Java o
+  Android, documentos con macros, HTML y SVG se rechazan siempre. Límites de la instalación: 10 MB por archivo, 25 MB por
+  mensaje que entra (y por nota), 18 MB por respuesta que sale, 10 archivos por mensaje.
+- Estado del escaneo: `NOT_SCANNED` (sin antivirus), `PENDING`, `CLEAN` o `INFECTED`; los dos del medio y el último no se
+  descargan ni se envían.
+- Un mensaje guarda los ids de sus archivos en orden (`attachmentIds`); con al menos uno, su cuerpo puede estar vacío
+  (ADR-0049 §7). El nombre del archivo es dato personal (`pii.filename`): nunca va a un evento, un log ni una tarea.
+
 ## Derivación
 
 Estados: `PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`, `RESOLVED`, `RETURNED`.

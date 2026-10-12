@@ -127,6 +127,17 @@ que no contienen datos personales (regla de oro 7). Detalle en
   índices porque Mongoose los crea al abrir la conexión; una corrección de datos que necesita un índice único nuevo sale
   una versión antes que el índice. Operación en [14](14-operacion.md#actualizar).
 
+- **Adjuntos (ADR-0049).** Los metadatos viven en la colección `attachments` (organización, ticket, mensaje, quién lo
+  subió, tipo detectado, tamaño, SHA-256, estado del escaneo y, bajo `pii`, el nombre del archivo). Los bytes, en el
+  puerto `AttachmentStore`: GridFS (`attachment_contents.files` y `.chunks` en la base de la organización; el adaptador es
+  una excepción listada de la compuerta de organizaciones y filtra cada acceso por `metadata.tenantId`) o un bucket S3
+  (`ATTACHMENT_STORE=s3`, decisión P10 del piloto). Las dos implementaciones pasan la misma suite de contrato. El almacén
+  forma parte de la preparación de la API (`GET /v1/health/ready`): una prueba escribe, lee y borra un objeto propio al
+  arrancar y cada cinco minutos de consulta, y mientras falla la API no está lista y el log nombra el permiso que falta.
+  Subir y vincular son pasos separados (GridFS no entra en una transacción): el archivo queda pendiente y el caso de uso
+  del mensaje lo vincula con una actualización condicional dentro de su transacción. La tarea recurrente
+  `ticketing.purge-pending-attachments` borra los pendientes de más de 24 horas.
+
 ## Organizaciones (tenant)
 
 La organización (`Tenant` en el código, ADR-0030) es el límite de aislamiento por encima del producto. Esta primera etapa

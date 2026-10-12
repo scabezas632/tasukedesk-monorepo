@@ -144,6 +144,27 @@ El Compose arma lo que depende de la topología: `MONGODB_URI` (con el usuario p
 `PROBLEM_TYPE_BASE_URI`, `TRUSTED_PROXIES`, `NUXT_TASUKE_API_URL`, `NUXT_PANEL_ORIGIN` y `NUXT_TRUSTED_PROXY_HOPS`.
 No se escriben en los archivos.
 
+### Adjuntos
+
+Por defecto los archivos se guardan en MongoDB (GridFS, en la base de la organización): no hace falta nada más y el
+respaldo de la base los incluye, pero el disco de MongoDB crece con ellos (hay que dimensionarlo). Para guardarlos en un
+bucket S3 privado, en `api.env`:
+
+| Variable | Valor |
+|---|---|
+| `ATTACHMENT_STORE` | `gridfs` (por defecto) o `s3` |
+| `ATTACHMENT_S3_BUCKET`, `ATTACHMENT_S3_REGION` | Obligatorias con `s3` |
+| `ATTACHMENT_S3_PREFIX` | Carpeta de la instalación en el bucket (por defecto `attachments`) |
+| `ATTACHMENT_S3_KMS_KEY_ID` | Opcional: cifrado SSE-KMS con esa clave; sin ella, SSE-S3 |
+| `ATTACHMENT_S3_ENDPOINT` | Opcional: un almacén compatible con S3 (MinIO u otro), con direcciones por ruta |
+| `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE` | Opcionales: los límites (10 MB, 25 MB, 18 MB y 10 por defecto) |
+| `ATTACHMENT_EXTRA_TYPES` | Opcional: `zip` para aceptar archivos comprimidos, bajo la responsabilidad de la instalación |
+
+No se configuran claves de acceso: el SDK usa su cadena de credenciales por defecto (en EKS, el rol del pod por IRSA). El
+rol necesita `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `<bucket>/<prefijo>/*` (y `kms:GenerateDataKey` y
+`kms:Decrypt` con una clave KMS); no necesita listar el bucket. Si falta un permiso, `GET /v1/health/ready` responde 503 y
+el log de la API dice cuál (`attachment_store_probe_failed code=S3_PUT_OBJECT_DENIED permission=s3:PutObject`).
+
 ## 5. Generar los secretos
 
 Cada valor en una sola línea. `openssl` está en casi cualquier Linux; la clave de firma se genera con Node dentro de
@@ -213,4 +234,5 @@ de un minuto.
 | Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y en `redirectUris` de `AGENT_IDENTITY_PROVIDERS` |
 | El ingreso vuelve a `/login` con `AUTHENTICATION_FAILED` | La cuenta no es del dominio de `allowedDomains`, o su `sub` no es el de `BOOTSTRAP_ADMIN_SUBJECT` y no tiene agente | Revisar el dominio y el `sub` (paso 3). El motivo está en el log de la API (`oidc_sign_in_failed reason=…`) |
 | `environment_identity_provider_discovery_failed` en el log | La API no pudo leer el descubrimiento de Google (sin salida a internet) | Permitir la salida HTTPS del servidor y reiniciar la API |
+| `ready` responde 503 con `attachment_store_probe_failed` en el log | El almacén de adjuntos no permite escribir, leer o borrar | Dar el permiso que nombra el log al rol de la API, o corregir el bucket, la región o el `ATTACHMENT_S3_ENDPOINT` |
 | El panel muestra el botón pero no responde la API | El panel usa su lista de respaldo (`NUXT_AGENT_PROVIDERS`) porque la API no contesta | `docker compose ps` y `docker compose logs api` |
