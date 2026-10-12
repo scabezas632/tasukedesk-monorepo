@@ -4,7 +4,7 @@ import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeS3Server } from '../../../../../test/support/fake-s3-server.js';
 import type { S3Operation } from '../../../../../test/support/fake-s3-server.js';
-import { AttachmentStoreProbeError, AttachmentStoreReadiness, PROBE_VALIDITY_MS } from '../attachment-store.probe.js';
+import { AttachmentStoreProbeError, AttachmentStoreReadiness, PROBE_TIMEOUT_MS, PROBE_VALIDITY_MS } from '../attachment-store.probe.js';
 import type { AttachmentStoreProbe } from '../attachment-store.probe.js';
 import { S3AttachmentStore } from '../s3-attachment.store.js';
 
@@ -54,6 +54,18 @@ describe('the readiness probe of the attachment store (P10: a role that misses a
         return this.failWith === undefined ? Promise.resolve() : Promise.reject(this.failWith);
       }
     }
+
+    it('gives up on a store that does not answer, so readiness never hangs, and says so with its own code', async () => {
+      const hanging: AttachmentStoreProbe = { probe: () => new Promise<void>(() => undefined) };
+      const logger = new FakeAppLogger();
+      const readiness = new AttachmentStoreReadiness(hanging, clock, logger, { timeoutMs: 20 });
+      await expect(readiness.check()).rejects.toMatchObject({ name: 'AttachmentStoreProbeError', code: 'ATTACHMENT_STORE_TIMEOUT' });
+      expect(logger.warnings).toEqual([{ event: 'attachment_store_probe_failed', fields: { code: 'ATTACHMENT_STORE_TIMEOUT' } }]);
+    });
+
+    it('waits 5 seconds for the store by default', () => {
+      expect(PROBE_TIMEOUT_MS).toBe(5000);
+    });
 
     it('trusts a passed probe for a while instead of writing an object on every check', async () => {
       const probe = new CountingProbe();
