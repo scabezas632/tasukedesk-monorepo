@@ -254,7 +254,7 @@ Con `clientAuthMethod: private_key_jwt`, Tasuke genera un par de claves RSA de 2
 método; Entra ID solo acepta RSA). La parte privada se sella con la clave maestra; la pública se publica en
 `GET /v1/auth/oidc/{tenant}/{provider}/jwks` (pública, sin autenticación, `Cache-Control: public, max-age=300`), que es la URL que la organización registra en su proveedor.
 La API dice esa URL completa en la lista de proveedores (`keySetUrl`, solo con `private_key_jwt`) cuando conoce su propia URL pública: la variable opcional
-`API_PUBLIC_URL` de la API (por ejemplo `https://api.desk.example.com`, o con el prefijo de ruta del proxy; `https`, o `http` solo en `localhost` o `127.0.0.1`, sin
+`API_PUBLIC_URL` de la API (por ejemplo `https://api.desk.example.com`; con `PUBLIC_URL` se deriva de ella, ADR-0052; o con el prefijo de ruta del proxy; `https`, o `http` solo en `localhost` o `127.0.0.1`, sin
 consulta ni fragmento; un valor inválido impide arrancar). Sin la variable, el campo no aparece.
 La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual al endpoint de token, un `jti` aleatorio y un minuto de vida.
 
@@ -339,9 +339,11 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | Opcional. JSON: no decide los botones (salen de las opciones de ingreso de la API); es la lista de respaldo cuando la API no responde y el complemento de un proveedor del mismo nombre (texto del botón cuando la API no da un `displayName` propio y `ssoUrl` de un puente que la API no da; ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
-| `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`). No se combina con `NUXT_PANEL_BASE_URL` |
+| `PUBLIC_URL` | API y panel | Opcional, solo en la instalación propia (modo `single`, [ADR-0052](adr/0052-instalacion-sin-friccion.md)): la única dirección pública (`https://desk.tuempresa.com`), donde se sirve el panel y `/v1` va a la API. Solo el origen; `https`, o `http` solo en `localhost` o `127.0.0.1` (`kubectl port-forward`, prueba local). La misma variable en los dos contenedores (en el panel no lleva el prefijo `NUXT_`). Cuando la variable explícita falta, da `API_PUBLIC_URL` (`<PUBLIC_URL>`), `PROBLEM_TYPE_BASE_URI` (`<PUBLIC_URL>/problems`), los `redirectUris` de una entrada OIDC o Google de `AGENT_IDENTITY_PROVIDERS` que no los declara (`<PUBLIC_URL>/auth/oidc/callback`) y el origen del panel (`NUXT_PANEL_ORIGIN`); la explícita gana siempre. Con `TENANCY_MODE=hosted` la API no arranca, y junto con `NUXT_PANEL_BASE_URL` el panel tampoco; el error nombra las variables |
+| `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso, salvo con `PUBLIC_URL`: valida `Origin` y fija el `redirect_uri`). Gana sobre `PUBLIC_URL`. No se combina con `NUXT_PANEL_BASE_URL` |
 | `NUXT_PANEL_BASE_URL` | panel | Solo en una instalación alojada (API con `TENANCY_MODE=hosted`): la URL base de la que cuelga el panel de cada organización (`https://desk.example.com` sirve `acme` en `https://acme.desk.example.com`). `https` (`http` solo en `localhost` o `127.0.0.1`), sin ruta ni credenciales. Con `NUXT_PANEL_ORIGIN` a la vez, o con un valor inválido, el panel no arranca y el error nombra las variables. Vacía: un solo panel (modo `single`). Ver «Panel alojado» |
-| `TENANCY_MODE` | API | Opcional: `single` (por defecto) o `hosted` (varias organizaciones, sin organización por defecto; `AGENT_IDENTITY_PROVIDERS` y `BOOTSTRAP_ADMIN_*` impiden arrancar). Ver [02](02-arquitectura.md) |
+| `TENANCY_MODE` | API | Opcional: `single` (por defecto) o `hosted` (varias organizaciones, sin organización por defecto; `AGENT_IDENTITY_PROVIDERS`, `BOOTSTRAP_ADMIN_*` y `PUBLIC_URL` impiden arrancar). Ver [02](02-arquitectura.md) |
+| `BOOTSTRAP_ADMIN_PROVIDER`, `BOOTSTRAP_ADMIN_SUBJECT`, `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL` | API | Opcionales, modo `single`: el primer administrador de la organización, nombrado por adelantado (proveedor, `sub` y nombre; el correo es opcional). Todo o nada. Sin ellas, la API ofrece el código de configuración (ver «Primer administrador de la instalación propia») |
 | `PANEL_BASE_URL` | API | Obligatoria con `TENANCY_MODE=hosted` e ignorada en `single`: la misma URL base que `NUXT_PANEL_BASE_URL`. Un ingreso OIDC de una organización solo puede volver a su propio subdominio (`<esquema>://<slug>.<host base>[:puerto]`), aunque el proveedor haya registrado otras direcciones; cualquier otra es el 401 genérico. `https` (`http` solo en `localhost` o `127.0.0.1`), solo el origen, sin ruta ni credenciales. Ausente o inválida: la API no arranca y el error nombra solo la variable |
 | `TENANT_LOOKUP_RATE_LIMIT`, `TENANT_LOOKUP_RATE_LIMIT_WINDOW_SECONDS` | API | Opcionales (1200 y 60): límite por dirección de `GET /v1/tenants/by-slug/{slug}`, aparte del freno del ingreso. Ver [07](07-requisitos-no-funcionales.md) |
 | `SCHEDULER_ENABLED`, `SCHEDULER_POLL_INTERVAL_MS`, `SCHEDULER_CONCURRENCY` | API | Opcionales (`true`, 2000 y 4): si el proceso ejecuta tareas programadas, la espera entre consultas sin trabajo y cuántas tareas corre a la vez. Ver [02](02-arquitectura.md#trabajo-programado) |
@@ -472,6 +474,28 @@ su propio token de cliente) y respuestas de la mesa de ayuda al cliente, y escal
 
 Prueba: las funciones puras (datos, etiquetas, opciones) se prueban con `corepack pnpm test`; `corepack pnpm turbo run test:e2e --filter=dev-seed` levanta un MongoDB efímero, la API y el
 proveedor de desarrollo, ejecuta el lote con poco volumen y comprueba, preguntándole a la API, productos, agentes que entran, estados, prioridades y un segundo lote.
+
+### Primer administrador de la instalación propia (ADR-0052)
+
+En el modo `single`, sin `BOOTSTRAP_ADMIN_*` y mientras la organización no tiene ningún administrador activo, cada
+arranque de la API genera un **código de configuración** de un solo uso (150 bits aleatorios en base32 de Crockford,
+escrito en grupos de cinco), guarda solo su SHA-256 en el directorio con vencimiento de 24 horas y lo escribe **una
+vez** en el log, con nivel `WARN` (`installation_setup_code setupCode=… expiresAt=…`). Con varias réplicas hay varios
+códigos válidos; el reclamo los quema todos. El modo `hosted` nunca genera ni acepta un código.
+
+- `GET /v1/installation/setup` (pública, sin caché, con el límite de las lecturas de la página de ingreso) responde
+  `UNCLAIMED` o `CLAIMED`; en modo `hosted`, 404. El panel la usa para ofrecer «Configurar Tasuke» (`/setup`).
+- La persona escribe el código y elige un proveedor del flujo de código; el BFF inicia el ingreso con
+  `POST /v1/auth/oidc/authorizations` y `setupCode`. Un código que no es válido (equivocado, vencido, ya usado, o
+  cualquiera en modo `hosted`) recibe el 401 genérico; el panel lo muestra como «código no válido». Los inicios con
+  código gastan una unidad de un límite propio por dirección (10 cada 15 minutos; 429 con `Retry-After`), acierten o no.
+- Al volver del proveedor, en una sola unidad de trabajo y con el candado de la administración: si la organización
+  sigue sin administrador, se queman los códigos y la persona queda como `TENANT_ADMIN`, un agente nuevo vinculado a la
+  identidad verificada (con el correo solo si el proveedor lo verificó) o el agente activo que ya la tenía. Lo registra
+  el sistema (`installation-setup`). Un agente desactivado con esa identidad no se revive: el reclamo se rechaza y el
+  código queda. Los roles salen de Tasuke, nunca de un claim (regla de oro 9).
+- Un proveedor puente no puede llevar el código: con un puente, el primer administrador se nombra con
+  `BOOTSTRAP_ADMIN_*`.
 
 ## Panel (Nuxt como BFF)
 

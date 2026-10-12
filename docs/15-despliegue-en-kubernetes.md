@@ -7,8 +7,34 @@ Terraform de `deploy/terraform`. Es la alternativa al kit de Docker Compose de [
 ya opera su propia infraestructura en AWS: mismas imágenes, mismo perfil liviano
 ([ADR-0031](adr/0031-perfiles-de-instalacion.md)) y una sola organización (modo `single`,
 [ADR-0030](adr/0030-workspace-multi-tenant.md)). Lo que no cambia respecto de [13](13-instalacion.md) y
-[14](14-operacion.md) (cliente OAuth de Google, generación de secretos, primer administrador, migraciones de datos) se
-enlaza en lugar de repetirse.
+[14](14-operacion.md) (cliente OAuth de Google, primer administrador, migraciones de datos) se enlaza en lugar de
+repetirse.
+
+## La ruta corta
+
+Desde [ADR-0052](adr/0052-instalacion-sin-friccion.md) la instalación vive en **un solo nombre** (`publicUrl`, por
+ejemplo `https://desk.tuempresa.com`): `/v1` va a la API y el resto al panel, con un solo certificado. El chart genera
+y guarda las claves de la instalación; el operador solo aporta el nombre, la cadena de conexión de MongoDB y los datos de
+Google.
+
+**Recomendado: delegar un subdominio a Route 53 una vez, y todo lo demás es automático.**
+
+1. Con los módulos de Terraform (paso 4): `dns-zone` crea la zona del subdominio (por ejemplo `desk.tuempresa.com`) y
+   da el registro NS que hay que crear **una sola vez** en el proveedor de DNS actual de `tuempresa.com`;
+   `acm-certificate` emite el certificado validado por DNS en esa zona; `external-dns` crea y mantiene el registro que
+   apunta al ALB.
+2. Un Secret con `MONGODB_URI` y `GOOGLE_CLIENT_SECRET` (paso 3).
+3. `helm upgrade --install` con `publicUrl`, el `clientId` y el dominio de Google, el ARN del certificado e
+   `ingress.externalDns.enabled: true` (pasos 5 y 6).
+4. Abrir `https://desk.tuempresa.com/setup` y escribir el código de configuración del log de la API
+   (`kubectl logs deploy/tasuke-desk-api -n tasuke | grep installation_setup_code`): esa persona queda como
+   administradora ([13 §6](13-instalacion.md#6-primer-administrador)).
+
+**Sin Route 53: dos registros a mano.** El CNAME de validación que muestra ACM para el certificado y el registro del
+nombre (CNAME, o alias si el DNS es Route 53) hacia el ALB. Nada más cambia.
+
+**Plan B, sin dominio:** `publicUrl: http://localhost:3001`, `ingress.enabled: false` y `kubectl port-forward` (ver
+[Sin dominio: port-forward](#sin-dominio-port-forward)).
 
 ## Qué se despliega
 
@@ -20,19 +46,22 @@ llaman `<release>-tasuke-desk-…`):
 | Deployment `tasuke-desk-api` | La API con el rol `api` (y el despachador del outbox en el mismo proceso). **Una réplica** (ver «Escala y límites») |
 | Deployment `tasuke-desk-panel` | El panel (Nuxt y su BFF). Llama a la API por su Service, dentro del cluster |
 | Services `…-api` y `…-panel` | `ClusterIP`; cada uno fija el chequeo de salud del ALB de su grupo de destino (`/v1/health/ready` y `/login`) |
-| Ingress `tasuke-desk` | Para el AWS Load Balancer Controller: un ALB con dos nombres (panel y API), TLS con ACM y redirección de HTTP a HTTPS |
+| Ingress `tasuke-desk` | Para el AWS Load Balancer Controller: un ALB con un nombre (`/v1` a la API, `/` al panel; o dos nombres con `hosts.*`), TLS con ACM y redirección de HTTP a HTTPS. Opcional: anotaciones de external-dns |
+| Secret `tasuke-desk-generated` | Las claves de la instalación, generadas en la primera instalación y conservadas (`generatedSecrets`, ver paso 3) |
 | Job `…-migrate` | Hook de Helm `pre-install,pre-upgrade`: aplica las migraciones de datos (rol `migrate`) antes de cambiar los Deployments |
 | ServiceAccount `…-api` | La identidad de la API; con la anotación del rol de IAM (IRSA) para el bucket de adjuntos |
 | PodDisruptionBudget | Opcional, apagado por defecto (con una réplica no aporta) |
 | NetworkPolicy `…-api` | Opcional, apagada por defecto: a la API solo llegan el panel y el ALB (ver «Proxies de confianza») |
 
-El chart **no crea ni guarda secretos**: cada Deployment lee un Secret que ya existe en el namespace
-(`api.existingSecret` y `panel.existingSecret`). Lo recomendado es que el External Secrets Operator los sincronice desde
-AWS Secrets Manager. MongoDB (Atlas), el certificado, el DNS y el bucket quedan fuera del chart.
+El chart **genera las claves de la instalación** (la de firma de los tokens, el secreto de las sesiones, el llavero que
+sella secretos y la contraseña de la cookie del panel) y las guarda en su propio Secret. Lo que solo conoce el operador
+(`MONGODB_URI`, el secreto del cliente de Google) viene de un Secret que ya existe (`api.existingSecret`), idealmente
+sincronizado desde AWS Secrets Manager por el External Secrets Operator. MongoDB (Atlas), el certificado, el DNS y el
+bucket quedan fuera del chart (los módulos de Terraform del paso 4 los crean).
 
-**Dos nombres públicos**, como en el kit de Compose ([13](13-instalacion.md#qué-se-instala)): `desk.example.com` para el
-panel y `api.desk.example.com` para la API (el widget de los productos y sus backends la llaman directamente). Los dos
-van al mismo ALB.
+**Un nombre público** (`publicUrl`), como en el kit de Compose ([13](13-instalacion.md#qué-se-instala)): el panel y, en
+`/v1`, la API (el widget de los productos y sus backends la llaman en `<publicUrl>/v1`). Los dos nombres de antes
+(`hosts.panel` y `hosts.api`) siguen disponibles como alternativa; no se combinan con `publicUrl`.
 
 Contenedores endurecidos: usuario sin privilegios (uid 1000), sistema de archivos raíz de solo lectura con un `emptyDir`
 en `/tmp`, sin capacidades (`drop: ALL`), sin escalada de privilegios y perfil seccomp `RuntimeDefault`. Ningún pod monta
@@ -45,20 +74,22 @@ el token de la API de Kubernetes.
 - **AWS Load Balancer Controller** (v2.7 o posterior) instalado, con su IngressClass `alb`. Las subredes llevan las
   etiquetas que usa para ubicar el ALB: `kubernetes.io/role/elb=1` en las públicas (ALB `internet-facing`) o
   `kubernetes.io/role/internal-elb=1` en las privadas (ALB `internal`).
-- **Certificado de ACM** en la región del cluster que cubra los dos nombres (por ejemplo `desk.example.com` y
-  `api.desk.example.com`, o un comodín). Si el DNS no está en Route 53, la validación es por DNS: crear en el proveedor
-  de DNS el registro CNAME que muestra ACM y esperar el estado `Issued`.
+- **Certificado de ACM** en la región del cluster que cubra el nombre (por ejemplo `desk.tuempresa.com`). El módulo
+  `acm-certificate` lo crea y valida en Route 53; si el DNS está en otro proveedor, crear allí el CNAME de validación que
+  muestra ACM y esperar el estado `Issued`.
 - **MongoDB Atlas**: un cluster dedicado (M10 o superior) de la serie 8.x, en la misma región que EKS. Los dedicados
   admiten VPC peering y PrivateLink, y tienen respaldos continuos con restauración a un punto en el tiempo; los
   compartidos no sirven para producción.
-- **AWS Secrets Manager** y el **External Secrets Operator** (o, si no se usa, crear los Secrets a mano: ver paso 3).
+- **AWS Secrets Manager** y el **External Secrets Operator** (o, si no se usa, crear el Secret a mano: ver paso 3).
 - **Acceso a las imágenes y al chart publicados** en GHCR, por ahora privados: una cuenta de servicio de GitHub y su
   token con `read:packages` ([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)). Recomendado en EKS:
   una caché de extracción de ECR para GHCR (paso 1).
-- **DNS**: dos registros que apunten al ALB (paso 6).
+- **DNS**: un subdominio delegado a Route 53 una vez (recomendado), o dos registros a mano (la validación del
+  certificado y el nombre hacia el ALB).
 - Herramientas: `kubectl`, Helm 3.14 o posterior (o Helm 4), AWS CLI y, para los ejemplos, Terraform 1.6 o posterior.
 - Una cuenta de administración de Google Workspace para el cliente OAuth
-  ([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace)), con el nombre del panel en la dirección de retorno.
+  ([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace)), con `<publicUrl>/auth/oidc/callback` como dirección
+  de retorno.
 
 ## 1. Imágenes
 
@@ -123,34 +154,40 @@ imágenes en los valores. `TASUKE_VERSION` queda registrada con cada migración 
 
 ## 3. Secretos
 
-Dos Secrets en el namespace, uno por componente: el panel no ve los secretos de la API.
+**Lo que aporta el operador:** un Secret, `tasuke-api` (`api.existingSecret`), con `MONGODB_URI` y el secreto de cada
+proveedor de identidad con el nombre que indica su `clientSecretVariable` (por ejemplo `GOOGLE_CLIENT_SECRET`).
 
-| Secret (valor por defecto) | Claves |
-|---|---|
-| `tasuke-api` (`api.existingSecret`) | `MONGODB_URI`, `AGENT_TOKEN_SIGNING_KEY`, `AGENT_TOKEN_KEY_ID`, `AGENT_SESSION_TOKEN_SECRET`, `SECRET_SEALING_KEYS`, `SECRET_SEALING_ACTIVE_KEY_ID` y el secreto de cada proveedor de identidad, con el nombre que indica su `clientSecretVariable` (por ejemplo `GOOGLE_CLIENT_SECRET`) |
-| `tasuke-panel` (`panel.existingSecret`) | `NUXT_SESSION_PASSWORD` |
+**Lo que genera el chart** (`generatedSecrets.enabled`, encendido por defecto): en la primera instalación crea el Secret
+`<release>-generated` (con la release `tasuke-desk`, `tasuke-desk-generated`) con `AGENT_TOKEN_SIGNING_KEY` (Ed25519 en
+PKCS8, de la función `genPrivateKey` de Helm), `AGENT_TOKEN_KEY_ID`, `AGENT_SESSION_TOKEN_SECRET`,
+`SECRET_SEALING_KEYS`, `SECRET_SEALING_ACTIVE_KEY_ID` y `NUXT_SESSION_PASSWORD`.
 
-Cómo generar cada valor y qué pasa si se pierde: [13 §5](13-instalacion.md#5-generar-los-secretos) (sin las variables
-de MongoDB del Compose, que en Atlas reemplaza `MONGODB_URI`).
+- Cada actualización lee el Secret que existe (`lookup`) y conserva sus valores; `helm.sh/resource-policy: keep` lo deja
+  en su lugar al desinstalar, y una reinstalación con el mismo nombre de release lo vuelve a encontrar.
+- Si falta en una actualización, el chart falla en lugar de generar claves nuevas: un llavero nuevo deja ilegibles los
+  secretos sellados y una clave de firma nueva termina todas las sesiones. Restaurarlo del respaldo
+  ([14](14-operacion.md#respaldo)) o, a sabiendas, `generatedSecrets.createOnUpgrade=true`.
+- `helm template` y `--dry-run=client` no leen el cluster: muestran valores nuevos de prueba. Para revisar una
+  actualización, `--dry-run=server`.
+- Una clave de `tasuke-api` gana sobre la generada (el Secret del operador va después en `envFrom`); con
+  `panel.existingSecret`, el panel usa ese en lugar de la contraseña generada.
+- **Respaldarlo** apenas se instala: `kubectl get secret tasuke-desk-generated -n tasuke -o yaml`, cifrado, al gestor de
+  secretos ([14](14-operacion.md#respaldo)).
 
-**En AWS Secrets Manager**, un secreto JSON por componente. `AGENT_TOKEN_SIGNING_KEY` es el PEM en una línea, con
-`\n` escrito como los dos caracteres `\` y `n` (igual que en `api.env`); armar el JSON con `jq` evita errores de
-escape:
+**Sin claves generadas** (`generatedSecrets.enabled: false`, por ejemplo cuando una política exige que todo secreto venga
+de Secrets Manager): `tasuke-api` lleva además `AGENT_TOKEN_SIGNING_KEY`, `AGENT_TOKEN_KEY_ID`,
+`AGENT_SESSION_TOKEN_SECRET`, `SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`, y `tasuke-panel`
+(`panel.existingSecret`) lleva `NUXT_SESSION_PASSWORD`. Cómo generar cada valor: la tabla de
+[13 §5](13-instalacion.md#5-secretos) (los comandos `openssl` de `scripts/init.sh`).
+
+**En AWS Secrets Manager**, un secreto JSON; armarlo con `jq` evita errores de escape:
 
 ```bash
-signing_key="$(docker run --rm node:24-trixie-slim node -e 'const {privateKey}=require("node:crypto").generateKeyPairSync("ed25519");console.log(privateKey.export({type:"pkcs8",format:"pem"}).trim().replace(/\n/g,"\\n"))')"
-jq -n --arg uri "<cadena de conexión de Atlas>" --arg key "$signing_key" \
-  --arg session "$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
-  --arg sealing "k1:$(openssl rand -base64 32)" --arg google "<secreto del cliente OAuth>" \
-  '{MONGODB_URI: $uri, AGENT_TOKEN_SIGNING_KEY: $key, AGENT_TOKEN_KEY_ID: "prod-1",
-    AGENT_SESSION_TOKEN_SECRET: $session, SECRET_SEALING_KEYS: $sealing, SECRET_SEALING_ACTIVE_KEY_ID: "k1",
-    GOOGLE_CLIENT_SECRET: $google}' > tasuke-api.json
+jq -n --arg uri "<cadena de conexión de Atlas>" --arg google "<secreto del cliente OAuth>" \
+  '{MONGODB_URI: $uri, GOOGLE_CLIENT_SECRET: $google}' > tasuke-api.json
 aws secretsmanager create-secret --name tasuke/api --secret-string file://tasuke-api.json
 shred -u tasuke-api.json
 ```
-
-y `tasuke/panel` con `{"NUXT_SESSION_PASSWORD": "<valor>"}`. **`SECRET_SEALING_KEYS` es irrecuperable**: Secrets
-Manager es su copia; no borrar el secreto sin otra copia aparte.
 
 **External Secrets Operator** (su ServiceAccount con un rol de IAM que permita `secretsmanager:GetSecretValue` sobre
 `tasuke/*`):
@@ -188,11 +225,12 @@ spec:
         key: tasuke/api
 ```
 
-(y lo mismo para `tasuke-panel` desde `tasuke/panel`). Los Secrets deben existir **antes** del primer `helm install`:
-el Job de migraciones corre primero y los necesita. Un cambio de valor en Secrets Manager llega al Secret con el
+(sin claves generadas, lo mismo para `tasuke-panel` desde `tasuke/panel`). El Secret debe existir **antes** del primer
+`helm install`: el Job de migraciones corre primero y necesita `MONGODB_URI` (no lee el Secret generado, que todavía no
+existe en ese momento). Un cambio de valor en Secrets Manager llega al Secret con el
 `refreshInterval`, pero los pods lo leen solo al arrancar: aplicar con `kubectl rollout restart deployment -n tasuke`.
 
-Sin el operador, los mismos Secrets se crean con `kubectl create secret generic tasuke-api -n tasuke
+Sin el operador, el mismo Secret se crea con `kubectl create secret generic tasuke-api -n tasuke
 --from-env-file=<archivo>` a partir de un archivo local que nunca se versiona, y el gestor de secretos sigue siendo la
 copia de respaldo.
 
@@ -200,10 +238,32 @@ copia de respaldo.
 tipo `kubernetes.io/dockerconfigjson` con el token de solo lectura
 ([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)), referenciado en `imagePullSecrets`.
 
-## 4. Bucket de adjuntos (Terraform)
+## 4. Terraform: bucket de adjuntos, DNS y certificado
 
-`deploy/terraform/attachments-bucket` crea el bucket S3 de los adjuntos y el rol de IAM que asume la API por IRSA. Es
-un ejemplo para copiar al Terraform propio de la organización:
+`deploy/terraform` trae **módulos reutilizables** para el Terraform propio de la empresa (cada uno con sus variables,
+salidas y `versions.tf` con las restricciones de proveedores; sin backend ni bloques `provider`: los del llamador
+deciden la cuenta y el cluster), fijados por etiqueta de versión:
+
+```hcl
+module "dns_zone" {
+  source      = "git::https://github.com/<org>/<repo>.git//deploy/terraform/dns-zone?ref=vX.Y.Z"
+  domain_name = "desk.tuempresa.com"
+}
+```
+
+| Módulo | Qué crea | Salidas |
+|---|---|---|
+| `attachments-bucket` | El bucket S3 de los adjuntos y el rol de IAM (IRSA) de la API | `bucket_name`, `role_arn` |
+| `dns-zone` | La zona de Route 53 del subdominio delegado | `zone_id`, `name_servers`, `delegation_records` (el NS a crear una vez en el dominio padre) |
+| `acm-certificate` | El certificado del nombre, validado por DNS en esa zona | `certificate_arn` (va en `ingress.certificateArn`) |
+| `external-dns` | external-dns por `helm_release`, con un rol de IAM (IRSA) que solo cambia registros de esa zona | `role_arn`, `policy_json` |
+
+`deploy/terraform/example` es la única referencia que los combina: con `dns_zone_name` crea la zona, el certificado y
+external-dns, y después instala el chart en un solo nombre. Validados con `terraform fmt` y `terraform validate`.
+
+### Bucket de adjuntos
+
+`attachments-bucket`:
 
 - Bucket privado: Block Public Access completo, ACL desactivadas (`BucketOwnerEnforced`), sin permisos públicos. Los
   adjuntos se descargan siempre a través de la API y del panel, con autorización; nunca con URLs públicas o firmadas
@@ -225,6 +285,57 @@ Entradas: nombre del bucket, prefijo, clave KMS opcional, ARN y URL del proveedo
 de la ServiceAccount. Salidas: nombre del bucket y ARN del rol, que va en `serviceAccount.irsaRoleArn`; el bucket, la
 región, el prefijo y la clave KMS van en `api.attachments` (paso 5).
 
+### DNS y certificado automáticos (opcional)
+
+1. `dns-zone` con el subdominio que se delega (el nombre de la instalación, o uno que lo contenga como
+   `aws.tuempresa.com`). Después del primer `apply`, crear en el proveedor de DNS actual del dominio padre **un**
+   registro NS con los cuatro servidores de `name_servers` (la salida `delegation_records` lo da escrito). Es el único
+   paso manual, y se hace una vez.
+2. `acm-certificate` con el nombre de la instalación y `zone_id`: el certificado queda emitido sin intervención y ACM lo
+   renueva mientras los registros de validación sigan en la zona. Crearlo en la región del cluster.
+3. `external-dns` con `zone_id`, `domain_name`, el proveedor OIDC del cluster y `txt_owner_id` (por ejemplo el nombre del
+   cluster). Por defecto `policy = "upsert-only"`: crea y actualiza registros, nunca los borra.
+4. En el chart, `ingress.externalDns.enabled: true`: la Ingress lleva las anotaciones
+   `external-dns.alpha.kubernetes.io/hostname` y `…/ttl`, y external-dns crea el registro hacia el ALB apenas existe.
+
+### Requisitos sin los módulos
+
+Para un equipo que arma lo mismo con sus propias herramientas:
+
+- **Política de IAM de la API (adjuntos, IRSA):**
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Sid": "Objects", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::<bucket>/<prefijo>/*" },
+      { "Sid": "Kms", "Effect": "Allow", "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"], "Resource": "<ARN de la clave KMS>",
+        "Condition": { "StringEquals": { "kms:ViaService": "s3.<región>.amazonaws.com" } } }
+    ]
+  }
+  ```
+
+  (la sentencia `Kms` solo con SSE-KMS), con una relación de confianza `sts:AssumeRoleWithWebIdentity` limitada a
+  `system:serviceaccount:<namespace>:<ServiceAccount de la API>` y audiencia `sts.amazonaws.com`.
+- **Política de IAM de external-dns:**
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Sid": "ChangeRecordsOfTheZone", "Effect": "Allow", "Action": ["route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets"], "Resource": "arn:aws:route53:::hostedzone/<id de la zona>" },
+      { "Sid": "FindTheZone", "Effect": "Allow", "Action": ["route53:ListHostedZones"], "Resource": "*" }
+    ]
+  }
+  ```
+
+  con la misma forma de confianza para su ServiceAccount, y external-dns con `--source=ingress`, `--provider=aws`,
+  `--domain-filter=<subdominio>` y `--zone-id-filter=<id de la zona>`.
+- **Registros DNS:** el registro del nombre (`desk.tuempresa.com`) como alias o CNAME al nombre del ALB, y el CNAME de
+  validación de ACM; o, delegando, un registro NS del subdominio en el dominio padre.
+- **Valores del chart:** `publicUrl`, `api.existingSecret`, `api.trustedProxies`, `api.env.AGENT_IDENTITY_PROVIDERS`,
+  `ingress.certificateArn` y, con external-dns, `ingress.externalDns.enabled: true` (paso 5).
+
 ## 5. Valores del chart
 
 Un archivo de valores propio (sin secretos: los valores quedan guardados en el registro de la release). Referencia
@@ -232,9 +343,7 @@ completa y comentada: `helm show values` del chart (o `deploy/helm/tasuke-desk/v
 las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por defecto, la versión del chart:
 
 ```yaml
-hosts:
-  panel: desk.example.com
-  api: api.desk.example.com
+publicUrl: https://desk.tuempresa.com    # un nombre: /v1 a la API, el resto al panel
 
 api:
   image:
@@ -243,15 +352,12 @@ api:
   # Subredes del ALB y subredes de las que toman dirección los pods del panel; nunca la VPC entera.
   trustedProxies: 10.20.0.0/24,10.20.1.0/24,10.20.16.0/20,10.20.32.0/20
   env:
-    AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"<client id>.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","redirectUris":["https://desk.example.com/auth/oidc/callback"],"allowedDomains":["<dominio del Workspace>"]}]'
-    BOOTSTRAP_ADMIN_PROVIDER: google
-    BOOTSTRAP_ADMIN_SUBJECT: "<sub de la cuenta de Google>"
-    BOOTSTRAP_ADMIN_NAME: <nombre>
+    # Sin redirectUris: la API usa https://desk.tuempresa.com/auth/oidc/callback.
+    AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"<client id>.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","allowedDomains":["<dominio del Workspace>"]}]'
 
 panel:
   image:
     repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-panel
-  existingSecret: tasuke-panel
   env:
     NUXT_AGENT_PROVIDERS: '[{"name":"google","label":"Google Workspace","kind":"GOOGLE_WORKSPACE"}]'
 
@@ -269,14 +375,20 @@ serviceAccount:
 
 ingress:
   scheme: internet-facing               # o internal
-  certificateArn: arn:aws:acm:<región>:<cuenta>:certificate/<id>
+  certificateArn: arn:aws:acm:<región>:<cuenta>:certificate/<id>   # salida certificate_arn de acm-certificate
+  externalDns:
+    enabled: true                       # con el módulo external-dns; si no, el registro a mano (paso 6)
 ```
 
-El primer administrador ([13 §6](13-instalacion.md#6-primer-administrador)) y el cliente de Google
-([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace)) son iguales que en Compose. El chart arma lo que depende
-de la topología y se niega a renderizar si `api.env` o `panel.env` lo repiten: `PORT`, `API_PUBLIC_URL`,
-`PROBLEM_TYPE_BASE_URI` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `NUXT_PANEL_ORIGIN` y
-`NUXT_TRUSTED_PROXY_HOPS` del panel; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); y `ATTACHMENT_STORE` y
+`deploy/helm/tasuke-desk/ci/single-address-values.yaml` y `ci/port-forward-values.yaml` son ejemplos completos de los
+dos modos.
+
+El primer administrador ([13 §6](13-instalacion.md#6-primer-administrador): el código de configuración, o
+`BOOTSTRAP_ADMIN_*` en `api.env`) y el cliente de Google ([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace))
+son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
+`panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`) y
+`TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`), `NUXT_SESSION_PASSWORD` y
+`NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); y `ATTACHMENT_STORE` y
 `ATTACHMENT_S3_*`, que salen de `api.attachments`.
 
 **Adjuntos** ([ADR-0049](adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
@@ -326,24 +438,42 @@ kubectl create namespace tasuke
 # Recomendado (antes del primer install: solo afecta a los pods nuevos): el controlador agrega una readiness gate y
 # el despliegue espera a que el ALB considere sano cada pod nuevo antes de detener uno viejo.
 kubectl label namespace tasuke elbv2.k8s.aws/pod-readiness-gate-inject=enabled
-# Los Secrets del paso 3 (ExternalSecret aplicados y sincronizados):
-kubectl get secret tasuke-api tasuke-panel -n tasuke
+# El Secret del paso 3 (ExternalSecret aplicado y sincronizado):
+kubectl get secret tasuke-api -n tasuke
 
 helm upgrade --install tasuke-desk oci://ghcr.io/scabezas632/charts/tasuke-desk --version <versión> \
   -n tasuke -f valores.yaml --timeout 20m --wait
 ```
 
-O con Terraform: `deploy/terraform/example` crea el bucket y su rol (paso 4) e instala el chart publicado con
-`helm_release` (`chart_version`, y el token en `chart_registry_password`, leído de Secrets Manager) y los mismos
-valores.
+O con Terraform: `deploy/terraform/example` crea el bucket y su rol, y con `dns_zone_name` la zona, el certificado y
+external-dns (paso 4), e instala el chart publicado con `helm_release` (`chart_version`, y el token en
+`chart_registry_password`, leído de Secrets Manager) y los mismos valores.
 
 Orden: el Job de migraciones corre primero (en una base vacía aplica las migraciones iniciales), después se crean los
 Deployments y el controlador crea el ALB (uno o dos minutos). Luego:
 
-1. **DNS:** leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,
-   y crear dos registros CNAME (el del panel y el de la API) que apunten a él. En Route 53 serían registros alias.
-2. **Verificar** como en [13 §8](13-instalacion.md#8-verificación), cambiando `docker compose ps` por
+1. **DNS:** con external-dns, nada (el registro aparece solo en uno o dos minutos: `dig +short desk.tuempresa.com`).
+   Sin él, leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,
+   y crear un registro CNAME (o alias en Route 53) del nombre hacia él. Con `hosts.*`, uno por nombre.
+2. **Primer administrador:** `kubectl logs deploy/tasuke-desk-api -n tasuke | grep installation_setup_code` y abrir
+   `<publicUrl>/setup` ([13 §6](13-instalacion.md#6-primer-administrador)). Con varias réplicas de la API, cada una
+   escribe su código y cualquiera sirve.
+3. **Verificar** como en [13 §8](13-instalacion.md#8-verificación), cambiando `docker compose ps` por
    `kubectl get pods -n tasuke` (todos `Running` y listos) y los logs por `kubectl logs deploy/tasuke-desk-api -n tasuke`.
+4. **Respaldar** el Secret `tasuke-desk-generated` (paso 3).
+
+### Sin dominio: port-forward
+
+Para probar sin DNS ni certificado: `publicUrl: http://localhost:3001` e `ingress.enabled: false`
+(`deploy/helm/tasuke-desk/ci/port-forward-values.yaml`; `panel.trustedProxyHops: 0` porque no hay proxy delante), en
+Google la dirección de retorno `http://localhost:3001/auth/oidc/callback`, y en la máquina propia:
+
+```bash
+kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
+```
+
+El panel llega a la API dentro del cluster; el widget y los backends de los productos no llegan a la API en este modo.
+El chart rechaza `http` fuera de `localhost` o `127.0.0.1`, y una dirección `http` con la Ingress encendida.
 
 ## Actualizar
 
@@ -411,7 +541,8 @@ dicen que lee bien esos datos.
 |---|---|---|
 | Bases `tasuke` y `tasuke_directory` | Atlas | Cloud Backup: instantáneas programadas y restauración continua a un punto en el tiempo |
 | Adjuntos (cuando la API los guarde en S3) | Bucket S3 | Versionado del bucket (y, si se quiere, AWS Backup para S3 con restauración a un punto en el tiempo) |
-| Secretos | Secrets Manager | Su propia retención; nunca junto a los respaldos de la base |
+| Secretos del operador | Secrets Manager | Su propia retención; nunca junto a los respaldos de la base |
+| Claves generadas (Secret `tasuke-desk-generated`) | El cluster | Exportarlo cifrado al gestor de secretos al instalar ([14](14-operacion.md#respaldo)); sin copia no se recuperan |
 | Valores del chart | Repositorio de infraestructura de la organización | Control de versiones |
 
 - **La base y los adjuntos se restauran juntos, al mismo momento.** Los metadatos de cada adjunto viven en MongoDB y el
@@ -449,7 +580,7 @@ kubectl logs -n tasuke job/tasuke-desk-migrate
 | Estado de los pods | `kubectl get pods -n tasuke`; `kubectl describe pod` muestra sondas que fallan |
 | Grupos de destino del ALB | Consola de EC2 › Target groups (los destinos deben estar `healthy`) |
 
-Un monitor externo debería consultar `https://api.desk.example.com/v1/health/ready` y `https://desk.example.com/login`:
+Un monitor externo debería consultar `https://desk.tuempresa.com/v1/health/ready` y `https://desk.tuempresa.com/login`:
 también prueba el DNS, el certificado y el ALB. A diferencia de Compose, Kubernetes reinicia un contenedor cuya sonda
 de vida falla.
 
@@ -475,6 +606,9 @@ de vida falla.
 | La API no pasa `/v1/health/ready` o el Job no conecta | Atlas no acepta la conexión | Acceso de red de Atlas (paso 2), DNS SRV desde el cluster y usuario y contraseña de `MONGODB_URI` |
 | La API reinicia con `Invalid environment configuration: …` | Un valor inválido o de ejemplo | El error nombra la variable (nunca el valor); corregir el Secret o los valores |
 | El certificado no aparece en el ALB | ARN de otra región, certificado sin emitir o nombres que no cubre | Estado `Issued` en ACM, misma región que el cluster, ambos nombres incluidos |
-| Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y en `redirectUris` |
+| Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y la que usa la API: `<publicUrl>/auth/oidc/callback`, o la de `redirectUris` |
+| `helm upgrade` falla: `the Secret … with the generated keys is missing on an upgrade` | Se borró el Secret de las claves generadas | Restaurarlo del respaldo (`kubectl apply -f …`); solo a sabiendas, `generatedSecrets.createOnUpgrade=true` |
+| `helm` falla: `set publicUrl … or hosts.panel and hosts.api` | Se definieron los dos modos, o ninguno | Dejar uno: `publicUrl` (recomendado) o `hosts.panel` y `hosts.api` |
+| El registro DNS no aparece con external-dns | external-dns no ve la Ingress, el nombre no está en su `domain_name` o su rol no puede escribir la zona | `kubectl logs -n external-dns deploy/external-dns`; `ingress.externalDns.enabled` y la zona del módulo |
 | Los pods de la API no quedan listos y el log dice `attachment_store_probe_failed` | El rol de IRSA no puede escribir, leer o borrar en `<bucket>/<prefijo>/*`, o el bucket o la región están mal | El log nombra el permiso (`permission=s3:PutObject`); revisar el rol, `serviceAccount.irsaRoleArn` y `api.attachments` |
 | Todos los ingresos del panel reciben `RATE_LIMITED` a la vez | `TRUSTED_PROXIES` no cubre el panel o el ALB | `api.trustedProxies` con las subredes del ALB y las de los pods del panel |

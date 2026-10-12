@@ -12,6 +12,7 @@ las migraciones de datos de «Actualizar» valen para las dos.
 | Base de la organización (`tasuke`) | Volumen `mongo-data` | `scripts/backup.sh` |
 | Directorio (`tasuke_directory`: organización, identidades, sesiones del panel; ADR-0030 §3) | Volumen `mongo-data` | `scripts/backup.sh` |
 | Configuración y secretos (`.env`, `api.env`, `panel.env`) | Carpeta del kit | Gestor de secretos, aparte de los respaldos de la base |
+| Claves generadas de la instalación (`api.secrets.env`, `panel.secrets.env`, [ADR-0052](adr/0052-instalacion-sin-friccion.md)) | Carpeta del kit (las escribe `scripts/init.sh` una sola vez) | Gestor de secretos, aparte de los respaldos de la base. **Sin copia no se recuperan** |
 | Configuración del replica set | Volumen `mongo-config` | No hace falta: se recrea |
 | Certificados TLS | Volúmenes `caddy-data` y `caddy-config` | No hace falta: Caddy los vuelve a pedir |
 
@@ -103,8 +104,16 @@ sh scripts/backup.sh                     # o: sh scripts/backup.sh /ruta/de/la/c
   ejemplo con `age` o `gpg`), guardarlos fuera del servidor y definir cuántos se conservan.
 - **Los secretos van aparte.** Un respaldo sin `SECRET_SEALING_KEYS` no permite abrir los secretos de cliente sellados
   en la base (habría que volver a cargarlos), y uno sin `AGENT_TOKEN_SIGNING_KEY` obliga a todos a volver a ingresar.
-  Guardar `.env`, `api.env` y `panel.env` en el gestor de secretos y actualizarlos cuando cambien; nunca junto a los
-  archivos de la base.
+  Guardar `.env`, `api.env`, `panel.env`, `api.secrets.env` y `panel.secrets.env` en el gestor de secretos y
+  actualizarlos cuando cambien; nunca junto a los archivos de la base. Las claves generadas (ADR-0052) no se pueden
+  volver a generar iguales: `scripts/init.sh` crea claves **nuevas** si falta el archivo, y con un llavero nuevo los
+  secretos sellados de la base quedan ilegibles. Para exportarlas basta copiar los dos archivos (por ejemplo
+  `tar czf - api.secrets.env panel.secrets.env | age -r <clave pública> > claves-tasuke.tar.gz.age`).
+- **En Kubernetes**, las claves generadas por el chart viven en el Secret `<release>-generated` del espacio de nombres
+  ([15](15-despliegue-en-kubernetes.md)). Exportarlo y guardarlo cifrado en el gestor de secretos:
+  `kubectl get secret <release>-generated -n <ns> -o yaml > tasuke-generated.yaml` (luego cifrarlo y borrar la copia
+  en claro). Para restaurarlo antes de una reinstalación: `kubectl apply -f tasuke-generated.yaml`. Si se borra y no
+  hay copia, el chart se niega a actualizar en vez de generar claves nuevas sin avisar.
 - Programarlo, por ejemplo con cron del servidor:
   `0 3 * * * cd /opt/tasuke && sh scripts/backup.sh >> /var/log/tasuke-backup.log 2>&1`.
 
@@ -142,7 +151,8 @@ entre sí y deja la API y el panel detenidos para que nada trabaje sobre datos m
 disco, MongoDB caído) y volver a ejecutar el mismo comando: es seguro repetirlo, cada colección se reemplaza entera.
 
 **En un servidor nuevo** (pérdida del servidor): instalar con [13](13-instalacion.md) usando **los mismos** `.env`,
-`api.env` y `panel.env` del gestor de secretos (el mismo `TASUKE_DATABASE` y las mismas claves), sin el paso 7
+`api.env`, `panel.env`, `api.secrets.env` y `panel.secrets.env` del gestor de secretos (el mismo `TASUKE_DATABASE` y
+las mismas claves; copiarlos al kit **antes** de `scripts/init.sh`, que entonces no genera nada), sin el paso 7
 (primer arranque), copiar la carpeta del respaldo y ejecutar `sh scripts/restore.sh <carpeta>`: arranca primero solo
 MongoDB, así la API nunca crea una organización ni un administrador nuevos antes de la restauración.
 
@@ -197,8 +207,8 @@ docker compose logs caddy mongo
 
 | Comprobación | Cómo |
 |---|---|
-| La API vive | `GET https://api.desk.example.com/v1/health` → 200 `{"status":"ok"}` (no depende de MongoDB) |
-| La API puede atender | `GET https://api.desk.example.com/v1/health/ready` → 200 `{"status":"ready"}`; 503 si MongoDB no responde (el motivo, en el log: `readiness_check_failed`) |
+| La API vive | `GET https://desk.tuempresa.com/v1/health` → 200 `{"status":"ok"}` (no depende de MongoDB) |
+| La API puede atender | `GET https://desk.tuempresa.com/v1/health/ready` → 200 `{"status":"ready"}`; 503 si MongoDB no responde (el motivo, en el log: `readiness_check_failed`) |
 | El panel responde | `GET https://desk.example.com/login` → 200 |
 | Estado de los contenedores | `docker compose ps` (columna de estado: `healthy`, `unhealthy`, `starting`) |
 | Espacio en disco | `docker system df -v` (volumen `mongo-data`) y `df -h` |
