@@ -4,11 +4,14 @@ description: >-
   Tasuke Desk on Kubernetes (light profile, ADR-0031): the API, the admin panel, an AWS Load Balancer Controller
   Ingress and a data migrations Job. MongoDB (for example Atlas) and every secret stay outside the chart.
 type: application
-# Chart version (SemVer). Bump it with every change to the chart.
+# Chart version and appVersion: placeholders in the repository. The release workflow (.github/workflows/release.yml)
+# packages the chart with both set to the released version (docs/16), so chart X.Y.Z installs the images X.Y.Z:
+# appVersion is the default image tag of both containers.
 version: 0.1.0
-# Version of the Tasuke Desk images the chart is made for; the default image tag of both containers. Until images
-# are published by the release pipeline, set api.image.tag and panel.image.tag to the tag that was built.
 appVersion: "0.1.0"
+home: https://github.com/scabezas632/tasukedesk-monorepo
+sources:
+  - https://github.com/scabezas632/tasukedesk-monorepo
 kubeVersion: ">=1.30.0-0"
 keywords:
   - helpdesk

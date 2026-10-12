@@ -1,0 +1,26 @@
+# Optional override: build the API and panel images from the source instead of pulling the published ones
+# (docs/13-instalacion.md, "Construir las imágenes desde el código"). Use it with every command, for example:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml build
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --wait
+#
+# In `.env`: TASUKE_REGISTRY=localhost/tasuke (a name no public registry can answer for, so nothing is ever pulled
+# in place of the local images), TASUKE_VERSION=<what is built, for example the commit> and
+# TASUKE_SOURCE=<path of the repository checkout>, relative to this folder or absolute (default: the checkout this
+# kit is in). `pull_policy: build` builds instead of pulling; BuildKit's cache makes unchanged rebuilds quick.
+
+services:
+  api:
+    build:
+      context: ${TASUKE_SOURCE:-../..}
+      dockerfile: apps/api/Dockerfile
+      args:
+        # Recorded with every data migration the image applies (docs/14).
+        TASUKE_VERSION: ${TASUKE_VERSION:?set TASUKE_VERSION in .env}
+    pull_policy: build
+
+  panel:
+    build:
+      context: ${TASUKE_SOURCE:-../..}
+      dockerfile: apps/admin/Dockerfile
+    pull_policy: build

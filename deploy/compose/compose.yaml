@@ -5,6 +5,10 @@
 # Before the first start, next to this file: `.env` (from .env.example, read by Compose itself), `api.env` (from
 # api.env.example) and `panel.env` (from panel.env.example). None of them is ever committed.
 #
+# The API and panel images are the published ones (docs/16): ${TASUKE_REGISTRY}/tasuke-api:${TASUKE_VERSION}, from
+# GHCR by default, which needs `docker login ghcr.io` while the packages are private. To build them from the source
+# instead, add compose.build.yaml (docs/13, "Construir las imágenes desde el código").
+#
 # The standard profile (RabbitMQ, separate `worker` and `scheduler` roles) is not built yet.
 
 name: tasuke
@@ -73,7 +77,7 @@ services:
     logging: *logging
 
   api:
-    image: ${TASUKE_API_IMAGE:-tasuke-api:local}
+    image: ${TASUKE_REGISTRY:-ghcr.io/scabezas632}/tasuke-api:${TASUKE_VERSION:?set TASUKE_VERSION in .env}
     # Exactly one replica: the rate limits (sign-in brake, public lookups) are counted per process.
     command: ["api"]
     restart: unless-stopped
@@ -110,7 +114,7 @@ services:
     logging: *logging
 
   panel:
-    image: ${TASUKE_PANEL_IMAGE:-tasuke-panel:local}
+    image: ${TASUKE_REGISTRY:-ghcr.io/scabezas632}/tasuke-panel:${TASUKE_VERSION:?set TASUKE_VERSION in .env}
     restart: unless-stopped
     <<: *hardening
     init: true

@@ -50,7 +50,14 @@ provider "helm" {
 resource "helm_release" "tasuke" {
   name      = var.release_name
   namespace = var.namespace
-  chart     = var.chart_path
+
+  # The published chart (docs/16): oci://ghcr.io/scabezas632/charts/tasuke-desk at chart_version, whose images default
+  # to the same version. With chart_version null, a local checkout of the chart (chart_path) instead.
+  repository          = var.chart_version == null ? null : var.chart_repository
+  chart               = var.chart_version == null ? var.chart_path : "tasuke-desk"
+  version             = var.chart_version
+  repository_username = var.chart_version == null ? null : var.chart_registry_username
+  repository_password = var.chart_version == null ? null : var.chart_registry_password
 
   # The migrations Job runs as a pre-install/pre-upgrade hook and may wait up to 15 minutes (its
   # activeDeadlineSeconds): the release timeout must be longer.
@@ -65,14 +72,16 @@ resource "helm_release" "tasuke" {
       panel = var.panel_host
       api   = var.api_host
     }
+    imagePullSecrets = [for name in var.image_pull_secrets : { name = name }]
     api = {
-      image          = { repository = var.api_image_repository, tag = var.image_tag }
+      # Null entries are dropped, so the chart's defaults (GHCR, tag = the chart's appVersion) apply.
+      image          = { for k, v in { repository = var.api_image_repository, tag = var.image_tag } : k => v if v != null }
       existingSecret = var.api_secret_name
       trustedProxies = join(",", var.trusted_proxy_cidrs)
       env            = var.api_env
     }
     panel = {
-      image          = { repository = var.panel_image_repository, tag = var.image_tag }
+      image          = { for k, v in { repository = var.panel_image_repository, tag = var.image_tag } : k => v if v != null }
       existingSecret = var.panel_secret_name
       env            = var.panel_env
     }

@@ -14,7 +14,9 @@ hosts:
   panel: ""   # e.g. desk.example.com
   api: ""     # e.g. api.desk.example.com
 
-# Registry credentials, for a private registry (GHCR) or ECR without node IAM access: [{ name: <secret> }].
+# Registry credentials, a list of Secrets of type kubernetes.io/dockerconfigjson: [{ name: <secret> }]. Needed for
+# the default GHCR images while they are private (docs/16, "Acceso a los paquetes privados"); not needed with an ECR
+# pull-through cache the nodes can read with their IAM role.
 imagePullSecrets: []
 
 # Applied to every pod of the chart (API, panel, migrations Job). The images run as the `node` user (uid 1000).
@@ -40,8 +42,10 @@ tmpVolume:
 
 api:
   image:
-    repository: ""   # required, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-api or ghcr.io/<org>/tasuke-api
-    tag: ""          # defaults to the chart's appVersion
+    # The image published by the release pipeline (docs/16). Private: pulling it needs imagePullSecrets, or point it
+    # to an ECR pull-through cache (<account>.dkr.ecr.<region>.amazonaws.com/ghcr/scabezas632/tasuke-api) or a copy.
+    repository: ghcr.io/scabezas632/tasuke-api
+    tag: ""          # defaults to the chart's appVersion (the release version)
     digest: ""       # optional sha256:...; when set it wins over the tag
     pullPolicy: IfNotPresent
 
@@ -140,8 +144,8 @@ api:
 
 panel:
   image:
-    repository: ""   # required, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-panel
-    tag: ""          # defaults to the chart's appVersion
+    repository: ghcr.io/scabezas632/tasuke-panel   # same notes as api.image.repository
+    tag: ""          # defaults to the chart's appVersion (the release version)
     digest: ""
     pullPolicy: IfNotPresent
 

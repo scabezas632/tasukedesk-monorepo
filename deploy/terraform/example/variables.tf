@@ -33,25 +33,59 @@ variable "release_name" {
   default     = "tasuke-desk"
 }
 
+variable "chart_version" {
+  description = "Version of the published chart to install (a release, e.g. 1.4.2; docs/16). Null: install from chart_path."
+  type        = string
+  default     = null
+}
+
+variable "chart_repository" {
+  description = "OCI repository of the published chart."
+  type        = string
+  default     = "oci://ghcr.io/scabezas632/charts"
+}
+
+variable "chart_registry_username" {
+  description = "User for the chart registry while the GHCR packages are private (the owner of the read:packages token)."
+  type        = string
+  default     = null
+}
+
+variable "chart_registry_password" {
+  description = "Token with read:packages for the chart registry; read it from AWS Secrets Manager, never from a file in git."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "chart_path" {
-  description = "Path to the chart (a checkout of the repository at the version being installed)."
+  description = "Path to a local chart (a checkout of the repository at the version being installed), used when chart_version is null."
   type        = string
   default     = "../../helm/tasuke-desk"
 }
 
+variable "image_pull_secrets" {
+  description = "Names of existing kubernetes.io/dockerconfigjson Secrets for pulling the images (GHCR while private). Empty with an ECR pull-through cache."
+  type        = list(string)
+  default     = []
+}
+
 variable "api_image_repository" {
-  description = "Repository of the API image, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-api."
+  description = "Repository of the API image. Null: the chart's default (GHCR). With an ECR pull-through cache: <account>.dkr.ecr.<region>.amazonaws.com/ghcr/scabezas632/tasuke-api."
   type        = string
+  default     = null
 }
 
 variable "panel_image_repository" {
-  description = "Repository of the panel image, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-panel."
+  description = "Repository of the panel image. Null: the chart's default (GHCR). With an ECR pull-through cache: <account>.dkr.ecr.<region>.amazonaws.com/ghcr/scabezas632/tasuke-panel."
   type        = string
+  default     = null
 }
 
 variable "image_tag" {
-  description = "Tag of both images (the version being installed)."
+  description = "Tag of both images. Null: the chart's appVersion, which for a published chart is its own version."
   type        = string
+  default     = null
 }
 
 variable "panel_host" {
