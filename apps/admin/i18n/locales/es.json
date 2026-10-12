@@ -156,6 +156,7 @@
     "MAILBOX_CONNECTION_FAILED": "No se pudo conectar: inicia sesión con la cuenta de la propia casilla y acepta el acceso a Gmail, e inténtalo de nuevo.",
     "MAILBOX_READ_ONLY": "La casilla de este ticket está en solo lectura: no se envía nada al cliente.",
     "MAILBOX_CONSENT_DENIED": "Se canceló la autorización en Google. La casilla sigue sin conectar.",
+    "MAILBOX_CONSENT_BLOCKED": "Google bloqueó la autorización: la organización no permite esta aplicación. En la consola de administración de Google Workspace, marca el cliente de Tasuke como «De confianza» (Seguridad › Acceso y control de datos › Controles de API) y vuelve a conectar.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos."
   },
   "tickets": {

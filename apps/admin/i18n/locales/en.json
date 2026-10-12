@@ -156,6 +156,7 @@
     "MAILBOX_CONNECTION_FAILED": "It could not be connected: sign in with the mailbox's own account, accept the access to Gmail and try again.",
     "MAILBOX_READ_ONLY": "This ticket's mailbox is read-only: nothing is sent to the customer.",
     "MAILBOX_CONSENT_DENIED": "The authorization was cancelled at Google. The mailbox is still not connected.",
+    "MAILBOX_CONSENT_BLOCKED": "Google blocked the authorization: the organization does not allow this app. In the Google Workspace Admin console, mark the Tasuke client as trusted (Security › Access and data control › API controls) and connect again.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes."
   },
   "tickets": {

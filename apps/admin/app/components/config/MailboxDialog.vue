@@ -32,6 +32,8 @@ const DEFAULT = '__default__';
 const address = ref('');
 const aliases = ref('');
 const owner = ref('');
+/** Whether a person chose the owner: until then it follows the products, which may arrive after the dialog opened (the list is loading). */
+const ownerChosen = ref(false);
 const plusAddressing = ref(false);
 const mode = ref<MailboxMode>('ACTIVE');
 watch(
@@ -39,6 +41,7 @@ watch(
   ([open, mailbox]) => {
     if (!open) return;
     action.reset();
+    ownerChosen.value = false;
     address.value = mailbox?.address ?? '';
     aliases.value = (mailbox?.aliases ?? []).join('\n');
     owner.value = mailbox === undefined ? (props.products[0]?.id ?? DEFAULT) : (mailbox.productId ?? DEFAULT);
@@ -46,6 +49,12 @@ watch(
     mode.value = mailbox?.mode ?? 'ACTIVE';
   },
   { immediate: true },
+);
+watch(
+  () => props.products,
+  (products) => {
+    if (props.mailbox === undefined && !ownerChosen.value) owner.value = products[0]?.id ?? DEFAULT; // never the default mailbox only because the products were late
+  },
 );
 
 const modes = computed(() => (['ACTIVE', 'READ_ONLY'] as const).map((value) => ({ value, label: t(`mailboxes.mode.${value}`) })));
@@ -90,6 +99,7 @@ async function save(): Promise<void> {
     <UiSelect
       v-if="mailbox === undefined && owners.length > 1"
       v-model="owner"
+      @update:model-value="ownerChosen = true"
       :label="t('mailboxes.form.owner')"
       :options="owners"
       data-part="owner"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { takeConnectReturnPath } from '../../utils/mailboxes';
+import { callbackAnswerOf, takeConnectReturnPath } from '../../utils/mailboxes';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -18,18 +18,15 @@ const failure = ref<string>();
 const back = ref('/platform/mailboxes');
 
 onMounted(async () => {
-  const query = route.query;
-  const state = typeof query['state'] === 'string' ? query['state'] : '';
-  const code = typeof query['code'] === 'string' ? query['code'] : '';
-  const denied = typeof query['error'] === 'string';
+  const answer = callbackAnswerOf(route.query);
   back.value = takeConnectReturnPath(window.sessionStorage);
   window.history.replaceState(window.history.state, '', route.path); // the code is single use; it still never stays in the address bar
-  if (denied || state === '' || code === '') {
-    failure.value = denied ? 'MAILBOX_CONSENT_DENIED' : 'MAILBOX_CONNECTION_FAILED';
+  if (answer.kind === 'FAILED') {
+    failure.value = answer.code;
     return;
   }
   try {
-    await api('/api/mailbox-connections', { method: 'POST', body: { state, code } });
+    await api('/api/mailbox-connections', { method: 'POST', body: { state: answer.state, code: answer.code } });
   } catch (error) {
     failure.value = problemCode(error);
     return;

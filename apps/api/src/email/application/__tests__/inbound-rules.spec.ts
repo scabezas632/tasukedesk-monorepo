@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedEmail } from '../ports/inbound-email-parser.js';
-import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, organizationalDomain, plusNumbersOf, routeOf, senderAuthenticated, truncatedBody } from '../inbound-rules.js';
+import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, organizationalDomain, plusNumbersOf, routeOf, MAX_BODY, senderAuthenticated, truncatedBody } from '../inbound-rules.js';
 
 const parsed = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   messageId: 'a@example.org', inReplyTo: [], references: [], from: { address: 'jane@example.org', name: 'Jane' }, to: [], cc: [], subject: 'Hola', autoSubmitted: null, precedence: null,
@@ -94,12 +94,20 @@ describe('the content of an inbound e-mail (ADR-0048 §6)', () => {
     expect(truncatedBody('Hello')).toEqual({ body: 'Hello', truncated: false });
   });
 
-  it('cuts a longer one at 20,000 characters, never in the middle of a character, with a mark, and hands the whole text over', () => {
-    const long = `${'a'.repeat(19_999)}😀${'b'.repeat(100)}`;
-    const cut = truncatedBody(long);
+  it('keeps exactly 20,000 characters, and cuts from 20,001', () => {
+    expect(truncatedBody('a'.repeat(MAX_BODY))).toEqual({ body: 'a'.repeat(MAX_BODY), truncated: false });
+    const cut = truncatedBody('a'.repeat(MAX_BODY + 1));
     expect(cut.truncated).toBe(true);
-    expect(cut.body.length).toBeLessThanOrEqual(20_000);
-    expect(cut.body).toContain('[…]');
-    expect(cut.body).not.toMatch(/\uD83D$/);
+    expect(cut.body).toHaveLength(MAX_BODY);
+    expect(cut.body.endsWith('\n\n[…]')).toBe(true);
+  });
+
+  it('never cuts inside a character: an emoji across the limit is left out whole', () => {
+    const mark = '\n\n[…]';
+    const room = MAX_BODY - mark.length; // what the text may keep before the mark
+    const cut = truncatedBody(`${'a'.repeat(room - 1)}😀${'b'.repeat(100)}`); // the emoji's two code units straddle the limit
+    expect(cut.body).toBe(`${'a'.repeat(room - 1)}${mark}`); // a cut by code units would keep half of it (a lone \uD83D)
+    const fits = truncatedBody(`${'a'.repeat(room - 2)}😀${'b'.repeat(100)}`);
+    expect(fits.body).toBe(`${'a'.repeat(room - 2)}😀${mark}`);
   });
 });

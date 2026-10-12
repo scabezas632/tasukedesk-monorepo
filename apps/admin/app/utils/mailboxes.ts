@@ -74,3 +74,17 @@ export function takeConnectReturnPath(store: PathStore): string {
     return DEFAULT_RETURN;
   }
 }
+
+/** What Google sent back to the callback page (ADR-0048 §2): a code to complete the connection with, or why there is none, as a problem code the panel says. */
+export type CallbackAnswer = { readonly kind: 'SUBMIT'; readonly state: string; readonly code: string } | { readonly kind: 'FAILED'; readonly code: string };
+
+/** Google's errors the panel tells apart: the person cancelled, or the organization does not trust the app (Workspace Admin console). */
+const GOOGLE_ERRORS: Readonly<Record<string, string>> = { access_denied: 'MAILBOX_CONSENT_DENIED', admin_policy_enforced: 'MAILBOX_CONSENT_BLOCKED' };
+
+export function callbackAnswerOf(query: Readonly<Record<string, unknown>>): CallbackAnswer {
+  const error = query['error'];
+  if (error !== undefined) return { kind: 'FAILED', code: (typeof error === 'string' ? GOOGLE_ERRORS[error] : undefined) ?? 'MAILBOX_CONNECTION_FAILED' };
+  const [state, code] = [query['state'], query['code']];
+  if (typeof state !== 'string' || typeof code !== 'string' || state === '' || code === '') return { kind: 'FAILED', code: 'MAILBOX_CONNECTION_FAILED' };
+  return { kind: 'SUBMIT', state, code };
+}
