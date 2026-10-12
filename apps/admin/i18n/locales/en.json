@@ -146,7 +146,16 @@
     "ATTACHMENT_NOT_FOUND": "The file no longer exists. Attach it again.",
     "ATTACHMENT_NOT_AVAILABLE": "That file cannot be used now: it was sent with another message or the antivirus blocked it.",
     "ATTACHMENT_UPLOAD_NOT_ALLOWED": "You cannot attach files on this ticket.",
-    "SETUP_CODE_INVALID": "The code is not valid, expired or was already used. Copy it again from the API log."
+    "SETUP_CODE_INVALID": "The code is not valid, expired or was already used. Copy it again from the API log.",
+    "INVALID_MAILBOX_DATA": "The address or the aliases are not valid. Type plain e-mail addresses, without a subaddress (+).",
+    "MAILBOX_ADDRESS_TAKEN": "That address is already a mailbox of this installation.",
+    "MAILBOX_ALREADY_EXISTS": "That mailbox exists already: a product has one only, and the organization one default mailbox.",
+    "MAILBOX_NOT_FOUND": "The mailbox does not exist or you do not manage it.",
+    "MAILBOX_ADMINISTRATION_NOT_ALLOWED": "Only the administrator of the organization or the product's administrator manage its mailboxes.",
+    "MAILBOX_CONNECTION_NOT_CONFIGURED": "The installation has no Google OAuth client or no master key to keep the access. Ask whoever runs Tasuke Desk to configure them.",
+    "MAILBOX_CONNECTION_FAILED": "It could not be connected: sign in with the mailbox's own account, accept the access to Gmail and try again.",
+    "MAILBOX_CONSENT_DENIED": "The authorization was cancelled at Google. The mailbox is still not connected.",
+    "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes."
   },
   "tickets": {
     "priority": {
@@ -372,14 +381,16 @@
       "workflow": "Workflow",
       "topics": "Topics",
       "identity": "Customer identity",
-      "replies": "Replies"
+      "replies": "Replies",
+      "mailbox": "Mailbox"
     },
     "platform": {
       "title": "Organization",
       "products": "Products",
       "agents": "Agents",
       "apiKeys": "API keys",
-      "identityProviders": "Identity providers"
+      "identityProviders": "Identity providers",
+      "mailboxes": "Mailboxes"
     },
     "directory": {
       "title": "Directory",
@@ -1572,6 +1583,73 @@
       "title": "We could not check this organization",
       "text": "The service did not answer in time. Try again in a few moments.",
       "retry": "Try again"
+    }
+  },
+  "mailboxes": {
+    "title": "Mailboxes",
+    "description": "The Gmail mailboxes customers write to. Each product has at most one; the default mailbox, without a product, sends its mail to triage.",
+    "productTitle": "Mailbox",
+    "productDescription": "The Gmail mailbox the customers of this product write to and replies leave from.",
+    "help": "To connect a mailbox, sign in to Google with that mailbox's account and allow access to Gmail. Tasuke Desk only reaches that mailbox.",
+    "register": "Register mailbox",
+    "table": "Mailboxes",
+    "empty": {
+      "title": "No mailboxes",
+      "text": "Register the support mailbox to receive mail and reply from the panel."
+    },
+    "columns": {
+      "address": "Address",
+      "owner": "Destination",
+      "state": "State"
+    },
+    "plusOn": "Subaddressed reply-to",
+    "defaultOwner": "Default (triage)",
+    "unknownProduct": "Another product",
+    "status": {
+      "NOT_CONNECTED": "Not connected",
+      "CONNECTED": "Connected",
+      "DISCONNECTED": "Disconnected"
+    },
+    "connectedSince": "Since {when}",
+    "revoked": "Google revoked the access (for example, the password changed). Intake is paused and replies wait: connect it again.",
+    "connect": "Connect",
+    "reconnect": "Reconnect",
+    "connectOf": "Connect {address}",
+    "reconnectOf": "Reconnect {address}",
+    "edit": "Edit",
+    "editOf": "Edit {address}",
+    "disconnect": "Disconnect",
+    "disconnectOf": "Disconnect {address}",
+    "disconnectTitle": "Disconnect {address}?",
+    "disconnectSubmit": "Disconnect",
+    "disconnectText": "Tasuke Desk stops reading this mailbox and revokes its access at Google. Replies to customers wait until you connect it again.",
+    "form": {
+      "registerTitle": "Register mailbox",
+      "editTitle": "Edit {address}",
+      "register": "Register",
+      "save": "Save",
+      "address": "Mailbox address",
+      "addressHint": "The Google Workspace support account, for example support{'@'}company.com.",
+      "addressInvalid": "Type an e-mail address.",
+      "owner": "Product",
+      "defaultOwner": "None: default mailbox (triage)",
+      "defaultHelp": "Everything that reaches the default mailbox goes to triage, which classifies it into a product.",
+      "aliases": "Aliases",
+      "aliasesHint": "Other addresses delivered to this same mailbox, one per line.",
+      "plusAddressing": "Reply with a subaddress (support+NUMBER{'@'}…)",
+      "plusAddressingHelp": "The Reply-To of every reply carries the ticket number, so the customer's answer comes back to its ticket. Google Workspace delivers it to the same mailbox."
+    },
+    "toast": {
+      "registered": "Mailbox registered. Connect it to start receiving mail.",
+      "updated": "Mailbox saved.",
+      "disconnected": "Mailbox disconnected.",
+      "connected": "Mailbox connected. New mail comes into Tasuke Desk."
+    },
+    "callback": {
+      "title": "Connecting the mailbox",
+      "working": "Connecting the mailbox…",
+      "failed": "The mailbox could not be connected",
+      "back": "Back to the mailboxes"
     }
   }
 }

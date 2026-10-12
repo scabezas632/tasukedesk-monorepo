@@ -146,7 +146,16 @@
     "ATTACHMENT_NOT_FOUND": "El archivo ya no existe. Vuelve a adjuntarlo.",
     "ATTACHMENT_NOT_AVAILABLE": "Ese archivo no se puede usar ahora: ya se envió con otro mensaje o está bloqueado por el antivirus.",
     "ATTACHMENT_UPLOAD_NOT_ALLOWED": "No puedes adjuntar archivos en este ticket.",
-    "SETUP_CODE_INVALID": "El código no es válido, venció o ya se usó. Cópialo de nuevo del log de la API."
+    "SETUP_CODE_INVALID": "El código no es válido, venció o ya se usó. Cópialo de nuevo del log de la API.",
+    "INVALID_MAILBOX_DATA": "La dirección o los alias no son válidos. Escribe direcciones de correo simples, sin subdirección (+).",
+    "MAILBOX_ADDRESS_TAKEN": "Esa dirección ya es una casilla de esta instalación.",
+    "MAILBOX_ALREADY_EXISTS": "Ya existe esa casilla: un producto tiene una sola, y la organización una sola casilla por defecto.",
+    "MAILBOX_NOT_FOUND": "La casilla no existe o no la administras.",
+    "MAILBOX_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o el administrador del producto gestionan sus casillas.",
+    "MAILBOX_CONNECTION_NOT_CONFIGURED": "La instalación no tiene el cliente OAuth de Google ni la clave maestra para guardar el acceso. Pide a quien opera Tasuke Desk que los configure.",
+    "MAILBOX_CONNECTION_FAILED": "No se pudo conectar: inicia sesión con la cuenta de la propia casilla y acepta el acceso a Gmail, e inténtalo de nuevo.",
+    "MAILBOX_CONSENT_DENIED": "Se canceló la autorización en Google. La casilla sigue sin conectar.",
+    "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos."
   },
   "tickets": {
     "priority": {
@@ -372,14 +381,16 @@
       "workflow": "Flujo",
       "topics": "Temas",
       "identity": "Identidad de clientes",
-      "replies": "Respuestas"
+      "replies": "Respuestas",
+      "mailbox": "Casilla de correo"
     },
     "platform": {
       "title": "Organización",
       "products": "Productos",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
-      "identityProviders": "Proveedores de identidad"
+      "identityProviders": "Proveedores de identidad",
+      "mailboxes": "Casillas de correo"
     },
     "directory": {
       "title": "Directorio",
@@ -1572,6 +1583,73 @@
       "title": "No pudimos comprobar esta organización",
       "text": "El servicio no respondió a tiempo. Vuelve a intentarlo en unos momentos.",
       "retry": "Reintentar"
+    }
+  },
+  "mailboxes": {
+    "title": "Casillas de correo",
+    "description": "Las casillas de Gmail donde escriben los clientes. Cada producto tiene a lo sumo una; la casilla por defecto, sin producto, manda su correo a triage.",
+    "productTitle": "Casilla de correo",
+    "productDescription": "La casilla de Gmail donde los clientes de este producto escriben y desde la que salen las respuestas.",
+    "help": "Para conectar una casilla, inicia sesión en Google con la cuenta de esa casilla y autoriza el acceso a Gmail. Tasuke Desk solo llega a esa casilla.",
+    "register": "Registrar casilla",
+    "table": "Casillas de correo",
+    "empty": {
+      "title": "No hay casillas",
+      "text": "Registra la casilla de soporte para recibir correo y responder desde el panel."
+    },
+    "columns": {
+      "address": "Dirección",
+      "owner": "Destino",
+      "state": "Estado"
+    },
+    "plusOn": "Responder a con subdirección",
+    "defaultOwner": "Por defecto (triage)",
+    "unknownProduct": "Otro producto",
+    "status": {
+      "NOT_CONNECTED": "Sin conectar",
+      "CONNECTED": "Conectada",
+      "DISCONNECTED": "Desconectada"
+    },
+    "connectedSince": "Desde {when}",
+    "revoked": "Google revocó el acceso (por ejemplo, cambió la contraseña). El ingreso está en pausa y las respuestas esperan: vuelve a conectarla.",
+    "connect": "Conectar",
+    "reconnect": "Reconectar",
+    "connectOf": "Conectar {address}",
+    "reconnectOf": "Reconectar {address}",
+    "edit": "Editar",
+    "editOf": "Editar {address}",
+    "disconnect": "Desconectar",
+    "disconnectOf": "Desconectar {address}",
+    "disconnectTitle": "¿Desconectar {address}?",
+    "disconnectSubmit": "Desconectar",
+    "disconnectText": "Tasuke Desk deja de leer esta casilla y revoca su acceso en Google. Las respuestas a los clientes esperan hasta que la vuelvas a conectar.",
+    "form": {
+      "registerTitle": "Registrar casilla",
+      "editTitle": "Editar {address}",
+      "register": "Registrar",
+      "save": "Guardar",
+      "address": "Dirección de la casilla",
+      "addressHint": "La cuenta de Google Workspace de soporte, por ejemplo soporte{'@'}empresa.com.",
+      "addressInvalid": "Escribe una dirección de correo.",
+      "owner": "Producto",
+      "defaultOwner": "Ninguno: casilla por defecto (triage)",
+      "defaultHelp": "Todo lo que llega a la casilla por defecto va a triage, que lo clasifica en un producto.",
+      "aliases": "Alias",
+      "aliasesHint": "Otras direcciones que entregan en esta misma casilla, una por línea.",
+      "plusAddressing": "Responder con subdirección (soporte+NÚMERO{'@'}…)",
+      "plusAddressingHelp": "El Reply-To de cada respuesta lleva el número del ticket, así la respuesta del cliente vuelve a su ticket. Google Workspace la entrega en la misma casilla."
+    },
+    "toast": {
+      "registered": "Casilla registrada. Conéctala para empezar a recibir correo.",
+      "updated": "Casilla guardada.",
+      "disconnected": "Casilla desconectada.",
+      "connected": "Casilla conectada. El correo nuevo entra a Tasuke Desk."
+    },
+    "callback": {
+      "title": "Conectando la casilla",
+      "working": "Conectando la casilla…",
+      "failed": "No se pudo conectar la casilla",
+      "back": "Volver a las casillas"
     }
   }
 }

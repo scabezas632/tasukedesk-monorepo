@@ -155,6 +155,16 @@ export const identityProviderParams = z.object({ id: uuid });
 /** A client key by its `kid` (base64url, ADR-0046 §3): it is also the name of the certificate file the panel hands over. */
 export const clientKeyParams = z.object({ id: uuid, kid: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
 
+/** ADR-0048 §3: a support mailbox. The address is normalized and judged by the API; the panel only bounds it. */
+const mailboxAddress = z.string().trim().min(3).max(254);
+export const mailboxParams = z.object({ id: uuid });
+export const registerMailboxBody = z
+  .object({ address: mailboxAddress, aliases: z.array(mailboxAddress).max(10).optional(), productId: uuid.nullable(), plusAddressing: z.boolean().optional() })
+  .strict();
+export const updateMailboxBody = z.object({ aliases: z.array(mailboxAddress).max(10), plusAddressing: z.boolean() }).strict();
+/** What Google sent back to the callback page of the panel: passed on to the API, which consumes the attempt. Never logged. */
+export const completeMailboxConnectionBody = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(2048) }).strict();
+
 export const teamParams = z.object({ teamId: uuid });
 export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
 export const statusParams = z.object({ productId: uuid, statusId: uuid });

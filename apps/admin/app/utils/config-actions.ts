@@ -38,7 +38,10 @@ export type ConfigAction =
   | { readonly kind: 'provider.rotateKey'; readonly providerId: string }
   | { readonly kind: 'provider.removeKey'; readonly providerId: string; readonly kid: string }
   | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest)
-  | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ReplySettings };
+  | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ReplySettings }
+  | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean }
+  | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean }
+  | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string };
 
 export interface ConfigRequest {
   readonly method: 'POST' | 'PUT' | 'DELETE';
@@ -127,6 +130,12 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/identity-providers/${id(action.providerId)}/client-keys`, successKey: 'platform.toast.keyRotated' };
     case 'provider.removeKey':
       return { method: 'DELETE', url: `/api/identity-providers/${id(action.providerId)}/client-keys/${id(action.kid)}`, successKey: 'platform.toast.clientKeyRemoved' };
+    case 'mailbox.register':
+      return { method: 'POST', url: '/api/mailboxes', body: { address: action.address, aliases: [...action.aliases], productId: action.productId, plusAddressing: action.plusAddressing }, successKey: 'mailboxes.toast.registered' };
+    case 'mailbox.update':
+      return { method: 'PUT', url: `/api/mailboxes/${id(action.mailboxId)}`, body: { aliases: [...action.aliases], plusAddressing: action.plusAddressing }, successKey: 'mailboxes.toast.updated' };
+    case 'mailbox.disconnect':
+      return { method: 'DELETE', url: `/api/mailboxes/${id(action.mailboxId)}/connection`, successKey: 'mailboxes.toast.disconnected' };
     case 'replies.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':

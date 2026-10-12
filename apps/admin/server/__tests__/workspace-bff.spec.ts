@@ -858,3 +858,46 @@ describe('without a session', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+describe('the support mailboxes (ADR-0048)', () => {
+  const MAILBOX = '0f0e6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a99';
+  const PRODUCT = '1a0e6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a77';
+  const mailbox = { id: MAILBOX, address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'CONNECTED', connectedAt: '2026-10-12T10:00:00.000Z', disconnectedAt: null, disconnectReason: null };
+
+  it('lists them as the API does', async () => {
+    api.stub('GET', '/v1/mailboxes', { status: 200, body: { items: [mailbox] } });
+    const response = await send(jar, '/api/mailboxes');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [mailbox] });
+  });
+
+  const cases = [
+    ['registers the mailbox of a product', 'POST', '/api/mailboxes', { address: 'soporte@acme.example.com', productId: PRODUCT }, '/v1/mailboxes', 201, { id: MAILBOX }],
+    ['registers the default mailbox', 'POST', '/api/mailboxes', { address: 'contacto@acme.example.com', productId: null, plusAddressing: false }, '/v1/mailboxes', 201, { id: MAILBOX }],
+    ['changes its aliases and subaddress option', 'PUT', `/api/mailboxes/${MAILBOX}`, { aliases: ['ayuda@acme.example.com'], plusAddressing: false }, `/v1/mailboxes/${MAILBOX}`, 204, undefined],
+    ['starts its connection', 'POST', `/api/mailboxes/${MAILBOX}/connection`, undefined, `/v1/mailboxes/${MAILBOX}/connection`, 200, { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=s', expiresAt: '2026-10-12T10:10:00.000Z' }],
+    ['finishes it with what Google sent back', 'POST', '/api/mailbox-connections', { state: 's', code: 'c' }, '/v1/mailbox-connections', 200, { mailboxId: MAILBOX }],
+    ['disconnects it', 'DELETE', `/api/mailboxes/${MAILBOX}/connection`, undefined, `/v1/mailboxes/${MAILBOX}/connection`, 204, undefined],
+  ] as const;
+
+  it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status === 204 ? 204 : 200);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    const call = callTo(method, apiPath);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it.each([
+    ['a registration without its product', 'POST', '/api/mailboxes', { address: 'soporte@acme.example.com' }],
+    ['a field it does not know', 'POST', '/api/mailboxes', { address: 'soporte@acme.example.com', productId: null, refreshToken: 'x' }],
+    ['a mailbox that is not an id', 'DELETE', '/api/mailboxes/soporte/connection', undefined],
+    ['a return without its code', 'POST', '/api/mailbox-connections', { state: 's' }],
+  ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
