@@ -41,7 +41,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'email_conversations', 'email_intake_failures', 'email_sent_replies', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'status_catalogs', 'support_mailboxes', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'email_conversations', 'email_intake_failures', 'email_sent_replies', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
   // exception of the chokepoint) asks for it with the attachment id on every read and delete.
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
