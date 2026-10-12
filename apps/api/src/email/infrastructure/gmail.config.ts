@@ -2,7 +2,7 @@ import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../config/env.js';
 import { isTemplatePlaceholder } from '../../config/template-placeholder.js';
 import { GOOGLE_ENDPOINTS } from './gmail/google-oauth.client.js';
-import { publicUrlDerived } from '../../config/public-url.config.js';
+import { parsePublicUrlEnv, publicUrlDerived } from '../../config/public-url.config.js';
 
 /** The installation's OAuth client at Google (ADR-0048 §2: Internal, in the company's Google Cloud project). */
 export interface GmailOAuthSettings {
@@ -24,6 +24,11 @@ export interface GmailEndpoints {
 export interface GmailConfig {
   /** `undefined`: the installation has no OAuth client, so no mailbox can be connected (registered mailboxes wait, replies wait). */
   readonly oauth: GmailOAuthSettings | undefined;
+  /**
+   * Where Google returns after a consent, client or not: the client's own redirect URI, else `<PUBLIC_URL>/mailboxes/callback`. What a client saved from the panel uses
+   * (ADR-0052 §5); `undefined` without either.
+   */
+  readonly redirectUri?: string | undefined;
   /** `GMAIL_POLL_INTERVAL_SECONDS`: how often each connected mailbox is read (ADR-0048 §2, 15 by default). */
   readonly pollIntervalSeconds: number;
   /** Google's endpoints. `GMAIL_API_URL` and `GMAIL_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` replace them for tests only (a fake of Google). */
@@ -76,8 +81,11 @@ export function parseGmailEnv(env: NodeJS.ProcessEnv): GmailConfig {
   const rawInterval = read(env, 'GMAIL_POLL_INTERVAL_SECONDS');
   const pollIntervalSeconds = rawInterval === '' ? 15 : /^\d+$/.test(rawInterval) ? Number(rawInterval) : Number.NaN;
   if (!Number.isSafeInteger(pollIntervalSeconds) || pollIntervalSeconds < 5 || pollIntervalSeconds > 3600) throw new InvalidEnvironmentError(['GMAIL_POLL_INTERVAL_SECONDS']);
+  const oauth = oauthOf(env);
+  const derived = oauth?.redirectUri ?? (parsePublicUrlEnv(env) === undefined ? undefined : publicUrlDerived(env, 'GMAIL_OAUTH_REDIRECT_URI', mailboxCallbackOf));
   return {
-    oauth: oauthOf(env),
+    oauth,
+    redirectUri: derived === undefined ? undefined : urlOf({ GMAIL_OAUTH_REDIRECT_URI: derived }, 'GMAIL_OAUTH_REDIRECT_URI'),
     pollIntervalSeconds,
     endpoints: {
       authorizationUrl: urlOf(env, 'GMAIL_OAUTH_AUTHORIZATION_URL', GOOGLE_ENDPOINTS.authorizationUrl),

@@ -4,15 +4,18 @@ import type { AuthorizationExchange, ConnectionSecrets, MailboxAuthorizer } from
 import type { GmailOAuthSettings } from '../gmail.config.js';
 import type { GoogleOAuthClient } from './google-oauth.client.js';
 
-/** `MailboxAuthorizer` over the installation's OAuth client at Google, with the redirect URI it registered (the panel's callback page). */
+/**
+ * `MailboxAuthorizer` over the installation's OAuth client at Google, with the redirect URI it registered (the panel's callback page). The client is read when it is used
+ * (`settings`): the environment's, or the one saved from the panel (ADR-0052 §5).
+ */
 export class GmailAuthorizer implements MailboxAuthorizer {
   constructor(
     private readonly oauth: GoogleOAuthClient,
-    private readonly settings: GmailOAuthSettings | undefined,
+    private readonly settings: () => GmailOAuthSettings | undefined,
   ) {}
 
   get configured(): boolean {
-    return this.settings !== undefined;
+    return this.settings() !== undefined;
   }
 
   authorizationUrl(input: { readonly state: string; readonly codeChallenge: string; readonly loginHint: string }): string {
@@ -29,8 +32,9 @@ export class GmailAuthorizer implements MailboxAuthorizer {
   }
 
   private redirectUri(): string {
-    if (this.settings === undefined) throw new Error('The installation has no OAuth client for Gmail'); // the use cases ask `configured` first
-    return this.settings.redirectUri;
+    const settings = this.settings();
+    if (settings === undefined) throw new Error('The installation has no OAuth client for Gmail'); // the use cases ask `configured` first
+    return settings.redirectUri;
   }
 }
 

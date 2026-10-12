@@ -26,6 +26,9 @@ import { MAILBOX_CURSORS, GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTOR
 import { GmailMailbox } from './infrastructure/gmail/gmail-mailbox.js';
 import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js';
 import { gmailConfig } from './infrastructure/gmail.config.js';
+import { INSTALLATION_GMAIL_CLIENT, InstallationGmailClient } from './infrastructure/gmail/installation-gmail-client.js';
+import { installationGmailClientModelOf, MongoInstallationGmailClientStore } from './infrastructure/persistence/installation-gmail-client.store.js';
+import { tenancyConfig, TenancyMode } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import { mailboxAddressModelOf, MongoMailboxAddressDirectory } from './infrastructure/persistence/mongo-mailbox-address.directory.js';
 import { InfrastructureIntakeFaults } from './infrastructure/intake-faults.js';
 import { EmailIntakeFailureSchema, MongoIntakeFailureStore } from './infrastructure/persistence/mongo-intake-failure.store.js';
@@ -127,7 +130,7 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, TicketingModule, ConfigModule.forFeature(gmailConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, TicketingModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [MailboxesController],
   providers: [
     AgentAuthGuard,
@@ -144,11 +147,28 @@ class EmailEventRegistration implements OnModuleInit {
         new MongoSupportMailboxRepository(new TenantScopedCollection(model, tenants), writer, directory),
       inject: [SUPPORT_MAILBOX_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, MAILBOX_ADDRESS_DIRECTORY],
     },
+    // ADR-0052 §5: the client is read when it is used: GMAIL_OAUTH_* win, else (single mode) the one saved from the panel, sealed in the directory.
+    {
+      provide: INSTALLATION_GMAIL_CLIENT,
+      useFactory: (config: ConfigType<typeof gmailConfig>, tenancy: ConfigType<typeof tenancyConfig>, directory: Connection, sealer: SecretSealer) =>
+        new InstallationGmailClient({ env: config.oauth, redirectUri: config.redirectUri, store: new MongoInstallationGmailClientStore(installationGmailClientModelOf(directory)), sealer, enabled: tenancy.mode === TenancyMode.SINGLE }),
+      inject: [gmailConfig.KEY, tenancyConfig.KEY, DIRECTORY_CONNECTION, SECRET_SEALER],
+    },
     {
       provide: GOOGLE_OAUTH_CLIENT,
-      useFactory: (config: ConfigType<typeof gmailConfig>) =>
-        new GoogleOAuthClient({ clientId: config.oauth?.clientId ?? '', clientSecret: config.oauth?.clientSecret ?? '', authorizationUrl: config.endpoints.authorizationUrl, tokenUrl: config.endpoints.tokenUrl, revokeUrl: config.endpoints.revokeUrl }),
-      inject: [gmailConfig.KEY],
+      useFactory: (config: ConfigType<typeof gmailConfig>, client: InstallationGmailClient) =>
+        new GoogleOAuthClient({
+          get clientId() {
+            return client.current()?.clientId ?? '';
+          },
+          get clientSecret() {
+            return client.current()?.clientSecret ?? '';
+          },
+          authorizationUrl: config.endpoints.authorizationUrl,
+          tokenUrl: config.endpoints.tokenUrl,
+          revokeUrl: config.endpoints.revokeUrl,
+        }),
+      inject: [gmailConfig.KEY, INSTALLATION_GMAIL_CLIENT],
     },
     {
       provide: MAILBOX,
@@ -157,8 +177,8 @@ class EmailEventRegistration implements OnModuleInit {
     },
     {
       provide: MAILBOX_AUTHORIZER,
-      useFactory: (oauth: GoogleOAuthClient, config: ConfigType<typeof gmailConfig>) => new GmailAuthorizer(oauth, config.oauth),
-      inject: [GOOGLE_OAUTH_CLIENT, gmailConfig.KEY],
+      useFactory: (oauth: GoogleOAuthClient, client: InstallationGmailClient) => new GmailAuthorizer(oauth, () => client.current()),
+      inject: [GOOGLE_OAUTH_CLIENT, INSTALLATION_GMAIL_CLIENT],
     },
     {
       provide: MAILBOX_CONNECTION_ATTEMPTS,
@@ -236,6 +256,6 @@ class EmailEventRegistration implements OnModuleInit {
     },
     { provide: UpdateMailbox, useFactory: (mailboxes: SupportMailboxRepository, contexts: DomainContextFactory) => new UpdateMailbox(mailboxes, contexts), inject: [SUPPORT_MAILBOX_REPOSITORY, DOMAIN_CONTEXT_FACTORY] },
   ],
-  exports: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_ADDRESS_DIRECTORY, MAILBOX, PollMailbox],
+  exports: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_ADDRESS_DIRECTORY, MAILBOX, PollMailbox, INSTALLATION_GMAIL_CLIENT, DisconnectMailbox],
 })
 export class EmailModule {}

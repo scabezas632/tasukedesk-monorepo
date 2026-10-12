@@ -71,6 +71,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['MongoMailboxAddressDirectory'],
     reason: 'The addresses of every support mailbox of the installation, unique across organizations, in the directory database (ADR-0048 §3).',
   },
+  {
+    file: 'email/infrastructure/persistence/installation-gmail-client.store.ts',
+    classes: ['MongoInstallationGmailClientStore'],
+    reason: 'The Gmail OAuth client a self-hosted installation saved from its panel (ADR-0052 §5), one document in the directory database: it serves the installation, no tenant.',
+  },
   { file: 'email/email.module.ts', classes: [], reason: 'Wires the mailbox address directory over the directory connection: reads and writes no document itself.' },
   // The data migrations (docs/14) run before any tenant is in context, on whole databases (the directory and every organization location), by design. A
   // migration script under `migrations/scripts/` that touches its database is listed here too, with what it changes.

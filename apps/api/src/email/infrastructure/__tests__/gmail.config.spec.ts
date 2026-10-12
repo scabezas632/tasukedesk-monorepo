@@ -27,6 +27,12 @@ describe('the Gmail settings of the installation (ADR-0048 §2)', () => {
     expect(parseGmailEnv({ PUBLIC_URL: 'https://desk.acme.example.com' }).oauth).toBeUndefined(); // PUBLIC_URL alone connects nothing
   });
 
+  it('gives the redirect URI of the installation without a client, for one saved from the panel (ADR-0052 §5)', () => {
+    expect(parseGmailEnv({ PUBLIC_URL: 'https://desk.example.com' })).toMatchObject({ oauth: undefined, redirectUri: 'https://desk.example.com/mailboxes/callback' });
+    expect(parseGmailEnv({}).redirectUri).toBeUndefined();
+    expect(parseGmailEnv(configured).redirectUri).toBe(configured.GMAIL_OAUTH_REDIRECT_URI);
+  });
+
   it('allows a loopback http redirect URI (a panel on this machine) and test endpoints', () => {
     const config = parseGmailEnv({ ...configured, GMAIL_OAUTH_REDIRECT_URI: 'http://localhost:3001/settings/mailboxes/callback', GMAIL_API_URL: 'http://127.0.0.1:3625', GMAIL_OAUTH_TOKEN_URL: 'http://127.0.0.1:3625/token' });
     expect(config.endpoints).toMatchObject({ gmailApiUrl: 'http://127.0.0.1:3625', tokenUrl: 'http://127.0.0.1:3625/token' });
