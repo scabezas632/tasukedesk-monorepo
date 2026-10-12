@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -10,6 +10,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConfigureCustomerIdentity } from '../../application/configure-customer-identity.js';
 import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
+import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
@@ -42,6 +43,8 @@ export class ProductsController {
     private readonly configureCustomerIdentity: ConfigureCustomerIdentity,
     private readonly configureReplySettings: ConfigureReplySettings,
     private readonly getReplySettings: GetReplySettings,
+    private readonly configureAcknowledgementOf: ConfigureAcknowledgement,
+    private readonly getAcknowledgement: GetAcknowledgement,
   ) {}
 
   /**
@@ -137,5 +140,30 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureReplySettings.execute({ actor, productId: path.productId, ...body }));
+  }
+
+  /** ADR-0050 §1-3: the acknowledgement of new e-mail tickets, read by every agent with a role in the product (off until configured), with the default text to start from. */
+  @Get(':productId/acknowledgement')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(acknowledgementSettingsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async acknowledgement(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AcknowledgementSettings> {
+    return orProblem(await this.getAcknowledgement.execute({ actor, productId: path.productId }));
+  }
+
+  /**
+   * The PRODUCT_ADMIN of the product turns the acknowledgement on or off and writes its template (ADR-0050 §2): only `{{ticket.number}}`, `{{ticket.subject}}` and
+   * `{{product.name}}`; any other field, or turning it on without a template, is 422 `INVALID_ACKNOWLEDGEMENT_SETTINGS`. Audited without the text.
+   */
+  @Put(':productId/acknowledgement')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'New e-mail tickets of the product are acknowledged as configured' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureAcknowledgement(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureAcknowledgementRequestSchema }) body: ConfigureAcknowledgementRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureAcknowledgementOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
   }
 }

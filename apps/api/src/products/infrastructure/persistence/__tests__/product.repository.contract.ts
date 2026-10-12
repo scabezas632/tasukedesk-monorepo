@@ -68,6 +68,20 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
     });
 
+    it('persists the acknowledgement of a product (ADR-0050), replaces it, and keeps a product that never set it off', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      expectOk(configured.configureAcknowledgement({ enabled: true, template: 'Ticket {{ticket.number}}\n{{product.name}}' }, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).acknowledgement).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}\n{{product.name}}' });
+      expect((await stored(plain)).toSnapshot().acknowledgement).toBeNull();
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureAcknowledgement({ enabled: false, template: null }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).acknowledgement).toEqual({ enabled: false, template: null });
+    });
+
     it('persists the allowed origins of the widget (ADR-0044) and empties them', async () => {
       const product = aProduct();
       expectOk(product.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', allowedOrigins: ['https://app.acme.example.com', 'http://localhost:3523'] }, ctx));

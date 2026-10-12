@@ -130,3 +130,29 @@ export const configureReplySettingsRequestSchema = z
   .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: signature.nullable(), customerLanguage })
   .meta({ id: 'ConfigureReplySettingsRequest' });
 export type ConfigureReplySettingsRequest = z.infer<typeof configureReplySettingsRequestSchema>;
+
+/** ADR-0050 §2: the body of the acknowledgement, in CHARACTERS (code points of the trimmed NFC text), as the domain counts. */
+export const MAX_ACKNOWLEDGEMENT_LENGTH = 2000;
+/**
+ * The acknowledgement is plain text whose only fields are `{{ticket.number}}`, `{{ticket.subject}}` and `{{product.name}}`; the domain refuses any other one
+ * (422 `INVALID_ACKNOWLEDGEMENT_SETTINGS`), never repeating the text.
+ */
+const acknowledgementTemplate = z.string().trim().normalize('NFC').max(MAX_ACKNOWLEDGEMENT_LENGTH);
+
+/**
+ * `GET /v1/products/:productId/acknowledgement` (ADR-0050 §1-3): whether new e-mail tickets of the product get an acknowledgement (off until a PRODUCT_ADMIN turns it on),
+ * its template (`null`: none saved) and the default text in the language of the product's customer, which the panel offers to start from. Configuration, not personal data.
+ */
+export const acknowledgementSettingsSchema = z
+  .object({ enabled: z.boolean(), template: z.string().nullable(), defaultTemplate: z.string() })
+  .meta({ id: 'AcknowledgementSettings' });
+export type AcknowledgementSettings = z.infer<typeof acknowledgementSettingsSchema>;
+
+/**
+ * `PUT /v1/products/:productId/acknowledgement`: the PRODUCT_ADMIN replaces it. STRICT. Turning it on needs a template (422 `INVALID_ACKNOWLEDGEMENT_SETTINGS`); an empty
+ * template is none.
+ */
+export const configureAcknowledgementRequestSchema = z
+  .strictObject({ enabled: z.boolean(), template: acknowledgementTemplate.nullable() })
+  .meta({ id: 'ConfigureAcknowledgementRequest' });
+export type ConfigureAcknowledgementRequest = z.infer<typeof configureAcknowledgementRequestSchema>;

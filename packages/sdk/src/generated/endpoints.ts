@@ -6,6 +6,7 @@
  */
 import type {
   AccessToken,
+  AcknowledgementSettings,
   AddCompanyDomainRequest,
   AddStatusRequest,
   AddTeamMemberRequest,
@@ -35,6 +36,7 @@ import type {
   CompanyList,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
+  ConfigureAcknowledgementRequest,
   ConfigureCustomerIdentityRequest,
   ConfigureReplySettingsRequest,
   CreateApiKeyRequest,
@@ -1496,6 +1498,63 @@ export const productsGet = async (productId: string, options?: Parameters<typeof
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getProductsAcknowledgementUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/acknowledgement`
+}
+
+export const productsAcknowledgement = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcknowledgementSettings> => {
+
+  return tasukeFetch<AcknowledgementSettings>(getProductsAcknowledgementUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureAcknowledgementUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/acknowledgement`
+}
+
+export const productsConfigureAcknowledgement = async (productId: string,
+    configureAcknowledgementRequest: ConfigureAcknowledgementRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureAcknowledgementUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureAcknowledgementRequest)
   }
 );}
 

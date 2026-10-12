@@ -7,9 +7,11 @@ import { characterCount } from '../../shared/kernel/text.js';
 import { parseSignatureTemplate } from '../../shared/kernel/reply-signature.js';
 import { DEFAULT_REPLY_SETTINGS, isCustomerLanguage, isSenderNameOption, isUndoWindowSeconds } from '../../shared/kernel/reply-settings.js';
 import type { ReplySettings } from '../../shared/kernel/reply-settings.js';
+import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '../../shared/kernel/acknowledgement-template.js';
+import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
-import { InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import { InvalidAcknowledgementSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -22,6 +24,8 @@ export interface ProductSnapshot {
   customerIdentity: StoredCustomerIdentity | null;
   /** How its replies to the customer leave (ADR-0048 §8). `null` until a PRODUCT_ADMIN configures them: `DEFAULT_REPLY_SETTINGS` apply. Configuration, not personal data. */
   replySettings: ReplySettings | null;
+  /** The acknowledgement of new e-mail tickets (ADR-0050). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
+  acknowledgement: AcknowledgementSettings | null;
 }
 
 /** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
@@ -45,6 +49,7 @@ export interface CreateProductInput {
 export const PRODUCT_CREATED = 'products.product-created';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
+export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 
 /** Kept for tickets that have no product yet (triage, ADR-0018): no product may take it. */
 export const RESERVED_PREFIX = 'TRI';
@@ -67,14 +72,24 @@ export class Product extends AggregateRoot<string> {
     const name = input.name.trim().normalize('NFC');
     if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null });
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
-  /** `replySettings` may be left out: a product that never configured them (and the stores and fixtures of before ADR-0048) use the defaults. */
-  static fromSnapshot(snapshot: Omit<ProductSnapshot, 'replySettings'> & { readonly replySettings?: ReplySettings | null }): Product {
-    return new Product({ ...snapshot, customerIdentity: copyIdentity(snapshot.customerIdentity), replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings } });
+  /**
+   * `replySettings` and `acknowledgement` may be left out: a product that never configured them (and the stores and fixtures of before ADR-0048 and ADR-0050)
+   * use the defaults.
+   */
+  static fromSnapshot(
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement'> & { readonly replySettings?: ReplySettings | null; readonly acknowledgement?: AcknowledgementSettings | null },
+  ): Product {
+    return new Product({
+      ...snapshot,
+      customerIdentity: copyIdentity(snapshot.customerIdentity),
+      replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings },
+      acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
+    });
   }
 
   /** An inactive product takes no tickets and authenticates no customers. */
@@ -110,6 +125,26 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** The acknowledgement of new e-mail tickets (ADR-0050): off, without a template, until a PRODUCT_ADMIN configures it. */
+  get acknowledgement(): AcknowledgementSettings {
+    return { ...(this.state.acknowledgement ?? DEFAULT_ACKNOWLEDGEMENT_SETTINGS) };
+  }
+
+  /**
+   * ADR-0050 §1-3: whether new e-mail tickets get an acknowledgement, and its template (trimmed and NFC, only the allowed fields, at most 2,000 characters;
+   * empty is none). Turning it on needs a template. All or nothing; idempotent; the event says that it changed, never the text.
+   */
+  configureAcknowledgement(input: AcknowledgementSettings, ctx: DomainContext): Result<void, InvalidAcknowledgementSettingsError> {
+    const template = parseAcknowledgementTemplate(input.template ?? '');
+    if (template.isErr()) return Err(new InvalidAcknowledgementSettingsError('template', template.unwrapErr()));
+    if (input.enabled && template.unwrap() === null) return Err(new InvalidAcknowledgementSettingsError('template', 'REQUIRED'));
+    const next: AcknowledgementSettings = { enabled: input.enabled, template: template.unwrap() };
+    if (this.state.acknowledgement !== null && JSON.stringify(this.acknowledgement) === JSON.stringify(next)) return Ok(undefined);
+    this.state = { ...this.state, acknowledgement: next };
+    this.record(eventOf(ACKNOWLEDGEMENT_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
   get customerIdentity(): CustomerIdentity | null {
     return copyIdentity(this.state.customerIdentity);
   }
@@ -137,6 +172,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings } };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement } };
   }
 }

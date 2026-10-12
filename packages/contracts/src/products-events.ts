@@ -20,4 +20,6 @@ export const productsEventSchemas = {
   'products.customer-identity-configured': z.strictObject({ productId: id }),
   /** ADR-0048 §8: a PRODUCT_ADMIN changed how the replies of the product leave (window, sender name, signature, language): that it changed, never what it is. */
   'products.reply-settings-configured': z.strictObject({ productId: id }),
+  /** ADR-0050 §1: a PRODUCT_ADMIN changed the acknowledgement of new e-mail tickets (on/off, template): that it changed, never the text. */
+  'products.acknowledgement-configured': z.strictObject({ productId: id }),
 } as const;

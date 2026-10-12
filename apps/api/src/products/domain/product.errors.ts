@@ -59,6 +59,20 @@ export class ProductOwnerUnavailableError extends DomainError {
 }
 
 /**
+ * ADR-0050 §2-3: the acknowledgement of a product breaks a rule: its template has a field outside `{{ticket.number}}`, `{{ticket.subject}}` and
+ * `{{product.name}}`, is malformed or too long, or it is turned on without a template (`REQUIRED`). Never the text an admin typed.
+ */
+export class InvalidAcknowledgementSettingsError extends DomainError {
+  readonly code = 'INVALID_ACKNOWLEDGEMENT_SETTINGS';
+  constructor(
+    readonly field: 'template',
+    readonly reason: 'REQUIRED' | 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
+  ) {
+    super(`Invalid acknowledgement settings: ${field} (${reason})`);
+  }
+}
+
+/**
  * ADR-0008, ADR-0048 §8: reply settings the product cannot keep. Names the field (and, for the signature, the kind of problem: an unknown smart field,
  * a malformed template, one too long), never the value an admin typed.
  */

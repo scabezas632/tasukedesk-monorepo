@@ -17,6 +17,7 @@ import { ArchiveTopic } from './application/archive-topic.js';
 import { MoveTopic } from './application/move-topic.js';
 import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
 import { ConfigureReplySettings, GetReplySettings } from './application/reply-settings.js';
+import { ConfigureAcknowledgement, GetAcknowledgement } from './application/acknowledgement-settings.js';
 import { ProductReadPolicy } from './application/product-read.policy.js';
 import { GetStatusCatalog } from './application/get-status-catalog.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
@@ -113,6 +114,12 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, ...COMMON],
   },
   { provide: GetReplySettings, useFactory: (products: ProductRepository) => new GetReplySettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
+  {
+    provide: ConfigureAcknowledgement,
+    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureAcknowledgement(products, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ...COMMON],
+  },
+  { provide: GetAcknowledgement, useFactory: (products: ProductRepository) => new GetAcknowledgement(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
   ...[RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic].map((useCase) => ({
     provide: useCase,
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
@@ -122,7 +129,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement,
   GetStatusCatalog,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
 ];

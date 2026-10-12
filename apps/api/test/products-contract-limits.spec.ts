@@ -1,4 +1,5 @@
-import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, MAX_SIGNATURE_LENGTH } from '@tasuke/contracts';
+import { configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, MAX_SIGNATURE_LENGTH } from '@tasuke/contracts';
+import { MAX_ACKNOWLEDGEMENT_LENGTH as DOMAIN_MAX_ACKNOWLEDGEMENT_LENGTH, parseAcknowledgementTemplate } from '../src/shared/kernel/acknowledgement-template.js';
 import { MAX_SIGNATURE_LENGTH as DOMAIN_MAX_SIGNATURE_LENGTH, parseSignatureTemplate } from '../src/shared/kernel/reply-signature.js';
 import { MAX_UNDO_WINDOW_SECONDS } from '../src/shared/kernel/reply-settings.js';
 import { describe, expect, it } from 'vitest';
@@ -99,5 +100,19 @@ describe('the limits of the reply settings contract are the limits of the domain
   ])('measures %s as the domain does', (_, signature, accepted) => {
     expect(configureReplySettingsRequestSchema.safeParse({ ...valid, signature }).success, 'contract').toBe(accepted);
     expect(parseSignatureTemplate(signature).isOk(), 'domain').toBe(accepted);
+  });
+});
+
+describe('the limits of the acknowledgement contract are the limits of the domain (ADR-0050 §2)', () => {
+  // The unit is the one of the domain (`characterCount` of the trimmed NFC text): the wire never refuses what the domain keeps, nor keeps what it refuses.
+  it.each([
+    ['a text at the limit', 'x'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
+    ['characters outside the BMP (two UTF-16 units each)', '\u{1F600}'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
+    ['accents typed as two code points that compose', 'e\u0301'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
+    ['one character more, however it is typed', 'e\u0301'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH + 1), false],
+  ])('measures %s as the domain does', (_, template, accepted) => {
+    expect(MAX_ACKNOWLEDGEMENT_LENGTH).toBe(DOMAIN_MAX_ACKNOWLEDGEMENT_LENGTH);
+    expect(configureAcknowledgementRequestSchema.safeParse({ enabled: false, template }).success, 'contract').toBe(accepted);
+    expect(parseAcknowledgementTemplate(template).isOk(), 'domain').toBe(accepted);
   });
 });

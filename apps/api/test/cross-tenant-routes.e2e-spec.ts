@@ -124,6 +124,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/customer-identity': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/customer-identity`, NOT_FOUND, { issuer: 'https://auth.hijack.example.com', jwksUri: 'https://keys.hijack.example.com/jwks.json' }),
   ],
+  'GET /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/acknowledgement`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/acknowledgement`, NOT_FOUND, { enabled: false, template: null })],
   'GET /v1/products/{productId}/reply-settings': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND)],
   'PUT /v1/products/{productId}/reply-settings': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),

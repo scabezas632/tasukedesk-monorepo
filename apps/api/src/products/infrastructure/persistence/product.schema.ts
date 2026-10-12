@@ -49,7 +49,22 @@ export interface ProductDoc extends VersionedDoc {
   customerIdentity: CustomerIdentityDoc | null;
   /** ADR-0048 §8: how the replies of the product leave; absent or `null` until a PRODUCT_ADMIN configures them (the defaults apply). Configuration, not personal data. */
   replySettings?: ReplySettingsDoc | null;
+  /** ADR-0050: the acknowledgement of new e-mail tickets; absent or `null` until a PRODUCT_ADMIN configures it (off). Configuration, not personal data. */
+  acknowledgement?: AcknowledgementDoc | null;
 }
+
+export interface AcknowledgementDoc {
+  enabled: boolean;
+  template: string | null;
+}
+
+const AcknowledgementSchema = new Schema<AcknowledgementDoc>(
+  {
+    enabled: { type: Boolean, required: true },
+    template: { type: String, required: false, default: null },
+  },
+  { _id: false },
+);
 
 export interface ReplySettingsDoc {
   undoWindowSeconds: number;
@@ -89,6 +104,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     active: { type: Boolean, required: true },
     customerIdentity: { type: CustomerIdentitySchema, required: false, default: null },
     replySettings: { type: ReplySettingsSchema, required: false, default: null },
+    acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
   },
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );

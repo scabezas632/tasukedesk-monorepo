@@ -21,6 +21,13 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export interface AcknowledgementSettings {
+  defaultTemplate: string;
+  enabled: boolean;
+  /** @nullable */
+  template: string | null;
+}
+
 export interface AddCompanyDomainRequest {
   /**
      * @minLength 1
@@ -575,6 +582,15 @@ export interface CompleteOidcSignInRequest {
      * @maxLength 512
      */
   state: string;
+}
+
+export interface ConfigureAcknowledgementRequest {
+  enabled: boolean;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  template: string | null;
 }
 
 export type ConfigureCustomerIdentityRequestAlgorithmsItem = typeof ConfigureCustomerIdentityRequestAlgorithmsItem[keyof typeof ConfigureCustomerIdentityRequestAlgorithmsItem];
