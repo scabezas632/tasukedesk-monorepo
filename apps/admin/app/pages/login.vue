@@ -7,6 +7,8 @@ const { t, te } = useI18n();
 onMounted(forgetAgentData); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
 const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
+/** ADR-0052: a self-hosted installation without an administrator offers «Configurar Tasuke». Not awaited: the login page never waits for it (a hosted panel answers 404). */
+const { data: setup } = useFetch('/api/setup', { key: 'installation-setup', $fetch: useApi(), lazy: true });
 
 /** Set by the handler of the API's answers when a session ended behind the panel (a 401): the page says so, and Tasu rests instead of waving. Read once: the next visit greets again. */
 const endedState = useState('session-ended', () => false);
@@ -74,6 +76,12 @@ const ended = computed(() => endedOnArrival && failure.value === undefined);
               >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
             </li>
           </ul>
+          <NuxtLink
+            v-if="setup?.status === 'UNCLAIMED'"
+            class="login__setup"
+            to="/setup"
+            data-testid="login-setup"
+          >{{ t('auth.setup.offer') }}</NuxtLink>
         </div>
         <UiTasu
           :pose="ended ? 'resting' : 'hello'"
@@ -166,6 +174,11 @@ const ended = computed(() => endedOnArrival && failure.value === undefined);
   text-decoration: none;
   background: var(--color-action);
   border-radius: var(--radius-md);
+}
+
+.login__setup {
+  font-weight: 700;
+  color: var(--color-action);
 }
 
 .login__provider:hover {

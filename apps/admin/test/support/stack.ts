@@ -18,11 +18,12 @@ export interface Stack {
 
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url)); // not `.pathname`: that keeps percent encoding (a path with a space) and breaks on Windows
 
-function start(name: string, filter: string, env: Record<string, string>): ChildProcess {
+/** Starts `pnpm --filter <filter> start` in its own process group. `pipe`: its standard output is the caller's to read (the setup code of the API log, ADR-0052). */
+export function start(name: string, filter: string, env: Record<string, string>, output: 'default' | 'pipe' = 'default'): ChildProcess {
   const child = spawn('corepack', ['pnpm', '--filter', filter, 'start'], {
     cwd: repositoryRoot,
     detached: true, // its own process group: pnpm starts node, and both must go
-    stdio: process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit',
+    stdio: output === 'pipe' ? ['ignore', 'pipe', process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit'] : process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit',
     env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', NODE_ENV: 'production', ...env },
   });
   child.on('exit', (code, signal) => {
@@ -31,7 +32,7 @@ function start(name: string, filter: string, env: Record<string, string>): Child
   return child;
 }
 
-async function waitFor(name: string, url: string): Promise<void> {
+export async function waitFor(name: string, url: string): Promise<void> {
   const deadline = Date.now() + 60_000;
   for (;;) {
     try {

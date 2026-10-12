@@ -57,7 +57,8 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
  * A stand-in for the Tasuke Desk API with just the routes the BFF uses, speaking the contract of ADR-0040. Subject tokens choose the behavior:
  * `good` opens a session with a comfortable access token, `short` one that is already inside the refresh margin, `rate-limited`, `bad`, `down` and `drop` the failures.
  * The code flow (ADR-0046 §3): starting with provider `dev-oidc` opens an attempt whose state is `api-state-<n>` (`rate-limited` is the brake, anything else the generic 401);
- * completing takes that state with code `good`, `restart` (503 SIGN_IN_RESTART_REQUIRED) or anything else (401).
+ * completing takes that state with code `good`, `restart` (503 SIGN_IN_RESTART_REQUIRED) or anything else (401). A start with the setup code `GOOD-CODE` opens an attempt too;
+ * `rate-limited` is the brake and any other code the generic 401 (ADR-0052).
  */
 export async function startFakeApi(): Promise<FakeApi> {
   const calls: RecordedCall[] = [];
@@ -97,8 +98,9 @@ export async function startFakeApi(): Promise<FakeApi> {
         return problem(response, 401, 'AUTHENTICATION_FAILED');
       }
       if (request.method === 'POST' && path === '/v1/auth/oidc/authorizations') {
-        const provider = (body as { provider?: string } | undefined)?.provider;
-        if (provider === 'rate-limited') return problem(response, 429, 'RATE_LIMITED', { 'retry-after': '7' });
+        const { provider, setupCode } = (body ?? {}) as { provider?: string; setupCode?: string };
+        if (provider === 'rate-limited' || setupCode === 'rate-limited') return problem(response, 429, 'RATE_LIMITED', { 'retry-after': '7' });
+        if (setupCode !== undefined && setupCode !== 'GOOD-CODE') return problem(response, 401, 'AUTHENTICATION_FAILED'); // ADR-0052: a setup code the API does not know
         if (provider !== 'dev-oidc') return problem(response, 401, 'AUTHENTICATION_FAILED');
         attempts += 1;
         const state = `api-state-${String(attempts)}`;

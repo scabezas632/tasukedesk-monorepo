@@ -2,6 +2,6 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   const { loggedIn, fetch } = useUserSession();
   await fetch();
-  if (to.path === '/login') return loggedIn.value ? navigateTo('/') : undefined;
+  if (to.path === '/login' || to.path === '/setup') return loggedIn.value ? navigateTo('/') : undefined; // ADR-0052: the setup screen is for nobody signed in yet
   if (!loggedIn.value) return navigateTo('/login');
 });

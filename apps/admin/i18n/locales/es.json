@@ -11,6 +11,19 @@
     },
     "logout": {
       "action": "Cerrar sesión"
+    },
+    "setup": {
+      "title": "Configurar Tasuke",
+      "intro": "Esta instalación todavía no tiene administrador. Escribe el código de configuración que Tasuke Desk dejó en el log de la API al arrancar y entra con tu cuenta: quedarás como administrador de la organización.",
+      "where": "El código aparece en una línea «installation_setup_code» del log de la API (por ejemplo, docker compose logs api o kubectl logs deploy/…-api). Vale 24 horas; si venció, reinicia la API para obtener uno nuevo.",
+      "code": "Código de configuración",
+      "codeHint": "Treinta letras y números en grupos de cinco; no importan las mayúsculas ni los guiones.",
+      "continueWith": "Continuar con {provider}",
+      "noProviders": "No hay un proveedor del flujo de código (Google Workspace, Google u OIDC) configurado en la instalación. Configura uno en AGENT_IDENTITY_PROVIDERS o usa BOOTSTRAP_ADMIN_*.",
+      "claimed": "Esta instalación ya tiene administrador.",
+      "toLogin": "Ir a iniciar sesión",
+      "offer": "¿Primera vez? Configurar Tasuke",
+      "codeRequired": "Escribe el código de configuración."
     }
   },
   "errors": {
@@ -132,7 +145,8 @@
     "INVALID_ATTACHMENT": "No se pudo leer el archivo: está vacío o no tiene nombre.",
     "ATTACHMENT_NOT_FOUND": "El archivo ya no existe. Vuelve a adjuntarlo.",
     "ATTACHMENT_NOT_AVAILABLE": "Ese archivo no se puede usar ahora: ya se envió con otro mensaje o está bloqueado por el antivirus.",
-    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "No puedes adjuntar archivos en este ticket."
+    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "No puedes adjuntar archivos en este ticket.",
+    "SETUP_CODE_INVALID": "El código no es válido, venció o ya se usó. Cópialo de nuevo del log de la API."
   },
   "tickets": {
     "priority": {

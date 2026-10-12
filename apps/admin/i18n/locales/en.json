@@ -11,6 +11,19 @@
     },
     "logout": {
       "action": "Sign out"
+    },
+    "setup": {
+      "title": "Set up Tasuke",
+      "intro": "This installation has no administrator yet. Enter the setup code Tasuke Desk wrote to the API log when it started and sign in with your account: you will become the administrator of the organization.",
+      "where": "The code is on an «installation_setup_code» line of the API log (for example docker compose logs api or kubectl logs deploy/…-api). It is valid for 24 hours; if it expired, restart the API to get a new one.",
+      "code": "Setup code",
+      "codeHint": "Thirty letters and digits in groups of five; case and dashes do not matter.",
+      "continueWith": "Continue with {provider}",
+      "noProviders": "No code-flow provider (Google Workspace, Google or OIDC) is configured for the installation. Configure one in AGENT_IDENTITY_PROVIDERS or use BOOTSTRAP_ADMIN_*.",
+      "claimed": "This installation already has an administrator.",
+      "toLogin": "Go to sign in",
+      "offer": "First time? Set up Tasuke",
+      "codeRequired": "Enter the setup code."
     }
   },
   "errors": {
@@ -132,7 +145,8 @@
     "INVALID_ATTACHMENT": "The file could not be read: it is empty or has no name.",
     "ATTACHMENT_NOT_FOUND": "The file no longer exists. Attach it again.",
     "ATTACHMENT_NOT_AVAILABLE": "That file cannot be used now: it was sent with another message or the antivirus blocked it.",
-    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "You cannot attach files on this ticket."
+    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "You cannot attach files on this ticket.",
+    "SETUP_CODE_INVALID": "The code is not valid, expired or was already used. Copy it again from the API log."
   },
   "tickets": {
     "priority": {
