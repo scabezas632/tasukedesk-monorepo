@@ -110,9 +110,32 @@ describe('GmailMailbox (ADR-0048 §2) against a fake of the Gmail API', () => {
   });
 
   it('honours Retry-After as the time to come back', async () => {
-    google.failNext('GET', /\/profile$/, 503, 1);
-    const failure = (await mailbox.start(access)).unwrapErr();
-    expect(failure.kind).toBe('UNAVAILABLE');
+    const clock = new FakeClock(new Date('2026-10-12T10:00:00.000Z'));
+    const timed = new GmailMailbox({ oauth: new GoogleOAuthClient({ clientId: 'client-1', clientSecret: 'secret-1', ...google.endpoints() }), sealer, gmailApiUrl: google.endpoints().gmailApiUrl, clock });
+    google.failNext('GET', /\/profile$/, 503, 1, { error: { code: 503 } }, { 'retry-after': '120' });
+    expect((await timed.start(access)).unwrapErr()).toEqual({ kind: 'UNAVAILABLE', retryAt: new Date('2026-10-12T10:02:00.000Z') });
+    google.failNext('GET', /\/profile$/, 429, 1, { error: { code: 429 } });
+    expect((await timed.start(access)).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' }); // none said: the caller's own backoff
+  });
+
+  it('resumes a history longer than one run can read from where it stopped, never from the start again', async () => {
+    const short = new GmailMailbox({ oauth: new GoogleOAuthClient({ clientId: 'client-1', clientSecret: 'secret-1', ...google.endpoints() }), sealer, gmailApiUrl: google.endpoints().gmailApiUrl, clock: new FakeClock(new Date()), historyPages: 2 });
+    const { cursor } = (await short.start(access)).unwrap();
+    const ids = ['1', '2', '3', '4', '5', '6'].map((n) => google.deliver(ADDRESS, message(`backlog-${n}`)).id);
+    const first = (await short.changesSince(access, cursor)).unwrap();
+    expect(first.changes.map((change) => change.providerMessageId)).toEqual(ids.slice(0, 4));
+    expect(first.cursor).not.toBe(cursor);
+    const second = (await short.changesSince(access, first.cursor)).unwrap();
+    expect(second.changes.map((change) => change.providerMessageId)).toEqual(ids.slice(4));
+  });
+
+  it('finds the processed label again when a person deleted it in Gmail', async () => {
+    const one = google.deliver(ADDRESS, message('label-1'));
+    expect((await mailbox.markProcessed(access, one.id)).isOk()).toBe(true);
+    google.deleteLabel(ADDRESS, 'Tasuke/Procesado');
+    const two = google.deliver(ADDRESS, message('label-2'));
+    expect((await mailbox.markProcessed(access, two.id)).isOk()).toBe(true);
+    expect(google.labelsOf(ADDRESS, two.id)).toContain('Tasuke/Procesado');
   });
 
   it('answers REVOKED once Google revoked the token (a password change), on the next call', async () => {

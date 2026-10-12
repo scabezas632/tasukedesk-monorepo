@@ -24,6 +24,8 @@ export interface GmailMailboxDeps {
   readonly gmailApiUrl: string;
   readonly clock: Clock;
   readonly fetchImpl?: typeof fetch;
+  /** Pages of history one run reads at most (50 by default); a longer backlog is resumed by the next run. */
+  readonly historyPages?: number;
 }
 
 type Answer = { readonly status: number; readonly body: Record<string, unknown>; readonly retryAfter: string | null };
@@ -68,7 +70,8 @@ export class GmailMailbox implements Mailbox {
     const ids: string[] = [];
     let pageToken: string | undefined;
     let latest = cursor;
-    for (let page = 0; page < HISTORY_PAGES; page += 1) {
+    let lastRecord: string | undefined;
+    for (let page = 0; page < (this.deps.historyPages ?? HISTORY_PAGES); page += 1) {
       const answer = await this.call(access, {
         method: 'GET',
         path: '/gmail/v1/users/me/history',
@@ -81,6 +84,7 @@ export class GmailMailbox implements Mailbox {
       const body = answer.unwrap().body;
       for (const record of Array.isArray(body['history']) ? body['history'] : []) {
         if (!isRecord(record)) continue;
+        if (typeof record['id'] === 'string' || typeof record['id'] === 'number') lastRecord = String(record['id']);
         for (const added of Array.isArray(record['messagesAdded']) ? record['messagesAdded'] : []) {
           const id = isRecord(added) && isRecord(added['message']) ? added['message']['id'] : undefined;
           if (typeof id === 'string') ids.push(id);
@@ -96,8 +100,9 @@ export class GmailMailbox implements Mailbox {
       pageToken = typeof body['nextPageToken'] === 'string' ? body['nextPageToken'] : undefined;
       if (pageToken === undefined) return Ok({ changes: unique(ids), cursor: latest });
     }
-    // A backlog longer than the pages read in one run: what was read is handed over, and the cursor stays, so the next run reads the rest (idempotent).
-    return Ok({ changes: unique(ids), cursor });
+    // A backlog longer than the pages read in one run: what was read is handed over, and the cursor moves to the last record read, so the next run reads
+    // what follows it (never the same pages again, which would stall a long backlog for good).
+    return Ok({ changes: unique(ids), cursor: lastRecord ?? cursor });
   }
 
   async recent(access: MailboxAccess, days: number): Promise<Result<MailboxChanges, MailboxFailure>> {
@@ -139,10 +144,15 @@ export class GmailMailbox implements Mailbox {
   }
 
   async markProcessed(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
-    const label = await this.processedLabelId(access);
-    if (label.isErr()) return label;
-    const answer = await this.call(access, { method: 'POST', path: `/gmail/v1/users/me/messages/${encodeURIComponent(providerMessageId)}/modify`, json: { addLabelIds: [label.unwrap()] } });
-    return answer.isErr() ? answer : Ok(undefined);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const label = await this.processedLabelId(access);
+      if (label.isErr()) return label;
+      const answer = await this.call(access, { method: 'POST', path: `/gmail/v1/users/me/messages/${encodeURIComponent(providerMessageId)}/modify`, json: { addLabelIds: [label.unwrap()] } }, true);
+      if (answer.isErr()) return answer;
+      if (answer.unwrap().status < 300) return Ok(undefined);
+      this.labels.delete(access.mailboxId); // the label this process knew is gone (a person deleted it in Gmail): looked up, or created, again
+    }
+    return Err(unavailable());
   }
 
   async send(access: MailboxAccess, message: { readonly raw: Uint8Array; readonly threadId: string | null }): Promise<Result<SentMail, MailboxFailure | SendRejection>> {

@@ -44,6 +44,7 @@ interface Failure {
   readonly path: RegExp;
   readonly status: number;
   readonly body: unknown;
+  readonly headers: Record<string, string>;
   remaining: number;
 }
 
@@ -196,8 +197,17 @@ export class FakeGoogle {
   }
 
   /** The next `times` requests matching `method` and `path` answer `status` with `body`. */
-  failNext(method: string, path: RegExp, status: number, times = 1, body: unknown = { error: { code: status, message: 'fake failure' } }): void {
-    this.failures.push({ method, path, status, body, remaining: times });
+  failNext(method: string, path: RegExp, status: number, times = 1, body: unknown = { error: { code: status, message: 'fake failure' } }, headers: Record<string, string> = {}): void {
+    this.failures.push({ method, path, status, body, headers, remaining: times });
+  }
+
+  /** A person deleted a label of the mailbox in Gmail (the processed one, for example): its id is gone from the mailbox and its messages. */
+  deleteLabel(email: string, name: string): void {
+    const account = this.account(email);
+    const label = [...account.labels.values()].find((candidate) => candidate.name === name);
+    if (label === undefined) return;
+    account.labels.delete(label.id);
+    for (const message of account.messages.values()) message.labelIds.delete(label.id);
   }
 
   /** What the mailbox sent, oldest first, as raw text. */
@@ -242,7 +252,7 @@ export class FakeGoogle {
     const failure = this.failures.find((candidate) => candidate.remaining > 0 && candidate.method === method && candidate.path.test(url.pathname));
     if (failure !== undefined) {
       failure.remaining -= 1;
-      return send(response, failure.status, failure.body);
+      return send(response, failure.status, failure.body, failure.headers);
     }
     const body = await readBody(request);
     if (url.pathname.startsWith('/_fake/')) return this.control(url, body, response);
@@ -438,8 +448,8 @@ export class FakeGoogle {
   }
 }
 
-function send(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
   response.end(JSON.stringify(body));
 }
 
