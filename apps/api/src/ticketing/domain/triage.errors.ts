@@ -10,3 +10,11 @@ export class TriageNotAllowedError extends DomainError {
     super('This actor does not work the triage queue');
   }
 }
+
+/** ADR-0018: only a ticket in triage is classified. One that has a product already (classified, or opened in one) is not: its product never changes this way. */
+export class TicketNotInTriageError extends DomainError {
+  readonly code = 'TICKET_NOT_IN_TRIAGE';
+  constructor() {
+    super('The ticket is not in triage');
+  }
+}

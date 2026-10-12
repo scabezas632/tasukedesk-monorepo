@@ -178,7 +178,7 @@ export class TicketNotReopenableError extends DomainError {
 /** Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
-  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED') {
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE') {
     super(`The ticket cannot be restored: ${reason}`);
   }
 }

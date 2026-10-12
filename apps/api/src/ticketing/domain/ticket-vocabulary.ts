@@ -49,8 +49,7 @@ export const isMessageVisibility = (value: string): value is MessageVisibility =
  * stale, and it is what listings filter by and what analytics will read without asking the products context.
  * The two system states live outside any workflow and have no status category (ADR-0018, ADR-0024), so SLA, analytics and
  * automations skip them explicitly. A `DISCARDED` ticket keeps why and when it was discarded and the place it was in, which is
- * what restoring it needs (ADR-0024). Only a product ticket can be discarded in this slice: the triage branch of the ADR belongs
- * to the triage team, which does not exist yet, and will widen `previous` to the system state it came from.
+ * what restoring it needs (ADR-0024); a ticket discarded from triage (by the triage team, ADR-0018) had no place, and keeps `null`.
  */
 export const TicketStateType = {
   PRODUCT: 'PRODUCT',
@@ -95,4 +94,5 @@ export type TicketOrigin =
 export type TicketState =
   | ({ readonly type: 'PRODUCT' } & ProductPlace)
   | { readonly type: 'PENDING_TRIAGE' }
-  | { readonly type: 'DISCARDED'; readonly reason: DiscardReason; readonly discardedAt: Date; readonly previous: ProductPlace };
+  /** `previous` is the place it had in its product, or `null` for a ticket discarded from triage (ADR-0024), which had none. */
+  | { readonly type: 'DISCARDED'; readonly reason: DiscardReason; readonly discardedAt: Date; readonly previous: ProductPlace | null };

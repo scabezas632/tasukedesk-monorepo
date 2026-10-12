@@ -1,6 +1,6 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { listTriageTicketsQuerySchema, triageProductListSchema, triageSummarySchema, triageTicketListSchema, triageTicketViewSchema } from '@tasuke/contracts';
-import type { ListTriageTicketsQuery, TriageProductList, TriageSummary, TriageTicketList, TriageTicketView } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { listTriageTicketsQuerySchema, triagedTicketSchema, triageProductListSchema, triageSummarySchema, triageTicketListSchema, triageTicketRequestSchema, triageTicketViewSchema } from '@tasuke/contracts';
+import type { ListTriageTicketsQuery, TriagedTicket, TriageProductList, TriageSummary, TriageTicketList, TriageTicketRequest, TriageTicketView } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -11,6 +11,7 @@ import { GetTriageSummary } from '../../application/get-triage-summary.js';
 import { GetTriageTicket } from '../../application/get-triage-ticket.js';
 import { ListTriageProducts } from '../../application/list-triage-products.js';
 import { ListTriageTickets } from '../../application/list-triage-tickets.js';
+import { TriageTicket } from '../../application/triage-ticket.js';
 
 /** The id of a ticket in a path: any text up to a bound; what is not a ticket's id is "not found", the same as an id that does not exist. */
 const ticketPath = z.object({ id: z.string().min(1).max(100) });
@@ -28,6 +29,7 @@ export class TriageController {
     private readonly listTriageTickets: ListTriageTickets,
     private readonly getTriageTicket: GetTriageTicket,
     private readonly listTriageProducts: ListTriageProducts,
+    private readonly triageTicket: TriageTicket,
   ) {}
 
   /** For any agent: whether the organization has a triage team, whether this agent works the queue, and how many tickets wait (members only). */
@@ -76,5 +78,22 @@ export class TriageController {
   async products(@CurrentActor() actor: AgentActorRef): Promise<TriageProductList> {
     const products = orProblem(await this.listTriageProducts.execute({ actor }));
     return { items: products.map((p) => ({ id: p.productId, name: p.name, prefix: p.prefix })) };
+  }
+
+  /**
+   * `TriageTicket` (ADR-0018): the triage team gives a ticket in triage its product (any that takes tickets: 409 `PRODUCT_NOT_ACCEPTING_TICKETS` otherwise), and with it
+   * its owner help desk and the product's default NEW status. Its `TRI-` number stays and nothing is sent to the customer. The same product again answers the same; another
+   * one is 409 `TICKET_NOT_IN_TRIAGE`. A ticket that changed since the version named is 409 `CONCURRENT_MODIFICATION`. Anybody else gets a 404.
+   */
+  @Post('tickets/:id/classification')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(triagedTicketSchema, { description: 'The ticket belongs to the product now' })
+  @ApiProblems(401, 404, 409, 422, 500)
+  async classify(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: triageTicketRequestSchema }) body: TriageTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TriagedTicket> {
+    const { ticketId, ...rest } = orProblem(
+      await this.triageTicket.execute({ actor, ticketId: path.id, productId: body.productId, ...(body.expectedVersion === undefined ? {} : { expectedVersion: body.expectedVersion }) }),
+    );
+    return { id: ticketId, ...rest };
   }
 }

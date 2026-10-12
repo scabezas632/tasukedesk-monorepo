@@ -150,9 +150,9 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
       await unchanged();
     });
 
-    it('tells nobody that a ticket in triage exists: its branch is the triage team\'s, which is not built yet', async () => {
+    it('tells an agent in no team that a ticket in triage does not exist (any agent with a team discards it: triage-work.spec.ts, ADR-0051)', async () => {
       const inTriage = await store({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      expectErr(await run(ada, 'SPAM', inTriage), TicketNotFoundError);
+      expectErr(await run(agent(GRACE, 'SUPERVISOR', []), 'SPAM', inTriage), TicketNotFoundError);
     });
 
     it.each([['an unknown ticket', '00000000-0000-7000-8000-0000000000ff'], ['an id that is not a UUID', 'IBU-1042']])('does not find %s', async (_, id) => {

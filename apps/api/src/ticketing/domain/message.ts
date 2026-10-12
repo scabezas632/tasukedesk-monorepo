@@ -143,8 +143,8 @@ export class Message extends AggregateRoot<string> {
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
-  static internalNote(input: { ticketId: string; productId: string; agentId: string; body: string; attachmentIds?: readonly string[] }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
-    if (!isCanonicalUuid(input.productId)) return invalid('productId');
+  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[] }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
     const message = Message.create(
       MessageVisibility.INTERNAL,
       { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [] },

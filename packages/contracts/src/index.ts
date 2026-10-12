@@ -134,6 +134,8 @@ export {
   triageTicketListItemSchema,
   triageTicketListSchema,
   triageTicketViewSchema,
+  triageTicketRequestSchema,
+  triagedTicketSchema,
 } from './triage.js';
 export type {
   ListTriageTicketsQuery,
@@ -142,4 +144,6 @@ export type {
   TriageTicketList,
   TriageTicketListItem,
   TriageTicketView,
+  TriageTicketRequest,
+  TriagedTicket,
 } from './triage.js';

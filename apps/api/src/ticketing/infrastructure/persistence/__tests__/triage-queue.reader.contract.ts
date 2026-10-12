@@ -38,7 +38,10 @@ export function triageQueueReaderContract(make: () => Promise<TriageQueueReaderW
       const urgent = await store(aTriageTicket({ minutes: 9, priority: 'URGENT' }));
       const low = await store(aTriageTicket({ minutes: 0, priority: 'LOW' }));
       await store(aTriageTicket({ productId: PRODUCT, ownerTeamId: TEAM, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } })); // classified
+      const discarded = await store(aTriageTicket({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T13:00:00.000Z'), previous: null } }));
       expect(await ids()).toEqual([urgent, waitingLong, waitingLess, low]);
+      // A ticket discarded from triage is stored with no place to go back to, and read back the same way.
+      expect((await world.tickets.findById(discarded)).unwrap().toSnapshot().state).toEqual({ type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T13:00:00.000Z'), previous: null });
       expect(await world.reader.count()).toBe(4);
     });
 

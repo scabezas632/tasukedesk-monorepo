@@ -46,7 +46,8 @@ export const ticketingEventSchemas = {
     originMessageId: id.nullable().optional(),
   }),
   'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('PUBLIC') }),
-  'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('INTERNAL') }),
+  /** `productId` is null for a note of the triage team on a ticket that has no product yet (ADR-0018). */
+  'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('INTERNAL') }),
   /** `from` is the previous assignee, `null` when the ticket had none. There is no event for removing an assignee yet. */
   'ticketing.ticket-assigned': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
   /**
@@ -56,7 +57,8 @@ export const ticketingEventSchemas = {
    */
   'ticketing.ticket-status-changed': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: statusCategory, to: statusCategory, workflowVersion }),
   /** The ticket left the workflow for the system state `DISCARDED` (ADR-0024): why, and the status it was in. The customer is not told. */
-  'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id, reason: discardReason, previousStatusId: id }),
+  /** A ticket discarded from triage by the triage team (ADR-0018) had no product and no status: both are null. */
+  'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id.nullable(), reason: discardReason, previousStatusId: id.nullable() }),
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
   /**
@@ -71,6 +73,11 @@ export const ticketingEventSchemas = {
    */
   'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
+  /**
+   * ADR-0018: the triage team classified a ticket that had no product: the product, its level-1 team that owns the ticket from now on (ADR-0025), and the
+   * default NEW status it starts in on the current version of the product's workflow. Ids only: never the number (the customer's `TRI-` reference).
+   */
+  'ticketing.ticket-triaged': z.strictObject({ ticketId: id, productId: id, ownerTeamId: id, statusId: id, workflowVersion }),
   /** The owner team changed the topic of the ticket (ADR-0042): any topic of the product's tree, by id; `from` is `null` for a ticket that had none, `to` is always a topic. No name of a topic travels. */
   'ticketing.ticket-topic-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
   /**

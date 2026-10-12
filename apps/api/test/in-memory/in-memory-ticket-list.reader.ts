@@ -10,6 +10,7 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
   const { state } = snapshot;
   if (state.type === 'PENDING_TRIAGE' || snapshot.productId === null || snapshot.ownerTeamId === null) throw new Error('A list shows tickets of a product only');
   const place = state.type === 'PRODUCT' ? state : state.previous; // a discarded ticket is listed with the place it had
+  if (place === null) throw new Error('A list shows tickets of a product only'); // discarded from triage: it never had one
   return {
     id: snapshot.id,
     number: snapshot.number,

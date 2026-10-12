@@ -24,6 +24,8 @@ const valid = {
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
   'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
+  // ADR-0018: a ticket in triage got its product, its owner help desk and the NEW status it starts in, on that workflow version.
+  'ticketing.ticket-triaged': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
   'ticketing.reply-scheduled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' },
   'ticketing.reply-cancelled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
@@ -148,6 +150,16 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     it.each([['spam'], ['OTHER'], ['a customer wrote please call me'], ['']])('refuses the reason %j: it is a closed set, and the audit trail keeps it', (reason) => {
       expect(schema.safeParse({ ...event, reason }).success).toBe(false);
     });
+
+    // ADR-0018: the triage team discards a ticket that has no product, and so no status, yet.
+    it('takes a ticket discarded from triage: no product and no status it had, both null and never left out', () => {
+      expect(schema.safeParse({ ...event, productId: null, previousStatusId: null }).success).toBe(true);
+      expect(schema.safeParse({ ticketId: event.ticketId, reason: 'SPAM' }).success).toBe(false);
+    });
+  });
+
+  it('internal-note-added takes a note on a ticket in triage, which has no product yet (ADR-0018)', () => {
+    expect(ticketingEventSchemas['ticketing.internal-note-added'].safeParse({ ...valid['ticketing.internal-note-added'], productId: null }).success).toBe(true);
   });
 
   it('ticket-restored says which status the ticket went back to and on which workflow version, and refuses a version of zero', () => {

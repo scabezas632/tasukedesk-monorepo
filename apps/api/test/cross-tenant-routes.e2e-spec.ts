@@ -187,11 +187,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/transitions`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/transitions`, 409, { statusId: b.statusId }), // not a status of A's workflow
   ],
-  // Triage (ADR-0018, ADR-0051): A's queue (the attacker belongs to a team, so it works it) never shows B's tickets or products.
+  // Triage (ADR-0018, ADR-0051): A's queue (the attacker belongs to a team, so it works it) never shows B's tickets or products, and a ticket of B is nothing to classify from A.
   'GET /v1/triage': () => [probe('attacker', 'GET', '/v1/triage', 200)],
   'GET /v1/triage/tickets': () => [probe('attacker', 'GET', '/v1/triage/tickets', 200)],
   'GET /v1/triage/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/triage/tickets/${b.ticketId}`, NOT_FOUND)],
   'GET /v1/triage/products': () => [probe('attacker', 'GET', '/v1/triage/products', 200)],
+  'POST /v1/triage/tickets/{id}/classification': (a, b) => [
+    probe('attacker', 'POST', `/v1/triage/tickets/${b.ticketId}/classification`, NOT_FOUND, { productId: b.productId }),
+    probe('attacker', 'POST', `/v1/triage/tickets/${a.ticketId}/classification`, NOT_FOUND, { productId: b.productId }),
+  ],
   // Topics.
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
   'PUT /v1/topics/{topicId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/topics/${b.topicId}/name`, NOT_FOUND, { name: 'Hijack' })],

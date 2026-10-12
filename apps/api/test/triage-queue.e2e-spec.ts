@@ -59,3 +59,47 @@ describe('the triage queue through the app', () => {
     expect(w.problem(await w.as(w.http.get('/v1/triage/tickets?cursor=garbage'), w.agent(w.ada)).expect(422)).code).toBe('INVALID_TICKET_QUERY');
   });
 });
+
+/**
+ * Working a ticket in triage through the real wiring (ADR-0018, ADR-0024, ADR-0051): an agent with a team leaves internal notes and discards what is not support; nobody
+ * answers the customer while the ticket has no owner help desk (golden rule 1); an agent in no team is told the ticket does not exist. The audit trail keeps ids only.
+ */
+describe('working a ticket in triage through the app', () => {
+  const w = ticketingWorld();
+  const seed = () => seedTriageTicket(w.connection.db as NonNullable<typeof w.connection.db>, { email: SECRET_EMAIL });
+
+  it('takes an internal note of an agent with a team, which the queue then shows, and refuses a public reply (golden rule 1)', async () => {
+    const ticket = await seed();
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/notes`), w.agent(w.ada)).send({ body: 'Looks like product A' }).expect(201);
+    const view = triageTicketViewSchema.parse((await w.as(w.http.get(`/v1/triage/tickets/${ticket.id}`), w.agent(w.ada)).expect(200)).body);
+    expect(view.messages.map((m) => [m.visibility, m.author.type])).toEqual([['PUBLIC', 'CONTACT'], ['INTERNAL', 'AGENT']]);
+    expect(view.messageCount).toBe(2);
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/replies`), w.agent(w.ada)).send({ body: 'Hello!' }).expect(404);
+    expect(await w.count('messages', { visibility: 'PUBLIC', 'author.type': 'AGENT' })).toBe(0);
+    expect(await w.count('scheduled_tasks')).toBe(0);
+  });
+
+  it('lets an agent with a team discard it: it leaves the queue, the customer is not told, and the audit trail keeps the reason with ids only', async () => {
+    const ticket = await seed();
+    const res = await w.as(w.http.post(`/v1/tickets/${ticket.id}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
+    expect(res.body).toMatchObject({ reason: 'SPAM' });
+    expect((await w.as(w.http.get('/v1/triage'), w.agent(w.ada)).expect(200)).body).toMatchObject({ pending: 0 });
+    expect((await w.as(w.http.get(`/v1/triage/tickets/${ticket.id}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ discard: { reason: 'SPAM' } });
+    await w.dispatcher.drain();
+    const trail = await w.audit.listByAggregate('Ticket', ticket.id);
+    expect(trail.map((e) => [e.eventType, e.facts])).toEqual([['ticketing.ticket-discarded', { ticketId: ticket.id, productId: null, reason: 'SPAM', previousStatusId: null }]]);
+    // ADR-0024 lets the same people restore it within 30 days; the way back to triage is not built yet, so nobody finds it to restore.
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/restore`), w.agent(w.ada)).expect(404);
+  });
+
+  it('tells an agent in no team the ticket does not exist: the supervisor, the administrator of the organization', async () => {
+    const ticket = await seed();
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
+    for (const agentId of [w.sam, w.root]) {
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/notes`), w.agent(agentId)).send({ body: 'Hello' }).expect(404);
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/discard`), w.agent(agentId)).send({ reason: 'SPAM' }).expect(404);
+    }
+    expect(await w.count('messages')).toBe(1);
+    expect((await w.stored(ticket.id))?.['state']).toBe('PENDING_TRIAGE');
+  });
+});

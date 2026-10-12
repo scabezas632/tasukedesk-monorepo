@@ -13,6 +13,7 @@ import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
+import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
 export interface AddInternalNoteCommand {
@@ -41,7 +42,8 @@ export type AddInternalNoteError =
  * without a membership and an agent of another product are told the ticket does not exist. The customer who owns it knows it
  * exists, so they are refused instead. A note never leaves through a customer channel (golden rule 2) and a CLOSED ticket is immutable.
  * The note announces itself (`internal-note-added`); the ticket only counts it. Its files (ADR-0049) are linked in the same unit of work and are as internal
- * as the note: they never leave through a customer channel either.
+ * as the note: they never leave through a customer channel either. A ticket in triage (no product yet)
+ * takes the notes of any agent with a team (ADR-0018, ADR-0051), and its event has no product.
  */
 export class AddInternalNote {
   constructor(
@@ -61,13 +63,19 @@ export class AddInternalNote {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      const viewer = this.access.viewerOf(command.actor, ticket);
-      if (viewer.isNone()) return Err(new TicketNotFoundError());
-      if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new NoteNotAllowedError());
+      if (isTriageTicket(ticket)) {
+        // ADR-0018, ADR-0051: a ticket without a product is worked by any agent with a team; nobody else knows it exists.
+        if (!this.access.canWorkTriage(command.actor)) return Err(new TicketNotFoundError());
+      } else {
+        const viewer = this.access.viewerOf(command.actor, ticket);
+        if (viewer.isNone()) return Err(new TicketNotFoundError());
+        if (viewer.unwrap() !== 'AGENT') return Err(new NoteNotAllowedError());
+      }
+      if (command.actor.type !== 'AGENT') return Err(new NoteNotAllowedError());
 
       const attachmentIds = attachmentIdsOf(command.attachmentIds);
       if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId as string, agentId: command.actor.agentId, body: command.body, attachmentIds }, ctx);
+      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, attachmentIds }, ctx);
       if (note.isErr()) return note;
       const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
       if (accepted.isErr()) return accepted;

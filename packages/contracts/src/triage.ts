@@ -60,3 +60,16 @@ export type TriageTicketView = z.infer<typeof triageTicketViewSchema>;
 /** `GET /v1/triage/products`: the products a ticket in triage can go to (the ones that take tickets), by name. */
 export const triageProductListSchema = z.object({ items: z.array(z.object({ id, name: z.string(), prefix: z.string() })) }).meta({ id: 'TriageProductList' });
 export type TriageProductList = z.infer<typeof triageProductListSchema>;
+
+/**
+ * `POST /v1/triage/tickets/:id/classification` (ADR-0018, `TriageTicket`): the product a ticket in triage goes to. `expectedVersion` is the `version` of the ticket the
+ * agent read; a ticket that changed since is refused (409 `CONCURRENT_MODIFICATION`). STRICT.
+ */
+export const triageTicketRequestSchema = z.strictObject({ productId: id, expectedVersion: z.number().int().min(0).optional() }).meta({ id: 'TriageTicketRequest' });
+export type TriageTicketRequest = z.infer<typeof triageTicketRequestSchema>;
+
+/** Where the ticket went: its product, the help desk that owns it from now on and the NEW status it starts in. Its `TRI-` number does not change. */
+export const triagedTicketSchema = z
+  .object({ id, productId: id, ownerTeamId: id, statusId: id, statusCategory: z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']) })
+  .meta({ id: 'TriagedTicket' });
+export type TriagedTicket = z.infer<typeof triagedTicketSchema>;

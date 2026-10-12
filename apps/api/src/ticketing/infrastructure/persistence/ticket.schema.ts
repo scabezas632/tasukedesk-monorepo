@@ -29,9 +29,10 @@ export interface TicketDoc extends VersionedDoc {
   workflowVersion: number | null;
   /**
    * Only for `DISCARDED` (ADR-0024), null otherwise: why and when it was discarded and the place it was in (what a restore needs), which is
-   * where the three fields above went. Not personal data: a reason from a closed set, an instant and ids.
+   * where the three fields above went (`previous` null for a ticket discarded from triage, which had none). Not personal data: a reason from a closed set,
+   * an instant and ids.
    */
-  discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } } | null;
+  discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } | null } | null;
   priority: string;
   /** `PRIORITY_RANK` of `priority` (URGENT 0 to LOW 3), kept next to it because the list sorts by it and a store cannot sort the words in that order. Derived, never chosen. */
   priorityRank: number;
@@ -102,7 +103,8 @@ const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
         },
         { _id: false },
       ),
-      required: true,
+      required: false, // null for a ticket discarded from triage (ADR-0018): it had no place in a product
+      default: null,
     },
   },
   { _id: false },

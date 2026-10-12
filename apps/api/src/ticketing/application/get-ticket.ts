@@ -134,7 +134,7 @@ export class GetTicket {
   private async customerView(ticket: Ticket): Promise<CustomerTicketView | undefined> {
     const [thread, category] = await Promise.all([this.messages.findCustomerVisibleByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
-    const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous.statusCategory : category;
+    const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous?.statusCategory : category; // no place: discarded from triage, never a customer's view
     if (statusCategory === undefined) return undefined;
     const files = await this.filesOf(thread, 'CONTACT');
     return {
@@ -155,7 +155,7 @@ export class GetTicket {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     // A discarded ticket is in no workflow (ADR-0024): the agent reads the place it had when it was discarded, and why and when.
-    const place = snapshot.state.type === 'PRODUCT' ? { ...snapshot.state, statusCategory: category } : snapshot.state.type === 'DISCARDED' ? snapshot.state.previous : undefined;
+    const place = snapshot.state.type === 'PRODUCT' ? { ...snapshot.state, statusCategory: category } : snapshot.state.type === 'DISCARDED' ? (snapshot.state.previous ?? undefined) : undefined;
     if (place === undefined || place.statusCategory === undefined || snapshot.productId === null || snapshot.ownerTeamId === null) {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }

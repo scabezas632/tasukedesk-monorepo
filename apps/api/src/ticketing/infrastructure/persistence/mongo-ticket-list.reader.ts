@@ -120,7 +120,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
   // A ticket in a workflow is in its status; a discarded one is listed with the place it had (ADR-0024). The query only selects documents that have one or the other.
   const discard = doc.state === 'DISCARDED' ? doc.discard : null;
   const place = discard === null ? (doc.statusId !== null && doc.statusCategory !== null ? { statusId: doc.statusId, statusCategory: doc.statusCategory } : undefined) : discard.previous;
-  if (place === undefined) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but is not in a workflow and was not discarded`);
+  if (place === undefined || place === null) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but is not in a workflow and was not discarded`);
   return {
     id: fromBinary(doc._id),
     number: doc.number,

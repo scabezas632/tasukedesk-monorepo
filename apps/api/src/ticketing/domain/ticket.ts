@@ -9,6 +9,7 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
+import { TicketNotInTriageError } from './triage.errors.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
@@ -73,11 +74,20 @@ export interface StatusMove {
   readonly statusCategory: StatusCategory;
 }
 
+/** Where a ticket in triage goes when it is classified (ADR-0018): the product, its level-1 team (ADR-0025), its default NEW status and its current workflow version. */
+export interface TriageTarget {
+  readonly productId: string;
+  readonly ownerTeamId: string;
+  readonly statusId: string;
+  readonly workflowVersion: number;
+}
+
 /** What a ticket remembers of being discarded (ADR-0024): why, when, and the place it was in, which restoring it needs. */
 export interface DiscardInfo {
   readonly reason: DiscardReason;
   readonly discardedAt: Date;
-  readonly previous: ProductPlace;
+  /** The place it had in its product, or `null` when it was discarded from triage (ADR-0018): it had none. */
+  readonly previous: ProductPlace | null;
 }
 
 export interface OpenTicketInput {
@@ -114,6 +124,7 @@ export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
+export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -184,8 +195,8 @@ function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined 
  * The customer-facing case (docs/03). The help desk owns it (`ownerTeamId`, ADR-0025), it runs on one version of its product's
  * workflow, and its status (with its category), assignee and counters are all it keeps: messages are their own aggregate in their own
  * collection, and the ticket only counts them. It is opened, counts messages, is assigned, moves between statuses (the use case
- * evaluates the conditions and validators of the workflow), is discarded and restored (ADR-0024). Triage is modelled (`PENDING_TRIAGE`)
- * and no behavior reaches it yet.
+ * evaluates the conditions and validators of the workflow), is discarded and restored (ADR-0024). A ticket in triage (`PENDING_TRIAGE`, ADR-0018) takes
+ * internal notes, is discarded by the triage team or classified into a product (`triage`).
  *
  * Rules that span aggregates are the use cases' (the assignee belongs to the owner team; the topic belongs to the product).
  * The ticket does not know status categories: the caller reads the category of its status and hands it in where it matters.
@@ -509,23 +520,41 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
+   * Classifies a ticket in triage (ADR-0018, `TriageTicket`): it gets its product, the product's level-1 team as its owner for good (ADR-0025), and the product's
+   * default NEW status on the CURRENT version of its workflow, all chosen by the use case (the product is another context's). Its `TRI-` number stays (the customer
+   * may have seen it), and so do its priority, its messages and its creation instant: the SLA of the product counts from there, the time in triage included. The
+   * event carries ids only. A ticket discarded from triage is out of the queue, and one that has a product already is not in triage.
+   */
+  triage(target: TriageTarget, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError | TicketNotInTriageError> {
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
+    if (current.type !== TicketStateType.PENDING_TRIAGE) return Err(new TicketNotInTriageError());
+    if (!isCanonicalUuid(target.productId)) return invalid('productId');
+    if (!isCanonicalUuid(target.ownerTeamId)) return invalid('ownerTeamId');
+    if (!isCanonicalUuid(target.statusId)) return invalid('statusId');
+    if (!Number.isSafeInteger(target.workflowVersion) || target.workflowVersion < 1) return invalid('workflowVersion');
+    const { productId, ownerTeamId, statusId, workflowVersion } = target;
+    this.state = { ...this.state, productId, ownerTeamId, state: { type: TicketStateType.PRODUCT, statusId, statusCategory: StatusCategory.NEW, workflowVersion } };
+    this.record(eventOf(TICKET_TRIAGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, ownerTeamId, statusId, workflowVersion }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
    * Takes the ticket out of every workflow, for a reason (ADR-0024). Allowed for a product ticket whose status is of category NEW:
    * the category, never the name of the status. That nobody has answered it publicly (and who may discard it) are not the ticket's
    * to know: they come from the messages and from the roles, so the use case checks them. It is never deleted: it keeps why, when
-   * and where it was, and the customer is not told. One in triage has its own branch (the triage team), not built yet.
+   * and where it was, and the customer is not told. A ticket in triage is discarded by the triage team (ADR-0018): it had no place in a
+   * product, so it keeps `null` as the place it came from.
    */
   discard(reason: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotDiscardableError> {
     if (!isDiscardReason(reason)) return invalid('reason');
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotDiscardableError('ALREADY_DISCARDED'));
-    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotDiscardableError('PENDING_TRIAGE'));
-    if (current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
-    const productId = this.state.productId as string; // a product ticket always has one
-    this.state = {
-      ...this.state,
-      state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous: { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } },
-    };
-    this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: current.statusId }, ctx));
+    if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
+    const previous = current.type === TicketStateType.PRODUCT ? { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } : null;
+    const { productId } = this.state; // null for a ticket in triage
+    this.state = { ...this.state, state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous } };
+    this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: previous === null ? null : previous.statusId }, ctx));
     return Ok(undefined);
   }
 
@@ -553,18 +582,19 @@ export class Ticket extends AggregateRoot<string> {
    * facts of the ticket alone, so a use case asks them BEFORE it asks the products context where the ticket would go: an expired ticket is
    * expired, whatever its old status or its product have become. Answers where it was discarded from, which is what choosing the place needs.
    */
-  restorable(ctx: DomainContext): Result<DiscardInfo, TicketNotRestorableError> {
+  restorable(ctx: DomainContext): Result<DiscardInfo & { readonly previous: ProductPlace }, TicketNotRestorableError> {
     const info = this.discardInfo();
     if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
+    if (info.previous === null) return Err(new TicketNotRestorableError('DISCARDED_FROM_TRIAGE')); // back to triage is ADR-0024's, and not built yet
     if (ctx.now.getTime() - info.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
-    return Ok(info);
+    return Ok({ ...info, previous: info.previous });
   }
 
   /** Why, when and from where the ticket was discarded, as a copy; `undefined` for a ticket that is not discarded. */
   discardInfo(): DiscardInfo | undefined {
     const current = this.state.state;
     if (current.type !== TicketStateType.DISCARDED) return undefined;
-    return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: { ...current.previous } };
+    return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: current.previous === null ? null : { ...current.previous } };
   }
 
   toSnapshot(): TicketSnapshot {
@@ -581,7 +611,7 @@ export class Ticket extends AggregateRoot<string> {
 }
 
 function copyState(state: TicketState): TicketState {
-  return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: { ...state.previous } } : { ...state };
+  return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: state.previous === null ? null : { ...state.previous } } : { ...state };
 }
 
 function copy(snapshot: TicketSnapshot): TicketSnapshot {

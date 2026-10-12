@@ -10,6 +10,7 @@ import { TicketDiscardNotAllowedError, TicketNotDiscardableError, TicketNotFound
 import type { InvalidTicketDataError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { DiscardReason } from '../domain/ticket-vocabulary.js';
 import { loadTicket } from './load-ticket.js';
+import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
 export interface DiscardTicketCommand {
@@ -35,7 +36,7 @@ export type DiscardTicketError = TicketNotFoundError | TicketDiscardNotAllowedEr
  * OWNER team with at least AGENT in the product (the policy); whoever does not see the ticket is told it does not exist, and one who sees
  * it and may not (a SUPERVISOR outside the team, the customer) is refused. What the ticket must be: in a status of category NEW (the
  * category, never the name) and never answered in public by an agent in any delivery state (the messages say; the aggregate does not know them).
- * A ticket in triage is nobody's here: its branch is the triage team's, which does not exist yet.
+ * A ticket in triage (no product yet) is discarded by any agent with a team (ADR-0024, ADR-0051), and only them.
  */
 export class DiscardTicket {
   constructor(
@@ -52,8 +53,13 @@ export class DiscardTicket {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
-      if (!this.access.canDiscard(command.actor, ticket)) return Err(new TicketDiscardNotAllowedError());
+      if (isTriageTicket(ticket)) {
+        // ADR-0024, ADR-0051: a ticket in triage is discarded by any agent with a team; nobody else knows it exists.
+        if (!this.access.canWorkTriage(command.actor)) return Err(new TicketNotFoundError());
+      } else {
+        if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
+        if (!this.access.canDiscard(command.actor, ticket)) return Err(new TicketDiscardNotAllowedError());
+      }
 
       const discarded = ticket.discard(command.reason, ctx);
       if (discarded.isErr()) return discarded;

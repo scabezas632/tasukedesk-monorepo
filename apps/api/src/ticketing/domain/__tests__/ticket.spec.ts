@@ -662,10 +662,8 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       },
     );
 
-    it('refuses a ticket that is already discarded, and one in triage (that branch belongs to the triage team, which does not exist yet)', () => {
+    it('refuses a ticket that is already discarded (one in triage is discarded by the triage team: ticket-triage.spec.ts)', () => {
       expect(expectErr(loaded({ state: DISCARDED_STATE }).discard('SPAM', ctx()), TicketNotDiscardableError).reason).toBe('ALREADY_DISCARDED');
-      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      expect(expectErr(triage.discard('SPAM', ctx()), TicketNotDiscardableError).reason).toBe('PENDING_TRIAGE');
     });
 
     it('takes nothing once it is discarded: no message, no assignee, no move', () => {
