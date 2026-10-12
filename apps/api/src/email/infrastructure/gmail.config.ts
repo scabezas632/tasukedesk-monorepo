@@ -1,0 +1,80 @@
+import { registerAs } from '@nestjs/config';
+import { InvalidEnvironmentError } from '../../config/env.js';
+import { isTemplatePlaceholder } from '../../config/template-placeholder.js';
+import { GOOGLE_ENDPOINTS } from './gmail/google-oauth.client.js';
+
+/** The installation's OAuth client at Google (ADR-0048 §2: Internal, in the company's Google Cloud project). */
+export interface GmailOAuthSettings {
+  /** `GMAIL_OAUTH_CLIENT_ID`. */
+  readonly clientId: string;
+  /** `GMAIL_OAUTH_CLIENT_SECRET`: never logged, never returned. */
+  readonly clientSecret: string;
+  /** `GMAIL_OAUTH_REDIRECT_URI`: the panel's callback page, exactly as registered in the OAuth client (`<panel>/settings/mailboxes/callback`). */
+  readonly redirectUri: string;
+}
+
+export interface GmailEndpoints {
+  readonly authorizationUrl: string;
+  readonly tokenUrl: string;
+  readonly revokeUrl: string;
+  readonly gmailApiUrl: string;
+}
+
+export interface GmailConfig {
+  /** `undefined`: the installation has no OAuth client, so no mailbox can be connected (registered mailboxes wait, replies wait). */
+  readonly oauth: GmailOAuthSettings | undefined;
+  /** `GMAIL_POLL_INTERVAL_SECONDS`: how often each connected mailbox is read (ADR-0048 §2, 15 by default). */
+  readonly pollIntervalSeconds: number;
+  /** Google's endpoints. `GMAIL_API_URL` and `GMAIL_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` replace them for tests only (a fake of Google). */
+  readonly endpoints: GmailEndpoints;
+}
+
+export const DEFAULT_GMAIL_CONFIG: GmailConfig = { oauth: undefined, pollIntervalSeconds: 15, endpoints: { ...GOOGLE_ENDPOINTS } };
+
+const read = (env: NodeJS.ProcessEnv, variable: string): string => env[variable]?.trim() ?? '';
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** https, or http on loopback (a panel or a fake on this machine); no credentials and no fragment. */
+function urlOf(env: NodeJS.ProcessEnv, variable: string, fallback?: string): string {
+  const raw = read(env, variable);
+  if (raw === '' && fallback !== undefined) return fallback;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new InvalidEnvironmentError([variable]);
+  }
+  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname));
+  if (!secure || url.username !== '' || url.password !== '' || url.hash !== '' || raw.includes('#')) throw new InvalidEnvironmentError([variable]);
+  return raw.endsWith('/') ? url.href : url.href.replace(/\/$/, ''); // as typed: a bare origin stays without its slash
+}
+
+function oauthOf(env: NodeJS.ProcessEnv): GmailOAuthSettings | undefined {
+  const names = ['GMAIL_OAUTH_CLIENT_ID', 'GMAIL_OAUTH_CLIENT_SECRET', 'GMAIL_OAUTH_REDIRECT_URI'] as const;
+  const values = names.map((name) => read(env, name));
+  if (values.every((value) => value === '')) return undefined;
+  const missing = names.filter((_, index) => values[index] === '');
+  if (missing.length > 0) throw new InvalidEnvironmentError(missing);
+  const [clientId = '', clientSecret = ''] = values;
+  if (isTemplatePlaceholder(clientId)) throw new InvalidEnvironmentError(['GMAIL_OAUTH_CLIENT_ID']);
+  if (isTemplatePlaceholder(clientSecret)) throw new InvalidEnvironmentError(['GMAIL_OAUTH_CLIENT_SECRET']);
+  return { clientId, clientSecret, redirectUri: urlOf(env, 'GMAIL_OAUTH_REDIRECT_URI') };
+}
+
+export function parseGmailEnv(env: NodeJS.ProcessEnv): GmailConfig {
+  const rawInterval = read(env, 'GMAIL_POLL_INTERVAL_SECONDS');
+  const pollIntervalSeconds = rawInterval === '' ? 15 : /^\d+$/.test(rawInterval) ? Number(rawInterval) : Number.NaN;
+  if (!Number.isSafeInteger(pollIntervalSeconds) || pollIntervalSeconds < 5 || pollIntervalSeconds > 3600) throw new InvalidEnvironmentError(['GMAIL_POLL_INTERVAL_SECONDS']);
+  return {
+    oauth: oauthOf(env),
+    pollIntervalSeconds,
+    endpoints: {
+      authorizationUrl: urlOf(env, 'GMAIL_OAUTH_AUTHORIZATION_URL', GOOGLE_ENDPOINTS.authorizationUrl),
+      tokenUrl: urlOf(env, 'GMAIL_OAUTH_TOKEN_URL', GOOGLE_ENDPOINTS.tokenUrl),
+      revokeUrl: urlOf(env, 'GMAIL_OAUTH_REVOKE_URL', GOOGLE_ENDPOINTS.revokeUrl),
+      gmailApiUrl: urlOf(env, 'GMAIL_API_URL', GOOGLE_ENDPOINTS.gmailApiUrl),
+    },
+  };
+}
+
+export const gmailConfig = registerAs('gmail', (): GmailConfig => parseGmailEnv(process.env));
