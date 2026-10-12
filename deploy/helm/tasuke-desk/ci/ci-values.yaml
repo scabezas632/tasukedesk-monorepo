@@ -3,9 +3,14 @@
 imagePullSecrets:
   - name: ghcr-pull
 
+# The two-name mode with every secret from existing Secrets: what CI renders (it refuses any rendered Secret object).
+# The single-address mode with generated secrets is ci/single-address-values.yaml.
 hosts:
   panel: desk.example.com
   api: api.desk.example.com
+
+generatedSecrets:
+  enabled: false
 
 api:
   existingSecret: tasuke-api

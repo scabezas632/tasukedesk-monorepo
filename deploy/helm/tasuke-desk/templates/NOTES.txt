@@ -1,11 +1,28 @@
 Tasuke Desk {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
 
-Panel: https://{{ include "tasuke.panelHost" . }}
-API:   https://{{ include "tasuke.apiHost" . }}  (GET /v1/health/ready answers {"status":"ready"})
-{{- if .Values.ingress.enabled }}
+Panel: {{ include "tasuke.panelUrl" . }}
+{{- if not (include "tasuke.portForward" .) }}
+API:   {{ include "tasuke.apiUrl" . }}/v1  (GET /v1/health/ready answers {"status":"ready"})
+{{- end }}
+{{- if include "tasuke.portForward" . }}
 
-Address of the ALB, for the two DNS records (CNAME, or an alias record in Route 53):
+No Ingress: reach the panel on this machine (the panel calls the API inside the cluster; the widget and the products cannot reach the API
+in this mode):
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "tasuke.panelName" . }} {{ regexReplaceAll "^.*:([0-9]+)$" (include "tasuke.publicUrl" .) "${1}" }}:{{ .Values.panel.service.port }}
+{{- else if and .Values.ingress.enabled (not .Values.ingress.externalDns.enabled) }}
+
+Address of the ALB, for the DNS record{{ if eq (include "tasuke.addressMode" .) "hosts" }}s{{ end }} (CNAME, or an alias record in Route 53):
   kubectl get ingress {{ include "tasuke.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+{{- end }}
+{{- if eq (include "tasuke.addressMode" .) "publicUrl" }}
+
+First administrator (ADR-0052), unless BOOTSTRAP_ADMIN_* is set: open {{ include "tasuke.panelUrl" . }}/setup and enter the setup code of
+the API log (valid 24 hours; restart the API for a new one):
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "tasuke.apiName" . }} | grep installation_setup_code
+{{- end }}
+{{- if .Values.generatedSecrets.enabled }}
+
+The generated keys live in the Secret {{ include "tasuke.generatedSecretName" . }}: back it up apart from the database (docs/14).
 {{- end }}
 {{- if .Values.migrations.enabled }}
 

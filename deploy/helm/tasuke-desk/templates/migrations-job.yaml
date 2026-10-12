@@ -48,7 +48,7 @@ spec:
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}
           args: ["migrate"]
           envFrom:
-            {{- include "tasuke.apiEnvFrom" . | nindent 12 }}
+            {{- include "tasuke.apiEnvFrom" (dict "ctx" . "job" true) | nindent 12 }}
           env:
             {{- include "tasuke.apiEnv" . | trim | nindent 12 }}
           resources:

@@ -1,4 +1,4 @@
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.panel.env "key" "panel" "reserved" (list "PORT" "HOST" "NUXT_TASUKE_API_URL" "NUXT_PANEL_ORIGIN" "NUXT_TRUSTED_PROXY_HOPS")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.panel.env "key" "panel" "reserved" (list "PORT" "HOST" "NUXT_TASUKE_API_URL" "NUXT_PANEL_ORIGIN" "PUBLIC_URL" "NUXT_TRUSTED_PROXY_HOPS" "NUXT_SESSION_PASSWORD")) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -44,12 +44,19 @@ spec:
             - name: http
               containerPort: 3000
               protocol: TCP
+          {{- if not (or .Values.panel.existingSecret .Values.generatedSecrets.enabled) }}
+          {{- fail "panel.existingSecret is required (the Secret with NUXT_SESSION_PASSWORD) when generatedSecrets.enabled is false" }}
+          {{- end }}
+          {{- if or .Values.panel.existingSecret .Values.panel.extraEnvFrom }}
           envFrom:
+            {{- with .Values.panel.existingSecret }}
             - secretRef:
-                name: {{ required "panel.existingSecret is required (the Secret with NUXT_SESSION_PASSWORD)" .Values.panel.existingSecret }}
+                name: {{ . }}
+            {{- end }}
             {{- with .Values.panel.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- end }}
           env:
             {{- range $name, $value := .Values.panel.env }}
             - name: {{ $name }}
@@ -62,8 +69,22 @@ spec:
             # The panel's server calls the API inside the cluster, never through its public name.
             - name: NUXT_TASUKE_API_URL
               value: {{ printf "http://%s:%d" (include "tasuke.apiName" .) (int .Values.api.service.port) | quote }}
+            {{- if eq (include "tasuke.addressMode" .) "publicUrl" }}
+            # ADR-0052: the same address as the API's; the panel's origin, Origin check and sign-in return addresses derive from it.
+            - name: PUBLIC_URL
+              value: {{ include "tasuke.publicUrl" . | quote }}
+            {{- else }}
             - name: NUXT_PANEL_ORIGIN
               value: {{ printf "https://%s" (include "tasuke.panelHost" .) | quote }}
+            {{- end }}
+            {{- if and .Values.generatedSecrets.enabled (not .Values.panel.existingSecret) }}
+            # The generated session password (ADR-0052); a panel.existingSecret replaces it.
+            - name: NUXT_SESSION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tasuke.generatedSecretName" . }}
+                  key: NUXT_SESSION_PASSWORD
+            {{- end }}
             - name: NUXT_TRUSTED_PROXY_HOPS
               value: {{ .Values.panel.trustedProxyHops | int | toString | quote }}
             {{- with .Values.panel.extraEnv }}

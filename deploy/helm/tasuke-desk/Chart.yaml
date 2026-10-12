@@ -2,7 +2,8 @@ apiVersion: v2
 name: tasuke-desk
 description: >-
   Tasuke Desk on Kubernetes (light profile, ADR-0031): the API, the admin panel, an AWS Load Balancer Controller
-  Ingress and a data migrations Job. MongoDB (for example Atlas) and every secret stay outside the chart.
+  Ingress on one public address (or two names) and a data migrations Job. MongoDB (for example Atlas) and the
+  operator's secrets stay outside the chart; the installation's own keys are generated and kept by it (ADR-0052).
 type: application
 # Chart version and appVersion: placeholders in the repository. The release workflow (.github/workflows/release.yml)
 # packages the chart with both set to the released version (docs/16), so chart X.Y.Z installs the images X.Y.Z:

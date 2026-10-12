@@ -1,4 +1,14 @@
+{{- if and .Values.ingress.enabled (include "tasuke.portForward" .) }}
+{{- fail "publicUrl is a local http address (kubectl port-forward): set ingress.enabled=false, or give the https address of the installation (docs/15)" }}
+{{- end }}
 {{- if .Values.ingress.enabled }}
+{{- $single := eq (include "tasuke.addressMode" .) "publicUrl" }}
+{{- $hostnames := list }}
+{{- if $single }}
+{{- $hostnames = list (include "tasuke.publicHost" .) }}
+{{- else }}
+{{- $hostnames = list (include "tasuke.panelHost" .) (include "tasuke.apiHost" .) }}
+{{- end }}
 {{- with .Values.ingress }}
 {{- if not (has .scheme (list "internet-facing" "internal")) }}
 {{- fail "ingress.scheme must be internet-facing or internal" }}
@@ -51,6 +61,11 @@ metadata:
     {{- with .Values.ingress.loadBalancerAttributes }}
     alb.ingress.kubernetes.io/load-balancer-attributes: {{ . | quote }}
     {{- end }}
+    {{- if .Values.ingress.externalDns.enabled }}
+    # external-dns creates and updates the DNS record of each host, pointing at the ALB (docs/15, deploy/terraform/external-dns).
+    external-dns.alpha.kubernetes.io/hostname: {{ join "," $hostnames | quote }}
+    external-dns.alpha.kubernetes.io/ttl: {{ .Values.ingress.externalDns.ttl | int | toString | quote }}
+    {{- end }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
@@ -60,9 +75,31 @@ spec:
   # ingress.certificateArn is empty.
   tls:
     - hosts:
-        - {{ include "tasuke.panelHost" . | quote }}
-        - {{ include "tasuke.apiHost" . | quote }}
+        {{- range $hostnames }}
+        - {{ . | quote }}
+        {{- end }}
   rules:
+    {{- if $single }}
+    # ADR-0052: one public address. /v1 (the API's major version, every route of the API) goes to the API, everything else to the panel,
+    # whose own routes live under /api and never under /v1. The more specific rule first.
+    - host: {{ include "tasuke.publicHost" . | quote }}
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tasuke.apiName" . }}
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tasuke.panelName" . }}
+                port:
+                  name: http
+    {{- else }}
     - host: {{ include "tasuke.panelHost" . | quote }}
       http:
         paths:
@@ -83,4 +120,5 @@ spec:
                 name: {{ include "tasuke.apiName" . }}
                 port:
                   name: http
+    {{- end }}
 {{- end }}

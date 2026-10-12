@@ -1,0 +1,15 @@
+# ADR-0052, plan B without a domain: the panel on this machine through `kubectl port-forward`, no Ingress. Placeholders only.
+publicUrl: http://localhost:3001
+
+api:
+  existingSecret: tasuke-api
+  # The panel pods' subnets (the panel's server is the one hop that reports the visitor's address).
+  trustedProxies: 10.0.16.0/20,10.0.32.0/20
+  env:
+    AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","clientId":"example.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","allowedDomains":["example.com"]}]'
+
+panel:
+  trustedProxyHops: 0
+
+ingress:
+  enabled: false
