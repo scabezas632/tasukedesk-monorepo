@@ -25,3 +25,5 @@ export const MALWARE_SCANNER = Symbol('MalwareScanner');
 /** `TriageQueueReader`: the read side of the triage queue of the organization (ADR-0018). */
 export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');
 export const EMAIL_CONVERSATION_REPOSITORY = Symbol('EmailConversationRepository');
+/** `MailboxModeGate`: whether a mailbox is READ_ONLY (decision of 2026-10-12); the e-mail context plugs its own into the switchable default. */
+export const MAILBOX_MODE_GATE = Symbol('MailboxModeGate');

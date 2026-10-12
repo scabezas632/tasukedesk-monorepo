@@ -15,6 +15,7 @@ import type { DiscardReason, TicketPriority, TicketSource } from '../domain/tick
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { CustomerChannelCheck } from './customer-channel-check.js';
 
 /** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
 export interface AttachmentView {
@@ -79,6 +80,8 @@ export interface AgentTicketView {
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
+  readonly mailboxReadOnly?: true;
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -119,6 +122,8 @@ export class GetTicket {
     private readonly access: TicketAccessPolicy,
     /** The rows of the files of the messages; without it, no message lists a file. */
     private readonly attachments?: AttachmentRepository,
+    /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
+    private readonly channelCheck?: CustomerChannelCheck,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -164,6 +169,7 @@ export class GetTicket {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
+    const readOnly = (await this.channelCheck?.isReadOnly(snapshot)) === true;
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -185,6 +191,7 @@ export class GetTicket {
       originalSubject: snapshot.originalSubject,
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
+      ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       messages: thread.map((message: Message) => {
         const { id, visibility, author, body, createdAt, reply, email } = message.toSnapshot();
         return {

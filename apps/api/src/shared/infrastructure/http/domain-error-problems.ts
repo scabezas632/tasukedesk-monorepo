@@ -147,7 +147,7 @@ import {
   MailboxNotFoundError,
   MailboxProviderUnavailableError,
 } from '../../../email/domain/email.errors.js';
-import { EmailAlreadyReceivedError } from '../../../ticketing/domain/ticketing.errors.js';
+import { EmailAlreadyReceivedError, MailboxReadOnlyError } from '../../../ticketing/domain/ticketing.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -314,6 +314,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MailboxProviderUnavailableError, 503, 'Mail provider unavailable'],
   // Never reaches a caller over HTTP (e-mail intake answers it as a replay); a row so that it would be a 409 if it ever did.
   [EmailAlreadyReceivedError, 409, 'Email already received'],
+  [MailboxReadOnlyError, 409, 'Mailbox is read only'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

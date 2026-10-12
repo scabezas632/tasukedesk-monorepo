@@ -47,6 +47,7 @@ import type { CustomerReplyChannel } from './application/ports/customer-reply.ch
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
 import { NotConfiguredReplyChannel } from './infrastructure/delivery/not-configured-reply-channel.js';
+import { SwitchableMailboxModeGate } from './infrastructure/delivery/switchable-mailbox-mode-gate.js';
 import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
 import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
@@ -70,6 +71,8 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
+import { CustomerChannelCheck } from './application/customer-channel-check.js';
+import type { MailboxModeGate } from './application/ports/mailbox-mode.gate.js';
 import { ReceiveEmail } from './application/receive-email.js';
 import type { InternalSenderDirectory } from './application/ports/internal-sender.directory.js';
 import type { EmailConversationRepository } from './domain/email-conversation.repository.js';
@@ -118,7 +121,7 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -355,12 +358,18 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: GetTicket,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository) =>
-        new GetTicket(tickets, messages, statuses, policy, attachments),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository, channelCheck: CustomerChannelCheck) =>
+        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
+    { provide: MAILBOX_MODE_GATE, useFactory: () => new SwitchableMailboxModeGate() },
+    {
+      provide: CustomerChannelCheck,
+      useFactory: (gate: MailboxModeGate, conversations: EmailConversationRepository) => new CustomerChannelCheck(gate, conversations),
+      inject: [MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY],
+    },
     { provide: CUSTOMER_REPLY_CHANNEL, useFactory: (clock: Clock) => new SwitchableReplyChannel(new NotConfiguredReplyChannel(clock)), inject: [CLOCK] },
     {
       provide: ReplyToCustomer,
@@ -377,7 +386,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         contexts: DomainContextFactory,
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
-      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits }),
+        channelCheck: CustomerChannelCheck,
+      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -391,6 +401,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         DOMAIN_CONTEXT_FACTORY,
         ATTACHMENT_REPOSITORY,
         attachmentsConfig.KEY,
+        CustomerChannelCheck,
       ],
     },
     {
@@ -401,15 +412,15 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ResendReply,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork, contexts }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory, channelCheck: CustomerChannelCheck) =>
+        new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork, contexts, channelCheck }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CustomerChannelCheck],
     },
     {
       provide: DeliverReply,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore, conversations: EmailConversationRepository) =>
-        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore, conversations: EmailConversationRepository, channelCheck: CustomerChannelCheck) =>
+        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck],
     },
     {
       provide: ApplyReplyDeliveredEffects,
@@ -459,6 +470,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
   ],
-  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

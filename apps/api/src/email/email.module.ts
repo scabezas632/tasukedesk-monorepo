@@ -45,7 +45,10 @@ import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
 import type { CustomerReplyChannel } from '../ticketing/application/ports/customer-reply.channel.js';
-import { CUSTOMER_REPLY_CHANNEL } from '../ticketing/ticketing.tokens.js';
+import { CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE } from '../ticketing/ticketing.tokens.js';
+import type { MailboxModeGate } from '../ticketing/application/ports/mailbox-mode.gate.js';
+import { SwitchableMailboxModeGate } from '../ticketing/infrastructure/delivery/switchable-mailbox-mode-gate.js';
+import { SupportMailboxModeGate } from './infrastructure/support-mailbox-mode.gate.js';
 import { SwitchableReplyChannel } from '../ticketing/infrastructure/delivery/switchable-reply-channel.js';
 import { EmailReplyChannel } from './infrastructure/outbound/email-reply.channel.js';
 import { MongoSentReplyLedger, SentReplySchema } from './infrastructure/persistence/mongo-sent-reply.ledger.js';
@@ -83,11 +86,14 @@ class EmailTaskRegistration implements OnModuleInit {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(CUSTOMER_REPLY_CHANNEL) private readonly customerChannel: CustomerReplyChannel,
     @Inject(EmailReplyChannel) private readonly emailChannel: EmailReplyChannel,
+    @Inject(MAILBOX_MODE_GATE) private readonly modeGate: MailboxModeGate,
+    @Inject(SUPPORT_MAILBOX_REPOSITORY) private readonly mailboxes: SupportMailboxRepository,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new PollMailboxTaskHandler(this.poll, this.clock, new NestAppLogger(PollMailboxTaskHandler.name)));
     if (this.customerChannel instanceof SwitchableReplyChannel) this.customerChannel.use(this.emailChannel);
+    if (this.modeGate instanceof SwitchableMailboxModeGate) this.modeGate.use(new SupportMailboxModeGate(this.mailboxes)); // READ_ONLY mailboxes send nothing
   }
 }
 

@@ -7,8 +7,9 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { ReplyDeliveryInProgressError, ReplyDeliveryStateError, ReplyNotAllowedError } from '../domain/ticketing.errors.js';
+import { MailboxReadOnlyError, ReplyDeliveryInProgressError, ReplyDeliveryStateError, ReplyNotAllowedError } from '../domain/ticketing.errors.js';
 import type { MessageNotFoundError, TicketNotFoundError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { categoryOfTicket } from './load-ticket.js';
 import { loadReplyOf, moveReply } from './load-reply.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -30,9 +31,11 @@ export interface ResendReplyDeps {
   readonly scheduler: Scheduler;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
+  readonly channelCheck?: CustomerChannelCheck;
 }
 
-export type ResendReplyError = TicketNotFoundError | MessageNotFoundError | ReplyNotAllowedError | TicketNotModifiableError | ReplyDeliveryStateError | ReplyDeliveryInProgressError | ConcurrencyError;
+export type ResendReplyError = TicketNotFoundError | MessageNotFoundError | ReplyNotAllowedError | MailboxReadOnlyError | TicketNotModifiableError | ReplyDeliveryStateError | ReplyDeliveryInProgressError | ConcurrencyError;
 
 /**
  * «Reenviar» (ADR-0048 §9): a member of the ticket's owner help desk team, with the policy of `ReplyToCustomer` (golden rule 1), sends a FAILED reply again:
@@ -54,6 +57,7 @@ export class ResendReply {
     const repliable = ticket.ensureRepliable(await categoryOfTicket(statuses, ticket));
     if (repliable.isErr()) return repliable;
     if (reply.deliveryStatus !== 'FAILED') return Err(new ReplyDeliveryStateError(reply.deliveryStatus));
+    if (await this.deps.channelCheck?.isReadOnly(ticket.toSnapshot())) return Err(new MailboxReadOnlyError());
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return unitOfWork.run(async (): Promise<Result<{ messageId: string; sendAt: Date }, ResendReplyError>> => {
       const task = await scheduler.schedule(deliveryTaskOf(reply.id, ctx.now));

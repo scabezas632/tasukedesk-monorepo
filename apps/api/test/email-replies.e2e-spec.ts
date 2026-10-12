@@ -108,4 +108,31 @@ describe('email through the app: replies', () => {
     expect(((await w.as(w.http.get('/v1/mailboxes'), await world.productAdminOf(w.productA)).expect(200)).body as { items: Array<{ status: string }> }).items[0]?.status).toBe('DISCONNECTED');
     expect(google.sent(SUPPORT)).toHaveLength(0);
   });
+
+  describe('of a READ_ONLY mailbox (decision of 2026-10-12)', () => {
+    const setMode = (mode: 'ACTIVE' | 'READ_ONLY') => w.as(w.http.put(`/v1/mailboxes/${support}`), admin).send({ aliases: [], plusAddressing: false, mode }).expect(204);
+    const view = async () => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { mailboxReadOnly?: boolean; messages: Array<{ id: string; reply: { status: string; failureReason: string | null } | null }> };
+
+    it('refuses a public reply with 409 MAILBOX_READ_ONLY and sends nothing, while internal notes still work', async () => {
+      await setMode('READ_ONLY');
+      expect((await view()).mailboxReadOnly).toBe(true);
+      const refused = await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'Hola' }).expect(409);
+      expect(w.problem(refused).code).toBe('MAILBOX_READ_ONLY');
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'Lo vemos en Zendesk' }).expect(201);
+      expect(google.sent(SUPPORT)).toEqual([]);
+    });
+
+    it('fails a reply that waited when the mailbox became READ_ONLY, and never sends it after switching back; new replies leave again', async () => {
+      const waiting = await reply('Ya salió hoy.');
+      await setMode('READ_ONLY');
+      expect(await deliver(waiting)).toEqual({ kind: 'COMPLETED' });
+      expect((await view()).messages.find((message) => message.id === waiting)?.reply).toMatchObject({ status: 'FAILED', failureReason: 'MAILBOX_READ_ONLY' });
+      await setMode('ACTIVE');
+      expect((await view()).mailboxReadOnly).toBeUndefined();
+      expect(await deliver(waiting)).toEqual({ kind: 'COMPLETED' });
+      expect(google.sent(SUPPORT)).toEqual([]);
+      expect(await deliver(await reply('Ahora sí.'))).toEqual({ kind: 'COMPLETED' });
+      expect(google.sent(SUPPORT)).toHaveLength(1);
+    });
+  });
 });

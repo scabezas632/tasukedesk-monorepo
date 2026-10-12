@@ -90,6 +90,8 @@ export const ReplyFailureReason = {
   RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
   /** ADR-0049 §5: a file of the reply was found infected, or the scanner did not clear it in time: the reply never leaves with it. */
   ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
+  /** Decision of 2026-10-12: the ticket's mailbox became READ_ONLY while the reply waited; it never leaves, and switching back does not send it. */
+  MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
 } as const;
 export type ReplyFailureReason = (typeof ReplyFailureReason)[keyof typeof ReplyFailureReason];
 export const REPLY_FAILURE_REASONS: readonly ReplyFailureReason[] = Object.freeze(Object.values(ReplyFailureReason));

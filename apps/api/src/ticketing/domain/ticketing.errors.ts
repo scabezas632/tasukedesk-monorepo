@@ -329,6 +329,17 @@ export class ReplyDeliveryStateError extends DomainError {
 }
 
 /** A product without its reply settings (it does not exist, or is not ready): no reply can be scheduled in it. */
+/**
+ * The ticket's mail comes through a READ_ONLY («shadow») mailbox (decision of 2026-10-12): Tasuke reads it next to another help desk and never writes to the
+ * customer from it. Internal notes still work; switching the mailbox to ACTIVE allows replies from then on.
+ */
+export class MailboxReadOnlyError extends DomainError {
+  readonly code = 'MAILBOX_READ_ONLY';
+  constructor() {
+    super('The mailbox of this ticket is read-only: nothing is sent to the customer');
+  }
+}
+
 export class ReplySettingsUnavailableError extends DomainError {
   readonly code = 'REPLY_SETTINGS_UNAVAILABLE';
   constructor() {

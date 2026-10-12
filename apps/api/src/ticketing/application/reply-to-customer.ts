@@ -11,10 +11,11 @@ import { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { AttachmentNotFoundError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
@@ -50,11 +51,14 @@ export interface ReplyToCustomerDeps {
   /** The rows of the files a reply may send and the limits of the installation; without them, a reply with files is a wiring fault. */
   readonly attachments?: AttachmentRepository;
   readonly limits?: AttachmentLimitsConfig;
+  /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
+  readonly channelCheck?: CustomerChannelCheck;
 }
 
 export type ReplyToCustomerError =
   | TicketNotFoundError
   | ReplyNotAllowedError
+  | MailboxReadOnlyError
   | TicketNotModifiableError
   | InvalidMessageDataError
   | ReplySettingsUnavailableError
@@ -82,6 +86,7 @@ export class ReplyToCustomer {
     if (command.actor.type !== 'AGENT' || !access.canReplyToCustomer(command.actor, ticket)) return Err(new ReplyNotAllowedError());
     const repliable = ticket.ensureRepliable(await categoryOfTicket(statuses, ticket));
     if (repliable.isErr()) return repliable;
+    if (await this.deps.channelCheck?.isReadOnly(ticket.toSnapshot())) return Err(new MailboxReadOnlyError()); // a shadow mailbox: nothing reaches the customer
 
     const productId = ticket.productId as string; // a ticket the policy lets an agent reply on is a product ticket
     const found = await settings.replySettingsFor(productId);

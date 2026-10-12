@@ -21,12 +21,16 @@ import {
   ReplyCancelNotAllowedError,
   ReplyDeliveryInProgressError,
   ReplyDeliveryStateError,
+  MailboxReadOnlyError,
   ReplyNotAllowedError,
   ReplySettingsUnavailableError,
   TicketNotFoundError,
   TicketNotModifiableError,
 } from '../../domain/ticketing.errors.js';
+import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { EmailConversation } from '../../domain/email-conversation.js';
 import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { CustomerChannelCheck } from '../customer-channel-check.js';
 import { DELIVER_REPLY_TASK, deliveryKeyOf } from '../reply-delivery-task.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { ResendReply } from '../resend-reply.js';
@@ -241,6 +245,36 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       const note = expectOk(Message.internalNote({ ticketId: '00000000-0000-7000-8000-0000000000f9', productId: PRODUCT, agentId: ADA, body: 'x' }, contexts.create({ actor: ada })));
       expectOk(await messages.save(note));
       expectErr(await cancel.execute({ actor: ada, ticketId, messageId: note.id }), MessageNotFoundError);
+    });
+  });
+
+  describe('a ticket of a READ_ONLY mailbox (decision of 2026-10-12)', () => {
+    const SHADOW = '00000000-0000-7000-8000-0000000000e9';
+    const readOnly = async (): Promise<{ reply: ReplyToCustomer; resend: ResendReply }> => {
+      const conversations = new InMemoryEmailConversationRepository();
+      expectOk(await conversations.save(EmailConversation.start({ ticketId, participants: ['jane@acme.example.com'], senderAuthenticated: true, thread: { mailboxId: SHADOW, threadId: 't1' } })));
+      const channelCheck = new CustomerChannelCheck({ anyReadOnly: ({ mailboxIds }) => Promise.resolve(mailboxIds.includes(SHADOW)) }, conversations);
+      const deps = { tickets, messages, statuses, access: new TicketAccessPolicy(), settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, channelCheck };
+      return { reply: new ReplyToCustomer(deps), resend: new ResendReply(deps) };
+    };
+
+    it('refuses a public reply in the use case, and schedules nothing (golden rule 1)', async () => {
+      const { reply: guarded } = await readOnly();
+      expectErr(await guarded.execute({ actor: ada, ticketId, body: 'hi' }), MailboxReadOnlyError);
+      expect(scheduler.pending()).toEqual([]);
+      expect(messages.outbox).toEqual([]);
+    });
+
+    it('refuses to send a failed reply again', async () => {
+      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      scheduler.complete(deliveryKeyOf(messageId));
+      const message = await stored(messageId);
+      expectOk(message.startSending());
+      expectOk(message.markFailed('MAILBOX_READ_ONLY', contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+      expectOk(await messages.save(message));
+      const { resend: guarded } = await readOnly();
+      expectErr(await guarded.execute({ actor: grace, ticketId, messageId }), MailboxReadOnlyError);
+      expect((await stored(messageId)).deliveryStatus).toBe('FAILED');
     });
   });
 

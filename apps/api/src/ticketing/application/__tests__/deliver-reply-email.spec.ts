@@ -14,6 +14,7 @@ import { Message } from '../../domain/message.js';
 import type { EmailDetails } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
+import { CustomerChannelCheck } from '../customer-channel-check.js';
 import { DeliverReply } from '../deliver-reply.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -90,5 +91,13 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
     const second = await reply();
     await deliver.execute({ tenantId: TEST_TENANT_ID, messageId: second, attempt: 1 });
     expect(channel.handed[1]?.conversation).toMatchObject({ inReplyTo: 'IBU-1042.abc@acme.example.com', references: ['first@example.org', 'second@example.org', 'IBU-1042.abc@acme.example.com'] });
+  });
+
+  it('fails, without handing it to the channel, a reply whose ticket came through a READ_ONLY mailbox, also one that waited before the switch (decision of 2026-10-12)', async () => {
+    const guarded = new DeliverReply({ tickets, messages, channel, contexts, logger: new FakeAppLogger(), conversations, channelCheck: new CustomerChannelCheck({ anyReadOnly: ({ mailboxIds }) => Promise.resolve(mailboxIds.includes(MAILBOX)) }, conversations) });
+    const messageId = await reply();
+    expect(await guarded.execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).toEqual({ kind: 'COMPLETED' });
+    expect(channel.handed).toEqual([]);
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'MAILBOX_READ_ONLY' });
   });
 });

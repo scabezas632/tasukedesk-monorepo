@@ -15,6 +15,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import type { CustomerChannelCheck } from './customer-channel-check.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
 export const REPLY_DELIVERY_ATTEMPTS = 4;
@@ -56,6 +57,8 @@ export interface DeliverReplyDeps {
   readonly store?: AttachmentStore;
   /** The e-mail conversations (ADR-0048 §8): who is in copy and where the thread is. Without it, an e-mail reply carries no conversation. */
   readonly conversations?: EmailConversationRepository;
+  /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
+  readonly channelCheck?: CustomerChannelCheck;
 }
 
 /** At most this many `Message-ID`s go in `References`: the newest ones. */
@@ -97,6 +100,8 @@ export class DeliverReply {
     if (loaded.isNone()) throw new Error('A reply of a ticket that does not exist'); // a broken store, not an outcome: the runner retries, then fails the task
     const ticket = loaded.unwrap().toSnapshot();
     if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx);
+    // A shadow mailbox (decision of 2026-10-12): a reply that waited when it switched to READ_ONLY never leaves, and is not sent if it switches back.
+    if (await this.deps.channelCheck?.isReadOnly(ticket)) return this.fail(reply, ReplyFailureReason.MAILBOX_READ_ONLY, ctx);
 
     const files = await this.filesOf(reply, run.tenantId);
     if (files === 'INFECTED') return this.fail(reply, ReplyFailureReason.ATTACHMENTS_NOT_CLEARED, ctx);
