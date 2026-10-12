@@ -24,6 +24,8 @@ export interface MessageSnapshot {
   createdAt: Date;
   /** The delivery of a reply to the customer (a PUBLIC message an agent wrote); `null` for every other message. */
   reply: ReplyDetails | null;
+  /** ADR-0049: the files of the message, in the order they were given. They take the visibility of the message (golden rule 2). Empty for most. */
+  attachmentIds: readonly string[];
 }
 
 /** ADR-0008, ADR-0048 §9: `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED` (resend). */
@@ -84,6 +86,8 @@ export interface ScheduleReplyInput {
   readonly signature: string | null;
   readonly senderName: string;
   readonly sendAt: Date;
+  /** The pending uploads the reply sends (ADR-0049); the use case links them in the same unit of work. */
+  readonly attachmentIds?: readonly string[];
 }
 
 export const CUSTOMER_MESSAGE_ADDED = 'ticketing.customer-message-added';
@@ -101,6 +105,9 @@ const invalid = (field: ConstructorParameters<typeof InvalidMessageDataError>[0]
 
 /** The body is kept exactly as it was sent (an e-mail quotes, a person indents). Only an empty one and a NUL are refused. */
 export const isAcceptableMessageBody = (body: string): boolean => body.trim() !== '' && body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
+
+/** ADR-0049 §7 (modifies ADR-0034 §4): a message that carries at least one file may have no text; the other rules of the body stay. */
+const isAcceptableBodyWithFiles = (body: string): boolean => body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a
@@ -134,9 +141,14 @@ export class Message extends AggregateRoot<string> {
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
-  static internalNote(input: { ticketId: string; productId: string; agentId: string; body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static internalNote(input: { ticketId: string; productId: string; agentId: string; body: string; attachmentIds?: readonly string[] }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.productId)) return invalid('productId');
-    const message = Message.create(MessageVisibility.INTERNAL, { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId }, ctx.nextId(), ctx);
+    const message = Message.create(
+      MessageVisibility.INTERNAL,
+      { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [] },
+      ctx.nextId(),
+      ctx,
+    );
     if (message.isErr()) return message;
     const created = message.unwrap();
     created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));
@@ -149,7 +161,12 @@ export class Message extends AggregateRoot<string> {
    */
   static scheduleReply(input: ScheduleReplyInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (!(input.sendAt instanceof Date) || Number.isNaN(input.sendAt.getTime())) return invalid('sendAt');
-    const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId }, ctx.nextId(), ctx);
+    const message = Message.create(
+      MessageVisibility.PUBLIC,
+      { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [] },
+      ctx.nextId(),
+      ctx,
+    );
     if (message.isErr()) return message;
     const created = message.unwrap();
     created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName };
@@ -171,6 +188,11 @@ export class Message extends AggregateRoot<string> {
 
   get authorId(): string {
     return this.state.author.id;
+  }
+
+  /** The files of the message (ADR-0049), in the order they were given. */
+  get attachmentIds(): readonly string[] {
+    return this.state.attachmentIds;
   }
 
   /** The delivery state of a reply; `undefined` for a message that is not one. */
@@ -272,15 +294,19 @@ export class Message extends AggregateRoot<string> {
 
   private static create(
     visibility: MessageVisibility,
-    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string },
+    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[] },
     id: string,
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
+    const attachmentIds = [...(input.attachmentIds ?? [])];
     if (!isCanonicalUuid(input.ticketId)) return invalid('ticketId');
     if (input.productId !== undefined && !isCanonicalUuid(input.productId)) return invalid('productId');
     if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
-    if (!isAcceptableMessageBody(input.body)) return invalid('body');
-    return Ok(new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null }));
+    if (attachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId)) || new Set(attachmentIds).size !== attachmentIds.length) return invalid('attachmentIds');
+    if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body))) return invalid('body');
+    return Ok(
+      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null, attachmentIds }),
+    );
   }
 }
 
@@ -288,6 +314,7 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
   const reply = snapshot.reply ?? null;
   return {
     ...snapshot,
+    attachmentIds: [...(snapshot.attachmentIds ?? [])], // a message stored before ADR-0049 has none
     author: { ...snapshot.author },
     createdAt: new Date(snapshot.createdAt),
     reply:

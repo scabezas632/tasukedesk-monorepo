@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -324,13 +324,13 @@ export class TicketsController {
     return { id: made.ticketId, number: made.number };
   }
 
-  /** An agent that sees the ticket leaves an INTERNAL note on it. */
+  /** An agent that sees the ticket leaves an INTERNAL note on it, with the files they uploaded for it (ADR-0049: as internal as the note). */
   @Post(':id/notes')
   @UseGuards(AgentAuthGuard)
   @ApiOk(messageCreatedSchema, { status: 201 })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
-  async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
-    const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body }));
+  @ApiProblems(401, 403, 404, 409, 413, 422, 500)
+  async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: noteRequestSchema }) body: NoteRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
+    const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body, ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }));
     return { id: messageId };
   }
 }

@@ -57,6 +57,7 @@ import type {
   MessageCreated,
   MoveTopicRequest,
   MyTicketsListParams,
+  NoteRequest,
   OidcAuthorization,
   OpenSessionRequest,
   OpenTicketRequest,
@@ -2272,7 +2273,7 @@ export const getTicketsAddNoteUrl = (id: string,) => {
 }
 
 export const ticketsAddNote = async (id: string,
-    ticketMessageRequest: TicketMessageRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MessageCreated> => {
+    noteRequest: NoteRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MessageCreated> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -2293,7 +2294,7 @@ return tasukeFetch<MessageCreated>(getTicketsAddNoteUrl(id),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(ticketMessageRequest)
+    body: JSON.stringify(noteRequest)
   }
 );}
 

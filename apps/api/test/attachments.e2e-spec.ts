@@ -1,4 +1,4 @@
-import { attachmentSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, attachmentSchema, messageCreatedSchema, replyScheduledSchema } from '@tasuke/contracts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
@@ -9,7 +9,7 @@ import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 const FILE_NAME = 'Cotización de Jane Canary.pdf';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Attachments through the real app (ADR-0049): upload pending, limits, and the cleanup of orphans. */
+/** Attachments through the real app (ADR-0049): upload pending, link with the note or the reply that carries them, limits, and the cleanup of orphans. */
 describe('tickets through the app: attachments', () => {
   const w = ticketingWorld({ scheduler: { enabled: false } }); // the runner is driven by hand, on the fake clock
   let runner: ScheduledTaskRunner;
@@ -22,6 +22,7 @@ describe('tickets through the app: attachments', () => {
   const uploadAs = (who: string, ticketId: string, content: Buffer = FILES.pdf, filename = FILE_NAME) =>
     w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(who)).attach('file', content, { filename, contentType: 'application/octet-stream' });
   const uploaded = async (ticketId: string, content: Buffer = FILES.pdf, filename = FILE_NAME): Promise<string> => attachmentSchema.parse((await uploadAs(w.ada, ticketId, content, filename).expect(201)).body).id;
+  const agentView = async (ticketId: string) => agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
 
   describe('POST /v1/tickets/{id}/attachments', () => {
     it('stores the file pending and answers its name, the type read from its bytes, its size and the scan status', async () => {
@@ -57,13 +58,44 @@ describe('tickets through the app: attachments', () => {
     });
   });
 
-  it('deletes an upload nobody linked a day later, on the scheduler (ADR-0049 §1)', async () => {
+  describe('a note and a reply carry the files uploaded for them', () => {
+    it('links the files of an internal note, which may have no text (ADR-0049 §7)', async () => {
+      const ticketId = await openAsCustomer();
+      const [pdf, png] = [await uploaded(ticketId), await uploaded(ticketId, FILES.png, 'captura.png')];
+      const { id } = messageCreatedSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: '', attachmentIds: [pdf, png] }).expect(201)).body);
+      expect(await w.connection.collection('messages').findOne({ _id: toBinary(id) })).toMatchObject({ visibility: 'INTERNAL', attachmentIds: [toBinary(pdf), toBinary(png)] });
+      expect(await w.count('attachments', { messageId: toBinary(id), state: 'LINKED' })).toBe(2);
+      expect((await agentView(ticketId)).messages.find((m) => m.id === id)?.body).toBe('');
+    });
+
+    it('links the files of a reply, and refuses one another agent uploaded or one already sent (409), writing nothing', async () => {
+      const ticketId = await openAsCustomer();
+      const file = await uploaded(ticketId);
+      const reply = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'Adjunto la cotización', attachmentIds: [file] }).expect(201)).body);
+      expect(await w.connection.collection('attachments').findOne({ _id: toBinary(file) })).toMatchObject({ state: 'LINKED', messageId: toBinary(reply.id) });
+      const messages = await w.count('messages', { ticketId: toBinary(ticketId) });
+      expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'again', attachmentIds: [file] }).expect(409)).code).toBe('ATTACHMENT_NOT_AVAILABLE');
+      expect(await w.count('messages', { ticketId: toBinary(ticketId) })).toBe(messages); // rolled back with its link
+    });
+
+    it('answers 404 for a file that does not exist and 422 for no text and no file', async () => {
+      const ticketId = await openAsCustomer();
+      expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'x', attachmentIds: ['00000000-0000-7000-8000-00000000beef'] }).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND');
+      expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: ' ', attachmentIds: [] }).expect(422)).code).toBe('VALIDATION_FAILED');
+    });
+  });
+
+  it('deletes an upload nobody linked a day later, on the scheduler, and keeps the linked ones (ADR-0049 §1)', async () => {
     const ticketId = await openAsCustomer();
     const orphan = await uploaded(ticketId);
+    const kept = await uploaded(ticketId);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'kept', attachmentIds: [kept] }).expect(201);
     w.clock.advance({ milliseconds: DAY_MS });
     await runner.runDue();
     expect(await w.count('attachments', { _id: toBinary(orphan) })).toBe(0);
     expect(await w.count('attachment_contents.files', { _id: toBinary(orphan) })).toBe(0);
+    expect(await w.count('attachments', { _id: toBinary(kept) })).toBe(1);
+    expect(await w.count('attachment_contents.files', { _id: toBinary(kept) })).toBe(1);
     // A recurring task: it is there again for the next day, with nothing personal in it.
     const task = await w.connection.collection('scheduled_tasks').findOne({ type: 'ticketing.purge-pending-attachments', status: 'PENDING' });
     expect(task).toMatchObject({ payload: {} });

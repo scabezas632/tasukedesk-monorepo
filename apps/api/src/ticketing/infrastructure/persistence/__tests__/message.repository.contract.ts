@@ -57,6 +57,17 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect(reloaded?.toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
     });
 
+    it('persists and reloads the files of a note and of a reply, in their order (ADR-0049)', async () => {
+      const files = ['00000000-0000-7000-8000-0000000000f2', '00000000-0000-7000-8000-0000000000f1'];
+      const withFiles = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '', attachmentIds: files }, ctx()));
+      const replyWithFile = expectOk(
+        Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'See attached', signature: null, senderName: 'Ada', sendAt: clock.now(), attachmentIds: [files[1] as string] }, ctx()),
+      );
+      for (const message of [withFiles, replyWithFile]) expectOk(await world.repository.save(message));
+      expect((await world.repository.findById(withFiles.id)).unwrap().toSnapshot()).toEqual({ ...withFiles.toSnapshot(), version: 1 });
+      expect((await world.repository.findById(replyWithFile.id)).unwrap().attachmentIds).toEqual([files[1]]);
+    });
+
     it('answers the messages of a ticket in the order they were written, whatever the order they were saved in', async () => {
       const first = customer('first');
       clock.advance({ seconds: 10 });
@@ -243,7 +254,7 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
   describe('MessageRepository isolation between tenants (ADR-0030)', () => {
     it('never reads a message of another tenant, by id or in the thread of its ticket', async () => {
       // The shape `ReplyToCustomer` will store (see hasPublicAgentMessage above): a public message of an agent.
-      const message = Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now(), reply: null });
+      const message = Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now(), reply: null, attachmentIds: [] });
       expectOk(await world.repository.save(message));
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findById(message.id)).isNone()).toBe(true);

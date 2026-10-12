@@ -7,8 +7,10 @@ import type { Result } from '../../shared/kernel/result.js';
 import { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { NoteNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentNotFoundError, NoteNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
+import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -19,17 +21,27 @@ export interface AddInternalNoteCommand {
   readonly ticketId: string;
   /** What the agent wrote. Personal data: it only reaches the message. */
   readonly body: string;
+  /** Pending uploads of this agent on this ticket that the note carries (ADR-0049); with one, the body may be empty. */
+  readonly attachmentIds?: readonly string[];
   readonly correlationId?: string;
 }
 
-export type AddInternalNoteError = TicketNotFoundError | NoteNotAllowedError | InvalidMessageDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
+export type AddInternalNoteError =
+  | TicketNotFoundError
+  | NoteNotAllowedError
+  | InvalidMessageDataError
+  | TicketNotModifiableError
+  | TicketAlreadyExistsError
+  | ConcurrencyError
+  | LinkAttachmentsError;
 
 /**
  * An agent leaves an INTERNAL note (docs/04: any agent, `AGENT` or more, with access to the ticket). Access is the policy's: a
  * member of the owner team, or a `SUPERVISOR` or more of the product, who see every team. A specialist, a tenant admin
  * without a membership and an agent of another product are told the ticket does not exist. The customer who owns it knows it
  * exists, so they are refused instead. A note never leaves through a customer channel (golden rule 2) and a CLOSED ticket is immutable.
- * The note announces itself (`internal-note-added`); the ticket only counts it.
+ * The note announces itself (`internal-note-added`); the ticket only counts it. Its files (ADR-0049) are linked in the same unit of work and are as internal
+ * as the note: they never leave through a customer channel either.
  */
 export class AddInternalNote {
   constructor(
@@ -39,6 +51,8 @@ export class AddInternalNote {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The files a note may carry; without it, a note with files is a wiring fault. */
+    private readonly files?: MessageAttachments,
   ) {}
 
   async execute(command: AddInternalNoteCommand): Promise<Result<{ messageId: string }, AddInternalNoteError>> {
@@ -51,7 +65,9 @@ export class AddInternalNote {
       if (viewer.isNone()) return Err(new TicketNotFoundError());
       if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new NoteNotAllowedError());
 
-      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId as string, agentId: command.actor.agentId, body: command.body }, ctx);
+      const attachmentIds = attachmentIdsOf(command.attachmentIds);
+      if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
+      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId as string, agentId: command.actor.agentId, body: command.body, attachmentIds }, ctx);
       if (note.isErr()) return note;
       const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
       if (accepted.isErr()) return accepted;
@@ -59,6 +75,11 @@ export class AddInternalNote {
       if (savedTicket.isErr()) return savedTicket;
       const savedNote = await this.messages.save(note.unwrap());
       if (savedNote.isErr()) return savedNote;
+      if (attachmentIds.length > 0) {
+        if (this.files === undefined) throw new Error('AddInternalNote was wired without attachments');
+        const linked = await linkAttachments(this.files, attachmentIds, { messageId: note.unwrap().id, ticketId: ticket.id, agentId: command.actor.agentId, direction: 'INBOUND' });
+        if (linked.isErr()) return linked;
+      }
       return Ok({ messageId: note.unwrap().id });
     });
   }

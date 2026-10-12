@@ -32,12 +32,15 @@ export class RepliesController {
     private readonly resendReply: ResendReply,
   ) {}
 
-  /** A member of the ticket's owner help desk team replies to the customer: 201 with the reply and when it leaves (the end of the undo window). */
+  /**
+   * A member of the ticket's owner help desk team replies to the customer, with the files they uploaded for it (ADR-0049: at most 10 and 18 MB together by
+   * default, 422 `TOO_MANY_ATTACHMENTS` / 413 `ATTACHMENT_TOO_LARGE`): 201 with the reply and when it leaves (the end of the undo window).
+   */
   @Post(':id/replies')
   @ApiOk(replyScheduledSchema, { status: 201 })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiProblems(401, 403, 404, 409, 413, 422, 500)
   async create(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: replyRequestSchema }) body: ReplyRequest, @CurrentActor() actor: AgentActorRef): Promise<ReplyScheduled> {
-    const { messageId, sendAt } = orProblem(await this.replyToCustomer.execute({ actor, ticketId: path.id, body: body.body }));
+    const { messageId, sendAt } = orProblem(await this.replyToCustomer.execute({ actor, ticketId: path.id, body: body.body, ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }));
     return { id: messageId, sendAt: sendAt.toISOString() };
   }
 

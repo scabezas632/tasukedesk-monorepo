@@ -178,7 +178,7 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
     });
 
     it('refuses a ticket that an agent answered in public, in any delivery state: it is not spam', async () => {
-      expectOk(await messages.save(Message.fromSnapshot({ id: ids.next(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We are on it', createdAt: clock.now(), reply: null })));
+      expectOk(await messages.save(Message.fromSnapshot({ id: ids.next(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We are on it', createdAt: clock.now(), reply: null, attachmentIds: [] })));
       expect(expectErr(await run(ada), TicketNotDiscardableError).reason).toBe('HAS_PUBLIC_REPLY');
       await unchanged();
     });

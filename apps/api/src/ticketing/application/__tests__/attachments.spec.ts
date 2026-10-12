@@ -2,29 +2,39 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FILES } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import {
+  AttachmentNotAvailableError,
+  AttachmentNotFoundError,
   AttachmentTooLargeError,
   AttachmentTypeNotAllowedError,
   AttachmentUploadNotAllowedError,
   InvalidAttachmentError,
+  InvalidMessageDataError,
   TicketNotFoundError,
+  TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
+import { AddInternalNote } from '../add-internal-note.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
+import { ReplyToCustomer } from '../reply-to-customer.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { UploadAttachment } from '../upload-attachment.js';
 
@@ -34,8 +44,10 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const SAM = '00000000-0000-7000-8000-0000000000e3';
 const BOB = '00000000-0000-7000-8000-0000000000e4';
+const MIB = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const agent = (agentId: string, role: 'AGENT' | 'SUPERVISOR', teamIds: readonly string[], productId = PRODUCT): ActorRef => ({
@@ -47,6 +59,7 @@ const agent = (agentId: string, role: 'AGENT' | 'SUPERVISOR', teamIds: readonly 
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
+const grace = agent(GRACE, 'AGENT', [TEAM]);
 const sam = agent(SAM, 'SUPERVISOR', []);
 const bob = agent(BOB, 'AGENT', ['00000000-0000-7000-8000-0000000000b9'], OTHER_PRODUCT);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
@@ -66,6 +79,7 @@ describe('attachments of messages (ADR-0049)', () => {
   const contexts = new DefaultDomainContextFactory(clock, ids);
   const access = new TicketAccessPolicy();
   let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
   let attachments: InMemoryAttachmentRepository;
   let store: InMemoryAttachmentStore;
   let scanner: FixedScanner;
@@ -77,10 +91,28 @@ describe('attachments of messages (ADR-0049)', () => {
   const upload = (actor: ActorRef, filename: string, content: Uint8Array, onTicket = ticketId) =>
     new UploadAttachment({ tickets, access, attachments, store, scanner, scheduler, contexts, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES }).execute({ actor, ticketId: onTicket, filename, content });
   const uploaded = async (actor: ActorRef = ada, filename = 'captura.png', content: Uint8Array = FILES.png): Promise<string> => expectOk(await upload(actor, filename, content)).attachmentId;
+  const note = (actor: ActorRef, body: string, attachmentIds: readonly string[]) => {
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    return new AddInternalNote(tickets, messages, statuses, access, new InMemoryUnitOfWork(), contexts, { attachments, limits }).execute({ actor, ticketId, body, attachmentIds });
+  };
+  const reply = (actor: ActorRef, body: string, attachmentIds: readonly string[]) => {
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const settings = new FakeReplySettingsDirectory();
+    settings.set(PRODUCT, 'Acme Billing');
+    const teams = new FakeTeamDirectory();
+    teams.name(TEAM, 'Soporte Acme');
+    const agents = new FakeAgentDirectory();
+    agents.set(ADA, 'Ada Lovelace');
+    agents.set(GRACE, 'Grace Hopper');
+    return new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits }).execute({ actor, ticketId, body, attachmentIds });
+  };
   const stateOf = async (attachmentId: string) => (await attachments.findById(attachmentId)).unwrap().toSnapshot();
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
     attachments = new InMemoryAttachmentRepository();
     store = new InMemoryAttachmentStore();
     scanner = new FixedScanner();
@@ -164,17 +196,72 @@ describe('attachments of messages (ADR-0049)', () => {
     });
   });
 
+  describe('linking uploads to the message that carries them', () => {
+    it('links the files of an internal note in its unit of work; the note may have no text (ADR-0049 §7)', async () => {
+      const [first, second] = [await uploaded(), await uploaded(ada, 'log.txt', FILES.text)];
+      const { messageId } = expectOk(await note(ada, '', [second, first]));
+      expect((await messages.findById(messageId)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', body: '', attachmentIds: [second, first] });
+      expect(await stateOf(first)).toMatchObject({ state: AttachmentState.LINKED, messageId });
+      expect(await stateOf(second)).toMatchObject({ state: AttachmentState.LINKED, messageId });
+    });
+
+    it('links the files of a reply to the customer', async () => {
+      const file = await uploaded(ada, 'factura.pdf', FILES.pdf);
+      const { messageId } = expectOk(await reply(ada, 'Adjunto la factura', [file]));
+      expect((await messages.findById(messageId)).unwrap().attachmentIds).toEqual([file]);
+      expect(await stateOf(file)).toMatchObject({ state: AttachmentState.LINKED, messageId });
+    });
+
+    it('still refuses a note without text and without files', async () => {
+      expect(expectErr(await note(ada, '  ', []), InvalidMessageDataError).field).toBe('body');
+    });
+
+    it('refuses an upload of another agent, one already sent, and one that does not exist; and links nothing then', async () => {
+      const graces = await uploaded(grace);
+      const mine = await uploaded();
+      expectErr(await note(ada, 'x', [mine, graces]), AttachmentNotAvailableError);
+      expect(await stateOf(mine)).toMatchObject({ state: AttachmentState.PENDING });
+      expectOk(await note(ada, 'first', [mine]));
+      expectErr(await note(ada, 'again', [mine]), AttachmentNotAvailableError);
+      expectErr(await note(ada, 'x', ['00000000-0000-7000-8000-00000000beef']), AttachmentNotFoundError);
+    });
+
+    it('refuses to send a file the scanner has not cleared (ADR-0049 §5)', async () => {
+      scanner.status = ScanStatus.PENDING;
+      const file = await uploaded();
+      expectErr(await reply(ada, 'x', [file]), AttachmentNotAvailableError);
+    });
+
+    it('keeps a reply under 18 MB and 10 files (ADR-0049 §2)', async () => {
+      limits = { ...AttachmentLimits.DEFAULTS, maxFileBytes: 10 * MIB, maxOutboundMessageBytes: FILES.pdf.length * 2 - 1 };
+      const files = [await uploaded(ada, 'a.pdf', FILES.pdf), await uploaded(ada, 'b.pdf', FILES.pdf)];
+      expect(expectErr(await reply(ada, 'x', files), AttachmentTooLargeError).scope).toBe('MESSAGE');
+      expectOk(await note(ada, 'the same files fit in a note', files));
+      limits = { ...AttachmentLimits.DEFAULTS, maxFilesPerMessage: 1 };
+      expectErr(await reply(ada, 'x', [await uploaded(), await uploaded()]), TooManyAttachmentsError);
+    });
+
+    it('links a file named twice once', async () => {
+      const file = await uploaded();
+      const { messageId } = expectOk(await note(ada, 'x', [file, file.toUpperCase()]));
+      expect((await messages.findById(messageId)).unwrap().attachmentIds).toEqual([file]);
+    });
+  });
+
   describe('PurgePendingAttachments (the cleanup, ADR-0049 §1)', () => {
     const purge = () => new PurgePendingAttachments({ attachments, store, clock, logger }).execute(TEST_TENANT_ID);
 
     it('deletes the bytes and the row of each upload nobody linked within a day, and keeps the others', async () => {
       const stale = await uploaded();
+      const sent = await uploaded();
+      expectOk(await note(ada, 'linked', [sent]));
       clock.advance({ minutes: 60 });
       const fresh = await uploaded();
       clock.advance({ milliseconds: DAY_MS - 60 * 60_000 });
       const outcome = await purge();
       expect((await attachments.findById(stale)).isNone()).toBe(true);
       expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: stale })).toBe(false);
+      expect((await attachments.findById(sent)).isSome()).toBe(true);
       expect((await attachments.findById(fresh)).isSome()).toBe(true);
       expect(outcome).toEqual({ kind: 'RESCHEDULED', runAt: new Date(clock.now().getTime() + 60 * 60_000) }); // when the fresh one expires
       expect(logger.infos).toEqual([{ event: 'pending_attachments_purged', fields: { count: 1 } }]);
@@ -189,10 +276,11 @@ describe('attachments of messages (ADR-0049)', () => {
       expect(again).toEqual({ kind: 'RESCHEDULED', runAt: new Date(clock.now().getTime() + DAY_MS) });
     });
 
-    it('finishes the deletion of a file a run claimed and did not delete', async () => {
+    it('never purges a file a message linked while it ran, and never links one it claimed', async () => {
       const file = await uploaded();
       clock.advance({ milliseconds: DAY_MS });
       expect(await attachments.claimForDeletion(file)).toBe(true); // a run claimed it and died before deleting
+      expectErr(await note(ada, 'too late', [file]), AttachmentNotAvailableError);
       await purge();
       expect((await attachments.findById(file)).isNone()).toBe(true);
     });

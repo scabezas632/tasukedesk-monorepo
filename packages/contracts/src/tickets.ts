@@ -68,6 +68,25 @@ export type TicketMessageRequest = z.infer<typeof ticketMessageRequestSchema>;
 
 export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated' });
 
+/**
+ * The pending uploads a note or a reply carries (ADR-0049 §1): ids of `POST /v1/tickets/:id/attachments`, uploaded by the same agent on the same ticket.
+ * Bounded here only so that a request stays small; how many a message may carry is the installation's (ADR-0049 §2, 10 by default), a 422.
+ */
+const attachmentIds = z.array(id).max(100);
+
+/**
+ * A body that may be empty when files go with it (ADR-0049 §7, modifies ADR-0034 §4). Text and files both missing are refused here as they are by the domain
+ * (422 naming `body`); the length is the same limit as any message.
+ */
+const withFiles = () =>
+  z
+    .strictObject({ body: z.string().max(MAX_BODY), attachmentIds: attachmentIds.optional() })
+    .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'], error: 'validation.required' });
+
+/** The body of `POST /v1/tickets/:id/notes`: the text of an INTERNAL note and the files it carries (ADR-0049). The visibility is the route's. */
+export const noteRequestSchema = withFiles().meta({ id: 'NoteRequest' });
+export type NoteRequest = z.infer<typeof noteRequestSchema>;
+
 /** ADR-0049 §5: what the antivirus said; `NOT_SCANNED` without one (the panel says so). `PENDING` and `INFECTED` are never served nor sent. */
 export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLEAN', 'INFECTED']).meta({ id: 'AttachmentScanStatus' });
 
@@ -104,8 +123,11 @@ export const replyDeliverySchema = z
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
 
-/** The body of `POST /v1/tickets/:id/replies`: the text of a reply to the customer. The signature is the product's, added by the API (ADR-0048 §8). */
-export const replyRequestSchema = z.strictObject({ body }).meta({ id: 'ReplyRequest' });
+/**
+ * The body of `POST /v1/tickets/:id/replies`: the text of a reply to the customer and the files it sends (ADR-0049, at most 18 MB together by default). The
+ * signature is the product's, added by the API (ADR-0048 §8).
+ */
+export const replyRequestSchema = withFiles().meta({ id: 'ReplyRequest' });
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
 
 /** What `POST /v1/tickets/:id/replies` and `…/resend` answer: the reply and when it leaves (the end of the undo window, or now). */

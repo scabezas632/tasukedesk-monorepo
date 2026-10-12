@@ -616,6 +616,19 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
 
 describe('attachments (ADR-0049)', () => {
   const FILE = '00000000-0000-7000-8000-0000000000f1';
+  const OTHER_FILE = '00000000-0000-7000-8000-0000000000f2';
+
+  it('lets a note and a reply carry files, and have no text when they do (ADR-0049 §7)', async () => {
+    const { noteRequestSchema, replyRequestSchema } = await import('../index.js');
+    for (const schema of [noteRequestSchema, replyRequestSchema]) {
+      expect(schema.parse({ body: 'See attached', attachmentIds: [FILE, OTHER_FILE] })).toEqual({ body: 'See attached', attachmentIds: [FILE, OTHER_FILE] });
+      expect(schema.safeParse({ body: '', attachmentIds: [FILE] }).success).toBe(true);
+      expect(schema.safeParse({ body: '  ', attachmentIds: [] }).success).toBe(false);
+      expect(schema.safeParse({ body: '' }).success).toBe(false);
+      expect(schema.safeParse({ body: 'x', attachmentIds: ['report.pdf'] }).success).toBe(false);
+      expect(schema.safeParse({ body: 'x', attachments: [{ filename: 'a.pdf' }] }).success).toBe(false);
+    }
+  });
 
   it('answers an upload with what the panel shows, never where the bytes are', async () => {
     const { attachmentSchema } = await import('../index.js');

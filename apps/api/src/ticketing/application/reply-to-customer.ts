@@ -11,8 +11,12 @@ import { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentNotFoundError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { AttachmentLimitsConfig } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
+import type { LinkAttachmentsError } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { AgentDirectory } from './ports/agent.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
@@ -27,6 +31,8 @@ export interface ReplyToCustomerCommand {
   readonly ticketId: string;
   /** What the agent wrote. Personal data: it only reaches the message. */
   readonly body: string;
+  /** Pending uploads of this agent on this ticket that the reply sends (ADR-0049); with one, the body may be empty. */
+  readonly attachmentIds?: readonly string[];
   readonly correlationId?: string;
 }
 
@@ -41,16 +47,27 @@ export interface ReplyToCustomerDeps {
   readonly scheduler: Scheduler;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  /** The rows of the files a reply may send and the limits of the installation; without them, a reply with files is a wiring fault. */
+  readonly attachments?: AttachmentRepository;
+  readonly limits?: AttachmentLimitsConfig;
 }
 
-export type ReplyToCustomerError = TicketNotFoundError | ReplyNotAllowedError | TicketNotModifiableError | InvalidMessageDataError | ReplySettingsUnavailableError | ConcurrencyError;
+export type ReplyToCustomerError =
+  | TicketNotFoundError
+  | ReplyNotAllowedError
+  | TicketNotModifiableError
+  | InvalidMessageDataError
+  | ReplySettingsUnavailableError
+  | ConcurrencyError
+  | LinkAttachmentsError;
 
 /**
  * Golden rule 1: the ONLY way an agent writes to the customer. The actor must be a member of the ticket's owner help desk team (`canReplyToCustomer`;
  * no role replaces it), the ticket must take a reply (not CLOSED, DISCARDED or in triage) and the body is a message body. The reply is created PUBLIC
  * and `SCHEDULED` until the end of the product's undo window (ADR-0008; 0 sends at once), with the product's signature resolved now and kept with it
  * (ADR-0048 §8), and its delivery task is scheduled in the SAME unit of work: both commit or neither does. Nothing else happens here: the status, the SLA
- * first response and the notifications follow `ReplyDelivered` (golden rule 4).
+ * first response and the notifications follow `ReplyDelivered` (golden rule 4). Its files (ADR-0049) are linked in that unit of work too: only uploads of the
+ * author on this ticket, at most 10 and 18 MB together (an e-mail of 25 MB once encoded).
  */
 export class ReplyToCustomer {
   constructor(private readonly deps: ReplyToCustomerDeps) {}
@@ -73,12 +90,21 @@ export class ReplyToCustomer {
     const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId);
     const sendAt = new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000);
 
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt }, ctx);
+    const attachmentIds = attachmentIdsOf(command.attachmentIds);
+    if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
+    const agentId = command.actor.agentId;
     return unitOfWork.run(async (): Promise<Result<{ messageId: string; sendAt: Date }, ReplyToCustomerError>> => {
       const saved = await messages.save(message);
       if (saved.isErr()) return saved;
+      if (attachmentIds.length > 0) {
+        const { attachments, limits } = this.deps;
+        if (attachments === undefined || limits === undefined) throw new Error('ReplyToCustomer was wired without attachments');
+        const linked = await linkAttachments({ attachments, limits }, attachmentIds, { messageId: message.id, ticketId: ticket.id, agentId, direction: 'OUTBOUND' });
+        if (linked.isErr()) return linked;
+      }
       await scheduler.schedule(deliveryTaskOf(message.id, sendAt));
       return Ok({ messageId: message.id, sendAt });
     });

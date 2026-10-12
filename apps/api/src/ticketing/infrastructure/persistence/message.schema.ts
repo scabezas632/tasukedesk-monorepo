@@ -20,6 +20,8 @@ export interface MessageDoc extends VersionedDoc {
   createdAt: Date;
   /** The delivery of a reply to the customer (ADR-0008, ADR-0048 §9): ids, a state and instants. `null` for any other message. */
   reply: ReplyDoc | null;
+  /** ADR-0049: the files of the message, in order (ids only; what each one is lives in `attachments`). Absent on a message stored before them. */
+  attachmentIds?: Binary[];
   /** `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. */
   pii: { body: string; signature?: string | null; senderName?: string };
 }
@@ -46,9 +48,14 @@ const AuthorSchema = new Schema<MessageDoc['author']>(
   { _id: false },
 );
 
+/** Mongoose's `required` refuses an empty string, and a message with files may have no text (ADR-0049 §7): the body must only be there. */
+function bodyMissing(this: { body?: unknown }): boolean {
+  return typeof this.body !== 'string';
+}
+
 const PiiSchema = new Schema<MessageDoc['pii']>(
   {
-    body: { type: String, required: true },
+    body: { type: String, required: bodyMissing },
     signature: { type: String, required: false },
     senderName: { type: String, required: false },
   },
@@ -79,6 +86,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     author: { type: AuthorSchema, required: true },
     createdAt: { type: Date, required: true },
     reply: { type: ReplySchema, required: false, default: null },
+    attachmentIds: { type: [Schema.Types.UUID], required: false, default: undefined },
     pii: { type: PiiSchema, required: true },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },

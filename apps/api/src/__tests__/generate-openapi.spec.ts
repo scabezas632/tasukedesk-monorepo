@@ -46,7 +46,7 @@ describe('generateOpenApi', () => {
       ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '403', '422', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '403', '404', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '413', '422', '500']], // 413: the files of the note together (ADR-0049)
       // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
       ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500']],
@@ -103,6 +103,8 @@ describe('generateOpenApi', () => {
       const { paths, components } = await documentOf();
       expect(components.schemas['OpenTicketRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['TicketMessageRequest']?.additionalProperties).toBe(false);
+      expect(components.schemas['NoteRequest']?.additionalProperties).toBe(false);
+      expect(components.schemas['ReplyRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['AssignTicketRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['TransitionTicketRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['DiscardTicketRequest']?.additionalProperties).toBe(false);

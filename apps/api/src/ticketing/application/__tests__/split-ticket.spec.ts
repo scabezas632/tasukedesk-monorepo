@@ -289,7 +289,7 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
     });
 
     it('refuses a public message that an agent wrote: it is not the customer\'s', async () => {
-      const agentPublic = Message.fromSnapshot({ id: ids.next(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We looked into it', createdAt: clock.now(), reply: null });
+      const agentPublic = Message.fromSnapshot({ id: ids.next(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We looked into it', createdAt: clock.now(), reply: null, attachmentIds: [] });
       expectOk(await messages.save(agentPublic));
       messages.outbox.length = 0;
       expect(expectErr(await run(ada, agentPublic.id), MessageNotSplittableError).reason).toBe('NOT_FROM_CUSTOMER');

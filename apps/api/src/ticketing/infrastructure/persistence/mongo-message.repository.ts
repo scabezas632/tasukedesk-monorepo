@@ -35,6 +35,7 @@ const toAggregate = (doc: MessageDoc): Message =>
             signature: doc.pii.signature ?? null,
             senderName: doc.pii.senderName ?? '',
           },
+    attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
   });
 
 export class MongoMessageRepository implements MessageRepository {
@@ -55,6 +56,7 @@ export class MongoMessageRepository implements MessageRepository {
         s.reply === null
           ? null
           : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt },
+      ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       pii: s.reply === null ? { body: s.body } : { body: s.body, signature: s.reply.signature, senderName: s.reply.senderName },
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
