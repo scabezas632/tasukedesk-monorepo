@@ -27,7 +27,7 @@ module "attachments_bucket" {
   bucket_name          = var.attachments_bucket_name
   prefix               = "attachments"
   kms_key_arn          = var.attachments_kms_key_arn
-  versioning_enabled   = true
+  versioning           = "Enabled"
   oidc_provider_arn    = data.aws_iam_openid_connect_provider.this.arn
   oidc_provider_url    = data.aws_eks_cluster.this.identity[0].oidc[0].issuer
   namespace            = var.namespace
@@ -68,7 +68,7 @@ resource "helm_release" "tasuke" {
     api = {
       image          = { repository = var.api_image_repository, tag = var.image_tag }
       existingSecret = var.api_secret_name
-      trustedProxies = var.vpc_cidr
+      trustedProxies = join(",", var.trusted_proxy_cidrs)
       env            = var.api_env
     }
     panel = {

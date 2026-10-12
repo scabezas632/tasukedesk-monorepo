@@ -1,0 +1,32 @@
+{{- if .Values.api.networkPolicy.enabled }}
+{{- if and .Values.ingress.enabled (not .Values.api.networkPolicy.allowedCidrs) }}
+{{- fail "api.networkPolicy.allowedCidrs must list the ALB's subnets, or the ALB cannot reach the API" }}
+{{- end }}
+# Only the panel's pods and the ALB (api.networkPolicy.allowedCidrs) reach the API, so nothing else inside a range of
+# api.trustedProxies can send a forged X-Forwarded-For. Egress is not restricted.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tasuke.apiName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "panel") | nindent 14 }}
+        {{- range .Values.api.networkPolicy.allowedCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: http
+{{- end }}

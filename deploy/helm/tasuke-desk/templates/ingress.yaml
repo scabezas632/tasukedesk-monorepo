@@ -4,6 +4,16 @@
 {{- fail "ingress.scheme must be internet-facing or internal" }}
 {{- end }}
 {{- end }}
+{{- $delay := int .Values.ingress.deregistrationDelaySeconds }}
+{{- range $key := list "api" "panel" }}
+{{- $preStop := int (index $.Values $key).preStopSleepSeconds }}
+{{- if lt $preStop $delay }}
+{{- fail (printf "%s.preStopSleepSeconds (%d) must be at least ingress.deregistrationDelaySeconds (%d), or rolling updates answer 502 (docs/15)" $key $preStop $delay) }}
+{{- end }}
+{{- if le (int (index $.Values $key).terminationGracePeriodSeconds) $preStop }}
+{{- fail (printf "%s.terminationGracePeriodSeconds must be greater than %s.preStopSleepSeconds, or the container is killed before it shuts down" $key $key) }}
+{{- end }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -36,6 +46,8 @@ metadata:
     {{- with .Values.ingress.inboundCidrs }}
     alb.ingress.kubernetes.io/inbound-cidrs: {{ . | quote }}
     {{- end }}
+    # Draining: the ALB stops sending new requests to a pod that is being removed and lets in-flight ones finish.
+    alb.ingress.kubernetes.io/target-group-attributes: {{ (compact (list (printf "deregistration_delay.timeout_seconds=%d" $delay) .Values.ingress.targetGroupAttributes) | join ",") | quote }}
     {{- with .Values.ingress.loadBalancerAttributes }}
     alb.ingress.kubernetes.io/load-balancer-attributes: {{ . | quote }}
     {{- end }}

@@ -1,7 +1,12 @@
 {{- if .Values.migrations.enabled }}
-# Runs the pending data migrations (the image's `migrate` role) before any Deployment changes. A failure stops the
-# install or upgrade; the previous version keeps running untouched (docs/15, "Actualizar"). The last Job is kept until
-# the next release so its logs can be read (kubectl logs job/<name>).
+# Runs the pending data migrations (the image's `migrate` role) before any Deployment changes. Helm waits for a hook
+# Job to finish; when it fails (or exceeds activeDeadlineSeconds) the install or upgrade fails before any other
+# object is applied, and the previous version keeps running untouched (docs/15, "Actualizar"). Migrations are
+# recorded one by one, so a re-run resumes from the one that failed.
+#
+# The delete policy is only before-hook-creation, on purpose: hook-failed would delete the failed Job and its pod,
+# and with them the only record of which migration failed and why. The last Job, failed or not, stays until the next
+# install or upgrade replaces it (kubectl logs job/<name>).
 apiVersion: batch/v1
 kind: Job
 metadata:

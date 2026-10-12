@@ -20,10 +20,19 @@ variable "kms_key_arn" {
   default     = null
 }
 
-variable "versioning_enabled" {
-  description = "Keep previous versions of overwritten or deleted objects, to restore the bucket to the point of a database backup."
-  type        = bool
-  default     = false
+variable "versioning" {
+  description = <<-EOT
+    Versioning status of the bucket: "Enabled" (default; previous versions of overwritten or deleted objects are kept,
+    so the bucket can go back to the point of a database backup), "Suspended" (stop versioning a bucket that was ever
+    versioned; S3 cannot return it to unversioned) or "Disabled" (only for a new bucket that was never versioned).
+  EOT
+  type        = string
+  default     = "Enabled"
+
+  validation {
+    condition     = contains(["Enabled", "Suspended", "Disabled"], var.versioning)
+    error_message = "versioning must be \"Enabled\", \"Suspended\" or \"Disabled\" (Disabled only for a bucket that was never versioned)."
+  }
 }
 
 variable "noncurrent_version_expiration_days" {
@@ -54,8 +63,18 @@ variable "namespace" {
 }
 
 variable "service_account_name" {
-  description = "ServiceAccount of the API pods: <release>-tasuke-desk-api unless the chart's serviceAccount.name says otherwise."
+  description = <<-EOT
+    Exact name of the API pods' ServiceAccount, the only identity allowed to assume the role. Pass the same value as
+    the chart's serviceAccount.name (the example does). Without serviceAccount.name the chart names it
+    <fullname>-api, where fullname is the release name when it already contains "tasuke-desk" (release tasuke-desk:
+    tasuke-desk-api) and <release>-tasuke-desk otherwise (release desk: desk-tasuke-desk-api).
+  EOT
   type        = string
+
+  validation {
+    condition     = length(var.service_account_name) <= 63 && can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", var.service_account_name))
+    error_message = "service_account_name must be a Kubernetes name: lowercase letters, digits and '-', at most 63 characters."
+  }
 }
 
 variable "role_name" {

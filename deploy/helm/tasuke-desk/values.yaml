@@ -55,10 +55,22 @@ api:
   # client secret of each identity provider (the variable its clientSecretVariable names, e.g. GOOGLE_CLIENT_SECRET).
   existingSecret: ""
 
-  # Required: who may report the visitor's address through X-Forwarded-For (TRUSTED_PROXIES, docs/07). Behind an ALB
-  # with target-type ip, the VPC CIDR (plus any secondary CIDR the pods use): it covers the ALB nodes and the panel's
-  # pods. Comma-separated; 0.0.0.0/0 is refused by the API.
+  # Required: who may report the visitor's address through X-Forwarded-For (TRUSTED_PROXIES, docs/07). Two hops reach
+  # the API: the ALB (target-type ip, from addresses of the subnets it lives in) and the panel's server, which forwards
+  # the agent's address on purpose so the sign-in brake counts each visitor (docs/07, docs/09). List exactly those:
+  # the CIDRs of the ALB's subnets (public for internet-facing, private for internal) and of the subnets the panel
+  # pods get their addresses from. Never the whole VPC: any pod in a trusted range can claim any address. When the
+  # panel shares its subnets with other workloads, enable api.networkPolicy so only the panel and the ALB reach the
+  # API. Comma-separated; 0.0.0.0/0 is refused by the API.
   trustedProxies: ""
+
+  # Optional NetworkPolicy for the API pods: ingress on the API port only from the panel's pods and from
+  # allowedCidrs (the ALB's subnets). Needs a cluster that enforces NetworkPolicy (on EKS, the VPC CNI with network
+  # policy enabled, or Calico). Traffic from the pod's own node (the kubelet's probes) is always allowed by
+  # Kubernetes. Recommended whenever trustedProxies includes subnets shared with other pods.
+  networkPolicy:
+    enabled: false
+    allowedCidrs: []   # e.g. [10.20.0.0/24, 10.20.1.0/24]
 
   # Non-secret settings, as plain strings (docs/09 and apps/api/.env.template list them), e.g.
   #   AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google",...}]'
@@ -99,10 +111,14 @@ api:
     timeoutSeconds: 5
     failureThreshold: 3
 
-  # Seconds the container waits before it is stopped, so the ALB stops sending traffic to it first (target-type ip
-  # deregisters the pod while it shuts down). 0 disables the wait.
-  preStopSleepSeconds: 10
-  terminationGracePeriodSeconds: 45
+  # Seconds the container keeps serving after Kubernetes starts terminating it. With target-type ip the controller
+  # deregisters the pod only then, and the ALB still sends it requests until the deregistration has propagated and
+  # drained (ingress.deregistrationDelaySeconds). Keep it at least that delay, or a rolling update answers 502; the
+  # chart refuses a shorter value while the Ingress is enabled. 0 disables the wait (only without the ALB).
+  preStopSleepSeconds: 20
+  # More than preStopSleepSeconds plus the API's own graceful shutdown (it finishes in-flight requests and the outbox
+  # batch it holds).
+  terminationGracePeriodSeconds: 50
 
   service:
     port: 80
@@ -172,7 +188,8 @@ panel:
     timeoutSeconds: 5
     failureThreshold: 3
 
-  preStopSleepSeconds: 10
+  # Same rule as api.preStopSleepSeconds and api.terminationGracePeriodSeconds.
+  preStopSleepSeconds: 20
   terminationGracePeriodSeconds: 40
 
   service:
@@ -200,13 +217,18 @@ serviceAccount:
   annotations: {}
 
 # Data migrations (docs/14, "Actualizar"). Enabled: a Job with the image's `migrate` role runs as a Helm
-# pre-install/pre-upgrade hook, before any Deployment changes, and a failure stops the release. Give `helm` a timeout
-# longer than activeDeadlineSeconds (e.g. --timeout 20m). Disabled: the API runs the pending migrations at boot.
+# pre-install/pre-upgrade hook, before any Deployment changes, and a failure stops the release while the previous
+# version keeps running. Give `helm` a timeout longer than activeDeadlineSeconds (e.g. --timeout 20m): if helm gives
+# up first, the Job keeps migrating in the cluster, and the next upgrade would replace it mid-run. Do not use
+# --atomic / --rollback-on-failure: the failed Job and the failed release are what tell what happened (docs/15).
+# Disabled: the API runs the pending migrations at boot.
 migrations:
   enabled: true
   # MIGRATIONS_AUTO_RUN of the API while the Job is enabled. false: only the Job migrates, and a new pod never
   # migrates on its own (for example after a node failure). With the Job disabled the API keeps its default (true).
   apiAutoRun: false
+  # 0: a failed migration is not retried by Kubernetes. The failure stays in the Job's single pod, and a person decides
+  # (fix the cause and upgrade again, or restore the backup) instead of a retry loop hiding it.
   backoffLimit: 0
   # Longer than the 10 minutes another instance may hold the migrations lock.
   activeDeadlineSeconds: 900
@@ -242,5 +264,15 @@ ingress:
   # Optional: CIDRs allowed to reach the ALB (alb.ingress.kubernetes.io/inbound-cidrs). Empty: anyone.
   inboundCidrs: ""
   loadBalancerAttributes: routing.http.drop_invalid_header_fields.enabled=true
+  # Seconds the ALB keeps sending in-flight requests to a target being removed (target group attribute
+  # deregistration_delay.timeout_seconds; the AWS default is 300, which only slows rollouts down). Both
+  # preStopSleepSeconds must be at least this value.
+  deregistrationDelaySeconds: 15
+  # Other target group attributes, comma-separated (e.g. slow_start.duration_seconds=30). They go in the same
+  # alb.ingress.kubernetes.io/target-group-attributes annotation: do not set that annotation in `annotations`.
+  targetGroupAttributes: ""
+  # Recommended on the namespace, outside the chart: `kubectl label namespace <ns>
+  # elbv2.k8s.aws/pod-readiness-gate-inject=enabled`. The controller then adds a readiness gate to every new pod, and
+  # a rolling update waits until the ALB considers the new pod healthy before it stops an old one (docs/15).
   # Any other annotation (tags, WAF ACL, access logs...).
   annotations: {}

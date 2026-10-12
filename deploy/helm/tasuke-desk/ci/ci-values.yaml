@@ -8,7 +8,13 @@ api:
     repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/tasuke-api
     tag: ci
   existingSecret: tasuke-api
-  trustedProxies: 10.0.0.0/16
+  # The ALB's two public subnets and the panel pods' two private subnets.
+  trustedProxies: 10.0.0.0/24,10.0.1.0/24,10.0.16.0/20,10.0.32.0/20
+  networkPolicy:
+    enabled: true
+    allowedCidrs:
+      - 10.0.0.0/24
+      - 10.0.1.0/24
   env:
     AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"example.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","redirectUris":["https://desk.example.com/auth/oidc/callback"],"allowedDomains":["example.com"]}]'
     BOOTSTRAP_ADMIN_PROVIDER: google

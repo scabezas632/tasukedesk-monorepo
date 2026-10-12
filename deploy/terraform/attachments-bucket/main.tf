@@ -58,9 +58,9 @@ resource "aws_s3_bucket_versioning" "this" {
   bucket = aws_s3_bucket.this.id
 
   versioning_configuration {
-    # "Disabled" keeps a new bucket unversioned. A bucket that was ever versioned can only be suspended: to stop
-    # versioning later, change "Disabled" to "Suspended" instead of setting versioning_enabled back to false.
-    status = var.versioning_enabled ? "Enabled" : "Disabled"
+    # The input is the status itself, so what is planned is what S3 gets. S3 refuses "Disabled" on a bucket that was
+    # ever versioned: such a bucket can only be "Suspended".
+    status = var.versioning
   }
 }
 
@@ -79,8 +79,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
   }
 
   rule {
-    id     = "expire-previous-versions"
-    status = var.versioning_enabled ? "Enabled" : "Disabled"
+    id = "expire-previous-versions"
+    # Suspended buckets still hold the previous versions made while versioning was on: keep expiring them.
+    status = var.versioning == "Disabled" ? "Disabled" : "Enabled"
 
     filter {}
 

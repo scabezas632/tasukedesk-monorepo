@@ -99,7 +99,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 - name: PROBLEM_TYPE_BASE_URI
   value: {{ printf "https://%s/problems" (include "tasuke.apiHost" .) | quote }}
 - name: TRUSTED_PROXIES
-  value: {{ required "api.trustedProxies is required (e.g. the VPC CIDR behind an ALB; docs/15)" .Values.api.trustedProxies | quote }}
+  value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}
 {{- with .Values.api.extraEnv }}
 {{ toYaml . }}
 {{- end }}

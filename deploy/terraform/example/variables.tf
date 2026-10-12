@@ -8,9 +8,17 @@ variable "cluster_name" {
   type        = string
 }
 
-variable "vpc_cidr" {
-  description = "CIDR of the cluster's VPC (plus any secondary pod CIDR, comma-separated): the API's TRUSTED_PROXIES."
-  type        = string
+variable "trusted_proxy_cidrs" {
+  description = <<-EOT
+    The API's TRUSTED_PROXIES (docs/15): the CIDRs of the ALB's subnets and of the subnets the panel pods get their
+    addresses from. Never the whole VPC: any pod inside a trusted range can claim any visitor address.
+  EOT
+  type        = list(string)
+
+  validation {
+    condition     = length(var.trusted_proxy_cidrs) > 0 && alltrue([for c in var.trusted_proxy_cidrs : can(cidrhost(c, 0)) && !endswith(c, "/0")])
+    error_message = "trusted_proxy_cidrs must list at least one valid CIDR, and none of them may be /0."
+  }
 }
 
 variable "namespace" {

@@ -23,6 +23,7 @@ llaman `<release>-tasuke-desk-…`):
 | Job `…-migrate` | Hook de Helm `pre-install,pre-upgrade`: aplica las migraciones de datos (rol `migrate`) antes de cambiar los Deployments |
 | ServiceAccount `…-api` | La identidad de la API; con la anotación del rol de IAM (IRSA) para el bucket de adjuntos |
 | PodDisruptionBudget | Opcional, apagado por defecto (con una réplica no aporta) |
+| NetworkPolicy `…-api` | Opcional, apagada por defecto: a la API solo llegan el panel y el ALB (ver «Proxies de confianza») |
 
 El chart **no crea ni guarda secretos**: cada Deployment lee un Secret que ya existe en el namespace
 (`api.existingSecret` y `panel.existingSecret`). Lo recomendado es que el External Secrets Operator los sincronice desde
@@ -186,8 +187,10 @@ un ejemplo para copiar al Terraform propio de la organización:
 - Rol de IAM que solo puede asumir la ServiceAccount de la API en su namespace, con `s3:PutObject`, `s3:GetObject` y
   `s3:DeleteObject` sobre `<bucket>/<prefijo>/*` y, con KMS, `kms:Encrypt`, `kms:Decrypt` y `kms:GenerateDataKey` sobre
   esa clave y solo a través de S3.
-- Versionado opcional (`versioning_enabled`), recomendado: permite volver el bucket al mismo punto que un respaldo de
-  Atlas.
+- Versionado (`versioning`, por defecto `"Enabled"`): permite volver el bucket al mismo punto que un respaldo de
+  Atlas, del que depende la restauración (ver «Respaldo»). La entrada es el estado que recibe S3: `"Suspended"` para
+  dejar de versionar un bucket que ya tuvo versionado (S3 no permite volver a `"Disabled"`), y `"Disabled"` solo para un
+  bucket nuevo que nunca lo tuvo.
 
 Entradas: nombre del bucket, prefijo, clave KMS opcional, ARN y URL del proveedor OIDC del cluster, namespace y nombre
 de la ServiceAccount. Salidas: nombre del bucket y ARN del rol, que va en `serviceAccount.irsaRoleArn`. El almacén de
@@ -209,7 +212,8 @@ api:
     repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/tasuke-api
     tag: <versión>
   existingSecret: tasuke-api
-  trustedProxies: 10.20.0.0/16          # CIDR de la VPC
+  # Subredes del ALB y subredes de las que toman dirección los pods del panel; nunca la VPC entera.
+  trustedProxies: 10.20.0.0/24,10.20.1.0/24,10.20.16.0/20,10.20.32.0/20
   env:
     AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"<client id>.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","redirectUris":["https://desk.example.com/auth/oidc/callback"],"allowedDomains":["<dominio del Workspace>"]}]'
     BOOTSTRAP_ADMIN_PROVIDER: google
@@ -238,13 +242,21 @@ de la topología y se niega a renderizar si `api.env` o `panel.env` lo repiten: 
 `PROBLEM_TYPE_BASE_URI` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `NUXT_PANEL_ORIGIN` y
 `NUXT_TRUSTED_PROXY_HOPS` del panel; y `MIGRATIONS_AUTO_RUN` (ver «Actualizar»).
 
-**Proxies de confianza detrás del ALB** ([07](07-requisitos-no-funcionales.md)). El ALB agrega la dirección del
-visitante a `X-Forwarded-For` y llega a los pods desde direcciones de la VPC (`target-type: ip`); el panel llama a la
-API desde la IP de su pod, que con el CNI de la VPC también es de la VPC.
+**Proxies de confianza detrás del ALB** ([07](07-requisitos-no-funcionales.md)). A la API llegan dos saltos que
+informan la dirección del visitante en `X-Forwarded-For`: el ALB, desde direcciones de las subredes donde vive
+(`target-type: ip`), y el servidor del panel, que llama a la API desde la IP de su pod y reenvía a propósito la
+dirección del agente para que el freno del ingreso cuente a cada persona ([09](09-autenticacion.md)). Hay que confiar
+en esos dos y en nada más: quien esté dentro de un rango de confianza puede declarar cualquier dirección y saltarse el
+freno o falsear la dirección que queda en la auditoría.
 
-- `api.trustedProxies` (`TRUSTED_PROXIES`, obligatorio): el CIDR de la VPC, más el CIDR secundario si los pods usan
-  uno (redes personalizadas del CNI). Cubre el ALB y el panel. Sin esto, todos los ingresos del panel comparten un solo
-  freno por dirección.
+- `api.trustedProxies` (`TRUSTED_PROXIES`, obligatorio): los CIDR de las subredes del ALB (las públicas para
+  `internet-facing`, las privadas para `internal`) y los de las subredes de las que toman dirección los pods del panel
+  (las de los nodos o, con redes personalizadas del CNI, las de los pods). **Nunca el CIDR de toda la VPC.** Sin el
+  panel en la lista, todos los ingresos del panel comparten un solo freno por dirección.
+- `api.networkPolicy` (opcional, recomendado): si las subredes del panel también alojan otros pods, cualquiera de ellos
+  podría hacerse pasar por un proxy. Con `api.networkPolicy.enabled: true` y las subredes del ALB en
+  `api.networkPolicy.allowedCidrs`, a la API solo llegan el panel y el ALB. Necesita un cluster que aplique
+  NetworkPolicy (en EKS, el CNI de la VPC con las políticas de red activadas, o Calico).
 - `panel.trustedProxyHops` (`NUXT_TRUSTED_PROXY_HOPS`): `1` con el ALB solo (por defecto); `2` si hay CloudFront
   delante del ALB.
 
@@ -254,11 +266,21 @@ API desde la IP de su pod, que con el CNI de la VPC también es de la VPC.
 `ingress.sslPolicy` (por defecto TLS 1.2 y 1.3) e `ingress.annotations` para lo demás (por ejemplo
 `alb.ingress.kubernetes.io/wafv2-acl-arn`).
 
+**Actualizaciones sin 502.** Al reemplazar un pod, el controlador lo saca del grupo de destino recién cuando Kubernetes
+empieza a terminarlo, y el ALB tarda unos segundos en dejar de enviarle pedidos; después espera a que terminen los que
+están en curso (`ingress.deregistrationDelaySeconds`, 15 s; el valor de AWS por defecto, 300 s, solo hace más lentos
+los despliegues). Por eso cada contenedor sigue atendiendo `preStopSleepSeconds` (20 s) antes de recibir la señal de
+parada, y `terminationGracePeriodSeconds` deja tiempo además para el cierre ordenado. El chart se niega a renderizar si
+la espera es menor que el retraso de desregistro o si el plazo de terminación no la supera. La etiqueta
+`elbv2.k8s.aws/pod-readiness-gate-inject=enabled` del namespace (paso 6) completa el otro lado: un pod nuevo no cuenta
+como listo hasta que el ALB lo considera sano, así que el despliegue no detiene un pod viejo antes de tiempo.
+
 ## 6. Instalar
 
 ```bash
 kubectl create namespace tasuke
-# Recomendado: el controlador espera a que el ALB considere sano un pod nuevo antes de seguir con el despliegue.
+# Recomendado (antes del primer install: solo afecta a los pods nuevos): el controlador agrega una readiness gate y
+# el despliegue espera a que el ALB considere sano cada pod nuevo antes de detener uno viejo.
 kubectl label namespace tasuke elbv2.k8s.aws/pod-readiness-gate-inject=enabled
 # Los Secrets del paso 3 (ExternalSecret aplicados y sincronizados):
 kubectl get secret tasuke-api tasuke-panel -n tasuke
@@ -300,11 +322,26 @@ migra, y un pod que se recrea (por ejemplo al caer un nodo) no migra por su cuen
 que la API también lo haga; `migrations.enabled: false` quita el Job y la API migra al arrancar, como en Compose (en
 ese caso conviene subir `api.startupProbe.failureThreshold`).
 
-**Si el Job falla**, `helm upgrade` falla, los Deployments no cambian y la versión anterior sigue en marcha. El motivo
-está en `kubectl logs job/tasuke-desk-migrate -n tasuke` (`migration_failed id=… location=…`); el Job queda hasta
-la próxima release. O se corrige la causa y se repite el paso 5 (retoma desde la migración que falló), o se restaura
-el respaldo del paso 2 (ver «Volver atrás»). Si `helm` termina por tiempo, revisar el Job antes de reintentar:
-`--timeout` debe ser mayor que `migrations.activeDeadlineSeconds` (15 minutos).
+**Si el Job falla** (o supera `migrations.activeDeadlineSeconds`), `helm upgrade` falla antes de aplicar ningún otro
+objeto: los Deployments no cambian y la versión anterior sigue en marcha. Una migración puede haber quedado aplicada a
+medias solo dentro de la que falló: las anteriores quedan registradas y la que falló no. Qué hacer:
+
+1. Leer el motivo: `kubectl logs job/tasuke-desk-migrate -n tasuke` (`migration_failed id=… location=…`). El Job y su
+   pod quedan hasta la próxima release a propósito: el chart no los borra al fallar (`backoffLimit: 0`, sin
+   reintentos que escondan el error).
+2. Decidir según las notas de versión: si la causa es externa (Atlas no responde, falta espacio) se corrige y se repite
+   el paso 5, que retoma desde la migración que falló; si la migración dejó datos que la versión anterior no lee, se
+   restaura el respaldo del paso 2 (ver «Volver atrás»).
+3. Si `helm` terminó por tiempo, el Job puede seguir migrando: esperar a que termine
+   (`kubectl get job tasuke-desk-migrate -n tasuke`) antes de reintentar, porque el siguiente `helm upgrade` lo
+   reemplaza aunque esté corriendo. `--timeout` debe ser mayor que `migrations.activeDeadlineSeconds` (15 minutos).
+
+No usar `--atomic` (Helm 3) ni `--rollback-on-failure` (Helm 4): no deshacen migraciones y la vuelta automática oculta
+el estado fallido que hay que revisar. La release queda en `failed` y el siguiente `helm upgrade` funciona sobre ella.
+Si lo que falla es la **primera** instalación, no hay versión anterior: corregir la causa y repetir
+`helm upgrade --install` (las migraciones aplicadas quedan registradas y no se repiten). Si `helm` responde que la
+release no tiene versiones desplegadas, `helm uninstall tasuke-desk -n tasuke` y volver a instalar: la base, los
+Secrets y el bucket quedan fuera del chart y no se tocan.
 
 ## Volver atrás
 
@@ -392,4 +429,4 @@ de vida falla.
 | La API reinicia con `Invalid environment configuration: …` | Un valor inválido o de ejemplo | El error nombra la variable (nunca el valor); corregir el Secret o los valores |
 | El certificado no aparece en el ALB | ARN de otra región, certificado sin emitir o nombres que no cubre | Estado `Issued` en ACM, misma región que el cluster, ambos nombres incluidos |
 | Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y en `redirectUris` |
-| Todos los ingresos del panel reciben `RATE_LIMITED` a la vez | `TRUSTED_PROXIES` no cubre el panel o el ALB | `api.trustedProxies` con el CIDR de la VPC (y el secundario de los pods) |
+| Todos los ingresos del panel reciben `RATE_LIMITED` a la vez | `TRUSTED_PROXIES` no cubre el panel o el ALB | `api.trustedProxies` con las subredes del ALB y las de los pods del panel |
