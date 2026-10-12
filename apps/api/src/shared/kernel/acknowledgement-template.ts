@@ -46,11 +46,11 @@ export function parseAcknowledgementTemplate(raw: string): Result<string | null,
 
 /**
  * The ticket's subject as an acknowledgement may repeat it (ADR-0050 §2): line breaks and other control characters become one space (it stays one line), and
- * it is cut to `MAX_ACKNOWLEDGEMENT_SUBJECT` characters, never inside one. Empty for a ticket without subject.
+ * it is cut to `MAX_ACKNOWLEDGEMENT_SUBJECT` characters of its NFC form (the unit of the template's limit), never inside one. Empty for a ticket without subject.
  */
 export function acknowledgementSubjectOf(subject: string | null): string {
   if (subject === null) return '';
-  const line = subject.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim();
+  const line = subject.normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim();
   return [...line].slice(0, MAX_ACKNOWLEDGEMENT_SUBJECT).join('').trimEnd();
 }
 

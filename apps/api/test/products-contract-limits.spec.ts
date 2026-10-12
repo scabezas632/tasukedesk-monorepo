@@ -109,7 +109,9 @@ describe('the limits of the acknowledgement contract are the limits of the domai
     ['a text at the limit', 'x'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
     ['characters outside the BMP (two UTF-16 units each)', '\u{1F600}'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
     ['accents typed as two code points that compose', 'e\u0301'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH), true],
+    ['spaces around a text at the limit', `  ${'\u{1F600}'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH)}  `, true],
     ['one character more, however it is typed', 'e\u0301'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH + 1), false],
+    ['one character more outside the BMP', '\u{1F600}'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH + 1), false],
   ])('measures %s as the domain does', (_, template, accepted) => {
     expect(MAX_ACKNOWLEDGEMENT_LENGTH).toBe(DOMAIN_MAX_ACKNOWLEDGEMENT_LENGTH);
     expect(configureAcknowledgementRequestSchema.safeParse({ enabled: false, template }).success, 'contract').toBe(accepted);

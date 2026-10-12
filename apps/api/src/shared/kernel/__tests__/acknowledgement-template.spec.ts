@@ -29,9 +29,14 @@ describe('the acknowledgement template (ADR-0050 §2)', () => {
     expect(parseAcknowledgementTemplate(template).unwrapErr()).toBe(problem);
   });
 
-  it('counts its limit in characters', () => {
-    expect(parseAcknowledgementTemplate('😀'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH)).isOk()).toBe(true);
-    expect(parseAcknowledgementTemplate('😀'.repeat(MAX_ACKNOWLEDGEMENT_LENGTH + 1)).unwrapErr()).toBe('TOO_LONG');
+  // The unit of the signature (decision of 2026-10-09): code points of the trimmed NFC text, never UTF-16 units.
+  it.each([
+    ['characters outside the BMP (two UTF-16 units each)', '\u{1F600}', true],
+    ['accents typed as two code points that compose', 'e\u0301', true],
+  ])('counts its limit in characters: %s', (_, unit) => {
+    expect(parseAcknowledgementTemplate(unit.repeat(MAX_ACKNOWLEDGEMENT_LENGTH)).isOk()).toBe(true);
+    expect(parseAcknowledgementTemplate(`  ${unit.repeat(MAX_ACKNOWLEDGEMENT_LENGTH)}  `).isOk()).toBe(true);
+    expect(parseAcknowledgementTemplate(unit.repeat(MAX_ACKNOWLEDGEMENT_LENGTH + 1)).unwrapErr()).toBe('TOO_LONG');
   });
 
   it('fills the fields in one pass: a value that looks like a field is never expanded again', () => {
@@ -53,9 +58,10 @@ describe('the subject an acknowledgement repeats (ADR-0050 §2)', () => {
     expect(acknowledgementSubjectOf('Mi pedido\r\nBcc: otro@example.org\u0007 ya')).toBe('Mi pedido Bcc: otro@example.org ya');
   });
 
-  it('is cut to 120 characters, never inside a character', () => {
+  it('is cut to 120 characters of its NFC form, never inside a character', () => {
     expect([...acknowledgementSubjectOf('😀'.repeat(200))]).toHaveLength(120);
     expect(acknowledgementSubjectOf('a'.repeat(120))).toHaveLength(120);
+    expect(acknowledgementSubjectOf('e\u0301'.repeat(200))).toBe('\u00e9'.repeat(120));
   });
 
   it('is empty for a ticket without subject', () => {

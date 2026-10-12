@@ -43,6 +43,18 @@ describe('products through the app: /v1/products/:productId/acknowledgement', ()
     expect(JSON.stringify(res.body)).not.toContain('message.body');
   });
 
+  // The unit of the signature (decision of 2026-10-09): code points of the trimmed NFC text, at the HTTP boundary too.
+  it.each([
+    ['2,000 characters outside the BMP', '\u{1F600}'.repeat(2000), 204, '\u{1F600}'.repeat(2000)],
+    ['2,000 accents typed in two parts, kept composed', 'e\u0301'.repeat(2000), 204, '\u00e9'.repeat(2000)],
+    ['2,001 characters outside the BMP', '\u{1F600}'.repeat(2001), 422, null],
+    ['2,001 accents typed in two parts', 'e\u0301'.repeat(2001), 422, null],
+  ])('measures %s as the domain does', async (_, template, status, kept) => {
+    const admin = await world.productAdminOf(w.productA);
+    await configure(admin, w.productA, { enabled: false, template }).expect(status);
+    if (kept !== null) expect(((await read(admin, w.productA).expect(200)).body as { template: string }).template).toBe(kept);
+  });
+
   it('tells an agent of another product that they may not read it, and refuses a customer token or no credentials at the door', async () => {
     expect(w.problem(await read(w.agent(w.bob), w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     await read(await w.customer(), w.productA).expect(401);
