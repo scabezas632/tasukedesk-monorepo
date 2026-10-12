@@ -77,6 +77,12 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   { file: 'shared/infrastructure/migrations/migration-runner.ts', classes: ['MigrationRunner'], reason: 'Runs and records the data migrations on the directory and on every organization location.' },
   { file: 'shared/infrastructure/migrations/migration.ts', classes: [], reason: 'Declares the database handle a migration receives: its whole database, outside any tenant.' },
   { file: 'shared/infrastructure/migrations/migration-lock.ts', classes: ['MigrationLock'], reason: 'The one migration lock of the installation, a lease in the directory database.' },
+  // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
+  {
+    file: 'doctor/mongo-doctor-database.ts',
+    classes: ['MongoDoctorDatabase'],
+    reason: 'Reads server facts and recorded migrations, and writes and deletes its own probe documents in every database of the installation.',
+  },
   {
     file: 'ticketing/infrastructure/attachments/gridfs-attachment.store.ts',
     classes: ['GridFsAttachmentStore'],
