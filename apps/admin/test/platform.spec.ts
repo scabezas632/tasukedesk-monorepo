@@ -28,8 +28,8 @@ test.describe('the administration of the platform', () => {
     await (await platformAdminClient()).agentsRegister({ displayName: other.name });
     await signIn(page, agent);
 
-    await test.step('the Platform section has agents, API keys and identity providers', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes')]);
+    await test.step('the Platform section has agents, API keys, identity providers and the installation', async () => {
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.installation')]); // single mode: the «Instalación» page (ADR-0052 §5)
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });
