@@ -1,10 +1,28 @@
 import * as endpoints from './generated/endpoints.js';
 import { runWithClient } from './http/client-context.js';
+import { tasukeResponse } from './http/tasuke-fetch.js';
 import type { ClientContext, TasukeClientOptions } from './http/client-context.js';
 
 type AnyFunction = (...args: never[]) => unknown;
 type Endpoints = typeof endpoints;
-export type TasukeClient = { [K in keyof Endpoints as Endpoints[K] extends AnyFunction ? K : never]: Endpoints[K] };
+type GeneratedClient = { [K in keyof Endpoints as Endpoints[K] extends AnyFunction ? K : never]: Endpoints[K] };
+
+export interface AttachmentsOpenParams {
+  /** `inline` asks to show a raster image (a preview); any other file is a download whatever is asked. */
+  readonly disposition?: 'attachment' | 'inline';
+}
+
+/** Hand-written beside the generated calls: what a generated function cannot do because it reads the whole body. */
+export interface StreamingCalls {
+  /**
+   * `GET /v1/tickets/{id}/attachments/{attachmentId}` (ADR-0049 §4), answered as the raw `Response`, unread: a server (the panel's BFF) streams its body and
+   * copies its headers (`Content-Type`, `Content-Length`, `Content-Disposition`, `X-Content-Type-Options`, `Content-Security-Policy`, `Cache-Control`) without
+   * holding the file. Refusals are a `TasukeApiError` like any call. `attachmentsDownload` reads the same file as a `Blob`.
+   */
+  attachmentsOpen(ticketId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
+}
+
+export type TasukeClient = GeneratedClient & StreamingCalls;
 
 /**
  * Creates a client bound to one base URL and one authentication. Every generated operation is a method
@@ -27,5 +45,10 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
       client[name] = (...args: unknown[]) => runWithClient(context, () => (member as (...a: unknown[]) => unknown)(...args));
     }
   }
-  return client as TasukeClient;
+  client['attachmentsOpen'] = (ticketId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) => {
+    const query = params.disposition === undefined ? '' : `?disposition=${encodeURIComponent(params.disposition)}`;
+    const path = `/v1/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
+    return runWithClient(context, () => tasukeResponse(path, { ...options, method: 'GET' }));
+  };
+  return client as unknown as TasukeClient;
 }

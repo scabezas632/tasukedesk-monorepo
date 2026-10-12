@@ -163,7 +163,19 @@ export const customerTicketViewSchema = z
     createdAt: instant,
     subject: customerSubject,
     statusCategory,
-    messages: z.array(z.object({ id, author: z.enum(['CUSTOMER', 'SUPPORT']), body: z.string(), createdAt: instant })),
+    messages: z.array(
+      z.object({
+        id,
+        author: z.enum(['CUSTOMER', 'SUPPORT']),
+        body: z.string(),
+        createdAt: instant,
+        /**
+         * The files the customer may download (ADR-0049 §4), through `GET /v1/tickets/{id}/attachments/{attachmentId}`. Optional in the contract so that
+         * clients built before files keep compiling; the API always sends it.
+         */
+        attachments: z.array(attachmentSchema).optional(),
+      }),
+    ),
   })
   .meta({ id: 'CustomerTicketView' });
 export type CustomerTicketView = z.infer<typeof customerTicketViewSchema>;
@@ -211,6 +223,8 @@ export const agentTicketViewSchema = z
         createdAt: instant,
         /** The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9), with the signature it leaves with; `null` for any other message. */
         reply: replyDeliverySchema.nullable(),
+        /** Its files (ADR-0049), with what the scanner said; those of a note are as internal as the note. */
+        attachments: z.array(attachmentSchema),
       }),
     ),
   })

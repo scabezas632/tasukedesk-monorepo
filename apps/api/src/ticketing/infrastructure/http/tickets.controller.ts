@@ -45,7 +45,7 @@ const iso = (date: Date): string => date.toISOString();
  */
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
-    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })) };
+    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: [...m.attachments] })) };
   }
   return {
     ...view,
@@ -55,6 +55,7 @@ function toWire(view: TicketView): WireTicketView {
     messages: view.messages.map((m) => ({
       ...m,
       createdAt: iso(m.createdAt),
+      attachments: [...m.attachments],
       reply:
         m.reply === null
           ? null

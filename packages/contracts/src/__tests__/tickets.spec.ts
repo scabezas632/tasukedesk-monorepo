@@ -155,7 +155,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     originalSubject: 'Factura duplicada',
     excerpt: 'My invoice is wrong',
     discard: null,
-    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN, reply: null }],
+    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN, reply: null, attachments: [] }],
   };
 
   it('tells the two views apart by `viewer`, and parses each as itself', () => {
@@ -635,5 +635,14 @@ describe('attachments (ADR-0049)', () => {
     const uploaded = { id: FILE, filename: 'Captura.png', contentType: 'image/png', size: 1024, scanStatus: 'NOT_SCANNED' };
     expect(attachmentSchema.parse({ ...uploaded, sha256: 'abc', storageKey: 'org/x', url: 'https://s3.example/x' })).toEqual(uploaded);
     expect(attachmentSchema.safeParse({ ...uploaded, scanStatus: 'MAYBE' }).success).toBe(false);
+  });
+
+  it('lists the files of each message in the views, and strips where their bytes are', async () => {
+    const { agentTicketViewSchema, customerTicketViewSchema } = await import('../index.js');
+    const file = { id: FILE, filename: 'factura.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'NOT_SCANNED' };
+    const message = { id: OTHER_FILE, author: 'SUPPORT', body: '', createdAt: '2026-10-11T12:00:00.000Z' };
+    expect(customerTicketViewSchema.shape.messages.element.parse({ ...message, attachments: [{ ...file, url: 'https://x' }] }).attachments).toEqual([file]);
+    expect(customerTicketViewSchema.shape.messages.element.safeParse(message).success).toBe(true); // optional for the clients built before files
+    expect(agentTicketViewSchema.shape.messages.element.safeParse({ ...message, author: { type: 'AGENT', id: FILE }, visibility: 'INTERNAL', reply: null }).success).toBe(false);
   });
 });

@@ -10,7 +10,10 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketSource } from '../domain/ticket-vocabulary.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
 import { moveReply } from './load-reply.js';
-import type { CustomerReplyChannel, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import { ScanStatus } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import type { AttachmentStore } from './ports/attachment.store.js';
+import type { CustomerReplyChannel, OutboundAttachment, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
 export const REPLY_DELIVERY_ATTEMPTS = 4;
@@ -41,6 +44,9 @@ export interface DeliverReplyDeps {
   readonly channel: CustomerReplyChannel;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
+  /** The rows and the bytes of the files a reply sends (ADR-0049); without them, a reply with files is a wiring fault. */
+  readonly attachments?: AttachmentRepository;
+  readonly store?: AttachmentStore;
 }
 
 /**
@@ -80,6 +86,12 @@ export class DeliverReply {
     const ticket = loaded.unwrap().toSnapshot();
     if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx);
 
+    const files = await this.filesOf(reply, run.tenantId);
+    if (files === 'INFECTED') return this.fail(reply, ReplyFailureReason.MESSAGE_REJECTED, ctx);
+    if (files === 'HELD') {
+      logger.info('reply_delivery_waits_for_scan', { messageId: reply.id });
+      return TaskOutcome.deferred(new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
+    }
     const { body, reply: details } = reply.toSnapshot();
     const outbound: OutboundReply = {
       deliveryId: reply.id,
@@ -92,6 +104,7 @@ export class DeliverReply {
       signature: details?.signature ?? null,
       senderName: details?.senderName ?? '',
       to: { displayName: ticket.contact.displayName, email: ticket.contact.email },
+      attachments: files,
       previousAttemptUncertain,
     };
     const outcome = await this.handOver(outbound);
@@ -108,6 +121,35 @@ export class DeliverReply {
         logger.warn('reply_delivery_transient_failure', { messageId: reply.id, attempt: run.attempt });
         return run.attempt >= REPLY_DELIVERY_ATTEMPTS ? this.fail(reply, ReplyFailureReason.RETRIES_EXHAUSTED, ctx) : TaskOutcome.retry(outcome.retryAt);
     }
+  }
+
+  /**
+   * The files of the reply, for the channel to attach (ADR-0049): `HELD` while the scanner is still at one (the reply waits, without spending an attempt),
+   * `INFECTED` when it found something (the reply fails: it never leaves with it). A row that is gone is a broken store, a fault.
+   */
+  private async filesOf(reply: Message, tenantId: TenantId): Promise<readonly OutboundAttachment[] | 'HELD' | 'INFECTED'> {
+    const ids = reply.attachmentIds;
+    if (ids.length === 0) return [];
+    const { attachments, store } = this.deps;
+    if (attachments === undefined || store === undefined) throw new Error('DeliverReply was wired without attachments');
+    const rows = await attachments.findByMessages([reply.id]);
+    const ordered = ids.map((id) => rows.find((row) => row.id === id));
+    if (ordered.some((row) => row === undefined)) throw new Error('A file of a reply is gone from the store');
+    const files = ordered.map((row) => (row as NonNullable<typeof row>).toSnapshot());
+    if (files.some((file) => file.scanStatus === ScanStatus.INFECTED)) return 'INFECTED';
+    if (files.some((file) => file.scanStatus === ScanStatus.PENDING)) return 'HELD';
+    return files.map((file, index) => ({
+      attachmentId: file.id,
+      filename: file.filename,
+      contentType: (ordered[index] as NonNullable<(typeof ordered)[number]>).contentType,
+      size: file.size,
+      sha256: file.sha256,
+      open: async () => {
+        const content = await store.open({ tenantId, attachmentId: file.id });
+        if (content.isNone()) throw new Error('The bytes of a file of a reply are gone'); // the channel's throw is a transient failure: retried
+        return content.unwrap();
+      },
+    }));
   }
 
   /** `SCHEDULED → SENDING`, saved before the channel is called. `undefined` when the reply is no longer SCHEDULED (a cancel won the race). */

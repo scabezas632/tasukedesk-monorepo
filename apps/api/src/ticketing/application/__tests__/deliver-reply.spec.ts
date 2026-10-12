@@ -116,6 +116,7 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
         signature: 'Ada · Acme',
         senderName: 'Ada · Acme',
         to: { displayName: 'Jane Doe', email: 'jane@acme.example.com' },
+        attachments: [],
         previousAttemptUncertain: false,
       },
     ]);

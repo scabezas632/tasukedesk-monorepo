@@ -18,7 +18,11 @@ function assertNoDotSegments(path: string): void {
   if (route.split('/').some((segment) => segment === '.' || segment === '..')) throw new TypeError('A path parameter is a dot segment, which would leave the route');
 }
 
-export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
+/**
+ * The response of a call, authenticated and checked: a failure is a `TasukeApiError` (or a `TasukeNetworkError`), a success is handed back unread. What
+ * `tasukeFetch` parses, and what a caller that streams a body through (a download) reads by itself.
+ */
+export const tasukeResponse = async (path: string, options: RequestInit = {}): Promise<Response> => {
   const client = currentClient(); // synchronous on purpose, see client-context.ts
   assertNoDotSegments(path);
 
@@ -45,6 +49,23 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
   }
 
   if (!response.ok) throw await toApiError(response);
+  return response;
+};
+
+/** Text-like answers are read as text (a PEM certificate); any other one that is not JSON is a file, read as a `Blob` (ADR-0049: a download). */
+const isTextual = (contentType: string): boolean => contentType.startsWith('text/') || contentType.startsWith('application/x-pem-file');
+
+export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
+  const response = await tasukeResponse(path, options);
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType !== '' && !contentType.includes('json') && !isTextual(contentType) && response.status !== 204 && response.status !== 205) {
+    try {
+      return (await response.blob()) as T;
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      throw new TasukeNetworkError(error, UNREADABLE_BODY_MESSAGE, response.status);
+    }
+  }
 
   let text: string;
   try {
@@ -54,7 +75,7 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
     throw new TasukeNetworkError(error, UNREADABLE_BODY_MESSAGE, response.status); // the stream broke before the body was complete
   }
   if (text === '') return undefined as T; // 204/205 or an empty body
-  if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('json')) return text as T;
+  if (!contentType.includes('json')) return text as T;
   try {
     return JSON.parse(text) as T;
   } catch {

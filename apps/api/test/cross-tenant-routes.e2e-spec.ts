@@ -160,6 +160,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
   ],
+  'GET /v1/tickets/{id}/attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+    probe('customer', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/tickets/${a.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+  ],
   'POST /v1/tickets/{id}/attachments': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/attachments`, NOT_FOUND, {})],
   'POST /v1/tickets/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/notes`, NOT_FOUND, { body: 'Hijack' })],
   'POST /v1/tickets/{id}/replies': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/replies`, NOT_FOUND, { body: 'Hijack' })],

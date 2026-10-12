@@ -10,7 +10,11 @@ export class InMemoryAttachmentStore implements AttachmentStore {
   /** Every key deleted, in order: what a cleanup test asserts. */
   readonly deleted: AttachmentContentKey[] = [];
 
-  async put(key: AttachmentContentKey, content: ByteSource): Promise<StoredAttachmentContent> {
+  /** The type each key was stored with, as an adapter would send it to S3. */
+  readonly contentTypes = new Map<string, string>();
+
+  async put(key: AttachmentContentKey, content: ByteSource, options?: { readonly contentType: string }): Promise<StoredAttachmentContent> {
+    if (options !== undefined) this.contentTypes.set(this.keyOf(key), options.contentType);
     const parts: Buffer[] = [];
     for await (const part of content) parts.push(Buffer.from(part));
     const bytes = Buffer.concat(parts);

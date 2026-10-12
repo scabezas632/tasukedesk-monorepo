@@ -33,6 +33,7 @@ import { AttachmentsController } from './infrastructure/http/attachments.control
 import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
 import { UploadAttachment } from './application/upload-attachment.js';
+import { OpenAttachment } from './application/open-attachment.js';
 import type { MalwareScanner } from './application/ports/malware.scanner.js';
 import type { AttachmentRepository } from './domain/attachment.repository.js';
 import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
@@ -188,6 +189,12 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new PurgePendingAttachments({ attachments, store, clock, logger: new NestAppLogger(PurgePendingAttachments.name) }),
       inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
     },
+    {
+      provide: OpenAttachment,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy) =>
+        new OpenAttachment({ tickets, messages, attachments, store, access }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy],
+    },
     AttachmentUploadInterceptor,
     { provide: ATTACHMENT_STORE, useFactory: (config: ConfigType<typeof attachmentsConfig>, models: TenantModels) => attachmentStoreOf(config, models), inject: [attachmentsConfig.KEY, TENANT_MODELS] },
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
@@ -339,8 +346,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: GetTicket,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy) => new GetTicket(tickets, messages, statuses, policy),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository) =>
+        new GetTicket(tickets, messages, statuses, policy, attachments),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     { provide: CUSTOMER_REPLY_CHANNEL, useFactory: (clock: Clock) => new NotConfiguredReplyChannel(clock), inject: [CLOCK] },
@@ -389,9 +397,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: DeliverReply,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory) =>
-        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name) }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore) =>
+        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE],
     },
     {
       provide: ApplyReplyDeliveredEffects,

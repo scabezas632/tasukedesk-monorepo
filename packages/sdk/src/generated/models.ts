@@ -221,6 +221,29 @@ export const AgentTicketViewMessagesItemVisibility = {
   INTERNAL: 'INTERNAL',
 } as const;
 
+export type AttachmentScanStatus = typeof AttachmentScanStatus[keyof typeof AttachmentScanStatus];
+
+
+export const AttachmentScanStatus = {
+  NOT_SCANNED: 'NOT_SCANNED',
+  PENDING: 'PENDING',
+  CLEAN: 'CLEAN',
+  INFECTED: 'INFECTED',
+} as const;
+
+export interface Attachment {
+  contentType: string;
+  filename: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  scanStatus: AttachmentScanStatus;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
 export type ReplyFailureReason = typeof ReplyFailureReason[keyof typeof ReplyFailureReason];
 
 
@@ -261,6 +284,7 @@ export interface ReplyDelivery {
 }
 
 export type AgentTicketViewMessagesItem = {
+  attachments: Attachment[];
   author: AgentTicketViewMessagesItemAuthor;
   body: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -415,29 +439,6 @@ export interface ApiKeyList {
 export interface AssignTicketRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
-}
-
-export type AttachmentScanStatus = typeof AttachmentScanStatus[keyof typeof AttachmentScanStatus];
-
-
-export const AttachmentScanStatus = {
-  NOT_SCANNED: 'NOT_SCANNED',
-  PENDING: 'PENDING',
-  CLEAN: 'CLEAN',
-  INFECTED: 'INFECTED',
-} as const;
-
-export interface Attachment {
-  contentType: string;
-  filename: string;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  scanStatus: AttachmentScanStatus;
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  size: number;
 }
 
 export interface ChangeTeamLevelRequest {
@@ -843,6 +844,7 @@ export const CustomerTicketViewMessagesItemAuthor = {
 } as const;
 
 export type CustomerTicketViewMessagesItem = {
+  attachments?: Attachment[];
   author: CustomerTicketViewMessagesItemAuthor;
   body: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -2057,4 +2059,16 @@ export type AttachmentsUploadBody = {
   /** The file, with its name */
   file: Blob | File;
 };
+
+export type AttachmentsDownloadParams = {
+disposition?: AttachmentsDownloadDisposition;
+};
+
+export type AttachmentsDownloadDisposition = typeof AttachmentsDownloadDisposition[keyof typeof AttachmentsDownloadDisposition];
+
+
+export const AttachmentsDownloadDisposition = {
+  attachment: 'attachment',
+  inline: 'inline',
+} as const;
 

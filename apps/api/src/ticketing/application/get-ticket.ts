@@ -2,6 +2,8 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import type { Attachment, ScanStatus } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { DeliveryStatus, Message, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { customerSubjectOf } from '../domain/ticket.js';
@@ -13,6 +15,15 @@ import type { DiscardReason, TicketPriority, TicketSource } from '../domain/tick
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+
+/** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
+export interface AttachmentView {
+  readonly id: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly scanStatus: ScanStatus;
+}
 
 export interface GetTicketQuery {
   readonly actor: ActorRef;
@@ -33,7 +44,8 @@ export interface CustomerTicketView {
   readonly subject: string;
   /** The category of the status; of a discarded ticket, the one it had (the customer is not told of the discard, ADR-0024). */
   readonly statusCategory: StatusCategory;
-  readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date }>;
+  /** Each message with the files the customer may download (ADR-0049 §4): never one the scanner held back. */
+  readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date; readonly attachments: readonly AttachmentView[] }>;
 }
 
 /**
@@ -73,6 +85,8 @@ export interface AgentTicketView {
     readonly createdAt: Date;
     /** The delivery of a reply to the customer, with the signature it leaves with (ADR-0048 §8); `null` for any other message. */
     readonly reply: AgentReplyView | null;
+    /** Its files (ADR-0049), with what the scanner said. */
+    readonly attachments: readonly AttachmentView[];
   }>;
 }
 
@@ -99,6 +113,8 @@ export class GetTicket {
     private readonly messages: MessageRepository,
     private readonly statuses: StatusDirectory,
     private readonly access: TicketAccessPolicy,
+    /** The rows of the files of the messages; without it, no message lists a file. */
+    private readonly attachments?: AttachmentRepository,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -120,6 +136,7 @@ export class GetTicket {
     const snapshot = ticket.toSnapshot();
     const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous.statusCategory : category;
     if (statusCategory === undefined) return undefined;
+    const files = await this.filesOf(thread, 'CONTACT');
     return {
       viewer: 'CONTACT',
       id: ticket.id,
@@ -129,7 +146,7 @@ export class GetTicket {
       statusCategory,
       messages: thread.map((message) => {
         const { id, author, body, createdAt } = message.toSnapshot();
-        return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body, createdAt };
+        return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body, createdAt, attachments: files(message) };
       }),
     };
   }
@@ -142,6 +159,7 @@ export class GetTicket {
     if (place === undefined || place.statusCategory === undefined || snapshot.productId === null || snapshot.ownerTeamId === null) {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
+    const files = await this.filesOf(thread, 'AGENT');
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -172,8 +190,28 @@ export class GetTicket {
           body,
           createdAt,
           reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince },
+          attachments: files(message),
         };
       }),
     };
+  }
+
+  /**
+   * The files of the messages of `thread` (one query for all), each message's in the order it was given. The customer reads only those they may download;
+   * an agent reads every one, with what the scanner said.
+   */
+  private async filesOf(thread: readonly Message[], reader: 'CONTACT' | 'AGENT'): Promise<(message: Message) => AttachmentView[]> {
+    const withFiles = thread.filter((message) => message.attachmentIds.length > 0);
+    const rows = this.attachments === undefined || withFiles.length === 0 ? [] : await this.attachments.findByMessages(withFiles.map((message) => message.id));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const view = (attachment: Attachment): AttachmentView => {
+      const { id, filename, size, scanStatus } = attachment.toSnapshot();
+      return { id, filename, contentType: attachment.contentType, size, scanStatus };
+    };
+    return (message) =>
+      message.attachmentIds.flatMap((id) => {
+        const row = byId.get(id);
+        return row === undefined || (reader === 'CONTACT' && !row.isAvailable) ? [] : [view(row)];
+      });
   }
 }

@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FILES } from '../../../../test/support/files.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import { AddInternalNote } from '../add-internal-note.js';
+import { OpenAttachment } from '../open-attachment.js';
+import type { MalwareScanner } from '../ports/malware.scanner.js';
+import { ReplyToCustomer } from '../reply-to-customer.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { UploadAttachment } from '../upload-attachment.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const JOHN = '00000000-0000-7000-8000-0000000000ca';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SAM = '00000000-0000-7000-8000-0000000000e3';
+const LINUS = '00000000-0000-7000-8000-0000000000e5';
+
+const agent = (agentId: string, role: 'AGENT' | 'SUPERVISOR', teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds });
+const ada = agent(ADA, 'AGENT', [TEAM]);
+const grace = agent(GRACE, 'AGENT', [TEAM]);
+const sam = agent(SAM, 'SUPERVISOR', []);
+const specialist = agent(LINUS, 'AGENT', ['00000000-0000-7000-8000-0000000000b2']);
+const jane: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+const john: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JOHN, productId: PRODUCT, companyScope: false };
+
+const read = async (content: AsyncIterable<Uint8Array>): Promise<Buffer> => {
+  const parts: Buffer[] = [];
+  for await (const part of content) parts.push(Buffer.from(part));
+  return Buffer.concat(parts);
+};
+
+describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 §4)', () => {
+  const clock = new FakeClock(new Date('2026-10-11T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+  const access = new TicketAccessPolicy();
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let attachments: InMemoryAttachmentRepository;
+  let store: InMemoryAttachmentStore;
+  let scheduler: InMemoryScheduler;
+  let scanStatus: ScanStatus;
+  let ticketId: string;
+
+  const scanner: MalwareScanner = { scan: () => Promise.resolve(scanStatus) };
+  const upload = async (actor: ActorRef = ada, content: Uint8Array = FILES.png, filename = 'captura.png'): Promise<string> =>
+    expectOk(
+      await new UploadAttachment({ tickets, access, attachments, store, scanner, scheduler, contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES }).execute({ actor, ticketId, filename, content }),
+    ).attachmentId;
+  const statuses = (): FakeStatusDirectory => {
+    const directory = new FakeStatusDirectory();
+    directory.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    return directory;
+  };
+  const note = async (attachmentIds: readonly string[]): Promise<void> => {
+    expectOk(await new AddInternalNote(tickets, messages, statuses(), access, new InMemoryUnitOfWork(), contexts, { attachments, limits: AttachmentLimits.DEFAULTS }).execute({ actor: ada, ticketId, body: 'internal', attachmentIds }));
+  };
+  const reply = async (attachmentIds: readonly string[]): Promise<string> => {
+    const settings = new FakeReplySettingsDirectory();
+    settings.set(PRODUCT, 'Acme');
+    const teams = new FakeTeamDirectory();
+    teams.name(TEAM, 'Soporte');
+    const agents = new FakeAgentDirectory();
+    agents.set(ADA, 'Ada');
+    const use = new ReplyToCustomer({ tickets, messages, statuses: statuses(), access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits: AttachmentLimits.DEFAULTS });
+    return expectOk(await use.execute({ actor: ada, ticketId, body: 'see attached', attachmentIds })).messageId;
+  };
+  const delivered = async (messageId: string): Promise<void> => {
+    const message = (await messages.findById(messageId)).unwrap();
+    expectOk(message.startSending());
+    expectOk(message.markDelivered(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(await messages.save(message));
+  };
+  const open = (actor: ActorRef, attachmentId: string, onTicket = ticketId) => new OpenAttachment({ tickets, messages, attachments, store, access }).execute({ actor, ticketId: onTicket, attachmentId });
+
+  beforeEach(async () => {
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    attachments = new InMemoryAttachmentRepository();
+    store = new InMemoryAttachmentStore();
+    scheduler = new InMemoryScheduler(ids);
+    scanStatus = ScanStatus.NOT_SCANNED;
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1042)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'WEB',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ids.next(),
+          firstMessageBody: 'Duplicate charge',
+        },
+        contexts.create({ actor: jane }),
+      ),
+    );
+    expectOk(await tickets.save(opened));
+    ticketId = opened.id;
+  });
+
+  it('hands an agent who sees the ticket the bytes, the name and the type of a file of a note', async () => {
+    const file = await upload(ada, FILES.pdf, 'Cotización.pdf');
+    await note([file]);
+    for (const reader of [ada, grace, sam]) {
+      const download = expectOk(await open(reader, file));
+      expect(download).toMatchObject({ filename: 'Cotización.pdf', contentType: 'application/pdf', size: FILES.pdf.length, inlinable: false });
+      expect((await read(download.content)).equals(FILES.pdf)).toBe(true);
+    }
+  });
+
+  it('says a raster image may be previewed inline', async () => {
+    const file = await upload();
+    await note([file]);
+    expect(expectOk(await open(ada, file)).inlinable).toBe(true);
+  });
+
+  it('never hands the customer a file of an internal note: not found (golden rule 2)', async () => {
+    const file = await upload();
+    await note([file]);
+    expectErr(await open(jane, file), AttachmentNotFoundError);
+  });
+
+  it('hands the customer the files of a reply once it was SENT, never before (golden rule 4)', async () => {
+    const file = await upload(ada, FILES.pdf, 'factura.pdf');
+    const messageId = await reply([file]);
+    expectErr(await open(jane, file), AttachmentNotFoundError);
+    await delivered(messageId);
+    expect((await read(expectOk(await open(jane, file)).content)).equals(FILES.pdf)).toBe(true);
+  });
+
+  it('tells whoever does not see the ticket that it does not exist: another customer, a specialist', async () => {
+    const file = await upload();
+    await delivered(await reply([file]));
+    expectErr(await open(john, file), TicketNotFoundError);
+    expectErr(await open(specialist, file), TicketNotFoundError);
+  });
+
+  it('lets only its uploader preview a pending upload', async () => {
+    const file = await upload();
+    expectOk(await open(ada, file));
+    expectErr(await open(grace, file), AttachmentNotFoundError);
+    expectErr(await open(jane, file), AttachmentNotFoundError);
+  });
+
+  it('answers not found for a file of another ticket, or one that does not exist', async () => {
+    const file = await upload();
+    await note([file]);
+    expectErr(await open(ada, '00000000-0000-7000-8000-00000000beef'), AttachmentNotFoundError);
+    expectErr(await open(ada, 'not-an-id'), AttachmentNotFoundError);
+    const other = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1043)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'WEB',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ids.next(),
+          firstMessageBody: 'Another',
+        },
+        contexts.create({ actor: jane }),
+      ),
+    );
+    expectOk(await tickets.save(other));
+    expectErr(await open(ada, file, other.id), AttachmentNotFoundError);
+  });
+
+  it('holds back a file the scanner found infected (409, ADR-0049 §5)', async () => {
+    scanStatus = ScanStatus.INFECTED;
+    const file = await upload();
+    expectErr(await open(ada, file), AttachmentNotAvailableError);
+  });
+});

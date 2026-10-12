@@ -1,6 +1,21 @@
 import type { TicketSource } from '../../domain/ticket-vocabulary.js';
 
 /**
+ * A file the reply sends (ADR-0049): only the reply's own files, never one of a note (golden rule 2). Its name is what the customer sees on the e-mail; like the
+ * body, it reaches the channel and nothing else (golden rule 7).
+ */
+export interface OutboundAttachment {
+  readonly attachmentId: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly size: number;
+  /** Hex SHA-256 of the bytes, as the store measured them. */
+  readonly sha256: string;
+  /** Streams the bytes from the store; each call opens a new stream (a retried attempt reads them again). */
+  open(): Promise<AsyncIterable<Uint8Array>>;
+}
+
+/**
  * One reply handed to the customer channel. Only the PUBLIC message being delivered is ever here (golden rule 2): its body, its signature and its sender
  * name, never another message of the thread nor a note. The address is the ticket's contact, the one personal datum an e-mail cannot leave without.
  */
@@ -21,6 +36,8 @@ export interface OutboundReply {
   readonly signature: string | null;
   readonly senderName: string;
   readonly to: { readonly displayName: string; readonly email: string };
+  /** The files of the reply, in the order the agent gave them (ADR-0049); empty for most. */
+  readonly attachments: readonly OutboundAttachment[];
   /** True when an earlier attempt of this delivery may have reached the channel: look it up by `deliveryId` before sending. */
   readonly previousAttemptUncertain: boolean;
 }
