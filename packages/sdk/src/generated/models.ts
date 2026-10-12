@@ -1661,6 +1661,209 @@ export interface TransitionTicketRequest {
   statusId: string;
 }
 
+export type TriageProductListItemsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  prefix: string;
+};
+
+export interface TriageProductList {
+  items: TriageProductListItemsItem[];
+}
+
+export interface TriageSummary {
+  member: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  pending: number | null;
+}
+
+export type TriageTicketListItemPriority = typeof TriageTicketListItemPriority[keyof typeof TriageTicketListItemPriority];
+
+
+export const TriageTicketListItemPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type TriageTicketListItemSource = typeof TriageTicketListItemSource[keyof typeof TriageTicketListItemSource];
+
+
+export const TriageTicketListItemSource = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
+} as const;
+
+export type TriageTicketListItemContact = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+};
+
+export interface TriageTicketListItem {
+  contact: TriageTicketListItemContact;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @maxLength 140 */
+  excerpt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastMessageAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  messageCount: number;
+  number: string;
+  priority: TriageTicketListItemPriority;
+  source: TriageTicketListItemSource;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  subject: string | null;
+}
+
+export interface TriageTicketList {
+  items: TriageTicketListItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export type TriageTicketViewContact = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+};
+
+export type TriageTicketViewDiscardReason = typeof TriageTicketViewDiscardReason[keyof typeof TriageTicketViewDiscardReason];
+
+
+export const TriageTicketViewDiscardReason = {
+  SPAM: 'SPAM',
+  AUTOMATED: 'AUTOMATED',
+  NOT_SUPPORT: 'NOT_SUPPORT',
+} as const;
+
+/**
+ * @nullable
+ */
+export type TriageTicketViewDiscard = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  discardedAt: string;
+  reason: TriageTicketViewDiscardReason;
+} | null;
+
+export type TriageTicketViewMessagesItemAuthorType = typeof TriageTicketViewMessagesItemAuthorType[keyof typeof TriageTicketViewMessagesItemAuthorType];
+
+
+export const TriageTicketViewMessagesItemAuthorType = {
+  CONTACT: 'CONTACT',
+  AGENT: 'AGENT',
+} as const;
+
+export type TriageTicketViewMessagesItemAuthor = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  type: TriageTicketViewMessagesItemAuthorType;
+};
+
+export type TriageTicketViewMessagesItemVisibility = typeof TriageTicketViewMessagesItemVisibility[keyof typeof TriageTicketViewMessagesItemVisibility];
+
+
+export const TriageTicketViewMessagesItemVisibility = {
+  PUBLIC: 'PUBLIC',
+  INTERNAL: 'INTERNAL',
+} as const;
+
+export type TriageTicketViewMessagesItem = {
+  author: TriageTicketViewMessagesItemAuthor;
+  body: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  visibility: TriageTicketViewMessagesItemVisibility;
+};
+
+export type TriageTicketViewPriority = typeof TriageTicketViewPriority[keyof typeof TriageTicketViewPriority];
+
+
+export const TriageTicketViewPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type TriageTicketViewSource = typeof TriageTicketViewSource[keyof typeof TriageTicketViewSource];
+
+
+export const TriageTicketViewSource = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
+} as const;
+
+export interface TriageTicketView {
+  contact: TriageTicketViewContact;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @nullable */
+  discard: TriageTicketViewDiscard;
+  /** @maxLength 140 */
+  excerpt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastMessageAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  messageCount: number;
+  messages: TriageTicketViewMessagesItem[];
+  number: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  originalSubject: string | null;
+  priority: TriageTicketViewPriority;
+  source: TriageTicketViewSource;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  subject: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
 export type UpdateIdentityProviderRequestClientAuthMethod = typeof UpdateIdentityProviderRequestClientAuthMethod[keyof typeof UpdateIdentityProviderRequestClientAuthMethod];
 
 
@@ -2072,4 +2275,17 @@ export const AttachmentsDownloadDisposition = {
   attachment: 'attachment',
   inline: 'inline',
 } as const;
+
+export type TriageListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
 

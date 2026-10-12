@@ -102,6 +102,11 @@ import type {
   TopicList,
   TopicsListParams,
   TransitionTicketRequest,
+  TriageListParams,
+  TriageProductList,
+  TriageSummary,
+  TriageTicketList,
+  TriageTicketView,
   UpdateIdentityProviderRequest,
   WorkflowVersion,
   WorkflowVersionList,
@@ -2687,6 +2692,97 @@ export const topicsRestore = async (topicId: string, options?: Parameters<typeof
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getTriageSummaryUrl = () => {
+
+
+
+
+  return `/v1/triage`
+}
+
+export const triageSummary = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TriageSummary> => {
+
+  return tasukeFetch<TriageSummary>(getTriageSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTriageProductsUrl = () => {
+
+
+
+
+  return `/v1/triage/products`
+}
+
+export const triageProducts = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TriageProductList> => {
+
+  return tasukeFetch<TriageProductList>(getTriageProductsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTriageListUrl = (params?: TriageListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/triage/tickets?${stringifiedParams}` : `/v1/triage/tickets`
+}
+
+export const triageList = async (params?: TriageListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TriageTicketList> => {
+
+  return tasukeFetch<TriageTicketList>(getTriageListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTriageGetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/triage/tickets/${encodeURIComponent(String(id))}`
+}
+
+export const triageGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TriageTicketView> => {
+
+  return tasukeFetch<TriageTicketView>(getTriageGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

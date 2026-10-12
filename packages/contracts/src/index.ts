@@ -127,3 +127,19 @@ export type {
 } from './tickets.js';
 export { publicTenantSchema } from './tenancy.js';
 export type { PublicTenant } from './tenancy.js';
+export {
+  listTriageTicketsQuerySchema,
+  triageProductListSchema,
+  triageSummarySchema,
+  triageTicketListItemSchema,
+  triageTicketListSchema,
+  triageTicketViewSchema,
+} from './triage.js';
+export type {
+  ListTriageTicketsQuery,
+  TriageProductList,
+  TriageSummary,
+  TriageTicketList,
+  TriageTicketListItem,
+  TriageTicketView,
+} from './triage.js';

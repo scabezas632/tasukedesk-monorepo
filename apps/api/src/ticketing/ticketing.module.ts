@@ -51,6 +51,7 @@ import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
+import { TriageController } from './infrastructure/http/triage.controller.js';
 import { TRIAGE_PROVIDERS } from './triage.providers.js';
 import { TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -169,7 +170,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController],
+  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
   providers: [
     // Attachments (ADR-0049, P10).
     { provide: ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<AttachmentDoc>('Attachment', AttachmentSchema), inject: [TENANT_MODELS] },
