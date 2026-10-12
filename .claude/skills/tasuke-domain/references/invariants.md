@@ -137,9 +137,9 @@ the tests and `docs/` in the same PR.
 - [ ] Product prefixes are 2-5 uppercase letters, unique and immutable; `TRI` cannot be a product prefix.
 - [ ] Number gaps are allowed: an aborted ticket transaction does not roll back the counter.
 - [ ] A triage ticket has no product, workflow or product status, and uses `PENDING_TRIAGE` (category `NEW`).
-- [ ] Triage tickets cannot receive a public reply; internal notes are allowed for the triage team.
-- [ ] `TriageTicket` is allowed only to members of `triageTeamId` (at least `AGENT` in that team's
-      product); `PLATFORM_ADMIN` without membership is denied and other products' agents do not see the queue.
+- [x] Triage tickets cannot receive a public reply; internal notes are allowed for whoever works triage.
+- [x] Triage (reading the queue, notes, discard, `TriageTicket`) is allowed to any active agent with at least one
+      team, of any product (ADR-0051); an agent in no team, the tenant admin included, is denied.
 - [ ] Classifying a ticket assigns the product and `ownerTeamId` (its level-1 team), sets the product's default
       `NEW` status and current workflow version, and emits `TicketTriaged`.
 - [ ] The product SLA clock runs from the ticket's creation time, including time in triage.
@@ -147,7 +147,7 @@ the tests and `docs/` in the same PR.
 
 ## Discarding (ADR-0024)
 - [ ] `DiscardTicket` requires a reason (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`).
-- [ ] Allowed only for `PENDING_TRIAGE` (triage team members) or a product ticket in category `NEW`
+- [ ] Allowed only for `PENDING_TRIAGE` (any agent with a team, ADR-0051) or a product ticket in category `NEW`
       that never had a public agent reply in any delivery state (members of `ownerTeamId`, at least `AGENT`).
 - [ ] A ticket with any public agent reply, or outside category `NEW`, cannot be discarded.
 - [ ] `PLATFORM_ADMIN` without membership, other teams and other products' agents are denied.

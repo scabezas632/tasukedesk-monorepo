@@ -54,6 +54,7 @@ Habilitar varias mesas de ayuda por producto consistiría solo en:
 3. Cambiar `HelpDeskResolver` para aplicar esa regla.
 
 `triageTeamId` (ADR-0018) apunta a un equipo de nivel 1 y no cambia.
+> Nota (ADR-0051): ya no existe `triageTeamId`; atiende triage cualquier agente con equipo.
 
 ## Consecuencias
 - Un ticket indica sin ambigüedad qué mesa de ayuda es su dueña; no hay que migrar datos al

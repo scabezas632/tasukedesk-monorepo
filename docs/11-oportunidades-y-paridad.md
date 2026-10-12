@@ -129,7 +129,7 @@ conserva la del análisis que originó esta sección.
     workspace.
   - [ADR-0018](adr/0018-triage-y-numeracion.md): el prefijo de producto es único en toda la
     plataforma, el índice único de número es global y `triageTeamId` es un ajuste de
-    plataforma. ADR-0030 propone correlativos legibles por workspace (con el ejemplo «TCK»),
+    plataforma (luego reemplazado: ADR-0051 deja el triage a cualquier agente con equipo). ADR-0030 propone correlativos legibles por workspace (con el ejemplo «TCK»),
     mientras ADR-0018 numera por prefijo de producto (`{PREFIJO}-{secuencia}`, ej. `IBU-1042`).
   - [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md) y
     [ADR-0032](adr/0032-contactos-resolucion-y-administracion.md): un emisor pertenece a un

@@ -49,7 +49,7 @@ Tasuke roles cover ticketing only; backoffice roles are never modeled here (ADR-
     statuses, SLA, canned responses, notification rules).
 - **`PLATFORM_ADMIN`**: a flag on the agent, not a product role. Creates products, creates and
   deactivates agents, links identities, grants/revokes product roles, manages identity
-  providers and API keys; sets `triageTeamId` (ADR-0018). Without a product membership it cannot read tickets.
+  providers and API keys. Without a product membership it cannot read tickets; it works triage only as an agent with a team (ADR-0051).
 - **Replying to the customer** requires membership of the ticket's `ownerTeamId` help desk team
   (golden rule 1), whatever the role. Help desk agent vs specialist is decided by team
   membership, never by a role.
@@ -71,7 +71,7 @@ Policies, helpers (`roleIn`, `hasAtLeast`) and the role x action test table are 
 - Sequence gaps are expected (the counter is not rolled back when the ticket transaction aborts).
   They are not a bug: never add compensation logic or tests that assert gapless numbers.
 
-## Triage (ADR-0018)
+## Triage (ADR-0018, ADR-0051)
 
 Normal intake always resolves the product (widget `product-key`, API key, one mailbox per
 product). Triage only catches edge cases: email to an address mapped to no product, or addressed
@@ -84,11 +84,15 @@ to several product mailboxes (ambiguous). Widget/API requests without a resolvab
 - `TriageTicket` receives the product and sets `ownerTeamId` to its level-1 team (ADR-0025). The ticket then gets the
   product's default `NEW` status and its current workflow version, and emits `TicketTriaged`.
 - The product SLA runs from the ticket's creation time; time in triage counts.
-- Who triages: members of the team in the platform setting `triageTeamId` (at least `AGENT` in that
-  team's product). `PLATFORM_ADMIN` sets it but cannot read content without being a member
-  (ADR-0017). Agents of other products do not see the queue.
+- Who triages (ADR-0051, replacing the `triageTeamId` team of ADR-0018): any active agent of the
+  organization who belongs to at least one team, of any product (`TicketAccessPolicy.canWorkTriage`).
+  An agent in no team sees no ticket (ADR-0017); the tenant admin works triage only as such an agent.
+  They list and read the queue (`/v1/triage`), add internal notes, discard (ADR-0024) and classify
+  into any product that takes tickets (`POST /v1/triage/tickets/:id/classification`: idempotent for
+  the same product, 409 `TICKET_NOT_IN_TRIAGE` for another, 409 `CONCURRENT_MODIFICATION` for a
+  stale `expectedVersion`). Restoring a ticket discarded from triage is not built yet.
 - No public reply while in triage (`ReplyToCustomer` needs the ticket's `ownerTeamId`, which a
-  triage ticket does not have yet; golden rule 1). Internal notes are allowed for the triage team.
+  triage ticket does not have yet; golden rule 1). Internal notes are allowed for whoever works triage.
 - Phase 2: triage channel in Slack (platform setting) and email acknowledgement with the `TRI-`
   number.
 
@@ -166,12 +170,11 @@ How it is modeled (ADR-0027), all in `products`:
 - Future, **not implemented**: several level-1 teams per product (country, language, segment).
   It would only mean relaxing the `products` invariant and routing per intake source (widget key,
   API key, mailbox could carry a target level-1 team). Do not build any of it now.
-- `triageTeamId` (ADR-0018) points to a level-1 team; unchanged.
 
 ## Discarding tickets (ADR-0024)
 
 `DiscardTicket` (any channel) needs a reason `SPAM | AUTOMATED | NOT_SUPPORT` and is allowed only
-for (a) a `PENDING_TRIAGE` ticket, by triage team members (`CanTriagePolicy`), or (b) a product
+for (a) a `PENDING_TRIAGE` ticket, by any agent with a team (ADR-0051), or (b) a product
 ticket whose status category is `NEW` and that never had a public agent reply in any delivery state
 (cancelled ones count), by members of the ticket's `ownerTeamId` with at least `AGENT` in the product.
 
@@ -210,7 +213,7 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   of caller share a route the header that is present picks the guard (`intake-guards.ts`): `X-API-Key`, `product-key`, else an agent token.
 - Built in slice 7c (ADR-0035, see below): reopening a `SOLVED` ticket, the follow-up of a `CLOSED` one, `CONVERSATION_CLOSED` on a
   `DISCARDED` one, `SplitTicket` and the customer's own ticket list.
-- Left for later slices: triage, `companyScope`, text search and the Slack inbox.
+- Left for later slices: `companyScope`, text search and the Slack inbox (triage: SP-9, ADR-0051).
 
 ## Transitions, discard and listings, slice 7b
 
@@ -384,5 +387,5 @@ product that knows the contact (a token of the product identified them, or they 
 | Clasificar ticket de triage | `TriageTicket` (event `TicketTriaged`) |
 | Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; event `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
 | Ticket descartado | `DISCARDED` (terminal system state) |
-| Equipo de triage | `triageTeamId` (platform setting) |
+| Quién atiende triage | any agent with a team (`TicketAccessPolicy.canWorkTriage`, ADR-0051) |
 | Número de ticket | `TicketNumber` (`{PREFIX}-{sequence}`, `TRI` reserved) |

@@ -59,6 +59,8 @@ límite.
 - El prefijo de producto y el número de ticket (`{PREFIJO}-{secuencia}`, ADR-0018) son únicos **por organización**;
   se descarta el correlativo «TCK» de la propuesta original.
 - El equipo de triage y la numeración `TRI-n` son por organización.
+  > Modificado por [ADR-0051](0051-triage-para-todos-los-agentes.md): no hay equipo de triage; la cola de triage de
+  > cada organización la atiende cualquiera de sus agentes que pertenece al menos a un equipo.
 
 ### 6. Clientes
 - `Contact` y `Company` son por organización: se comparten entre sus productos, nunca entre organizaciones. Los
