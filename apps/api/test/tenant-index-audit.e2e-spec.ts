@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import type { Connection } from 'mongoose';
+import type { TenantId } from '../src/shared/kernel/tenant-id.js';
+import type { AttachmentStore } from '../src/ticketing/application/ports/attachment.store.js';
+import { ATTACHMENT_STORE } from '../src/ticketing/ticketing.tokens.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MONGO_CONNECTION, TENANT_MODELS } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../src/shared/infrastructure/persistence/tenant-models.js';
@@ -14,7 +18,7 @@ import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
-import { OTHER_TENANT_ID } from './support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from './support/tenant.js';
 
 /** One index as the store reports it: its collection and its key, in order (`{"tenantId":1,"_id":-1}`). */
 interface StoredIndex {
@@ -37,7 +41,12 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
+  // exception of the chokepoint) asks for it with the attachment id on every read and delete.
+  ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
+  { collection: 'attachment_contents.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is the attachment id, never read without the tenant.' },
+  { collection: 'attachment_contents.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
   { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its administration; its string _id embeds the tenant (lockTenantAdministration).' },
   // Not tenant-scoped by design: what one process runs for the whole installation. What the guards ask before any tenant is known (the tenants, the
@@ -96,7 +105,15 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
     testApp = await createTestApp(); // the boot creates every registered model's collection and indexes (MongoConnectionLifecycle)
     const connection = testApp.get<Connection>(MONGO_CONNECTION);
     sharedCollections = Object.values(connection.models).map((model) => model.collection.collectionName);
+    // GridFS creates its collections and indexes on the first file: one is stored and deleted where the tenant lives, so they are audited too.
+    const storeOnce = async (tenantId: TenantId): Promise<void> => {
+      const store = testApp.app.get<AttachmentStore>(ATTACHMENT_STORE, { strict: false });
+      const key = { tenantId, attachmentId: randomUUID() };
+      await store.put(key, [Buffer.from('audit')], { contentType: 'text/plain' });
+      await store.delete(key);
+    };
     if (location === 'SHARED') {
+      await storeOnce(TEST_TENANT_ID);
       stored = await indexesOf(connection);
       return;
     }
@@ -106,6 +123,7 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
     await testApp.app.get<TenantContext>(TENANT_CONTEXT, { strict: false }).run(OTHER_TENANT_ID, () => testApp.app.get<TenantModels>(TENANT_MODELS, { strict: false }).ready());
     // The next boot migrates it like every organization location (docs/14): its `migrations` collection is audited too.
     await testApp.app.get<MigrationRunner>(MIGRATION_RUNNER, { strict: false }).run();
+    await storeOnce(OTHER_TENANT_ID);
     stored = await indexesOf(connection.useDb(database, { useCache: true }));
   });
   afterAll(async () => {

@@ -50,7 +50,7 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
 const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
-  'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries',
+  'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries', 'attachments',
 ] as const;
 
 interface TestKey {

@@ -68,6 +68,18 @@ export type TicketMessageRequest = z.infer<typeof ticketMessageRequestSchema>;
 
 export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated' });
 
+/** ADR-0049 §5: what the antivirus said; `NOT_SCANNED` without one (the panel says so). `PENDING` and `INFECTED` are never served nor sent. */
+export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLEAN', 'INFECTED']).meta({ id: 'AttachmentScanStatus' });
+
+/**
+ * A file of a message as its readers see it (ADR-0049), and what an upload answers: the name the person gave it (PERSONAL DATA: only to whoever reads the
+ * message), the type detected from its content, its size and what the scanner said. Never where its bytes are: they are downloaded through the API only.
+ */
+export const attachmentSchema = z
+  .object({ id, filename: z.string(), contentType: z.string(), size: z.number().int().min(0), scanStatus: attachmentScanStatusSchema })
+  .meta({ id: 'Attachment' });
+export type Attachment = z.infer<typeof attachmentSchema>;
+
 /** The delivery state of a reply (ADR-0008, ADR-0048 §9): `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
 export const deliveryStatusSchema = z.enum(['SCHEDULED', 'SENDING', 'SENT', 'FAILED', 'CANCELLED']).meta({ id: 'DeliveryStatus' });
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;

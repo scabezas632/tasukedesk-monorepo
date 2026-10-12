@@ -613,3 +613,14 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
   });
 });
+
+describe('attachments (ADR-0049)', () => {
+  const FILE = '00000000-0000-7000-8000-0000000000f1';
+
+  it('answers an upload with what the panel shows, never where the bytes are', async () => {
+    const { attachmentSchema } = await import('../index.js');
+    const uploaded = { id: FILE, filename: 'Captura.png', contentType: 'image/png', size: 1024, scanStatus: 'NOT_SCANNED' };
+    expect(attachmentSchema.parse({ ...uploaded, sha256: 'abc', storageKey: 'org/x', url: 'https://s3.example/x' })).toEqual(uploaded);
+    expect(attachmentSchema.safeParse({ ...uploaded, scanStatus: 'MAYBE' }).success).toBe(false);
+  });
+});

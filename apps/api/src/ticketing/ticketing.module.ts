@@ -24,6 +24,18 @@ import { attachmentsConfig } from './infrastructure/attachments/attachments.conf
 import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import { GridFsAttachmentStore } from './infrastructure/attachments/gridfs-attachment.store.js';
 import { S3AttachmentStore } from './infrastructure/attachments/s3-attachment.store.js';
+import { NoOpMalwareScanner } from './infrastructure/attachments/no-op-malware.scanner.js';
+import { PurgePendingAttachmentsTaskHandler } from './infrastructure/attachments/purge-pending-attachments.task-handler.js';
+import { AttachmentSchema } from './infrastructure/persistence/attachment.schema.js';
+import type { AttachmentDoc } from './infrastructure/persistence/attachment.schema.js';
+import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-attachment.repository.js';
+import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
+import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
+import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
+import { UploadAttachment } from './application/upload-attachment.js';
+import type { MalwareScanner } from './application/ports/malware.scanner.js';
+import type { AttachmentRepository } from './domain/attachment.repository.js';
+import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
 import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
 import { DeliverReply } from './application/deliver-reply.js';
@@ -96,7 +108,7 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -112,6 +124,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
     @Inject(DeliverReply) private readonly deliver: DeliverReply,
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
+    @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
     @Inject(CLOCK) clock: Clock,
@@ -122,6 +135,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
   onModuleInit(): void {
     this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
     this.events.register(new ReplyDeliveredHandler(this.effects));
+    this.tasks.register(new PurgePendingAttachmentsTaskHandler(this.purge));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -153,8 +167,28 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController],
+  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController],
   providers: [
+    // Attachments (ADR-0049, P10).
+    { provide: ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<AttachmentDoc>('Attachment', AttachmentSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ATTACHMENT_REPOSITORY,
+      useFactory: (model: Model<AttachmentDoc>, tenants: TenantContext) => new MongoAttachmentRepository(new TenantScopedCollection(model, tenants)),
+      inject: [ATTACHMENT_MODEL, TENANT_CONTEXT],
+    },
+    { provide: MALWARE_SCANNER, useFactory: () => new NoOpMalwareScanner() },
+    {
+      provide: UploadAttachment,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, attachments: AttachmentRepository, store: AttachmentStore, scanner: MalwareScanner, scheduler: Scheduler, contexts: DomainContextFactory, config: AttachmentsConfig) =>
+        new UploadAttachment({ tickets, access, attachments, store, scanner, scheduler, contexts, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, DOMAIN_CONTEXT_FACTORY, attachmentsConfig.KEY],
+    },
+    {
+      provide: PurgePendingAttachments,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new PurgePendingAttachments({ attachments, store, clock, logger: new NestAppLogger(PurgePendingAttachments.name) }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
+    },
+    AttachmentUploadInterceptor,
     { provide: ATTACHMENT_STORE, useFactory: (config: ConfigType<typeof attachmentsConfig>, models: TenantModels) => attachmentStoreOf(config, models), inject: [attachmentsConfig.KEY, TENANT_MODELS] },
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {

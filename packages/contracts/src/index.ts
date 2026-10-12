@@ -58,6 +58,8 @@ export type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, L
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  attachmentScanStatusSchema,
+  attachmentSchema,
   changeTicketPriorityRequestSchema,
   changeTicketTopicRequestSchema,
   changeTicketSubjectRequestSchema,
@@ -91,6 +93,7 @@ export {
 export type {
   AgentTicketView,
   AssignTicketRequest,
+  Attachment,
   ChangeTicketPriorityRequest,
   ChangeTicketTopicRequest,
   ChangeTicketSubjectRequest,

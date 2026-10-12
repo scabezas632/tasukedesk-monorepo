@@ -19,6 +19,8 @@ import type {
   ApiKeyList,
   ApiKeysListParams,
   AssignTicketRequest,
+  Attachment,
+  AttachmentsUploadBody,
   AuthSignInOptionsOfParams,
   ChangeTeamLevelRequest,
   ChangeTicketPriorityRequest,
@@ -2080,6 +2082,30 @@ return tasukeFetch<TicketAssignment>(getTicketsAssignUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(assignTicketRequest)
+  }
+);}
+
+
+
+export const getAttachmentsUploadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/attachments`
+}
+
+export const attachmentsUpload = async (id: string,
+    attachmentsUploadBody: AttachmentsUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<Attachment> => {
+    const formData = new FormData();
+formData.append(`file`, attachmentsUploadBody.file);
+
+  return tasukeFetch<Attachment>(getAttachmentsUploadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
   }
 );}
 

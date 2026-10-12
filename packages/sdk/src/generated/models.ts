@@ -417,6 +417,29 @@ export interface AssignTicketRequest {
   agentId: string;
 }
 
+export type AttachmentScanStatus = typeof AttachmentScanStatus[keyof typeof AttachmentScanStatus];
+
+
+export const AttachmentScanStatus = {
+  NOT_SCANNED: 'NOT_SCANNED',
+  PENDING: 'PENDING',
+  CLEAN: 'CLEAN',
+  INFECTED: 'INFECTED',
+} as const;
+
+export interface Attachment {
+  contentType: string;
+  filename: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  scanStatus: AttachmentScanStatus;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
 export interface ChangeTeamLevelRequest {
   /**
      * @minimum 1
@@ -2017,4 +2040,9 @@ export const TicketsListDiscarded = {
   true: 'true',
   false: 'false',
 } as const;
+
+export type AttachmentsUploadBody = {
+  /** The file, with its name */
+  file: Blob | File;
+};
 

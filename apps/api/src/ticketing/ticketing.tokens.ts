@@ -17,3 +17,8 @@ export const CUSTOMER_REPLY_CHANNEL = Symbol('CustomerReplyChannel');
 export const TICKET_CONTACT_PRESENCE_READER = Symbol('TicketContactPresenceReader');
 /** `AttachmentStore`: where the bytes of the attachments live (ADR-0049 §1, P10), GridFS or S3 by `ATTACHMENT_STORE`. */
 export const ATTACHMENT_STORE = Symbol('AttachmentStore');
+export const ATTACHMENT_MODEL = Symbol('AttachmentModel');
+/** `AttachmentRepository`: the `attachments` collection, what each file of a message is (ADR-0049 §1). */
+export const ATTACHMENT_REPOSITORY = Symbol('AttachmentRepository');
+/** `MalwareScanner`: the optional antivirus (ADR-0049 §5); `NoOpMalwareScanner` until an installation adds one. */
+export const MALWARE_SCANNER = Symbol('MalwareScanner');
