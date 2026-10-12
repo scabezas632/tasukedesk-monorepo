@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { InstallationStatus } from '@tasuke/sdk';
+import { computed, ref } from 'vue';
+import type { GmailClient, GmailClientConfigured, InstallationStatus } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import GmailClientPanel from '../../components/installation/GmailClientPanel.vue';
 import InstallationStatusPanel from '../../components/installation/InstallationStatusPanel.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import { platformScreenState } from '../../utils/platform-screen';
-import { problemCode } from '../../utils/problem';
+import { problemCode, problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const api = useApi();
 useHead({ title: () => t('installation.title') });
 
@@ -25,7 +27,23 @@ const screen = computed(() =>
     dataReady: status.data.value !== null && status.data.value !== undefined,
   }),
 );
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? status.refresh() : undefined]);
+const gmail = useAsyncData('installation-gmail-client', () => (entitled.value ? api<GmailClient>('/api/installation/gmail-client') : Promise.resolve(null)), { watch: [entitled] });
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? status.refresh() : undefined, entitled.value ? gmail.refresh() : undefined]);
+
+// ADR-0052 §5: the client is saved through the BFF; a new client id disconnects the mailboxes, which the toast says.
+const saving = ref(false);
+async function saveGmailClient(value: { clientId: string; clientSecret: string }): Promise<void> {
+  saving.value = true;
+  try {
+    const { disconnectedMailboxes } = await api<GmailClientConfigured>('/api/installation/gmail-client', { method: 'PUT', body: value });
+    pushToast({ kind: 'success', message: disconnectedMailboxes > 0 ? t('installation.gmail.toast.savedDisconnected', { count: disconnectedMailboxes }) : t('installation.gmail.toast.saved') });
+    await Promise.all([gmail.refresh(), status.refresh()]);
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+  } finally {
+    saving.value = false;
+  }
+}
 </script>
 
 <template>
@@ -58,6 +76,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
       <InstallationStatusPanel
         v-if="status.data.value"
         :status="status.data.value"
+      />
+      <GmailClientPanel
+        v-if="gmail.data.value"
+        :client="gmail.data.value"
+        :busy="saving"
+        @save="saveGmailClient"
       />
     </div>
   </ConfigPage>

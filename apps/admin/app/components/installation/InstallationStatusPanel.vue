@@ -6,7 +6,7 @@ import InstallationCopyField from './InstallationCopyField.vue';
 
 /**
  * ADR-0052 §5, the «Instalación» page of a self-hosted installation (presentational): the outcome of the install diagnosis (the checks of `doctor`, said in words, with the
- * cause and the fix of every problem), the return addresses to copy into the OAuth clients and where the Gmail OAuth client comes from. Never a secret: the API sends none.
+ * cause and the fix of every problem), and the return addresses to copy into the OAuth clients (the Gmail client has its own panel). Never a secret: the API sends none.
  */
 const props = defineProps<{ status: InstallationStatus }>();
 const { t, te, locale } = useI18n();
@@ -15,7 +15,6 @@ const checks = computed(() => checksOf(props.status.findings));
 const statusWord = (status: string): string => (te(`installation.status.${status}`) ? t(`installation.status.${status}`) : status);
 const summaryKey = computed(() => `installation.summary.${props.status.summary}`);
 const checkedAt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(props.status.checkedAt)));
-const gmailSteps = ['enableApi', 'consent', 'client', 'configure'] as const;
 </script>
 
 <template>
@@ -164,42 +163,6 @@ const gmailSteps = ['enableApi', 'consent', 'client', 'configure'] as const;
       </div>
     </section>
 
-    <section
-      class="install__card"
-      aria-labelledby="install-gmail"
-      data-part="gmail"
-    >
-      <h2 id="install-gmail">
-        {{ t('installation.gmail.title') }}
-      </h2>
-      <template v-if="status.gmailClient.source === 'ENVIRONMENT'">
-        <p>{{ t('installation.gmail.environment') }}</p>
-        <dl class="install__facts">
-          <dt>{{ t('installation.gmail.clientId') }}</dt>
-          <dd data-part="gmail-client-id">
-            {{ status.gmailClient.clientId }}
-          </dd>
-        </dl>
-      </template>
-      <p v-else>
-        {{ t('installation.gmail.none') }}
-      </p>
-      <h3>{{ t('installation.gmail.stepsTitle') }}</h3>
-      <ol
-        class="install__steps"
-        data-part="gmail-steps"
-      >
-        <li
-          v-for="step in gmailSteps"
-          :key="step"
-        >
-          {{ t(`installation.gmail.steps.${step}`) }}
-        </li>
-      </ol>
-      <p class="install__warning">
-        {{ t('installation.gmail.reconnect') }}
-      </p>
-    </section>
   </div>
 </template>
 
@@ -279,20 +242,6 @@ const gmailSteps = ['enableApi', 'consent', 'client', 'configure'] as const;
 .install__address {
   display: grid;
   gap: var(--space-1);
-}
-
-.install__steps {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding-inline-start: var(--space-4);
-}
-
-.install__warning {
-  padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-sm);
 }
 
 .install__note {

@@ -50,22 +50,4 @@ describe('the «Instalación» page (ADR-0052 §5)', () => {
     expect(wrapper.findAll('[data-part="address-sign-in"] input').map((input) => (input.element as HTMLInputElement).value)).toEqual(['https://desk.example.com/auth/oidc/callback']);
     wrapper.unmount();
   });
-
-  it('says the Gmail client comes from the environment, by its id only, and warns that a new client means reconnecting', () => {
-    const wrapper = make();
-    const gmail = wrapper.get('[data-part="gmail"]');
-
-    expect(gmail.text()).toContain('gmail-client.apps.googleusercontent.com');
-    expect(gmail.text()).toContain(es.installation.gmail.environment);
-    expect(gmail.text()).toContain(es.installation.gmail.reconnect);
-    wrapper.unmount();
-  });
-
-  it('shows the Google Cloud steps when there is no Gmail client yet', () => {
-    const wrapper = make({ ...STATUS, gmailClient: { source: 'NONE', clientId: null } });
-
-    expect(wrapper.get('[data-part="gmail"]').text()).toContain(es.installation.gmail.none);
-    expect(wrapper.get('[data-part="gmail-steps"]').text()).toContain(es.installation.gmail.steps.consent);
-    wrapper.unmount();
-  });
 });

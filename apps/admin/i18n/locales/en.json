@@ -159,7 +159,10 @@
     "MAILBOX_CONSENT_BLOCKED": "Google blocked the authorization: the organization does not allow this app. In the Google Workspace Admin console, mark the Tasuke client as trusted (Security › Access and data control › API controls) and connect again.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text.",
-    "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain."
+    "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain.",
+    "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
+    "GMAIL_REDIRECT_URI_UNKNOWN": "The installation has no PUBLIC_URL nor GMAIL_OAUTH_REDIRECT_URI: Google would have nowhere to return. Set PUBLIC_URL.",
+    "INVALID_GMAIL_CLIENT_DATA": "The client ID or secret is not valid. Copy them again from Google Cloud."
   },
   "tickets": {
     "priority": {
@@ -1754,9 +1757,27 @@
         "enableApi": "In Google Cloud, in your company's project, enable the Gmail API.",
         "consent": "On the OAuth consent screen, choose the Internal type.",
         "client": "Create an OAuth client ID of type Web application and add the mailbox return address as an authorized redirect URI.",
-        "configure": "Set the ID and the secret in GMAIL_OAUTH_CLIENT_ID and GMAIL_OAUTH_CLIENT_SECRET and restart the API."
+        "configure": "Type the client ID and secret here and save them (or set them in GMAIL_OAUTH_CLIENT_ID and GMAIL_OAUTH_CLIENT_SECRET, which take precedence)."
       },
-      "reconnect": "If you change the client ID, the mailboxes connected with the previous one stop working: disconnect them and connect them again in Mailboxes."
+      "reconnect": "If you change the client ID, the mailboxes connected with the previous one stop working: disconnect them and connect them again in Mailboxes.",
+      "saved": "An administrator saved it from this panel; its secret is sealed and never shown.",
+      "form": {
+        "title": "Configure the client",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret",
+        "secretHint": "It is stored sealed and never shown again. To change it, type it again.",
+        "redirect": "Authorized redirect URI",
+        "save": "Save the client"
+      },
+      "confirm": {
+        "title": "Change the Gmail client",
+        "text": "{count} mailboxes are connected with the current client. With another client ID they will be disconnected and must be connected again in Mailboxes.",
+        "submit": "Save and disconnect the mailboxes"
+      },
+      "toast": {
+        "saved": "Gmail client saved.",
+        "savedDisconnected": "Gmail client saved. {count} mailboxes were disconnected: connect them again in Mailboxes."
+      }
     },
     "copy": {
       "action": "Copy",

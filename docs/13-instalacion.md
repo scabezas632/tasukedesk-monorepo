@@ -414,11 +414,19 @@ instalación propia, `TENANCY_MODE=single`; en el modo `hosted` la página y sus
 - **Direcciones para copiar:** `PUBLIC_URL`, la de retorno del ingreso de agentes (`<PUBLIC_URL>/auth/oidc/callback`) y
   la de las casillas de Gmail (`GMAIL_OAUTH_REDIRECT_URI`, o `<PUBLIC_URL>/mailboxes/callback`), cada una con un botón
   para copiarla tal cual en el cliente OAuth. Las de cada proveedor del entorno aparecen en su comprobación.
-- **Cliente OAuth de Gmail:** de dónde viene (las variables `GMAIL_OAUTH_*`) y su ID, nunca su secreto, con los pasos de
-  Google Cloud. Cambiar el ID de cliente deja sin servicio las casillas conectadas con el anterior: hay que
-  desconectarlas y volver a conectarlas (ver [Desconexión y reconexión](#4-desconexión-y-reconexión)).
+- **Cliente OAuth de Gmail:** de dónde viene, su ID (nunca su secreto), la dirección de retorno que hay que autorizar en
+  él y los pasos de Google Cloud. Si las variables `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` están puestas,
+  mandan siempre y la sección es de solo lectura. Si no, el administrador escribe aquí el ID y el secreto y los guarda:
+  el secreto queda sellado en la base del directorio (hace falta `SECRET_SEALING_KEYS`) y el cliente se usa desde ese
+  momento (otra réplica lo toma en hasta 30 segundos). Hace falta `PUBLIC_URL` (o `GMAIL_OAUTH_REDIRECT_URI`) para saber
+  la dirección de retorno. Un permiso de Google pertenece al cliente que lo dio: guardar un cliente con **otro ID**
+  desconecta primero todas las casillas conectadas (el panel avisa cuántas y pide confirmar), que hay que volver a
+  conectar en **Organización › Casillas de correo**; un secreto nuevo del mismo cliente las deja conectadas. `doctor` y
+  esta página informan también el cliente guardado (`GMAIL_CLIENT_SAVED`). En el modo `hosted` el cliente es siempre
+  el de las variables.
 
-La API la sirve en `GET /v1/installation/status`, solo para un `TENANT_ADMIN`.
+La API la sirve en `GET /v1/installation/status` y `GET`/`PUT /v1/installation/gmail-client`, solo para un
+`TENANT_ADMIN`.
 
 ## Primeros pasos
 

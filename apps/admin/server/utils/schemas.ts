@@ -203,3 +203,6 @@ export function validationProblem(error: ZodError): { readonly statusCode: 422; 
 
 /** `POST /api/installation/first-steps/just-in-time`: the provider in which to turn JIT on for the administrator's own e-mail domain (SP-13d). */
 export const enableJustInTimeBody = z.object({ providerId: uuid }).strict();
+
+/** `PUT /api/installation/gmail-client`: the Gmail OAuth client to save (ADR-0052 §5); the secret is passed on and never answered back. */
+export const configureGmailClientBody = z.object({ clientId: z.string().min(1).max(255), clientSecret: z.string().min(1).max(1024) }).strict();

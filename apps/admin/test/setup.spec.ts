@@ -38,6 +38,22 @@ test('the first administrator claims the installation with the setup code of the
   const me = await page.request.get(`${setupUrls.admin}/api/me`);
   expect(((await me.json()) as { platformAdmin?: boolean }).platformAdmin).toBe(true);
 
+  // SP-13d: after the claim the shell offers the first steps.
+  await expect(page.locator('[data-part="first-steps-card"]')).toBeVisible();
+
+  // ADR-0052 §5: no GMAIL_OAUTH_* here, so the administrator saves the Gmail client from the «Instalación» page, its secret never shown back.
+  await page.goto(`${setupUrls.admin}/platform/installation`);
+  const gmail = page.locator('[data-part="gmail"]');
+  await expect(gmail).toContainText(message('installation.gmail.none'));
+  await expect(gmail.locator('[data-part="redirect"] input')).toHaveValue(`${setupUrls.admin}/mailboxes/callback`);
+  await gmail.getByLabel(message('installation.gmail.form.clientId')).fill('setup-client.apps.googleusercontent.com');
+  await gmail.getByLabel(message('installation.gmail.form.clientSecret')).fill('GOCSPX-setup-secret');
+  await gmail.getByRole('button', { name: message('installation.gmail.form.save') }).click();
+  await expect(page.getByRole('status').filter({ hasText: message('installation.gmail.toast.saved') })).toBeVisible();
+  await expect(gmail).toContainText(message('installation.gmail.saved'));
+  await expect(gmail.locator('[data-part="gmail-client-id"]')).toHaveText('setup-client.apps.googleusercontent.com');
+  await expect(page.getByText('GOCSPX-setup-secret')).toHaveCount(0);
+
   // Spent: the screen now says the installation has an administrator.
   await page.context().clearCookies();
   await page.goto(`${setupUrls.admin}/setup`);

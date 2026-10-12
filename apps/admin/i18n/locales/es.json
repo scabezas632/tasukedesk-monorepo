@@ -159,7 +159,10 @@
     "MAILBOX_CONSENT_BLOCKED": "Google bloqueó la autorización: la organización no permite esta aplicación. En la consola de administración de Google Workspace, marca el cliente de Tasuke como «De confianza» (Seguridad › Acceso y control de datos › Controles de API) y vuelve a conectar.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto.",
-    "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda."
+    "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda.",
+    "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
+    "GMAIL_REDIRECT_URI_UNKNOWN": "La instalación no tiene PUBLIC_URL ni GMAIL_OAUTH_REDIRECT_URI: Google no tendría adónde volver. Configura PUBLIC_URL.",
+    "INVALID_GMAIL_CLIENT_DATA": "El ID o el secreto del cliente no son válidos. Cópialos de nuevo desde Google Cloud."
   },
   "tickets": {
     "priority": {
@@ -1754,9 +1757,27 @@
         "enableApi": "En Google Cloud, en el proyecto de tu empresa, habilita la API de Gmail.",
         "consent": "En la pantalla de consentimiento OAuth, elige el tipo Interno.",
         "client": "Crea un ID de cliente OAuth de tipo Aplicación web y agrega como URI de redireccionamiento autorizado la dirección de retorno de las casillas.",
-        "configure": "Configura el ID y el secreto en GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET y reinicia la API."
+        "configure": "Escribe aquí el ID y el secreto del cliente y guárdalos (o configúralos en GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET, que tienen prioridad)."
       },
-      "reconnect": "Si cambias el ID de cliente, las casillas conectadas con el anterior dejan de funcionar: desconéctalas y vuelve a conectarlas en Casillas de correo."
+      "reconnect": "Si cambias el ID de cliente, las casillas conectadas con el anterior dejan de funcionar: desconéctalas y vuelve a conectarlas en Casillas de correo.",
+      "saved": "Lo guardó un administrador desde este panel; su secreto está sellado y no se muestra.",
+      "form": {
+        "title": "Configurar el cliente",
+        "clientId": "ID de cliente",
+        "clientSecret": "Secreto del cliente",
+        "secretHint": "Se guarda sellado y no se vuelve a mostrar. Para cambiarlo, escríbelo de nuevo.",
+        "redirect": "URI de redireccionamiento autorizado",
+        "save": "Guardar el cliente"
+      },
+      "confirm": {
+        "title": "Cambiar el cliente de Gmail",
+        "text": "Hay {count} casillas conectadas con el cliente actual. Con otro ID de cliente quedarán desconectadas y habrá que volver a conectarlas en Casillas de correo.",
+        "submit": "Guardar y desconectar las casillas"
+      },
+      "toast": {
+        "saved": "Cliente de Gmail guardado.",
+        "savedDisconnected": "Cliente de Gmail guardado. {count} casillas quedaron desconectadas: vuelve a conectarlas en Casillas de correo."
+      }
     },
     "copy": {
       "action": "Copiar",

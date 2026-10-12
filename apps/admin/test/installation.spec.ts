@@ -24,5 +24,6 @@ test.describe('the «Instalación» page of a self-hosted installation', () => {
     await expect(client).toContainText(message('installation.gmail.environment'));
     await expect(client.locator('[data-part="gmail-client-id"]')).toHaveText(gmail.clientId);
     await expect(page.getByText(gmail.clientSecret)).toHaveCount(0);
+    await expect(client.locator('form')).toHaveCount(0); // GMAIL_OAUTH_* win: read-only
   });
 });
