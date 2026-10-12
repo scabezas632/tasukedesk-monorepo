@@ -166,8 +166,10 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
           reply('x'),
           (m) => expectOk(m.startSending()),
           (m) => expectOk(m.markDelivered(ctx())),
+          (m) => expect(m.takeDeliveryEffects(ctx())).toBe(true),
         );
-        expect(sent.toSnapshot()).toMatchObject({ version: 3, reply: { status: 'SENT', sentAt: clock.now(), failureReason: null } });
+        expect(sent.toSnapshot()).toMatchObject({ version: 4, reply: { status: 'SENT', sentAt: clock.now(), failureReason: null, effectsAppliedAt: clock.now() } });
+        expect(sent.takeDeliveryEffects(ctx())).toBe(false); // once per reply, also after a reload
 
         const resent = await savedThrough(
           reply('y'),

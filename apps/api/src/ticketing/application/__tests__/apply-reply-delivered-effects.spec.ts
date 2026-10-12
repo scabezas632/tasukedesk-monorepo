@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
@@ -17,23 +19,27 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
-const MESSAGE = '00000000-0000-7000-8000-0000000000d9';
+const FIRST = '00000000-0000-7000-8000-0000000000d8';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
 
 describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply changes on its ticket)', () => {
   let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let replyId: string;
   let statuses: FakeStatusDirectory;
   let apply: ApplyReplyDeliveredEffects;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   const deliveredAt = new Date('2026-06-01T12:05:00.000Z');
-  const command = (overrides: Partial<Parameters<ApplyReplyDeliveredEffects['execute']>[0]> = {}) => ({ tenantId: TEST_TENANT_ID, ticketId, messageId: MESSAGE, deliveredAt, ...overrides });
+  const command = (overrides: Partial<Parameters<ApplyReplyDeliveredEffects['execute']>[0]> = {}) => ({ tenantId: TEST_TENANT_ID, ticketId, messageId: replyId, deliveredAt, ...overrides });
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
-    apply = new ApplyReplyDeliveredEffects({ tickets, statuses, unitOfWork: new InMemoryUnitOfWork() });
+    messages = new InMemoryMessageRepository();
+    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, unitOfWork: new InMemoryUnitOfWork(), contexts });
     const opened = expectOk(
       Ticket.open(
         {
@@ -45,7 +51,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
           source: 'EMAIL',
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
-          firstMessageId: MESSAGE,
+          firstMessageId: FIRST,
           firstMessageBody: 'Help',
         },
         contexts.create({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false } }),
@@ -53,6 +59,40 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     );
     expectOk(await tickets.save(opened));
     ticketId = opened.id;
+    replyId = await deliveredReply();
+  });
+
+  /** A reply of the ticket that reached the customer (SENT), saved: the one whose ReplyDelivered the effects follow. */
+  const deliveredReply = async (): Promise<string> => {
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', signature: null, senderName: 'Ada · Acme', sendAt: clock.now() }, ctx));
+    expectOk(reply.startSending());
+    expectOk(reply.markDelivered(ctx));
+    expectOk(await messages.save(reply));
+    return reply.id;
+  };
+
+  // A redelivered event, or a handler that runs again after a commit it could not acknowledge, applies the effects of the same reply once.
+  it('applies the effects of a reply once, however many times its ReplyDelivered arrives', async () => {
+    expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+    expect(expectOk(await apply.execute(command({ deliveredAt: new Date('2026-06-01T12:09:00.000Z') })))).toEqual({ applied: false });
+
+    expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ firstResponseAt: deliveredAt, lastMessageAt: deliveredAt, messageCount: 2 });
+  });
+
+  it('applies the effects of each reply once: a second reply counts, a repeat of the first does not', async () => {
+    const second = await deliveredReply();
+    const later = new Date('2026-06-01T12:07:00.000Z');
+    expectOk(await apply.execute(command()));
+    expectOk(await apply.execute(command({ messageId: second, deliveredAt: later })));
+    expectOk(await apply.execute(command()));
+
+    expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ firstResponseAt: deliveredAt, lastMessageAt: later, messageCount: 3 });
+  });
+
+  it('applies nothing for a message that is not a delivered reply of the ticket', async () => {
+    expect(expectOk(await apply.execute(command({ messageId: '00000000-0000-7000-8000-000000000999' })))).toEqual({ applied: false });
+    expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ messageCount: 1, firstResponseAt: null });
   });
 
   it('records the first response at the delivery, counts the reply and moves the last activity', async () => {

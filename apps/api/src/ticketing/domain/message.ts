@@ -57,6 +57,11 @@ export interface ReplyDetails {
   /** Why it failed; `null` unless it is FAILED. */
   failureReason: ReplyFailureReason | null;
   /**
+   * When the effects of its delivery were applied to its ticket (golden rule 4); `null` until then. Kept on the reply so that a `ReplyDelivered` that
+   * arrives twice (a redelivery, a handler run again) changes the ticket once: the effects are idempotent per reply.
+   */
+  effectsAppliedAt: Date | null;
+  /**
    * PERSONAL DATA (the agent's name may be in it): the product's signature resolved when the reply was written (ADR-0048 §8), kept apart from the body so
    * that what the panel shows is what leaves; `null` when the product has none. Never in an event or a log.
    */
@@ -141,7 +146,7 @@ export class Message extends AggregateRoot<string> {
     const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId }, ctx.nextId(), ctx);
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, signature: input.signature, senderName: input.senderName };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, signature: input.signature, senderName: input.senderName };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -203,6 +208,17 @@ export class Message extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /**
+   * Marks the effects of the delivery as applied to the ticket, once: `true` the first time for a SENT reply, `false` when they were applied already or the
+   * message is not a delivered reply. No event: it is bookkeeping of the consumer of `ReplyDelivered`, saved with the ticket it changed.
+   */
+  takeDeliveryEffects(ctx: DomainContext): boolean {
+    const reply = this.state.reply;
+    if (reply === null || reply.status !== DeliveryStatus.SENT || reply.effectsAppliedAt !== null) return false;
+    this.moveTo({ ...reply, effectsAppliedAt: ctx.now });
+    return true;
+  }
+
   /** `FAILED → SCHEDULED` at once (ADR-0048 §9: no window, the text was already reviewed). Who may resend is the use case's. */
   resend(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.FAILED);
@@ -252,6 +268,14 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
     ...snapshot,
     author: { ...snapshot.author },
     createdAt: new Date(snapshot.createdAt),
-    reply: reply === null ? null : { ...reply, sendAt: new Date(reply.sendAt), sentAt: reply.sentAt === null ? null : new Date(reply.sentAt) },
+    reply:
+      reply === null
+        ? null
+        : {
+            ...reply,
+            sendAt: new Date(reply.sendAt),
+            sentAt: reply.sentAt === null ? null : new Date(reply.sentAt),
+            effectsAppliedAt: reply.effectsAppliedAt === null || reply.effectsAppliedAt === undefined ? null : new Date(reply.effectsAppliedAt),
+          },
   };
 }

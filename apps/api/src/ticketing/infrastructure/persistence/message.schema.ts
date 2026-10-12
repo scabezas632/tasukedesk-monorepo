@@ -31,6 +31,8 @@ export interface ReplyDoc {
   sendAt: Date;
   sentAt: Date | null;
   failureReason: string | null;
+  /** When the effects of the delivery were applied to the ticket (golden rule 4, once per reply); absent on a reply stored before, which is none. */
+  effectsAppliedAt?: Date | null;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -57,6 +59,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     sendAt: { type: Date, required: true },
     sentAt: { type: Date, required: false, default: null },
     failureReason: { type: String, required: false, default: null },
+    effectsAppliedAt: { type: Date, required: false, default: null },
   },
   { _id: false },
 );

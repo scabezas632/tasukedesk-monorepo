@@ -305,8 +305,9 @@ class TicketingHandlerRegistration implements OnModuleInit {
     },
     {
       provide: ApplyReplyDeliveredEffects,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, unitOfWork: UnitOfWork) => new ApplyReplyDeliveredEffects({ tickets, statuses, unitOfWork }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     TicketingHandlerRegistration,
     ApiKeyGuard,
