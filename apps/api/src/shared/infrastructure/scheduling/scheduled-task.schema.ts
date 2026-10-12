@@ -44,6 +44,8 @@ export interface ScheduledTaskDoc {
   dedupeKey?: string;
   /** Runs started since the last completion or reschedule (a deferral gives its run back). */
   attempts: number;
+  /** Pauses in a row because the tenant's location could not be looked up; sets the backoff of the next one. Absent (0) once a lookup works. */
+  locationPauses?: number;
   claimedBy: string | null;
   leaseUntil: Date | null;
   lastError: ScheduledTaskError | null;
@@ -63,6 +65,7 @@ export const ScheduledTaskSchema = new Schema<ScheduledTaskDoc>(
     status: { type: String, enum: Object.values(ScheduledTaskStatus), required: true },
     dedupeKey: { type: String },
     attempts: { type: Number, required: true },
+    locationPauses: { type: Number, required: false },
     claimedBy: { type: String, default: null },
     leaseUntil: { type: Date, default: null },
     lastError: { type: Schema.Types.Mixed, default: null },

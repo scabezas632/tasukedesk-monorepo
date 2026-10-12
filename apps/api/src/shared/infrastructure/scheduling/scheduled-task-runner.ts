@@ -77,8 +77,13 @@ interface Claimed {
   readonly doc: ScheduledTaskDoc;
 }
 
-/** How long a task waits when the directory could not say where its tenant lives (a transient fault, not an attempt). */
+/**
+ * How long a task waits when the directory could not say where its tenant lives (a transient fault, not an attempt): 30 s, doubled at every pause in a
+ * row, at most 10 minutes, so a directory that stays down is asked less and less often, and never again for a task once a lookup works.
+ */
 export const LOCATION_RETRY_MS = 30_000;
+export const MAX_LOCATION_RETRY_MS = 600_000;
+export const locationPauseMs = (pausesBefore: number): number => Math.min(MAX_LOCATION_RETRY_MS, LOCATION_RETRY_MS * 2 ** Math.min(pausesBefore, 20));
 
 const LEASE_EXHAUSTED: ScheduledTaskError = { name: 'LeaseExpired', code: 'MAX_ATTEMPTS_EXHAUSTED' };
 const UNKNOWN_TYPE: ScheduledTaskError = { name: 'UnknownTaskType' };
@@ -267,6 +272,7 @@ export class ScheduledTaskRunner {
       if (error instanceof TenantLocationError) return this.fail(claimed, classifyError(error));
       return this.pauseUnlocated(claimed, classifyError(error));
     }
+    if ((doc.locationPauses ?? 0) > 0) await this.update(claimed, { $unset: { locationPauses: '' } }); // the directory answers again: a next blip starts over
     // ADR-0030 §2: a task runs only from the location its tenant lives in, so whatever the handler writes lands next to it.
     if (location !== claimed.location) return this.fail(claimed, classifyError(new TenantIsolationError('A scheduled task outside the location of its tenant')));
 
@@ -289,10 +295,10 @@ export class ScheduledTaskRunner {
     return this.retryOrFail(claimed, policy, classifyError(ran.failure));
   }
 
-  /** The tenant's location could not be looked up for now: the task waits `LOCATION_RETRY_MS`, its attempt given back (like `DEFERRED`), and keeps its key. */
+  /** The tenant's location could not be looked up for now: the task waits (`locationPauseMs`, backing off), its attempt given back (like `DEFERRED`), and keeps its key. */
   private async pauseUnlocated(claimed: Claimed, error: ScheduledTaskError): Promise<void> {
-    const until = new Date(this.clock.now().getTime() + LOCATION_RETRY_MS);
-    await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1 } });
+    const until = new Date(this.clock.now().getTime() + locationPauseMs(claimed.doc.locationPauses ?? 0));
+    await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1, locationPauses: 1 } });
     this.logger.warn(`scheduled_task_location_unavailable ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 

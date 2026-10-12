@@ -443,6 +443,32 @@ describe('ScheduledTaskRunner', () => {
       expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
     });
 
+    it('backs off while the directory stays down: 30 s doubling to at most 10 minutes, and starts over once the lookup works', async () => {
+      register(() => Promise.resolve(TaskOutcome.retry()));
+      const id = await due({}, TEST_TENANT_ID);
+      let directoryDown = true;
+      const blipping: TaskLocations = {
+        ...located(),
+        locationOf: () => (directoryDown ? Promise.reject(Object.assign(new Error('connection reset'), { name: 'MongoNetworkError' })) : Promise.resolve('SHARED')),
+      };
+      const waits: number[] = [];
+      for (let pause = 0; pause < 7; pause += 1) {
+        await makeRunner('worker-1', {}, blipping).runDue();
+        const paused = await stored(id);
+        waits.push(paused.runAt.getTime() - clock.now().getTime());
+        clock.advance({ milliseconds: paused.runAt.getTime() - clock.now().getTime() });
+      }
+      expect(waits).toEqual([30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000]);
+      expect((await stored(id)).attempts).toBe(0); // no pause spent an attempt
+
+      directoryDown = false;
+      await makeRunner('worker-1', {}, blipping).runDue(); // the handler runs (and asks for a retry)
+      directoryDown = true;
+      clock.advance({ minutes: 2 });
+      await makeRunner('worker-1', {}, blipping).runDue();
+      expect((await stored(id)).runAt.getTime() - clock.now().getTime()).toBe(30_000); // a new blip starts over
+    });
+
     it('fails, without running it, a task whose tenant the directory does not know', async () => {
       const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
       register(handle);
