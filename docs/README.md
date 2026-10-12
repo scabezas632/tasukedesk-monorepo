@@ -23,3 +23,21 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [15 Despliegue en Kubernetes](15-despliegue-en-kubernetes.md) | Instalación en EKS con MongoDB Atlas, ALB y ACM: chart de Helm, secretos en AWS Secrets Manager, bucket de adjuntos con Terraform, actualización, vuelta atrás y respaldo |
 | [16 Versiones y publicación](16-versiones-y-publicacion.md) | Política de versiones, qué publica cada versión (imágenes y chart en GHCR), acceso a los paquetes privados, caché de ECR y verificación de firmas y atestaciones |
 | [ADRs](adr/) | Decisiones de arquitectura |
+
+## Sitio de documentación
+
+Las guías públicas (13 a 16) se publican, junto con la página de inicio, en el sitio de `apps/site` (Astro y
+Starlight). El sitio las lee desde esta carpeta, sin copias: se editan aquí y el sitio las toma tal cual. Cada guía
+publicada lleva al inicio su frontmatter de Starlight (`title`, `description`, `slug` y `sidebar`), y su `slug` debe
+coincidir con la lista de `apps/site/src/guides.ts`. El resto de los documentos y los ADRs no se publican: en el sitio,
+un enlace a ellos queda como texto, y un enlace entre guías apunta a su página del sitio.
+
+Para verlo en local:
+
+```bash
+corepack pnpm --filter site dev       # http://localhost:4321, se recarga al editar las guías
+corepack pnpm --filter site build     # sitio estático en apps/site/dist; falla si hay un enlace interno roto
+corepack pnpm --filter site preview   # sirve apps/site/dist en http://localhost:4321
+```
+
+El sitio todavía no se publica en ningún servidor; la CI lo construye y valida sus enlaces en cada cambio.

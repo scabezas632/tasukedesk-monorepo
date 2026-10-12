@@ -1,3 +1,13 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Operación de la instalación autohospedada (piloto)"
+description: "Actualizar, respaldar, restaurar, revisar logs, salud y diagnóstico de una instalación autohospedada de Tasuke Desk."
+slug: guias/operacion
+sidebar:
+  order: 2
+  label: Operación
+---
+
 # 14 — Operación de la instalación autohospedada (piloto)
 
 Cómo actualizar, respaldar, restaurar y vigilar una instalación hecha con [13](13-instalacion.md). Todos los comandos

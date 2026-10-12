@@ -1,0 +1,17 @@
+/* Brand accents on Starlight's theme tokens (PRODUCT.md: indigo #1E3A8A, blue #3B82F6, coral #FF7D61). */
+
+/* Dark theme (Starlight's default :root). */
+:root {
+  --sl-color-accent-low: #172554;
+  --sl-color-accent: #3b82f6;
+  --sl-color-accent-high: #bfdbfe;
+  --tasuke-coral: #ff7d61;
+}
+
+/* Light theme. */
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dbeafe;
+  --sl-color-accent: #1e3a8a;
+  --sl-color-accent-high: #172554;
+  --tasuke-coral: #c2410c;
+}

@@ -33,6 +33,14 @@ catalog:
   "@playwright/test": ~1.63.0
   # Customer widget (packages/widget): Web Components runtime, exact pin
   lit: 3.3.3
+  # Documentation and landing site (apps/site): exact pins, each release at least two weeks old when chosen
+  astro: 7.3.5
+  "@astrojs/starlight": 0.42.4
+  "@astrojs/check": 0.9.10
+  starlight-links-validator: 0.26.0
+  # Astro's default Markdown processor and its plugin API (the guide link rewriter); same versions Astro pins
+  "@astrojs/markdown-satteri": 0.4.2
+  satteri: 0.10.5
   # Quality
   vitest: ^5.0.3
   supertest: ^7.3.1
@@ -68,3 +76,5 @@ trustPolicy: no-downgrade
 # flagged only because an older release of the same package carried stronger publishing evidence. Review on upgrade.
 trustPolicyExclude:
   - semver@6.3.1
+  # Pulled by @astrojs/check (apps/site `astro check`, dev only): its `chokidar: ^4.0.3` range has no other 4.x release.
+  - chokidar@4.0.3

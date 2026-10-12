@@ -1,3 +1,12 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Versiones y publicación"
+description: "Política de versiones de Tasuke Desk, qué publica cada versión, acceso a los paquetes y verificación de firmas y atestaciones."
+slug: guias/versiones-y-publicacion
+sidebar:
+  order: 4
+---
+
 # 16 — Versiones y publicación
 
 Cómo se numeran las versiones de Tasuke Desk, qué publica cada una y cómo obtiene y verifica las imágenes una

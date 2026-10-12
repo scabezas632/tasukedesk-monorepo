@@ -1,0 +1,115 @@
+---
+// Landing page. Facts come from PRODUCT.md and the public guides (docs/12–16); nothing here may
+// claim a feature, customer, metric or price that does not exist.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Aside, Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+import tasuHello from '../assets/tasu-hello.webp';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Mesa de ayuda autohospedada',
+    description:
+      'Mesa de ayuda autohospedada: el panel es el espacio de trabajo completo, el correo es el primer canal y todo corre en tu infraestructura.',
+    template: 'splash',
+    pagefind: false,
+    hero: {
+      title: 'Tasuke Desk',
+      tagline:
+        'Ayuda, sin complicaciones. Una mesa de ayuda donde el panel es el espacio de trabajo completo, el correo es el primer canal y la instalación corre en tu propia infraestructura.',
+      image: { file: tasuHello, alt: 'Tasu, la mascota de Tasuke Desk, saludando' },
+      actions: [
+        { text: 'Instalar Tasuke Desk', link: '/guias/instalacion/', icon: 'right-arrow', variant: 'primary' },
+        { text: 'Kubernetes con Helm', link: '/guias/despliegue-en-kubernetes/', variant: 'secondary' },
+      ],
+    },
+  }}
+>
+  <Aside type="note" title="En piloto">
+    Tasuke Desk está en su fase de piloto. Las guías describen la instalación del piloto, para una sola organización.
+    El SLA, los tableros de analítica y otras funciones del roadmap llegan en fases siguientes.
+  </Aside>
+
+  <h2>Qué es</h2>
+  <p>
+    Tasuke (助け) significa «ayuda». Es un sistema de tickets de soporte para una organización con uno o varios
+    productos: cada producto tiene su propia mesa de ayuda, sus equipos, sus estados y sus flujos sobre un mismo núcleo.
+  </p>
+  <CardGrid>
+    <Card title="El panel es el espacio de trabajo" icon="laptop">
+      Bandeja de entrada, tickets, configuración e historial viven en el panel web. No hace falta Slack ni otra
+      herramienta para trabajar.
+    </Card>
+    <Card title="La mesa de ayuda habla con el cliente" icon="comment">
+      Cada mensaje es público o interno. Las notas internas nunca salen por un canal del cliente, y solo la mesa de
+      ayuda responde al cliente.
+    </Card>
+    <Card title="En tu infraestructura" icon="server">
+      Se instala en un servidor propio con Docker Compose o en Kubernetes con Helm. Los datos quedan en tu MongoDB.
+    </Card>
+    <Card title="Todo por la API" icon="setting">
+      Lo que hace el panel está disponible en la API pública versionada (<code>/v1</code>); el panel es un cliente más.
+    </Card>
+  </CardGrid>
+
+  <h2>Qué hace hoy</h2>
+  <CardGrid>
+    <Card title="Correo con Gmail" icon="email">
+      Conecta la casilla de soporte de Google Workspace: cada correo nuevo llega como ticket, con su hilo, y las
+      respuestas salen desde la misma casilla en el mismo hilo.
+    </Card>
+    <Card title="Respuestas con deshacer" icon="clock">
+      Cada respuesta al cliente espera una ventana configurable por producto antes de salir: se puede deshacer o
+      enviar de inmediato.
+    </Card>
+    <Card title="Adjuntos" icon="document">
+      Los adjuntos de entrada y de salida quedan con el ticket, guardados en MongoDB o en un bucket S3 privado.
+    </Card>
+    <Card title="Triage" icon="list-format">
+      El correo que llega a una casilla sin producto entra a triage hasta que alguien lo asigna al producto que
+      corresponde.
+    </Card>
+    <Card title="Piloto en modo solo lectura" icon="magnifier">
+      Prueba Tasuke junto a tu mesa de ayuda actual: lee la misma casilla y crea los tickets sin escribir nunca a los
+      clientes.
+    </Card>
+    <Card title="Instalación con diagnóstico" icon="approve-check">
+      Kit de Docker Compose y chart de Helm, imágenes publicadas y el comando <code>doctor</code>, que revisa la
+      instalación y explica cada problema con su causa y qué hacer.
+    </Card>
+  </CardGrid>
+
+  <h2>Cómo se instala</h2>
+  <Steps>
+    <ol>
+      <li>Un registro DNS para la instalación y un cliente OAuth de Google Workspace para el ingreso de los agentes.</li>
+      <li>El kit genera la configuración y las claves; se completan la dirección pública y los datos de Google.</li>
+      <li>Se levantan los servicios y <code>doctor</code> revisa la instalación.</li>
+      <li>La primera persona entra con el código de configuración y queda como administradora de la organización.</li>
+    </ol>
+  </Steps>
+
+  <h2>Guías</h2>
+  <CardGrid>
+    <LinkCard
+      title="Instalación autohospedada"
+      description="Servidor propio con Docker Compose: requisitos, DNS, Google Workspace, secretos, primer administrador y la casilla de Gmail."
+      href="/guias/instalacion/"
+    />
+    <LinkCard
+      title="Operación"
+      description="Actualizar, respaldar, restaurar, logs, salud y diagnóstico de una instalación."
+      href="/guias/operacion/"
+    />
+    <LinkCard
+      title="Despliegue en Kubernetes"
+      description="EKS con MongoDB Atlas, ALB y ACM, con el chart de Helm publicado."
+      href="/guias/despliegue-en-kubernetes/"
+    />
+    <LinkCard
+      title="Versiones y publicación"
+      description="Política de versiones, qué publica cada versión y cómo verificar firmas y atestaciones."
+      href="/guias/versiones-y-publicacion/"
+    />
+  </CardGrid>
+</StarlightPage>

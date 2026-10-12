@@ -1,3 +1,13 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Despliegue en Kubernetes (EKS, MongoDB Atlas y ALB)"
+description: "Instalar Tasuke Desk en Amazon EKS con MongoDB Atlas, ALB y ACM usando el chart de Helm publicado y los secretos en AWS Secrets Manager."
+slug: guias/despliegue-en-kubernetes
+sidebar:
+  order: 3
+  label: Kubernetes (EKS)
+---
+
 # 15 — Despliegue en Kubernetes (EKS, MongoDB Atlas y ALB)
 
 Guía para instalar Tasuke Desk en Amazon EKS con MongoDB Atlas, un Application Load Balancer (ALB) con certificado de
@@ -187,7 +197,7 @@ PKCS8, de la función `genPrivateKey` de Helm), `AGENT_TOKEN_KEY_ID`, `AGENT_SES
 de Secrets Manager): `tasuke-api` lleva además `AGENT_TOKEN_SIGNING_KEY`, `AGENT_TOKEN_KEY_ID`,
 `AGENT_SESSION_TOKEN_SECRET`, `SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`, y `tasuke-panel`
 (`panel.existingSecret`) lleva `NUXT_SESSION_PASSWORD`. Cómo generar cada valor: la tabla de
-[13 §5](13-instalacion.md#5-secretos) (los comandos `openssl` de `scripts/init.sh`).
+[13 §5](13-instalacion.md#5-revisar-los-secretos-generados) (los comandos `openssl` de `scripts/init.sh`).
 
 **En AWS Secrets Manager**, un secreto JSON; armarlo con `jq` evita errores de escape:
 

@@ -1,3 +1,13 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Instalación autohospedada (piloto)"
+description: "Instalar Tasuke Desk en un servidor propio con Docker Compose: requisitos, DNS, Google Workspace, secretos, primer administrador, verificación y la casilla de Gmail."
+slug: guias/instalacion
+sidebar:
+  order: 1
+  label: Instalación con Docker Compose
+---
+
 # 13 — Instalación autohospedada (piloto)
 
 Guía para instalar Tasuke Desk en un servidor propio con Docker Compose, con el kit de `deploy/compose`. Es la
