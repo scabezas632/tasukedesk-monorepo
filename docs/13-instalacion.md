@@ -219,8 +219,19 @@ de un minuto.
 - [ ] `curl -fsS https://api.desk.example.com/v1/auth/sign-in-options` lista el proveedor `google`.
 - [ ] `https://desk.example.com` abre la página de ingreso con un certificado válido y el botón de Google Workspace.
 - [ ] El administrador inicial entra con Google y ve la administración de la organización.
+- [ ] El administrador inicial crea el primer producto desde el panel (ver [Primeros pasos](#primeros-pasos)).
 - [ ] `docker compose logs api | grep bootstrap_admin` muestra `bootstrap_admin_created` una sola vez.
 - [ ] Un primer respaldo y su copia fuera del servidor ([14](14-operacion.md#respaldo)).
+
+## Primeros pasos
+
+Con la instalación verificada, el administrador inicial crea el primer producto desde el panel, sin usar la API:
+**Organización › Productos › Nuevo producto**. Pide el nombre y el prefijo de los tickets (de 2 a 5 letras, como `IBU`
+en `IBU-1042`; único en la organización, no se puede cambiar después y `TRI` está reservado para el triage). La casilla
+«Ser su administrador inicial» viene marcada: quien lo crea queda como `PRODUCT_ADMIN` y miembro de la mesa de ayuda
+que el producto trae de serie, y el panel lo lleva a la configuración del producto nuevo
+([ADR-0030 §4](adr/0030-workspace-multi-tenant.md)). Si la desmarca, el producto se crea igual y después le da el rol a
+otra persona en **Organización › Agentes**.
 
 ## Solución de problemas
 

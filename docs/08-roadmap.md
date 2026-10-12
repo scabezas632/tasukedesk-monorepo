@@ -77,8 +77,10 @@ panel. El widget para clientes va después del correo. Lo rigen
   un producto se siembra su equipo «Mesa de ayuda» (nivel 1) y quien lo crea queda como agente de ese equipo
   y `PRODUCT_ADMIN`, salvo que lo desmarque (decisión del dueño del producto, 2026-10-09).
 - Formulario para crear un producto en el panel (nombre y prefijo), con la casilla «Ser administrador del producto
-  y miembro de la mesa de ayuda» marcada por defecto: envía `ownerMembership` a `POST /v1/products`, que ya lo
-  acepta (decisión del dueño del producto, 2026-10-10). Hoy los productos se crean por la API o el SDK.
+  y miembro de la mesa de ayuda» marcada por defecto: envía `ownerMembership` a `POST /v1/products` (decisión del
+  dueño del producto, 2026-10-10). Disponible en **Organización › Productos**, solo para el administrador de la
+  organización: valida el prefijo como la API, muestra junto al prefijo el 409 de uno ya usado y, si quien lo crea
+  queda como administrador, lo lleva a la configuración del producto nuevo. La API y el SDK siguen sirviendo.
 - Invitar personas a la organización y a la mesa de ayuda (decisión del dueño del producto, 2026-10-09;
   requiere un ADR propio): después de crear un producto, un paso que se puede omitir ofrece agregar agentes
   que ya están en la organización o invitar por correo con un **enlace de invitación** de un solo uso y con
