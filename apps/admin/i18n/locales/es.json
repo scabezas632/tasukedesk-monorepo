@@ -47,6 +47,9 @@
     "MESSAGE_NOT_SPLITTABLE": "Solo se puede dividir un mensaje público que escribió el cliente.",
     "MESSAGE_NOT_FOUND": "El mensaje ya no existe.",
     "PRODUCT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de este producto puede cambiar su configuración.",
+    "PRODUCT_PREFIX_TAKEN": "Otro producto de la organización ya usa ese prefijo. Elige otro.",
+    "PRODUCT_OWNER_UNAVAILABLE": "Tu cuenta ya no puede ser la administradora inicial del producto (¿se desactivó?). No se creó nada.",
+    "INVALID_PRODUCT_DATA": "El nombre o el prefijo del producto no son válidos.",
     "PRODUCT_NOT_FOUND": "El producto no existe o no tienes acceso a él.",
     "HELP_DESK_ALREADY_EXISTS": "Este producto ya tiene su mesa de ayuda (nivel 1). Un producto tiene una sola.",
     "TEAM_NOT_FOUND": "El equipo ya no existe.",
@@ -933,6 +936,7 @@
   },
   "platform": {
     "toast": {
+      "productCreated": "Producto creado.",
       "agentRegistered": "Agente registrado. Vincula su identidad y dale un rol para que pueda entrar.",
       "identityLinked": "Identidad vinculada.",
       "roleGranted": "Rol concedido.",
@@ -962,6 +966,35 @@
       "end": "No hay más.",
       "stale": "No se pudo actualizar la lista: lo que ves puede estar desactualizado.",
       "reload": "Actualizar"
+    },
+    "products": {
+      "title": "Productos",
+      "description": "Los productos de la organización. Cada uno nace con sus estados, su flujo de trabajo y su mesa de ayuda, listo para recibir tickets.",
+      "create": "Nuevo producto",
+      "createTitle": "Nuevo producto",
+      "createSubmit": "Crear producto",
+      "nameLabel": "Nombre",
+      "nameEmpty": "Escribe un nombre.",
+      "nameTooLong": "El nombre admite hasta 100 caracteres.",
+      "prefixLabel": "Prefijo de los tickets",
+      "prefixHint": "De 2 a 5 letras, como IBU en IBU-1042. No se puede cambiar después.",
+      "prefixEmpty": "Escribe un prefijo.",
+      "prefixFormat": "Usa de 2 a 5 letras de la A a la Z, sin tildes ni números.",
+      "prefixReserved": "TRI está reservado para los tickets en triage.",
+      "ownerLabel": "Ser su administrador inicial",
+      "ownerHelp": "Pasas a ser administrador del producto y miembro de su mesa de ayuda, para configurarlo y atender sus tickets. Desmárcalo si lo llevará otra persona: después le das el rol en Agentes.",
+      "table": "Productos",
+      "columns": {
+        "product": "Producto",
+        "prefix": "Prefijo",
+        "state": "Estado"
+      },
+      "active": "Activo",
+      "inactive": "Inactivo",
+      "empty": {
+        "title": "Todavía no hay productos",
+        "text": "Crea el primero con «Nuevo producto»."
+      }
     },
     "agents": {
       "title": "Agentes",

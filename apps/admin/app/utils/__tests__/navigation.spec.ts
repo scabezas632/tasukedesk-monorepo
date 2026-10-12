@@ -47,11 +47,12 @@ describe('the entries a role is entitled to', () => {
 describe('the navigation by role', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
 
-  it('shows the screens that exist to who is entitled to them, and no entry of a screen that does not exist yet (the platform products)', () => {
+  it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['agents', 'apiKeys', 'identityProviders']);
+    expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders']);
+    expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
     expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
   });
 

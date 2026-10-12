@@ -29,7 +29,7 @@ test.describe('the administration of the platform', () => {
     await signIn(page, agent);
 
     await test.step('the Platform section has agents, API keys and identity providers', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders')]);
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders')]);
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });

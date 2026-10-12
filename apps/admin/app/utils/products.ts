@@ -1,0 +1,50 @@
+import { problemCode } from './problem';
+import { characterCount } from './product-config';
+
+export const MAX_PRODUCT_NAME_LENGTH = 100;
+/** ADR-0018: kept for the tickets still in triage, which have no product (`TRI-1`); no product may take it. */
+export const RESERVED_PREFIX = 'TRI';
+const PREFIX = /^[A-Z]{2,5}$/;
+
+export type CleanedName = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: 'EMPTY' | 'TOO_LONG' };
+export type CleanedPrefix = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: 'EMPTY' | 'FORMAT' | 'RESERVED' };
+
+/** The name of a new product as typed: trimmed and in NFC, as the API keeps it, 1 to 100 characters (code points, as the API counts them). */
+export function cleanProductName(text: string): CleanedName {
+  const value = text.trim().normalize('NFC');
+  if (value === '') return { ok: false, reason: 'EMPTY' };
+  return characterCount(value) > MAX_PRODUCT_NAME_LENGTH ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
+}
+
+/**
+ * The prefix of a new product as typed (ADR-0018): 2 to 5 letters from A to Z, never `TRI`. The API keeps only uppercase, so what is typed is raised first. Whether another product of the
+ * organization already has it is the API's to say (409 `PRODUCT_PREFIX_TAKEN`).
+ */
+export function cleanPrefix(text: string): CleanedPrefix {
+  const value = text.trim().toUpperCase();
+  if (value === '') return { ok: false, reason: 'EMPTY' };
+  if (!PREFIX.test(value)) return { ok: false, reason: 'FORMAT' };
+  return value === RESERVED_PREFIX ? { ok: false, reason: 'RESERVED' } : { ok: true, value };
+}
+
+export interface NewProduct {
+  readonly name: string;
+  readonly prefix: string;
+  /** ADR-0030 §4: whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. */
+  readonly ownerMembership: boolean;
+}
+
+export type CreatedProduct = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly code: string };
+
+/** Creates a product through the BFF. An answer without an id is not a success the panel can act on (there is nowhere to go), so it is reported as a failure to tell. */
+export async function createProduct(api: (url: string, options: { method: string; body: unknown }) => Promise<unknown>, input: NewProduct): Promise<CreatedProduct> {
+  try {
+    const created = (await api('/api/products', { method: 'POST', body: input })) as { id?: unknown } | undefined;
+    return typeof created?.id === 'string' ? { ok: true, id: created.id } : { ok: false, code: 'UNKNOWN' };
+  } catch (error) {
+    return { ok: false, code: problemCode(error) };
+  }
+}
+
+/** The field of the form a refusal of the API belongs to, so it is said next to it; any other refusal is said for the form as a whole. */
+export const productFieldOf = (code: string): 'prefix' | undefined => (code === 'PRODUCT_PREFIX_TAKEN' ? 'prefix' : undefined);
