@@ -23,6 +23,8 @@ describe('the acknowledgement of a product, as its administrator writes it (ADR-
     expect(acknowledgementTooLong('\u{1F600}'.repeat(2000))).toBe(false);
     expect(acknowledgementTooLong(`  ${'é'.repeat(2000)}  `)).toBe(false);
     expect(acknowledgementTooLong('x'.repeat(2001))).toBe(true);
+    expect(acknowledgementTooLong('\u{1F600}'.repeat(2001))).toBe(true);
+    expect(acknowledgementTooLong('e\u0301'.repeat(2001))).toBe(true);
   });
 
   it('inserts a field where the cursor is, so nobody has to type the braces', () => {
@@ -33,5 +35,7 @@ describe('the acknowledgement of a product, as its administrator writes it (ADR-
   it('shows the subject as the customer will read it: one line, at most 120 characters', () => {
     expect(sampleSubject('Mi pedido\nno llegó')).toBe('Mi pedido no llegó');
     expect([...sampleSubject('a'.repeat(300))]).toHaveLength(120);
+    expect([...sampleSubject('\u{1F600}'.repeat(300))]).toHaveLength(120);
+    expect(sampleSubject('e\u0301'.repeat(300))).toBe('\u00e9'.repeat(120));
   });
 });

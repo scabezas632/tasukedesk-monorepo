@@ -59,6 +59,19 @@ describe('the acknowledgement editor of a product (ADR-0050 §3)', () => {
     wrapper.unmount();
   });
 
+  // The unit of the API (code points of the trimmed NFC text): no HTML maxlength, which counts UTF-16 units and would cut emoji short.
+  it('measures the text as the API does, with no maxlength on the field', async () => {
+    const { wrapper } = make();
+    expect(template(wrapper).attributes('maxlength')).toBeUndefined();
+    await template(wrapper).setValue('\u{1F600}'.repeat(2000));
+    expect(wrapper.find('[data-part="ack-template"] [role="alert"], [data-part="ack-template"] .field__error').exists()).toBe(false);
+    expect(wrapper.get('[data-part="ack-save"]').attributes('disabled')).toBeUndefined();
+    await template(wrapper).setValue('e\u0301'.repeat(2001));
+    expect(wrapper.text()).toContain(es.config.acknowledgement.templateTooLong.replace('{max}', '2000'));
+    expect(wrapper.get('[data-part="ack-save"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('cannot be turned on without a text', async () => {
     const { wrapper, submit } = make();
     await toggle(wrapper).setValue(true);

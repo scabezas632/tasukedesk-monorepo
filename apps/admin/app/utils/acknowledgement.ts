@@ -28,7 +28,7 @@ export function insertField(text: string, field: AcknowledgementField, caret: nu
   return { text: `${text.slice(0, at)}${token}${text.slice(at)}`, caret: at + token.length };
 }
 
-/** The subject as an acknowledgement repeats it (ADR-0050 §2): one line, at most 120 characters. The API does the same with the real one. */
-export const sampleSubject = (subject: string): string => [...subject.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim()].slice(0, 120).join('');
+/** The subject as an acknowledgement repeats it (ADR-0050 §2): one line, at most 120 characters of its NFC form. The API does the same with the real one. */
+export const sampleSubject = (subject: string): string => [...subject.normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim()].slice(0, 120).join('');
 
 export type { AcknowledgementSettings };
