@@ -25,10 +25,16 @@ describe('MongoIntakeFailureStore', () => {
   });
 
   it('counts the failures of one message, apart from any other message and organization', async () => {
-    expect(await store.recordFailure('m1', 'g1', NOW)).toBe(1);
-    expect(await store.recordFailure('m1', 'g1', NOW)).toBe(2);
-    expect(await store.recordFailure('m1', 'g2', NOW)).toBe(1);
-    expect(await inTenant(OTHER_TENANT_ID, () => store.recordFailure('m1', 'g1', NOW))).toBe(1);
+    const later = new Date(NOW.getTime() + 60_000);
+    expect(await store.recordFailure('m1', 'g1', NOW)).toEqual({ attempts: 1, since: NOW });
+    expect(await store.recordFailure('m1', 'g1', later)).toEqual({ attempts: 2, since: NOW }); // since the first failure
+    expect((await store.recordFailure('m1', 'g2', NOW)).attempts).toBe(1);
+    expect((await inTenant(OTHER_TENANT_ID, () => store.recordFailure('m1', 'g1', NOW))).attempts).toBe(1);
+  });
+
+  it('counts every one of concurrent first failures of a message (the upsert race)', async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => store.recordFailure('m2', 'g9', NOW)));
+    expect(results.map((result) => result.attempts).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it('forgets them a week after the last one', async () => {

@@ -139,6 +139,16 @@ describe('GmailMailbox (ADR-0048 §2) against a fake of the Gmail API', () => {
     expect(ids).not.toContain(poison.id);
   });
 
+  it('takes only a label-not-found answer for a deleted label: any other refusal of the message is answered as it is, the label kept', async () => {
+    const one = google.deliver(ADDRESS, message('kept-1'));
+    expect((await mailbox.markProcessed(access, one.id)).isOk()).toBe(true);
+    const lookups = (): number => google.requests.filter((request) => request.path.endsWith('/labels')).length;
+    const before = lookups();
+    google.failNext('POST', /\/modify$/, 400, 1, { error: { code: 400, message: 'Invalid id value' } });
+    expect((await mailbox.markProcessed(access, google.deliver(ADDRESS, message('kept-2')).id)).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+    expect(lookups()).toBe(before); // the label it knows is still right: not looked up again
+  });
+
   it('finds the processed label again when a person deleted it in Gmail', async () => {
     const one = google.deliver(ADDRESS, message('label-1'));
     expect((await mailbox.markProcessed(access, one.id)).isOk()).toBe(true);

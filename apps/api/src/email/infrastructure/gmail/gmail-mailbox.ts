@@ -34,6 +34,8 @@ export interface GmailMailboxDeps {
 type Answer = { readonly status: number; readonly body: Record<string, unknown>; readonly retryAfter: string | null };
 type Call = { readonly method: 'GET' | 'POST'; readonly path: string; readonly query?: Record<string, string | readonly string[]>; readonly json?: unknown; readonly body?: Buffer; readonly contentType?: string };
 
+/** Gmail's answer to a label id it does not know (`Invalid label: …`, `Label not found`). */
+const isLabelNotFound = (body: Record<string, unknown>): boolean => isRecord(body['error']) && /\blabel\b/i.test(textOf(body['error']['message']));
 const unavailable = (retryAt?: Date): MailboxFailure => (retryAt === undefined ? { kind: 'UNAVAILABLE' } : { kind: 'UNAVAILABLE', retryAt });
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 /** A string field of an answer, or empty. */
@@ -161,8 +163,11 @@ export class GmailMailbox implements Mailbox {
       if (label.isErr()) return label;
       const answer = await this.call(access, { method: 'POST', path: `/gmail/v1/users/me/messages/${encodeURIComponent(providerMessageId)}/modify`, json: { addLabelIds: [label.unwrap()] } }, true);
       if (answer.isErr()) return answer;
-      if (answer.unwrap().status < 300) return Ok(undefined);
-      this.labels.delete(`${access.mailboxId}:${name}`); // the label this process knew is gone (a person deleted it in Gmail): looked up, or created, again
+      const { status, body } = answer.unwrap();
+      if (status < 300) return Ok(undefined);
+      // Only Gmail saying the label does not exist means a person deleted it: looked up, or created, again. Any other refusal is answered as it is.
+      if (status !== 400 || !isLabelNotFound(body)) return Err(unavailable());
+      this.labels.delete(`${access.mailboxId}:${name}`);
     }
     return Err(unavailable());
   }

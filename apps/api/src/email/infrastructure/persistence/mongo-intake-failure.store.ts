@@ -13,6 +13,8 @@ export interface EmailIntakeFailureDoc {
   /** The provider's id of the message: ids only, never its content. */
   providerMessageId: string;
   attempts: number;
+  /** When the first failure of the message was: quarantine waits for the attempts to span a minimum time. */
+  since: Date;
   expiresAt: Date;
 }
 
@@ -22,6 +24,7 @@ export const EmailIntakeFailureSchema = new Schema<EmailIntakeFailureDoc>(
     mailboxId: { type: String, required: true },
     providerMessageId: { type: String, required: true },
     attempts: { type: Number, required: true },
+    since: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
   },
   { collection: EMAIL_INTAKE_FAILURES_COLLECTION, versionKey: false, timestamps: false },
@@ -34,12 +37,16 @@ EmailIntakeFailureSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export class MongoIntakeFailureStore implements IntakeFailureStore {
   constructor(private readonly failures: TenantScopedCollection<EmailIntakeFailureDoc>) {}
 
-  async recordFailure(mailboxId: string, providerMessageId: string, now: Date): Promise<number> {
+  /**
+   * Two concurrent first failures race on the upsert: the filter is the unique index (tenant, mailbox, message) by equality, so MongoDB (4.2+) retries the
+   * loser as an update and both are counted (pinned by a test).
+   */
+  async recordFailure(mailboxId: string, providerMessageId: string, now: Date): Promise<{ readonly attempts: number; readonly since: Date }> {
     const doc = await this.failures.findOneAndUpdate(
       { mailboxId, providerMessageId },
-      { $inc: { attempts: 1 }, $set: { expiresAt: new Date(now.getTime() + KEPT_MS) } },
+      { $inc: { attempts: 1 }, $set: { expiresAt: new Date(now.getTime() + KEPT_MS) }, $setOnInsert: { since: now } },
       { upsert: true, outsideTransaction: true },
     );
-    return doc?.attempts ?? 1;
+    return { attempts: doc?.attempts ?? 1, since: doc?.since ?? now };
   }
 }

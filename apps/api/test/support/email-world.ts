@@ -108,11 +108,13 @@ export function stubMailbox(methods: Partial<Mailbox>): Mailbox & { readonly cal
 
 /** Intake failures by message, in memory. */
 export class InMemoryIntakeFailures implements IntakeFailureStore {
-  readonly counts = new Map<string, number>();
+  readonly counts = new Map<string, { attempts: number; since: Date }>();
 
-  recordFailure(mailboxId: string, providerMessageId: string): Promise<number> {
+  recordFailure(mailboxId: string, providerMessageId: string, now: Date): Promise<{ readonly attempts: number; readonly since: Date }> {
     const key = `${mailboxId}:${providerMessageId}`;
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-    return Promise.resolve(this.counts.get(key) ?? 0);
+    const before = this.counts.get(key);
+    const recorded = { attempts: (before?.attempts ?? 0) + 1, since: before?.since ?? now };
+    this.counts.set(key, recorded);
+    return Promise.resolve(recorded);
   }
 }

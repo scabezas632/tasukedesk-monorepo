@@ -9,7 +9,7 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { PostalMimeEmailParser } from '../mime/postal-mime-email.parser.js';
 import type { FetchedMail } from '../../application/ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntakeAnswer } from '../../application/ports/ticket-intake.js';
-import { FULL_TEXT_FILENAME, MAX_INTAKE_ATTEMPTS, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
+import { FULL_TEXT_FILENAME, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
 import type { InboundContext } from '../../application/process-inbound-email.js';
 
 const access = { tenantId: TEST_TENANT_ID, mailboxId: 'm-ibu', refreshToken: 'sealed' as SealedSecret };
@@ -23,6 +23,8 @@ const context: InboundContext = {
     { mailboxId: 'm-def', productId: null, addresses: ['contacto@acme.example.com'] },
   ],
 };
+/** What the infrastructure says is an outage (a network error, a timeout): in production, the Mongo driver's errors. */
+class OutageError extends Error {}
 const raw = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(lines.join('\r\n'));
 const HUMAN = [
   'From: "Jane Doe" <Jane@Example.org>',
@@ -42,7 +44,9 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
   let mails: Map<string, FetchedMail>;
   let marked: string[];
   let quarantined: string[];
-  let intakeThrows: boolean;
+  let intakeFault: Error | undefined;
+  let failures: InMemoryIntakeFailures;
+  let clock: FakeClock;
   let received: ReceiveEmailCommand[];
   let answer: TicketIntakeAnswer;
   let logger: FakeAppLogger;
@@ -53,7 +57,9 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     mails = new Map();
     marked = [];
     quarantined = [];
-    intakeThrows = false;
+    intakeFault = undefined;
+    failures = new InMemoryIntakeFailures();
+    clock = new FakeClock(new Date('2026-10-12T10:00:00.000Z'));
     received = [];
     answer = { kind: 'RECEIVED', outcome: { kind: 'OPENED', ticketId: 't', messageId: 'm' } };
     logger = new FakeAppLogger();
@@ -73,10 +79,10 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     const intake = {
       receive: (command: ReceiveEmailCommand) => {
         received.push(command);
-        return intakeThrows ? Promise.reject(new Error('the database is down')) : Promise.resolve(answer);
+        return intakeFault === undefined ? Promise.resolve(answer) : Promise.reject(intakeFault);
       },
     };
-    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, failures: new InMemoryIntakeFailures(), clock: new FakeClock(new Date('2026-10-12T10:00:00.000Z')) });
+    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, failures, clock, faults: { isTransient: (error) => error instanceof OutageError } });
   });
   const arrive = (id: string, lines: readonly string[], facts: Partial<FetchedMail> = {}): void => {
     mails.set(id, { providerMessageId: id, threadId: `thr-${id}`, raw: raw(lines), spam: false, sentByMailbox: false, processed: false, ...facts });
@@ -152,38 +158,56 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     expect(JSON.stringify(logger.lines())).not.toMatch(/jane|pedido|llegar/i);
   });
 
-  describe('a message intake cannot take (review round 2: no poison message)', () => {
-    it('retries an e-mail whose intake throws a bounded number of times, then quarantines it and lets the mailbox move on', async () => {
+  describe('a message intake cannot take (review rounds 2 and 4: no poison message, and no outage quarantines anything)', () => {
+    /** One poll a minute, as the poller retries after a deferred run. */
+    const poll = async (id: string) => {
+      const result = await process.execute(context, id);
+      clock.advance({ minutes: 1 });
+      return result;
+    };
+
+    it('defers the whole poll on an outage (the store, the directory, ticketing), without counting it: an outage never quarantines', async () => {
       arrive('g9', HUMAN);
-      intakeThrows = true;
-      for (let attempt = 1; attempt < MAX_INTAKE_ATTEMPTS; attempt += 1) expect((await process.execute(context, 'g9')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      intakeFault = new OutageError('the database is down');
+      for (let run = 0; run < 30; run += 1) expect((await poll('g9')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      directory.isMailboxAddress = () => Promise.reject(new OutageError('the directory is down'));
+      for (let run = 0; run < 30; run += 1) expect((await poll('g9')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
       expect(quarantined).toEqual([]);
-      expect((await process.execute(context, 'g9')).isOk()).toBe(true);
-      expect(quarantined).toEqual(['g9']);
-      expect(marked).toEqual([]);
-      expect(logger.warnings.map((line) => line.event)).toEqual([...Array.from({ length: MAX_INTAKE_ATTEMPTS - 1 }, () => 'email_intake_failed'), 'email_quarantined']);
-      expect(JSON.stringify(logger.warnings)).not.toMatch(/jane|pedido|database/i);
+      expect(failures.counts.size).toBe(0);
+      expect(logger.warnings.map((line) => line.event)).toContain('email_intake_deferred');
     });
 
-    it('bounds a fault anywhere in handling one message (not only in ticketing): retried, then quarantined, so a poll never stalls on it', async () => {
+    it('quarantines a message that keeps failing on its own only after 5 attempts spanning 15 minutes, then lets the mailbox move on', async () => {
       arrive('g12', HUMAN);
-      directory.isMailboxAddress = () => Promise.reject(new Error('the directory is down'));
-      for (let attempt = 1; attempt < MAX_INTAKE_ATTEMPTS; attempt += 1) expect((await process.execute(context, 'g12')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
-      expect((await process.execute(context, 'g12')).isOk()).toBe(true);
+      intakeFault = new Error('a bug this e-mail triggers');
+      const results: boolean[] = [];
+      for (let run = 0; run < 16; run += 1) results.push((await poll('g12')).isOk());
+      expect(results.indexOf(true)).toBe(15); // first attempt at minute 0, quarantined at the first attempt 15 minutes later
       expect(quarantined).toEqual(['g12']);
-      expect(logger.warnings.at(-1)).toEqual({ event: 'email_quarantined', fields: { mailboxId: 'm-ibu', providerMessageId: 'g12', code: 'PROCESS_FAULT' } });
+      expect(marked).toEqual([]);
+      expect(logger.warnings.at(-1)).toMatchObject({ event: 'email_quarantined', fields: { mailboxId: 'm-ibu', providerMessageId: 'g12', code: 'INTAKE_FAULT' } });
+      expect(JSON.stringify(logger.warnings)).not.toMatch(/jane|pedido|bug/i);
     });
 
-    it('quarantines at once an e-mail ticketing refuses for good, and retries a conflict', async () => {
+    it('defers, never quarantines nor throws, when the store of the failures fails itself', async () => {
+      arrive('g13', HUMAN);
+      intakeFault = new Error('a bug this e-mail triggers');
+      failures.recordFailure = () => Promise.reject(new Error('the store is down'));
+      for (let run = 0; run < 20; run += 1) expect((await poll('g13')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      expect(quarantined).toEqual([]);
+    });
+
+    it('quarantines at once an e-mail ticketing refuses for good, and defers a conflict without counting it', async () => {
       arrive('g10', HUMAN);
       answer = { kind: 'REFUSED', code: 'NOTE_NOT_ALLOWED' };
-      expect((await process.execute(context, 'g10')).isOk()).toBe(true);
+      expect((await poll('g10')).isOk()).toBe(true);
       expect(quarantined).toEqual(['g10']);
       expect(marked).toEqual([]);
       arrive('g11', HUMAN);
       answer = { kind: 'REFUSED', code: 'CONCURRENT_MODIFICATION' };
-      expect((await process.execute(context, 'g11')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      for (let run = 0; run < 20; run += 1) expect((await poll('g11')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
       expect(quarantined).toEqual(['g10']);
+      expect(failures.counts.size).toBe(0);
     });
   });
 });
