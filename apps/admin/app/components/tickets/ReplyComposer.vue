@@ -7,7 +7,8 @@ import AttachmentPicker from './AttachmentPicker.vue';
  * Where a reply to the customer is written (ADR-0008). It is drawn like a public message, never like the amber internal note, and says next to the field that the customer
  * will read it and that it can be undone for a few seconds. The parent empties it with `clear()` once the reply was scheduled, and puts an undone reply back with `restore()`.
  */
-const props = defineProps<{ busy: boolean; ticketId: string }>();
+/** `locked`: the ticket's mailbox is READ_ONLY (decision of 2026-10-12): the composer stays visible, disabled, and says why. */
+const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean }>();
 /** The text and the files that go with it (ADR-0049: with a file, the text may be empty). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[]] }>();
 const { t } = useI18n();
@@ -28,7 +29,7 @@ watch(() => props.busy, (busy) => {
 watch([body, files], () => (sent.value = false));
 
 function send(): void {
-  if (blank.value || props.busy || sent.value) return;
+  if (blank.value || props.busy || sent.value || props.locked === true) return;
   sent.value = true;
   emit('submit', body.value.trim(), [...files.value.ids]);
 }
@@ -72,13 +73,14 @@ defineExpose({
       class="reply__field"
       rows="4"
       maxlength="20000"
+      :disabled="locked"
       :aria-describedby="`${id}-hint`"
       @keydown="onKey"
     />
     <AttachmentPicker
       ref="picker"
       :ticket-id="ticketId"
-      :disabled="busy"
+      :disabled="busy || locked"
       @change="files = $event"
     />
     <div class="reply__foot">
@@ -86,13 +88,13 @@ defineExpose({
         :id="`${id}-hint`"
         class="reply__hint"
       >
-        {{ t('tickets.replyComposer.hint') }}
+        {{ locked ? t('tickets.replyComposer.locked') : t('tickets.replyComposer.hint') }}
       </p>
       <UiButton
         type="submit"
         data-part="send-reply"
         :busy="busy"
-        :disabled="blank"
+        :disabled="blank || locked"
       >
         {{ t('tickets.replyComposer.submit') }}
       </UiButton>

@@ -69,13 +69,13 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ],
   [
     'registers a support mailbox (ADR-0048 §3)',
-    { kind: 'mailbox.register', address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true },
-    { method: 'POST', url: '/api/mailboxes', body: { address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true }, successKey: 'mailboxes.toast.registered' },
+    { kind: 'mailbox.register', address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true, mode: 'READ_ONLY' },
+    { method: 'POST', url: '/api/mailboxes', body: { address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true, mode: 'READ_ONLY' }, successKey: 'mailboxes.toast.registered' },
   ],
   [
     'changes a mailbox',
-    { kind: 'mailbox.update', mailboxId: 'm/1', aliases: [], plusAddressing: false },
-    { method: 'PUT', url: '/api/mailboxes/m%2F1', body: { aliases: [], plusAddressing: false }, successKey: 'mailboxes.toast.updated' },
+    { kind: 'mailbox.update', mailboxId: 'm/1', aliases: [], plusAddressing: false, mode: 'ACTIVE' },
+    { method: 'PUT', url: '/api/mailboxes/m%2F1', body: { aliases: [], plusAddressing: false, mode: 'ACTIVE' }, successKey: 'mailboxes.toast.updated' },
   ],
   ['disconnects a mailbox', { kind: 'mailbox.disconnect', mailboxId: 'm1' }, { method: 'DELETE', url: '/api/mailboxes/m1/connection', successKey: 'mailboxes.toast.disconnected' }],
 ];

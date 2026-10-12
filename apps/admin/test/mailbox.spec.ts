@@ -63,5 +63,19 @@ test.describe('the support mailbox', () => {
       expect(sent?.raw).toMatch(/^To: "Jane Customer" <jane@example\.org>/m);
       expect(sent?.raw).toMatch(new RegExp(`^Reply-To: <${mailbox.replace(/\./g, '\\.')}>`, 'm')); // no subaddress by default (decision of 2026-10-12)
     });
+
+    await test.step('a READ_ONLY mailbox: the ticket says so, the reply composer is locked and notes still work (decision of 2026-10-12)', async () => {
+      const ticketUrl = page.url();
+      await page.goto('/product/mailbox');
+      await page.getByRole('button', { name: message('mailboxes.editOf', { address: mailbox }) }).click();
+      await page.getByRole('combobox', { name: message('mailboxes.form.mode') }).selectOption('READ_ONLY');
+      await page.getByRole('button', { name: message('mailboxes.form.save'), exact: true }).click();
+      await expect(page.getByRole('row').filter({ hasText: mailbox }).locator('[data-part="mode"]')).toHaveText(message('mailboxes.mode.READ_ONLY'));
+      await page.goto(ticketUrl);
+      await expect(detail(page).locator('[data-part="read-only"]')).toHaveText(message('tickets.readOnlyMailbox'));
+      await expect(composer(page)).toBeDisabled();
+      await expect(detail(page).locator('[data-part="send-reply"]')).toBeDisabled();
+      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.heading') })).toBeEnabled();
+    });
   });
 });

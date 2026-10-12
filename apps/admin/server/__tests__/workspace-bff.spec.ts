@@ -873,8 +873,8 @@ describe('the support mailboxes (ADR-0048)', () => {
 
   const cases = [
     ['registers the mailbox of a product', 'POST', '/api/mailboxes', { address: 'soporte@acme.example.com', productId: PRODUCT }, '/v1/mailboxes', 201, { id: MAILBOX }],
-    ['registers the default mailbox', 'POST', '/api/mailboxes', { address: 'contacto@acme.example.com', productId: null, plusAddressing: false }, '/v1/mailboxes', 201, { id: MAILBOX }],
-    ['changes its aliases and subaddress option', 'PUT', `/api/mailboxes/${MAILBOX}`, { aliases: ['ayuda@acme.example.com'], plusAddressing: false }, `/v1/mailboxes/${MAILBOX}`, 204, undefined],
+    ['registers the default mailbox', 'POST', '/api/mailboxes', { address: 'contacto@acme.example.com', productId: null, plusAddressing: false, mode: 'READ_ONLY' }, '/v1/mailboxes', 201, { id: MAILBOX }],
+    ['changes its aliases and subaddress option', 'PUT', `/api/mailboxes/${MAILBOX}`, { aliases: ['ayuda@acme.example.com'], plusAddressing: false, mode: 'ACTIVE' }, `/v1/mailboxes/${MAILBOX}`, 204, undefined],
     ['starts its connection', 'POST', `/api/mailboxes/${MAILBOX}/connection`, undefined, `/v1/mailboxes/${MAILBOX}/connection`, 200, { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=s', expiresAt: '2026-10-12T10:10:00.000Z' }],
     ['finishes it with what Google sent back', 'POST', '/api/mailbox-connections', { state: 's', code: 'c' }, '/v1/mailbox-connections', 200, { mailboxId: MAILBOX }],
     ['disconnects it', 'DELETE', `/api/mailboxes/${MAILBOX}/connection`, undefined, `/v1/mailboxes/${MAILBOX}/connection`, 204, undefined],

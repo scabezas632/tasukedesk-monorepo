@@ -1,7 +1,7 @@
 import type { IdentityRequest } from './product-config';
 import type { ReplySettings } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { StatusCategory } from '@tasuke/sdk';
+import type { MailboxMode, StatusCategory } from '@tasuke/sdk';
 import { problemCode } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
@@ -39,8 +39,8 @@ export type ConfigAction =
   | { readonly kind: 'provider.removeKey'; readonly providerId: string; readonly kid: string }
   | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest)
   | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ReplySettings }
-  | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean }
-  | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean }
+  | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean; readonly mode: MailboxMode }
+  | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string };
 
 export interface ConfigRequest {
@@ -131,9 +131,9 @@ export function requestOf(action: ConfigAction): ConfigRequest {
     case 'provider.removeKey':
       return { method: 'DELETE', url: `/api/identity-providers/${id(action.providerId)}/client-keys/${id(action.kid)}`, successKey: 'platform.toast.clientKeyRemoved' };
     case 'mailbox.register':
-      return { method: 'POST', url: '/api/mailboxes', body: { address: action.address, aliases: [...action.aliases], productId: action.productId, plusAddressing: action.plusAddressing }, successKey: 'mailboxes.toast.registered' };
+      return { method: 'POST', url: '/api/mailboxes', body: { address: action.address, aliases: [...action.aliases], productId: action.productId, plusAddressing: action.plusAddressing, mode: action.mode }, successKey: 'mailboxes.toast.registered' };
     case 'mailbox.update':
-      return { method: 'PUT', url: `/api/mailboxes/${id(action.mailboxId)}`, body: { aliases: [...action.aliases], plusAddressing: action.plusAddressing }, successKey: 'mailboxes.toast.updated' };
+      return { method: 'PUT', url: `/api/mailboxes/${id(action.mailboxId)}`, body: { aliases: [...action.aliases], plusAddressing: action.plusAddressing, mode: action.mode }, successKey: 'mailboxes.toast.updated' };
     case 'mailbox.disconnect':
       return { method: 'DELETE', url: `/api/mailboxes/${id(action.mailboxId)}/connection`, successKey: 'mailboxes.toast.disconnected' };
     case 'replies.configure':

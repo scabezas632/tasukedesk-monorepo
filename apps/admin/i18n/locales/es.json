@@ -154,6 +154,7 @@
     "MAILBOX_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o el administrador del producto gestionan sus casillas.",
     "MAILBOX_CONNECTION_NOT_CONFIGURED": "La instalación no tiene el cliente OAuth de Google ni la clave maestra para guardar el acceso. Pide a quien opera Tasuke Desk que los configure.",
     "MAILBOX_CONNECTION_FAILED": "No se pudo conectar: inicia sesión con la cuenta de la propia casilla y acepta el acceso a Gmail, e inténtalo de nuevo.",
+    "MAILBOX_READ_ONLY": "La casilla de este ticket está en solo lectura: no se envía nada al cliente.",
     "MAILBOX_CONSENT_DENIED": "Se canceló la autorización en Google. La casilla sigue sin conectar.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos."
   },
@@ -311,8 +312,10 @@
       "change": "Cambiar",
       "changeOf": "Cambiar el tema del ticket"
     },
+    "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
+      "locked": "Respuestas desactivadas: la casilla de este ticket está en solo lectura.",
       "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
       "submit": "Enviar respuesta"
     },
@@ -330,7 +333,8 @@
         "RECIPIENT_REJECTED": "el destinatario la rechazó",
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
         "RETRIES_EXHAUSTED": "se agotaron los reintentos",
-        "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo"
+        "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo",
+        "MAILBOX_READ_ONLY": "la casilla pasó a solo lectura antes de enviarla"
       },
       "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
     },
@@ -1619,6 +1623,10 @@
     "plusOn": "Responder a con subdirección",
     "defaultOwner": "Por defecto (triage)",
     "unknownProduct": "Otro producto",
+    "mode": {
+      "ACTIVE": "Activa",
+      "READ_ONLY": "Solo lectura"
+    },
     "status": {
       "NOT_CONNECTED": "Sin conectar",
       "CONNECTED": "Conectada",
@@ -1651,7 +1659,9 @@
       "aliases": "Alias",
       "aliasesHint": "Otras direcciones que entregan en esta misma casilla, una por línea.",
       "plusAddressing": "Responder con subdirección (soporte+NÚMERO{'@'}…)",
-      "plusAddressingHelp": "Apagado (recomendado): el cliente solo ve la dirección real de la casilla, y su respuesta vuelve al ticket por los encabezados del hilo. Encendido: el Reply-To lleva el número del ticket (soporte+NÚMERO{'@'}…), así la respuesta vuelve a su ticket aunque el programa de correo del cliente pierda esos encabezados; Google Workspace la entrega en la misma casilla."
+      "plusAddressingHelp": "Apagado (recomendado): el cliente solo ve la dirección real de la casilla, y su respuesta vuelve al ticket por los encabezados del hilo. Encendido: el Reply-To lleva el número del ticket (soporte+NÚMERO{'@'}…), así la respuesta vuelve a su ticket aunque el programa de correo del cliente pierda esos encabezados; Google Workspace la entrega en la misma casilla.",
+      "mode": "Modo",
+      "modeHelp": "Activa: Tasuke crea los tickets y responde desde la casilla. Solo lectura: Tasuke crea los tickets pero no envía nada a los clientes; útil para probarlo junto a otro sistema. Al volver a Activa, solo se envían las respuestas nuevas."
     },
     "toast": {
       "registered": "Casilla registrada. Conéctala para empezar a recibir correo.",

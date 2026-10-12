@@ -153,6 +153,11 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
               data-part="state"
             >{{ t(`mailboxes.status.${row.mailbox.status}`) }}</span>
             <span
+              class="cfg-tag"
+              :class="{ 'cfg-tag--archived': row.mailbox.mode === 'READ_ONLY' }"
+              data-part="mode"
+            >{{ t(`mailboxes.mode.${row.mailbox.mode}`) }}</span>
+            <span
               v-if="row.mailbox.status === 'CONNECTED' && row.mailbox.connectedAt"
               class="cfg-muted since"
             >{{ t('mailboxes.connectedSince', { when: when(row.mailbox.connectedAt) }) }}</span>

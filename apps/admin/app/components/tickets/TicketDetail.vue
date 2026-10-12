@@ -285,6 +285,14 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         {{ t('inbox.stale') }}
       </p>
+      <p
+        v-if="ticket.mailboxReadOnly"
+        class="detail__stale"
+        role="status"
+        data-part="read-only"
+      >
+        {{ t('tickets.readOnlyMailbox') }}
+      </p>
       <UiState
         v-if="store.state.workflowError"
         kind="error"
@@ -307,10 +315,11 @@ const onTouchEnd = (event: TouchEvent): void => {
           @resend="resendReply"
         />
         <ReplyComposer
-          v-if="capabilities.reply"
+          v-if="capabilities.reply || capabilities.replyLocked"
           :key="`reply-${ticketId}`"
           ref="replyComposer"
           :ticket-id="ticket.id"
+          :locked="capabilities.replyLocked"
           :busy="store.state.busy"
           @submit="reply"
         />

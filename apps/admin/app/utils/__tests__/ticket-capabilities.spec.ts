@@ -40,6 +40,15 @@ describe('what the panel offers on a ticket', () => {
     expect(capabilitiesOf(me(), ticket({ statusCategory: 'SOLVED' })).reply).toBe(true);
   });
 
+  it('locks the reply to the customer of a ticket of a READ_ONLY mailbox, and keeps the notes (decision of 2026-10-12)', () => {
+    const shadow = capabilitiesOf(me(), ticket({ mailboxReadOnly: true }));
+    expect(shadow.reply).toBe(false);
+    expect(shadow.replyLocked).toBe(true);
+    expect(shadow.note).toBe(true);
+    expect(capabilitiesOf(me(), ticket()).replyLocked).toBe(false);
+    expect(capabilitiesOf({ ...me(), teamIds: [] }, ticket({ mailboxReadOnly: true })).replyLocked).toBe(false); // not theirs to reply anyway
+  });
+
   it('offers to link the customer to a company to the administrator of the ticket\'s product only, whatever the state of the ticket', () => {
     const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] });
     expect(capabilitiesOf(admin, ticket()).linkCompany).toBe(true);

@@ -9,6 +9,8 @@ export interface TicketFacts {
   readonly assigneeId: string | null;
   readonly statusCategory: string;
   readonly discard: unknown;
+  /** Present (true) when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer. */
+  readonly mailboxReadOnly?: true;
 }
 
 /**
@@ -23,7 +25,9 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   return {
     edit: modifiable && ownerTeam,
     /** Golden rule 1: only the members of the owner help desk team write to the customer, whatever their role. The API decides; this hides what it would refuse. */
-    reply: modifiable && ownerTeam,
+    reply: modifiable && ownerTeam && ticket.mailboxReadOnly !== true,
+    /** The owner team would reply, but the ticket's mailbox is READ_ONLY: the composer is shown locked, with why. The API refuses (409 `MAILBOX_READ_ONLY`). */
+    replyLocked: modifiable && ownerTeam && ticket.mailboxReadOnly === true,
     note: modifiable,
     split: modifiable,
     transition: modifiable,

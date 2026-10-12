@@ -154,6 +154,7 @@
     "MAILBOX_ADMINISTRATION_NOT_ALLOWED": "Only the administrator of the organization or the product's administrator manage its mailboxes.",
     "MAILBOX_CONNECTION_NOT_CONFIGURED": "The installation has no Google OAuth client or no master key to keep the access. Ask whoever runs Tasuke Desk to configure them.",
     "MAILBOX_CONNECTION_FAILED": "It could not be connected: sign in with the mailbox's own account, accept the access to Gmail and try again.",
+    "MAILBOX_READ_ONLY": "This ticket's mailbox is read-only: nothing is sent to the customer.",
     "MAILBOX_CONSENT_DENIED": "The authorization was cancelled at Google. The mailbox is still not connected.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes."
   },
@@ -311,8 +312,10 @@
       "change": "Change",
       "changeOf": "Change the topic of the ticket"
     },
+    "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
+      "locked": "Replies are off: this ticket's mailbox is read-only.",
       "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
       "submit": "Send reply"
     },
@@ -330,7 +333,8 @@
         "RECIPIENT_REJECTED": "the recipient rejected it",
         "MESSAGE_REJECTED": "the mail server rejected it",
         "RETRIES_EXHAUSTED": "every retry failed",
-        "ATTACHMENTS_NOT_CLEARED": "the antivirus did not clear an attached file in time"
+        "ATTACHMENTS_NOT_CLEARED": "the antivirus did not clear an attached file in time",
+        "MAILBOX_READ_ONLY": "the mailbox became read-only before it was sent"
       },
       "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected."
     },
@@ -1619,6 +1623,10 @@
     "plusOn": "Subaddressed reply-to",
     "defaultOwner": "Default (triage)",
     "unknownProduct": "Another product",
+    "mode": {
+      "ACTIVE": "Active",
+      "READ_ONLY": "Read-only"
+    },
     "status": {
       "NOT_CONNECTED": "Not connected",
       "CONNECTED": "Connected",
@@ -1651,7 +1659,9 @@
       "aliases": "Aliases",
       "aliasesHint": "Other addresses delivered to this same mailbox, one per line.",
       "plusAddressing": "Reply with a subaddress (support+NUMBER{'@'}…)",
-      "plusAddressingHelp": "Off (recommended): the customer only ever sees the mailbox's real address, and the answer comes back to its ticket by the thread's headers. On: the Reply-To carries the ticket number (support+NUMBER{'@'}…), so the answer comes back to its ticket even when the customer's mail program drops those headers; Google Workspace delivers it to the same mailbox."
+      "plusAddressingHelp": "Off (recommended): the customer only ever sees the mailbox's real address, and the answer comes back to its ticket by the thread's headers. On: the Reply-To carries the ticket number (support+NUMBER{'@'}…), so the answer comes back to its ticket even when the customer's mail program drops those headers; Google Workspace delivers it to the same mailbox.",
+      "mode": "Mode",
+      "modeHelp": "Active: Tasuke creates the tickets and replies from the mailbox. Read-only: Tasuke creates the tickets but sends nothing to customers; useful to try it next to another system. Back to Active, only new replies are sent."
     },
     "toast": {
       "registered": "Mailbox registered. Connect it to start receiving mail.",

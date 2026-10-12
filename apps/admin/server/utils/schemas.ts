@@ -157,11 +157,13 @@ export const clientKeyParams = z.object({ id: uuid, kid: z.string().regex(/^[A-Z
 
 /** ADR-0048 §3: a support mailbox. The address is normalized and judged by the API; the panel only bounds it. */
 const mailboxAddress = z.string().trim().min(3).max(254);
+/** ACTIVE, or READ_ONLY: a shadow pilot next to another help desk, nothing is sent to customers (decision of 2026-10-12). */
+const mailboxMode = z.enum(['ACTIVE', 'READ_ONLY']);
 export const mailboxParams = z.object({ id: uuid });
 export const registerMailboxBody = z
-  .object({ address: mailboxAddress, aliases: z.array(mailboxAddress).max(10).optional(), productId: uuid.nullable(), plusAddressing: z.boolean().optional() })
+  .object({ address: mailboxAddress, aliases: z.array(mailboxAddress).max(10).optional(), productId: uuid.nullable(), plusAddressing: z.boolean().optional(), mode: mailboxMode.optional() })
   .strict();
-export const updateMailboxBody = z.object({ aliases: z.array(mailboxAddress).max(10), plusAddressing: z.boolean() }).strict();
+export const updateMailboxBody = z.object({ aliases: z.array(mailboxAddress).max(10), plusAddressing: z.boolean(), mode: mailboxMode.optional() }).strict();
 /** What Google sent back to the callback page of the panel: passed on to the API, which consumes the attempt. Never logged. */
 export const completeMailboxConnectionBody = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(2048) }).strict();
 

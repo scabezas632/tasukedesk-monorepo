@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { Mailbox } from '@tasuke/sdk';
+import type { Mailbox, MailboxMode } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { aliasesOf } from '../../utils/mailboxes';
@@ -33,6 +33,7 @@ const address = ref('');
 const aliases = ref('');
 const owner = ref('');
 const plusAddressing = ref(false);
+const mode = ref<MailboxMode>('ACTIVE');
 watch(
   () => [props.open, props.mailbox] as const,
   ([open, mailbox]) => {
@@ -42,9 +43,12 @@ watch(
     aliases.value = (mailbox?.aliases ?? []).join('\n');
     owner.value = mailbox === undefined ? (props.products[0]?.id ?? DEFAULT) : (mailbox.productId ?? DEFAULT);
     plusAddressing.value = mailbox?.plusAddressing ?? false;
+    mode.value = mailbox?.mode ?? 'ACTIVE';
   },
   { immediate: true },
 );
+
+const modes = computed(() => (['ACTIVE', 'READ_ONLY'] as const).map((value) => ({ value, label: t(`mailboxes.mode.${value}`) })));
 
 const owners = computed(() => [
   ...props.products.map((product) => ({ value: product.id, label: `${product.name} (${product.prefix})` })),
@@ -57,8 +61,8 @@ async function save(): Promise<void> {
   const list = aliasesOf(aliases.value);
   const done =
     props.mailbox === undefined
-      ? await action.run({ kind: 'mailbox.register', address: address.value.trim(), aliases: list, productId: owner.value === DEFAULT ? null : owner.value, plusAddressing: plusAddressing.value })
-      : await action.run({ kind: 'mailbox.update', mailboxId: props.mailbox.id, aliases: list, plusAddressing: plusAddressing.value });
+      ? await action.run({ kind: 'mailbox.register', address: address.value.trim(), aliases: list, productId: owner.value === DEFAULT ? null : owner.value, plusAddressing: plusAddressing.value, mode: mode.value })
+      : await action.run({ kind: 'mailbox.update', mailboxId: props.mailbox.id, aliases: list, plusAddressing: plusAddressing.value, mode: mode.value });
   if (done) emit('close');
 }
 </script>
@@ -112,6 +116,18 @@ async function save(): Promise<void> {
     />
     <p class="cfg-muted">
       {{ t('mailboxes.form.plusAddressingHelp') }}
+    </p>
+    <UiSelect
+      v-model="mode"
+      :label="t('mailboxes.form.mode')"
+      :options="modes"
+      data-part="mode"
+    />
+    <p
+      class="cfg-muted"
+      data-part="mode-help"
+    >
+      {{ t('mailboxes.form.modeHelp') }}
     </p>
   </ConfigDialog>
 </template>
