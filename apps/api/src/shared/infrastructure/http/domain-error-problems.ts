@@ -137,6 +137,16 @@ import {
   TransitionNotAllowedError,
   TransitionValidationFailedError,
 } from '../../../ticketing/domain/ticketing.errors.js';
+import {
+  InvalidMailboxDataError,
+  MailboxAddressTakenError,
+  MailboxAdministrationNotAllowedError,
+  MailboxAlreadyExistsError,
+  MailboxConnectionFailedError,
+  MailboxConnectionNotConfiguredError,
+  MailboxNotFoundError,
+  MailboxProviderUnavailableError,
+} from '../../../email/domain/email.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -291,6 +301,16 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
+  // The e-mail channel (ADR-0048).
+  [InvalidMailboxDataError, 422, 'Invalid mailbox data'],
+  [MailboxAddressTakenError, 409, 'Mailbox address taken'],
+  [MailboxAlreadyExistsError, 409, 'Mailbox already exists'],
+  [MailboxNotFoundError, 404, 'Mailbox not found'],
+  [MailboxAdministrationNotAllowedError, 403, 'Mailbox administration not allowed'],
+  // A state of the installation (no OAuth client configured) the request conflicts with, like SecretSealingNotConfiguredError.
+  [MailboxConnectionNotConfiguredError, 409, 'Mailbox connection not configured'],
+  [MailboxConnectionFailedError, 422, 'Mailbox connection failed'],
+  [MailboxProviderUnavailableError, 503, 'Mail provider unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

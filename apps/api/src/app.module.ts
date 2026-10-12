@@ -23,6 +23,7 @@ import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
+import { EmailModule } from './email/email.module.js';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     ContactsHttpModule,
     ContactsModule,
     TicketingModule,
+    EmailModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [

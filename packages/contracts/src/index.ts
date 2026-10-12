@@ -19,6 +19,7 @@ export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
+export { emailEventSchemas } from './email-events.js';
 export {
   accessTokenSchema,
   agentSessionSchema,
