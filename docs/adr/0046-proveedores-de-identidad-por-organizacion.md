@@ -6,7 +6,9 @@
   [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el refresco también comprueba que el proveedor
   siga habilitado)
 - Modificada por: [ADR-0047](0047-cuentas-personales-de-google.md) (el tipo `GOOGLE` para cuentas personales; `OIDC` no
-  admite el emisor de Google; JIT nunca por un dominio de correo público)
+  admite el emisor de Google; JIT nunca por un dominio de correo público),
+  [ADR-0052](0052-instalacion-sin-friccion.md) (§10: el primer administrador por código de configuración y la
+  dirección de retorno derivada de `PUBLIC_URL`)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (los roles se leen de Tasuke),
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (emisores de los clientes),
   [ADR-0026](0026-sin-autoadministracion-de-roles.md) (nadie se otorga permisos),
@@ -122,6 +124,9 @@ configuración de la instalación a configuración por organización, sin decidi
 - Los proveedores de `AGENT_IDENTITY_PROVIDERS` se insertan o actualizan al arrancar, marcados como gestionados por
   el entorno, y son de solo lectura por la API.
 - Un proveedor que se quita del entorno queda deshabilitado.
+  > Modificado por [ADR-0052](0052-instalacion-sin-friccion.md): una entrada OIDC sin `redirectUris` usa
+  > `<PUBLIC_URL>/auth/oidc/callback`, y sin `BOOTSTRAP_ADMIN_*` el primer administrador se reclama con el código de
+  > configuración que la API escribe en el log.
 
 ### 11. Administración
 - El administrador de la organización (`TENANT_ADMIN`) crea, edita, deshabilita y borra proveedores. Todo cambio se

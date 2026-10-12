@@ -7,7 +7,8 @@
   (administradores mínimos y dueño inicial del producto), [ADR-0032](0032-contactos-resolucion-y-administracion.md)
   (contactos y empresas)
 - Modificada por: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§7 y la consecuencia sobre los
-  proveedores de identidad: tipos, administración y elección de la organización al iniciar sesión)
+  proveedores de identidad: tipos, administración y elección de la organización al iniciar sesión),
+  [ADR-0052](0052-instalacion-sin-friccion.md) (§7 en el modo `single`: un solo nombre público y `PUBLIC_URL`)
 - Resuelve: conflictos C2 y C3 de [11](../11-oportunidades-y-paridad.md)
 - Fecha: 2026-10-09
 
@@ -92,6 +93,9 @@ límite.
   la comprobación de `Origin` y las dos direcciones de retorno. La sesión del panel queda ligada a la organización
   de su subdominio, y las cookies llevan el prefijo `__Host-` cuando el panel es `https`. La creación autoservicio
   de organizaciones necesita su propio ADR (ver [08](../08-roadmap.md)).
+  > Modificado por [ADR-0052](0052-instalacion-sin-friccion.md), solo en el modo `single`: la instalación propia se
+  > publica en un solo nombre (`PUBLIC_URL`), con `/v1/*` hacia la API y el resto hacia el panel. `PUBLIC_URL` no
+  > se admite en el modo `hosted` ni junto con `NUXT_PANEL_BASE_URL`.
 
 ## Consecuencias
 - Cambio transversal: `tenantId` en todo el modelo, en los índices, en `ActorRef`, en eventos y en auditoría, con
