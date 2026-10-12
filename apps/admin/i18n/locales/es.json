@@ -294,7 +294,8 @@
         "RECIPIENT_REJECTED": "el destinatario la rechazó",
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
         "RETRIES_EXHAUSTED": "se agotaron los reintentos"
-      }
+      },
+      "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
     }
   },
   "common": {

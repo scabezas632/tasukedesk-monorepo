@@ -25,6 +25,9 @@ export const DELIVER_REPLY_RETRY_POLICY: RetryPolicy = { maxAttempts: REPLY_DELI
 /** How long a reply waits when the channel says it is unavailable without saying until when. */
 export const UNAVAILABLE_CHANNEL_WAIT_MS = 60_000;
 
+/** How often an operator is warned again of a reply that still waits for its channel: once an hour, not once a poll. */
+export const CHANNEL_WAIT_WARNING_EVERY_MS = 3_600_000;
+
 export interface DeliverReplyRun {
   readonly tenantId: TenantId;
   readonly messageId: string;
@@ -99,7 +102,7 @@ export class DeliverReply {
         logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
         return this.fail(reply, outcome.reason, ctx);
       case 'UNAVAILABLE':
-        logger.info('reply_delivery_channel_unavailable', { messageId: reply.id });
+        await this.waitForChannel(reply.id, ctx);
         return TaskOutcome.deferred(outcome.until ?? new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
       case 'TRANSIENT_FAILURE':
         logger.warn('reply_delivery_transient_failure', { messageId: reply.id, attempt: run.attempt });
@@ -114,6 +117,21 @@ export class DeliverReply {
     const error = claimed.unwrapErr();
     if (error instanceof ReplyDeliveryStateError) return undefined;
     throw error; // the version kept moving, or the message vanished: a fault, the runner retries
+  }
+
+  /**
+   * The reply waits for its channel (no mailbox yet, or a disconnected one): it never fails for that and loses nothing (SP-4 brings the mailbox), but it is
+   * visible: the reply says since when it waits (the panel shows it) and an operator is warned the first time and then once an hour, with ids only.
+   */
+  private async waitForChannel(messageId: string, ctx: DomainContext): Promise<void> {
+    const found = await this.deps.messages.findById(messageId);
+    if (found.isNone()) return;
+    const message = found.unwrap();
+    const wait = message.waitForChannel(ctx, CHANNEL_WAIT_WARNING_EVERY_MS);
+    if (wait === undefined) return; // it already waits and the operator heard of it within the hour: nothing to write
+    const saved = await this.deps.messages.save(message);
+    if (saved.isErr()) throw saved.unwrapErr(); // only its runner moves a SENDING reply: a conflict is a fault, and the run is retried
+    if (wait.warn) this.deps.logger.warn('reply_delivery_waiting_for_channel', { messageId, waitingMinutes: Math.floor((ctx.now.getTime() - wait.since.getTime()) / 60_000) });
   }
 
   /** A channel that throws said nothing: as a transient failure (the reply may have left, which the next attempt checks). Never logs the error's text. */

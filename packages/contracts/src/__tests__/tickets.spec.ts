@@ -607,7 +607,7 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
 
   it('describes the delivery of a reply with closed sets', async () => {
     const { replyDeliverySchema } = await import('../index.js');
-    const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme' };
+    const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme', waitingForChannelSince: null };
     expect(replyDeliverySchema.safeParse(delivery).success).toBe(true);
     expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);

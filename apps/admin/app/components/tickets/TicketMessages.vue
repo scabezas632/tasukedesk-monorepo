@@ -91,9 +91,15 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           :class="`delivery--${message.reply.status.toLowerCase()}`"
           data-part="delivery"
           :data-status="message.reply.status"
+          :data-waiting="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince ? 'channel' : undefined"
           role="status"
         >
           <span class="delivery__state">{{ deliveryText(message.reply, now) }}<template v-if="message.reply.status === 'FAILED' && message.reply.failureReason">: {{ t(`tickets.delivery.failure.${message.reply.failureReason}`) }}</template></span>
+          <span
+            v-if="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince"
+            class="delivery__wait"
+            data-part="channel-wait"
+          >{{ t('tickets.delivery.waitingForChannel', { since: formatDateTime(message.reply.waitingForChannelSince, locale) }) }}</span>
           <UiButton
             v-if="message.reply.status === 'SCHEDULED' && message.author.id === meId && secondsUntil(message.reply.sendAt, now) > 0"
             variant="quiet"
@@ -179,6 +185,10 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
 .delivery--sent { border-color: var(--seal-solved); }
 .delivery--failed { border-color: var(--triage-urgent); }
 .delivery--cancelled { border-color: var(--color-line); color: var(--color-ink-muted); }
+
+.delivery__wait {
+  color: var(--color-ink-muted);
+}
 
 .delivery__state {
   font-weight: 600;

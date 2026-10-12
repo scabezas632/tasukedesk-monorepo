@@ -73,7 +73,7 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
   const NOW = Date.parse('2026-10-08T10:00:03.000Z');
   type Reply = NonNullable<ReturnType<typeof ticket>['messages'][number]['reply']>;
   const withReply = (reply: Partial<Reply>, authorId = 'a2') => {
-    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, ...reply } } : m));
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, ...reply } } : m));
     return make({ messages, now: NOW, meId: 'a2', canReply: true });
   };
   const replyOf = (wrapper: ReturnType<typeof make>) => wrapper.findAll('article')[2]!;
@@ -102,8 +102,15 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('No se pudo enviar: se agotaron los reintentos');
     await replyOf(wrapper).get('[data-part="resend"]').trigger('click');
     expect(wrapper.emitted('resend')).toEqual([['m3']]);
-    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, reply: { status: 'FAILED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null } } : m));
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, reply: { status: 'FAILED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null } } : m));
     expect(make({ messages, canReply: false }).findAll('article')[2]!.find('[data-part="resend"]').exists()).toBe(false);
+  });
+
+  it('says that a reply being sent waits for its channel (no mailbox yet, a disconnected one), and nothing of it once it does not', () => {
+    const waiting = replyOf(withReply({ status: 'SENDING', waitingForChannelSince: '2026-10-08T09:00:00.000Z' }));
+    expect(waiting.get('[data-part="delivery"]').attributes('data-waiting')).toBe('channel');
+    expect(waiting.get('[data-part="channel-wait"]').text()).toContain('Esperando el canal de correo');
+    expect(replyOf(withReply({ status: 'SENDING' })).find('[data-part="channel-wait"]').exists()).toBe(false);
   });
 
   it('shows no delivery for a customer message or a note', () => {

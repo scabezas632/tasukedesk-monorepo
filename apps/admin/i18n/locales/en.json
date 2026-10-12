@@ -294,7 +294,8 @@
         "RECIPIENT_REJECTED": "the recipient rejected it",
         "MESSAGE_REJECTED": "the mail server rejected it",
         "RETRIES_EXHAUSTED": "every retry failed"
-      }
+      },
+      "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected."
     }
   },
   "common": {

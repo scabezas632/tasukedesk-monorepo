@@ -82,6 +82,8 @@ export interface AgentReplyView {
   readonly sentAt: Date | null;
   readonly failureReason: ReplyFailureReason | null;
   readonly signature: string | null;
+  /** Since when the reply waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9); `null` while it does not wait. */
+  readonly waitingForChannelSince: Date | null;
 }
 
 export type TicketView = CustomerTicketView | AgentTicketView;
@@ -169,7 +171,7 @@ export class GetTicket {
           author,
           body,
           createdAt,
-          reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature },
+          reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince },
         };
       }),
     };

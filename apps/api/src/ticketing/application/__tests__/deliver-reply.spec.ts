@@ -234,6 +234,27 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
       expect(await statusOf(messageId)).toMatchObject({ status: 'FAILED', failureReason: 'RETRIES_EXHAUSTED' });
     });
 
+    it('makes a reply that waits for its channel visible: it says since when, warns once an hour (not once a poll), and forgets it once delivered', async () => {
+      const messageId = await scheduledReply();
+      const since = clock.now();
+      channel.answer({ kind: 'UNAVAILABLE' }, { kind: 'UNAVAILABLE' }, { kind: 'UNAVAILABLE' }, { kind: 'SENT' });
+
+      await run(messageId);
+      clock.advance({ minutes: 1 });
+      await run(messageId);
+      clock.advance({ minutes: 60 });
+      await run(messageId);
+
+      expect(await statusOf(messageId)).toMatchObject({ status: 'SENDING', channelWaitSince: since });
+      expect(logger.warnings.filter((line) => line.event === 'reply_delivery_waiting_for_channel')).toEqual([
+        { event: 'reply_delivery_waiting_for_channel', fields: { messageId, waitingMinutes: 0 } },
+        { event: 'reply_delivery_waiting_for_channel', fields: { messageId, waitingMinutes: 61 } },
+      ]);
+
+      await run(messageId);
+      expect(await statusOf(messageId)).toMatchObject({ status: 'SENT', channelWaitSince: null });
+    });
+
     it('waits without spending an attempt while the channel is unavailable (no mailbox, a disconnected one): it never burns into FAILED', async () => {
       const messageId = await scheduledReply();
       const until = new Date(clock.now().getTime() + 300_000);

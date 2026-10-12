@@ -55,7 +55,15 @@ function toWire(view: TicketView): WireTicketView {
     messages: view.messages.map((m) => ({
       ...m,
       createdAt: iso(m.createdAt),
-      reply: m.reply === null ? null : { ...m.reply, sendAt: iso(m.reply.sendAt), sentAt: m.reply.sentAt === null ? null : iso(m.reply.sentAt) },
+      reply:
+        m.reply === null
+          ? null
+          : {
+              ...m.reply,
+              sendAt: iso(m.reply.sendAt),
+              sentAt: m.reply.sentAt === null ? null : iso(m.reply.sentAt),
+              waitingForChannelSince: m.reply.waitingForChannelSince === null ? null : iso(m.reply.waitingForChannelSince),
+            },
     })),
   };
 }

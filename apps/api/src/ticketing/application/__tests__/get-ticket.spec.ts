@@ -166,6 +166,20 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(text).not.toContain('Not yet for you');
     });
 
+    it('tells the agents since when a reply waits for its channel (no mailbox, a disconnected one), and that one that does not wait does not', async () => {
+      const waiting = await replyIn('SENDING', 'Waiting for the mailbox');
+      const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const stored = (await messages.findById(waiting.id)).unwrap();
+      stored.waitForChannel(ctx, 3_600_000);
+      expectOk(await messages.save(stored));
+      const sent = await replyIn('SENT', 'Gone');
+
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const replies = view.viewer === 'AGENT' ? view.messages : [];
+      expect(replies.find((m) => m.id === waiting.id)?.reply).toMatchObject({ status: 'SENDING', waitingForChannelSince: clock.now() });
+      expect(replies.find((m) => m.id === sent.id)?.reply).toMatchObject({ waitingForChannelSince: null });
+    });
+
     it('lets the agents read every reply with its delivery, the signature it leaves with included', async () => {
       const reply = await replyIn('FAILED', 'Bounced');
       const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));

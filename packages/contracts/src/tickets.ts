@@ -77,10 +77,18 @@ export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_R
 
 /**
  * A reply as the agents read it: its delivery state, when it is (or was) due, when it was delivered, why it failed, and the product signature resolved when
- * it was written (ADR-0048 §8: what the panel shows is what leaves). The signature may name the agent: agents only, like the body.
+ * it was written (ADR-0048 §8: what the panel shows is what leaves). The signature may name the agent: agents only, like the body. `waitingForChannelSince`:
+ * since when a reply that is SENDING waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9), `null` while it does not wait.
  */
 export const replyDeliverySchema = z
-  .object({ status: deliveryStatusSchema, sendAt: instant, sentAt: instant.nullable(), failureReason: replyFailureReasonSchema.nullable(), signature: z.string().nullable() })
+  .object({
+    status: deliveryStatusSchema,
+    sendAt: instant,
+    sentAt: instant.nullable(),
+    failureReason: replyFailureReasonSchema.nullable(),
+    signature: z.string().nullable(),
+    waitingForChannelSince: instant.nullable(),
+  })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
 

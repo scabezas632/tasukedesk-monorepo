@@ -62,6 +62,12 @@ export interface ReplyDetails {
    */
   effectsAppliedAt: Date | null;
   /**
+   * Since when the reply waits for its channel (no mailbox configured, a disconnected one): it stays SENDING without spending attempts (ADR-0048 §9), and this
+   * makes the wait visible to the agents. `null` while it does not wait. `channelWarnedAt` is when an operator was last warned of it (once an hour).
+   */
+  channelWaitSince: Date | null;
+  channelWarnedAt: Date | null;
+  /**
    * PERSONAL DATA (the agent's name may be in it): the product's signature resolved when the reply was written (ADR-0048 §8), kept apart from the body so
    * that what the panel shows is what leaves; `null` when the product has none. Never in an event or a log.
    */
@@ -146,7 +152,7 @@ export class Message extends AggregateRoot<string> {
     const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId }, ctx.nextId(), ctx);
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, signature: input.signature, senderName: input.senderName };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -194,7 +200,7 @@ export class Message extends AggregateRoot<string> {
   markDelivered(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
-    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now });
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.state.author.id }, ctx);
     return Ok(undefined);
   }
@@ -203,9 +209,25 @@ export class Message extends AggregateRoot<string> {
   markFailed(reason: ReplyFailureReason, ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
-    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.FAILED, failureReason: reason });
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.FAILED, failureReason: reason, channelWaitSince: null, channelWarnedAt: null });
     this.recordReply(REPLY_FAILED, undefined, { reason }, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * The channel cannot take the reply now (ADR-0048 §9): it keeps waiting, SENDING. Answers whether an operator should be warned now: the first time it waits,
+   * then once every `warnEveryMs`; `undefined` when nothing changed (no save needed) or the message is not a reply being sent.
+   */
+  waitForChannel(ctx: DomainContext, warnEveryMs: number): { readonly warn: boolean; readonly since: Date } | undefined {
+    const reply = this.state.reply;
+    if (reply === null || reply.status !== DeliveryStatus.SENDING) return undefined;
+    if (reply.channelWaitSince === null) {
+      this.moveTo({ ...reply, channelWaitSince: ctx.now, channelWarnedAt: ctx.now });
+      return { warn: true, since: ctx.now };
+    }
+    if (reply.channelWarnedAt !== null && ctx.now.getTime() - reply.channelWarnedAt.getTime() < warnEveryMs) return undefined;
+    this.moveTo({ ...reply, channelWarnedAt: ctx.now });
+    return { warn: true, since: reply.channelWaitSince };
   }
 
   /**
@@ -276,6 +298,8 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
             sendAt: new Date(reply.sendAt),
             sentAt: reply.sentAt === null ? null : new Date(reply.sentAt),
             effectsAppliedAt: reply.effectsAppliedAt === null || reply.effectsAppliedAt === undefined ? null : new Date(reply.effectsAppliedAt),
+            channelWaitSince: reply.channelWaitSince === null || reply.channelWaitSince === undefined ? null : new Date(reply.channelWaitSince),
+            channelWarnedAt: reply.channelWarnedAt === null || reply.channelWarnedAt === undefined ? null : new Date(reply.channelWarnedAt),
           },
   };
 }

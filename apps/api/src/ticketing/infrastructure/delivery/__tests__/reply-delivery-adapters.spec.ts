@@ -83,25 +83,12 @@ describe('ReplyDeliveredHandler (golden rule 4: the effects follow ReplyDelivere
 });
 
 describe('NotConfiguredReplyChannel (until a mailbox exists, SP-4)', () => {
-  it('keeps every reply waiting, without spending its attempts, and says why in the log without any personal data', async () => {
+  it('keeps every reply waiting, without spending its attempts, and leaves the warning to the delivery (once an hour, not once a poll)', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
-    const outcome = await new NotConfiguredReplyChannel(clock).deliver({
-      deliveryId: MESSAGE,
-      ticketId: TICKET,
-      ticketNumber: 'IBU-1',
-      productId: PRODUCT,
-      source: 'EMAIL',
-      customerSubject: 'Card',
-      body: 'Refunded',
-      signature: null,
-      senderName: 'Ada · Acme',
-      to: { displayName: 'Jane Doe', email: 'jane@acme.example.com' },
-      previousAttemptUncertain: false,
-    });
+    const outcome = await new NotConfiguredReplyChannel(clock).deliver();
 
     expect(outcome).toEqual({ kind: 'UNAVAILABLE', until: new Date('2026-06-01T12:01:00.000Z') });
-    expect(warn).toHaveBeenCalledWith(`reply_channel_not_configured messageId=${MESSAGE} productId=${PRODUCT}`);
-    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/jane|Refunded|Ada/);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

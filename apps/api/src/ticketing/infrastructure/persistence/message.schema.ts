@@ -33,6 +33,9 @@ export interface ReplyDoc {
   failureReason: string | null;
   /** When the effects of the delivery were applied to the ticket (golden rule 4, once per reply); absent on a reply stored before, which is none. */
   effectsAppliedAt?: Date | null;
+  /** Since when the reply waits for its channel, and when that was last warned of (ADR-0048 §9). */
+  channelWaitSince?: Date | null;
+  channelWarnedAt?: Date | null;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -60,6 +63,8 @@ const ReplySchema = new Schema<ReplyDoc>(
     sentAt: { type: Date, required: false, default: null },
     failureReason: { type: String, required: false, default: null },
     effectsAppliedAt: { type: Date, required: false, default: null },
+    channelWaitSince: { type: Date, required: false, default: null },
+    channelWarnedAt: { type: Date, required: false, default: null },
   },
   { _id: false },
 );

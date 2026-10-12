@@ -30,6 +30,8 @@ const toAggregate = (doc: MessageDoc): Message =>
             sentAt: doc.reply.sentAt ?? null,
             failureReason: (doc.reply.failureReason ?? null) as ReplyFailureReason | null,
             effectsAppliedAt: doc.reply.effectsAppliedAt ?? null,
+            channelWaitSince: doc.reply.channelWaitSince ?? null,
+            channelWarnedAt: doc.reply.channelWarnedAt ?? null,
             signature: doc.pii.signature ?? null,
             senderName: doc.pii.senderName ?? '',
           },
@@ -52,7 +54,7 @@ export class MongoMessageRepository implements MessageRepository {
       reply:
         s.reply === null
           ? null
-          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt },
+          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt },
       pii: s.reply === null ? { body: s.body } : { body: s.body, signature: s.reply.signature, senderName: s.reply.senderName },
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
