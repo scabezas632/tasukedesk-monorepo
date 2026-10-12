@@ -49,7 +49,11 @@ import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
 import type { CustomerReplyChannel } from '../ticketing/application/ports/customer-reply.channel.js';
-import { CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE } from '../ticketing/ticketing.tokens.js';
+import { CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL } from '../ticketing/ticketing.tokens.js';
+import type { SystemNoticeChannel } from '../ticketing/application/ports/system-notice.channel.js';
+import type { SupportAddressDirectory } from '../ticketing/application/ports/system-notice.log.js';
+import { SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from '../ticketing/infrastructure/notices/switchable-system-notices.js';
+import { EmailSystemNoticeChannel } from './infrastructure/outbound/email-system-notice.channel.js';
 import type { MailboxModeGate } from '../ticketing/application/ports/mailbox-mode.gate.js';
 import { SwitchableMailboxModeGate } from '../ticketing/infrastructure/delivery/switchable-mailbox-mode-gate.js';
 import { SupportMailboxModeGate } from './infrastructure/support-mailbox-mode.gate.js';
@@ -80,7 +84,7 @@ import type { SupportMailboxDoc } from './infrastructure/persistence/support-mai
 
 /**
  * Registers the poller of the mailboxes in the scheduler before the runner starts (ADR-0006), and plugs the e-mail channel into ticketing's customer channel
- * (ADR-0048 §8): replies to e-mail tickets leave by the mailbox of their product from now on.
+ * (ADR-0048 §8) and system notice port (ADR-0050 §5): replies and automatic notices of e-mail tickets leave by the mailbox of their product from now on.
  */
 @Injectable()
 class EmailTaskRegistration implements OnModuleInit {
@@ -92,12 +96,19 @@ class EmailTaskRegistration implements OnModuleInit {
     @Inject(EmailReplyChannel) private readonly emailChannel: EmailReplyChannel,
     @Inject(MAILBOX_MODE_GATE) private readonly modeGate: MailboxModeGate,
     @Inject(SUPPORT_MAILBOX_REPOSITORY) private readonly mailboxes: SupportMailboxRepository,
+    @Inject(SYSTEM_NOTICE_CHANNEL) private readonly noticeChannel: SystemNoticeChannel,
+    @Inject(EmailSystemNoticeChannel) private readonly emailNotices: EmailSystemNoticeChannel,
+    @Inject(SUPPORT_ADDRESS_DIRECTORY) private readonly supportAddresses: SupportAddressDirectory,
+    @Inject(MAILBOX_ADDRESS_DIRECTORY) private readonly mailboxAddresses: MailboxAddressDirectory,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new PollMailboxTaskHandler(this.poll, this.clock, new NestAppLogger(PollMailboxTaskHandler.name)));
     if (this.customerChannel instanceof SwitchableReplyChannel) this.customerChannel.use(this.emailChannel);
     if (this.modeGate instanceof SwitchableMailboxModeGate) this.modeGate.use(new SupportMailboxModeGate(this.mailboxes)); // READ_ONLY mailboxes send nothing
+    // ADR-0050 §5, ADR-0035 §4: the automatic notices leave by the same mailboxes, and never answer one of them.
+    if (this.noticeChannel instanceof SwitchableSystemNoticeChannel) this.noticeChannel.use(this.emailNotices);
+    if (this.supportAddresses instanceof SwitchableSupportAddressDirectory) this.supportAddresses.use(this.mailboxAddresses);
   }
 }
 
@@ -207,6 +218,15 @@ class EmailEventRegistration implements OnModuleInit {
           ledger: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
         }),
       inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TICKET_REPLY_SETTINGS_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK],
+    },
+    {
+      provide: EmailSystemNoticeChannel,
+      useFactory: (mailboxes: SupportMailboxRepository, mailbox: Mailbox, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock) =>
+        new EmailSystemNoticeChannel({
+          mailboxes, mailbox, contexts, clock, logger: new NestAppLogger(EmailSystemNoticeChannel.name), tenantId: () => tenants.current(),
+          ledger: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
+        }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK],
     },
     EmailTaskRegistration,
     {

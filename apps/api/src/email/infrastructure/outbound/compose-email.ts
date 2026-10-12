@@ -14,6 +14,11 @@ export interface ComposedEmail {
   readonly date: Date;
   readonly text: string;
   readonly attachments: ReadonlyArray<{ readonly filename: string; readonly contentType: string; readonly content: Uint8Array }>;
+  /**
+   * An automatic notice (ADR-0050 §5, ADR-0035 §4): `Auto-Submitted: auto-replied` (RFC 3834) and `X-Auto-Response-Suppress: All`, so that other automatic
+   * responders do not answer it and no loop starts. A reply an agent wrote is never one.
+   */
+  readonly autoReplied?: boolean;
 }
 
 const CRLF = '\r\n';
@@ -76,6 +81,7 @@ export function composeEmail(email: ComposedEmail): Uint8Array {
     `Message-ID: <${line(email.messageId)}>`,
     ...(email.inReplyTo === null ? [] : [`In-Reply-To: <${line(email.inReplyTo)}>`]),
     ...(email.references.length === 0 ? [] : [`References: ${email.references.map((id) => `<${line(id)}>`).join(`${CRLF} `)}`]),
+    ...(email.autoReplied === true ? ['Auto-Submitted: auto-replied', 'X-Auto-Response-Suppress: All'] : []),
     'MIME-Version: 1.0',
   ];
   const textPart = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', base64Lines(new TextEncoder().encode(email.text))];

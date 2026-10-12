@@ -29,6 +29,9 @@ describe('the system notice port (golden rule 1)', () => {
         'ticketing/application/send-system-notice.ts',
         'ticketing/infrastructure/notices/switchable-system-notices.ts',
         'ticketing/system-notices.providers.ts',
+        // ADR-0050 §5: the e-mail adapter of the port, and the module that plugs it in.
+        'email/infrastructure/outbound/email-system-notice.channel.ts',
+        'email/email.module.ts',
       ].sort(),
     );
   });
