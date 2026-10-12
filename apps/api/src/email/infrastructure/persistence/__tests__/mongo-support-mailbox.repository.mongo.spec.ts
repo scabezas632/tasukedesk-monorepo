@@ -13,6 +13,7 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { SealedSecret } from '../../../../shared/kernel/sealed-secret.js';
 import { SupportMailbox } from '../../../domain/support-mailbox.js';
@@ -68,5 +69,17 @@ describe('MongoSupportMailboxRepository', () => {
       [{ tenantId: 1, productId: 1 }, { isDefault: false }],
       [{ tenantId: 1, isDefault: 1 }, { isDefault: true }],
     ]);
+  });
+
+  it('refuses an address another mailbox took between the check and the write (the unique key), and keeps the addresses it had', async () => {
+    await clear();
+    const first = '00000000-0000-7000-8000-0000000000f1';
+    const second = '00000000-0000-7000-8000-0000000000f2';
+    expect(await directory.record(first, ['soporte@acme.example.com'])).toBe('RECORDED');
+    expect(await directory.record(second, ['otro@acme.example.com'])).toBe('RECORDED');
+    // The race: the check of `second` ran before `first` took the address, so it saw it free.
+    const racing = new MongoMailboxAddressDirectory(Object.assign(Object.create(addresses) as typeof addresses, { exists: () => ({ exec: () => Promise.resolve(null) }) }), testTenants);
+    expect(await racing.record(second, ['otro@acme.example.com', 'soporte@acme.example.com'])).toBe('ADDRESS_TAKEN');
+    expect((await addresses.findById('soporte@acme.example.com').lean())?.mailboxId).toEqual(toBinary(first));
   });
 });

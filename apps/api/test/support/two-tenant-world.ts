@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
 import type { Connection } from 'mongoose';
@@ -51,6 +51,7 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
   'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries', 'attachments',
+  'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies',
 ] as const;
 
 interface TestKey {
@@ -197,6 +198,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
+      // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
+      await connection.collection('mailbox_connection_attempts').insertOne({
+        _id: createHash('sha256').update(`state-of-${label.toLowerCase()}`).digest('hex') as never, tenantId: toBinary(tenantId), mailboxId: toBinary(mailboxId), agentId: toBinary(ids.bossId),
+        codeVerifier: 'sealed-verifier-of-the-attempt', createdAt: clock.now(), expiresAt: new Date(clock.now().getTime() + 3_600_000), consumedAt: null,
+      });
       const contact = await connection.collection('contacts').findOne({ tenantId: toBinary(tenantId) });
       const message = await connection.collection('messages').findOne({ ticketId: toBinary(ticketId) });
       if (contact === null || message === null) throw new Error(`the world of tenant ${label} has no contact or message`);

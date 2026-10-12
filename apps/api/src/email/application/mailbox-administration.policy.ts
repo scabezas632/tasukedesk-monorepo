@@ -16,5 +16,14 @@ export function canManageMailbox(actor: ActorRef, productId: string | null): Res
   return role.isSome() && hasAtLeast(role.unwrap(), 'PRODUCT_ADMIN') ? Ok(undefined) : Err(new MailboxAdministrationNotAllowedError());
 }
 
+/**
+ * Whether the actor manages any mailbox at all, or could (the gate of the list): the organization's administrator, or a `PRODUCT_ADMIN` of some product. The
+ * same rule as `canManageMailbox`, asked of every product the actor has a role in.
+ */
+export function canAdministerMailboxes(actor: ActorRef): Result<void, MailboxAdministrationNotAllowedError> {
+  if (actor.type === 'AGENT' && (actor.tenantAdmin || actor.memberships.some((membership) => canManageMailbox(actor, membership.productId).isOk()))) return Ok(undefined);
+  return Err(new MailboxAdministrationNotAllowedError());
+}
+
 /** Whether the actor sees a mailbox in the list: the ones it manages. */
 export const seesMailbox = (actor: ActorRef, productId: string | null): boolean => canManageMailbox(actor, productId).isOk();

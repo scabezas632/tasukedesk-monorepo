@@ -82,6 +82,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/mailboxes/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/mailboxes/${b.mailboxId}`, NOT_FOUND, { aliases: ['hijack@mail.example.com'], plusAddressing: false })],
   'POST /v1/mailboxes/{id}/connection': (_, b) => [probe('attacker', 'POST', `/v1/mailboxes/${b.mailboxId}/connection`, NOT_FOUND)],
   'DELETE /v1/mailboxes/{id}/connection': (_, b) => [probe('attacker', 'DELETE', `/v1/mailboxes/${b.mailboxId}/connection`, NOT_FOUND)],
+  // B's boss has an open attempt whose state is `state-of-b`: presented from A, it is unknown there, and B's attempt is not consumed (B's snapshot is unchanged).
   'POST /v1/mailbox-connections': () => [probe('attacker', 'POST', '/v1/mailbox-connections', 422, { state: 'state-of-b', code: 'code-of-b' })],
   'GET /v1/identity-providers': () => [probe('attacker', 'GET', '/v1/identity-providers', 200)],
   'POST /v1/identity-providers': () => [
