@@ -496,12 +496,14 @@ Kubernetes cambia dónde va la configuración.
 
 1. **Google Cloud (una vez):** en el proyecto del ingreso de agentes, habilitar la **Gmail API**, agregar el alcance
    `https://www.googleapis.com/auth/gmail.modify` a la pantalla de consentimiento (tipo **Interno**) y crear un ID de
-   cliente de OAuth (aplicación web) con el URI de redireccionamiento exacto `https://<hosts.panel>/mailboxes/callback`.
+   cliente de OAuth (aplicación web) con el URI de redireccionamiento exacto `<publicUrl>/mailboxes/callback` (con dos
+   nombres, `https://<hosts.panel>/mailboxes/callback`).
    Tasuke espera un cliente propio para la casilla; se recomienda uno separado del ingreso, aunque también sirve el del
    ingreso si se le agrega ese URI.
 2. **Valores y Secret:** `api.gmail.clientId` con el ID del cliente (el chart fija `GMAIL_OAUTH_REDIRECT_URI` en
-   `https://<hosts.panel>/mailboxes/callback` y `GMAIL_POLL_INTERVAL_SECONDS` con `api.gmail.pollIntervalSeconds`, 15);
-   el secreto, en el Secret de la API como `GMAIL_OAUTH_CLIENT_SECRET` (paso 3). La API sale a
+   `<publicUrl>/mailboxes/callback`, o en el nombre del panel con dos nombres, y `GMAIL_POLL_INTERVAL_SECONDS` con
+   `api.gmail.pollIntervalSeconds`, 15); el secreto, en el Secret del operador (`api.existingSecret`) como
+   `GMAIL_OAUTH_CLIENT_SECRET` (paso 3): el chart no lo genera. La API sale a
    `gmail.googleapis.com` y `oauth2.googleapis.com` por HTTPS: un filtro de salida debe permitirlos. Con una réplica de
    la API el sondeo corre dentro de ella; con varias, el scheduler reparte cada casilla a una sola.
 3. **Consola de administración de Google Workspace:** si la organización restringe las apps de terceros

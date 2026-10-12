@@ -175,6 +175,7 @@ Con `PUBLIC_URL` (solo en el modo `single`; la API no arranca con ella en modo `
 | `PROBLEM_TYPE_BASE_URI` (API) | `<PUBLIC_URL>/problems` |
 | `redirectUris` de una entrada OIDC o Google de `AGENT_IDENTITY_PROVIDERS` que no la declara | `[<PUBLIC_URL>/auth/oidc/callback]` |
 | `NUXT_PANEL_ORIGIN` (panel) | `<PUBLIC_URL>` |
+| `GMAIL_OAUTH_REDIRECT_URI` (API, casilla de correo) | `<PUBLIC_URL>/mailboxes/callback` |
 
 La variable explícita gana siempre. `PUBLIC_URL` es `https`, o `http` solo en `localhost` o `127.0.0.1`. La lista
 completa está en [09](09-autenticacion.md#panel-en-local-appsadmin).
@@ -319,12 +320,12 @@ En el mismo proyecto del paso 3, con una cuenta de administración:
 2. **Pantalla de consentimiento de OAuth:** tipo **Interno**; agregar el alcance
    `https://www.googleapis.com/auth/gmail.modify`.
 3. **Credenciales › Crear credenciales › ID de cliente de OAuth**, tipo **Aplicación web**, con el URI de
-   redireccionamiento exacto `https://desk.example.com/mailboxes/callback`. Tasuke espera un cliente propio para la
+   redireccionamiento exacto `<PUBLIC_URL>/mailboxes/callback` (por ejemplo `https://desk.example.com/mailboxes/callback`). Tasuke espera un cliente propio para la
    casilla (variables `GMAIL_OAUTH_*`, aparte de las del ingreso de agentes); se recomienda uno separado, aunque también
    sirve el del ingreso si se le agrega ese URI y se repiten su ID y secreto en las variables `GMAIL_OAUTH_*`.
-4. En `api.env`: `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` y
-   `GMAIL_OAUTH_REDIRECT_URI=https://desk.example.com/mailboxes/callback` (los tres o ninguno), y reiniciar la API
-   (`docker compose up -d api`).
+4. En `api.env`: `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` (los dos o ninguno), y reiniciar la API
+   (`docker compose up -d api`). El URI de retorno se deriva de `PUBLIC_URL`; `GMAIL_OAUTH_REDIRECT_URI` solo hace falta
+   con dos nombres, o para otro valor (la variable explícita gana).
 
 El dominio de la casilla debe tener SPF, DKIM y DMARC configurados en Google Workspace para que las respuestas lleguen.
 

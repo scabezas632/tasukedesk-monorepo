@@ -2,6 +2,7 @@ import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../config/env.js';
 import { isTemplatePlaceholder } from '../../config/template-placeholder.js';
 import { GOOGLE_ENDPOINTS } from './gmail/google-oauth.client.js';
+import { publicUrlDerived } from '../../config/public-url.config.js';
 
 /** The installation's OAuth client at Google (ADR-0048 §2: Internal, in the company's Google Cloud project). */
 export interface GmailOAuthSettings {
@@ -9,7 +10,7 @@ export interface GmailOAuthSettings {
   readonly clientId: string;
   /** `GMAIL_OAUTH_CLIENT_SECRET`: never logged, never returned. */
   readonly clientSecret: string;
-  /** `GMAIL_OAUTH_REDIRECT_URI`: the panel's callback page, exactly as registered in the OAuth client (`<panel>/settings/mailboxes/callback`). */
+  /** `GMAIL_OAUTH_REDIRECT_URI`: the panel's callback page, exactly as registered in the OAuth client (`<panel>/mailboxes/callback`); derived from `PUBLIC_URL` when unset. */
   readonly redirectUri: string;
 }
 
@@ -49,16 +50,26 @@ function urlOf(env: NodeJS.ProcessEnv, variable: string, fallback?: string): str
   return raw.endsWith('/') ? url.href : url.href.replace(/\/$/, ''); // as typed: a bare origin stays without its slash
 }
 
+/** The panel's page Google returns to after the consent of a mailbox, on the installation's public address (ADR-0052 §2). */
+export const mailboxCallbackOf = (publicUrl: string): string => `${publicUrl}/mailboxes/callback`;
+
+/**
+ * The OAuth client: the id and the secret together, or neither. Its redirect URI is `GMAIL_OAUTH_REDIRECT_URI`, or, unset, the panel's callback on
+ * `PUBLIC_URL` (ADR-0052 §2: the explicit variable wins). A client with neither is refused, naming the variable.
+ */
 function oauthOf(env: NodeJS.ProcessEnv): GmailOAuthSettings | undefined {
-  const names = ['GMAIL_OAUTH_CLIENT_ID', 'GMAIL_OAUTH_CLIENT_SECRET', 'GMAIL_OAUTH_REDIRECT_URI'] as const;
+  const names = ['GMAIL_OAUTH_CLIENT_ID', 'GMAIL_OAUTH_CLIENT_SECRET'] as const;
   const values = names.map((name) => read(env, name));
-  if (values.every((value) => value === '')) return undefined;
+  const explicitRedirect = read(env, 'GMAIL_OAUTH_REDIRECT_URI');
+  if (values.every((value) => value === '') && explicitRedirect === '') return undefined;
   const missing = names.filter((_, index) => values[index] === '');
   if (missing.length > 0) throw new InvalidEnvironmentError(missing);
   const [clientId = '', clientSecret = ''] = values;
   if (isTemplatePlaceholder(clientId)) throw new InvalidEnvironmentError(['GMAIL_OAUTH_CLIENT_ID']);
   if (isTemplatePlaceholder(clientSecret)) throw new InvalidEnvironmentError(['GMAIL_OAUTH_CLIENT_SECRET']);
-  return { clientId, clientSecret, redirectUri: urlOf(env, 'GMAIL_OAUTH_REDIRECT_URI') };
+  const redirect = publicUrlDerived(env, 'GMAIL_OAUTH_REDIRECT_URI', mailboxCallbackOf);
+  if (redirect === undefined) throw new InvalidEnvironmentError(['GMAIL_OAUTH_REDIRECT_URI']);
+  return { clientId, clientSecret, redirectUri: urlOf({ GMAIL_OAUTH_REDIRECT_URI: redirect }, 'GMAIL_OAUTH_REDIRECT_URI') };
 }
 
 export function parseGmailEnv(env: NodeJS.ProcessEnv): GmailConfig {

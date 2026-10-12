@@ -628,7 +628,8 @@ En la consola de Google Cloud (el mismo proyecto del ingreso de agentes sirve):
 2. **Pantalla de consentimiento de OAuth:** tipo **Interno**; agregar el alcance `.../auth/gmail.modify`.
 3. **Credenciales › ID de cliente de OAuth**, tipo **Aplicación web**, con un URI de redireccionamiento exacto:
    `https://<panel>/mailboxes/callback` (en local, `http://localhost:3001/mailboxes/callback`).
-4. En la API: `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` y `GMAIL_OAUTH_REDIRECT_URI` (los tres o ninguno).
+4. En la API: `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` (los dos o ninguno), y `GMAIL_OAUTH_REDIRECT_URI`,
+   que sin definir se deriva de `PUBLIC_URL` (`<PUBLIC_URL>/mailboxes/callback`; la variable explícita gana).
    `GMAIL_POLL_INTERVAL_SECONDS` (15 por defecto) fija el sondeo. Las variables `GMAIL_API_URL` y
    `GMAIL_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` existen solo para apuntar a un falso de Google en las pruebas.
 

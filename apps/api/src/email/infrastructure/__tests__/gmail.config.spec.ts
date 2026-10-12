@@ -20,6 +20,13 @@ describe('the Gmail settings of the installation (ADR-0048 §2)', () => {
     });
   });
 
+  it('derives the redirect URI from PUBLIC_URL when it is not set; an explicit one wins (ADR-0052 §2)', () => {
+    const { GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET } = configured;
+    expect(parseGmailEnv({ GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, PUBLIC_URL: 'https://desk.acme.example.com' }).oauth?.redirectUri).toBe('https://desk.acme.example.com/mailboxes/callback');
+    expect(parseGmailEnv({ ...configured, PUBLIC_URL: 'https://desk.acme.example.com' }).oauth?.redirectUri).toBe(configured.GMAIL_OAUTH_REDIRECT_URI);
+    expect(parseGmailEnv({ PUBLIC_URL: 'https://desk.acme.example.com' }).oauth).toBeUndefined(); // PUBLIC_URL alone connects nothing
+  });
+
   it('allows a loopback http redirect URI (a panel on this machine) and test endpoints', () => {
     const config = parseGmailEnv({ ...configured, GMAIL_OAUTH_REDIRECT_URI: 'http://localhost:3001/settings/mailboxes/callback', GMAIL_API_URL: 'http://127.0.0.1:3625', GMAIL_OAUTH_TOKEN_URL: 'http://127.0.0.1:3625/token' });
     expect(config.endpoints).toMatchObject({ gmailApiUrl: 'http://127.0.0.1:3625', tokenUrl: 'http://127.0.0.1:3625/token' });
@@ -27,6 +34,7 @@ describe('the Gmail settings of the installation (ADR-0048 §2)', () => {
 
   it.each<[string, Record<string, string>, string[]]>([
     ['a client id without its secret', { GMAIL_OAUTH_CLIENT_ID: 'x', GMAIL_OAUTH_REDIRECT_URI: configured.GMAIL_OAUTH_REDIRECT_URI }, ['GMAIL_OAUTH_CLIENT_SECRET']],
+    ['a client without a redirect URI nor PUBLIC_URL', { GMAIL_OAUTH_CLIENT_ID: 'x', GMAIL_OAUTH_CLIENT_SECRET: 'y' }, ['GMAIL_OAUTH_REDIRECT_URI']],
     ['a secret still the placeholder of the template', { ...configured, GMAIL_OAUTH_CLIENT_SECRET: '<client secret>' }, ['GMAIL_OAUTH_CLIENT_SECRET']],
     ['a redirect URI on plain http to another host', { ...configured, GMAIL_OAUTH_REDIRECT_URI: 'http://desk.acme.example.com/cb' }, ['GMAIL_OAUTH_REDIRECT_URI']],
     ['a redirect URI with a fragment', { ...configured, GMAIL_OAUTH_REDIRECT_URI: 'https://desk.acme.example.com/cb#x' }, ['GMAIL_OAUTH_REDIRECT_URI']],
