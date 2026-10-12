@@ -137,6 +137,11 @@ export class MongoTicketRepository implements TicketRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findByNumber(number: string): Promise<Option<Ticket>> {
+    const doc = await this.tickets.findOne({ number }); // the unique index of the number serves it (tenant, number)
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
   async findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>> {
     const productId = canonicalUuid(key.productId);
     if (productId === undefined) return None;

@@ -17,6 +17,8 @@ export interface AttachmentDoc {
   /** `PENDING`, `LINKED` or `DELETING`: the one field a link and the cleanup race on (conditional updates). */
   state: string;
   uploadedBy: Binary;
+  /** ADR-0048 §6: made by Tasuke from an e-mail, agents only. Absent on every other file. */
+  derived?: boolean;
   uploadedAt: Date;
   /** The detected type (`png`, `pdf`, `docx`...), never the one the browser declared. */
   type: string;
@@ -34,6 +36,7 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     messageId: { type: Schema.Types.UUID, required: false, default: null },
     state: { type: String, required: true },
     uploadedBy: { type: Schema.Types.UUID, required: true },
+    derived: { type: Boolean, required: false, default: undefined },
     uploadedAt: { type: Date, required: true },
     type: { type: String, required: true },
     size: { type: Number, required: true },

@@ -18,6 +18,8 @@ export interface ExternalTicketKey {
 export interface TicketRepository {
   /** Any spelling of a valid id finds the ticket; a value that is not an id is `None`. */
   findById(id: string): Promise<Option<Ticket>>;
+  /** The ticket with this number (`IBU-1042`, `TRI-57`), compared exactly: an e-mail names it in our Message-ID or a subaddress (ADR-0048 §4). */
+  findByNumber(number: string): Promise<Option<Ticket>>;
   /** The ticket that request opened, compared exactly (the id is the sender's). `None` for a product that is not an id. */
   findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>>;
   /**

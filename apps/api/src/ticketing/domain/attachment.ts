@@ -52,6 +52,11 @@ export interface AttachmentSnapshot {
   readonly state: AttachmentState;
   /** The message it belongs to once `LINKED`; `null` while pending. Its visibility is the message's (golden rule 2). */
   readonly messageId: string | null;
+  /**
+   * Made by Tasuke from an e-mail (ADR-0048 §6, ADR-0049 §3): the original HTML or the whole text of a long body. For the agents only, served as text, never
+   * to the customer. Absent (false) for every other file.
+   */
+  readonly derived?: boolean;
 }
 
 /**
@@ -101,6 +106,20 @@ export class Attachment {
     );
   }
 
+  /**
+   * A file that came with a customer's e-mail (ADR-0048 §6): it joins its message as the message is written, so it is `LINKED` at once; the contact is who
+   * sent it. `derived`: a file Tasuke made from the e-mail (agents only). The per-file limit holds; the type was checked by the caller (a derived one is text).
+   */
+  static received(
+    input: { id: string; ticketId: string; messageId: string; contactId: string; filename: string; type: AttachmentType; size: number; sha256: string; scanStatus: ScanStatus; receivedAt: Date; derived: boolean },
+    limits: AttachmentLimitsConfig,
+  ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
+    const uploaded = Attachment.upload({ id: input.id, ticketId: input.ticketId, agentId: input.contactId, filename: input.filename, type: input.type, size: input.size, sha256: input.sha256, scanStatus: input.scanStatus, uploadedAt: input.receivedAt }, limits);
+    if (uploaded.isErr()) return uploaded;
+    if (!isCanonicalUuid(input.messageId)) return Err(new InvalidAttachmentError('ID'));
+    return Ok(new Attachment({ ...uploaded.unwrap().state, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}) }));
+  }
+
   static fromSnapshot(snapshot: AttachmentSnapshot): Attachment {
     return new Attachment({ ...snapshot, uploadedAt: new Date(snapshot.uploadedAt) });
   }
@@ -115,6 +134,11 @@ export class Attachment {
 
   get contentType(): string {
     return MEDIA_TYPE_OF[this.state.type];
+  }
+
+  /** Made by Tasuke from an e-mail: agents only (ADR-0048 §6). */
+  get isDerived(): boolean {
+    return this.state.derived === true;
   }
 
   /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */

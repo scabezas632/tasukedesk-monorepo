@@ -8,6 +8,7 @@ import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
+import { EmailAlreadyReceivedError } from '../../src/ticketing/domain/ticketing.errors.js';
 
 /** Same contract as the Mongo repository: written once in the tenant of the context, read in the order they were written, narrowed by visibility at the query. */
 export class InMemoryMessageRepository implements MessageRepository {
@@ -21,6 +22,20 @@ export class InMemoryMessageRepository implements MessageRepository {
     this.rows.set(snapshot.id, { ...snapshot, ticketId: canonicalUuid(snapshot.ticketId) ?? snapshot.ticketId, version: snapshot.version + 1 });
     this.outbox.push(...message.pullEvents());
     return Promise.resolve(Ok(undefined));
+  }
+
+  saveReceived(message: Message): Promise<Result<void, ConcurrencyError | EmailAlreadyReceivedError>> {
+    const messageId = message.emailMessageId;
+    if (messageId !== undefined && this.rows.values().some((row) => row.id !== message.id && row.email?.messageId === messageId)) return Promise.resolve(Err(new EmailAlreadyReceivedError()));
+    return this.save(message);
+  }
+
+  findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
+    for (const messageId of messageIds) {
+      const row = this.rows.values().find((candidate) => candidate.email?.messageId === messageId);
+      if (row !== undefined) return Promise.resolve(Some(Message.fromSnapshot(row)));
+    }
+    return Promise.resolve(None);
   }
 
   findById(messageId: string): Promise<Option<Message>> {

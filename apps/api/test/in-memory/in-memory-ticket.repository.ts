@@ -28,6 +28,11 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
   }
 
+  findByNumber(number: string): Promise<Option<Ticket>> {
+    const row = [...this.rows.values()].find((r) => r.number === number);
+    return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
+  }
+
   findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>> {
     const productId = canonicalUuid(key.productId);
     if (productId === undefined) return Promise.resolve(None);

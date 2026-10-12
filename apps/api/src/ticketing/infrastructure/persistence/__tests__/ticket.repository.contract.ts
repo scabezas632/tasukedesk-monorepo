@@ -331,6 +331,29 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expectOk(await world.repository.save(aTicket({ number })));
       await expect(world.repository.save(aTicket({ number }))).rejects.toBeInstanceOf(Error);
     });
+
+    // ADR-0048 §4: an e-mail finds its ticket by the number in our Message-ID or in the subaddress it was sent to.
+    it('finds a ticket by its number, exactly, and nothing for a number nobody has', async () => {
+      const ticket = aTicket({ number: expectOk(TicketNumber.of('IBU', 1042)) });
+      expectOk(await world.repository.save(ticket));
+      expect((await world.repository.findByNumber('IBU-1042')).unwrap().id).toBe(ticket.id);
+      expect((await world.repository.findByNumber('IBU-1043')).isNone()).toBe(true);
+      expect((await world.repository.findByNumber('ibu-1042')).isNone()).toBe(true);
+      await inTenant(OTHER_TENANT_ID, async () => expect((await world.repository.findByNumber('IBU-1042')).isNone()).toBe(true));
+    });
+
+    // ADR-0018, ADR-0048 §3: mail that names no single product opens a ticket in triage, without a product, numbered TRI-n.
+    it('persists a ticket opened in triage, and finds it by its number', async () => {
+      const ticket = expectOk(
+        Ticket.openInTriage(
+          { number: expectOk(TicketNumber.of('TRI', 7)), source: 'EMAIL', contactId: CONTACT, contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null }, firstMessageId: ctx.nextId(), firstMessageBody: 'Hello', subject: 'Help' },
+          ctx,
+        ),
+      );
+      expectOk(await world.repository.save(ticket));
+      const loaded = (await world.repository.findByNumber('TRI-7')).unwrap();
+      expect(loaded.toSnapshot()).toMatchObject({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' }, source: 'EMAIL', subject: 'Help' });
+    });
   });
 
   describe('TicketRepository isolation between tenants (ADR-0030)', () => {

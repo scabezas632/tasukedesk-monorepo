@@ -113,6 +113,15 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse({ ...valid['ticketing.ticket-opened'], ...override }).success).toBe(false);
   });
 
+  it('opens a ticket in triage without a product, a team, a status or a version, and only with all four missing (ADR-0018, ADR-0048 §3)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-opened'];
+    const triage = { ...valid['ticketing.ticket-opened'], productId: null, ownerTeamId: null, statusId: null, workflowVersion: null, source: 'EMAIL' };
+    expect(schema.safeParse(triage).success).toBe(true);
+    expect(schema.safeParse({ ...triage, statusId: STATUS }).success).toBe(false);
+    expect(schema.safeParse({ ...valid['ticketing.ticket-opened'], ownerTeamId: null }).success).toBe(false);
+    expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], productId: null }).success).toBe(true);
+  });
+
   it('fixes the visibility of each message event: a customer message is PUBLIC and a note is INTERNAL, nothing else', () => {
     expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], visibility: 'INTERNAL' }).success).toBe(false);
     expect(ticketingEventSchemas['ticketing.internal-note-added'].safeParse({ ...valid['ticketing.internal-note-added'], visibility: 'PUBLIC' }).success).toBe(false);

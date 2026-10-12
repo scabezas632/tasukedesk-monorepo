@@ -6,7 +6,10 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Message } from '../../domain/message.js';
-import type { DeliveryStatus, MessageAuthor, ReplyFailureReason } from '../../domain/message.js';
+import type { DeliveryStatus, MessageAuthor, RejectedAttachmentReason, ReplyFailureReason } from '../../domain/message.js';
+import { EmailAlreadyReceivedError } from '../../domain/ticketing.errors.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { MessageDoc } from './message.schema.js';
@@ -36,6 +39,17 @@ const toAggregate = (doc: MessageDoc): Message =>
             senderName: doc.pii.senderName ?? '',
           },
     attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
+    ...(doc.email === undefined || doc.email === null
+      ? {}
+      : {
+          email: {
+            messageId: doc.email.messageId,
+            senderAuthenticated: doc.email.senderAuthenticated,
+            quoteStart: doc.email.quoteStart ?? null,
+            truncated: doc.email.truncated,
+            rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
+          },
+        }),
   });
 
 export class MongoMessageRepository implements MessageRepository {
@@ -57,9 +71,34 @@ export class MongoMessageRepository implements MessageRepository {
           ? null
           : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt },
       ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
-      pii: s.reply === null ? { body: s.body } : { body: s.body, signature: s.reply.signature, senderName: s.reply.senderName },
+      ...(s.email === undefined ? {} : { email: { messageId: s.email.messageId, senderAuthenticated: s.email.senderAuthenticated, quoteStart: s.email.quoteStart, truncated: s.email.truncated } }),
+      pii: {
+        body: s.body,
+        ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
+        ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
+      },
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
+  }
+
+  async saveReceived(message: Message): Promise<Result<void, ConcurrencyError | EmailAlreadyReceivedError>> {
+    try {
+      return await this.save(message);
+    } catch (error) {
+      // The store already aborted the transaction: the caller answers the e-mail as a replay, in a new one.
+      if (isDuplicateKeyOn(error, 'tenantId', 'email.messageId')) return Err(new EmailAlreadyReceivedError());
+      throw error;
+    }
+  }
+
+  async findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
+    if (messageIds.length === 0) return None;
+    const docs = await this.messages.find({ 'email.messageId': { $in: [...messageIds] } });
+    for (const messageId of messageIds) {
+      const doc = docs.find((candidate) => candidate.email?.messageId === messageId);
+      if (doc !== undefined) return Some(toAggregate(doc));
+    }
+    return None;
   }
 
   async findById(messageId: string): Promise<Option<Message>> {

@@ -2,6 +2,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { Message } from './message.js';
 import type { MessageVisibility } from './ticket-vocabulary.js';
+import type { EmailAlreadyReceivedError } from './ticketing.errors.js';
 
 export interface MessageRepository {
   /**
@@ -9,6 +10,13 @@ export interface MessageRepository {
    * and writes nothing, like a stale write of any aggregate.
    */
   save(message: Message): Promise<Result<void, ConcurrencyError>>;
+  /**
+   * `save` for a message that came by e-mail (ADR-0048 §4): `Err(EmailAlreadyReceivedError)` when a message of the organization already has its `Message-ID`, on
+   * any ticket (the key is unique in the organization). Inside a larger unit of work the duplicate aborts that transaction, so the caller answers it as a replay.
+   */
+  saveReceived(message: Message): Promise<Result<void, ConcurrencyError | EmailAlreadyReceivedError>>;
+  /** The message of the organization whose `Message-ID` is the first of `messageIds` that one has (compared exactly), or `None`. */
+  findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>>;
   /**
    * One message of either visibility, by its id (ADR-0035 section 5: an agent splits one message out of a thread). Any spelling of a valid id finds it; a value
    * that is not an id, or a message that does not exist, is `None`. The caller says whether it belongs to the ticket it is asking about: this does not know.

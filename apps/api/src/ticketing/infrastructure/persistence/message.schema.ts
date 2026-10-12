@@ -22,8 +22,13 @@ export interface MessageDoc extends VersionedDoc {
   reply: ReplyDoc | null;
   /** ADR-0049: the files of the message, in order (ids only; what each one is lives in `attachments`). Absent on a message stored before them. */
   attachmentIds?: Binary[];
-  /** `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. */
-  pii: { body: string; signature?: string | null; senderName?: string };
+  /** ADR-0048: the e-mail facts of the message; its `Message-ID` is unique in the organization. Absent for a message that never was an e-mail. */
+  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean };
+  /**
+   * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
+   * were not kept, with their names (ADR-0048 §6).
+   */
+  pii: { body: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }> };
 }
 
 export interface ReplyDoc {
@@ -58,6 +63,17 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
     body: { type: String, required: bodyMissing },
     signature: { type: String, required: false },
     senderName: { type: String, required: false },
+    rejectedAttachments: { type: [new Schema({ filename: { type: String, required: true }, size: { type: Number, required: true }, reason: { type: String, required: true } }, { _id: false })], required: false, default: undefined },
+  },
+  { _id: false },
+);
+
+const EmailSchema = new Schema<NonNullable<MessageDoc['email']>>(
+  {
+    messageId: { type: String, required: true },
+    senderAuthenticated: { type: Boolean, required: true },
+    quoteStart: { type: Number, required: false, default: null },
+    truncated: { type: Boolean, required: true },
   },
   { _id: false },
 );
@@ -87,6 +103,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     createdAt: { type: Date, required: true },
     reply: { type: ReplySchema, required: false, default: null },
     attachmentIds: { type: [Schema.Types.UUID], required: false, default: undefined },
+    email: { type: EmailSchema, required: false, default: undefined },
     pii: { type: PiiSchema, required: true },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
@@ -95,3 +112,6 @@ export const MessageSchema = new Schema<MessageDoc>(
 // The thread of a ticket, in the order it was written: the index serves the filter and the sort (the id breaks a tie of instants). It starts with the
 // tenant, like every index of a tenant-scoped collection (ADR-0030).
 MessageSchema.index({ tenantId: 1, ticketId: 1, createdAt: 1, _id: 1 });
+// ADR-0034 §1, ADR-0048 §4: an e-mail is received once in the organization, however many mailboxes it reached and however often it is polled. The same key
+// finds the message an answer refers to (`In-Reply-To`, `References`).
+MessageSchema.index({ tenantId: 1, 'email.messageId': 1 }, { unique: true, partialFilterExpression: { 'email.messageId': { $type: 'string' } } });

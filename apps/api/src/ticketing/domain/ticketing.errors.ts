@@ -29,7 +29,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email') {
     super(`Invalid message data: ${field}`);
   }
 }
@@ -408,5 +408,16 @@ export class AttachmentUploadNotAllowedError extends DomainError {
   readonly code = 'ATTACHMENT_UPLOAD_NOT_ALLOWED';
   constructor() {
     super('This actor cannot upload attachments to this ticket');
+  }
+}
+
+/**
+ * ADR-0034 §1, ADR-0048 §4: a message of the organization already has this `Message-ID` (the same e-mail polled twice, or delivered to two mailboxes). The
+ * intake answers it as a replay: nothing more is written.
+ */
+export class EmailAlreadyReceivedError extends DomainError {
+  readonly code = 'EMAIL_ALREADY_RECEIVED';
+  constructor() {
+    super('A message with this Message-ID was received already');
   }
 }

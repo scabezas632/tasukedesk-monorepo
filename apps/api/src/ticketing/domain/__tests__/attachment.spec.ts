@@ -99,3 +99,24 @@ describe('the files of one message together (ADR-0049 §2)', () => {
     expectOk(checkMessageAttachments([ofSize(9 * MIB), ofSize(9 * MIB)], 'OUTBOUND', limits));
   });
 });
+
+describe('a file that came with an e-mail (ADR-0048 §6, ADR-0049)', () => {
+  const JANE = '00000000-0000-7000-8000-0000000000c9';
+  const received = (overrides: Partial<Parameters<typeof Attachment.received>[0]> = {}) =>
+    Attachment.received({ id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: TICKET, messageId: MESSAGE, contactId: JANE, filename: 'captura.png', type: 'png', size: 2048, sha256: SHA, scanStatus: ScanStatus.NOT_SCANNED, receivedAt: new Date('2026-10-12T12:00:00.000Z'), derived: false, ...overrides }, limits);
+
+  it('is linked to its message at once, sent by the customer', () => {
+    expect(expectOk(received()).toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, messageId: MESSAGE, uploadedBy: JANE, filename: 'captura.png' });
+    expect(expectOk(received()).isDerived).toBe(false);
+  });
+
+  it('may be derived by Tasuke (the original HTML, the whole text): for the agents only', () => {
+    const derived = expectOk(received({ filename: 'mensaje-original.html.txt', type: 'txt', derived: true }));
+    expect(derived.toSnapshot().derived).toBe(true);
+    expect(derived.isDerived).toBe(true);
+  });
+
+  it('keeps the per-file limit', () => {
+    expect(expectErr(received({ size: limits.maxFileBytes + 1 }), AttachmentTooLargeError).scope).toBe('FILE');
+  });
+});

@@ -5,9 +5,10 @@ import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { EmailAlreadyReceivedError } from '../../../domain/ticketing.errors.js';
 import { Message } from '../../../domain/message.js';
 import type { MessageRepository } from '../../../domain/message.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface MessageRepositoryWorld {
   readonly repository: MessageRepository;
@@ -262,6 +263,39 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
       });
       expect(await world.repository.findByTicket(TICKET)).toHaveLength(1);
+    });
+  });
+
+  describe('messages received by e-mail (ADR-0048 §4, ADR-0034 §1)', () => {
+    const emailed = (messageId: string, ticketId = TICKET): Message =>
+      expectOk(
+        Message.customerMessage(
+          { ticketId, productId: PRODUCT, contactId: CONTACT, body: 'Hello\n> quoted', email: { messageId, senderAuthenticated: false, quoteStart: 6, truncated: true, rejectedAttachments: [{ filename: 'virus.exe', size: 10, reason: 'TYPE_NOT_ALLOWED' }] } },
+          contextOfCurrentTenant(ctx()),
+        ),
+      );
+
+    it('keeps the e-mail details and finds the message by its Message-ID, the first of several in the order asked', async () => {
+      const first = emailed('a@mail.example.org');
+      const second = emailed('b@mail.example.org', OTHER_TICKET);
+      expectOk(await world.repository.saveReceived(first));
+      expectOk(await world.repository.saveReceived(second));
+      expect((await world.repository.findById(first.id)).unwrap().toSnapshot().email).toEqual(first.toSnapshot().email);
+      expect((await world.repository.findByEmailMessageId(['zzz@x', 'b@mail.example.org', 'a@mail.example.org'])).unwrap().id).toBe(second.id);
+      expect((await world.repository.findByEmailMessageId(['A@mail.example.org'])).isNone()).toBe(true); // the id is compared exactly
+      expect((await world.repository.findByEmailMessageId([])).isNone()).toBe(true);
+    });
+
+    it('refuses a second message with the same Message-ID in the organization, on any ticket, and writes nothing for it', async () => {
+      expectOk(await world.repository.saveReceived(emailed('dup@mail.example.org')));
+      const rows = await world.outboxRows();
+      expectErr(await world.repository.saveReceived(emailed('dup@mail.example.org', OTHER_TICKET)), EmailAlreadyReceivedError);
+      expect(await world.outboxRows()).toBe(rows);
+      expect(await world.repository.findByTicket(OTHER_TICKET)).toEqual([]);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expectOk(await world.repository.saveReceived(emailed('dup@mail.example.org'))); // another organization is another mailbox
+        expect((await world.repository.findByEmailMessageId(['a-missing@x'])).isNone()).toBe(true);
+      });
     });
   });
 }

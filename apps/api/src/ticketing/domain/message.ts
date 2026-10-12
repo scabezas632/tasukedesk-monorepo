@@ -26,6 +26,50 @@ export interface MessageSnapshot {
   reply: ReplyDetails | null;
   /** ADR-0049: the files of the message, in the order they were given. They take the visibility of the message (golden rule 2). Empty for most. */
   attachmentIds: readonly string[];
+  /** What the e-mail channel knows of the message (ADR-0048 §4, §6): a customer's mail, or a reply once it left by e-mail. Absent for every other message. */
+  email?: EmailDetails;
+}
+
+/** Why a file of an inbound e-mail was not kept (ADR-0048 §6, ADR-0049 §2-3): the message still enters, and says so to the agents. */
+export const RejectedAttachmentReason = { TOO_LARGE: 'TOO_LARGE', TOO_MANY: 'TOO_MANY', TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED', EMPTY: 'EMPTY' } as const;
+export type RejectedAttachmentReason = (typeof RejectedAttachmentReason)[keyof typeof RejectedAttachmentReason];
+const REJECTED_ATTACHMENT_REASONS: readonly string[] = Object.values(RejectedAttachmentReason);
+
+export interface RejectedAttachment {
+  /** PERSONAL DATA, like the name of a kept file: stored under `pii`, never in an event or a log. */
+  readonly filename: string;
+  readonly size: number;
+  readonly reason: RejectedAttachmentReason;
+}
+
+/**
+ * The e-mail facts of a message (ADR-0048). `messageId` is its `Message-ID` without the angle brackets: unique in the organization (idempotent intake, ADR-0034
+ * §1, and the threading of the next answer, §4). `senderAuthenticated`: SPF or DKIM passed aligned with `From`. `quoteStart`: where the quoted history starts in
+ * the body (the panel folds it; the body keeps everything). `truncated`: the body was cut at 20,000 characters and the whole text is a derived attachment.
+ */
+export interface EmailDetails {
+  readonly messageId: string;
+  readonly senderAuthenticated: boolean;
+  readonly quoteStart: number | null;
+  readonly truncated: boolean;
+  readonly rejectedAttachments: readonly RejectedAttachment[];
+}
+
+/** RFC 5322 allows 998 characters a line: a longer id is no Message-ID. */
+const MAX_EMAIL_MESSAGE_ID = 998;
+const MAX_REJECTED_ATTACHMENTS = 100;
+
+/** The details in the one form a message keeps them, or `undefined` when they break a rule (the caller says the field `email`). */
+function cleanEmailDetails(details: EmailDetails, body: string): EmailDetails | undefined {
+  const { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments } = details;
+  if (typeof messageId !== 'string' || messageId.trim() === '' || messageId.length > MAX_EMAIL_MESSAGE_ID || /[\s<>]/.test(messageId)) return undefined;
+  if (typeof senderAuthenticated !== 'boolean' || typeof truncated !== 'boolean') return undefined;
+  if (quoteStart !== null && (!Number.isSafeInteger(quoteStart) || quoteStart < 0 || quoteStart > body.length)) return undefined;
+  if (!Array.isArray(rejectedAttachments) || rejectedAttachments.length > MAX_REJECTED_ATTACHMENTS) return undefined;
+  const listed: readonly RejectedAttachment[] = rejectedAttachments;
+  const rejected = listed.map((file) => ({ filename: file.filename, size: file.size, reason: file.reason }));
+  if (rejected.some((file) => typeof file.filename !== 'string' || file.filename.trim() === '' || !Number.isSafeInteger(file.size) || file.size < 0 || !REJECTED_ATTACHMENT_REASONS.includes(file.reason))) return undefined;
+  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected };
 }
 
 /** ADR-0008, ADR-0048 §9: `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED` (resend). */
@@ -124,9 +168,19 @@ export class Message extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  /** A customer writes in a ticket that exists. */
-  static customerMessage(input: { ticketId: string; productId: string; contactId: string; body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
-    const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'CONTACT', authorId: input.contactId }, ctx.nextId(), ctx);
+  /** A customer writes in a ticket that exists: by the widget or the API, or by e-mail with its `email` details and the files it brought (ADR-0048). */
+  static customerMessage(
+    input: { ticketId: string; productId: string | null; contactId: string; body: string; email?: EmailDetails; attachmentIds?: readonly string[]; id?: string },
+    ctx: DomainContext,
+  ): Result<Message, InvalidMessageDataError> {
+    if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    // `productId` is null only for an e-mail on a ticket that is still in triage (ADR-0018): the event says so.
+    const message = Message.create(
+      MessageVisibility.PUBLIC,
+      { ticketId: input.ticketId, ...(input.productId === null ? {} : { productId: input.productId }), body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email },
+      input.id ?? ctx.nextId(),
+      ctx,
+    );
     if (message.isErr()) return message;
     const created = message.unwrap();
     created.record(eventOf(CUSTOMER_MESSAGE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.PUBLIC }, ctx));
@@ -137,17 +191,29 @@ export class Message extends AggregateRoot<string> {
    * The request that opens a ticket is its first message. The ticket's own event names it (`ticket-opened`), so it announces
    * nothing by itself, and its id is given because that event is recorded before it is built.
    */
-  static openingMessage(input: { id: string; ticketId: string; contactId: string; body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static openingMessage(
+    input: { id: string; ticketId: string; contactId: string; body: string; email?: EmailDetails; attachmentIds?: readonly string[] },
+    ctx: DomainContext,
+  ): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.id)) return invalid('messageId');
-    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId }, input.id, ctx);
+    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id, ctx);
+  }
+
+  /**
+   * An e-mail of the customer threaded to a DISCARDED ticket (ADR-0035 §3, ADR-0048 §4): stored, so it is there if somebody restores the ticket, but it
+   * announces nothing (no notification, outside the metrics) and the ticket does not move.
+   */
+  static receivedOnDiscarded(input: { ticketId: string; contactId: string; body: string; email: EmailDetails; attachmentIds?: readonly string[]; id?: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id ?? ctx.nextId(), ctx);
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
-  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[] }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[]; email?: EmailDetails }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
     const message = Message.create(
       MessageVisibility.INTERNAL,
-      { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [] },
+      { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [], email: input.email },
       ctx.nextId(),
       ctx,
     );
@@ -192,6 +258,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.author.id;
   }
 
+  /** The `Message-ID` the message has in an e-mail conversation (ADR-0048 §4), or `undefined`. */
+  get emailMessageId(): string | undefined {
+    return this.state.email?.messageId;
+  }
+
   /** The files of the message (ADR-0049), in the order they were given. */
   get attachmentIds(): readonly string[] {
     return this.state.attachmentIds;
@@ -220,10 +291,17 @@ export class Message extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The channel took the reply: `SENT`, and `ReplyDelivered`, the one event every side effect of a reply follows (golden rule 4). */
-  markDelivered(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
+  /**
+   * The channel took the reply: `SENT`, and `ReplyDelivered`, the one event every side effect of a reply follows (golden rule 4). An e-mail channel says the
+   * `Message-ID` the reply left with (ADR-0048 §8: ours, or the one the provider put instead), which the customer's answer refers to.
+   */
+  markDelivered(ctx: DomainContext, delivered: { readonly emailMessageId?: string } = {}): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
+    const emailMessageId = delivered.emailMessageId;
+    if (emailMessageId !== undefined && cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body) !== undefined) {
+      this.state.email = { messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
+    }
     this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.state.author.id }, ctx);
     return Ok(undefined);
@@ -296,7 +374,7 @@ export class Message extends AggregateRoot<string> {
 
   private static create(
     visibility: MessageVisibility,
-    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[] },
+    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetails | undefined },
     id: string,
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
@@ -306,8 +384,10 @@ export class Message extends AggregateRoot<string> {
     if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
     if (attachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId)) || new Set(attachmentIds).size !== attachmentIds.length) return invalid('attachmentIds');
     if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body))) return invalid('body');
+    const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body);
+    if (email === undefined) return invalid('email');
     return Ok(
-      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null, attachmentIds }),
+      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
     );
   }
 }
@@ -317,6 +397,7 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
   return {
     ...snapshot,
     attachmentIds: [...(snapshot.attachmentIds ?? [])], // a message stored before ADR-0049 has none
+    ...(snapshot.email === undefined || snapshot.email === null ? {} : { email: { ...snapshot.email, rejectedAttachments: snapshot.email.rejectedAttachments.map((file) => ({ ...file })) } }), // none before ADR-0048
     author: { ...snapshot.author },
     createdAt: new Date(snapshot.createdAt),
     reply:

@@ -42,6 +42,20 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
   };
 
   describe('AttachmentRepository contract', () => {
+    it('persists a file received by e-mail, linked at once, and a derived one with its mark (ADR-0048 §6)', async () => {
+      for (const derived of [false, true]) {
+        const received = expectOk(
+          Attachment.received(
+            { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: TICKET, messageId: MESSAGE, contactId: ADA, filename: 'mensaje.txt', type: 'txt', size: 10, sha256: 'c'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, receivedAt: T0, derived },
+            AttachmentLimits.DEFAULTS,
+          ),
+        );
+        await world.repository.add(received);
+        expect((await world.repository.findById(received.id)).unwrap().toSnapshot()).toEqual(received.toSnapshot());
+      }
+      expect((await world.repository.findByMessages([MESSAGE])).map((file) => file.isDerived)).toEqual([false, true]);
+    });
+
     it('persists and reloads every field, the name included', async () => {
       const attachment = await added();
       expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual(attachment.toSnapshot());

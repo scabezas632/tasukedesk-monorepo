@@ -7,8 +7,8 @@ import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-cat
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
-import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketStateType } from './ticket-vocabulary.js';
-import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
+import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
@@ -112,6 +112,17 @@ export interface OpenTicketInput {
   readonly subject?: string | null;
   /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
   readonly firstMessageBody: string;
+}
+
+/** What opening a ticket in triage takes (ADR-0018): e-mail that names no single product (ADR-0048 §3). No product, owner team, status or topic yet. */
+export interface OpenInTriageInput {
+  readonly number: TicketNumber;
+  readonly source: string;
+  readonly contactId: string;
+  readonly contact: TicketContactSnapshot;
+  readonly firstMessageId: string;
+  readonly firstMessageBody: string;
+  readonly subject?: string | null;
 }
 
 export const TICKET_OPENED = 'ticketing.ticket-opened';
@@ -281,6 +292,57 @@ export class Ticket extends AggregateRoot<string> {
           originTicketId: origin === null ? null : origin.ticketId,
           originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
         },
+        ctx,
+      ),
+    );
+    return Ok(ticket);
+  }
+
+  /**
+   * A ticket in triage (ADR-0018): only e-mail lands here (ADR-0048 §3: the default mailbox, or recipients of several products); widget and API requests without
+   * a product are refused, never triaged. It has the reserved `TRI` number for good, no product, no owner team and the system state `PENDING_TRIAGE`.
+   */
+  static openInTriage(input: OpenInTriageInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
+    if (!input.number.isTriage()) return invalid('number');
+    if (input.source !== TicketSource.EMAIL) return invalid('source');
+    if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
+    if (!isCanonicalUuid(input.firstMessageId)) return invalid('messageId');
+    const { displayName, email, companyId } = input.contact;
+    if (displayName.trim() === '' || displayName.length > MAX_NAME || email.trim() === '' || email.length > MAX_EMAIL || (companyId !== null && !isCanonicalUuid(companyId))) return invalid('contact');
+    let subject: string | null = null;
+    if (input.subject !== undefined && input.subject !== null) {
+      const cleaned = cleanSubject(input.subject);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
+    const ticket = new Ticket({
+      id: ctx.nextId(),
+      version: 0,
+      number: input.number.toString(),
+      productId: null,
+      ownerTeamId: null,
+      assigneeId: null,
+      state: { type: TicketStateType.PENDING_TRIAGE },
+      priority: DEFAULT_PRIORITY,
+      topicId: null,
+      source: input.source,
+      externalId: null,
+      contactId: input.contactId,
+      contact: { companyId, displayName, email },
+      createdAt: ctx.now,
+      firstResponseAt: null,
+      lastMessageAt: ctx.now,
+      messageCount: 1,
+      origin: null,
+      subject,
+      originalSubject: subject,
+      excerpt: excerptOf(input.firstMessageBody),
+    });
+    ticket.record(
+      eventOf(
+        TICKET_OPENED,
+        { type: 'Ticket', id: ticket.id, productId: null },
+        { ticketId: ticket.id, productId: null, ownerTeamId: null, statusId: null, workflowVersion: null, priority: DEFAULT_PRIORITY, source: input.source, contactId: input.contactId, topicId: null, messageId: input.firstMessageId, originKind: null, originTicketId: null, originMessageId: null },
         ctx,
       ),
     );

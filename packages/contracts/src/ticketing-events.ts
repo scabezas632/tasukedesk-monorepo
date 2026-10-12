@@ -23,13 +23,16 @@ const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
  * keeps (an id, `priority`, `source`, `visibility`, `from`, `to`) is bounded here, which the audit contract keys gate checks.
  */
 export const ticketingEventSchemas = {
-  /** The first message of the ticket is `messageId`: it is not announced again as a customer message. */
+  /**
+   * The first message of the ticket is `messageId`: it is not announced again as a customer message. A ticket opened in triage (ADR-0018, e-mail that names no
+   * single product, ADR-0048 §3) has no product, owner team, status or workflow version yet: the four are null together.
+   */
   'ticketing.ticket-opened': z.strictObject({
     ticketId: id,
-    productId: id,
-    ownerTeamId: id,
-    statusId: id,
-    workflowVersion: z.number().int().min(1),
+    productId: id.nullable(),
+    ownerTeamId: id.nullable(),
+    statusId: id.nullable(),
+    workflowVersion: z.number().int().min(1).nullable(),
     priority,
     source,
     contactId: id,
@@ -44,8 +47,9 @@ export const ticketingEventSchemas = {
     originKind: originKind.nullable().optional(),
     originTicketId: id.nullable().optional(),
     originMessageId: id.nullable().optional(),
-  }),
-  'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('PUBLIC') }),
+  }).refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' }),
+  /** `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). */
+  'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('PUBLIC') }),
   /** `productId` is null for a note of the triage team on a ticket that has no product yet (ADR-0018). */
   'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('INTERNAL') }),
   /** `from` is the previous assignee, `null` when the ticket had none. There is no event for removing an assignee yet. */

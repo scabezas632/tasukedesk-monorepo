@@ -22,6 +22,7 @@ const toAggregate = (doc: AttachmentDoc): Attachment =>
     filename: doc.pii.filename,
     state: doc.state as State,
     messageId: doc.messageId === null || doc.messageId === undefined ? null : fromBinary(doc.messageId),
+    ...(doc.derived === true ? { derived: true } : {}),
   });
 
 const idsOf = (values: readonly string[]): string[] => [...new Set(values.flatMap((value) => canonicalUuid(value) ?? []))];
@@ -44,6 +45,7 @@ export class MongoAttachmentRepository implements AttachmentRepository {
         size: s.size,
         sha256: s.sha256,
         scanStatus: s.scanStatus,
+        ...(s.derived === true ? { derived: true } : {}),
         pii: { filename: s.filename },
       },
     ]);
