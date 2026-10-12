@@ -22,7 +22,7 @@ describe('mailbox administration (ADR-0048 §2-3)', () => {
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-12T10:00:00.000Z')), new FakeIdGenerator());
     register = new RegisterMailbox(mailboxes, new FakeMailboxProducts(), contexts);
     update = new UpdateMailbox(mailboxes, contexts);
-    list = new ListMailboxes(mailboxes);
+    list = new ListMailboxes(mailboxes, { lastSyncOf: () => Promise.resolve(new Map()) });
   });
 
   describe('RegisterMailbox', () => {
@@ -82,7 +82,7 @@ describe('mailbox administration (ADR-0048 §2-3)', () => {
       expect(expectOk(await list.execute({ actor: actors.tenantAdmin })).map((row) => row.address)).toEqual(['soporte@acme.example.com', 'otro@acme.example.com', 'contacto@acme.example.com']);
       const rows = expectOk(await list.execute({ actor: actors.productAdmin }));
       expect(rows).toEqual([
-        { id: own.mailboxId, address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null },
+        { id: own.mailboxId, address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null, lastSyncAt: null },
       ]);
       expect(JSON.stringify(rows)).not.toContain('refresh');
       expectErr(await list.execute({ actor: actors.supervisor }), MailboxAdministrationNotAllowedError);

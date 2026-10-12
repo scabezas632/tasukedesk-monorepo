@@ -21,7 +21,7 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import type { MailboxAddressDirectory } from './application/ports/mailbox-address.directory.js';
-import { GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, MAILBOX_AUTHORIZER, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_CONNECTION_DEPS, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
+import { MAILBOX_CURSORS, GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, MAILBOX_AUTHORIZER, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_CONNECTION_DEPS, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
 import { GmailMailbox } from './infrastructure/gmail/gmail-mailbox.js';
 import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js';
 import { gmailConfig } from './infrastructure/gmail.config.js';
@@ -44,9 +44,39 @@ import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard
 import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_EXISTENCE_DIRECTORY } from '../products/products.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { ReceiveEmail } from '../ticketing/application/receive-email.js';
+import { PollMailbox } from './application/poll-mailbox.js';
+import { ProcessInboundEmail } from './application/process-inbound-email.js';
+import { StartMailboxPolling } from './application/start-mailbox-polling.js';
+import type { MailboxCursorStore } from './application/ports/mailbox-cursor.store.js';
+import { PostalMimeEmailParser } from './infrastructure/mime/postal-mime-email.parser.js';
+import { MongoMailboxCursorStore, MailboxSyncSchema } from './infrastructure/persistence/mongo-mailbox-cursor.store.js';
+import type { MailboxSyncDoc } from './infrastructure/persistence/mongo-mailbox-cursor.store.js';
+import { PollMailboxTaskHandler } from './infrastructure/scheduling/poll-mailbox.task-handler.js';
+import { ReceiveEmailIntake } from './infrastructure/ticketing-intake.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { SupportMailboxSchema } from './infrastructure/persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from './infrastructure/persistence/support-mailbox.schema.js';
+
+/** Registers the poller of the mailboxes in the scheduler before the runner starts (ADR-0006). */
+@Injectable()
+class EmailTaskRegistration implements OnModuleInit {
+  constructor(
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(PollMailbox) private readonly poll: PollMailbox,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.register(new PollMailboxTaskHandler(this.poll, this.clock, new NestAppLogger(PollMailboxTaskHandler.name)));
+  }
+}
 
 /** Registers the payload contract of every e-mail event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -63,7 +93,7 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ConfigModule.forFeature(gmailConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, TicketingModule, ConfigModule.forFeature(gmailConfig)],
   controllers: [MailboxesController],
   providers: [
     AgentAuthGuard,
@@ -111,13 +141,34 @@ class EmailEventRegistration implements OnModuleInit {
         mailbox: Mailbox,
         clock: Clock,
         contexts: DomainContextFactory,
-      ): MailboxConnectionDeps => ({ mailboxes, attempts, authorizer, sealer, secrets: new CryptoConnectionSecrets(), mailbox, clock, contexts, onConnected: () => Promise.resolve() }),
-      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_AUTHORIZER, SECRET_SEALER, MAILBOX, CLOCK, DOMAIN_CONTEXT_FACTORY],
+        polling: StartMailboxPolling,
+      ): MailboxConnectionDeps => ({ mailboxes, attempts, authorizer, sealer, secrets: new CryptoConnectionSecrets(), mailbox, clock, contexts, onConnected: (connected) => polling.execute(connected) }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_AUTHORIZER, SECRET_SEALER, MAILBOX, CLOCK, DOMAIN_CONTEXT_FACTORY, StartMailboxPolling],
     },
     { provide: StartMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new StartMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },
     { provide: CompleteMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new CompleteMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },
     { provide: DisconnectMailbox, useFactory: (deps: MailboxConnectionDeps) => new DisconnectMailbox(deps), inject: [MAILBOX_CONNECTION_DEPS] },
-    { provide: ListMailboxes, useFactory: (mailboxes: SupportMailboxRepository) => new ListMailboxes(mailboxes), inject: [SUPPORT_MAILBOX_REPOSITORY] },
+    { provide: ListMailboxes, useFactory: (mailboxes: SupportMailboxRepository, cursors: MailboxCursorStore) => new ListMailboxes(mailboxes, cursors), inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CURSORS] },
+    // Intake (ADR-0048 §2-6): the poller of each connected mailbox, a recurring task of the scheduler.
+    {
+      provide: MAILBOX_CURSORS,
+      useFactory: (models: TenantModels, tenants: TenantContext) => new MongoMailboxCursorStore(new TenantScopedCollection(models.model<MailboxSyncDoc>('MailboxSync', MailboxSyncSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    { provide: StartMailboxPolling, useFactory: (cursors: MailboxCursorStore, scheduler: Scheduler, clock: Clock) => new StartMailboxPolling(cursors, scheduler, clock), inject: [MAILBOX_CURSORS, SCHEDULER, CLOCK] },
+    {
+      provide: ProcessInboundEmail,
+      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail) =>
+        new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name) }),
+      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail],
+    },
+    {
+      provide: PollMailbox,
+      useFactory: (mailboxes: SupportMailboxRepository, cursors: MailboxCursorStore, mailbox: Mailbox, process: ProcessInboundEmail, contexts: DomainContextFactory, clock: Clock, config: ConfigType<typeof gmailConfig>) =>
+        new PollMailbox({ mailboxes, cursors, mailbox, process, contexts, clock, logger: new NestAppLogger(PollMailbox.name), intervalMs: config.pollIntervalSeconds * 1000 }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CURSORS, MAILBOX, ProcessInboundEmail, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY],
+    },
+    EmailTaskRegistration,
     {
       provide: RegisterMailbox,
       useFactory: (mailboxes: SupportMailboxRepository, products: MailboxProductDirectory, contexts: DomainContextFactory) => new RegisterMailbox(mailboxes, products, contexts),
@@ -125,6 +176,6 @@ class EmailEventRegistration implements OnModuleInit {
     },
     { provide: UpdateMailbox, useFactory: (mailboxes: SupportMailboxRepository, contexts: DomainContextFactory) => new UpdateMailbox(mailboxes, contexts), inject: [SUPPORT_MAILBOX_REPOSITORY, DOMAIN_CONTEXT_FACTORY] },
   ],
-  exports: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_ADDRESS_DIRECTORY, MAILBOX],
+  exports: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_ADDRESS_DIRECTORY, MAILBOX, PollMailbox],
 })
 export class EmailModule {}

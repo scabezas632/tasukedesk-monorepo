@@ -9,3 +9,5 @@ export const MAILBOX_AUTHORIZER = Symbol('MailboxAuthorizer');
 export const MAILBOX_CONNECTION_ATTEMPTS = Symbol('MailboxConnectionAttemptStore');
 /** What the connection use cases share (`MailboxConnectionDeps`). */
 export const MAILBOX_CONNECTION_DEPS = Symbol('MailboxConnectionDeps');
+/** Where the poller of each mailbox is (`MailboxCursorStore`). */
+export const MAILBOX_CURSORS = Symbol('MailboxCursorStore');

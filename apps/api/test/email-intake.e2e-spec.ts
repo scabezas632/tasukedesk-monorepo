@@ -1,0 +1,115 @@
+import { randomBytes } from 'node:crypto';
+import type { Connection } from 'mongoose';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { PollMailbox } from '../src/email/application/poll-mailbox.js';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { FakeGoogle } from './support/fake-google-server.js';
+import { connectMailbox } from './support/mailbox-connection.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const SUPPORT = 'soporte@acme.example.com';
+const BILLING = 'facturas@acme.example.com';
+const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
+await google.start();
+
+/** Mail into tickets through the real app and the fake of Gmail (ADR-0048 §2-7, ADR-0024): no real Google call, the poller run by hand. */
+describe('email through the app: inbound mail', () => {
+  const world = configurationWorld({
+    gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
+    secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+    scheduler: { enabled: false },
+  });
+  const { w } = world;
+  let admin: Headers;
+  let support: string;
+
+  afterAll(async () => {
+    await google.stop();
+  });
+  beforeEach(async () => {
+    await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'attachments', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    admin = await world.productAdminOf(w.productA);
+    support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
+  });
+
+  const poll = (mailboxId = support) => w.app.get(PollMailbox).execute({ tenantId: TEST_TENANT_ID, mailboxId });
+  const mail = (headers: readonly string[], body = 'Sigue sin llegar mi pedido'): string =>
+    [...headers, 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', 'Content-Type: text/plain; charset=utf-8', '', body].join('\r\n');
+  const tickets = () => w.connection.collection('tickets').find({}, { sort: { createdAt: 1, _id: 1 } }).toArray();
+  const messagesOf = (ticketId: unknown) => w.connection.collection('messages').find({ ticketId }).toArray();
+
+  it('opens a ticket of the product from a new e-mail, with its subject, and labels the e-mail processed', async () => {
+    const delivered = google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
+    expect((await poll()).kind).toBe('NEXT');
+    const [ticket] = await tickets();
+    expect(ticket).toMatchObject({ source: 'EMAIL', productId: toBinary(w.productA), number: 'AAA-1' });
+    expect(ticket?.['pii']).toMatchObject({ subject: 'Mi pedido' });
+    const [message] = await messagesOf(ticket?._id);
+    expect(message).toMatchObject({ email: { messageId: 'first@example.org', senderAuthenticated: true }, pii: { body: 'Sigue sin llegar mi pedido' } });
+    expect(google.labelsOf(SUPPORT, delivered.id)).toContain('Tasuke/Procesado');
+    expect((await poll()).kind).toBe('NEXT'); // nothing new: nothing written
+    expect(await tickets()).toHaveLength(1);
+    const outbox = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-opened' }).toArray();
+    expect(JSON.stringify(outbox)).not.toMatch(/jane|pedido/i);
+  });
+
+  it('threads an answer back by In-Reply-To and by the subaddress, and opens a new ticket for an unauthenticated non-participant', async () => {
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
+    await poll();
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <second@example.org>', 'In-Reply-To: <first@example.org>'], 'Gracias'));
+    google.deliver(SUPPORT, mail(['From: jane@example.org', 'To: soporte+AAA-1@acme.example.com', 'Subject: Otra cosa', 'Message-ID: <third@example.org>'], 'Por subdirección'));
+    google.deliver(SUPPORT, ['From: mallory@evil.example.net', `To: soporte+AAA-1@acme.example.com`, 'Subject: Re: Mi pedido', 'Message-ID: <forged@evil.example.net>', 'In-Reply-To: <first@example.org>', '', 'Soy Jane'].join('\r\n'));
+    await poll();
+    const all = await tickets();
+    expect(all.map((ticket) => String(ticket['number']))).toEqual(['AAA-1', 'AAA-2']);
+    expect((await messagesOf(all[0]?._id)).map((message) => (message['email'] as { messageId: string }).messageId)).toEqual(['first@example.org', 'second@example.org', 'third@example.org']);
+    expect((await messagesOf(all[1]?._id))[0]).toMatchObject({ email: { messageId: 'forged@evil.example.net', senderAuthenticated: false } });
+  });
+
+  it('opens one ticket for one e-mail that reached two mailboxes (Bcc), whichever is read first', async () => {
+    const billing = await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
+    const raw = mail(['From: jane@example.org', 'To: list@example.org', 'Subject: Hola', 'Message-ID: <bcc@example.org>']);
+    google.deliver(SUPPORT, raw);
+    google.deliver(BILLING, raw);
+    await poll(billing);
+    await poll(support);
+    const all = await tickets();
+    expect(all).toHaveLength(1);
+    expect(fromBinary(all[0]?.['productId'] as never)).toBe(w.productB);
+  });
+
+  it('ignores spam, automatic replies and our own mail: nothing stored, every one labelled', async () => {
+    const spam = google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Message-ID: <spam@example.org>']), { labelIds: ['SPAM'] });
+    const away = google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Auto-Submitted: auto-replied', 'Message-ID: <away@example.org>']));
+    const loop = google.deliver(SUPPORT, mail([`From: ${BILLING}`, `To: ${SUPPORT}`, 'Message-ID: <loop@example.org>']));
+    await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').insertOne({ _id: BILLING as never, tenantId: toBinary(TEST_TENANT_ID), mailboxId: toBinary('00000000-0000-7000-8000-0000000000ee') });
+    await poll();
+    expect(await tickets()).toHaveLength(0);
+    for (const message of [spam, away, loop]) expect(google.labelsOf(SUPPORT, message.id)).toContain('Tasuke/Procesado');
+  });
+
+  it('reads a message once a person takes it out of spam', async () => {
+    const spam = google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Message-ID: <notspam@example.org>']), { labelIds: ['SPAM'] });
+    await poll();
+    google.notSpam(SUPPORT, spam.id);
+    await poll();
+    expect(await tickets()).toHaveLength(1);
+  });
+
+  it('disconnects the mailbox when Google revoked the grant, pauses, and resynchronizes 7 days when the history expired', async () => {
+    google.expireHistory(SUPPORT);
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Message-ID: <later@example.org>']));
+    google.expireHistory(SUPPORT);
+    expect((await poll()).kind).toBe('NEXT');
+    expect(await tickets()).toHaveLength(1);
+    google.revoke(SUPPORT);
+    expect((await poll()).kind).toBe('PAUSED');
+    const [row] = ((await w.as(w.http.get('/v1/mailboxes'), admin).expect(200)).body as { items: Array<{ status: string; disconnectReason: string; lastSyncAt: string | null }> }).items;
+    expect(row).toMatchObject({ status: 'DISCONNECTED', disconnectReason: 'REVOKED' });
+    expect(row?.lastSyncAt).not.toBeNull();
+  });
+});

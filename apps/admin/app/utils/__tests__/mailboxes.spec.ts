@@ -3,7 +3,7 @@ import type { Mailbox } from '@tasuke/sdk';
 import { aliasesOf, connectReturnPath, mailboxRows, takeConnectReturnPath } from '../mailboxes';
 
 const PRODUCT = '1a0e6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a77';
-const base: Mailbox = { id: 'm1', address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null };
+const base: Mailbox = { id: 'm1', address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null, lastSyncAt: null };
 
 describe('the rows of the mailboxes screen (ADR-0048)', () => {
   it('names the product, or says the default mailbox goes to triage', () => {

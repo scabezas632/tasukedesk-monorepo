@@ -50,7 +50,7 @@ export class MailboxesController {
   @ApiProblems(401, 403, 500)
   async list(@CurrentActor() actor: AgentActorRef): Promise<MailboxList> {
     const rows = orProblem(await this.listMailboxes.execute({ actor }));
-    return { items: rows.map((row) => ({ ...row, aliases: [...row.aliases], connectedAt: iso(row.connectedAt), disconnectedAt: iso(row.disconnectedAt) })) };
+    return { items: rows.map((row) => ({ ...row, aliases: [...row.aliases], connectedAt: iso(row.connectedAt), disconnectedAt: iso(row.disconnectedAt), lastSyncAt: iso(row.lastSyncAt) })) };
   }
 
   /**

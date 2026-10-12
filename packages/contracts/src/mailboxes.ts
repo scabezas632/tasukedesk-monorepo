@@ -21,6 +21,7 @@ export const mailboxSchema = z
     connectedAt: z.iso.datetime().nullable(),
     disconnectedAt: z.iso.datetime().nullable(),
     disconnectReason: z.enum(['REVOKED', 'BY_ADMIN']).nullable().meta({ description: 'REVOKED: Google revoked the grant (a password change): connect again.' }),
+    lastSyncAt: z.iso.datetime().nullable().meta({ description: 'When its poller last read the mailbox through; null before the first read.' }),
   })
   .meta({ id: 'Mailbox' });
 export type Mailbox = z.infer<typeof mailboxSchema>;
