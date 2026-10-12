@@ -7,6 +7,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
+import type { EmailDetails } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
@@ -21,7 +22,7 @@ import {
   TicketAlreadyExistsError,
   TicketNotFoundError,
 } from '../domain/ticketing.errors.js';
-import type { TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
+import type { EmailAlreadyReceivedError, TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
@@ -60,6 +61,38 @@ export type AddCustomerMessageError =
   | TicketNotReopenableError
   | TicketAlreadyExistsError
   | ConcurrencyError;
+
+/**
+ * The files an e-mail brought (ADR-0048 §6, ADR-0049): their bytes are stored already, under these ids; `link` writes their rows for the message that carries
+ * them, on the ticket that received it, INSIDE the unit of work of the message (so a message and its files commit together).
+ */
+export interface ReceivedFiles {
+  readonly attachmentIds: readonly string[];
+  link(target: { readonly messageId: string; readonly ticketId: string }): Promise<void>;
+}
+
+/**
+ * A customer's e-mail threaded to a ticket (ADR-0048 §4). The e-mail adapter decided it may join this ticket (an authenticated sender who is a participant);
+ * the author is the sender's own contact, which may not be the ticket's (a person in copy).
+ */
+export interface ReceiveCustomerEmailCommand {
+  readonly ctx: DomainContext;
+  readonly contactId: string;
+  readonly ticketId: string;
+  readonly body: string;
+  readonly email: EmailDetails;
+  readonly files: ReceivedFiles;
+}
+
+/** What one e-mail of a customer carries besides its text, on its way to a ticket. */
+interface EmailExtras {
+  readonly email: EmailDetails;
+  readonly files: ReceivedFiles;
+}
+
+/** A message of the widget or the API carries no `Message-ID`, so the refusal of a received e-mail never reaches its caller. */
+const withoutEmail = (result: Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>>): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> =>
+  result as Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>>;
 
 /** What opening a follow-up ticket needs (ADR-0035 section 2): the same ports `OpenTicket` asks, to put a ticket where a new one goes. */
 export interface FollowUpDependencies {
@@ -124,6 +157,49 @@ export class AddCustomerMessage {
     }
   }
 
+  /**
+   * An e-mail of a customer joins a ticket (ADR-0048 §4) the way a message of the widget does (section 1: a SOLVED ticket reopens; section 2: a CLOSED one goes
+   * to its follow-up), with two differences: the e-mail adapter vouched for the sender (no viewer check: it may be a person in copy), and a DISCARDED ticket
+   * (or a chain that ends in one) stores it without reopening, announcing nothing (ADR-0035 §3, mail is asynchronous: there is nobody to answer 409). A
+   * `Message-ID` received before answers `EmailAlreadyReceivedError` and writes nothing.
+   */
+  async receiveEmail(command: ReceiveCustomerEmailCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
+    for (let attempt = 1; ; attempt += 1) {
+      const result = await this.unitOfWork.run((): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> => this.onceEmail(command));
+      const lostTheRace = result.isErr() && result.unwrapErr() instanceof TicketAlreadyExistsError && (result.unwrapErr() as TicketAlreadyExistsError).reason === 'FOLLOW_UP';
+      if (!lostTheRace || attempt >= MAX_ATTEMPTS) return result;
+    }
+  }
+
+  private async onceEmail(command: ReceiveCustomerEmailCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
+    const { ctx } = command;
+    const extras: EmailExtras = { email: command.email, files: command.files };
+    const loaded = await loadTicket(this.tickets, command.ticketId);
+    if (loaded.isErr()) return loaded;
+    const ticket = loaded.unwrap();
+    const contact = { contactId: command.contactId, productId: ticket.productId };
+    if (ticket.ticketState.type === TicketStateType.DISCARDED) return this.storeOnDiscarded(ticket, contact.contactId, command.body, extras, ctx);
+    const category = await categoryOfTicket(this.statuses, ticket);
+    if (category !== StatusCategory.CLOSED) return this.addTo(ticket, category, contact, command.body, ctx, extras);
+    const last = await this.lastOfChain(ticket);
+    if (last.ticketState.type === TicketStateType.DISCARDED) return this.storeOnDiscarded(last, contact.contactId, command.body, extras, ctx);
+    const lastCategory = await categoryOfTicket(this.statuses, last);
+    if (lastCategory !== StatusCategory.CLOSED) return this.addTo(last, lastCategory, { contactId: contact.contactId, productId: last.productId }, command.body, ctx, extras);
+    const productId = last.productId as string; // a CLOSED ticket is a product's
+    return this.openFollowUp(last, { contactId: contact.contactId, productId }, command.body, ctx, extras);
+  }
+
+  /** ADR-0035 §3 for e-mail: the message is kept on the discarded ticket, which does not move and counts nothing; nobody is told. */
+  private async storeOnDiscarded(ticket: Ticket, contactId: string, body: string, extras: EmailExtras, ctx: DomainContext): Promise<Result<AddCustomerMessageResult, InvalidMessageDataError | ConcurrencyError | EmailAlreadyReceivedError>> {
+    const id = ctx.nextId();
+    const message = Message.receivedOnDiscarded({ id, ticketId: ticket.id, contactId, body, email: extras.email, attachmentIds: extras.files.attachmentIds }, ctx);
+    if (message.isErr()) return message;
+    const saved = await this.messages.saveReceived(message.unwrap());
+    if (saved.isErr()) return saved;
+    await extras.files.link({ messageId: id, ticketId: ticket.id });
+    return Ok({ messageId: id, ticketId: ticket.id });
+  }
+
   private async once(command: AddCustomerMessageCommand, ctx: DomainContext): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
@@ -135,27 +211,31 @@ export class AddCustomerMessage {
 
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError()); // section 3: not stored, not explained
     const category = await categoryOfTicket(this.statuses, ticket);
-    if (category !== StatusCategory.CLOSED) return this.addTo(ticket, category, contact, command.body, ctx);
+    if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx));
 
     const last = await this.lastOfChain(ticket);
     if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError());
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) {
       if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
-      return this.addTo(last, lastCategory, contact, command.body, ctx);
+      return withoutEmail(this.addTo(last, lastCategory, contact, command.body, ctx));
     }
-    return this.openFollowUp(last, contact, command.body, ctx);
+    return withoutEmail(this.openFollowUp(last, contact, command.body, ctx));
   }
 
   /** The message goes to this ticket, which is not CLOSED: counted and announced, and a SOLVED one is reopened first (section 1). */
   private async addTo(
     ticket: Ticket,
     category: StatusCategory | undefined,
-    contact: { readonly contactId: string; readonly productId: string },
+    contact: { readonly contactId: string; readonly productId: string | null },
     body: string,
     ctx: DomainContext,
-  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
-    const message = Message.customerMessage({ ticketId: ticket.id, productId: contact.productId, contactId: contact.contactId, body }, ctx);
+    extras?: EmailExtras,
+  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
+    const message = Message.customerMessage(
+      { ticketId: ticket.id, productId: contact.productId, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) },
+      ctx,
+    );
     if (message.isErr()) return message;
     const accepted = ticket.acceptMessage(category, ctx);
     if (accepted.isErr()) return accepted;
@@ -165,8 +245,9 @@ export class AddCustomerMessage {
     }
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket;
-    const savedMessage = await this.messages.save(message.unwrap());
+    const savedMessage = extras === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
     if (savedMessage.isErr()) return savedMessage;
+    await extras?.files.link({ messageId: message.unwrap().id, ticketId: ticket.id });
     return Ok({ messageId: message.unwrap().id, ticketId: ticket.id });
   }
 
@@ -190,8 +271,9 @@ export class AddCustomerMessage {
     contact: { readonly contactId: string; readonly productId: string },
     body: string,
     ctx: DomainContext,
-  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
-    if (!isAcceptableMessageBody(body)) return Err(new InvalidMessageDataError('body'));
+    extras?: EmailExtras,
+  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
+    if (extras === undefined ? !isAcceptableMessageBody(body) : body.length > 20_000) return Err(new InvalidMessageDataError('body'));
     const ready = await this.followUp.intake.intakeFor(contact.productId);
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(contact.productId));
     const product = ready.unwrap();
@@ -219,12 +301,13 @@ export class AddCustomerMessage {
     );
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
-    const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body }, ctx);
+    const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) }, ctx);
     if (first.isErr()) return first;
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket; // the key of the follow-up refused it: the caller reads the winner in a new transaction
-    const savedMessage = await this.messages.save(first.unwrap());
+    const savedMessage = extras === undefined ? await this.messages.save(first.unwrap()) : await this.messages.saveReceived(first.unwrap());
     if (savedMessage.isErr()) return savedMessage;
+    await extras?.files.link({ messageId: firstMessageId, ticketId: ticket.id });
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
   }
 

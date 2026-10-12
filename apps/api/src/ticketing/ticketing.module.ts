@@ -8,7 +8,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { IdentityModule } from '../identity/identity.module.js';
-import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { TICKET_AGENT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY } from '../identity/identity.tokens.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -69,6 +69,12 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
+import { ReceiveEmail } from './application/receive-email.js';
+import type { InternalSenderDirectory } from './application/ports/internal-sender.directory.js';
+import type { EmailConversationRepository } from './domain/email-conversation.repository.js';
+import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
+import type { EmailConversationDoc } from './infrastructure/persistence/email-conversation.schema.js';
+import { MongoEmailConversationRepository } from './infrastructure/persistence/mongo-email-conversation.repository.js';
 import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { ChangeTicketPriority } from './application/change-ticket-priority.js';
@@ -111,7 +117,7 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -409,6 +415,40 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         new ApplyReplyDeliveredEffects({ tickets, messages, statuses, unitOfWork, contexts }),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // The e-mail channel's way in (ADR-0048 §3-7): the e-mail context reads and decides, this use case writes.
+    {
+      provide: EMAIL_CONVERSATION_REPOSITORY,
+      useFactory: (models: TenantModels, tenants: TenantContext) => new MongoEmailConversationRepository(new TenantScopedCollection(models.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: ReceiveEmail,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        conversations: EmailConversationRepository,
+        intake: ProductIntakeDirectory,
+        numbers: TicketNumberSequence,
+        contacts: ContactDirectory,
+        internalSenders: InternalSenderDirectory,
+        addCustomerMessage: AddCustomerMessage,
+        addInternalNote: AddInternalNote,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        attachments: AttachmentRepository,
+        store: AttachmentStore,
+        scanner: MalwareScanner,
+        config: AttachmentsConfig,
+      ) =>
+        new ReceiveEmail({
+          tickets, messages, conversations, intake, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name),
+          files: { attachments, store, scanner, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
+        }),
+      inject: [
+        TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
+        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY,
+      ],
+    },
     TicketingHandlerRegistration,
     ApiKeyGuard,
     ContactAuthGuard,
@@ -417,6 +457,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

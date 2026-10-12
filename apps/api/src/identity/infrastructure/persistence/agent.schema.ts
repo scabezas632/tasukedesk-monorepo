@@ -48,6 +48,8 @@ AgentSchema.index({ tenantId: 1, tenantAdmin: 1 }, { partialFilterExpression: { 
 // product start from their role and end in the same order, so the planner reads in order and stops at the limit instead of sorting what it found.
 AgentSchema.index({ tenantId: 1, _id: -1 });
 AgentSchema.index({ tenantId: 1, 'memberships.productId': 1, _id: -1 });
+// ADR-0048 §4: an e-mail from an agent of the organization in a customer thread is their internal note: the sender is looked up by address.
+AgentSchema.index({ tenantId: 1, email: 1 }, { partialFilterExpression: { email: { $type: 'string' } } });
 
 /**
  * One sentinel document PER TENANT serializes every change of the administration of that tenant (`lockTenantAdministration`:

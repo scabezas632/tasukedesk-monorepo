@@ -24,3 +24,4 @@ export const ATTACHMENT_REPOSITORY = Symbol('AttachmentRepository');
 export const MALWARE_SCANNER = Symbol('MalwareScanner');
 /** `TriageQueueReader`: the read side of the triage queue of the organization (ADR-0018). */
 export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');
+export const EMAIL_CONVERSATION_REPOSITORY = Symbol('EmailConversationRepository');

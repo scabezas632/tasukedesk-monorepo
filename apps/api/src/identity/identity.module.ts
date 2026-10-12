@@ -30,6 +30,7 @@ import type { IdGenerator } from '../shared/kernel/id-generator.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { ActorRefAssembler } from './application/actor-ref.assembler.js';
+import { TicketInternalSenderDirectory } from './infrastructure/ticket-internal-sender.directory.js';
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
 import { BootstrapTenantAdmin } from './application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
@@ -65,7 +66,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { TICKET_AGENT_DIRECTORY, AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
+import { TICKET_INTERNAL_SENDER_DIRECTORY, TICKET_AGENT_DIRECTORY, AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
@@ -139,6 +140,11 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     { provide: TICKET_AGENT_DIRECTORY, useFactory: (agents: AgentRepository) => new TicketAgentDirectory(agents), inject: [AGENT_REPOSITORY] },
+    {
+      provide: TICKET_INTERNAL_SENDER_DIRECTORY,
+      useFactory: (model: Model<AgentDoc>, tenants: TenantContext, assembler: ActorRefAssembler) => new TicketInternalSenderDirectory(new TenantScopedCollection(model, tenants), assembler),
+      inject: [AGENT_MODEL, TENANT_CONTEXT, ActorRefAssembler],
+    },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
     // `TEAM_MEMBERSHIP_READER` costs one indexed read (`teams.members`) per authenticated request, on purpose: a cache
     // would keep a removed member's reply power alive until it expired (golden rules 1 and 9). Accepted until
@@ -334,6 +340,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
   ],
   exports: [
     TICKET_AGENT_DIRECTORY,
+    TICKET_INTERNAL_SENDER_DIRECTORY,
     ...ADMINISTRATION_USE_CASES,
     ListAgents,
     GetAgent,

@@ -1,0 +1,318 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { Attachment, attachmentNameOf } from '../domain/attachment.js';
+import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import { AttachmentType, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import { EmailConversation } from '../domain/email-conversation.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import { Message, RejectedAttachmentReason } from '../domain/message.js';
+import type { EmailDetails, RejectedAttachment } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import { cleanSubject, Ticket } from '../domain/ticket.js';
+import { TicketNumber } from '../domain/ticket-number.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { TicketSource } from '../domain/ticket-vocabulary.js';
+import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/ticketing.errors.js';
+import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
+import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
+import type { AddInternalNote } from './add-internal-note.js';
+import type { AttachmentStore } from './ports/attachment.store.js';
+import type { ContactDirectory } from './ports/contact.directory.js';
+import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
+import type { MalwareScanner } from './ports/malware.scanner.js';
+import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import { sniffAttachment } from './sniff-attachment.js';
+
+/** A file of an inbound e-mail, as the e-mail adapter read it: its bytes, its name, and whether Tasuke made it from the e-mail (agents only). */
+export interface InboundFile {
+  /** PERSONAL DATA, like any file name. */
+  readonly filename: string;
+  readonly content: Uint8Array;
+  readonly derived: boolean;
+}
+
+/**
+ * One e-mail, read and decided by the e-mail adapter (ADR-0048): which product it belongs to (§3, `null`: triage), what it refers to (§4: the `Message-ID`s it
+ * answers, ticket numbers found in our `Message-ID`s among them, ticket numbers of the subaddresses it was sent to), who sent it and whether that sender passed
+ * SPF or DKIM aligned with `From`, and its content (§6). PERSONAL DATA: the addresses, the subject, the body and the files.
+ */
+export interface ReceiveEmailCommand {
+  readonly tenantId: TenantId;
+  readonly mailboxId: string;
+  /** The provider's conversation the e-mail is in, in that mailbox. */
+  readonly threadId: string;
+  readonly productId: string | null;
+  /** Its `Message-ID`, without the angle brackets (or one derived from the provider's id when it had none). */
+  readonly messageId: string;
+  /** `In-Reply-To`, then `References` from the newest, without the angle brackets. */
+  readonly references: readonly string[];
+  readonly referencedNumbers: readonly string[];
+  readonly plusNumbers: readonly string[];
+  readonly from: { readonly address: string; readonly displayName: string | null };
+  readonly senderAuthenticated: boolean;
+  /** The other recipients (`To`, `Cc`), normalized, without the mailboxes and the sender. */
+  readonly participants: readonly string[];
+  /** Without `Re:`/`Fwd:`; `null` when it had none. */
+  readonly subject: string | null;
+  readonly body: string;
+  readonly quoteStart: number | null;
+  readonly truncated: boolean;
+  readonly files: readonly InboundFile[];
+  readonly correlationId?: string;
+}
+
+export type ReceiveEmailOutcome =
+  | { readonly kind: 'OPENED' | 'ADDED' | 'NOTE'; readonly ticketId: string; readonly messageId: string }
+  | { readonly kind: 'DUPLICATE' }
+  | { readonly kind: 'IGNORED'; readonly reason: 'NOTE_NOT_ALLOWED' };
+
+export type ReceiveEmailError = InvalidTicketDataError | InvalidMessageDataError | RequesterConflictError | ConcurrencyError | TicketAlreadyExistsError | AddCustomerMessageError;
+
+/** What storing the files of an e-mail needs (ADR-0049): the rows, the bytes, the optional scanner, the installation's limits and allowlist. */
+export interface InboundFileHandling {
+  readonly attachments: AttachmentRepository;
+  readonly store: AttachmentStore;
+  readonly scanner: MalwareScanner;
+  readonly limits: AttachmentLimitsConfig;
+  readonly allowedTypes: readonly AttachmentType[];
+}
+
+export interface ReceiveEmailDeps {
+  readonly tickets: TicketRepository;
+  readonly messages: MessageRepository;
+  readonly conversations: EmailConversationRepository;
+  readonly intake: ProductIntakeDirectory;
+  readonly numbers: TicketNumberSequence;
+  readonly contacts: ContactDirectory;
+  readonly internalSenders: InternalSenderDirectory;
+  readonly addCustomerMessage: AddCustomerMessage;
+  readonly addInternalNote: AddInternalNote;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
+  readonly files: InboundFileHandling;
+}
+
+/** The prefix of the tickets that have no product yet (ADR-0018). */
+const TRIAGE_PREFIX = 'TRI';
+/** The body of an e-mail that brought neither text nor a file it could keep: a message is never empty. */
+const NO_TEXT = '(sin texto)';
+const MAX_SUBJECT = 200;
+
+interface KeptFile {
+  readonly id: string;
+  readonly filename: string;
+  readonly type: AttachmentType;
+  readonly size: number;
+  readonly sha256: string;
+  readonly scanStatus: ScanStatus;
+  readonly derived: boolean;
+}
+
+/**
+ * Receives one e-mail (ADR-0048 §4-7, ADR-0034 §1, ADR-0035 §3). In this order:
+ * 1. A `Message-ID` the organization received before is a replay: nothing is written (one e-mail polled twice, or reaching two mailboxes).
+ * 2. Its files are checked (count, size, type by content; a derived file is text) and their bytes stored; a refused one is named on the message with why.
+ * 3. The ticket it answers is looked for: a stored `Message-ID` it refers to, else a number in one of our `Message-ID`s, else the subaddress it was sent to.
+ *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
+ * 4. Found, and the sender passed SPF or DKIM aligned: an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: ignored);
+ *    a participant (the ticket's contact, or somebody in To/Cc of an accepted customer e-mail) adds a customer message with their own contact as author.
+ * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
+ *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
+ * Nothing personal is logged: ids and closed codes only.
+ */
+export class ReceiveEmail {
+  constructor(private readonly deps: ReceiveEmailDeps) {}
+
+  async execute(command: ReceiveEmailCommand): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const { messages, logger } = this.deps;
+    const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'email-intake' }, correlationId: command.correlationId });
+    if ((await messages.findByEmailMessageId([command.messageId])).isSome()) return Ok({ kind: 'DUPLICATE' });
+
+    const { kept, rejected } = await this.storeFiles(command, ctx);
+    const keptIds = kept.map((file) => file.id);
+    const body = command.body === '' && kept.length === 0 ? NO_TEXT : command.body;
+    const email: EmailDetails = { messageId: command.messageId, senderAuthenticated: command.senderAuthenticated, quoteStart: body === command.body ? command.quoteStart : null, truncated: command.truncated, rejectedAttachments: rejected };
+    let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
+    try {
+      outcome = await this.receive(command, ctx, body, email, kept);
+    } catch (error) {
+      await this.forget(command.tenantId, keptIds);
+      throw error;
+    }
+    const value = outcome.isOk() ? outcome.unwrap() : undefined;
+    if (value === undefined || value.kind === 'DUPLICATE' || value.kind === 'IGNORED' || value.kind === 'NOTE') await this.forget(command.tenantId, keptIds); // nothing linked them
+    if (value !== undefined && value.kind !== 'DUPLICATE') logger.info('email_received', { mailboxId: command.mailboxId, outcome: value.kind, ...('ticketId' in value ? { ticketId: value.ticketId } : {}), files: kept.length, refusedFiles: rejected.length });
+    return outcome;
+  }
+
+  private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const target = await this.threadTarget(command);
+    if (target !== undefined && command.senderAuthenticated) {
+      const agent = await this.deps.internalSenders.activeAgentByEmail(command.from.address);
+      if (agent.isSome()) return this.note(command, target, body, email, agent.unwrap());
+      if (await this.participates(target, command.from.address)) {
+        const contact = await this.contactOf(command);
+        if (contact.isErr()) return contact;
+        const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: target.id, body, email, files: this.linker(command, ctx, kept) });
+        if (added.isErr()) return added.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(added.unwrapErr() as ReceiveEmailError);
+        return Ok({ kind: 'ADDED', ...added.unwrap() });
+      }
+    }
+    return this.open(command, ctx, body, email, kept);
+  }
+
+  /** ADR-0048 §4: the ticket the e-mail answers, by a stored Message-ID, a number in one of our Message-IDs, then a subaddress; of the decided product only. */
+  private async threadTarget(command: ReceiveEmailCommand): Promise<Ticket | undefined> {
+    const belongs = (ticket: Ticket): boolean => ticket.productId === command.productId || (command.productId === null && ticket.number.startsWith(`${TRIAGE_PREFIX}-`));
+    const referenced = await this.deps.messages.findByEmailMessageId(command.references);
+    if (referenced.isSome()) {
+      const ticket = await this.deps.tickets.findById(referenced.unwrap().ticketId);
+      if (ticket.isSome() && belongs(ticket.unwrap())) return ticket.unwrap();
+    }
+    for (const number of [...command.referencedNumbers, ...command.plusNumbers]) {
+      const ticket = await this.deps.tickets.findByNumber(number);
+      if (ticket.isSome() && belongs(ticket.unwrap())) return ticket.unwrap();
+    }
+    return undefined;
+  }
+
+  /** The ticket's contact, or an address that was in To or Cc of an accepted customer e-mail of the ticket (ADR-0048 §4). */
+  private async participates(ticket: Ticket, address: string): Promise<boolean> {
+    if (ticket.toSnapshot().contact.email.trim().toLowerCase() === address) return true;
+    const conversation = await this.deps.conversations.findByTicket(ticket.id);
+    return conversation.isSome() && conversation.unwrap().hasParticipant(address);
+  }
+
+  private async note(command: ReceiveEmailCommand, ticket: Ticket, body: string, email: EmailDetails, agent: Parameters<AddInternalNote['execute']>[0]['actor']): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const noted = await this.deps.addInternalNote.execute({ actor: agent, ticketId: ticket.id, body, email: { ...email, rejectedAttachments: [] }, ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }) });
+    if (noted.isOk()) return Ok({ kind: 'NOTE', ticketId: ticket.id, messageId: noted.unwrap().messageId });
+    if (noted.unwrapErr() instanceof EmailAlreadyReceivedError) return Ok({ kind: 'DUPLICATE' });
+    this.deps.logger.warn('email_internal_note_refused', { mailboxId: command.mailboxId, ticketId: ticket.id, code: noted.unwrapErr().code });
+    return Ok({ kind: 'IGNORED', reason: 'NOTE_NOT_ALLOWED' });
+  }
+
+  /** The sender's contact (ADR-0032 steps 2 to 4): found by address, or created with the name of From, which never updates an existing one. */
+  private async contactOf(command: ReceiveEmailCommand): Promise<Result<string, ReceiveEmailError>> {
+    const actor = { type: 'SYSTEM' as const, tenantId: command.tenantId, reason: 'email-intake' };
+    const displayName = command.from.displayName?.trim();
+    const named = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address, ...(displayName === undefined || displayName === '' ? {} : { displayName }) }, correlationId: command.correlationId });
+    if (named.isOk()) return Ok(named.unwrap().contactId);
+    if (!(named.unwrapErr() instanceof InvalidTicketDataError) || displayName === undefined) return Err(named.unwrapErr());
+    // A name a contact cannot have (control characters, too long): the address alone.
+    const plain = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address }, correlationId: command.correlationId });
+    return plain.isOk() ? Ok(plain.unwrap().contactId) : Err(plain.unwrapErr());
+  }
+
+  /** A new ticket for the e-mail (ADR-0048 §3-7): of its product, or of triage. */
+  private async open(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const contact = await this.contactOf(command);
+    if (contact.isErr()) return contact;
+    const contactId = contact.unwrap();
+    const snapshot = await this.deps.contacts.snapshotOf(contactId);
+    if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));
+    const ready = command.productId === null ? undefined : await this.deps.intake.intakeFor(command.productId);
+    const product = ready?.isSome() === true ? ready.unwrap() : undefined;
+    if (command.productId !== null && product === undefined) this.deps.logger.warn('email_product_not_accepting_tickets', { mailboxId: command.mailboxId, productId: command.productId }); // to triage: no mail is lost for it
+    const prefix = product?.prefix ?? TRIAGE_PREFIX;
+    const number = TicketNumber.of(prefix, await this.deps.numbers.next(prefix));
+    if (number.isErr()) return number;
+    const subject = subjectOf(command.subject);
+    const firstMessageId = ctx.nextId();
+    const links = this.linker(command, ctx, kept);
+    const saved = await this.deps.unitOfWork.run(async (): Promise<Result<{ ticketId: string }, ReceiveEmailError | EmailAlreadyReceivedError>> => {
+      const common = { number: number.unwrap(), source: TicketSource.EMAIL, contactId, contact: snapshot.unwrap(), firstMessageId, firstMessageBody: body === '' ? NO_TEXT : body, subject };
+      const opened =
+        product === undefined
+          ? Ticket.openInTriage(common, ctx)
+          : Ticket.open({ ...common, productId: product.productId, ownerTeamId: product.ownerTeamId, statusId: product.statusId, workflowVersion: product.workflowVersion }, ctx);
+      if (opened.isErr()) return opened;
+      const ticket = opened.unwrap();
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body, email, attachmentIds: links.attachmentIds }, ctx);
+      if (first.isErr()) return first;
+      const savedTicket = await this.deps.tickets.save(ticket);
+      if (savedTicket.isErr()) return savedTicket;
+      const savedMessage = await this.deps.messages.saveReceived(first.unwrap());
+      if (savedMessage.isErr()) return savedMessage;
+      await links.link({ messageId: firstMessageId, ticketId: ticket.id });
+      return Ok({ ticketId: ticket.id });
+    });
+    if (saved.isErr()) return saved.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(saved.unwrapErr() as ReceiveEmailError);
+    return Ok({ kind: 'OPENED', ticketId: saved.unwrap().ticketId, messageId: firstMessageId });
+  }
+
+  /** What is written with the message, in its unit of work: the rows of its files and the conversation of the ticket that received it. */
+  private linker(command: ReceiveEmailCommand, ctx: DomainContext, kept: readonly KeptFile[]): ReceivedFiles {
+    const { attachments, limits } = this.deps.files;
+    return {
+      attachmentIds: kept.map((file) => file.id),
+      link: async ({ messageId, ticketId }) => {
+        const author = (await this.deps.messages.findById(messageId)).map((message) => message.authorId);
+        const contactId = author.isSome() ? author.unwrap() : undefined;
+        if (contactId === undefined && kept.length > 0) throw new Error('The message of received files is not stored'); // written just before, in this unit of work
+        for (const file of kept) {
+          const received = Attachment.received({ ...file, ticketId, messageId, contactId: contactId as string, receivedAt: ctx.now, derived: file.derived }, limits);
+          if (received.isErr()) throw received.unwrapErr(); // checked before storing: a bug of ours
+          await attachments.add(received.unwrap());
+        }
+        const thread = { mailboxId: command.mailboxId, threadId: command.threadId };
+        const found = await this.deps.conversations.findByTicket(ticketId);
+        const conversation = found.isSome() ? found.unwrap() : EmailConversation.start({ ticketId, participants: [], senderAuthenticated: command.senderAuthenticated, thread });
+        conversation.join(command.participants, thread);
+        const saved = await this.deps.conversations.save(conversation);
+        if (saved.isErr()) throw saved.unwrapErr(); // the unit of work retries a conflict of two writers
+      },
+    };
+  }
+
+  /**
+   * The files of the e-mail (ADR-0048 §6, ADR-0049 §2-3): each checked on its own (count, size, the total of an inbound message, type by content; a derived
+   * file is ours and plain text) and its bytes stored, before the message is written. A refused file never stops the message.
+   */
+  private async storeFiles(command: ReceiveEmailCommand, ctx: DomainContext): Promise<{ kept: KeptFile[]; rejected: RejectedAttachment[] }> {
+    const { store, scanner, limits, allowedTypes } = this.deps.files;
+    const kept: KeptFile[] = [];
+    const rejected: RejectedAttachment[] = [];
+    let total = 0;
+    for (const file of command.files) {
+      const filename = attachmentNameOf(file.filename) ?? (file.derived ? 'mensaje.txt' : 'adjunto');
+      const size = file.content.length;
+      const refuse = (reason: RejectedAttachment['reason']): void => void rejected.push({ filename, size, reason });
+      if (size === 0) refuse(RejectedAttachmentReason.EMPTY);
+      else if (kept.length >= limits.maxFilesPerMessage) refuse(RejectedAttachmentReason.TOO_MANY);
+      else if (size > limits.maxFileBytes || total + size > limits.maxInboundMessageBytes) refuse(RejectedAttachmentReason.TOO_LARGE);
+      else {
+        const classified = file.derived ? undefined : classifyAttachment(sniffAttachment(file.content), filename, allowedTypes);
+        const type = file.derived ? AttachmentType.TXT : classified?.isOk() === true ? classified.unwrap() : undefined;
+        if (type === undefined) refuse(RejectedAttachmentReason.TYPE_NOT_ALLOWED);
+        else {
+          const id = ctx.nextId();
+          const scanStatus = await scanner.scan(file.content);
+          const stored = await store.put({ tenantId: command.tenantId, attachmentId: id }, [file.content], { contentType: MEDIA_TYPE_OF[type] });
+          kept.push({ id, filename, type, size: stored.size, sha256: stored.sha256, scanStatus, derived: file.derived });
+          total += size;
+        }
+      }
+    }
+    return { kept, rejected };
+  }
+
+  /** The bytes of files no message took (a replay, a refusal, a fault): removed, best effort; the cleanup of the store is the backstop. */
+  private async forget(tenantId: TenantId, attachmentIds: readonly string[]): Promise<void> {
+    for (const attachmentId of attachmentIds) await this.deps.files.store.delete({ tenantId, attachmentId }).catch(() => undefined);
+  }
+}
+
+/** The subject the ticket keeps (ADR-0039): the one of the e-mail, cut to 200 characters; nothing when it cannot be one. */
+function subjectOf(raw: string | null): string | null {
+  if (raw === null) return null;
+  const cut = [...raw.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim()].slice(0, MAX_SUBJECT).join('');
+  return cleanSubject(cut) ?? null;
+}

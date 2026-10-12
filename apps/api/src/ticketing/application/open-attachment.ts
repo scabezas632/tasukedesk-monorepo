@@ -73,6 +73,7 @@ export class OpenAttachment {
       const message = await messages.findById(file.messageId);
       if (message.isNone() || message.unwrap().ticketId !== ticket.id) return Err(new AttachmentNotFoundError());
       if (viewer.unwrap() === 'CONTACT') {
+        if (attachment.isDerived) return Err(new AttachmentNotFoundError()); // ADR-0049 §4: never a derived file
         const read = message.unwrap();
         const delivered = read.deliveryStatus === undefined || read.deliveryStatus === DeliveryStatus.SENT;
         if (read.visibility !== MessageVisibility.PUBLIC || !delivered) return Err(new AttachmentNotFoundError());

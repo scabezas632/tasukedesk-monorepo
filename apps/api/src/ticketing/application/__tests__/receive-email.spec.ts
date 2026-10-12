@@ -1,0 +1,271 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { AddCustomerMessage } from '../add-customer-message.js';
+import { AddInternalNote } from '../add-internal-note.js';
+import type { InternalSenderDirectory } from '../ports/internal-sender.directory.js';
+import { ReceiveEmail } from '../receive-email.js';
+import type { ReceiveEmailCommand, ReceiveEmailOutcome } from '../receive-email.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const NEW_STATUS = '00000000-0000-7000-8000-0000000000c1';
+const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c5';
+const REOPEN = '00000000-0000-7000-8000-0000000000c3';
+const MAILBOX = '00000000-0000-7000-8000-0000000000e9';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+const EXE = Uint8Array.from([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]);
+
+/** The ticket and the message an outcome names (an OPENED, ADDED or NOTE one). */
+const idsOf = (outcome: ReceiveEmailOutcome): { ticketId: string; messageId: string } => ('ticketId' in outcome ? { ticketId: outcome.ticketId, messageId: outcome.messageId } : { ticketId: '', messageId: '' });
+
+class FakeInternalSenders implements InternalSenderDirectory {
+  readonly agents = new Map<string, AgentActorRef>();
+  activeAgentByEmail(address: string): Promise<Option<AgentActorRef>> {
+    const agent = this.agents.get(address);
+    return Promise.resolve(agent === undefined ? None : Some(agent));
+  }
+}
+
+describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer message or an internal note)', () => {
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let conversations: InMemoryEmailConversationRepository;
+  let attachments: InMemoryAttachmentRepository;
+  let store: InMemoryAttachmentStore;
+  let intake: FakeProductIntakeDirectory;
+  let contacts: FakeContactDirectory;
+  let senders: FakeInternalSenders;
+  let statuses: FakeStatusDirectory;
+  let logger: FakeAppLogger;
+  let receive: ReceiveEmail;
+  let ids: FakeIdGenerator;
+  let clock: FakeClock;
+
+  beforeEach(() => {
+    clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
+    ids = new FakeIdGenerator();
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    conversations = new InMemoryEmailConversationRepository();
+    attachments = new InMemoryAttachmentRepository();
+    store = new InMemoryAttachmentStore();
+    intake = new FakeProductIntakeDirectory();
+    intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: NEW_STATUS, workflowVersion: 1 });
+    contacts = new FakeContactDirectory(ids);
+    senders = new FakeInternalSenders();
+    statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, NEW_STATUS, StatusCategory.NEW);
+    statuses.set(PRODUCT, SOLVED_STATUS, StatusCategory.SOLVED);
+    statuses.setReopen(PRODUCT, REOPEN);
+    const workflows = new FakeWorkflowDirectory();
+    workflows.reference(PRODUCT, 1, REOPEN);
+    logger = new FakeAppLogger();
+    const unitOfWork = new InMemoryUnitOfWork();
+    const contexts = new DefaultDomainContextFactory(clock, ids);
+    const numbers = new InMemoryTicketNumberSequence();
+    const access = new TicketAccessPolicy();
+    const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts });
+    const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
+    receive = new ReceiveEmail({
+      tickets, messages, conversations, intake, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
+      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES },
+    });
+  });
+
+  const email = (overrides: Partial<ReceiveEmailCommand> = {}): ReceiveEmailCommand => ({
+    tenantId: TEST_TENANT_ID,
+    mailboxId: MAILBOX,
+    threadId: 'thread-1',
+    productId: PRODUCT,
+    messageId: `m${String(ids.next())}@mail.example.org`,
+    references: [],
+    referencedNumbers: [],
+    plusNumbers: [],
+    from: { address: 'jane@example.org', displayName: 'Jane Doe' },
+    senderAuthenticated: true,
+    participants: ['bo@example.org'],
+    subject: 'My order',
+    body: 'It never arrived',
+    quoteStart: null,
+    truncated: false,
+    files: [],
+    ...overrides,
+  });
+  const opened = async (overrides: Partial<ReceiveEmailCommand> = {}): Promise<{ ticketId: string; messageId: string; command: ReceiveEmailCommand }> => {
+    const command = email(overrides);
+    const outcome = expectOk(await receive.execute(command));
+    expect(outcome.kind).toBe('OPENED');
+    return { ticketId: idsOf(outcome).ticketId, messageId: idsOf(outcome).messageId, command };
+  };
+  const ticketOf = async (id: string) => (await tickets.findById(id)).unwrap().toSnapshot();
+
+  describe('a new e-mail', () => {
+    it('opens a ticket of the product, from the sender\'s contact (created with the name of From), with its subject and the e-mail details', async () => {
+      const { ticketId, messageId, command } = await opened();
+      expect(await ticketOf(ticketId)).toMatchObject({ number: 'IBU-1', productId: PRODUCT, source: 'EMAIL', subject: 'My order', contact: { email: 'jane@example.org', displayName: 'Jane Doe' } });
+      expect(contacts.resolveCalls.map((call) => call.requester)).toEqual([{ email: 'jane@example.org', displayName: 'Jane Doe' }]);
+      expect((await messages.findById(messageId)).unwrap().toSnapshot()).toMatchObject({ body: 'It never arrived', email: { messageId: command.messageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] } });
+      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toMatchObject({ participants: ['bo@example.org'], senderAuthenticated: true, threads: [{ mailboxId: MAILBOX, threadId: 'thread-1' }] });
+      expect(tickets.outbox.map((event) => event.type)).toEqual(['ticketing.ticket-opened']); // the hook of the acknowledgement (ADR-0050, SP-5)
+    });
+
+    it('opens a ticket in triage when no single product was decided (the default mailbox, several products)', async () => {
+      const { ticketId } = await opened({ productId: null });
+      expect(await ticketOf(ticketId)).toMatchObject({ number: 'TRI-1', productId: null, state: { type: 'PENDING_TRIAGE' } });
+    });
+
+    it('opens it in triage too when the product no longer takes tickets: no mail is lost for that', async () => {
+      const { ticketId } = await opened({ productId: OTHER_PRODUCT });
+      expect((await ticketOf(ticketId)).number).toBe('TRI-1');
+      expect(logger.warnings.map((line) => line.event)).toContain('email_product_not_accepting_tickets');
+    });
+
+    it('marks an unauthenticated sender on the message and the conversation, and still opens it', async () => {
+      const { ticketId, messageId } = await opened({ senderAuthenticated: false });
+      expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.senderAuthenticated).toBe(false);
+      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot().senderAuthenticated).toBe(false);
+    });
+
+    it('keeps the files it may (the derived ones, for the agents) and says which it could not keep and why', async () => {
+      const { messageId } = await opened({
+        files: [
+          { filename: 'captura.png', content: PNG, derived: false },
+          { filename: 'setup.exe', content: EXE, derived: false },
+          { filename: 'vacio.txt', content: new Uint8Array(), derived: false },
+          { filename: 'mensaje-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true },
+        ],
+      });
+      const message = (await messages.findById(messageId)).unwrap().toSnapshot();
+      expect(message.email?.rejectedAttachments).toEqual([
+        { filename: 'setup.exe', size: EXE.length, reason: 'TYPE_NOT_ALLOWED' },
+        { filename: 'vacio.txt', size: 0, reason: 'EMPTY' },
+      ]);
+      const files = await attachments.findByMessages([messageId]);
+      expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().type, file.isDerived, file.toSnapshot().state])).toEqual([
+        ['captura.png', 'png', false, 'LINKED'],
+        ['mensaje-original.html.txt', 'txt', true, 'LINKED'],
+      ]);
+      expect(message.attachmentIds).toEqual(files.map((file) => file.id));
+    });
+
+    it('refuses the files over the size of a message, one by one, and keeps the message', async () => {
+      const big = new Uint8Array(AttachmentLimits.DEFAULTS.maxFileBytes + 1).fill(0x41);
+      const { messageId } = await opened({ files: [{ filename: 'grande.txt', content: big, derived: false }] });
+      expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([{ filename: 'grande.txt', size: big.length, reason: 'TOO_LARGE' }]);
+    });
+
+    it('is received once: the same Message-ID polled again, or delivered to another mailbox, writes nothing more (ADR-0034 §1)', async () => {
+      const first = await opened();
+      const again = expectOk(await receive.execute({ ...first.command, mailboxId: '00000000-0000-7000-8000-0000000000ea', productId: OTHER_PRODUCT }));
+      expect(again).toEqual({ kind: 'DUPLICATE' });
+      expect(await tickets.findByNumber('TRI-1')).toEqual(None);
+      expect(tickets.outbox).toHaveLength(1);
+    });
+  });
+
+  describe('an answer in a thread (ADR-0048 §4)', () => {
+    it('joins the ticket of the message it answers, when the sender is authenticated and takes part', async () => {
+      const first = await opened();
+      const outcome = expectOk(await receive.execute(email({ references: ['unknown@x', first.command.messageId], subject: 'Re: My order' })));
+      expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      expect((await ticketOf(first.ticketId)).messageCount).toBe(2);
+    });
+
+    it('finds the ticket by the number in our Message-ID or in the subaddress it was sent to, never by the subject', async () => {
+      const first = await opened();
+      expect(expectOk(await receive.execute(email({ referencedNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      expect(expectOk(await receive.execute(email({ plusNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      expect(expectOk(await receive.execute(email({ subject: 'Re: IBU-1 My order' }))).kind).toBe('OPENED');
+    });
+
+    it('lets a person in copy join with their own contact, and keeps the ticket\'s contact', async () => {
+      const first = await opened();
+      const outcome = expectOk(await receive.execute(email({ from: { address: 'bo@example.org', displayName: 'Bo' }, references: [first.command.messageId] })));
+      expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      const message = (await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot();
+      expect(message.author.id).not.toBe((await ticketOf(first.ticketId)).contactId);
+      expect((await ticketOf(first.ticketId)).contact.email).toBe('jane@example.org');
+    });
+
+    it.each<[string, Partial<ReceiveEmailCommand>]>([
+      ['an unauthenticated sender (SPF and DKIM did not pass aligned)', { senderAuthenticated: false }],
+      ['an authenticated sender who does not take part', { from: { address: 'mallory@example.net', displayName: 'Mallory' } }],
+      ['a number of another product', { productId: null }],
+    ])('opens a new ticket instead for %s: nobody writes on someone else\'s ticket', async (_, overrides) => {
+      const first = await opened();
+      const outcome = expectOk(await receive.execute(email({ referencedNumbers: ['IBU-1'], ...overrides })));
+      expect(outcome.kind).toBe('OPENED');
+      expect(idsOf(outcome).ticketId).not.toBe(first.ticketId);
+      expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+    });
+
+    it('reopens a SOLVED ticket, like a message of the widget (ADR-0035 §1)', async () => {
+      const first = await opened();
+      const solved = (await tickets.findById(first.ticketId)).unwrap();
+      const snapshot = solved.toSnapshot();
+      await tickets.save(Ticket.fromSnapshot({ ...snapshot, state: { type: 'PRODUCT', statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 1 } }));
+      expectOk(await receive.execute(email({ references: [first.command.messageId] })));
+      expect((await ticketOf(first.ticketId)).state).toMatchObject({ statusId: REOPEN });
+    });
+
+    it('stores an answer to a DISCARDED ticket without reopening it or announcing it (ADR-0035 §3)', async () => {
+      const first = await opened();
+      const snapshot = (await tickets.findById(first.ticketId)).unwrap().toSnapshot();
+      await tickets.save(Ticket.fromSnapshot({ ...snapshot, state: { type: 'DISCARDED', reason: 'NOT_SUPPORT', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+      const before = messages.outbox.length;
+      const outcome = expectOk(await receive.execute(email({ references: [first.command.messageId] })));
+      expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      expect(messages.outbox).toHaveLength(before);
+      expect((await ticketOf(first.ticketId)).state.type).toBe('DISCARDED');
+    });
+
+    it('keeps the e-mail of an active agent of the organization as an internal note of that agent, never forwarded', async () => {
+      const first = await opened();
+      senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
+      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId] })));
+      expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
+      expect((await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA } });
+    });
+
+    it('ignores the e-mail of an agent the note policy refuses, writing nothing', async () => {
+      const first = await opened();
+      senders.agents.set('stranger@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e7', tenantAdmin: false, memberships: [], teamIds: [] });
+      const outcome = expectOk(await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId] })));
+      expect(outcome).toEqual({ kind: 'IGNORED', reason: 'NOTE_NOT_ALLOWED' });
+      expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+    });
+  });
+
+  it('never puts the sender, the subject or the body in a log line', async () => {
+    await opened({ productId: OTHER_PRODUCT });
+    expect(JSON.stringify(logger.lines())).not.toMatch(/jane|order|arrived/i);
+  });
+
+  it('builds the number sequence of triage tickets apart from the product\'s', () => {
+    expect(expectOk(TicketNumber.of('TRI', 1)).isTriage()).toBe(true);
+  });
+});

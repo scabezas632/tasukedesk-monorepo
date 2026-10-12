@@ -67,3 +67,5 @@ export const SETUP_CODE_RATE_LIMITER = Symbol('SetupCodeRateLimiter');
 export const SETUP_CODE_CONFIG = Symbol('SetupCodeConfig');
 /** `SetupCodeCheck` in single mode, `undefined` in hosted mode (which accepts no code). */
 export const SETUP_CODE_CHECK = Symbol('SetupCodeCheck');
+/** The ticketing port `InternalSenderDirectory` (ADR-0048 §4). */
+export const TICKET_INTERNAL_SENDER_DIRECTORY = Symbol('TicketInternalSenderDirectory');

@@ -5,6 +5,8 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { Message } from '../domain/message.js';
+import type { EmailDetails } from '../domain/message.js';
+import type { EmailAlreadyReceivedError } from '../domain/ticketing.errors.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentNotFoundError, NoteNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
@@ -24,6 +26,8 @@ export interface AddInternalNoteCommand {
   readonly body: string;
   /** Pending uploads of this agent on this ticket that the note carries (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
+  /** ADR-0048 §4: the note is an e-mail of the agent in a customer thread; its `Message-ID` makes it idempotent like any received e-mail. */
+  readonly email?: EmailDetails;
   readonly correlationId?: string;
 }
 
@@ -34,7 +38,8 @@ export type AddInternalNoteError =
   | TicketNotModifiableError
   | TicketAlreadyExistsError
   | ConcurrencyError
-  | LinkAttachmentsError;
+  | LinkAttachmentsError
+  | EmailAlreadyReceivedError;
 
 /**
  * An agent leaves an INTERNAL note (docs/04: any agent, `AGENT` or more, with access to the ticket). Access is the policy's: a
@@ -75,13 +80,13 @@ export class AddInternalNote {
 
       const attachmentIds = attachmentIdsOf(command.attachmentIds);
       if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, attachmentIds }, ctx);
+      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }) }, ctx);
       if (note.isErr()) return note;
       const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
       if (accepted.isErr()) return accepted;
       const savedTicket = await this.tickets.save(ticket);
       if (savedTicket.isErr()) return savedTicket;
-      const savedNote = await this.messages.save(note.unwrap());
+      const savedNote = command.email === undefined ? await this.messages.save(note.unwrap()) : await this.messages.saveReceived(note.unwrap());
       if (savedNote.isErr()) return savedNote;
       if (attachmentIds.length > 0) {
         if (this.files === undefined) throw new Error('AddInternalNote was wired without attachments');
