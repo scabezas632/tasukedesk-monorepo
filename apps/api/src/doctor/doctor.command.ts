@@ -13,6 +13,7 @@ import { exitCodeOf, formatReport } from './doctor-report.js';
 import { MongoDoctorDatabase } from './mongo-doctor-database.js';
 import { NodePublicUrlProbe } from './node-public-url.probe.js';
 import { runDoctor } from './run-doctor.js';
+import type { DoctorFinding } from './doctor-finding.js';
 
 /** EX_USAGE: the entrypoint's own code for a role or an argument it does not know. */
 const USAGE_ERROR = 64;
@@ -38,6 +39,27 @@ function attachmentStoreOf(config: AttachmentsConfig, database: () => MongoDocto
 }
 
 /**
+ * Every check of `doctor` on `env`, with the real adapters (the installation's MongoDB, its attachment store, the providers' discovery, DNS and TLS), and the database
+ * connection it opened closed again. What `doctor` prints, and what the panel's «Instalación» page shows (ADR-0052 §5), run in the API's own process.
+ */
+export async function diagnoseInstallation(env: NodeJS.ProcessEnv): Promise<DoctorFinding[]> {
+  const clock = new SystemClock();
+  let database: MongoDoctorDatabase | undefined;
+  try {
+    return await runDoctor(env, {
+      database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
+      attachmentStore: (config) => attachmentStoreOf(config, () => database),
+      discovery: new GuardedProviderDiscovery({ STRICT: createGuardedFetch(), INSTALLATION: createInstallationFetch() }),
+      publicUrl: new NodePublicUrlProbe(),
+      clock,
+      migrations: MIGRATIONS,
+    });
+  } finally {
+    await database?.close();
+  }
+}
+
+/**
  * `node dist/main.js doctor [--allow-warnings]` (the image's `doctor` role, docs/14): diagnoses the installation from the API's own environment, prints the report
  * and answers the exit code: 0 all good, 1 a check failed, 2 warnings only (0 with `--allow-warnings`, what `helm test` uses), 64 an unknown argument. It applies
  * nothing: its only writes are probe documents it deletes.
@@ -49,20 +71,7 @@ export async function runDoctorCommand(args: readonly string[], env: NodeJS.Proc
     return USAGE_ERROR;
   }
   const allowWarnings = args.includes(ALLOW_WARNINGS);
-  const clock = new SystemClock();
-  let database: MongoDoctorDatabase | undefined;
-  try {
-    const findings = await runDoctor(env, {
-      database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
-      attachmentStore: (config) => attachmentStoreOf(config, () => database),
-      discovery: new GuardedProviderDiscovery({ STRICT: createGuardedFetch(), INSTALLATION: createInstallationFetch() }),
-      publicUrl: new NodePublicUrlProbe(),
-      clock,
-      migrations: MIGRATIONS,
-    });
-    out.write(formatReport(findings, { allowWarnings }));
-    return exitCodeOf(findings, { allowWarnings });
-  } finally {
-    await database?.close();
-  }
+  const findings = await diagnoseInstallation(env);
+  out.write(formatReport(findings, { allowWarnings }));
+  return exitCodeOf(findings, { allowWarnings });
 }

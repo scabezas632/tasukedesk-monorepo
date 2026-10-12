@@ -24,6 +24,7 @@ import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
+import { InstallationModule } from './installation/installation.module.js';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { EmailModule } from './email/email.module.js';
     ContactsModule,
     TicketingModule,
     EmailModule,
+    InstallationModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [

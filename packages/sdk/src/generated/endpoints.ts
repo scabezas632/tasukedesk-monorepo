@@ -55,6 +55,7 @@ import type {
   IdentityProviderCreated,
   IdentityProviderList,
   InstallationSetup,
+  InstallationStatus,
   LinkContactCompanyRequest,
   LinkIdentityRequest,
   LinkTicketCustomerCompanyRequest,
@@ -1170,6 +1171,27 @@ export const getInstallationSetupUrl = () => {
 export const installationSetup = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<InstallationSetup> => {
 
   return tasukeFetch<InstallationSetup>(getInstallationSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsStatusUrl = () => {
+
+
+
+
+  return `/v1/installation/status`
+}
+
+export const installationSettingsStatus = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<InstallationStatus> => {
+
+  return tasukeFetch<InstallationStatus>(getInstallationSettingsStatusUrl(),
   {
     ...options,
     method: 'GET'

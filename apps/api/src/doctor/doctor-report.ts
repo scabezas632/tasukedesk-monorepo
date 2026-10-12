@@ -1,7 +1,6 @@
 import { DoctorStatus } from './doctor-finding.js';
 import type { DoctorFinding, FactValue } from './doctor-finding.js';
-import { CHECK_TITLES, NOTES, PROBLEMS } from './doctor-messages.js';
-import type { NoteMessage, ProblemMessage } from './doctor-messages.js';
+import { describeFinding } from './finding-view.js';
 
 export interface ReportOptions {
   /** `helm test`: warnings alone exit 0 (a pending migration must not fail the release's test); a failure still exits 1. */
@@ -34,10 +33,6 @@ export function summaryOf(findings: readonly DoctorFinding[], options: ReportOpt
 const LABELS: Readonly<Record<DoctorStatus, string>> = { ok: '[OK]   ', warn: '[AVISO]', fail: '[FALLA]', skip: '[--]   ' };
 const INDENT = '        ';
 
-function messageOf(code: string): NoteMessage | ProblemMessage | undefined {
-  return (PROBLEMS as Record<string, ProblemMessage>)[code] ?? (NOTES as Record<string, NoteMessage>)[code];
-}
-
 function factLines(facts: Readonly<Record<string, FactValue>>): string[] {
   return Object.entries(facts).flatMap(([key, value]) => {
     if (!Array.isArray(value)) return [`${INDENT}${key}: ${String(value)}`];
@@ -47,23 +42,10 @@ function factLines(facts: Readonly<Record<string, FactValue>>): string[] {
 }
 
 function findingLines(item: DoctorFinding): string[] {
-  const facts = item.facts ?? {};
-  const message = messageOf(item.code);
-  // The facts the sentences read are the ones they say: recorded exactly, by key, so a fact is never hidden because its value happens to appear in a sentence.
-  const read = new Set<string>();
-  const tracked = new Proxy(facts, {
-    get(target, key) {
-      if (typeof key === 'string') read.add(key);
-      return Reflect.get(target, key) as unknown;
-    },
-  });
-  const text = message === undefined ? item.code : message.text(tracked);
-  const lines = [`${LABELS[item.status]} ${CHECK_TITLES[item.check]}: ${text} (${item.code})`];
-  if (message !== undefined && 'cause' in message && (item.status === DoctorStatus.WARN || item.status === DoctorStatus.FAIL)) {
-    lines.push(`${INDENT}Causa: ${message.cause(tracked)}`, `${INDENT}Solución: ${message.fix(tracked)}`);
-  }
-  const unsaid = Object.fromEntries(Object.entries(facts).filter(([key]) => !read.has(key)));
-  return [...lines, ...factLines(unsaid)];
+  const view = describeFinding(item);
+  const lines = [`${LABELS[view.status]} ${view.title}: ${view.text} (${view.code})`];
+  if (view.cause !== undefined && view.fix !== undefined) lines.push(`${INDENT}Causa: ${view.cause}`, `${INDENT}Solución: ${view.fix}`);
+  return [...lines, ...factLines(view.facts)];
 }
 
 /** The human report (Spanish, for the operator), then one machine summary line. Facts are names and numbers only: no secret value ever reaches a finding. */

@@ -9,8 +9,8 @@ export type {
   ValidationProblemDetails,
 } from './problem-details.js';
 export { healthStatusSchema, readinessStatusSchema } from './health.js';
-export { installationSetupSchema } from './installation.js';
-export type { InstallationSetup } from './installation.js';
+export { installationFindingSchema, installationSetupSchema, installationStatusSchema } from './installation.js';
+export type { InstallationFinding, InstallationSetup, InstallationStatus } from './installation.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
 export { contactsEventSchemas } from './contacts-events.js';
 export { identityEventSchemas } from './identity-events.js';

@@ -52,6 +52,9 @@ import type { MigrationsConfig } from '../../src/shared/infrastructure/migration
 import { MIGRATION_LIST } from '../../src/shared/infrastructure/migrations/migrations.tokens.js';
 import { DEFAULT_GMAIL_CONFIG, gmailConfig } from '../../src/email/infrastructure/gmail.config.js';
 import type { GmailConfig } from '../../src/email/infrastructure/gmail.config.js';
+import type { InstallationDiagnosis } from '../../src/installation/application/ports/installation-diagnosis.js';
+import { installationAddressesOf } from '../../src/installation/infrastructure/installation-addresses.js';
+import { INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from '../../src/installation/installation.tokens.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -137,6 +140,8 @@ export interface TestAppOptions {
   readonly migrations?: { readonly list?: readonly Migration[]; readonly config?: Partial<MigrationsConfig> };
   /** The e-mail channel (`GMAIL_*`, ADR-0048): the OAuth client and Google's endpoints (a fake of them). Left out: no OAuth client, whatever the process environment holds. */
   readonly gmail?: Partial<GmailConfig>;
+  /** The «Instalación» page (ADR-0052 §5): the diagnosis (default: none, never the real probes), `PUBLIC_URL` and the limit of its reads (default: none). */
+  readonly installation?: { readonly diagnosis?: InstallationDiagnosis; readonly publicUrl?: string; readonly rateLimiter?: RateLimiter };
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -178,6 +183,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(schedulerConfig.KEY).useValue({ ...DEFAULT_SCHEDULER_CONFIG, ...options.scheduler } satisfies SchedulerConfig);
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
+  builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
+  builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useValue(installationAddressesOf(options.installation?.publicUrl, { ...DEFAULT_GMAIL_CONFIG, ...options.gmail }.oauth));
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

@@ -1088,6 +1088,29 @@ export interface IdentityProviderList {
   items: IdentityProvider[];
 }
 
+export type InstallationFindingFacts = {[key: string]: string | number | boolean | string[]};
+
+export type InstallationFindingStatus = typeof InstallationFindingStatus[keyof typeof InstallationFindingStatus];
+
+
+export const InstallationFindingStatus = {
+  ok: 'ok',
+  warn: 'warn',
+  fail: 'fail',
+  skip: 'skip',
+} as const;
+
+export interface InstallationFinding {
+  cause?: string;
+  check: string;
+  code: string;
+  facts: InstallationFindingFacts;
+  fix?: string;
+  status: InstallationFindingStatus;
+  text: string;
+  title: string;
+}
+
 export type InstallationSetupStatus = typeof InstallationSetupStatus[keyof typeof InstallationSetupStatus];
 
 
@@ -1098,6 +1121,47 @@ export const InstallationSetupStatus = {
 
 export interface InstallationSetup {
   status: InstallationSetupStatus;
+}
+
+export type InstallationStatusGmailClientSource = typeof InstallationStatusGmailClientSource[keyof typeof InstallationStatusGmailClientSource];
+
+
+export const InstallationStatusGmailClientSource = {
+  ENVIRONMENT: 'ENVIRONMENT',
+  NONE: 'NONE',
+} as const;
+
+export type InstallationStatusGmailClient = {
+  /** @nullable */
+  clientId: string | null;
+  source: InstallationStatusGmailClientSource;
+};
+
+export type InstallationStatusRedirectUris = {
+  /** @nullable */
+  mailboxes: string | null;
+  /** @nullable */
+  signIn: string | null;
+};
+
+export type InstallationStatusSummary = typeof InstallationStatusSummary[keyof typeof InstallationStatusSummary];
+
+
+export const InstallationStatusSummary = {
+  ok: 'ok',
+  warn: 'warn',
+  fail: 'fail',
+} as const;
+
+export interface InstallationStatus {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  checkedAt: string;
+  findings: InstallationFinding[];
+  gmailClient: InstallationStatusGmailClient;
+  /** @nullable */
+  publicUrl: string | null;
+  redirectUris: InstallationStatusRedirectUris;
+  summary: InstallationStatusSummary;
 }
 
 export interface LinkContactCompanyRequest {

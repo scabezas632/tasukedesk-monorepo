@@ -1875,6 +1875,69 @@
         ],
         "type": "object"
       },
+      "InstallationFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "facts": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "status",
+          "code",
+          "title",
+          "text",
+          "facts"
+        ],
+        "type": "object"
+      },
       "InstallationSetup": {
         "additionalProperties": false,
         "properties": {
@@ -1888,6 +1951,82 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "InstallationStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/InstallationFinding"
+            },
+            "type": "array"
+          },
+          "gmailClient": {
+            "additionalProperties": false,
+            "properties": {
+              "clientId": {
+                "nullable": true,
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "ENVIRONMENT",
+                  "NONE"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "clientId"
+            ],
+            "type": "object"
+          },
+          "publicUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "redirectUris": {
+            "additionalProperties": false,
+            "properties": {
+              "mailboxes": {
+                "nullable": true,
+                "type": "string"
+              },
+              "signIn": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "signIn",
+              "mailboxes"
+            ],
+            "type": "object"
+          },
+          "summary": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "summary",
+          "findings",
+          "publicUrl",
+          "redirectUris",
+          "gmailClient"
         ],
         "type": "object"
       },
@@ -7447,6 +7586,86 @@
         },
         "tags": [
           "Installation"
+        ]
+      }
+    },
+    "/v1/installation/status": {
+      "get": {
+        "operationId": "installationSettingsStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationStatus"
+                }
+              }
+            },
+            "description": "The install diagnosis (the checks of doctor) and the addresses to authorize in the OAuth clients"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
         ]
       }
     },
