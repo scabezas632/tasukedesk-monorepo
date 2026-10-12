@@ -76,6 +76,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/companies/{companyId}/domains/{domain}': (_, b) => [probe('attacker', 'DELETE', `/v1/companies/${b.companyId}/domains/b-canary.example.com`, NOT_FOUND)],
   'PUT /v1/companies/{companyId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/companies/${b.companyId}/name`, NOT_FOUND, { name: 'Hijacked' })],
   // The organization's identity providers (ADR-0046 §11): the tenant admin's, unique per tenant (Q2: B's slug and issuer are free in A).
+  // Support mailboxes (ADR-0048): the organization administrator's, or the PRODUCT_ADMIN of the mailbox's product.
+  'GET /v1/mailboxes': () => [probe('attacker', 'GET', '/v1/mailboxes', 200)],
+  'POST /v1/mailboxes': () => [probe('attacker', 'POST', '/v1/mailboxes', 201, { address: 'canary-copy@mail.example.com', productId: null })],
+  'PUT /v1/mailboxes/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/mailboxes/${b.mailboxId}`, NOT_FOUND, { aliases: ['hijack@mail.example.com'], plusAddressing: false })],
+  'POST /v1/mailboxes/{id}/connection': (_, b) => [probe('attacker', 'POST', `/v1/mailboxes/${b.mailboxId}/connection`, NOT_FOUND)],
+  'DELETE /v1/mailboxes/{id}/connection': (_, b) => [probe('attacker', 'DELETE', `/v1/mailboxes/${b.mailboxId}/connection`, NOT_FOUND)],
+  'POST /v1/mailbox-connections': () => [probe('attacker', 'POST', '/v1/mailbox-connections', 422, { state: 'state-of-b', code: 'code-of-b' })],
   'GET /v1/identity-providers': () => [probe('attacker', 'GET', '/v1/identity-providers', 200)],
   'POST /v1/identity-providers': () => [
     probe('attacker', 'POST', '/v1/identity-providers', 201, { kind: 'BRIDGE', slug: 'canary-b', displayName: 'Alpha copy', issuer: 'https://sso.b.example.com', jwksUri: 'https://sso.b.example.com/jwks', ssoUrl: 'https://sso.b.example.com/sso' }),

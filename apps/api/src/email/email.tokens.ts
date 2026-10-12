@@ -5,3 +5,7 @@ export const MAILBOX_ADDRESS_DIRECTORY = Symbol('MailboxAddressDirectory');
 /** The `Mailbox` port: the Gmail adapter (ADR-0048 §1-2). */
 export const MAILBOX = Symbol('Mailbox');
 export const GOOGLE_OAUTH_CLIENT = Symbol('GoogleOAuthClient');
+export const MAILBOX_AUTHORIZER = Symbol('MailboxAuthorizer');
+export const MAILBOX_CONNECTION_ATTEMPTS = Symbol('MailboxConnectionAttemptStore');
+/** What the connection use cases share (`MailboxConnectionDeps`). */
+export const MAILBOX_CONNECTION_DEPS = Symbol('MailboxConnectionDeps');

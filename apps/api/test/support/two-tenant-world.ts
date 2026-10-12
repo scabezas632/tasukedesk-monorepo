@@ -88,6 +88,8 @@ export interface Tenant {
   readonly topicId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
   readonly providerId: string;
+  /** A support mailbox of the product (ADR-0048 §3), registered and not connected. */
+  readonly mailboxId: string;
   readonly refreshToken: string;
   /** The `product-key` and token of the customer who opened the ticket. */
   customer(): Promise<Headers>;
@@ -193,6 +195,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
+      const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
       const contact = await connection.collection('contacts').findOne({ tenantId: toBinary(tenantId) });
       const message = await connection.collection('messages').findOne({ ticketId: toBinary(ticketId) });
@@ -215,11 +218,12 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         statusId,
         topicId,
         providerId: ids.providerId,
+        mailboxId,
         refreshToken: session.refreshToken,
         customer,
         subjectToken,
         secrets: [
-          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, companyId, contactId, ticketId, messageId, statusId, topicId,
+          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, statusId, topicId,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],

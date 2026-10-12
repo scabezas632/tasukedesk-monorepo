@@ -515,6 +515,19 @@ export interface CompanyList {
   nextCursor: string | null;
 }
 
+export interface CompleteMailboxConnectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  state: string;
+}
+
 export interface CompleteOidcSignInRequest {
   /**
      * @minLength 1
@@ -1065,6 +1078,78 @@ export interface LinkTicketCustomerCompanyRequest {
   includeOtherOpenTickets?: boolean;
 }
 
+/**
+ * REVOKED: Google revoked the grant (a password change): connect again.
+ * @nullable
+ */
+export type MailboxDisconnectReason = typeof MailboxDisconnectReason[keyof typeof MailboxDisconnectReason] | null;
+
+
+export const MailboxDisconnectReason = {
+  REVOKED: 'REVOKED',
+  BY_ADMIN: 'BY_ADMIN',
+} as const;
+
+export type MailboxStatus = typeof MailboxStatus[keyof typeof MailboxStatus];
+
+
+export const MailboxStatus = {
+  NOT_CONNECTED: 'NOT_CONNECTED',
+  CONNECTED: 'CONNECTED',
+  DISCONNECTED: 'DISCONNECTED',
+} as const;
+
+export interface Mailbox {
+  address: string;
+  aliases: string[];
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  connectedAt: string | null;
+  /**
+     * REVOKED: Google revoked the grant (a password change): connect again.
+     * @nullable
+     */
+  disconnectReason: MailboxDisconnectReason;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  disconnectedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  isDefault: boolean;
+  /** Replies carry Reply-To: <mailbox>+<ticket number>@<domain> (ADR-0048 §8). */
+  plusAddressing: boolean;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  productId: string | null;
+  status: MailboxStatus;
+}
+
+export interface MailboxAuthorization {
+  authorizationUrl: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  expiresAt: string;
+}
+
+export interface MailboxConnected {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  mailboxId: string;
+}
+
+export interface MailboxCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface MailboxList {
+  items: Mailbox[];
+}
+
 export type Me = AgentMe | ContactMe;
 
 export interface MessageCreated {
@@ -1299,6 +1384,28 @@ export interface RegisterAgentRequest {
      * @maxLength 255
      */
   email?: string;
+}
+
+export interface RegisterMailboxRequest {
+  /**
+     * @minLength 3
+     * @maxLength 254
+     */
+  address: string;
+  /**
+     * @maxItems 10
+     * @items.minLength 3
+     * @items.maxLength 254
+     */
+  aliases?: string[];
+  /** Default true. */
+  plusAddressing?: boolean;
+  /**
+     * The product whose mail this is; null for the default mailbox of the organization (its mail goes to triage).
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  productId: string | null;
 }
 
 export interface RenameCompanyRequest {
@@ -1970,6 +2077,16 @@ export interface UpdateIdentityProviderRequest {
      * @maxLength 2048
      */
   ssoUrl?: string;
+}
+
+export interface UpdateMailboxRequest {
+  /**
+     * @maxItems 10
+     * @items.minLength 3
+     * @items.maxLength 254
+     */
+  aliases: string[];
+  plusAddressing: boolean;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];

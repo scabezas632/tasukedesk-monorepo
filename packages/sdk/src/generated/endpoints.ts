@@ -33,6 +33,7 @@ import type {
   Company,
   CompanyCreated,
   CompanyList,
+  CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureCustomerIdentityRequest,
   ConfigureReplySettingsRequest,
@@ -55,6 +56,10 @@ import type {
   LinkContactCompanyRequest,
   LinkIdentityRequest,
   LinkTicketCustomerCompanyRequest,
+  MailboxAuthorization,
+  MailboxConnected,
+  MailboxCreated,
+  MailboxList,
   Me,
   MessageCreated,
   MoveTopicRequest,
@@ -74,6 +79,7 @@ import type {
   ReadinessStatus,
   RefreshSessionRequest,
   RegisterAgentRequest,
+  RegisterMailboxRequest,
   RenameCompanyRequest,
   RenameStatusRequest,
   RenameTopicRequest,
@@ -111,6 +117,7 @@ import type {
   TriageTicketView,
   TriagedTicket,
   UpdateIdentityProviderRequest,
+  UpdateMailboxRequest,
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
@@ -1164,6 +1171,175 @@ export const installationSetup = async ( options?: Parameters<typeof tasukeFetch
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMailboxesCompleteUrl = () => {
+
+
+
+
+  return `/v1/mailbox-connections`
+}
+
+export const mailboxesComplete = async (completeMailboxConnectionRequest: CompleteMailboxConnectionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MailboxConnected> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<MailboxConnected>(getMailboxesCompleteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeMailboxConnectionRequest)
+  }
+);}
+
+
+
+export const getMailboxesListUrl = () => {
+
+
+
+
+  return `/v1/mailboxes`
+}
+
+export const mailboxesList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<MailboxList> => {
+
+  return tasukeFetch<MailboxList>(getMailboxesListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMailboxesRegisterUrl = () => {
+
+
+
+
+  return `/v1/mailboxes`
+}
+
+export const mailboxesRegister = async (registerMailboxRequest: RegisterMailboxRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MailboxCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<MailboxCreated>(getMailboxesRegisterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(registerMailboxRequest)
+  }
+);}
+
+
+
+export const getMailboxesUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/mailboxes/${encodeURIComponent(String(id))}`
+}
+
+export const mailboxesUpdate = async (id: string,
+    updateMailboxRequest: UpdateMailboxRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getMailboxesUpdateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateMailboxRequest)
+  }
+);}
+
+
+
+export const getMailboxesDisconnectUrl = (id: string,) => {
+
+
+
+
+  return `/v1/mailboxes/${encodeURIComponent(String(id))}/connection`
+}
+
+export const mailboxesDisconnect = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMailboxesDisconnectUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getMailboxesStartUrl = (id: string,) => {
+
+
+
+
+  return `/v1/mailboxes/${encodeURIComponent(String(id))}/connection`
+}
+
+export const mailboxesStart = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<MailboxAuthorization> => {
+
+  return tasukeFetch<MailboxAuthorization>(getMailboxesStartUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

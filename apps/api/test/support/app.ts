@@ -50,6 +50,8 @@ import type { Migration } from '../../src/shared/infrastructure/migrations/migra
 import { migrationsConfig } from '../../src/shared/infrastructure/migrations/migrations.config.js';
 import type { MigrationsConfig } from '../../src/shared/infrastructure/migrations/migrations.config.js';
 import { MIGRATION_LIST } from '../../src/shared/infrastructure/migrations/migrations.tokens.js';
+import { DEFAULT_GMAIL_CONFIG, gmailConfig } from '../../src/email/infrastructure/gmail.config.js';
+import type { GmailConfig } from '../../src/email/infrastructure/gmail.config.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -133,6 +135,8 @@ export interface TestAppOptions {
    * allowed, no version recorded, whatever the process environment holds.
    */
   readonly migrations?: { readonly list?: readonly Migration[]; readonly config?: Partial<MigrationsConfig> };
+  /** The e-mail channel (`GMAIL_*`, ADR-0048): the OAuth client and Google's endpoints (a fake of them). Left out: no OAuth client, whatever the process environment holds. */
+  readonly gmail?: Partial<GmailConfig>;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -173,6 +177,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   builder = builder.overrideProvider(schedulerConfig.KEY).useValue({ ...DEFAULT_SCHEDULER_CONFIG, ...options.scheduler } satisfies SchedulerConfig);
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
+  builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

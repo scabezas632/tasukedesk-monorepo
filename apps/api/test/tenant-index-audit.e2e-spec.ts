@@ -41,7 +41,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'support_mailboxes', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'messages', 'products', 'mailbox_connection_attempts', 'status_catalogs', 'support_mailboxes', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
   // exception of the chokepoint) asks for it with the attachment id on every read and delete.
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
@@ -57,6 +57,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"status":1,"leaseExpiresAt":1}', reason: 'The reclaim of expired leases: one dispatcher (relay) serves every tenant, as for the claim.' },
   { collection: 'outbox', key: '{"aggregateType":1,"aggregateId":1,"aggregateVersion":1}', reason: 'Replay and debugging by aggregate id, which is unique across tenants; no request reads it.' },
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
+  { collection: 'mailbox_connection_attempts', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a mailbox connection attempt once it expired (ADR-0048 §2).' },
   { collection: 'migrations', key: ID_KEY, reason: 'The data migrations applied to this database (docs/14), keyed by the migration id: about the database, not about a tenant.' },
   // The scheduler's queue (ADR-0006): one runner claims due tasks across tenants and runs each in the tenant of its task. The dedupe index leads with tenantId.
   { collection: 'scheduled_tasks', key: ID_KEY, reason: 'Task ids are unique in the whole installation; the Scheduler port filters by them through the chokepoint.' },

@@ -21,12 +21,30 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import type { MailboxAddressDirectory } from './application/ports/mailbox-address.directory.js';
-import { GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
+import { GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, MAILBOX_AUTHORIZER, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_CONNECTION_DEPS, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
 import { GmailMailbox } from './infrastructure/gmail/gmail-mailbox.js';
 import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js';
 import { gmailConfig } from './infrastructure/gmail.config.js';
 import { mailboxAddressModelOf, MongoMailboxAddressDirectory } from './infrastructure/persistence/mongo-mailbox-address.directory.js';
 import { MongoSupportMailboxRepository } from './infrastructure/persistence/mongo-support-mailbox.repository.js';
+import { MailboxConnectionAttemptSchema, MongoConnectionAttemptStore } from './infrastructure/persistence/mongo-connection-attempt.store.js';
+import type { MailboxConnectionAttemptDoc } from './infrastructure/persistence/mongo-connection-attempt.store.js';
+import { CryptoConnectionSecrets, GmailAuthorizer } from './infrastructure/gmail/gmail-authorizer.js';
+import { MailboxesController } from './infrastructure/http/mailboxes.controller.js';
+import { ListMailboxes } from './application/list-mailboxes.js';
+import { RegisterMailbox } from './application/register-mailbox.js';
+import { UpdateMailbox } from './application/update-mailbox.js';
+import { CompleteMailboxConnection, DisconnectMailbox, StartMailboxConnection } from './application/mailbox-connection.js';
+import type { MailboxConnectionDeps } from './application/mailbox-connection.js';
+import type { Mailbox } from './application/ports/mailbox.js';
+import type { MailboxAuthorizer, MailboxConnectionAttemptStore, MailboxProductDirectory } from './application/ports/mailbox-connection.js';
+import type { SupportMailboxRepository } from './domain/support-mailbox.repository.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
+import { ProductsModule } from '../products/products.module.js';
+import { PRODUCT_EXISTENCE_DIRECTORY } from '../products/products.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { SupportMailboxSchema } from './infrastructure/persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from './infrastructure/persistence/support-mailbox.schema.js';
 
@@ -45,8 +63,10 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, ConfigModule.forFeature(gmailConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ConfigModule.forFeature(gmailConfig)],
+  controllers: [MailboxesController],
   providers: [
+    AgentAuthGuard,
     EmailEventRegistration,
     { provide: SUPPORT_MAILBOX_MODEL, useFactory: (models: TenantModels) => models.model<SupportMailboxDoc>('SupportMailbox', SupportMailboxSchema), inject: [TENANT_MODELS] },
     {
@@ -71,6 +91,39 @@ class EmailEventRegistration implements OnModuleInit {
       useFactory: (oauth: GoogleOAuthClient, sealer: SecretSealer, config: ConfigType<typeof gmailConfig>, clock: Clock) => new GmailMailbox({ oauth, sealer, gmailApiUrl: config.endpoints.gmailApiUrl, clock }),
       inject: [GOOGLE_OAUTH_CLIENT, SECRET_SEALER, gmailConfig.KEY, CLOCK],
     },
+    {
+      provide: MAILBOX_AUTHORIZER,
+      useFactory: (oauth: GoogleOAuthClient, config: ConfigType<typeof gmailConfig>) => new GmailAuthorizer(oauth, config.oauth),
+      inject: [GOOGLE_OAUTH_CLIENT, gmailConfig.KEY],
+    },
+    {
+      provide: MAILBOX_CONNECTION_ATTEMPTS,
+      useFactory: (models: TenantModels, tenants: TenantContext) => new MongoConnectionAttemptStore(new TenantScopedCollection(models.model<MailboxConnectionAttemptDoc>('MailboxConnectionAttempt', MailboxConnectionAttemptSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: MAILBOX_CONNECTION_DEPS,
+      useFactory: (
+        mailboxes: SupportMailboxRepository,
+        attempts: MailboxConnectionAttemptStore,
+        authorizer: MailboxAuthorizer,
+        sealer: SecretSealer,
+        mailbox: Mailbox,
+        clock: Clock,
+        contexts: DomainContextFactory,
+      ): MailboxConnectionDeps => ({ mailboxes, attempts, authorizer, sealer, secrets: new CryptoConnectionSecrets(), mailbox, clock, contexts, onConnected: () => Promise.resolve() }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_AUTHORIZER, SECRET_SEALER, MAILBOX, CLOCK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: StartMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new StartMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },
+    { provide: CompleteMailboxConnection, useFactory: (deps: MailboxConnectionDeps) => new CompleteMailboxConnection(deps), inject: [MAILBOX_CONNECTION_DEPS] },
+    { provide: DisconnectMailbox, useFactory: (deps: MailboxConnectionDeps) => new DisconnectMailbox(deps), inject: [MAILBOX_CONNECTION_DEPS] },
+    { provide: ListMailboxes, useFactory: (mailboxes: SupportMailboxRepository) => new ListMailboxes(mailboxes), inject: [SUPPORT_MAILBOX_REPOSITORY] },
+    {
+      provide: RegisterMailbox,
+      useFactory: (mailboxes: SupportMailboxRepository, products: MailboxProductDirectory, contexts: DomainContextFactory) => new RegisterMailbox(mailboxes, products, contexts),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, PRODUCT_EXISTENCE_DIRECTORY, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: UpdateMailbox, useFactory: (mailboxes: SupportMailboxRepository, contexts: DomainContextFactory) => new UpdateMailbox(mailboxes, contexts), inject: [SUPPORT_MAILBOX_REPOSITORY, DOMAIN_CONTEXT_FACTORY] },
   ],
   exports: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_ADDRESS_DIRECTORY, MAILBOX],
 })
