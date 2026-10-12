@@ -76,6 +76,12 @@ describe('«Configurar Tasuke»: the first administrator claimed with the setup 
     expect(await response.json()).toMatchObject({ data: { code: 'SETUP_CODE_INVALID' } });
   });
 
+  it('never reads another refusal of the start as a wrong code (still never a 401)', async () => {
+    const response = await claim({ code: 'other-refusal', provider: 'dev-oidc' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ data: { code: 'AUTHENTICATION_FAILED' } });
+  });
+
   it('passes the brake of the API on with its Retry-After', async () => {
     const response = await claim({ code: 'rate-limited', provider: 'dev-oidc' });
     expect([response.status, response.headers.get('retry-after')]).toEqual([429, '7']);

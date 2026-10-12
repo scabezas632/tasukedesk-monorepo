@@ -19,12 +19,15 @@ export function refuseOnHostedPanel(event: H3Event): void {
 }
 
 /**
- * What a refused start of a claim says to the screen: the API's generic 401 is the code (the only part of the start the person typed), its brake is passed on with
- * `Retry-After`, an API that cannot be reached is said so; anything else is unknown. Never the code itself.
+ * What a refused start of a claim says to the screen. The API tells a wrong setup code apart (401 `SETUP_CODE_INVALID`); any other 401 is the generic refusal of a
+ * sign-in (an unknown provider, a redirect URI it did not register) and is said as such, never as a wrong code. Both answer 400, never 401: the SPA reads any 401 as an
+ * ended session and leaves for the login page. The brake is passed on with `Retry-After`, an API that cannot be reached is said so; anything else is unknown. Never the
+ * code itself.
  */
 export function setupFailure(event: H3Event, error: unknown): never {
-  // 400, never 401: the SPA reads any 401 as an ended session and leaves for the login page.
-  if (error instanceof TasukeApiError && error.status === 401) throw createError({ statusCode: 400, data: { code: 'SETUP_CODE_INVALID' } });
+  if (error instanceof TasukeApiError && error.status === 401) {
+    throw createError({ statusCode: 400, data: { code: error.code === 'SETUP_CODE_INVALID' ? 'SETUP_CODE_INVALID' : 'AUTHENTICATION_FAILED' } });
+  }
   if (error instanceof TasukeApiError && error.status === 429) {
     if (error.retryAfterSeconds !== undefined) setResponseHeader(event, 'Retry-After', error.retryAfterSeconds);
     throw createError({ statusCode: 429, data: { code: 'RATE_LIMITED' } });

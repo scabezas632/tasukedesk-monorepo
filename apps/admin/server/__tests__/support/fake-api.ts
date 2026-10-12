@@ -100,7 +100,9 @@ export async function startFakeApi(): Promise<FakeApi> {
       if (request.method === 'POST' && path === '/v1/auth/oidc/authorizations') {
         const { provider, setupCode } = (body ?? {}) as { provider?: string; setupCode?: string };
         if (provider === 'rate-limited' || setupCode === 'rate-limited') return problem(response, 429, 'RATE_LIMITED', { 'retry-after': '7' });
-        if (setupCode !== undefined && setupCode !== 'GOOD-CODE') return problem(response, 401, 'AUTHENTICATION_FAILED'); // ADR-0052: a setup code the API does not know
+        // ADR-0052: `other-refusal` is a start the API refuses for another reason (the generic 401); any other unknown code is its own 401 SETUP_CODE_INVALID.
+        if (setupCode === 'other-refusal') return problem(response, 401, 'AUTHENTICATION_FAILED');
+        if (setupCode !== undefined && setupCode !== 'GOOD-CODE') return problem(response, 401, 'SETUP_CODE_INVALID');
         if (provider !== 'dev-oidc') return problem(response, 401, 'AUTHENTICATION_FAILED');
         attempts += 1;
         const state = `api-state-${String(attempts)}`;

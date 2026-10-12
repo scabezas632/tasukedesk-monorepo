@@ -20,20 +20,43 @@ export interface SetupStack {
   stop(): Promise<void>;
 }
 
-/** Collects the API's standard output and resolves with the setup code of its first `installation_setup_code` line. */
-function readSetupCode(api: ChildProcess): Promise<string> {
-  return new Promise((resolve, reject) => {
+/**
+ * Collects the API's standard output and resolves with the setup code of its first `installation_setup_code` line. It rejects when the API exits first or after 60 s,
+ * and `cancel` (the stack failed or stopped first) settles it and drops its timer and listeners, so no rejection is left unhandled and nothing keeps the worker alive.
+ */
+function readSetupCode(api: ChildProcess): { readonly code: Promise<string>; cancel(): void } {
+  let cleanup = (): void => undefined;
+  const code = new Promise<string>((resolve, reject) => {
     let seen = '';
-    const timer = setTimeout(() => reject(new Error('the API wrote no setup code to its log within 60 s')), 60_000);
-    api.stdout?.on('data', (chunk: Buffer) => {
+    const onData = (chunk: Buffer): void => {
       seen = (seen + chunk.toString('utf8')).slice(-20_000);
       const found = /installation_setup_code setupCode=([0-9A-Z-]+)/.exec(seen);
       if (found?.[1] !== undefined) {
-        clearTimeout(timer);
+        cleanup();
         resolve(found[1]);
       }
-    });
+    };
+    const onExit = (): void => {
+      cleanup();
+      reject(new Error('the API exited before it wrote a setup code to its log'));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('the API wrote no setup code to its log within 60 s'));
+    }, 60_000);
+    cleanup = () => {
+      clearTimeout(timer);
+      api.stdout?.off('data', onData);
+      api.off('exit', onExit);
+    };
+    api.stdout?.on('data', onData);
+    api.once('exit', onExit);
   });
+  code.catch(() => undefined); // awaited later, or abandoned on a failed start: never an unhandled rejection
+  return {
+    code,
+    cancel: () => cleanup(),
+  };
 }
 
 export async function startSetupStack(): Promise<SetupStack> {
@@ -44,7 +67,9 @@ export async function startSetupStack(): Promise<SetupStack> {
   const secret = randomBytes(32).toString('base64url');
   const callback = `${setupUrls.admin}/auth/oidc/callback`;
   const children: Array<{ readonly child: ChildProcess; readonly name: string; readonly port: number }> = [];
+  let setupCode: ReturnType<typeof readSetupCode> | undefined;
   const stop = async (): Promise<void> => {
+    setupCode?.cancel();
     await Promise.allSettled(children.map(({ child, name, port }) => stopGroup(child, { name, port })));
     await memory?.stop();
   };
@@ -72,7 +97,7 @@ export async function startSetupStack(): Promise<SetupStack> {
       'pipe',
     );
     children.push({ name: 'setup api', port: setupPorts.api, child: api });
-    const setupCode = readSetupCode(api);
+    setupCode = readSetupCode(api);
     children.push({
       name: 'setup admin',
       port: setupPorts.admin,
@@ -85,7 +110,7 @@ export async function startSetupStack(): Promise<SetupStack> {
       }),
     });
     await Promise.all([waitFor('setup api', `${setupUrls.api}/v1/health`), waitFor('setup admin', `${setupUrls.admin}/api/auth/providers`)]);
-    return { setupCode: await setupCode, stop };
+    return { setupCode: await setupCode.code, stop };
   } catch (error) {
     await stop();
     throw error;
