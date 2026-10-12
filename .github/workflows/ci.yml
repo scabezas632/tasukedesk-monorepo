@@ -53,6 +53,8 @@ jobs:
       - name: Boundary checks
         run: pnpm check:boundaries
 
+      # Includes the documentation site (apps/site): `typecheck` runs `astro check` and `build` fails on a broken
+      # internal link or heading fragment in the published guides (starlight-links-validator).
       - name: Lint, typecheck, test and build
         run: pnpm turbo run lint typecheck test build
 
