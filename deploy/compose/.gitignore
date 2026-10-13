@@ -7,3 +7,6 @@ panel.secrets.env
 sites/*.caddy
 backups/
 !.env.example
+
+# Staging folder of an interrupted scripts/install.sh run (it may hold secrets).
+.install.*/

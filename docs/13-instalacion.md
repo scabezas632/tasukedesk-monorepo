@@ -22,12 +22,14 @@ La instalación propia pide lo mínimo ([ADR-0052](adr/0052-instalacion-sin-fric
 
 1. **Un registro DNS** que apunte al servidor (por ejemplo `desk.tuempresa.com`); Caddy obtiene el certificado solo.
 2. **El cliente OAuth de Google** (ID y secreto), con la dirección de retorno `https://desk.tuempresa.com/auth/oidc/callback`.
-3. **`./scripts/init.sh`** en el kit: crea los archivos de configuración y genera las contraseñas de MongoDB y las
-   claves de la instalación. Después se completan `PUBLIC_URL`, `ACME_EMAIL` y la versión en `.env`, y el ID, el
-   secreto y el dominio de Google en `api.env`. Al terminar, `init.sh` imprime los pasos que faltan con los valores de
-   la instalación (`./scripts/next-steps.sh` los repite cuando haga falta).
-4. **`docker compose up -d --wait`**, y `docker compose run --rm api doctor` para revisar la instalación
-   ([14](14-operacion.md#diagnóstico)).
+3. **`./scripts/install.sh`** en el kit (recomendado): pregunta la versión, la dirección, MongoDB (el del kit o uno
+   externo como Atlas), Google, la casilla de Gmail y dónde guardar los adjuntos; escribe los archivos de
+   configuración, genera las contraseñas de MongoDB y las claves de la instalación, valida todo con
+   `docker compose config` y, si se le pide, arranca el servicio. Al terminar imprime los pasos que faltan con los
+   valores de la instalación (`./scripts/next-steps.sh` los repite cuando haga falta). La vía manual
+   (`./scripts/init.sh` y completar los archivos a mano) sigue disponible: [paso 4](#4-copiar-el-kit-y-crear-la-configuración).
+4. **`docker compose up -d --wait`** (si el instalador no lo hizo), y `docker compose run --rm api doctor` para revisar
+   la instalación ([14](14-operacion.md#diagnóstico)).
 5. **Abrir `https://desk.tuempresa.com`**, seguir «¿Primera vez? Configurar Tasuke», escribir el código de
    configuración que la API dejó en su log (`docker compose logs api | grep installation_setup_code`) y entrar con
    Google: esa persona queda como administradora de la organización.
@@ -81,7 +83,8 @@ El perfil estándar (RabbitMQ y los roles `worker` y `scheduler` por separado) t
   claves de Google.
 - Un registro DNS (A o AAAA) que apunte al servidor.
 - Una cuenta de administración de Google Workspace para crear el cliente OAuth.
-- `openssl` 1.1.1 o posterior en el servidor, para `scripts/init.sh` (está en casi cualquier Linux).
+- `openssl` 1.1.1 o posterior en el servidor, para `scripts/init.sh` y `scripts/install.sh` (está en casi cualquier
+  Linux). Los scripts del kit son de `sh` (POSIX): no hace falta Node ni otra herramienta en el servidor.
 - Acceso de lectura a las imágenes publicadas en GHCR, que por ahora son privadas: una cuenta de servicio de GitHub y
   su token con `read:packages` ([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)). O, para construir
   las imágenes en lugar de descargarlas, Git y el repositorio.
@@ -150,7 +153,60 @@ respuestas a tickets de correo esperan.
 ## 4. Copiar el kit y crear la configuración
 
 Copiar la carpeta `deploy/compose` del repositorio en la misma versión que las imágenes (la etiqueta `vX.Y.Z`) al
-servidor, por ejemplo a `/opt/tasuke`, y correr el script de primer arranque:
+servidor, por ejemplo a `/opt/tasuke`. Después, el instalador (recomendado) o la configuración a mano.
+
+### Con el instalador (recomendado)
+
+```bash
+cd /opt/tasuke
+./scripts/install.sh
+```
+
+Pregunta, en orden, y ofrece entre corchetes el valor que toma con Enter:
+
+| Pregunta | Qué escribe |
+|---|---|
+| Versión a instalar (la del paso 1, sin la `v`) | `TASUKE_VERSION` en `.env` |
+| Dirección pública: `https://desk.tuempresa.com`, o `http://localhost:8080` para probar (`http` solo en `localhost` o `127.0.0.1`) | `PUBLIC_URL`, y `HTTP_PORT` o `HTTPS_PORT` si la dirección lleva puerto |
+| Correo para la autoridad de certificados (solo con `https`) | `ACME_EMAIL` |
+| MongoDB: el replica set del kit, o uno externo (Atlas o propio) con su cadena de conexión | Con uno externo, `COMPOSE_FILE` y `MONGODB_URI` en `.env` ([MongoDB externo](#mongodb-externo)) |
+| Ingreso con Google Workspace (opcional ahora): ID y secreto del cliente del paso 3 y dominios del Workspace | `AGENT_IDENTITY_PROVIDERS` y `GOOGLE_CLIENT_SECRET` en `api.env` |
+| Cliente de Gmail para la casilla (opcional) | `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` en `api.env` |
+| Adjuntos: GridFS (por defecto) o S3, con bucket, región, prefijo, clave KMS, endpoint y credenciales opcionales | `ATTACHMENT_*` (y `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) en `api.env` ([Adjuntos](#adjuntos)) |
+
+Los secretos se escriben sin eco y **nunca se muestran**: el resumen final dice solo si están definidos. Con las
+respuestas confirmadas escribe `.env`, `api.env` y `panel.env` (permisos `600`; primero en una carpeta temporal y
+después en su lugar), corre `scripts/init.sh` para las contraseñas de MongoDB y las claves de la instalación, valida
+con `docker compose config`, pregunta si arranca el servicio (`docker compose up -d --wait`, con `docker login ghcr.io`
+hecho antes mientras los paquetes sean privados) y termina con `scripts/next-steps.sh`.
+
+Sin Google, la instalación arranca igual, pero la primera persona reclama la instalación **entrando** con Google: los
+pasos que faltan lo recuerdan, y basta completar `AGENT_IDENTITY_PROVIDERS` y `GOOGLE_CLIENT_SECRET` en `api.env` (las
+líneas quedan comentadas como modelo) y `docker compose up -d`.
+
+**Sin preguntas**, para automatizar: `--non-interactive`, los valores en opciones o variables de entorno, y los secretos
+**solo** en variables de entorno (una opción los dejaría a la vista en la lista de procesos). `./scripts/install.sh --help`
+lista todo.
+
+```bash
+MONGODB_URI='mongodb+srv://tasuke:…@cluster0.abcde.mongodb.net/tasuke?retryWrites=true&w=majority' \
+GOOGLE_CLIENT_SECRET='…' \
+./scripts/install.sh --non-interactive --start \
+  --tasuke-version 1.4.2 --public-url https://desk.tuempresa.com --acme-email operaciones@tuempresa.com \
+  --mongo external --google-client-id 1234-abc.apps.googleusercontent.com --google-domains tuempresa.com
+```
+
+**No pisa una instalación.** Si ya existe `.env`, `api.env` o `panel.env`, se niega sin tocar nada (código de salida
+2). Con `--force` los vuelve a escribir a partir de las respuestas, pero conserva del `.env` anterior el nombre de la
+base, los usuarios, las contraseñas de MongoDB y la clave del replica set (la base ya los usa), y nunca reemplaza
+`api.secrets.env` ni `panel.secrets.env`. Lo demás que se haya editado a mano en esos tres archivos se pierde: copiarlo
+antes. Códigos de salida: 0 terminado, 1 falló un paso (por ejemplo `docker compose config` o el arranque), 2 rechazado
+(configuración existente, o un valor que falta o no es válido).
+
+`deploy/compose/ci/install-smoke.sh` prueba el instalador en una copia del kit (respuestas por tubería, sin preguntas,
+`--force` con MongoDB externo, rechazos) y corre en CI.
+
+### A mano
 
 ```bash
 cd /opt/tasuke
@@ -208,14 +264,40 @@ bucket S3 privado, en `api.env`:
 | `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE` | Opcionales: los límites (10 MB, 25 MB, 18 MB y 10 por defecto) |
 | `ATTACHMENT_EXTRA_TYPES` | Opcional: `zip` para aceptar archivos comprimidos, bajo la responsabilidad de la instalación |
 
-No se configuran claves de acceso: el SDK usa su cadena de credenciales por defecto (en EKS, el rol del pod por IRSA). El
-rol necesita `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `<bucket>/<prefijo>/*` (y `kms:GenerateDataKey` y
+No se escriben claves de acceso si el servidor tiene un rol: el SDK usa su cadena de credenciales por defecto (en EKS, el
+rol del pod por IRSA; en EC2, el perfil de instancia, con IMDSv2 y un límite de saltos de 2 para que lo alcance un
+contenedor). En un servidor fuera de AWS, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` en `api.env` (el instalador las
+pregunta), de un usuario de IAM con solo estos permisos y sin acceso a la consola. El rol (o el usuario) necesita `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `<bucket>/<prefijo>/*` (y `kms:GenerateDataKey` y
 `kms:Decrypt` con una clave KMS); no necesita listar el bucket. Si falta un permiso, `GET /v1/health/ready` responde 503 y
 el log de la API dice cuál (`attachment_store_probe_failed code=S3_PUT_OBJECT_DENIED permission=s3:PutObject`).
 
+### MongoDB externo
+
+En lugar del servicio `mongo` del kit, la API puede usar un MongoDB externo: un cluster de MongoDB Atlas (los requisitos
+del cluster, del usuario y de la red están en [15 §2](15-despliegue-en-kubernetes.md#2-mongodb-atlas)) o un replica set
+propio. El instalador lo configura; a mano, en `.env`:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml
+MONGODB_URI='mongodb+srv://<usuario>:<contraseña>@<cluster>.<id>.mongodb.net/tasuke?retryWrites=true&w=majority&appName=tasuke-desk'
+```
+
+- `compose.external-mongo.yaml` deja fuera el servicio `mongo` y entrega `MONGODB_URI` a la API. `COMPOSE_FILE` en `.env`
+  hace que todos los comandos de Compose lo usen; con imágenes propias, los tres:
+  `COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml:compose.build.yaml`.
+- La cadena va entre comillas simples (Compose la toma literal, aunque la contraseña tenga `$`), en una línea, y nombra
+  la base de la organización (`/tasuke`); el directorio es `<base>_directory`. El usuario necesita `readWrite` sobre las
+  dos y nada más.
+- El servidor tiene que estar permitido en el acceso de red de la base: en Atlas, su IP pública en la lista de acceso
+  (nunca `0.0.0.0/0`).
+- Los valores `MONGO_*` de `.env` quedan sin uso. `scripts/backup.sh` y `scripts/restore.sh` trabajan sobre el servicio
+  del kit: con una base externa, el respaldo es el del proveedor (en Atlas, Cloud Backup con restauración continua,
+  [15 «Respaldo»](15-despliegue-en-kubernetes.md#respaldo)). Los secretos del kit se respaldan igual
+  ([14](14-operacion.md#respaldo)).
+
 ## 5. Revisar los secretos generados
 
-Este paso no genera nada: `scripts/init.sh` (paso 4) ya escribió los secretos, en archivos temporales que renombra
+Este paso no genera nada: `scripts/init.sh` (paso 4, también cuando lo corre el instalador) ya escribió los secretos, en archivos temporales que renombra
 recién cuando están completos, así que una ejecución interrumpida no deja archivos a medias. Si un archivo de secretos
 existe pero le falta un valor, el script se detiene y lo dice: restaurarlo del respaldo; borrarlo solo si nada arrancó
 nunca con él. Qué hay en cada archivo y qué pasa si se pierde:
@@ -307,7 +389,8 @@ valiendo (ganan sobre las generadas).
 
 Para probar en la propia máquina, sin DNS ni certificado: en `.env`, `PUBLIC_URL=http://localhost:8080` y
 `HTTP_PORT=8080` (Caddy escucha en el puerto publicado y sirve `http` en `localhost`), y en la consola de Google la
-dirección de retorno `http://localhost:8080/auth/oidc/callback`. El resto de la guía no cambia. `http` solo se acepta
+dirección de retorno `http://localhost:8080/auth/oidc/callback`. El instalador escribe `HTTP_PORT` solo a partir de la
+dirección. El resto de la guía no cambia. `http` solo se acepta
 en `localhost` o `127.0.0.1`: para una instalación real, el nombre con `https`.
 
 ## Primeros pasos
@@ -400,6 +483,8 @@ Para probar Tasuke junto al sistema actual (por ejemplo Zendesk) sin escribir nu
 |---|---|---|
 | Cualquier síntoma, para empezar | — | `docker compose run --rm api doctor`: cada problema trae su código, su causa y qué hacer ([14](14-operacion.md#diagnóstico)) |
 | `api` no llega a `healthy` | Configuración inválida o un valor de ejemplo sin reemplazar | `docker compose logs api`: el error de arranque nombra la variable (`Invalid environment configuration: …`), nunca el valor |
+| `install.sh: this installation is already configured` | Ya existe `.env`, `api.env` o `panel.env`; el instalador no pisa una instalación | Editar esos archivos, o `./scripts/install.sh --force` (conserva las credenciales de MongoDB y los archivos de secretos) |
+| `install.sh: no answer for: …` | Las respuestas por tubería se terminaron antes que las preguntas | Completar las respuestas, o `--non-interactive` con opciones y variables de entorno |
 | `mongo` queda `unhealthy` después de cambiar contraseñas en `.env` | Los usuarios se crean solo con el volumen vacío: el cambio en `.env` no cambia la base | Volver al valor anterior, o cambiar la contraseña en la base con `docker compose exec mongo mongosh -u root -p` (`db.getSiblingDB("admin").changeUserPassword(…)`) y después en `.env` |
 | `mongo` no arranca: `MONGO_REPLICA_SET_KEY is not set` | Falta la clave del replica set en `.env` | Generarla (paso 5) |
 | Caddy no obtiene el certificado | El DNS no apunta al servidor, el puerto 80 está cerrado o se alcanzó el límite de Let's Encrypt | `docker compose logs caddy`; corregir el DNS o el firewall y `docker compose restart caddy` |

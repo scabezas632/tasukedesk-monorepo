@@ -126,6 +126,25 @@ jobs:
           cp panel.env.example panel.env
           docker compose config --quiet
 
+  # SP-13e: the Compose kit's scripts pass shellcheck, and the installer (deploy/compose/scripts/install.sh) writes,
+  # refuses and validates as docs/13 says: piped answers, --non-interactive, --force with an external MongoDB, and
+  # never a secret in its output. Only `docker compose config` runs; nothing is pulled or started.
+  compose-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck the Compose kit's scripts
+        run: |
+          shellcheck --version
+          shellcheck deploy/compose/scripts/*.sh deploy/compose/mongo/*.sh deploy/compose/ci/*.sh
+
+      - name: Installer smoke tests
+        run: sh deploy/compose/ci/install-smoke.sh
+
   # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
   # objects. No cluster is involved. Tools are pinned by version and checksum.
   helm-chart:

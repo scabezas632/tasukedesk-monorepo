@@ -1,0 +1,21 @@
+# Optional override: the API uses an external MongoDB (Atlas or a replica set of the company's own) instead of the
+# bundled `mongo` service (docs/13-instalacion.md, "MongoDB externo"). `scripts/install.sh` sets it up; by hand, in `.env`:
+#
+#   COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml
+#   MONGODB_URI='mongodb+srv://<user>:<password>@<cluster>/<database>?retryWrites=true&w=majority&appName=tasuke-desk'
+#
+# Single quotes: Compose then takes the value literally (a `$` in the password is not read as a variable). The URI must
+# name the organization database; the API's user needs readWrite on it and on `<database>_directory` (docs/15, step 2).
+# The server must be allowed by the database's network access (for Atlas: this server's public IP in the access list).
+# The bundled service is left out (only the `bundled-mongo` profile would start it) and `scripts/backup.sh` does not
+# apply: back up with the provider's own tools (Atlas Cloud Backup).
+
+services:
+  mongo:
+    profiles: [bundled-mongo]
+
+  api:
+    environment:
+      MONGODB_URI: ${MONGODB_URI:?set MONGODB_URI in .env (compose.external-mongo.yaml)}
+    # The API reaches the database over the edge network's route to the internet; nothing to wait for here.
+    depends_on: !reset {}

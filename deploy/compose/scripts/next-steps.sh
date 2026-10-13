@@ -38,7 +38,13 @@ echo "Next steps (docs/13-instalacion.md):"
 if has_placeholder .env || has_placeholder api.env; then
   say "Replace every <placeholder> left in .env (PUBLIC_URL, ACME_EMAIL, TASUKE_VERSION) and api.env (the Google client)."
 fi
-say "In Google Cloud, give the OAuth client this authorized redirect URI:" "$public_url/auth/oidc/callback"
+if [ -z "$(value_of AGENT_IDENTITY_PROVIDERS api.env)" ]; then
+  say "Sign-in is not configured yet, and the first administrator claims the installation by signing in: create the" \
+    "Google OAuth client (docs/13, step 3), set AGENT_IDENTITY_PROVIDERS and GOOGLE_CLIENT_SECRET in api.env (the" \
+    "commented lines show the shape), then docker compose up -d. Its authorized redirect URI:" "$public_url/auth/oidc/callback"
+else
+  say "In Google Cloud, give the OAuth client this authorized redirect URI:" "$public_url/auth/oidc/callback"
+fi
 say "Start the stack:" "docker compose up -d --wait"
 say "Diagnose the installation (exit 0 all good, 1 a failure, 2 warnings only; docs/14-operacion.md):" "docker compose run --rm api doctor"
 say "Claim the installation as its first administrator with the setup code of the API log (valid 24 hours):" \

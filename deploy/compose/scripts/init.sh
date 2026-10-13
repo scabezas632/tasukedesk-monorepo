@@ -3,6 +3,8 @@
 #
 #   ./scripts/init.sh
 #
+# scripts/install.sh (the interactive installer) runs it too, after writing the answers into the same files.
+#
 # - Creates .env, api.env and panel.env from their examples when they do not exist yet.
 # - Replaces the <generated ...> placeholders of .env (the MongoDB passwords and the replica set key).
 # - Writes the installation's keys ONCE into api.secrets.env (the agents' token signing key, its id, the session
@@ -60,7 +62,7 @@ API_KEYS="AGENT_TOKEN_SIGNING_KEY AGENT_TOKEN_KEY_ID AGENT_SESSION_TOKEN_SECRET 
 PANEL_KEYS="NUXT_SESSION_PASSWORD"
 
 # Whether every key of $2 has a non-empty value in file $1 (a value in single quotes counts without them).
-complete() {
+has_all_keys() {
   for key in $2; do
     grep -Eq "^$key=.+" "$1" || return 1
     grep -Eq "^$key=''$" "$1" && return 1
@@ -74,7 +76,7 @@ complete() {
 write_secrets() {
   target=$1 keys=$2 generator=$3
   if [ -e "$target" ]; then
-    if complete "$target" "$keys"; then
+    if has_all_keys "$target" "$keys"; then
       echo "kept     $target"
       return 0
     fi
@@ -84,7 +86,7 @@ write_secrets() {
   tmp=$(mktemp "$target.XXXXXX")
   trap 'rm -f "$tmp"' EXIT INT TERM HUP
   "$generator" > "$tmp"
-  complete "$tmp" "$keys" || { echo "init.sh: could not generate $target (is openssl 1.1.1 or newer?)" >&2; exit 1; }
+  has_all_keys "$tmp" "$keys" || { echo "init.sh: could not generate $target (is openssl 1.1.1 or newer?)" >&2; exit 1; }
   mv "$tmp" "$target"
   trap - EXIT INT TERM HUP
   echo "created  $target"
@@ -114,5 +116,8 @@ panel_secrets() {
 write_secrets api.secrets.env "$API_KEYS" api_secrets
 write_secrets panel.secrets.env "$PANEL_KEYS" panel_secrets
 
-# What is left, with this installation's values (the Google redirect URI, the diagnosis, the setup code).
-sh ./scripts/next-steps.sh
+# What is left, with this installation's values (the Google redirect URI, the diagnosis, the setup code). scripts/install.sh
+# sets TASUKE_INIT_SKIP_NEXT_STEPS=1 and prints them itself, after validating and maybe starting the stack.
+if [ "${TASUKE_INIT_SKIP_NEXT_STEPS:-}" != 1 ]; then
+  sh ./scripts/next-steps.sh
+fi
