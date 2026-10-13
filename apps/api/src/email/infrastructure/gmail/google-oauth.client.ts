@@ -6,13 +6,13 @@ export const GOOGLE_ENDPOINTS = {
   gmailApiUrl: 'https://gmail.googleapis.com',
 } as const;
 
-export interface GoogleOAuthConfig {
+export interface GoogleOAuthCredentials {
   readonly clientId: string;
   readonly clientSecret: string;
-  readonly authorizationUrl: string;
-  readonly tokenUrl: string;
-  readonly revokeUrl: string;
 }
+
+/** Google's endpoints and the client: fixed, or read when it is used (`credentials`, ADR-0052 §5: the client saved from the panel), once per call. */
+export type GoogleOAuthConfig = { readonly authorizationUrl: string; readonly tokenUrl: string; readonly revokeUrl: string } & (GoogleOAuthCredentials | { readonly credentials: () => GoogleOAuthCredentials });
 
 export type TokenRefresh = { readonly kind: 'OK'; readonly accessToken: string; readonly expiresInSeconds: number } | { readonly kind: 'REVOKED' } | { readonly kind: 'UNAVAILABLE'; readonly retryAt?: Date };
 
@@ -47,7 +47,7 @@ export class GoogleOAuthClient {
     const url = new URL(this.config.authorizationUrl);
     const params: Record<string, string> = {
       response_type: 'code',
-      client_id: this.config.clientId,
+      client_id: this.credentials().clientId,
       redirect_uri: input.redirectUri,
       scope: input.scope,
       state: input.state,
@@ -63,7 +63,8 @@ export class GoogleOAuthClient {
   }
 
   async exchange(input: { readonly code: string; readonly redirectUri: string; readonly codeVerifier: string }): Promise<CodeExchange> {
-    const answer = await this.post(this.config.tokenUrl, { grant_type: 'authorization_code', code: input.code, redirect_uri: input.redirectUri, code_verifier: input.codeVerifier, client_id: this.config.clientId, client_secret: this.config.clientSecret });
+    const { clientId, clientSecret } = this.credentials();
+    const answer = await this.post(this.config.tokenUrl, { grant_type: 'authorization_code', code: input.code, redirect_uri: input.redirectUri, code_verifier: input.codeVerifier, client_id: clientId, client_secret: clientSecret });
     if (answer === undefined || answer.status >= 500) return { kind: 'UNAVAILABLE' };
     if (answer.status !== 200) return { kind: 'REJECTED' };
     const accessToken = answer.body['access_token'];
@@ -74,7 +75,8 @@ export class GoogleOAuthClient {
   }
 
   async refresh(refreshToken: string, now: Date): Promise<TokenRefresh> {
-    const answer = await this.post(this.config.tokenUrl, { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: this.config.clientId, client_secret: this.config.clientSecret });
+    const { clientId, clientSecret } = this.credentials();
+    const answer = await this.post(this.config.tokenUrl, { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret });
     if (answer === undefined) return { kind: 'UNAVAILABLE' };
     if (answer.status === 400 && answer.body['error'] === 'invalid_grant') return { kind: 'REVOKED' };
     if (answer.status !== 200) {
@@ -90,6 +92,11 @@ export class GoogleOAuthClient {
   /** Best effort: Google forgets the grant. A failure changes nothing here (the token is dropped anyway). */
   async revoke(token: string): Promise<void> {
     await this.post(this.config.revokeUrl, { token });
+  }
+
+  /** The id and the secret of ONE client, read once per call: a client changed meanwhile never mixes with the one before. */
+  private credentials(): GoogleOAuthCredentials {
+    return 'credentials' in this.config ? this.config.credentials() : this.config;
   }
 
   private async post(url: string, form: Record<string, string>): Promise<{ status: number; body: Record<string, unknown>; retryAfter: string | null } | undefined> {

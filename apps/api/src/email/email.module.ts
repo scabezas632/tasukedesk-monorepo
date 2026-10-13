@@ -158,11 +158,9 @@ class EmailEventRegistration implements OnModuleInit {
       provide: GOOGLE_OAUTH_CLIENT,
       useFactory: (config: ConfigType<typeof gmailConfig>, client: InstallationGmailClient) =>
         new GoogleOAuthClient({
-          get clientId() {
-            return client.current()?.clientId ?? '';
-          },
-          get clientSecret() {
-            return client.current()?.clientSecret ?? '';
+          credentials: () => {
+            const current = client.current();
+            return { clientId: current?.clientId ?? '', clientSecret: current?.clientSecret ?? '' };
           },
           authorizationUrl: config.endpoints.authorizationUrl,
           tokenUrl: config.endpoints.tokenUrl,

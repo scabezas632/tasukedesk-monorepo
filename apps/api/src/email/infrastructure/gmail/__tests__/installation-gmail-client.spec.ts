@@ -75,4 +75,30 @@ describe('the Gmail OAuth client of the installation (ADR-0048 §2, ADR-0052 §5
 
     expect(client.current()).toBeUndefined();
   });
+
+  it('keeps the newest read when two reads overlap: an older answer that arrives last never wins', async () => {
+    const { store, client } = make();
+    const answers: Array<(value: StoredGmailClient | undefined) => void> = [];
+    store.get = () => new Promise((resolve) => answers.push(resolve));
+    const first = client.reload();
+    const second = client.reload();
+
+    answers[1]?.({ clientId: 'newer', clientSecret: sealed('s2'), updatedAt: AT });
+    await second;
+    answers[0]?.({ clientId: 'older', clientSecret: sealed('s1'), updatedAt: AT });
+    await first;
+
+    expect(client.current()?.clientId).toBe('newer');
+  });
+
+  it.each([
+    ['in hosted mode', { enabled: false }],
+    ['without a redirect URI', { redirectUri: undefined }],
+    ['while the environment provides the client', { env: ENV }],
+  ])('refuses to save a client it would never use (%s): a fault, nothing stored', async (_, options) => {
+    const { store, client } = make(options);
+
+    await expect(client.save('new', 's', AT)).rejects.toThrow();
+    expect(store.stored).toBeUndefined();
+  });
 });

@@ -45,6 +45,9 @@ export interface InstallationGmailClientOptions {
 export class InstallationGmailClient {
   private stored: ActiveGmailClient | undefined;
   private timer: NodeJS.Timeout | undefined;
+  /** Each read takes a number; only the newest read that finished may set the snapshot, so an older answer that arrives last never wins. */
+  private reads = 0;
+  private applied = 0;
 
   constructor(private readonly options: InstallationGmailClientOptions) {}
 
@@ -65,12 +68,19 @@ export class InstallationGmailClient {
   async reload(): Promise<void> {
     const { enabled, redirectUri, store, sealer } = this.options;
     if (!enabled || redirectUri === undefined) return;
+    const read = ++this.reads;
     const found = await store.get();
-    this.stored = found === undefined ? undefined : { clientId: found.clientId, clientSecret: await sealer.unseal(found.clientSecret, INSTALLATION_GMAIL_CLIENT_CONTEXT), redirectUri, source: 'INSTALLATION' };
+    const next: ActiveGmailClient | undefined =
+      found === undefined ? undefined : { clientId: found.clientId, clientSecret: await sealer.unseal(found.clientSecret, INSTALLATION_GMAIL_CLIENT_CONTEXT), redirectUri, source: 'INSTALLATION' };
+    if (read < this.applied) return;
+    this.applied = read;
+    this.stored = next;
   }
 
   /** Seals the secret, stores the client and uses it from now on in this process (other replicas within `reloadMs`). */
   async save(clientId: string, clientSecret: string, at: Date): Promise<Result<void, SecretSealingNotConfiguredError>> {
+    // A client that would never be used is a bug of the caller (the use case refuses these first), never something to store.
+    if (!this.options.enabled || this.options.redirectUri === undefined || this.options.env !== undefined) throw new Error('This installation does not use a Gmail client saved from the panel');
     const sealed = await this.options.sealer.seal(clientSecret, INSTALLATION_GMAIL_CLIENT_CONTEXT);
     if (sealed.isErr()) return sealed;
     await this.options.store.put({ clientId, clientSecret: sealed.unwrap(), updatedAt: at });
