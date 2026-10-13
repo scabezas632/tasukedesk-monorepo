@@ -1,6 +1,6 @@
 # ADR-0054: Modelo de instalación de Slack para la instalación autohospedada
 
-- Estado: Propuesta
+- Estado: Aceptada (2026-10-13)
 - Fecha: 2026-10-13
 - Resolvería, si se acepta: el punto de Socket Mode del conflicto C9 de [11](../11-oportunidades-y-paridad.md)
 - Relacionada con: [ADR-0005](0005-slack-interfaz-principal.md) (Slack como adaptador, hilo interno por defecto),
@@ -19,15 +19,15 @@ El piloto autohospedado corre en el EKS de la empresa, que no acepta conexiones 
 puede llamar a un endpoint de la instalación. La única salida posible es una conexión que abre la instalación hacia
 Slack.
 
-Puntos de la documentación vigente que no encajan del todo con esta propuesta y que no se resuelven en silencio:
+Puntos de la documentación vigente que no encajan del todo con este ADR y que no se resuelven en silencio:
 
 1. [07](../07-requisitos-no-funcionales.md) exige verificación de firma en todos los webhooks, Slack incluido. Con
    Socket Mode no hay webhooks: la autenticidad la da la conexión que abre la instalación con su token (punto 1).
 2. [06](../06-integraciones.md) describe App Home, recordatorios por mensaje directo y el shortcut «Enviar al cliente»
    como funciones de Slack, y la tabla de paridad de [11](../11-oportunidades-y-paridad.md) da App Home por cubierto en
-   la Fase 3. Esta propuesta los deja fuera del piloto (punto 6).
+   la Fase 3. Este ADR los deja fuera del piloto (punto 6).
 
-## Decisión propuesta
+## Decisión
 
 ### 1. Socket Mode en la instalación autohospedada
 - La instalación abre una conexión WebSocket saliente con Slack (`apps.connections.open`) usando un **token de nivel de

@@ -1,6 +1,6 @@
 # ADR-0053: Aviso al cliente cuando su ticket se deriva
 
-- Estado: Propuesta
+- Estado: Aceptada (2026-10-13)
 - Fecha: 2026-10-13
 - Modificaría, si se acepta: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§4, el puerto de
   avisos del sistema), [ADR-0050](0050-acuse-de-recibo-configurable.md) (§6, la lista de excepciones a la regla de oro 1)
@@ -42,7 +42,7 @@ Puntos de la documentación vigente que no encajan del todo con la decisión y q
    un índice único `{tenantId, ticketId, kind}`. Este aviso puede repetirse en un mismo ticket (punto 4), así que su
    registro necesita una clave por ventana.
 
-## Decisión propuesta
+## Decisión
 
 ### 1. Ajuste por producto, apagado por defecto
 - Cada producto tiene un aviso de derivación, **apagado por defecto**. Lo configura el `PRODUCT_ADMIN`; el cambio se
@@ -121,10 +121,10 @@ Se envía solo si se cumplen todas estas condiciones:
   ticket.
 
 ### 6. La tercera excepción a la regla de oro 1
-El puerto de avisos del sistema pasaría a enviar tres avisos: el fijo de ADR-0035, el acuse de ADR-0050 y este. Sigue sin
+El puerto de avisos del sistema pasa a enviar tres avisos: el fijo de ADR-0035, el acuse de ADR-0050 y este. Sigue sin
 llevar contenido de mensajes ni pasar por un agente, y cualquier otro aviso automático (por ejemplo, la encuesta CSAT de
-la Fase 4) sigue necesitando su propio ADR. **`CLAUDE.md` no se modifica mientras este ADR esté en estado Propuesta.** Si
-se acepta, la regla de oro 1 pasa a decir:
+la Fase 4) sigue necesitando su propio ADR. Con la aceptación (2026-10-13), la regla de oro 1 de `CLAUDE.md` pasa a
+decir:
 
 > 1. Only the `ReplyToCustomer` use case can reach the customer-facing outbound port.
 >    Authorization is enforced in the use case (actor must belong to the help desk team
@@ -152,15 +152,15 @@ Decisión del usuario (2026-10-13): los agentes conservan el estado interno «En
 - Modifica la tabla de [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) §1 solo para esos dos roles; el resto
   del mapeo de categoría a etiqueta no cambia.
 
-## Preguntas abiertas
-1. **Campos de la firma:** si el aviso debe llevar la firma del producto (ADR-0048) o sus campos. Esta propuesta los
-   excluye.
-2. **Espera de gracia y separación:** si 5 minutos y 24 horas son valores fijos o ajustes del producto.
+## Puntos resueltos al aceptar
+1. **Campos de la firma:** el aviso no lleva la firma del producto (ADR-0048) ni sus campos.
+2. **Espera de gracia y separación:** 5 minutos y 24 horas son valores fijos en el piloto; convertirlos en ajustes del
+   producto requiere modificar este ADR.
 
 ## Consecuencias
 - El cliente que escribió por correo sabe que su consulta sigue viva aunque la mesa de ayuda espere a otro equipo, si el
   producto lo decide.
-- La regla de oro 1 pasa a tener tres excepciones, todas en el mismo puerto; `CLAUDE.md` cambia al aceptarse.
+- La regla de oro 1 pasa a tener tres excepciones, todas en el mismo puerto; `CLAUDE.md` ya lo refleja.
 - El cliente del widget ve «En curso» mientras su ticket está derivado; ADR-0043 §1 queda modificado para los roles
   `INTERNAL_REVIEW` y `PENDING_COMMUNICATION`.
 - `products` gana la segunda plantilla y su interruptor; `ticketing`, el tipo de aviso `ESCALATION_NOTICE`, la clave de

@@ -7,7 +7,9 @@
 - Toda escritura tiene un actor identificado; los actores no mapeados se rechazan.
 - Verificación de firma en todos los webhooks (Slack, Linear, correo entrante por webhook). El ingreso de correo por
   sondeo de la casilla ([ADR-0048](adr/0048-canal-de-correo.md)) no recibe webhooks: lo autentica la llamada a la API
-  del proveedor con la credencial de la casilla.
+  del proveedor con la credencial de la casilla. Slack en Socket Mode ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md))
+  tampoco recibe webhooks: la conexión la abre la API con el token de nivel de app; la verificación de firma rige cuando
+  se use el transporte HTTP.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).

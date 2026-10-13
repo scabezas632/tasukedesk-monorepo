@@ -125,7 +125,7 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
 **Aviso al cliente (propuesta):** al derivarse un ticket, el equipo destino recibe el aviso interno del diagrama, y el
 cliente podría recibir un aviso del sistema configurable por producto, apagado por defecto, por el canal del ticket (hoy
 correo), a lo sumo uno por ventana de derivaciones abiertas y sin nombrar al equipo ni ningún dato interno
-([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md), Propuesta).
+([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md), Aceptada).
 
 ## Envío diferido con deshacer
 
