@@ -1,4 +1,6 @@
+import type { AppLogger } from '../../application/app-logger.js';
 import type { Clock } from '../../kernel/clock.js';
+import { readEachLocation } from '../metrics/read-each-location.js';
 import { OutboxStatus } from '../persistence/outbox.schema.js';
 import { GAUGE_QUERY_MAX_MS } from '../../application/metrics.js';
 import type { OutboxLocations } from './in-process-event-dispatcher.js';
@@ -15,31 +17,43 @@ export interface OutboxSnapshot {
 
 /**
  * The gauges of the outbox (SP-14), read from the outbox of every tenant location, across tenants by design like the dispatcher: counts and one date on the
- * `status, nextAttemptAt` index, never a document.
+ * `status, nextAttemptAt` index, never a document. The locations are read at once and on their own (`readEachLocation`): one that fails or hangs is left
+ * out and logged, and the others still give their reading.
  */
 export class MongoOutboxGauges {
   constructor(
     private readonly locations: OutboxLocations,
     private readonly clock: Clock,
+    private readonly logger: AppLogger,
   ) {}
 
   async read(): Promise<OutboxSnapshot> {
     const at = this.clock.now();
+    const readings = await readEachLocation('outbox', await this.locations.all(), (location) => this.readAt(location, at), this.logger);
     let pending = 0;
     let failed = 0;
     let oldestDueAt: Date | null = null;
-    for (const location of await this.locations.all()) {
-      const outbox = await this.locations.outboxAt(location);
-      pending += await outbox.countDocuments({ status: OutboxStatus.PENDING }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec();
-      failed += await outbox.countDocuments({ status: OutboxStatus.FAILED }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec();
-      const oldest = await outbox
+    for (const reading of readings) {
+      pending += reading.pending;
+      failed += reading.failed;
+      if (reading.oldestDueAt !== null && (oldestDueAt === null || reading.oldestDueAt < oldestDueAt)) oldestDueAt = reading.oldestDueAt;
+    }
+    return { at, pending, oldestDueAt, failed };
+  }
+
+  /** One location: its three queries at once, each bounded by `GAUGE_QUERY_MAX_MS`. */
+  private async readAt(location: string, at: Date): Promise<Omit<OutboxSnapshot, 'at'>> {
+    const outbox = await this.locations.outboxAt(location);
+    const [pending, failed, oldest] = await Promise.all([
+      outbox.countDocuments({ status: OutboxStatus.PENDING }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec(),
+      outbox.countDocuments({ status: OutboxStatus.FAILED }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec(),
+      outbox
         .findOne({ status: OutboxStatus.PENDING, nextAttemptAt: { $lte: at } }, { nextAttemptAt: 1, _id: 0 })
         .sort({ nextAttemptAt: 1 })
         .maxTimeMS(GAUGE_QUERY_MAX_MS)
         .lean<{ nextAttemptAt: Date }>()
-        .exec();
-      if (oldest !== null && (oldestDueAt === null || oldest.nextAttemptAt < oldestDueAt)) oldestDueAt = oldest.nextAttemptAt;
-    }
-    return { at, pending, oldestDueAt, failed };
+        .exec(),
+    ]);
+    return { pending, failed, oldestDueAt: oldest === null ? null : oldest.nextAttemptAt };
   }
 }

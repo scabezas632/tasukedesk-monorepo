@@ -2,7 +2,14 @@ import { counter } from '../../shared/application/metrics.js';
 import type { NoticeFailureReason } from './ports/system-notice.log.js';
 import { NoticeSkipReason, SYSTEM_NOTICE_KINDS } from './system-notice.policy.js';
 
-const NOTICE_FAILURE_REASONS = ['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'CHANNEL_UNAVAILABLE'] as const satisfies readonly NoticeFailureReason[];
+/** Every failure reason, checked by the compiler: a new reason without its label fails the build (never an increment outside the label set). */
+const NOTICE_FAILURE_REASON_SET: Readonly<Record<NoticeFailureReason, true>> = {
+  RECIPIENT_REJECTED: true,
+  MESSAGE_REJECTED: true,
+  RETRIES_EXHAUSTED: true,
+  CHANNEL_UNAVAILABLE: true,
+};
+const NOTICE_FAILURE_REASONS = Object.keys(NOTICE_FAILURE_REASON_SET) as NoticeFailureReason[];
 const KIND = { kind: { oneOf: SYSTEM_NOTICE_KINDS } } as const;
 
 export const SYSTEM_NOTICES_SENT = counter('tasuke_system_notices_sent_total', 'Automatic notices sent (acknowledgement, NOT_SUPPORT), by kind.', KIND);

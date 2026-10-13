@@ -16,7 +16,7 @@ import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructur
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
-import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import type { DataLocation, TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { SECRET_SEALER } from '../shared/infrastructure/secrets/secrets.tokens.js';
@@ -242,8 +242,8 @@ class EmailEventRegistration implements OnModuleInit {
     {
       provide: MAILBOX_GAUGES,
       // SP-14: the mailboxes of every tenant location by status, read on a scrape (cached).
-      useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoMailboxGauges => {
-        const gauges = new MongoMailboxGauges(async () => Promise.all((await models.locations()).map((location) => models.modelAt<SupportMailboxDoc>(location, 'SupportMailbox'))));
+      useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoMailboxGauges<DataLocation> => {
+        const gauges = new MongoMailboxGauges(() => models.locations(), (location) => models.modelAt<SupportMailboxDoc>(location, 'SupportMailbox'), new NestAppLogger('Metrics'));
         registerMailboxGauges(metrics ?? NOOP_METRICS, gauges, clock);
         return gauges;
       },

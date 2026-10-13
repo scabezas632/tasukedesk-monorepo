@@ -1,7 +1,9 @@
 import type { Model } from 'mongoose';
 import { cachedRead, GAUGE_CACHE_MS, GAUGE_QUERY_MAX_MS } from '../../../shared/application/metrics.js';
 import type { Metrics } from '../../../shared/application/metrics.js';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
+import { readEachLocation } from '../../../shared/infrastructure/metrics/read-each-location.js';
 import { MAILBOX_STATUSES } from '../../domain/support-mailbox.js';
 import type { MailboxStatus } from '../../domain/support-mailbox.js';
 import { SUPPORT_MAILBOXES } from '../../application/email-intake.metrics.js';
@@ -9,25 +11,35 @@ import type { SupportMailboxDoc } from '../persistence/support-mailbox.schema.js
 
 /**
  * The support mailboxes of every tenant location counted by status (SP-14), across tenants by design: one aggregation per location over a small collection,
- * the status only, never an address or a tenant.
+ * the status only, never an address or a tenant. The locations are read at once and on their own (`readEachLocation`): one that fails or hangs is left out
+ * and logged, and the others still give their counts.
  */
-export class MongoMailboxGauges {
-  /** `mailboxesAt`: the `support_mailboxes` of every tenant location (the registry's, in production). */
-  constructor(private readonly mailboxesAt: () => Promise<ReadonlyArray<Model<SupportMailboxDoc>>>) {}
+export class MongoMailboxGauges<L = string> {
+  /** `locations`: every tenant location; `mailboxesAt`: the `support_mailboxes` of one (the registry's, in production). */
+  constructor(
+    private readonly locations: () => Promise<readonly L[]>,
+    private readonly mailboxesAt: (location: L) => Promise<Model<SupportMailboxDoc>>,
+    private readonly logger: AppLogger,
+  ) {}
 
   async read(): Promise<ReadonlyMap<MailboxStatus, number>> {
     const counts = new Map<MailboxStatus, number>(MAILBOX_STATUSES.map((status) => [status, 0]));
-    for (const mailboxes of await this.mailboxesAt()) {
-      const rows = await mailboxes
-        .aggregate<{ _id: unknown; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }])
-        .option({ maxTimeMS: GAUGE_QUERY_MAX_MS })
-        .exec();
+    const readings = await readEachLocation('mailboxes', await this.locations(), (location) => this.readAt(location), this.logger);
+    for (const rows of readings) {
       for (const row of rows) {
         const status = MAILBOX_STATUSES.find((known) => known === row._id);
         if (status !== undefined) counts.set(status, (counts.get(status) ?? 0) + row.count);
       }
     }
     return counts;
+  }
+
+  private async readAt(location: L): Promise<ReadonlyArray<{ _id: unknown; count: number }>> {
+    const mailboxes = await this.mailboxesAt(location);
+    return mailboxes
+      .aggregate<{ _id: unknown; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+      .option({ maxTimeMS: GAUGE_QUERY_MAX_MS })
+      .exec();
   }
 }
 

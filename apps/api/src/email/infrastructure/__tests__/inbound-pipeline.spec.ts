@@ -47,6 +47,7 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
   let marked: string[];
   let quarantined: string[];
   let intakeFault: Error | undefined;
+  let markFails: boolean;
   let failures: InMemoryIntakeFailures;
   let clock: FakeClock;
   let received: ReceiveEmailCommand[];
@@ -61,6 +62,7 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     marked = [];
     quarantined = [];
     intakeFault = undefined;
+    markFails = false;
     failures = new InMemoryIntakeFailures();
     clock = new FakeClock(new Date('2026-10-12T10:00:00.000Z'));
     received = [];
@@ -72,10 +74,12 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     const mailbox = stubMailbox({
       fetch: (_, id) => Promise.resolve(mails.has(id) ? Ok(mails.get(id) as FetchedMail) : Err({ kind: 'NOT_FOUND' as const })),
       markProcessed: (_, id) => {
+        if (markFails) return Promise.resolve(Err({ kind: 'UNAVAILABLE' as const }));
         marked.push(id);
         return Promise.resolve(Ok(undefined));
       },
       markQuarantined: (_, id) => {
+        if (markFails) return Promise.resolve(Err({ kind: 'UNAVAILABLE' as const }));
         quarantined.push(id);
         return Promise.resolve(Ok(undefined));
       },
@@ -236,6 +240,30 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
       expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'SPAM_VERDICT' })).toBe(1);
       expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'NO_SENDER' })).toBe(1);
       expect(metrics.seriesKeys().join()).not.toMatch(/@|m-ibu|q1|pedido/i);
+    });
+
+    // The cursor stays when a mark fails, so the next poll reads the message again: it is counted when it was handled, once, not on every read.
+    it('counts an accepted, ignored or quarantined message only once its mark succeeded', async () => {
+      const outcome = (value: string) => metrics.count(EMAIL_INBOUND_MESSAGES, { outcome: value });
+      arrive('a1', HUMAN);
+      arrive('s1', HUMAN, { spam: true });
+      arrive('q1', HUMAN);
+      const all = async () => {
+        answer = { kind: 'RECEIVED', outcome: { kind: 'OPENED', ticketId: 't', messageId: 'm' } };
+        await process.execute(context, 'a1');
+        await process.execute(context, 's1');
+        answer = { kind: 'REFUSED', code: 'NOTE_NOT_ALLOWED' };
+        await process.execute(context, 'q1');
+      };
+      markFails = true;
+      await all();
+      expect([outcome('ACCEPTED'), outcome('IGNORED'), outcome('QUARANTINED')]).toEqual([0, 0, 0]);
+      expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'SPAM_VERDICT' })).toBe(0);
+
+      markFails = false;
+      await all();
+      expect([outcome('ACCEPTED'), outcome('IGNORED'), outcome('QUARANTINED')]).toEqual([1, 1, 1]);
+      expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'SPAM_VERDICT' })).toBe(1);
     });
   });
 });

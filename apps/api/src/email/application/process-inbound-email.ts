@@ -58,7 +58,8 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set(['CONCURRENT_MODIFICATION']
  * refuses for good is quarantined (`Tasuke/Error`, logged with ids): it stays in the mailbox for a person and never stops it. An outage (the database, a
  * network, a timeout) or a conflict defers the whole poll and counts for nothing. A message that fails on its own (a bug it triggers) is tried again on the
  * next polls and quarantined after `MAX_INTAKE_ATTEMPTS` failures over at least 15 minutes: one poison message never blocks a mailbox.
- * A failure of the provider is answered as it is: the poller stops there and reads it again next time.
+ * A failure of the provider is answered as it is: the poller stops there and reads it again next time. So an accepted, ignored or quarantined message
+ * is counted (SP-14) only once its mark succeeded: a message read again after a failed mark is counted once, when it was handled.
  */
 export class ProcessInboundEmail {
   private readonly metrics: Metrics;
@@ -102,8 +103,9 @@ export class ProcessInboundEmail {
       return this.deps.faults.isTransient(error) ? this.deferred(context, mail.providerMessageId, 'OUTAGE') : this.failed(context, mail, 'INTAKE_FAULT');
     }
     if (answer.kind === 'REFUSED') return TRANSIENT_CODES.has(answer.code) ? this.deferred(context, mail.providerMessageId, answer.code) : this.quarantine(context, mail, answer.code);
-    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'ACCEPTED' });
-    return this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
+    const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
+    if (marked.isOk()) this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'ACCEPTED' });
+    return marked;
   }
 
   /** A passing condition (an outage, a conflict): the whole poll waits and reads the message again (the cursor stays). Nothing is counted. */
@@ -133,17 +135,19 @@ export class ProcessInboundEmail {
 
   private async quarantine(context: InboundContext, mail: Pick<FetchedMail, 'providerMessageId'>, code: string): Promise<Result<void, MailboxFailure>> {
     this.deps.logger.warn('email_quarantined', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code });
-    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'QUARANTINED' });
-    return this.deps.mailbox.markQuarantined(context.access, mail.providerMessageId);
+    const marked = await this.deps.mailbox.markQuarantined(context.access, mail.providerMessageId);
+    if (marked.isOk()) this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'QUARANTINED' });
+    return marked;
   }
 
   private async ignore(context: InboundContext, mail: FetchedMail, reason: IgnoreReason): Promise<Result<void, MailboxFailure>> {
     // ADR-0024 §1: the reason and the technical id only; the operational metrics count it by reason.
     this.deps.logger.info('email_ignored', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, reason });
+    const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
+    if (marked.isErr()) return Err(marked.unwrapErr());
     this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'IGNORED' });
     this.metrics.increment(EMAIL_IGNORED_MESSAGES, { reason });
-    const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
-    return marked.isErr() ? Err(marked.unwrapErr()) : Ok(undefined);
+    return Ok(undefined);
   }
 
   private commandOf(context: InboundContext, mail: FetchedMail, parsed: ParsedEmail, from: string): ReceiveEmailCommand {

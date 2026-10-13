@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
+import { GAUGE_READ_MAX_MS } from '../../../application/metrics.js';
 import { BootMigrations, MIGRATIONS_PENDING } from '../boot-migrations.js';
 
 describe('BootMigrations', () => {
@@ -47,6 +48,21 @@ describe('BootMigrations', () => {
       const boot = new BootMigrations({ run: () => Promise.resolve({ applied: [] }), pendingCount: () => Promise.reject(new Error('down')) }, { autoRun: false }, metrics);
       await expect(boot.run()).resolves.toBeUndefined();
       expect(await metrics.read(MIGRATIONS_PENDING)).toEqual([]);
+    });
+
+    // The count only feeds a gauge: a location that never answers must not hold the connection lifecycle (and readiness) for longer than a gauge read.
+    it('abandons a count that does not settle within the time limit of a gauge read: the boot goes on and the gauge stays without a series', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const metrics = new FakeMetrics();
+        const boot = new BootMigrations({ run: () => Promise.resolve({ applied: [] }), pendingCount: () => new Promise<never>(() => undefined) }, { autoRun: false }, metrics);
+        const done = boot.run();
+        await vi.advanceTimersByTimeAsync(GAUGE_READ_MAX_MS);
+        await expect(done).resolves.toBeUndefined();
+        expect(await metrics.read(MIGRATIONS_PENDING)).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

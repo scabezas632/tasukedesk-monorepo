@@ -296,7 +296,7 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_outbox_pending_events` | gauge | — | Eventos de dominio aún no entregados a sus manejadores |
 | `tasuke_outbox_oldest_due_event_age_seconds` | gauge | — | Cuánto lleva esperando el evento vencido más viejo (0 si no hay) |
 | `tasuke_outbox_failed_events` | gauge | — | Eventos que el despachador abandonó |
-| `tasuke_email_inbound_messages_total` | contador | `outcome` | Correos leídos de las casillas: `ACCEPTED` (es ticket o mensaje), `IGNORED`, `QUARANTINED` (`Tasuke/Error`), `DEFERRED` (caída o conflicto: el sondeo espera), `FAILED` (se reintenta hasta la cuarentena) |
+| `tasuke_email_inbound_messages_total` | contador | `outcome` | Correos leídos de las casillas: `ACCEPTED` (es ticket o mensaje), `IGNORED`, `QUARANTINED` (`Tasuke/Error`), `DEFERRED` (caída o conflicto: el sondeo espera), `FAILED` (se reintenta hasta la cuarentena). Los tres primeros se cuentan cuando la etiqueta de Gmail se pudo poner: un correo que se relee porque falló la etiqueta se cuenta una sola vez |
 | `tasuke_email_ignored_messages_total` | contador | `reason` | Correos ignorados por motivo (los de `email_ignored`, ADR-0024) |
 | `tasuke_email_mailbox_poll_duration_seconds` | histograma | `result` | Duración de cada sondeo de una casilla: `NEXT`, `PAUSED` (sin conectar o Gmail no disponible), `STOPPED` |
 | `tasuke_email_mailboxes` | gauge | `status` | Casillas por estado: `NOT_CONNECTED`, `CONNECTED`, `DISCONNECTED` (Google revocó el acceso); siempre las tres |
@@ -312,7 +312,13 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_migrations_pending` | gauge | — | Migraciones de datos de esta versión sin aplicar, contadas al arrancar el proceso |
 
 Los gauges que consultan la base (scheduler, outbox, casillas) se calculan al leer `/metrics`, con conteos sobre índices
-y un límite de 2 segundos por consulta, y se guardan 15 segundos: lecturas más seguidas no vuelven a consultar. Abarcan
+y un límite de 2 segundos por consulta, y se guardan 15 segundos: lecturas más seguidas no vuelven a consultar. Cada
+ubicación de datos se lee por separado y tiene 3 segundos: una base que falla o no responde queda fuera de esa lectura
+(`metrics_gauge_location_failed` en el log, con el gauge y la clase del error) y el gauge informa lo de las demás. Si
+ninguna responde, o la lectura entera pasa de 5 segundos (`metrics_gauge_failed`), ese gauge falta en esa lectura de
+`/metrics` y la siguiente vuelve a consultar: una base colgada nunca deja colgado `/metrics`. El conteo de migraciones
+pendientes del arranque tiene el mismo límite de 5 segundos: si no termina, el arranque sigue y el gauge queda sin
+valor (`migrations_pending_count_failed`). Abarcan
 todas las organizaciones de la instalación, por eso con varias réplicas cada una informa el mismo valor (usar `max`);
 los contadores e histogramas son de cada proceso (usar `sum(rate(...))`). Un contador vuelve a cero al reiniciar el
 proceso, como en todo Prometheus.

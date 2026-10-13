@@ -39,6 +39,7 @@ import { TENANT_MODELS, UNIT_OF_WORK } from './persistence/persistence.tokens.js
 import type { TenantModels } from './persistence/tenant-models.js';
 import { TENANT_CONTEXT } from './tenancy/tenancy.tokens.js';
 import type { TenantContext } from './tenancy/tenant-context.js';
+import { NestAppLogger } from './nest-app-logger.js';
 
 /**
  * Outbox, inbox and the in-process dispatcher (ADR-0021). Contexts import this module to get the
@@ -88,7 +89,7 @@ import type { TenantContext } from './tenancy/tenant-context.js';
       provide: OUTBOX_GAUGES,
       // SP-14: what the dispatcher has not delivered yet, in every tenant location, read on a scrape (cached).
       useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoOutboxGauges => {
-        const gauges = new MongoOutboxGauges(outboxLocationsOf(models), clock);
+        const gauges = new MongoOutboxGauges(outboxLocationsOf(models), clock, new NestAppLogger('Metrics'));
         registerOutboxGauges(metrics ?? NOOP_METRICS, gauges, clock);
         return gauges;
       },

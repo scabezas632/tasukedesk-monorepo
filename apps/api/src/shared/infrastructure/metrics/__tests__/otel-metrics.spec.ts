@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
-import { counter, gauge, histogram } from '../../../application/metrics.js';
+import { counter, gauge, GAUGE_READ_MAX_MS, histogram } from '../../../application/metrics.js';
+import { DEFAULT_METRICS_CONFIG } from '../metrics.config.js';
+import { MetricsLifecycle } from '../metrics.lifecycle.js';
 import { startMetricsServer } from '../metrics-server.js';
 import type { MetricsServer } from '../metrics-server.js';
 import { OtelMetrics } from '../otel-metrics.js';
@@ -9,6 +13,7 @@ const runs = counter('tasuke_test_runs_total', 'Runs by outcome.', { outcome: { 
 const delays = histogram('tasuke_test_delay_seconds', 'Delays.', {}, [1, 5]);
 const backlog = gauge('tasuke_test_backlog', 'Backlog by task type.', { type: { shape: 'task-type' } });
 const broken = gauge('tasuke_test_broken', 'A gauge whose read fails.', {});
+const hung = gauge('tasuke_test_hung', 'A gauge whose read never settles.', {});
 
 describe('OtelMetrics: the port over the OpenTelemetry SDK, exposed in the Prometheus text format', () => {
   const opened: Array<{ close(): Promise<void> }> = [];
@@ -66,6 +71,32 @@ describe('OtelMetrics: the port over the OpenTelemetry SDK, exposed in the Prome
     expect(JSON.stringify(logger.warnings)).not.toContain('example.test');
   });
 
+  // A query that never answers must not hang the scrape: the gauge is dropped at its time limit, the rest is served, and the scrape after it reads again.
+  it('drops a gauge whose read never settles at its time limit, serving the others, and reads it again on the next scrape', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const logger = new FakeAppLogger();
+      const metrics = metricsWith(logger);
+      let reads = 0;
+      metrics.gauge(backlog, () => Promise.resolve([{ value: 3, labels: { type: 'ticketing.deliver-reply' } }]));
+      metrics.gauge(hung, () => {
+        reads += 1;
+        return reads === 1 ? new Promise<never>(() => undefined) : Promise.resolve([{ value: 7, labels: {} }]);
+      });
+
+      const scrape = metrics.exposition();
+      await vi.advanceTimersByTimeAsync(GAUGE_READ_MAX_MS);
+      const text = await scrape;
+      expect(text).toMatch(/^tasuke_test_backlog\{type="ticketing.deliver-reply"\} 3$/m);
+      expect(text).not.toMatch(/^tasuke_test_hung /m);
+      expect(logger.warnings).toContainEqual({ event: 'metrics_gauge_failed', fields: { metric: 'tasuke_test_hung', error: 'GaugeReadTimeoutError' } });
+
+      expect(await metrics.exposition()).toMatch(/^tasuke_test_hung 7$/m);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses a gauge registered twice (a wiring fault)', () => {
     const metrics = metricsWith();
     metrics.gauge(backlog, () => Promise.resolve([]));
@@ -93,6 +124,25 @@ describe('OtelMetrics: the port over the OpenTelemetry SDK, exposed in the Prome
       expect((await fetch(`${base}/`)).status).toBe(404);
       expect((await fetch(`${base}/metrics/x`)).status).toBe(404);
       expect((await fetch(`${base}/metrics`, { method: 'POST' })).status).toBe(405);
+    });
+
+    it('answers 500 with no body when the exposition fails', async () => {
+      const server = await startMetricsServer({ exposition: () => Promise.reject(new Error('jane@example.test')) }, { host: '127.0.0.1', port: 0 });
+      opened.unshift(server);
+      const scraped = await fetch(`http://127.0.0.1:${String(server.port)}/metrics`);
+      expect(scraped.status).toBe(500);
+      expect(await scraped.text()).toBe('');
+    });
+
+    // The lifecycle promises it: an operator who turned the metrics on hears at boot that their port is taken, not from a scraper that finds nothing.
+    it('fails the boot when the metrics port is already taken', async () => {
+      const taken = createServer();
+      await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+      opened.unshift({ close: () => new Promise<void>((resolve) => taken.close(() => resolve())) });
+      const lifecycle = new MetricsLifecycle(metricsWith(), { ...DEFAULT_METRICS_CONFIG, enabled: true, host: '127.0.0.1', port: (taken.address() as AddressInfo).port });
+
+      await expect(lifecycle.onApplicationBootstrap()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+      expect(lifecycle.port).toBeUndefined();
     });
 
     it('stops listening when closed', async () => {

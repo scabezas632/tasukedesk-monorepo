@@ -1,12 +1,14 @@
 import { Logger } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { GAUGE_LOCATION_MAX_MS } from '../../../application/metrics.js';
 import { PermanentHandlerError } from '../../../application/permanent-handler-error.js';
 import { TaskOutcome } from '../../../application/scheduled-task-handler.js';
 import type { ScheduledTaskHandler } from '../../../application/scheduled-task-handler.js';
@@ -19,6 +21,7 @@ import { ScheduledTaskSchema, ScheduledTaskStatus } from '../scheduled-task.sche
 import type { ScheduledTaskDoc } from '../scheduled-task.schema.js';
 import { ScheduledTaskHandlerRegistry } from '../scheduled-task-handler-registry.js';
 import { ScheduledTaskRunner, singleTaskStore } from '../scheduled-task-runner.js';
+import type { TaskLocations } from '../scheduled-task-runner.js';
 import { MongoSchedulerGauges } from '../scheduler-gauges.js';
 import {
   registerSchedulerGauges,
@@ -29,6 +32,17 @@ import {
   SCHEDULER_RUN_DURATION,
   SCHEDULER_RUNS,
 } from '../scheduler.metrics.js';
+
+
+/**
+ * The healthy location reads a real database, which takes real time: the fake clock may only jump once its read settled, or its own time limit would fire too.
+ * The cached read holds one timer, and each location's read one until it settles: two are left when only the stuck location still runs (one before the
+ * locations are read, four while they all run). `vi.waitFor` polls on the real timers.
+ */
+const onlyTheStuckLocationLeft = () =>
+  vi.waitFor(() => {
+    expect(vi.getTimerCount()).toBe(2);
+  });
 
 describe('scheduler metrics (SP-14)', () => {
   let db: TestDatabase;
@@ -116,8 +130,8 @@ describe('scheduler metrics (SP-14)', () => {
   });
 
   describe('gauges read from scheduled_tasks', () => {
-    const gauges = () => {
-      registerSchedulerGauges(metrics, new MongoSchedulerGauges(singleTaskStore(model), clock), clock);
+    const gauges = (locations: TaskLocations = singleTaskStore(model), logger = new FakeAppLogger()) => {
+      registerSchedulerGauges(metrics, new MongoSchedulerGauges(locations, clock, logger), clock);
       return metrics;
     };
 
@@ -153,6 +167,59 @@ describe('scheduler metrics (SP-14)', () => {
       expect(await read.read(SCHEDULER_DUE_TASKS)).toEqual([]);
       clock.advance({ seconds: 15 });
       expect(await read.read(SCHEDULER_DUE_TASKS)).toEqual([{ value: 1, labels: { type: 'test.ping' } }]);
+    });
+  
+    // A stored type is untrusted (a bad write, an old version): it is never a label, at the gauges too; such rows are merged under other.
+    it('reports a stored type that is not a task type under other, in the due and failed gauges', async () => {
+      const read = gauges();
+      const past = new Date(clock.now().getTime() - 60_000);
+      await model.collection.insertMany([
+        { type: 'jane@example.test', status: ScheduledTaskStatus.PENDING, runAt: past },
+        { type: 42, status: ScheduledTaskStatus.PENDING, runAt: new Date(clock.now().getTime() - 30_000) },
+        { type: 'Not A Type', status: ScheduledTaskStatus.FAILED, runAt: past },
+      ]);
+
+      expect(await read.read(SCHEDULER_DUE_TASKS)).toEqual([{ value: 2, labels: { type: 'other' } }]);
+      expect(await read.read(SCHEDULER_OLDEST_DUE_AGE)).toEqual([{ value: 60, labels: { type: 'other' } }]);
+      expect(await read.read(SCHEDULER_FAILED_TASKS)).toEqual([{ value: 1, labels: { type: 'other' } }]);
+    });
+
+    describe('when a tenant location cannot be read', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /** The healthy store, one whose database refuses, and one whose connection never answers. */
+      const locations = (keys: readonly string[]): TaskLocations => ({
+        all: () => Promise.resolve(keys),
+        tasksAt: (location) => {
+          if (location === 'healthy') return Promise.resolve(model);
+          if (location === 'refusing') return Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+          return new Promise<never>(() => undefined);
+        },
+        locationOf: () => Promise.resolve('healthy'),
+      });
+
+      it('reports what the healthy locations hold, and logs each location left out by the error class only', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        await schedule({ type: 'ticketing.deliver-reply', runAt: new Date(clock.now().getTime() - 20_000) });
+        const logger = new FakeAppLogger();
+        const read = gauges(locations(['stuck', 'healthy', 'refusing']), logger);
+
+        const due = read.read(SCHEDULER_DUE_TASKS);
+        await onlyTheStuckLocationLeft();
+        await vi.advanceTimersByTimeAsync(GAUGE_LOCATION_MAX_MS);
+        expect(await due).toEqual([{ value: 1, labels: { type: 'ticketing.deliver-reply' } }]);
+        expect(logger.warnings).toEqual([
+          { event: 'metrics_gauge_location_failed', fields: { gauge: 'scheduler', error: 'GaugeReadTimeoutError' } },
+          { event: 'metrics_gauge_location_failed', fields: { gauge: 'scheduler', error: 'Error', errorCode: 'ECONNREFUSED' } },
+        ]);
+      });
+
+      it('fails the read when no location could be read, so the gauges are dropped rather than read as zero', async () => {
+        const read = gauges(locations(['refusing']));
+        await expect(read.read(SCHEDULER_FAILED_TASKS)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+      });
     });
   });
 });

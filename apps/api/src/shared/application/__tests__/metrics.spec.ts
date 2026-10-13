@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { cachedRead, counter, gauge, histogram, OTHER_LABEL_VALUE, safeLabels } from '../metrics.js';
+import { cachedRead, counter, gauge, GAUGE_READ_MAX_MS, GaugeReadTimeoutError, histogram, OTHER_LABEL_VALUE, safeLabels } from '../metrics.js';
 
 const outcomes = counter('tasuke_test_runs_total', 'Runs by outcome.', { outcome: { oneOf: ['COMPLETED', 'FAILED'] } });
 const routes = histogram('tasuke_test_duration_seconds', 'Durations by route.', { route: { shape: 'route' } }, [0.1, 1]);
@@ -81,5 +81,31 @@ describe('cachedRead: a gauge that costs a query is read at most once per window
     fail = false;
     await expect(read()).resolves.toEqual([]);
     expect(reads).toBe(2);
+  });
+
+  describe('a read that never settles', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // A hung query must not hang every later scrape on the same shared read: it is abandoned at its time limit and the next scrape reads again.
+    it('is abandoned at its time limit, for every scrape that shared it, and the next scrape reads again', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const clock = new FakeClock(new Date('2026-10-13T10:00:00Z'));
+      let reads = 0;
+      const read = cachedRead(() => {
+        reads += 1;
+        return reads === 1 ? new Promise<never>(() => undefined) : Promise.resolve([{ value: reads, labels: {} }]);
+      }, { clock, ttlMs: 15_000 });
+
+      const first = expect(read()).rejects.toBeInstanceOf(GaugeReadTimeoutError);
+      const second = expect(read()).rejects.toBeInstanceOf(GaugeReadTimeoutError);
+      await vi.advanceTimersByTimeAsync(GAUGE_READ_MAX_MS);
+      await first;
+      await second;
+      expect(reads).toBe(1);
+
+      expect(await read()).toEqual([{ value: 2, labels: {} }]);
+    });
   });
 });

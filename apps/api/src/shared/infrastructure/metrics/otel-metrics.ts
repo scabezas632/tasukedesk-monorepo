@@ -2,7 +2,7 @@ import type { Counter, Histogram, Meter } from '@opentelemetry/api';
 import { PrometheusExporter, PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import type { AppLogger } from '../../application/app-logger.js';
-import { safeLabels } from '../../application/metrics.js';
+import { GAUGE_READ_MAX_MS, safeLabels, withTimeLimit } from '../../application/metrics.js';
 import type { CounterMetric, GaugeMetric, GaugeRead, HistogramMetric, LabelValues, Metrics } from '../../application/metrics.js';
 import { classifyError } from '../safe-error-code.js';
 
@@ -12,7 +12,8 @@ import { classifyError } from '../safe-error-code.js';
  *
  * - Every label goes through `safeLabels` (golden rule 7): only the declared labels, each value within its rule or `other`.
  * - No resource attributes, scope labels or `target_info`: a series is its name and its labels, and the host name of a pod is the scraper's business.
- * - A gauge is read on every scrape; one whose read fails is left out of that scrape and logged with its name and the error's classification, never its text.
+ * - A gauge is read on every scrape; one whose read fails, or does not settle within `GAUGE_READ_MAX_MS` (`GaugeReadTimeoutError`), is left out of that scrape
+ *   and logged with its name and the error's classification, never its text. So a scrape never waits longer than that on a gauge.
  */
 export class OtelMetrics implements Metrics {
   private readonly reader = new PrometheusExporter({ preventServerStart: true });
@@ -49,7 +50,7 @@ export class OtelMetrics implements Metrics {
     this.meter.createObservableGauge(metric.name, { description: metric.help }).addCallback(async (result) => {
       let readings: Awaited<ReturnType<GaugeRead<L>>>;
       try {
-        readings = await read();
+        readings = await withTimeLimit(read(), GAUGE_READ_MAX_MS);
       } catch (error) {
         const { name, code } = classifyError(error);
         this.logger.warn('metrics_gauge_failed', { metric: metric.name, error: name, ...(code !== undefined && { errorCode: code }) });

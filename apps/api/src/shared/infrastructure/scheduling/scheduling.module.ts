@@ -25,6 +25,7 @@ import type { SchedulerRunnerConfig } from './scheduled-task-runner.js';
 import { schedulerConfig } from './scheduler.config.js';
 import { MongoSchedulerGauges } from './scheduler-gauges.js';
 import { registerSchedulerGauges } from './scheduler.metrics.js';
+import { NestAppLogger } from '../nest-app-logger.js';
 import { SchedulerLifecycle } from './scheduler.lifecycle.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_RUNNER, SCHEDULER, SCHEDULER_GAUGES, SCHEDULER_RUNNER_CONFIG } from './scheduling.tokens.js';
 
@@ -59,7 +60,7 @@ import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_R
       provide: SCHEDULER_GAUGES,
       // SP-14: the backlog of every tenant location, read on a scrape (cached), in every process that serves metrics, whether it runs tasks or not.
       useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoSchedulerGauges => {
-        const gauges = new MongoSchedulerGauges(taskLocationsOf(models), clock);
+        const gauges = new MongoSchedulerGauges(taskLocationsOf(models), clock, new NestAppLogger('Metrics'));
         registerSchedulerGauges(metrics ?? NOOP_METRICS, gauges, clock);
         return gauges;
       },

@@ -115,26 +115,62 @@ export function safeLabels<L extends string>(metric: { readonly labels: LabelRul
 /**
  * A read that queries at most once per `ttlMs` (docs/14: 15 s for the gauges that cost a query): scrapes in between, and scrapes that arrive while a read is
  * running, get the same answer. A failed read is not kept: the next scrape tries again. Several gauges fed by one query share one cached read.
+ *
+ * A read that has not settled after `timeoutMs` (`GAUGE_READ_MAX_MS` by default) is abandoned: every scrape that shares it gets a `GaugeReadTimeoutError`,
+ * and the next scrape starts a new read instead of waiting on the stuck one. What the abandoned read answers later is ignored.
  */
-export function cachedRead<T>(read: () => Promise<T>, options: { readonly clock: Clock; readonly ttlMs: number }): () => Promise<T> {
+export function cachedRead<T>(read: () => Promise<T>, options: { readonly clock: Clock; readonly ttlMs: number; readonly timeoutMs?: number }): () => Promise<T> {
   let cached: { readonly at: number; readonly value: T } | undefined;
   let running: Promise<T> | undefined;
   return () => {
     const now = options.clock.now().getTime();
     if (cached !== undefined && now - cached.at < options.ttlMs) return Promise.resolve(cached.value);
-    running ??= read()
-      .then((value) => {
-        cached = { at: now, value };
-        return value;
-      })
-      .finally(() => {
-        running = undefined;
-      });
+    if (running === undefined) {
+      const current: Promise<T> = withTimeLimit(read(), options.timeoutMs ?? GAUGE_READ_MAX_MS)
+        .then((value) => {
+          cached = { at: now, value };
+          return value;
+        })
+        .finally(() => {
+          if (running === current) running = undefined;
+        });
+      running = current;
+    }
     return running;
   };
+}
+
+/** A gauge read, or the read of one location, that did not settle within its time limit: abandoned, never awaited further. Its name is what a log line keeps. */
+export class GaugeReadTimeoutError extends Error {
+  override readonly name = 'GaugeReadTimeoutError';
+
+  constructor(readonly limitMs: number) {
+    super(`A gauge read did not settle within ${String(limitMs)} ms`);
+  }
+}
+
+/** `work`, or a `GaugeReadTimeoutError` once `limitMs` pass without it settling. The timer never keeps the process alive. */
+export function withTimeLimit<T>(work: Promise<T>, limitMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new GaugeReadTimeoutError(limitMs));
+    }, limitMs);
+    timer.unref();
+    // The fault of the work is passed on as it is: the caller classifies it (name and safe code), never its text.
+    void work.then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+    });
+  });
 }
 
 /** How long the gauges that cost a query keep their answer (docs/14). */
 export const GAUGE_CACHE_MS = 15_000;
 /** How long one gauge query may take before the database abandons it: a scrape never waits on a slow database. */
 export const GAUGE_QUERY_MAX_MS = 2000;
+/**
+ * How long the read of one tenant location may take (its queries run together, each bounded by `GAUGE_QUERY_MAX_MS`): it also bounds a location whose
+ * connection never answers, which `maxTimeMS` cannot. A location past it is left out and the others still give their reading.
+ */
+export const GAUGE_LOCATION_MAX_MS = 3000;
+/** How long a whole gauge read may take before the scrape drops that gauge (longer than a location's limit, so a partial reading wins over none). */
+export const GAUGE_READ_MAX_MS = 5000;
