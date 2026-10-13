@@ -367,6 +367,18 @@ usan delays del broker (ver ADR-0006).
 - La ejecución es al menos una vez: si un ejecutor muere o pierde el lease, la tarea vuelve a correr. Los manejadores son
   idempotentes.
 
+## Avisos personales (contexto `notifications`, SP-17)
+
+- Se alimentan de eventos de ticketing por el despachador (consumidor `notifications-agent`, con inbox), no de llamadas directas.
+- Ticketing responde lo que los avisos necesitan por un puerto que él implementa (`NotifiedTicketDirectory`): número, producto y
+  asignado de un ticket, y qué tickets ve un agente con la misma cláusula de alcance que la bandeja (`TicketAccessPolicy`).
+- `agent_notifications`: índice único `{tenantId, recipientId, sourceEventId}` (deduplicación junto al inbox), lista por
+  `{tenantId, recipientId, _id}`, no leídos por `{tenantId, recipientId, readAt, ticketId}` y TTL de 90 días sobre `expiresAt`.
+- Actualización en vivo: sondeo corto de `GET /v1/me/notifications/unread-count` cada 30 s desde el panel, a través del BFF.
+  Se eligió sobre SSE porque un flujo a través del BFF (sesión, renovación de tokens, conexiones largas por pestaña) y un change
+  stream compartido entre réplicas (que exigiría un ADR, ver relay) eran desproporcionados: el sondeo lee MongoDB y funciona con
+  cualquier cantidad de réplicas de la API, sin estado en memoria.
+
 ## Auditoría
 
 El timeline de auditoría es una proyección (`audit_entries`, contexto `audit`) alimentada por los

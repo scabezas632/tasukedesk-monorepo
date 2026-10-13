@@ -152,6 +152,19 @@ recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sis
    las vistas del cliente (el ticket y «mis tickets») informan `statusCategory: OPEN` («En curso»); los agentes, el SLA y
    las estadísticas siguen viendo la categoría real.
 
+## Avisos personales en el panel (SP-17)
+
+1. Un caso de uso de ticketing guarda su evento en el outbox (`ticket-assigned`, `customer-message-added`).
+2. El despachador entrega el evento al manejador `notifications-agent` (inbox por consumidor y evento). El manejador arma un
+   comando del sistema para `NotifyAgents`.
+3. `NotificationPolicy` decide los destinatarios; se guarda un aviso no leído por destinatario y evento (idempotente).
+4. La campana del panel (riel o barra superior en el teléfono) consulta la cantidad de no leídos cada 30 segundos mientras la
+   pestaña está visible, y la lista al abrirse. Un aumento se anuncia con `aria-live`.
+5. Al abrir un aviso se marca leído y se abre el ticket en la bandeja de su producto. «Marcar todos como leídos» limpia el contador.
+
+Las derivaciones (Fase 3) avisarán a los miembros activos del equipo destino llamando a `NotifyAgents` con el disparador
+`ESCALATION_OPENED`; hoy ningún evento lo produce.
+
 ## Envío diferido con deshacer
 
 1. El agente envía la respuesta (modal de Slack o panel).

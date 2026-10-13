@@ -234,6 +234,16 @@ nivel, para que el widget los ofrezca en cascada al abrir una consulta. Cada tem
 ni el producto ni los archivados. Un token de agente, una API key o la falta de credenciales reciben 401. Responde CORS como las demás
 rutas del cliente (ADR-0044).
 
+### Avisos personales (SP-17)
+
+- **Ver mis avisos** (`ListMyNotifications`, `GET /v1/me/notifications`): solo agentes. Los avisos propios, del más nuevo al más
+  viejo, por páginas con cursor, más la cantidad de no leídos. Se ocultan los de tickets que el agente ya no puede ver.
+- **Contar no leídos** (`CountMyUnreadNotifications`, `GET /v1/me/notifications/unread-count`): lo que consulta la campana.
+- **Marcar un aviso leído** (`MarkNotificationRead`, `POST /v1/me/notifications/:id/read`, 204, idempotente). Un aviso de otro
+  agente, de un ticket que ya no ve o inexistente es 404 `NOTIFICATION_NOT_FOUND`.
+- **Marcar todos leídos** (`MarkAllNotificationsRead`, `POST /v1/me/notifications/read-all`, 204, idempotente).
+- **Registrar avisos** (`NotifyAgents`, el sistema): lo llama el manejador de eventos; `NotificationPolicy` decide los destinatarios.
+
 ## Estadísticas
 
 Tiempo de primera respuesta y de resolución, cumplimiento del SLA del cliente y de las

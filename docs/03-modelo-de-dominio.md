@@ -15,6 +15,22 @@
 | Respuesta rápida | canned-responses | Plantilla con variables, personal o de equipo, filtrable por tema |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
 | Tarea programada | scheduling | Trabajo con fecha de ejecución (`runAt`) |
+| Aviso personal | notifications | Aviso de un agente en el panel (SP-17): tipo, ticket (id y número), producto, leído o no. Sin texto ni datos del cliente |
+
+## Aviso personal (SP-17)
+
+Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le cuenta a un agente algo que lo toca. Tipos:
+
+| Tipo | Quién lo recibe | Cuándo |
+|---|---|---|
+| `TICKET_ASSIGNED` | el agente asignado, salvo que se haya asignado él mismo | `ticketing.ticket-assigned` |
+| `CUSTOMER_MESSAGE` | el agente asignado al ticket, si hay uno | `ticketing.customer-message-added` (solo mensajes públicos) |
+| `ESCALATION_OPENED` | cada miembro activo del equipo destino | una derivación abierta (Fase 3: la regla y el tipo existen, ningún evento lo produce todavía) |
+
+La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
+Un aviso guarda ids, el número del ticket, el producto, el tipo y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
+datos del cliente (reglas de oro 2 y 7). Un aviso por destinatario y evento de origen. Se conserva 90 días (índice TTL). Si el agente
+pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta al leer, con la misma regla que la bandeja.
 
 ## Ticket
 
