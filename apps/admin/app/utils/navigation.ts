@@ -12,7 +12,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'companies', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'slack', 'companies', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5). */
 export interface NavigationOptions {
@@ -30,7 +30,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
   const readsCompanies = me.platformAdmin || me.memberships.length > 0;
   return {
-    product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox']) : [],
+    product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'slack']) : [],
     platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : [],
     directory: readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : [],
   };

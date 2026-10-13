@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { GmailClient, GmailClientConfigured, InstallationStatus } from '@tasuke/sdk';
+import type { ChosenSlackChannel, GmailClient, GmailClientConfigured, InstallationStatus, SlackApp, SlackAppConnected, SlackChannelList } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import GmailClientPanel from '../../components/installation/GmailClientPanel.vue';
 import InstallationStatusPanel from '../../components/installation/InstallationStatusPanel.vue';
+import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
+import SlackChannelPicker from '../../components/config/SlackChannelPicker.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { platformScreenState } from '../../utils/platform-screen';
@@ -29,7 +31,13 @@ const screen = computed(() =>
   }),
 );
 const gmail = useAsyncData('installation-gmail-client', () => (entitled.value ? api<GmailClient>('/api/installation/gmail-client') : Promise.resolve(null)), { watch: [entitled] });
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? status.refresh() : undefined, entitled.value ? gmail.refresh() : undefined]);
+// ADR-0054 §3: the Slack app (its tokens are write-only) and the triage channel, a platform setting (docs/06). Read only once the app is connected.
+const slack = useAsyncData('installation-slack', () => (entitled.value ? api<SlackApp>('/api/installation/slack') : Promise.resolve(null)), { watch: [entitled] });
+const slackConnected = computed(() => slack.data.value?.connected === true);
+const slackChannels = useAsyncData('installation-slack-channels', () => (slackConnected.value ? api<SlackChannelList>('/api/slack/channels') : Promise.resolve(null)), { watch: [slackConnected] });
+const triageChannel = useAsyncData('installation-slack-triage', () => (slackConnected.value ? api<ChosenSlackChannel>('/api/installation/slack/triage-channel') : Promise.resolve(null)), { watch: [slackConnected] });
+const retry = (): Promise<unknown> =>
+  Promise.all([me.refresh(), entitled.value ? status.refresh() : undefined, entitled.value ? gmail.refresh() : undefined, entitled.value ? slack.refresh() : undefined]);
 
 // ADR-0052 §5: the client is saved through the BFF; a new client id disconnects the mailboxes, which the toast says.
 const saving = ref(false);
@@ -45,6 +53,34 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
     saving.value = false;
   }
 }
+
+const slackBusy = ref(false);
+async function slackAction(action: () => Promise<string>): Promise<void> {
+  slackBusy.value = true;
+  try {
+    pushToast({ kind: 'success', message: await action() });
+    await Promise.all([slack.refresh(), slackChannels.refresh(), triageChannel.refresh()]);
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+  } finally {
+    slackBusy.value = false;
+  }
+}
+const connectSlack = (value: { botToken: string; appToken: string }): Promise<void> =>
+  slackAction(async () => {
+    const { workspace } = await api<SlackAppConnected>('/api/installation/slack', { method: 'PUT', body: value });
+    return t('slack.app.toast.connected', { workspace: workspace.teamName || workspace.teamId });
+  });
+const disconnectSlack = (): Promise<void> =>
+  slackAction(async () => {
+    await api('/api/installation/slack', { method: 'DELETE' });
+    return t('slack.app.toast.disconnected');
+  });
+const chooseTriageChannel = (channelId: string | null): Promise<void> =>
+  slackAction(async () => {
+    await api<ChosenSlackChannel>('/api/installation/slack/triage-channel', { method: 'PUT', body: { channelId } });
+    return t('slack.app.toast.channelSaved');
+  });
 </script>
 
 <template>
@@ -101,6 +137,40 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
           {{ t('common.retry') }}
         </UiButton>
       </div>
+      <SlackAppPanel
+        v-if="slack.data.value"
+        :app="slack.data.value"
+        :busy="slackBusy"
+        @connect="connectSlack"
+        @disconnect="disconnectSlack"
+      >
+        <section
+          v-if="slackConnected && slackChannels.data.value && triageChannel.data.value"
+          class="installation__triage"
+          aria-labelledby="slack-triage"
+          data-part="slack-triage"
+        >
+          <h3 id="slack-triage">
+            {{ t('slack.channels.triageTitle') }}
+          </h3>
+          <p>{{ t('slack.channels.triageText') }}</p>
+          <SlackChannelPicker
+            :label="t('slack.channels.triageTitle')"
+            :current="triageChannel.data.value.channel"
+            :channels="slackChannels.data.value.channels"
+            :connected="slackChannels.data.value.connected"
+            :busy="slackBusy"
+            @choose="chooseTriageChannel"
+          />
+        </section>
+      </SlackAppPanel>
+      <UiState
+        v-else-if="slack.error.value"
+        kind="error"
+        data-part="slack-error"
+        :title="t('slack.app.unavailable')"
+        :code="failure(slack.error.value)"
+      />
     </div>
   </ConfigPage>
 </template>
@@ -114,6 +184,11 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
 .installation__gmail-error {
   display: grid;
   justify-items: start;
+  gap: var(--space-2);
+}
+
+.installation__triage {
+  display: grid;
   gap: var(--space-2);
 }
 

@@ -217,3 +217,9 @@ export const configureGmailClientBody = z.object({ clientId: z.string().min(1).m
 /** SP-17: a page of the agent's notices (only a limit and a cursor), and one notice by id. */
 export const notificationListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 export const notificationParams = z.object({ id: uuid });
+
+/** `PUT /api/installation/slack`: the two tokens of the Slack app (ADR-0054 §3); passed on, sealed by the API and never answered back. */
+export const connectSlackAppBody = z.object({ botToken: z.string().min(1).max(255), appToken: z.string().min(1).max(255) }).strict();
+
+/** `PUT` of a Slack channel (a product's, a team's or the triage one): the id the picker gave, or `null` to stop posting there (docs/06). */
+export const chooseSlackChannelBody = z.object({ channelId: z.string().min(1).max(40).nullable() }).strict();

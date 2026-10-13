@@ -166,7 +166,13 @@
     "INVALID_GMAIL_CLIENT_DATA": "El ID o el secreto del cliente no son válidos. Cópialos de nuevo desde Google Cloud.",
     "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "El cliente de Gmail no se cambió: algunas casillas no se pudieron desconectar (cambiaron mientras tanto). Las que sí se desconectaron hay que volver a conectarlas; guarda de nuevo para intentar con el resto.",
     "NOTIFICATION_NOT_FOUND": "Ese aviso ya no está disponible.",
-    "NOTIFICATIONS_NOT_ALLOWED": "Los avisos son solo para agentes."
+    "NOTIFICATIONS_NOT_ALLOWED": "Los avisos son solo para agentes.",
+    "INVALID_SLACK_TOKENS": "Uno de los tokens no es del tipo correcto: el del bot empieza con xoxb- y el de nivel de app con xapp-.",
+    "SLACK_TOKENS_REJECTED": "Slack rechazó uno de los tokens. Revisa que la app esté instalada, que tenga Socket Mode y que el token de app tenga connections:write.",
+    "SLACK_UNAVAILABLE": "Slack no respondió. Vuelve a intentarlo en un momento.",
+    "SLACK_NOT_CONNECTED": "Slack no está conectado en esta instalación.",
+    "SLACK_CHANNEL_NOT_AVAILABLE": "El bot no está en ese canal, o el canal ya no existe. Invítalo en Slack y vuelve a intentarlo.",
+    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o de un producto elige canales de Slack."
   },
   "tickets": {
     "priority": {
@@ -410,7 +416,8 @@
       "topics": "Temas",
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
-      "mailbox": "Casilla de correo"
+      "mailbox": "Casilla de correo",
+      "slack": "Slack"
     },
     "platform": {
       "title": "Organización",
@@ -1910,6 +1917,72 @@
     },
     "toast": {
       "dismissed": "Primeros pasos ocultos."
+    }
+  },
+  "slack": {
+    "app": {
+      "title": "Slack",
+      "optional": "Slack es opcional: el panel es el espacio de trabajo completo. Conectado, cada ticket tiene un hilo en el canal de su producto.",
+      "workspace": "Workspace",
+      "connectedAt": "Conectado el",
+      "notConnected": "Slack no está conectado.",
+      "stepsTitle": "Cómo conectarlo",
+      "steps": {
+        "create": "En api.slack.com/apps, crea una app con «Create New App › From a manifest» en el workspace de la organización y pega el manifiesto de abajo (activa Socket Mode).",
+        "install": "Instala la app en el workspace («Install to Workspace»).",
+        "botToken": "Copia el Bot User OAuth Token (empieza con xoxb-) de «OAuth & Permissions».",
+        "appToken": "En «Basic Information › App-Level Tokens», genera un token con el alcance connections:write (empieza con xapp-).",
+        "paste": "Pega los dos tokens aquí y guarda: Tasuke los valida con Slack y los guarda sellados.",
+        "invite": "Invita al bot a los canales que vas a usar (/invite {'@'}Tasuke Desk) y elígelos en cada producto, equipo y en triage."
+      },
+      "manifest": "Manifiesto de la app",
+      "copyManifest": "Copiar manifiesto",
+      "copied": "Copiado.",
+      "copyFailed": "El navegador no dejó copiar: selecciona el texto y cópialo a mano.",
+      "noSealing": "Esta instalación no tiene clave de sellado (SECRET_SEALING_KEYS): no puede guardar los tokens de Slack. Configúrala y vuelve.",
+      "form": {
+        "title": "Tokens de la app",
+        "replace": "Reemplazar los tokens",
+        "botToken": "Token del bot (xoxb-)",
+        "botTokenHint": "OAuth & Permissions › Bot User OAuth Token.",
+        "appToken": "Token de nivel de app (xapp-)",
+        "appTokenHint": "Basic Information › App-Level Tokens, con connections:write.",
+        "writeOnly": "Los tokens no se vuelven a mostrar: solo se reemplazan o se quitan.",
+        "save": "Validar y guardar"
+      },
+      "disconnect": "Desconectar Slack",
+      "confirm": {
+        "title": "¿Desconectar Slack?",
+        "text": "Tasuke deja de publicar en Slack y quita los tokens. Los hilos ya publicados quedan en Slack. Para volver a conectarlo hay que pegar los tokens otra vez.",
+        "submit": "Desconectar"
+      },
+      "toast": {
+        "connected": "Slack quedó conectado a {workspace}.",
+        "disconnected": "Slack quedó desconectado.",
+        "channelSaved": "Canal de Slack guardado."
+      },
+      "unavailable": "No pudimos leer la configuración de Slack."
+    },
+    "channels": {
+      "triageTitle": "Canal de triage",
+      "triageText": "Aquí se anuncian los tickets que llegan sin producto. Al clasificarse, el hilo sigue en el canal del producto.",
+      "productTitle": "Slack",
+      "productDescription": "El canal de Slack del producto (un hilo por ticket) y el de cada equipo (un hilo por derivación).",
+      "productChannel": "Canal del producto",
+      "productChannelText": "Cada ticket del producto abre un hilo aquí; sus cambios y mensajes se publican como respuestas.",
+      "teamsTitle": "Canales de los equipos",
+      "teamsText": "Cada derivación a un equipo tendrá su hilo en el canal del equipo (cuando lleguen las derivaciones).",
+      "teamChannel": "Canal de {team}",
+      "current": "Canal actual: #{name}",
+      "none": "Sin canal: no se publica nada en Slack.",
+      "choose": "Elige un canal",
+      "save": "Usar este canal",
+      "clear": "Quitar canal",
+      "shared": "compartido",
+      "empty": "El bot no está en ningún canal: invítalo en Slack con /invite {'@'}Tasuke Desk.",
+      "externalNote": "Canal compartido con otra organización (Slack Connect): recibe solo el número, el estado y el enlace al panel, y el aviso de que el cliente escribió o recibió respuesta. Nunca notas internas, asignaciones, asuntos ni textos.",
+      "notConnected": "Slack no está conectado en esta instalación: lo conecta el administrador en la página «Instalación».",
+      "unavailable": "No pudimos leer los canales de Slack."
     }
   }
 }

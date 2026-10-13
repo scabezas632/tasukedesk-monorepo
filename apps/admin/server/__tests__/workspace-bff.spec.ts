@@ -901,3 +901,34 @@ describe('the support mailboxes (ADR-0048)', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+describe('the Slack channels (docs/06, ADR-0054)', () => {
+  it('lists the channels the bot is in and passes a product\'s or a team\'s choice to the API as it is', async () => {
+    const list = { connected: true, channels: [{ id: 'C0SUPPORT', name: 'soporte', isPrivate: false, external: false }] };
+    api.stub('GET', '/v1/slack/channels', { status: 200, body: list });
+    api.stub('PUT', `/v1/products/${PRODUCT}/slack-channel`, { status: 200, body: { channel: { id: 'C0SUPPORT', name: 'soporte', external: false } } });
+    api.stub('PUT', `/v1/teams/${TEAM}/slack-channel`, { status: 200, body: { channel: null } });
+
+    expect(await (await send(jar, '/api/slack/channels')).json()).toEqual(list);
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/slack-channel`, { channelId: 'C0SUPPORT' })).status).toBe(200);
+    expect((await mutate(jar, 'PUT', `/api/teams/${TEAM}/slack-channel`, { channelId: null })).status).toBe(200);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/slack-channel`)?.body).toEqual({ channelId: 'C0SUPPORT' });
+    expect(callTo('PUT', `/v1/teams/${TEAM}/slack-channel`)?.body).toEqual({ channelId: null });
+  });
+
+  it('refuses a choice without its channel, or with a field it does not know, without asking the API', async () => {
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/slack-channel`, {})).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/slack-channel`, { channelId: 'C0SUPPORT', external: false })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('passes the two tokens of the Slack app to the API and never keeps or answers them', async () => {
+    api.stub('PUT', '/v1/installation/slack', { status: 200, body: { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' } } });
+
+    const response = await mutate(jar, 'PUT', '/api/installation/slack', { botToken: 'xoxb-CANARY', appToken: 'xapp-CANARY' });
+
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(await response.json())).not.toContain('CANARY');
+    expect(callTo('PUT', '/v1/installation/slack')?.body).toEqual({ botToken: 'xoxb-CANARY', appToken: 'xapp-CANARY' });
+  });
+});

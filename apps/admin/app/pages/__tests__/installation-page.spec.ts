@@ -16,10 +16,16 @@ const STATUS = {
 };
 let api: ReturnType<typeof vi.fn>;
 let gmailFails: boolean;
+let slackConnected: boolean;
+const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'display_information:' };
 
 beforeEach(() => {
   gmailFails = false;
+  slackConnected = false;
   api = vi.fn((url: string) => {
+    if (url === '/api/installation/slack') return Promise.resolve(slackConnected ? { ...SLACK, connected: true } : { ...SLACK, connected: false, workspace: null, connectedAt: null });
+    if (url === '/api/slack/channels') return Promise.resolve({ connected: true, channels: [{ id: 'C0TRIAGE', name: 'triage', isPrivate: false, external: false }] });
+    if (url === '/api/installation/slack/triage-channel') return Promise.resolve({ channel: null });
     if (url === '/api/installation/status') return Promise.resolve(STATUS);
     if (url === '/api/installation/gmail-client') {
       return gmailFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve({ source: 'NONE', clientId: null, redirectUri: null, editable: true, connectedMailboxes: 0 });
@@ -83,5 +89,21 @@ describe('the «Instalación» page', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="gmail"]').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it('offers to connect Slack, and the triage channel only once it is connected (ADR-0054)', async () => {
+    const disconnected = mountPage();
+    await flushPromises();
+    expect(disconnected.find('[data-part="slack-not-connected"]').exists()).toBe(true);
+    expect(disconnected.find('[data-part="slack-triage"]').exists()).toBe(false);
+    expect(api).not.toHaveBeenCalledWith('/api/slack/channels');
+    disconnected.unmount();
+
+    slackConnected = true;
+    const connected = mountPage();
+    await flushPromises();
+    expect(connected.get('[data-part="slack-connected"]').text()).toContain('Acme');
+    expect(connected.find('[data-part="slack-triage"] select').exists()).toBe(true);
+    connected.unmount();
   });
 });

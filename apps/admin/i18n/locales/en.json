@@ -166,7 +166,13 @@
     "INVALID_GMAIL_CLIENT_DATA": "The client ID or secret is not valid. Copy them again from Google Cloud.",
     "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "The Gmail client was not changed: some mailboxes could not be disconnected (they changed meanwhile). The ones that were disconnected must be connected again; save again to try the rest.",
     "NOTIFICATION_NOT_FOUND": "That notification is no longer available.",
-    "NOTIFICATIONS_NOT_ALLOWED": "Notifications are for agents only."
+    "NOTIFICATIONS_NOT_ALLOWED": "Notifications are for agents only.",
+    "INVALID_SLACK_TOKENS": "One of the tokens is not of the right kind: the bot's starts with xoxb- and the app-level one with xapp-.",
+    "SLACK_TOKENS_REJECTED": "Slack rejected one of the tokens. Check that the app is installed, has Socket Mode on and that the app-level token has connections:write.",
+    "SLACK_UNAVAILABLE": "Slack did not answer. Try again in a moment.",
+    "SLACK_NOT_CONNECTED": "Slack is not connected in this installation.",
+    "SLACK_CHANNEL_NOT_AVAILABLE": "The bot is not in that channel, or the channel no longer exists. Invite it in Slack and try again.",
+    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Only the organization's or a product's administrator chooses Slack channels."
   },
   "tickets": {
     "priority": {
@@ -410,7 +416,8 @@
       "topics": "Topics",
       "identity": "Customer identity",
       "replies": "Replies",
-      "mailbox": "Mailbox"
+      "mailbox": "Mailbox",
+      "slack": "Slack"
     },
     "platform": {
       "title": "Organization",
@@ -1910,6 +1917,72 @@
     },
     "toast": {
       "dismissed": "First steps hidden."
+    }
+  },
+  "slack": {
+    "app": {
+      "title": "Slack",
+      "optional": "Slack is optional: the panel is the complete workspace. Once connected, each ticket gets a thread in its product's channel.",
+      "workspace": "Workspace",
+      "connectedAt": "Connected on",
+      "notConnected": "Slack is not connected.",
+      "stepsTitle": "How to connect it",
+      "steps": {
+        "create": "At api.slack.com/apps, create an app with «Create New App › From a manifest» in the organization's workspace and paste the manifest below (it turns Socket Mode on).",
+        "install": "Install the app to the workspace («Install to Workspace»).",
+        "botToken": "Copy the Bot User OAuth Token (it starts with xoxb-) from «OAuth & Permissions».",
+        "appToken": "In «Basic Information › App-Level Tokens», generate a token with the connections:write scope (it starts with xapp-).",
+        "paste": "Paste both tokens here and save: Tasuke checks them with Slack and keeps them sealed.",
+        "invite": "Invite the bot to the channels you will use (/invite {'@'}Tasuke Desk) and choose them for each product, team and triage."
+      },
+      "manifest": "App manifest",
+      "copyManifest": "Copy manifest",
+      "copied": "Copied.",
+      "copyFailed": "The browser did not let us copy: select the text and copy it by hand.",
+      "noSealing": "This installation has no sealing key (SECRET_SEALING_KEYS): it cannot keep the Slack tokens. Configure it and come back.",
+      "form": {
+        "title": "App tokens",
+        "replace": "Replace the tokens",
+        "botToken": "Bot token (xoxb-)",
+        "botTokenHint": "OAuth & Permissions › Bot User OAuth Token.",
+        "appToken": "App-level token (xapp-)",
+        "appTokenHint": "Basic Information › App-Level Tokens, with connections:write.",
+        "writeOnly": "The tokens are never shown again: they can only be replaced or removed.",
+        "save": "Check and save"
+      },
+      "disconnect": "Disconnect Slack",
+      "confirm": {
+        "title": "Disconnect Slack?",
+        "text": "Tasuke stops posting to Slack and removes the tokens. Threads already posted stay in Slack. To connect it again, paste the tokens again.",
+        "submit": "Disconnect"
+      },
+      "toast": {
+        "connected": "Slack is connected to {workspace}.",
+        "disconnected": "Slack is disconnected.",
+        "channelSaved": "Slack channel saved."
+      },
+      "unavailable": "We could not read the Slack settings."
+    },
+    "channels": {
+      "triageTitle": "Triage channel",
+      "triageText": "Tickets that arrive without a product are announced here. Once classified, the thread continues in the product's channel.",
+      "productTitle": "Slack",
+      "productDescription": "The product's Slack channel (a thread per ticket) and each team's (a thread per escalation).",
+      "productChannel": "Product channel",
+      "productChannelText": "Each ticket of the product opens a thread here; its changes and messages are posted as replies.",
+      "teamsTitle": "Team channels",
+      "teamsText": "Each escalation to a team will get its thread in the team's channel (once escalations arrive).",
+      "teamChannel": "Channel of {team}",
+      "current": "Current channel: #{name}",
+      "none": "No channel: nothing is posted to Slack.",
+      "choose": "Choose a channel",
+      "save": "Use this channel",
+      "clear": "Remove channel",
+      "shared": "shared",
+      "empty": "The bot is in no channel: invite it in Slack with /invite {'@'}Tasuke Desk.",
+      "externalNote": "A channel shared with another organization (Slack Connect): it only receives the number, the status and the panel link, and the fact that the customer wrote or was answered. Never internal notes, assignments, subjects or texts.",
+      "notConnected": "Slack is not connected in this installation: the administrator connects it on the «Installation» page.",
+      "unavailable": "We could not read the Slack channels."
     }
   }
 }
