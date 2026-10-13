@@ -2,6 +2,14 @@ import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironme
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
+import {
+  InvalidSlackTokensError,
+  SlackChannelAdministrationNotAllowedError,
+  SlackChannelNotAvailableError,
+  SlackNotConnectedError,
+  SlackTokensRejectedError,
+  SlackUnavailableError,
+} from '../../../slack/domain/slack.errors.js';
 import { InvalidTenantDataError, TenantNotFoundError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
@@ -331,6 +339,15 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // Never reaches a caller over HTTP (e-mail intake answers it as a replay); a row so that it would be a 409 if it ever did.
   [EmailAlreadyReceivedError, 409, 'Email already received'],
   [MailboxReadOnlyError, 409, 'Mailbox is read only'],
+  // Slack, an optional integration (ADR-0037, ADR-0054).
+  [InvalidSlackTokensError, 422, 'Invalid Slack tokens'],
+  [SlackTokensRejectedError, 422, 'Slack tokens rejected'],
+  // Slack could not be reached: the request may succeed later, like a mail provider that is down.
+  [SlackUnavailableError, 503, 'Slack unavailable'],
+  // A state of the installation (no Slack app) the request conflicts with, like SecretSealingNotConfiguredError.
+  [SlackNotConnectedError, 409, 'Slack not connected'],
+  [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
+  [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

@@ -24,6 +24,8 @@
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/exporter-prometheus": "catalog:",
     "@opentelemetry/sdk-metrics": "catalog:",
+    "@slack/socket-mode": "3.0.1",
+    "@slack/web-api": "8.1.1",
     "@tasuke/contracts": "workspace:*",
     "email-reply-parser": "catalog:",
     "html-to-text": "catalog:",

@@ -54,6 +54,8 @@ import type { MigrationsConfig } from '../../src/shared/infrastructure/migration
 import { MIGRATION_LIST } from '../../src/shared/infrastructure/migrations/migrations.tokens.js';
 import { DEFAULT_GMAIL_CONFIG, gmailConfig } from '../../src/email/infrastructure/gmail.config.js';
 import type { GmailConfig } from '../../src/email/infrastructure/gmail.config.js';
+import { DEFAULT_SLACK_CONFIG, slackConfig } from '../../src/slack/infrastructure/slack.config.js';
+import type { SlackConfig } from '../../src/slack/infrastructure/slack.config.js';
 import type { InstallationDiagnosis } from '../../src/installation/application/ports/installation-diagnosis.js';
 import { installationAddressesOf } from '../../src/installation/infrastructure/installation-addresses.js';
 import { INSTALLATION_GMAIL_CLIENT } from '../../src/email/infrastructure/gmail/installation-gmail-client.js';
@@ -152,6 +154,11 @@ export interface TestAppOptions {
   readonly installation?: { readonly diagnosis?: InstallationDiagnosis; readonly publicUrl?: string; readonly rateLimiter?: RateLimiter };
   /** The operational metrics (`METRICS_*`, SP-14). Left out: off, whatever the process environment holds. Port 0 lets the system choose a free one. */
   readonly metrics?: Partial<MetricsConfig>;
+  /**
+   * Slack (ADR-0054): the Web API (a fake of it) and the panel links. Left out: Slack's real URL, never called because no test app has tokens unless it saves them.
+   * Socket Mode stays off unless a test turns it on: no test app competes for the connection by surprise.
+   */
+  readonly slack?: Partial<SlackConfig>;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -194,6 +201,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(schedulerConfig.KEY).useValue({ ...DEFAULT_SCHEDULER_CONFIG, ...options.scheduler } satisfies SchedulerConfig);
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
+  builder = builder.overrideProvider(slackConfig.KEY).useValue({ ...DEFAULT_SLACK_CONFIG, socketMode: false, ...options.slack } satisfies SlackConfig);
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });

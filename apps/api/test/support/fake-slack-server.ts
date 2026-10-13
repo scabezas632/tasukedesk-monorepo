@@ -1,0 +1,220 @@
+/**
+ * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`, `chat.postMessage`
+ * and `users.info`. No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
+ * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
+ *
+ * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node apps/api/test/support/fake-slack-server.ts` from the
+ * repository; deliberately not a script of the package, which becomes the image) for the browser tests of the panel, which drive it over `/_fake/*`.
+ */
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export interface FakeSlackChannel {
+  readonly id: string;
+  readonly name: string;
+  readonly isPrivate?: boolean;
+  readonly isExtShared?: boolean;
+  readonly isArchived?: boolean;
+  /** Whether the bot was invited: only those are listed (`conversations.list` answers every visible one; the adapter keeps the member ones). */
+  readonly isMember?: boolean;
+}
+
+export interface FakeSlackUser {
+  readonly id: string;
+  readonly email?: string;
+  readonly deleted?: boolean;
+  readonly isBot?: boolean;
+}
+
+export interface FakeSlackCall {
+  readonly method: string;
+  readonly token: string | undefined;
+  readonly body: Record<string, unknown>;
+}
+
+export interface FakeSlackPost {
+  readonly channel: string;
+  readonly ts: string;
+  readonly threadTs: string | undefined;
+  readonly text: string;
+  readonly blocks: unknown;
+}
+
+export interface FakeSlackOptions {
+  readonly botToken: string;
+  readonly appToken: string;
+  readonly team?: { readonly id: string; readonly name: string };
+  readonly botUserId?: string;
+  readonly port?: number;
+}
+
+interface Failure {
+  readonly method: string;
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+  readonly headers: Record<string, string>;
+  remaining: number;
+}
+
+const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
+  res.end(JSON.stringify(body));
+};
+
+async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (raw === '') return {};
+  if ((req.headers['content-type'] ?? '').includes('application/json')) return JSON.parse(raw) as Record<string, unknown>;
+  const params = new URLSearchParams(raw);
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of params) {
+    // The SDK form-encodes objects (blocks) as JSON text.
+    body[key] = /^[[{]/.test(value) ? (JSON.parse(value) as unknown) : value;
+  }
+  return body;
+}
+
+export class FakeSlackServer {
+  readonly calls: FakeSlackCall[] = [];
+  readonly posts: FakeSlackPost[] = [];
+  readonly channels = new Map<string, FakeSlackChannel>();
+  readonly users = new Map<string, FakeSlackUser>();
+  private readonly failures: Failure[] = [];
+  private server: Server | undefined;
+  private sequence = 0;
+  private botToken: string;
+  private appToken: string;
+
+  constructor(private readonly options: FakeSlackOptions) {
+    this.botToken = options.botToken;
+    this.appToken = options.appToken;
+  }
+
+  /** The base URL to give the adapter (`SLACK_API_URL`), ending with a slash as the SDK expects. */
+  get apiUrl(): string {
+    const address = this.server?.address() as AddressInfo | null | undefined;
+    if (address === undefined || address === null) throw new Error('The fake Slack server is not listening');
+    return `http://127.0.0.1:${address.port}/api/`;
+  }
+
+  /** The tokens this fake accepts from now on: the old ones are revoked. */
+  rotate(tokens: { readonly botToken?: string; readonly appToken?: string }): void {
+    if (tokens.botToken !== undefined) this.botToken = tokens.botToken;
+    if (tokens.appToken !== undefined) this.appToken = tokens.appToken;
+  }
+
+  addChannel(channel: FakeSlackChannel): void {
+    this.channels.set(channel.id, channel);
+  }
+
+  addUser(user: FakeSlackUser): void {
+    this.users.set(user.id, user);
+  }
+
+  /** The next `times` calls of `method` answer a 429 with this `Retry-After` (seconds). */
+  rateLimit(method: string, retryAfterSeconds: number, times = 1): void {
+    this.failures.push({ method, status: 429, body: { ok: false, error: 'ratelimited' }, headers: { 'retry-after': String(retryAfterSeconds) }, remaining: times });
+  }
+
+  /** The next `times` calls of `method` answer `{ ok: false, error }` (HTTP 200, as Slack does). */
+  fail(method: string, error: string, times = 1): void {
+    this.failures.push({ method, status: 200, body: { ok: false, error }, headers: {}, remaining: times });
+  }
+
+  reset(): void {
+    this.calls.length = 0;
+    this.posts.length = 0;
+    this.failures.length = 0;
+    this.channels.clear();
+    this.users.clear();
+    this.botToken = this.options.botToken;
+    this.appToken = this.options.appToken;
+  }
+
+  async start(): Promise<this> {
+    this.server = createServer((req, res) => void this.handle(req, res).catch(() => json(res, 500, { ok: false, error: 'fake_failure' })));
+    await new Promise<void>((resolve) => this.server?.listen(this.options.port ?? 0, '127.0.0.1', resolve));
+    return this;
+  }
+
+  async stop(): Promise<void> {
+    await new Promise<void>((resolve) => (this.server === undefined ? resolve() : this.server.close(() => resolve())));
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://fake');
+    if (url.pathname.startsWith('/_fake/')) return this.control(url.pathname.slice('/_fake/'.length), await bodyOf(req), res);
+    const method = url.pathname.replace(/^\/api\//, '');
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    const body = await bodyOf(req);
+    this.calls.push({ method, token, body });
+    const failure = this.failures.find((candidate) => candidate.method === method && candidate.remaining > 0);
+    if (failure !== undefined) {
+      failure.remaining -= 1;
+      return json(res, failure.status, failure.body, failure.headers);
+    }
+    if (method === 'apps.connections.open') {
+      if (token !== this.appToken) return json(res, 200, { ok: false, error: 'invalid_auth' });
+      return json(res, 200, { ok: true, url: 'wss://fake-slack.invalid/link' });
+    }
+    if (token !== this.botToken) return json(res, 200, { ok: false, error: 'invalid_auth' });
+    switch (method) {
+      case 'auth.test':
+        return json(res, 200, { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.options.botUserId ?? 'U0BOT', bot_id: 'B0BOT' });
+      case 'conversations.list':
+        return json(res, 200, { ok: true, channels: [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel)), response_metadata: { next_cursor: '' } });
+      case 'conversations.info': {
+        const channel = this.channels.get(String(body['channel']));
+        return channel === undefined ? json(res, 200, { ok: false, error: 'channel_not_found' }) : json(res, 200, { ok: true, channel: this.channelJson(channel) });
+      }
+      case 'chat.postMessage': {
+        const channel = this.channels.get(String(body['channel']));
+        if (channel === undefined) return json(res, 200, { ok: false, error: 'channel_not_found' });
+        if (channel.isMember === false) return json(res, 200, { ok: false, error: 'not_in_channel' });
+        this.sequence += 1;
+        const ts = `1760000000.${String(this.sequence).padStart(6, '0')}`;
+        const threadTs = typeof body['thread_ts'] === 'string' ? body['thread_ts'] : undefined;
+        this.posts.push({ channel: channel.id, ts, threadTs, text: typeof body['text'] === 'string' ? body['text'] : '', blocks: body['blocks'] });
+        return json(res, 200, { ok: true, channel: channel.id, ts });
+      }
+      case 'users.info': {
+        const user = this.users.get(String(body['user']));
+        if (user === undefined) return json(res, 200, { ok: false, error: 'user_not_found' });
+        return json(res, 200, { ok: true, user: { id: user.id, deleted: user.deleted ?? false, is_bot: user.isBot ?? false, profile: user.email === undefined ? {} : { email: user.email } } });
+      }
+      default:
+        return json(res, 200, { ok: false, error: 'unknown_method' });
+    }
+  }
+
+  private channelJson(channel: FakeSlackChannel): Record<string, unknown> {
+    return { id: channel.id, name: channel.name, is_private: channel.isPrivate ?? false, is_ext_shared: channel.isExtShared ?? false, is_archived: channel.isArchived ?? false, is_member: channel.isMember ?? true };
+  }
+
+  /** The browser tests' handle on the fake: reset it, add channels, read what was posted. */
+  private control(action: string, body: Record<string, unknown>, res: ServerResponse): void {
+    if (action === 'reset') {
+      this.reset();
+      return json(res, 200, { ok: true });
+    }
+    if (action === 'channels') {
+      this.addChannel(body as unknown as FakeSlackChannel);
+      return json(res, 200, { ok: true });
+    }
+    if (action === 'posts') return json(res, 200, { posts: this.posts });
+    return json(res, 404, { ok: false });
+  }
+}
+
+// Run as a process of its own (browser tests of the panel): `node apps/api/test/support/fake-slack-server.ts`.
+if (import.meta.url === `file://${process.argv[1] ?? ''}`) {
+  const server = await new FakeSlackServer({
+    botToken: process.env['FAKE_SLACK_BOT_TOKEN'] ?? 'xoxb-fake-bot-token',
+    appToken: process.env['FAKE_SLACK_APP_TOKEN'] ?? 'xapp-fake-app-token',
+    port: Number(process.env['FAKE_SLACK_PORT'] ?? '3730'),
+  }).start();
+  process.stdout.write(`fake slack on ${server.apiUrl}\n`);
+}
