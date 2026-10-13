@@ -295,8 +295,13 @@ PENDING ──take──▶ IN_PROGRESS ──resolve(note)──▶ RESOLVED
 Redirect and return are also allowed from `IN_PROGRESS`.
 
 - Redirect is a change **within the same escalation**; history is preserved.
-- After the configured max redirects (default 2), a further redirect is refused and the
-  escalation must be returned to the help desk or escalated to a supervisor.
+- After the max redirects (2 per escalation in the pilot, ADR-0055 §3), a further redirect is
+  refused and the escalation can only be resolved or returned. There is no "escalate to a
+  supervisor" path in the pilot.
+- Actors (ADR-0055 §1): any active member of the target team may take, request information,
+  redirect or return; only the agent who took it, or a target-team member with `SUPERVISOR` or
+  higher, may resolve. The ticket's help desk (`ownerTeamId`) escalates and answers information
+  requests (`ProvideEscalationInformation`).
 - Resolving requires a resolution note (validator).
 - Escalations (create and redirect) can only target teams of level >= 2; the escalation
   snapshots the level it is at.
@@ -320,10 +325,17 @@ Ticket synchronization (via events, eventual consistency):
 
 | Escalation event | Effect on linked tickets |
 |---|---|
-| `EscalationOpened` | Move to the product's "internal review" status |
-| `InformationRequested` | Alert the help desk owner |
-| `EscalationResolved` | Move to "pending communication" status |
-| `EscalationReturned` | Back to the help desk queue, with reason |
+| `EscalationOpened` | First open escalation of the ticket: move to the `INTERNAL_REVIEW` role status; otherwise no move |
+| `InformationRequested` | Alert the help desk owner; ticket status does not change |
+| `EscalationResolved` | If it was the last open one: move to the `PENDING_COMMUNICATION` role status |
+| `EscalationReturned` | Terminal `RETURNED`, with reason. If it was the last open one: move to the `PENDING_COMMUNICATION` role status when any escalation of that window was resolved, else to the `REOPEN` role status |
+
+Per ADR-0055 §5, the ticket stays in the `INTERNAL_REVIEW` role status while any linked escalation
+is open (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`); closing one that is not the last does
+not move it. These are `SYSTEM` transitions (like the ADR-0035 reopen): no workflow edges,
+conditions or validators; if the ticket's workflow version lacks the transition, move anyway and
+log a warning with ids only. Statuses are looked up by role, never by name. The customer keeps
+seeing "In progress" (ADR-0053 §7, ADR-0043).
 
 ## Customer reply delivery
 

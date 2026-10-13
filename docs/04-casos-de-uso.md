@@ -34,8 +34,9 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Cambiar estado (`TransitionTicket`, `POST /v1/tickets/:id/transitions`) | Según la versión del flujo del ticket: la arista, el estado destino no archivado, las condiciones (rol mínimo, solo el asignado, equipos; todas, sin salto por rol) y los validadores (`NO_OPEN_ESCALATIONS`); las post-acciones no existen todavía. Quien no ve el ticket recibe 404; un `CLOSED`, descartado o en triage no se mueve. La reapertura de un `SOLVED` por un mensaje del cliente es una transición del sistema que no pasa por el flujo (ADR-0035; ver `AddCustomerMessage`) |
 | Dividir ticket (`SplitTicket`, `POST /v1/tickets/:id/messages/:messageId/split`) | Quien puede agregar una nota interna al ticket | Copia un mensaje `PUBLIC` del cliente como primer mensaje de un ticket nuevo del mismo producto, contacto y fuente, con el equipo de nivel 1 vigente como dueño y vinculado con `origin.kind = SPLIT`; el original no cambia; dividir dos veces el mismo mensaje responde el primer ticket (201 y luego 200); no aplica a tickets descartados ni en triage; una nota interna o un mensaje que no escribió el cliente se rechaza (422); emite `TicketOpened` con el agente como actor (ADR-0035) |
 | Cambiar el tema (`ChangeTicketTopic`, `PUT /v1/tickets/:id/topic`, ADR-0042) | Miembros del `ownerTeamId` del ticket (al menos `AGENT`), como la prioridad; un supervisor ajeno al equipo recibe 403 `TOPIC_CHANGE_NOT_ALLOWED` y quien no ve el ticket, 404 | Cuerpo estricto `{ topicId }`, siempre un id; 204. Un ticket puede abrirse sin tema, pero un cambio nunca lo deja sin tema (decisión de producto del 2026-10-09): `null` es 422 `VALIDATION_FAILED`. Vale cualquier tema activo del árbol del producto, raíz o subtema (la interfaz invita a elegir el más específico). Primero el estado del ticket: `CLOSED` y descartado son 409 `TICKET_NOT_MODIFIABLE`, sea cual sea el tema; luego el mismo tema responde 204 sin escribir nada, aunque ese tema se haya archivado después; solo un cambio real pregunta si el tema está disponible: uno archivado, de otro producto o desconocido es 422 `TOPIC_NOT_AVAILABLE`, como al abrir el ticket. Mover un tema en el árbol no cambia el `topicId` de los tickets. Evento `ticketing.ticket-topic-changed` con ids (`from`, `null` si no tenía tema; `to`, siempre un tema), nunca nombres |
-| Derivar ticket (`EscalateTicket`) | Equipo destino del mismo producto y de nivel 2 o superior; motivo y resumen obligatorios |
-| Vincular a derivación existente (`LinkTicketToEscalation`) | Misma derivación para varios clientes |
+| Derivar ticket (`EscalateTicket`, ADR-0055) | Miembros del `ownerTeamId` del ticket. Equipo destino del mismo producto y de nivel 2 o superior; motivo y resumen obligatorios. Un ticket en triage o descartado no admite derivaciones (ADR-0024). Con la primera derivación abierta, el ticket pasa al estado con el rol `INTERNAL_REVIEW` (transición del sistema) |
+| Responder a la derivación (`ProvideEscalationInformation`, ADR-0055) | Miembros del `ownerTeamId` del ticket. Solo una derivación en `AWAITING_INFORMATION`: guarda la respuesta y la vuelve a `IN_PROGRESS`. No cambia el estado del ticket; si hace falta preguntarle al cliente, se usa `ReplyToCustomer` |
+| Vincular a derivación existente (`LinkTicketToEscalation`) | Misma derivación para varios clientes (`ticketIds[]`). Fuera del piloto (ADR-0055) |
 | Comunicar resolución | Responder al cliente desde "Pendiente de comunicar" |
 | Usar respuesta rápida | Variables resueltas al enviar |
 
@@ -43,12 +44,16 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 
 | Caso de uso | Reglas clave |
 |---|---|
-| Tomar derivación (`TakeEscalation`) | Miembro del equipo destino |
-| Solicitar información (`RequestInformation`) | Llega a la mesa de ayuda, nunca al cliente |
-| Resolver derivación (`ResolveEscalation`) | Nota de resolución obligatoria |
-| Redirigir derivación (`RedirectEscalation`) | Mismo producto, nivel 2 o superior; motivo; límite de redirecciones; mismo nivel reinicia el reloj del nivel, otro nivel aplica sus metas (ADR-0019) |
-| Devolver a mesa de ayuda (`ReturnEscalation`) | Motivo obligatorio |
+| Tomar derivación (`TakeEscalation`) | Cualquier miembro activo del equipo destino |
+| Solicitar información (`RequestInformation`) | Cualquier miembro activo del equipo destino. La derivación pasa a `AWAITING_INFORMATION`; llega a la mesa de ayuda, nunca al cliente, y el estado del ticket no cambia |
+| Resolver derivación (`ResolveEscalation`) | Solo quien la tomó o un miembro del equipo destino con rol `SUPERVISOR` o superior. Nota de resolución obligatoria |
+| Redirigir derivación (`RedirectEscalation`) | Cualquier miembro activo del equipo destino. Mismo producto, nivel 2 o superior; motivo; tramo nuevo con la instantánea del nivel; máximo 2 redirecciones por derivación, y al alcanzarlo solo se resuelve o se devuelve; mismo nivel reinicia el reloj del nivel, otro nivel aplica sus metas (ADR-0019) |
+| Devolver a mesa de ayuda (`ReturnEscalation`) | Cualquier miembro activo del equipo destino. Motivo obligatorio; queda `RETURNED` (terminal). Si no quedan otras abiertas, el ticket vuelve al estado con el rol `REOPEN`; el cliente sigue viendo «En curso» |
+| Ver el ticket derivado | El equipo destino ve el ticket y su conversación (públicos y notas internas) en solo lectura, sin el correo ni el teléfono del cliente; nunca responde al cliente (ADR-0003) |
 | Agregar nota a la derivación | Desde panel, Slack o Linear |
+
+Roles y membresías salen siempre de Tasuke Desk (regla de oro 9); las reglas del piloto, incluido cómo se mueve el
+ticket con varias derivaciones abiertas, están en [ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md).
 
 ## Administración
 

@@ -107,8 +107,9 @@ Mesa de ayuda            Tasuke Desk                       Equipo especialista
      │                        │ Ticket → "En revisión interna" ─▶ │ Aviso en canal del equipo
      │                        │                                   │ Tomar → IN_PROGRESS
      │ ◀── Alerta ─────────── │ ◀── Solicitar información ─────── │
-     │ Pregunta al cliente    │                                   │
-     │ Reenvía respuesta ───▶ │ ── Información recibida ────────▶ │
+     │ Pregunta al cliente    │ AWAITING_INFORMATION              │
+     │ Responder a la         │                                   │
+     │ derivación ──────────▶ │ ── IN_PROGRESS ─────────────────▶ │
      │                        │ ◀── Resolver (nota) ───────────── │
      │ ◀── "Pendiente de      │ Ticket → "Pendiente de comunicar" │
      │      comunicar"        │                                   │
@@ -119,10 +120,32 @@ Mesa de ayuda            Tasuke Desk                       Equipo especialista
 redirige con motivo. La derivación conserva su historial y la mesa de ayuda recibe una
 notificación informativa. Si el nuevo equipo es del mismo nivel, el reloj de ese nivel se
 reinicia; si es de otro nivel (ej. de N2 a Desarrollo en N3), rigen las metas del nuevo nivel
-desde ese momento. El tiempo total se conserva siempre (ADR-0019). Si se supera el
-máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supervisor.
+desde ese momento. El tiempo total se conserva siempre (ADR-0019). El máximo es de 2
+redirecciones por derivación: al alcanzarlo, la derivación solo puede resolverse o devolverse a la mesa de ayuda. En el
+piloto no existe un camino para derivar a un supervisor
+([ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md) §3).
 
-**Validador:** el ticket no puede pasar a un estado `SOLVED` con derivaciones abiertas.
+**Quién actúa (ADR-0055 §1):** cualquier miembro activo del equipo destino toma, solicita información, redirige o
+devuelve; resolver solo puede quien la tomó o un miembro del equipo destino con rol `SUPERVISOR` o superior. Derivar y
+responder a la derivación son de la mesa de ayuda dueña del ticket. El especialista ve el ticket y su conversación en
+solo lectura, sin el correo ni el teléfono del cliente, y nunca le responde.
+
+**Solicitar información:** la derivación pasa a `AWAITING_INFORMATION` y la mesa de ayuda recibe una alerta. Si hace
+falta, la mesa de ayuda pregunta al cliente con `ReplyToCustomer`, como siempre; después contesta con «Responder a la
+derivación» (`ProvideEscalationInformation`) y la derivación vuelve a `IN_PROGRESS`. El estado del ticket no cambia.
+
+**Devolver:** con motivo; la derivación queda `RETURNED`, que es terminal, y si hace falta la mesa de ayuda crea otra.
+
+**Varias derivaciones abiertas (ADR-0055 §5):** el ticket sigue en el estado con el rol `INTERNAL_REVIEW` mientras
+tenga al menos una abierta (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`); cerrar una que no es la última no lo
+mueve. Al cerrarse la última pasa al estado con el rol `PENDING_COMMUNICATION` si alguna de esa ventana se resolvió, o
+al de rol `REOPEN` si todas se devolvieron. Son transiciones del sistema, como la reapertura: no usan aristas,
+condiciones ni validadores del flujo, y si la versión del flujo del ticket no tiene la transición el ticket se mueve
+igual y queda un aviso en el log con ids solamente. El cliente sigue viendo «En curso» todo el tiempo (ADR-0053 §7,
+ADR-0043).
+
+**Validador:** el ticket no puede pasar a un estado `SOLVED` con derivaciones abiertas; el validador consulta el lector
+real de derivaciones abiertas.
 
 **Aviso al cliente ([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md)):** al derivarse un ticket, el equipo destino
 recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sistema, si el producto lo encendió

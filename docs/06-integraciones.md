@@ -12,8 +12,9 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 
 Modelo de instalación de la instalación autohospedada: Socket Mode, una app por instalación creada desde un
 manifiesto de Tasuke, tokens sellados configurados desde el panel y una sola conexión activa; el piloto cubre
-notificaciones y trabajo en el hilo, y deja App Home, recordatorios por mensaje directo y `/tasuke` para después
-([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada). Cómo conectarlo:
+notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App Home, recordatorios por mensaje directo y
+`/tasuke` para después ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada, modificada por
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md)). Cómo conectarlo:
 [13](13-instalacion.md#conectar-slack).
 
 ### Lo construido (SP-18: configuración e hilos salientes)
@@ -55,7 +56,10 @@ notificaciones y trabajo en el hilo, y deja App Home, recordatorios por mensaje 
   fuera del piloto, ADR-0054).
 - Envío diferido con **Deshacer** y **Enviar ahora** (ver [05 Flujos](05-flujos.md)).
 - Acciones: tomar, cambiar estado/prioridad, derivar, redirigir, devolver, solicitar
-  información, cerrar.
+  información, cerrar. En el piloto: tomar, cambiar estado (solo las transiciones que permite el flujo) y, sobre la
+  derivación, derivar (modal con equipo destino, motivo y resumen), solicitar información (modal con la pregunta),
+  devolver (modal con el motivo) y redirigir (modal con equipo destino y motivo) (ADR-0054 §6, ADR-0055 §7). Cada una
+  invoca el mismo caso de uso que el panel, con las mismas políticas; lo demás se hace desde el panel.
 - **App Home**: bandeja personal (mis tickets, pendientes de comunicar, SLA en riesgo). Fuera del piloto (ADR-0054).
 - Recordatorios por mensaje directo. Fuera del piloto (ADR-0054).
 - **Fase 2, triage:** los tickets de triage se anuncian en un canal de triage configurable

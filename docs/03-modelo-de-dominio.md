@@ -269,13 +269,16 @@ Reglas: al menos un estado por categoría y producto; un estado por defecto para
 los estados en uso no se borran, se archivan (con migración de tickets).
 
 Estados de sincronización que cada producto debe tener configurados: **"En revisión interna"**
-(categoría `ON_HOLD`, al abrir una derivación), **"Pendiente de comunicar"** (categoría `OPEN`,
-al resolverse la derivación; el reloj del SLA corre porque la mesa de ayuda debe actuar) y, desde ADR-0035,
-**"En progreso"** con el rol `REOPEN` (categoría `OPEN`): el estado al que un mensaje del cliente devuelve un ticket `SOLVED`.
+(categoría `ON_HOLD`, mientras el ticket tiene al menos una derivación abierta), **"Pendiente de comunicar"** (categoría
+`OPEN`, al cerrarse la última derivación abierta si alguna de esa ventana se resolvió; el reloj del SLA corre porque la
+mesa de ayuda debe actuar) y, desde ADR-0035, **"En progreso"** con el rol `REOPEN` (categoría `OPEN`): el estado al que
+un mensaje del cliente devuelve un ticket `SOLVED` y, desde ADR-0055, al que vuelve el ticket cuando todas las
+derivaciones de la ventana se devolvieron.
 Se encuentran por rol, nunca por nombre. Mientras un ticket está en un estado con el rol `INTERNAL_REVIEW` o
 `PENDING_COMMUNICATION`, las vistas del cliente informan la categoría `OPEN` («En curso»): derivar no cambia lo que ve el
 cliente; los agentes, el SLA y las estadísticas siguen con la categoría real
-([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md) §7).
+([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md) §7). Cuando todas las derivaciones se devuelven, el estado con el rol
+`REOPEN` ya es de categoría `OPEN`, así que el cliente sigue viendo «En curso» (ADR-0055 §2).
 
 Modelado (ADR-0027): el catálogo de estados de un producto es un solo agregado (`StatusCatalog`); un
 estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización (`INTERNAL_REVIEW`,
@@ -361,16 +364,37 @@ y lleva número `TRI-`.
 
 Estados: `PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`, `RESOLVED`, `RETURNED`.
 
-- La crea un agente de mesa de ayuda con equipo destino (nivel 2 o superior), motivo y
-  resumen obligatorio. Guarda una instantánea del nivel en que está.
-- El equipo destino puede **tomarla**, **solicitar información** (a través de la mesa de
-  ayuda), **resolverla** (nota obligatoria), **redirigirla** a otro equipo del mismo
-  producto (nivel 2 o superior) o **devolverla** a la mesa de ayuda.
-- Redirigir mantiene la misma derivación e historial. Si el destino es del mismo nivel, el
-  reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen las metas del nuevo
-  nivel. El tiempo total se conserva (ADR-0019). Máximo de redirecciones configurable (por
-  defecto 2).
-- Puede vincularse a varios tickets (mismo problema afectando a varios clientes).
+Abierta en `PENDING`, `IN_PROGRESS` y `AWAITING_INFORMATION`; cerrada (terminal) en `RESOLVED` y `RETURNED`.
+Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md).
+
+- La crea un miembro de la mesa de ayuda dueña del ticket (`ownerTeamId`) con equipo destino (nivel 2 o superior),
+  motivo y resumen obligatorio. Guarda una instantánea del nivel en que está. Un ticket en triage o descartado no
+  admite derivaciones (ADR-0024).
+- Cualquier miembro activo del equipo destino puede **tomarla**, **solicitar información** (a la mesa de ayuda, nunca
+  al cliente), **redirigirla** a otro equipo del mismo producto (nivel 2 o superior) o **devolverla** a la mesa de
+  ayuda (motivo obligatorio; queda `RETURNED`, terminal, y si hace falta se crea otra). **Resolverla** (nota
+  obligatoria) solo puede quien la tomó o un miembro del equipo destino con rol `SUPERVISOR` o superior. Roles y
+  membresías salen siempre de Tasuke Desk (regla de oro 9).
+- Solicitar información la pasa a `AWAITING_INFORMATION`; la mesa de ayuda contesta con «Responder a la derivación»
+  (`ProvideEscalationInformation`), que la vuelve a `IN_PROGRESS`. El estado del ticket no cambia; si hay que
+  preguntarle al cliente, la mesa de ayuda lo hace con `ReplyToCustomer`.
+- Redirigir mantiene la misma derivación e historial y guarda un tramo nuevo con el equipo y la instantánea de su
+  nivel. Si el destino es del mismo nivel, el reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen
+  las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
+  valor por defecto de ADR-0004); al alcanzarlo solo se puede resolver o devolver.
+- El equipo destino ve el ticket y su conversación (mensajes públicos y notas internas) en solo lectura, sin el correo
+  ni el teléfono del cliente, y nunca responde al cliente (ADR-0003). Puede agregar notas a la derivación.
+- El agregado guarda `ticketIds[]` desde el primer día (mismo problema afectando a varios clientes); vincular varios
+  tickets queda fuera del piloto.
+- Los eventos llevan ids solamente, más lo que necesitan las metas por nivel de la Fase 4: el momento de cada hecho, el
+  equipo y el nivel de cada tramo, y cuándo entra y sale de `AWAITING_INFORMATION`.
+
+**Sincronización con el ticket (ADR-0055 §5).** Mientras el ticket tenga al menos una derivación abierta, está en el
+estado con el rol `INTERNAL_REVIEW`. Al cerrarse la última, pasa al estado con el rol `PENDING_COMMUNICATION` si alguna
+derivación de esa ventana se resolvió, o al de rol `REOPEN` si todas se devolvieron. Son transiciones del sistema
+(actor `SYSTEM`), como la reapertura de ADR-0035: no usan aristas, condiciones ni validadores, y si la versión del flujo
+no tiene la transición el ticket se mueve igual y queda un aviso en el log con ids solamente. El cliente sigue viendo
+«En curso» (ADR-0053 §7, ADR-0043). El validador `NO_OPEN_ESCALATIONS` usa el lector real de derivaciones abiertas.
 
 ## Resolución de contacto
 
@@ -469,6 +493,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Redirigir derivación | `RedirectEscalation` |
 | Devolver a mesa de ayuda | `ReturnEscalation` |
 | Solicitar información | `RequestInformation` |
+| Responder a la derivación (a una solicitud de información) | `ProvideEscalationInformation` |
+| Resolver derivación | `ResolveEscalation` |
 | Responder al cliente | `ReplyToCustomer` |
 | Cancelar envío | `CancelReplyDelivery` |
 | Respuesta rápida | `CannedResponse` |

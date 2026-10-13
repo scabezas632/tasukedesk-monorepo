@@ -90,24 +90,35 @@ panel. El widget para clientes va después del correo. Lo rigen
   se puede retomar desde la configuración del equipo.
 
 ## Fase 3 — Derivaciones
-- Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
-  devolver, vincular varios tickets. Se operan **en el panel y en Slack** (ADR-0037).
+
+**Núcleo dentro del piloto autohospedado (decisión del dueño del producto, 2026-10-13):** derivar, tomar, solicitar
+información y responder a la derivación, resolver, redirigir (hasta 2 veces) y devolver; la sincronización con el estado
+del ticket, también con varias derivaciones abiertas; el validador de `SOLVED` con el lector real; la lectura del ticket
+por el equipo destino, y en Slack tomar, derivar, solicitar información, devolver y redirigir. Lo rige
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). Fuera del piloto: vincular varios tickets, la respuesta
+común, los borradores compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas.
+
+- Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
+  información, responder a la derivación (`ProvideEscalationInformation`), resolver, redirigir, devolver (en el piloto);
+  vincular varios tickets (fuera del piloto). Se operan **en el panel y en Slack** (ADR-0037).
 - Respuesta común a tickets relacionados (caídas generalizadas): se redacta una vez y se envía como un
   `ReplyToCustomer` por ticket, cada uno con su autorización, su ventana para deshacer y sus efectos en
-  `ReplyDelivered` (reglas de oro 1 y 4). Requiere un ADR; va junto a vincular varios tickets.
+  `ReplyDelivered` (reglas de oro 1 y 4). Requiere un ADR; va junto a vincular varios tickets. Fuera del piloto.
 - «Escalado» no es un estado manual: el estado sembrado «En revisión interna» (rol `INTERNAL_REVIEW`) puede
   renombrarse «Escalado» y lo fijan las derivaciones; la regla de oro 6 no cambia.
-- Sincronización con estados del ticket; validador de `SOLVED`.
+- Sincronización con estados del ticket, también con varias derivaciones abiertas; validador de `SOLVED` con el
+  lector real de derivaciones abiertas (en el piloto, ADR-0055 §5 y §8).
 - Resolver un ticket con derivaciones abiertas desde el panel: cuando un agente mueve el ticket a un estado
   `SOLVED` y quedan derivaciones abiertas, el panel muestra un aviso y ofrece, detrás de una casilla de
   confirmación explícita previa al botón de la acción, cerrar primero las derivaciones abiertas y luego resolver
   el ticket. Requiere un ADR que decida quién puede cerrar la derivación de otro equipo, el motivo de cierre, el
   aviso al equipo derivado y la auditoría. La regla de oro 6 no cambia: las derivaciones se cierran antes de
-  resolver.
-- Canales de Slack por equipo; App Home.
+  resolver. Fuera del piloto.
+- Canales de Slack por equipo (un hilo por derivación en el canal del equipo destino, en el piloto, ADR-0054 §6);
+  App Home (fuera del piloto).
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
-  `ReplyToCustomer` (ADR-0003).
-- Sugerencia de derivaciones abiertas similares al derivar.
+  `ReplyToCustomer` (ADR-0003). Fuera del piloto.
+- Sugerencia de derivaciones abiertas similares al derivar. Fuera del piloto.
 
 ## Fase 4 — Medición y automatización
 - SLA con horario laboral y feriados por producto (pedido confirmado); metas internas por nivel de
@@ -186,7 +197,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Enrutamiento por habilidades y asignación automática por round-robin.
 - Webhooks salientes, firmados con HMAC, con reintentos y registro de entregas.
 - Slack, deseables después del piloto ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md),
-  Propuesta): recordatorios por mensaje directo y el comando `/tasuke` para crear tickets
+  Aceptada): recordatorios por mensaje directo y el comando `/tasuke` para crear tickets
   ([ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md), Propuesta). App Home sigue en la Fase 3, fuera del piloto.
 - Portal de clientes propio (recordatorio, no comprometido; decisión del dueño del producto, 2026-10-09): una
   página por organización con «Mis solicitudes» que reutilice los componentes del widget. Hoy el cliente ya ve

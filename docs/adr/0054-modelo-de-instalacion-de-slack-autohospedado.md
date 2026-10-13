@@ -2,6 +2,7 @@
 
 - Estado: Aceptada (2026-10-13)
 - Fecha: 2026-10-13
+- Modificada por: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: solicitar información, devolver y redirigir una derivación también entran en el piloto)
 - Resolvería, si se acepta: el punto de Socket Mode del conflicto C9 de [11](../11-oportunidades-y-paridad.md)
 - Relacionada con: [ADR-0005](0005-slack-interfaz-principal.md) (Slack como adaptador, hilo interno por defecto),
   [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (Slack es opcional),
@@ -114,6 +115,8 @@ Dentro del piloto (decisión del dueño del producto):
 - **Trabajo en el hilo:** lo que un agente escribe en el hilo se guarda como nota interna del ticket.
 - **Botones:** tomar, derivar (modal con equipo, motivo y resumen) y cambiar estado (solo las transiciones que permite el
   flujo).
+  > Modificado por [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) §7: también solicitar información,
+  > devolver y redirigir una derivación, cada una con su modal.
 - **Responder al cliente:** un botón abre un modal que invoca `ReplyToCustomer`, con la ventana para deshacer
   (**Deshacer** y **Enviar ahora**, [ADR-0008](0008-envio-diferido.md)).
 
