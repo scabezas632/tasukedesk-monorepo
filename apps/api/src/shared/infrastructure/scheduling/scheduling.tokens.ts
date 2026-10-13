@@ -7,3 +7,5 @@ export const SCHEDULED_TASK_RUNNER = Symbol('ScheduledTaskRunner');
 /** `SchedulerRunnerConfig`: a provider of its own so that a test can tune leases and the shutdown grace. */
 export const SCHEDULER_RUNNER_CONFIG = Symbol('SchedulerRunnerConfig');
 export const SCHEDULED_TASK_MODEL = Symbol('ScheduledTaskModel');
+/** `MongoSchedulerGauges`, registered as the scheduler's gauges of the operational metrics (SP-14). */
+export const SCHEDULER_GAUGES = Symbol('SchedulerGauges');

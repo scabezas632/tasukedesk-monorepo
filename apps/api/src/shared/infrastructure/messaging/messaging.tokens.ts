@@ -10,3 +10,5 @@ export const INBOX = Symbol('Inbox');
 export const EVENT_DISPATCHER = Symbol('EventDispatcher');
 /** `DispatcherConfig` of the in-process dispatcher: a provider of its own so that a test can slow the idle poll down. */
 export const DISPATCHER_CONFIG = Symbol('DispatcherConfig');
+/** `MongoOutboxGauges`, registered as the outbox gauges of the operational metrics (SP-14). */
+export const OUTBOX_GAUGES = Symbol('OutboxGauges');

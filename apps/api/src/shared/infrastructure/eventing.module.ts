@@ -1,4 +1,9 @@
 import { hostname } from 'node:os';
+import { NOOP_METRICS } from '../application/metrics.js';
+import type { Metrics } from '../application/metrics.js';
+import { METRICS } from './metrics/metrics.tokens.js';
+import { MongoOutboxGauges } from './messaging/outbox-gauges.js';
+import { registerOutboxGauges } from './messaging/outbox.metrics.js';
 import { Module } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import type { Clock } from '../kernel/clock.js';
@@ -17,6 +22,7 @@ import {
   EVENT_SCHEMA_REGISTRY,
   INBOX,
   INBOX_MODEL,
+  OUTBOX_GAUGES,
   OUTBOX_MODEL,
 } from './messaging/messaging.tokens.js';
 import { AggregateWriter } from './persistence/aggregate-writer.js';
@@ -77,6 +83,16 @@ import type { TenantContext } from './tenancy/tenant-context.js';
           workerId: `${hostname()}:${process.pid}`,
         }),
       inject: [TENANT_MODELS, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, TENANT_CONTEXT, CLOCK, DISPATCHER_CONFIG],
+    },
+    {
+      provide: OUTBOX_GAUGES,
+      // SP-14: what the dispatcher has not delivered yet, in every tenant location, read on a scrape (cached).
+      useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoOutboxGauges => {
+        const gauges = new MongoOutboxGauges(outboxLocationsOf(models), clock);
+        registerOutboxGauges(metrics ?? NOOP_METRICS, gauges, clock);
+        return gauges;
+      },
+      inject: [TENANT_MODELS, CLOCK, { token: METRICS, optional: true }],
     },
     EventDispatcherLifecycle,
   ],

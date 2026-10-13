@@ -45,7 +45,7 @@ export interface GaugeReading<L extends string> {
   readonly labels: LabelValues<L>;
 }
 
-/** What a gauge is worth now, read when the metrics are scraped. A gauge that costs a query wraps its read in `cachedReadings`. */
+/** What a gauge is worth now, read when the metrics are scraped. A gauge that costs a query wraps its read in `cachedRead`. */
 export type GaugeRead<L extends string> = () => Promise<readonly GaugeReading<L>[]>;
 
 /**
@@ -113,19 +113,19 @@ export function safeLabels<L extends string>(metric: { readonly labels: LabelRul
 }
 
 /**
- * A gauge read that queries at most once per `ttlMs` (docs/14: 15 s): scrapes in between, and scrapes that arrive while a read is running, get the same
- * readings. A failed read is not kept: the next scrape tries again.
+ * A read that queries at most once per `ttlMs` (docs/14: 15 s for the gauges that cost a query): scrapes in between, and scrapes that arrive while a read is
+ * running, get the same answer. A failed read is not kept: the next scrape tries again. Several gauges fed by one query share one cached read.
  */
-export function cachedReadings<L extends string>(read: GaugeRead<L>, options: { readonly clock: Clock; readonly ttlMs: number }): GaugeRead<L> {
-  let cached: { readonly at: number; readonly readings: readonly GaugeReading<L>[] } | undefined;
-  let running: Promise<readonly GaugeReading<L>[]> | undefined;
+export function cachedRead<T>(read: () => Promise<T>, options: { readonly clock: Clock; readonly ttlMs: number }): () => Promise<T> {
+  let cached: { readonly at: number; readonly value: T } | undefined;
+  let running: Promise<T> | undefined;
   return () => {
     const now = options.clock.now().getTime();
-    if (cached !== undefined && now - cached.at < options.ttlMs) return Promise.resolve(cached.readings);
+    if (cached !== undefined && now - cached.at < options.ttlMs) return Promise.resolve(cached.value);
     running ??= read()
-      .then((readings) => {
-        cached = { at: now, readings };
-        return readings;
+      .then((value) => {
+        cached = { at: now, value };
+        return value;
       })
       .finally(() => {
         running = undefined;
@@ -133,3 +133,8 @@ export function cachedReadings<L extends string>(read: GaugeRead<L>, options: { 
     return running;
   };
 }
+
+/** How long the gauges that cost a query keep their answer (docs/14). */
+export const GAUGE_CACHE_MS = 15_000;
+/** How long one gauge query may take before the database abandons it: a scrape never waits on a slow database. */
+export const GAUGE_QUERY_MAX_MS = 2000;

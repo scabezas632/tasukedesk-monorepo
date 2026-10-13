@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { cachedReadings, counter, gauge, histogram, OTHER_LABEL_VALUE, safeLabels } from '../metrics.js';
+import { cachedRead, counter, gauge, histogram, OTHER_LABEL_VALUE, safeLabels } from '../metrics.js';
 
 const outcomes = counter('tasuke_test_runs_total', 'Runs by outcome.', { outcome: { oneOf: ['COMPLETED', 'FAILED'] } });
 const routes = histogram('tasuke_test_duration_seconds', 'Durations by route.', { route: { shape: 'route' } }, [0.1, 1]);
@@ -51,11 +51,11 @@ describe('safeLabels: a label value outside its rule never becomes a series (gol
   });
 });
 
-describe('cachedReadings: a gauge that costs a query is read at most once per window', () => {
+describe('cachedRead: a gauge that costs a query is read at most once per window', () => {
   it('answers the cached readings until the window passes, then reads again', async () => {
     const clock = new FakeClock(new Date('2026-10-13T10:00:00Z'));
     let reads = 0;
-    const read = cachedReadings(() => {
+    const read = cachedRead(() => {
       reads += 1;
       return Promise.resolve([{ value: reads, labels: {} }]);
     }, { clock, ttlMs: 15_000 });
@@ -71,7 +71,7 @@ describe('cachedReadings: a gauge that costs a query is read at most once per wi
     const clock = new FakeClock(new Date('2026-10-13T10:00:00Z'));
     let reads = 0;
     let fail = true;
-    const read = cachedReadings(() => {
+    const read = cachedRead(() => {
       reads += 1;
       return fail ? Promise.reject(new Error('down')) : Promise.resolve([]);
     }, { clock, ttlMs: 15_000 });

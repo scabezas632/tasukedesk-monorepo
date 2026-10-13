@@ -3,6 +3,8 @@ import type { Model } from 'mongoose';
 import { PermanentHandlerError } from '../../application/permanent-handler-error.js';
 import { DEFAULT_RETRY_POLICY, decideRetry } from '../../application/scheduled-task-handler.js';
 import type { RetryPolicy, TaskOutcome } from '../../application/scheduled-task-handler.js';
+import { NOOP_METRICS } from '../../application/metrics.js';
+import type { Metrics } from '../../application/metrics.js';
 import { isTaskType } from '../../application/scheduler.js';
 import type { Clock } from '../../kernel/clock.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
@@ -15,6 +17,8 @@ import type { TenantContext } from '../tenancy/tenant-context.js';
 import { FINISHED_TASK_RETENTION_MS, ScheduledTaskStatus } from './scheduled-task.schema.js';
 import type { ScheduledTaskDoc, ScheduledTaskError } from './scheduled-task.schema.js';
 import type { ScheduledTaskHandlerRegistry } from './scheduled-task-handler-registry.js';
+import { SCHEDULER_LEASE_LOST, SCHEDULER_RUN_DURATION, SCHEDULER_RUNS } from './scheduler.metrics.js';
+import type { SchedulerRunOutcome } from './scheduler.metrics.js';
 
 /** Where the runner finds tasks: every tenant location, the `scheduled_tasks` of each, and the location each tenant lives in (as for the outbox). */
 export interface TaskLocations {
@@ -124,6 +128,7 @@ function isReadable(outcome: unknown): outcome is TaskOutcome {
  * - Shutdown: `stop()` stops claiming, waits up to `shutdownGraceMs` for the runs in flight, then gives the lease of each one still running back (`PENDING`,
  *   due now, its attempt returned) so another runner takes it at once instead of after the lease.
  * - Logs: task id, type, attempt and the error's name and code; never the payload (golden rule 7).
+ * - Metrics (SP-14): each recorded outcome by type, the handler's duration, and a run whose outcome landed on a lost lease; the type only, never an id.
  *
  * Delivery is at least once: a run whose runner dies, or that outlives a lost lease, runs again. Handlers are idempotent.
  */
@@ -146,6 +151,7 @@ export class ScheduledTaskRunner {
     private readonly clock: Clock,
     private readonly config: SchedulerRunnerConfig,
     private readonly options: RunnerOptions,
+    private readonly metrics: Metrics = NOOP_METRICS,
   ) {}
 
   /** Starts the loop and seals the handler registry: handlers must be registered before the first claim. */
@@ -280,6 +286,7 @@ export class ScheduledTaskRunner {
     this.inFlight.set(id, claimed);
     const heartbeat = setInterval(() => void this.renewLease(claimed), this.config.heartbeatMs);
     let ran: { readonly outcome: unknown } | { readonly failure: unknown };
+    const started = this.clock.now().getTime();
     try {
       ran = { outcome: await this.tenants.run(tenantId, () => handler.handle({ id, type: doc.type, tenantId, payload: doc.payload, attempt: doc.attempts, runAt: doc.runAt })) };
     } catch (error) {
@@ -287,6 +294,7 @@ export class ScheduledTaskRunner {
     } finally {
       clearInterval(heartbeat);
       this.inFlight.delete(id);
+      this.metrics.observe(SCHEDULER_RUN_DURATION, (this.clock.now().getTime() - started) / 1000, { type: typeOf(doc) });
     }
     // Recording is apart from the run: a store that cannot record the outcome throws to `runDue` (`scheduled_task_record_failed`), and the claim is left to
     // its lease, never written down as a failed run of the handler.
@@ -299,6 +307,7 @@ export class ScheduledTaskRunner {
   private async pauseUnlocated(claimed: Claimed, error: ScheduledTaskError): Promise<void> {
     const until = new Date(this.clock.now().getTime() + locationPauseMs(claimed.doc.locationPauses ?? 0));
     await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1, locationPauses: 1 } });
+    this.count(claimed, 'DEFERRED');
     this.logger.warn(`scheduled_task_location_unavailable ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 
@@ -311,16 +320,19 @@ export class ScheduledTaskRunner {
           $set: { status: ScheduledTaskStatus.COMPLETED, finishedAt: now, purgeAt: new Date(now.getTime() + FINISHED_TASK_RETENTION_MS), leaseUntil: null, lastError: null },
           $unset: { dedupeKey: '' },
         });
+        this.count(claimed, 'COMPLETED');
         this.logger.debug(`scheduled_task_completed ${this.describe(claimed)}`);
         return;
       }
       case 'RESCHEDULED':
         await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.runAt, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null } });
+        this.count(claimed, 'RESCHEDULED');
         this.logger.debug(`scheduled_task_rescheduled ${this.describe(claimed)}`);
         return;
       case 'DEFERRED':
         // A pause gives its attempt back: a disconnected mailbox waits instead of burning its retries.
         await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1 } });
+        this.count(claimed, 'DEFERRED');
         this.logger.log(`scheduled_task_deferred ${this.describe(claimed)}`);
         return;
       case 'RETRY':
@@ -332,19 +344,29 @@ export class ScheduledTaskRunner {
     const decision = decideRetry(policy, claimed.doc.attempts, this.clock.now(), at);
     if (decision.kind === 'GIVE_UP') return this.fail(claimed, error);
     await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: decision.runAt, lastError: error, claimedBy: null, leaseUntil: null } });
+    this.count(claimed, 'RETRY');
     this.logger.warn(`scheduled_task_retry_scheduled ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 
   /** `FAILED` is terminal and kept (alert on it); its dedupe key is free again. Only ids and the classification are logged and stored. */
   private async fail(claimed: Claimed, error: ScheduledTaskError): Promise<void> {
     await this.update(claimed, { $set: { status: ScheduledTaskStatus.FAILED, finishedAt: this.clock.now(), lastError: error, leaseUntil: null }, $unset: { dedupeKey: '' } });
+    this.count(claimed, 'FAILED');
     this.logger.error(`scheduled_task_failed ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 
   /** A write that only lands while this runner still holds this very claim (runner and attempt). */
   private async update(claimed: Claimed, change: Record<string, unknown>): Promise<void> {
     const { matchedCount } = await claimed.tasks.updateOne(this.mine(claimed.doc), change).exec();
-    if (matchedCount === 0) this.logger.warn(`scheduled_task_lease_lost ${this.describe(claimed)}`);
+    if (matchedCount === 0) {
+      this.metrics.increment(SCHEDULER_LEASE_LOST, { type: typeOf(claimed.doc) });
+      this.logger.warn(`scheduled_task_lease_lost ${this.describe(claimed)}`);
+    }
+  }
+
+  /** One recorded outcome (even when its write found the lease lost: the run happened, and the lost lease is counted on its own). */
+  private count({ doc }: Claimed, outcome: SchedulerRunOutcome): void {
+    this.metrics.increment(SCHEDULER_RUNS, { type: typeOf(doc), outcome });
   }
 
   private async renewLease(claimed: Claimed): Promise<void> {

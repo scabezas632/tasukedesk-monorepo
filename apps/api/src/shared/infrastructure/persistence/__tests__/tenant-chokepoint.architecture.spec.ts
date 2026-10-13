@@ -29,6 +29,17 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['ScheduledTaskRunner'],
     reason: 'The scheduler runner (ADR-0006): claims due tasks across tenants by design and runs each handler inside the tenant of its task.',
   },
+  // The gauges of the operational metrics (SP-14, docs/14): counts per status and type across tenants, read on a scrape (cached), never a document.
+  {
+    file: 'shared/infrastructure/scheduling/scheduler-gauges.ts',
+    classes: ['MongoSchedulerGauges'],
+    reason: 'Counts the due and failed scheduled tasks of every tenant location by type, like the runner across tenants; reads no payload and writes nothing.',
+  },
+  {
+    file: 'shared/infrastructure/messaging/outbox-gauges.ts',
+    classes: ['MongoOutboxGauges'],
+    reason: 'Counts the pending and failed outbox rows of every tenant location, like the dispatcher across tenants; reads one date, no payload, and writes nothing.',
+  },
   {
     file: 'shared/infrastructure/persistence/tenant-models.ts',
     classes: ['TenantModels'],

@@ -1,6 +1,8 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Scheduler } from '../src/shared/application/scheduler.js';
 import { MetricsLifecycle } from '../src/shared/infrastructure/metrics/metrics.lifecycle.js';
+import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 
@@ -15,7 +17,9 @@ describe('operational metrics (SP-14): an internal port of their own, in the Pro
   let scrape: () => Promise<string>;
 
   beforeAll(async () => {
-    testApp = await createTestApp({ metrics: { enabled: true, host: '127.0.0.1', port: 0 } });
+    // No runner here: a due task stays due, and the backlog gauge has something to report (read before the first scrape: the gauges cache 15 s).
+    testApp = await createTestApp({ metrics: { enabled: true, host: '127.0.0.1', port: 0 }, scheduler: { enabled: false } });
+    await testApp.get<Scheduler>(SCHEDULER).schedule({ type: 'metrics.probe', payload: {}, runAt: new Date(Date.now() - 60_000) });
     const port = testApp.app.get(MetricsLifecycle).port;
     if (port === undefined) throw new Error('The metrics server did not start');
     scrape = async () => {
@@ -43,6 +47,15 @@ describe('operational metrics (SP-14): an internal port of their own, in the Pro
     expect(text).toMatch(/^tasuke_http_server_request_duration_seconds_count\{method="GET",route="\/v1\/health",status_class="2xx"\} 1$/m);
     expect(text).toMatch(/^tasuke_http_server_request_duration_seconds_count\{method="GET",route="\/v1\/tickets\/:[A-Za-z]+",status_class="[45]xx"\} 1$/m);
     expect(text).toMatch(/^tasuke_http_server_request_duration_seconds_count\{method="GET",route="unmatched",status_class="4xx"\} [1-9]\d*$/m);
+  });
+
+  it('exposes the scheduler and outbox gauges of the installation, read from the database on the scrape', async () => {
+    const text = await scrape();
+    expect(text).toMatch(/^tasuke_scheduler_due_tasks\{type="metrics.probe"\} 1$/m);
+    expect(text).toMatch(/^tasuke_scheduler_oldest_due_task_age_seconds\{type="metrics.probe"\} (6\d|[7-9]\d|\d{3,})(\.\d+)?$/m);
+    expect(text).toMatch(/^tasuke_outbox_pending_events \d+$/m);
+    expect(text).toMatch(/^tasuke_outbox_oldest_due_event_age_seconds [\d.]+$/m);
+    expect(text).toMatch(/^tasuke_outbox_failed_events 0$/m);
   });
 
   it('never carries an address, an id or anything personal in a label (golden rule 7)', async () => {
