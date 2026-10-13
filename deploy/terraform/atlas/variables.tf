@@ -58,7 +58,7 @@ variable "aws_region" {
 }
 
 variable "disk_size_gb" {
-  description = "Disk of each node in GB. Null: the tier's default. Storage auto-scaling is on either way."
+  description = "Initial disk of each node in GB. Null: the tier's default. Storage auto-scaling is on, so Atlas manages the size afterwards and later changes of this value are ignored."
   type        = number
   default     = null
 }
@@ -127,13 +127,13 @@ variable "vpc_id" {
 }
 
 variable "privatelink_subnet_ids" {
-  description = "Private subnets for the interface endpoint, one per availability zone of the nodes (privatelink)."
+  description = "Private subnets of the EKS nodes for the interface endpoint, one per availability zone they run in; never public subnets (privatelink)."
   type        = list(string)
   default     = []
 }
 
 variable "privatelink_allowed_security_group_ids" {
-  description = "Security groups whose members may reach the endpoint, e.g. the EKS cluster security group of the nodes (privatelink)."
+  description = "Security groups of the EKS nodes (the cluster security group for managed node groups, or the node group's own), allowed to the endpoint on the Atlas PrivateLink ports, TCP 1024-65535 (privatelink)."
   type        = list(string)
   default     = []
 }

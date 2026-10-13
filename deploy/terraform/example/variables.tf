@@ -193,7 +193,19 @@ variable "atlas_instance_size" {
 }
 
 variable "atlas_privatelink_subnet_ids" {
-  description = "With atlas_enabled: private subnets for the Atlas endpoint. Empty: the EKS cluster's subnets."
+  description = <<-EOT
+    With atlas_enabled (required then): the private subnets of the EKS nodes, one per availability zone they run in,
+    where the Atlas PrivateLink endpoint is created. Never public subnets.
+  EOT
+  type        = list(string)
+  default     = []
+}
+
+variable "atlas_node_security_group_ids" {
+  description = <<-EOT
+    With atlas_enabled: security groups of the EKS nodes, allowed to the endpoint on TCP 1024-65535. Empty: the EKS
+    cluster security group, which managed node groups carry; self-managed nodes pass their own.
+  EOT
   type        = list(string)
   default     = []
 }

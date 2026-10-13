@@ -92,10 +92,13 @@ module "atlas" {
   database_name  = "tasuke"
   network_access = "privatelink"
   vpc_id         = data.aws_eks_cluster.this.vpc_config[0].vpc_id
-  # The cluster's subnets unless given; the nodes reach the endpoint through the EKS cluster security group.
-  privatelink_subnet_ids                 = coalescelist(var.atlas_privatelink_subnet_ids, tolist(data.aws_eks_cluster.this.vpc_config[0].subnet_ids))
-  privatelink_allowed_security_group_ids = [data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id]
-  tags                                   = var.tags
+  # The endpoint lives in the nodes' private subnets (never the cluster's full subnet list, which may hold public
+  # ones); its security group admits the nodes on the Atlas PrivateLink ports (TCP 1024-65535). Managed node groups
+  # carry the EKS cluster security group; self-managed nodes pass their own in atlas_node_security_group_ids.
+  privatelink_subnet_ids = var.atlas_privatelink_subnet_ids
+  privatelink_allowed_security_group_ids = (length(var.atlas_node_security_group_ids) > 0 ? var.atlas_node_security_group_ids :
+  [data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id])
+  tags = var.tags
 }
 
 provider "helm" {

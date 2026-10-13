@@ -69,6 +69,10 @@ resource "mongodbatlas_advanced_cluster" "this" {
   tags = var.tags
 
   lifecycle {
+    # Disk auto-scaling is on: Atlas grows the disk and the provider then reads a size that differs from the
+    # configuration. Without this every plan would try to shrink it back (and Atlas refuses to shrink below the data).
+    ignore_changes = [replication_specs[0].region_configs[0].electable_specs.disk_size_gb]
+
     precondition {
       condition = !local.privatelink || (var.vpc_id != null && length(var.privatelink_subnet_ids) > 0 &&
       length(var.privatelink_allowed_security_group_ids) + length(var.privatelink_allowed_cidr_blocks) > 0)

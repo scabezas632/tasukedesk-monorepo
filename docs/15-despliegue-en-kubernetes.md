@@ -344,12 +344,22 @@ module "atlas" {
 }
 ```
 
+- `privatelink_subnet_ids`: las subredes **privadas** donde corren los nodos de EKS, una por zona de disponibilidad;
+  nunca las públicas. No conviene pasar la lista completa de subredes del cluster, que puede incluir públicas.
+- `privatelink_allowed_security_group_ids`: los grupos de seguridad de los nodos. El grupo del endpoint los admite en
+  los puertos de PrivateLink de Atlas (TCP 1024–65535). Los grupos de nodos administrados llevan el grupo de seguridad
+  del cluster de EKS; los nodos propios, el suyo.
+
+En `deploy/terraform/example` son `atlas_privatelink_subnet_ids` (obligatoria con `atlas_enabled`) y
+`atlas_node_security_group_ids` (vacía: el grupo de seguridad del cluster de EKS).
+
 Qué crea:
 
 - **Cluster** dedicado (`instance_size`, por defecto `M10`; los compartidos se rechazan), replica set de tres nodos en
   la región de EKS, serie `8.0`, TLS 1.2 o posterior, escalado automático del disco, Cloud Backup con restauración
   continua y protección contra el borrado (`termination_protection`, encendida por defecto: `terraform destroy` falla
-  hasta apagarla).
+  hasta apagarla). Con el escalado del disco, Atlas administra el tamaño: Terraform ignora la diferencia
+  (`disk_size_gb` solo fija el tamaño inicial) en lugar de intentar volver al valor configurado en cada `plan`.
 - **Usuario de la base** de la API: `readWrite` sobre `database_name` (por defecto `tasuke`) y `<database_name>_directory`,
   nada más, y válido solo en este cluster. La contraseña es aleatoria (32 letras y dígitos) o la de `database_password`.
 - **Acceso de red** (`network_access`), nunca abierto a todo internet:
