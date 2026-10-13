@@ -28,6 +28,11 @@ catalog:
   html-to-text: ^10.0.1
   "@types/html-to-text": ^9.0.4
   email-reply-parser: ^2.3.9
+  # Operational metrics of the API (SP-14): OpenTelemetry metrics SDK and its Prometheus exporter, served on an internal port only.
+  # The SDK and the exporter are released together (core 2.x, experimental 0.2xx): upgrade them as a pair.
+  "@opentelemetry/api": ^1.9.1
+  "@opentelemetry/sdk-metrics": ~2.11.0
+  "@opentelemetry/exporter-prometheus": ~0.222.0
   # Admin panel (Nuxt line pinned by the monorepo skill; patch updates only)
   nuxt: ~4.5.1
   "@playwright/test": ~1.63.0

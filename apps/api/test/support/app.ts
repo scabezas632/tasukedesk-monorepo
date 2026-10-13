@@ -56,6 +56,8 @@ import type { InstallationDiagnosis } from '../../src/installation/application/p
 import { installationAddressesOf } from '../../src/installation/infrastructure/installation-addresses.js';
 import { INSTALLATION_GMAIL_CLIENT } from '../../src/email/infrastructure/gmail/installation-gmail-client.js';
 import type { InstallationGmailClient } from '../../src/email/infrastructure/gmail/installation-gmail-client.js';
+import { metricsConfig } from '../../src/shared/infrastructure/metrics/metrics.config.js';
+import type { MetricsConfig } from '../../src/shared/infrastructure/metrics/metrics.config.js';
 import { INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from '../../src/installation/installation.tokens.js';
 
 export interface TestApp {
@@ -144,6 +146,8 @@ export interface TestAppOptions {
   readonly gmail?: Partial<GmailConfig>;
   /** The «Instalación» page (ADR-0052 §5): the diagnosis (default: none, never the real probes), `PUBLIC_URL` and the limit of its reads (default: none). */
   readonly installation?: { readonly diagnosis?: InstallationDiagnosis; readonly publicUrl?: string; readonly rateLimiter?: RateLimiter };
+  /** The operational metrics (`METRICS_*`, SP-14). Left out: off, whatever the process environment holds. Port 0 lets the system choose a free one. */
+  readonly metrics?: Partial<MetricsConfig>;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -188,6 +192,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });
+  builder = builder.overrideProvider(metricsConfig.KEY).useValue({ enabled: false, host: '127.0.0.1', port: 0, ...options.metrics } satisfies MetricsConfig);
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

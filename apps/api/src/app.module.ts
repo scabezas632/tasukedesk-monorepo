@@ -12,6 +12,7 @@ import { ReadinessController } from './shared/infrastructure/http/readiness.cont
 import { EventingModule } from './shared/infrastructure/eventing.module.js';
 import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js';
 import { SharedModule } from './shared/shared.module.js';
+import { MetricsModule } from './shared/infrastructure/metrics/metrics.module.js';
 import { TenantContextModule } from './shared/infrastructure/tenancy/tenant-context.module.js';
 import { DirectoryModule } from './shared/infrastructure/directory/directory.module.js';
 import { SchedulingModule } from './shared/infrastructure/scheduling/scheduling.module.js';
@@ -30,6 +31,7 @@ import { InstallationModule } from './installation/installation.module.js';
   imports: [
     // Configuration comes from the process environment (`node --env-file` locally); no .env file is read here.
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+    MetricsModule,
     SharedModule,
     TenantContextModule,
     MongoModule,
