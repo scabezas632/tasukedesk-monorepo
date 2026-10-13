@@ -1,0 +1,55 @@
+import { beforeEach, expect, it } from 'vitest';
+import type { SlackThreads } from '../../../application/ports/slack-threads.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const T0 = new Date('2026-10-13T12:00:00.000Z');
+const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
+
+/** The contract of `SlackThreads` (`slackThreadTs` of docs/03), run against the in-memory twin and the Mongo store. `run` executes inside the organization. */
+export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>(work: () => Promise<T>) => Promise<T> = (work) => work()): void {
+  let threads: SlackThreads;
+  beforeEach(async () => {
+    threads = await make();
+  });
+
+  it('opens a thread once: the first claim wins, a second waits, and the ts is kept', () =>
+    run(async () => {
+      expect(await threads.claim(TICKET, 'C1', 'a', T0)).toEqual({ kind: 'CLAIMED' });
+      expect(await threads.claim(TICKET, 'C1', 'b', at(1))).toEqual({ kind: 'BUSY' });
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(2));
+
+      expect(await threads.find(TICKET, 'C1')).toBe('1.0001');
+      expect(await threads.claim(TICKET, 'C1', 'b', at(3))).toEqual({ kind: 'READY', ts: '1.0001' });
+    }));
+
+  it('lets the claimant claim again, and another run take over a claim older than a minute', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      expect(await threads.claim(TICKET, 'C1', 'a', at(5))).toEqual({ kind: 'CLAIMED' });
+      expect(await threads.claim(TICKET, 'C1', 'b', at(66))).toEqual({ kind: 'CLAIMED' });
+      await threads.complete(TICKET, 'C1', 'a', 'late', at(67));
+      expect(await threads.find(TICKET, 'C1')).toBeUndefined();
+    }));
+
+  it('frees an abandoned claim, never a thread already open', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.abandon(TICKET, 'C1', 'a');
+      expect(await threads.claim(TICKET, 'C1', 'b', at(1))).toEqual({ kind: 'CLAIMED' });
+      await threads.complete(TICKET, 'C1', 'b', '1.0002', at(2));
+      await threads.abandon(TICKET, 'C1', 'b');
+      expect(await threads.find(TICKET, 'C1')).toBe('1.0002');
+    }));
+
+  it('keeps a thread per channel and finds the newest one elsewhere (the triage thread of a classified ticket)', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'CTRIAGE', 'a', T0);
+      await threads.complete(TICKET, 'CTRIAGE', 'a', '1.0001', T0);
+      await threads.claim(TICKET, 'CPRODUCT', 'a', at(10));
+      await threads.complete(TICKET, 'CPRODUCT', 'a', '1.0002', at(10));
+
+      expect(await threads.latestElsewhere(TICKET, 'CPRODUCT')).toEqual({ channelId: 'CTRIAGE', ts: '1.0001' });
+      expect(await threads.latestElsewhere(TICKET, 'COTHER')).toEqual({ channelId: 'CPRODUCT', ts: '1.0002' });
+      expect(await threads.latestElsewhere('00000000-0000-7000-8000-0000000000c9', 'CPRODUCT')).toBeUndefined();
+    }));
+}
