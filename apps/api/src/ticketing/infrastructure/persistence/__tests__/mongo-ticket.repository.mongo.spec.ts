@@ -255,6 +255,14 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot().origin).toBeNull();
   });
 
+  it('loads a ticket stored before P18, with no instant of its last change of status, as changed when it was created', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-p18');
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { statusChangedAt: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().statusChangedAt).toEqual(ticket.toSnapshot().createdAt);
+  });
+
   it('treats an origin of a kind that is not the model\'s as storage it did not write: a fault, never an outcome', async () => {
     await reset();
     const ticket = aTicket('ext-odd');

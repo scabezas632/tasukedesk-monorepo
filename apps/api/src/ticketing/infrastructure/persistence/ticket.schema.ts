@@ -47,6 +47,8 @@ export interface TicketDoc extends VersionedDoc {
   createdAt: Date;
   firstResponseAt: Date | null;
   lastMessageAt: Date;
+  /** When the ticket last entered its state (P18). Absent on a ticket stored before it existed: read as its creation. */
+  statusChangedAt?: Date;
   messageCount: number;
   /**
    * Where the ticket came from (ADR-0035): `FOLLOW_UP` (the ticket it continues) or `SPLIT` (that ticket and the message it copies; the message is
@@ -142,6 +144,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     createdAt: { type: Date, required: true },
     firstResponseAt: { type: Date, required: false, default: null },
     lastMessageAt: { type: Date, required: true },
+    statusChangedAt: { type: Date, required: false },
     messageCount: { type: Number, required: true },
     origin: { type: OriginSchema, required: false, default: null },
     pii: { type: TicketPiiSchema, required: false },

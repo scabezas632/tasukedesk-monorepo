@@ -169,9 +169,14 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un estado por defecto para `NEW` y ningún rol de sincronización para la espera, por eso la regla es por categoría y
    orden. Si la versión del flujo del ticket no referencia ese estado, el ticket no se mueve (no podría salir de él).
    Una respuesta entregada a un ticket en `WAITING_CUSTOMER`, `ON_HOLD` o `SOLVED` no cambia su estado.
+   Los efectos se aplican después de la entrega (el despachador puede ir con retraso o reintentar), así que la
+   respuesta tiene que seguir siendo lo último: si el cliente escribió un mensaje público en el instante de la entrega
+   o después, o el estado del ticket cambió después de ella, el ticket se queda donde está.
 2. **Mensaje del cliente** (widget, API o correo): un ticket en `WAITING_CUSTOMER` vuelve a `OPEN`, al estado con el
    rol `REOPEN` del producto (el mismo de la reapertura; la semilla lo da a «En progreso»). Si la versión del flujo no
-   lo referencia, se mueve igual y se deja un aviso en el log con ids solamente, como en la reapertura. Un `SOLVED` se
+   lo referencia, se mueve igual y se deja un aviso en el log con ids solamente, como en la reapertura. Si el producto
+   no tiene estado con el rol `REOPEN`, el mensaje se guarda igual, el ticket sigue esperando y queda un aviso en el
+   log (ids solamente): el cambio de estado nunca hace perder el mensaje del cliente. Un `SOLVED` se
    reabre según ADR-0035 (`TicketReopened`), un `CLOSED` pasa a su seguimiento y un `NEW`, `OPEN` u `ON_HOLD` no cambia:
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.

@@ -256,6 +256,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.visibility;
   }
 
+  /** Whether the customer wrote this message at or after `instant` (P18: an answer to a reply delivered then). Only a PUBLIC message of a contact is the customer's. */
+  writtenByCustomerSince(instant: Date): boolean {
+    return this.state.author.type === 'CONTACT' && this.state.visibility === MessageVisibility.PUBLIC && this.state.createdAt >= instant;
+  }
+
   get authorId(): string {
     return this.state.author.id;
   }

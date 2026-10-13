@@ -154,6 +154,43 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     });
 
     // A system move needs no edge, but a ticket must be able to leave the status it is put in: never into one its workflow version does not know.
+    /** A context of the system at `at`: what happened on the ticket between the delivery and the run of its effects. */
+    const at = (iso: string) => ({ ...contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }), now: new Date(iso) });
+    const customerWrites = async (iso: string): Promise<void> => {
+      expectOk(await messages.save(expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'Still broken' }, at(iso)))));
+    };
+
+    // The handler runs after the delivery (dispatcher lag, a redelivery, a retry): the customer may have answered already, and must not wait on themselves.
+    it('leaves the ticket where it is when the customer wrote after the reply was delivered, and still applies the other effects', async () => {
+      await placeIn(StatusCategory.OPEN);
+      await customerWrites('2026-06-01T12:06:00.000Z');
+      expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+      expect(await stateOf()).toMatchObject({ statusId: STATUS, statusCategory: 'OPEN' });
+      expect(statusChanges()).toEqual([]);
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ firstResponseAt: deliveredAt, messageCount: 2 });
+    });
+
+    it('still moves the ticket when the customer wrote only before the reply was delivered', async () => {
+      await placeIn(StatusCategory.OPEN);
+      await customerWrites('2026-06-01T12:04:59.999Z');
+      expectOk(await apply.execute(command()));
+      expect(await stateOf()).toMatchObject({ statusId: WAITING, statusCategory: 'WAITING_CUSTOMER' });
+    });
+
+    // An agent who moved the ticket after the delivery decided where it is: the late effects do not undo that decision.
+    it('leaves the ticket where it is when its status changed after the reply was delivered', async () => {
+      const OTHER_OPEN = '00000000-0000-7000-8000-0000000000c2';
+      statuses.set(PRODUCT, OTHER_OPEN, StatusCategory.OPEN);
+      await placeIn(StatusCategory.OPEN);
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(stored.transitionTo({ statusId: OTHER_OPEN, statusCategory: StatusCategory.OPEN }, at('2026-06-01T12:06:00.000Z')));
+      expectOk(await tickets.save(stored));
+      tickets.outbox.length = 0;
+      expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+      expect(await stateOf()).toMatchObject({ statusId: OTHER_OPEN, statusCategory: 'OPEN' });
+      expect(statusChanges()).toEqual([]);
+    });
+
     it('leaves the ticket where it is when its workflow version does not reference the waiting status', async () => {
       await placeIn(StatusCategory.OPEN);
       workflows = new FakeWorkflowDirectory();

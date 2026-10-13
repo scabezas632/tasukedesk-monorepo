@@ -49,8 +49,9 @@ const DISCARDED = { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('20
 // P18: a reply that reached the customer puts the ticket in the product's WAITING_CUSTOMER status, as the system. Only from where the help desk was
 // working it (NEW or OPEN): a ticket the agent parked elsewhere (ON_HOLD), already waiting, SOLVED or CLOSED stays where it is.
 describe('awaitCustomer (a delivered reply: the ticket now waits for its customer)', () => {
-  const awaitIn = (ticket: Ticket, statusId = WAITING, category: string = StatusCategory.WAITING_CUSTOMER) =>
-    ticket.awaitCustomer({ statusId, statusCategory: category as never }, system('reply-delivered-effects'));
+  const DELIVERED = { deliveredAt: new Date('2026-06-01T12:05:00.000Z'), customerWroteSince: false };
+  const awaitIn = (ticket: Ticket, statusId = WAITING, category: string = StatusCategory.WAITING_CUSTOMER, delivery = DELIVERED) =>
+    ticket.awaitCustomer({ statusId, statusCategory: category as never }, delivery, system('reply-delivered-effects'));
 
   it.each([StatusCategory.NEW, StatusCategory.OPEN])('moves a ticket in category %s to the waiting status, recording the change of status as the system', (category) => {
     const ticket = ticketIn(category);
@@ -72,6 +73,33 @@ describe('awaitCustomer (a delivered reply: the ticket now waits for its custome
     expect(expectOk(awaitIn(ticket))).toBe(false);
     expect(ticket.toSnapshot()).toEqual(before);
     expect(ticket.peekEvents()).toEqual([]);
+  });
+
+  // The effects run after the delivery: what happened on the ticket since then is newer than the reply, and wins.
+  it('leaves the ticket where it is when the customer wrote after the delivery', () => {
+    const ticket = ticketIn(StatusCategory.OPEN);
+    expect(expectOk(awaitIn(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, { ...DELIVERED, customerWroteSince: true }))).toBe(false);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+
+  it('leaves the ticket where it is when its status changed after the delivery, and moves it when the change came first', () => {
+    const later = ticketIn(StatusCategory.OPEN, { statusChangedAt: new Date('2026-06-01T12:05:00.001Z') });
+    expect(expectOk(awaitIn(later))).toBe(false);
+    expect(later.peekEvents()).toEqual([]);
+    const earlier = ticketIn(StatusCategory.OPEN, { statusChangedAt: new Date('2026-06-01T12:05:00.000Z') });
+    expect(expectOk(awaitIn(earlier))).toBe(true);
+  });
+
+  it('remembers when the status last changed: opened, then each move, by an agent or by the system', () => {
+    const ticket = ticketIn(StatusCategory.OPEN);
+    expect(ticket.toSnapshot().statusChangedAt).toEqual(new Date('2026-06-01T12:00:00.000Z'));
+    const at = (iso: string) => ({ ...system('test'), now: new Date(iso) });
+    expectOk(ticket.transitionTo({ statusId: IN_PROGRESS, statusCategory: StatusCategory.OPEN }, at('2026-06-01T12:01:00.000Z')));
+    expect(ticket.toSnapshot().statusChangedAt).toEqual(new Date('2026-06-01T12:01:00.000Z'));
+    expectOk(ticket.transitionTo({ statusId: IN_PROGRESS, statusCategory: StatusCategory.OPEN }, at('2026-06-01T12:02:00.000Z'))); // the status it is in: no change
+    expect(ticket.toSnapshot().statusChangedAt).toEqual(new Date('2026-06-01T12:01:00.000Z'));
+    expectOk(ticket.awaitCustomer({ statusId: WAITING, statusCategory: StatusCategory.WAITING_CUSTOMER }, { deliveredAt: new Date('2026-06-01T12:01:30.000Z'), customerWroteSince: false }, at('2026-06-01T12:03:00.000Z')));
+    expect(ticket.toSnapshot().statusChangedAt).toEqual(new Date('2026-06-01T12:03:00.000Z'));
   });
 
   it('leaves a DISCARDED ticket and one in triage where they are', () => {

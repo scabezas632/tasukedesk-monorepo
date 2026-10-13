@@ -47,6 +47,11 @@ export interface TicketSnapshot {
   /** Set when the first public agent reply is delivered (`replyDelivered`, golden rule 4): the first response of the SLA. */
   firstResponseAt: Date | null;
   lastMessageAt: Date;
+  /**
+   * When the ticket last entered the state it is in: its opening, then every change of status (by an agent or by the system), its classification, discard
+   * and restore. The late effects of a delivered reply compare it with the delivery (P18): a status chosen after the reply left is newer, and stays.
+   */
+  statusChangedAt: Date;
   /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
   messageCount: number;
   /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
@@ -267,6 +272,7 @@ export class Ticket extends AggregateRoot<string> {
       createdAt: ctx.now,
       firstResponseAt: null,
       lastMessageAt: ctx.now,
+      statusChangedAt: ctx.now,
       messageCount: 1,
       origin,
       subject,
@@ -332,6 +338,7 @@ export class Ticket extends AggregateRoot<string> {
       createdAt: ctx.now,
       firstResponseAt: null,
       lastMessageAt: ctx.now,
+      statusChangedAt: ctx.now,
       messageCount: 1,
       origin: null,
       subject,
@@ -528,7 +535,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion } };
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, statusChangedAt: ctx.now };
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
@@ -556,7 +563,7 @@ export class Ticket extends AggregateRoot<string> {
     if (into.statusCategory !== StatusCategory.OPEN) return invalid('statusCategory');
     if (!isCanonicalUuid(causedBy.messageId)) return invalid('messageId');
     const productId = this.state.productId as string; // a product ticket always has one
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: into.statusId, statusCategory: StatusCategory.OPEN, workflowVersion: current.workflowVersion } };
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: into.statusId, statusCategory: StatusCategory.OPEN, workflowVersion: current.workflowVersion }, statusChangedAt: ctx.now };
     this.record(
       eventOf(
         TICKET_REOPENED,
@@ -573,9 +580,14 @@ export class Ticket extends AggregateRoot<string> {
    * case chose. Only a ticket the help desk was working (NEW or OPEN) moves; one the agent parked elsewhere (ON_HOLD), already waiting, SOLVED, CLOSED,
    * DISCARDED or in triage stays where it is (`false`). Like the reopening, a transition of the SYSTEM: no edge, condition or validator of the workflow,
    * and the target can never be SOLVED (golden rule 6). Recorded as any other change of status.
+   *
+   * The effects run after the delivery (dispatcher lag, a redelivery, a retry), so the reply must still be the last word: a ticket whose customer wrote
+   * after `deliveredAt` (`customerWroteSince`, read from the messages by the use case) or whose status changed after it stays where it is (`false`).
+   * A change at the very instant of the delivery came first: the reply answered it.
    */
-  awaitCustomer(into: StatusMove, ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
-    return this.moveAsSystem(into, StatusCategory.WAITING_CUSTOMER, [StatusCategory.NEW, StatusCategory.OPEN], ctx);
+  awaitCustomer(into: StatusMove, delivery: { readonly deliveredAt: Date; readonly customerWroteSince: boolean }, ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
+    const newer = delivery.customerWroteSince || this.state.statusChangedAt > delivery.deliveredAt;
+    return this.moveAsSystem(into, StatusCategory.WAITING_CUSTOMER, newer ? [] : [StatusCategory.NEW, StatusCategory.OPEN], ctx);
   }
 
   /**
@@ -615,7 +627,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isCanonicalUuid(target.statusId)) return invalid('statusId');
     if (!Number.isSafeInteger(target.workflowVersion) || target.workflowVersion < 1) return invalid('workflowVersion');
     const { productId, ownerTeamId, statusId, workflowVersion } = target;
-    this.state = { ...this.state, productId, ownerTeamId, state: { type: TicketStateType.PRODUCT, statusId, statusCategory: StatusCategory.NEW, workflowVersion } };
+    this.state = { ...this.state, productId, ownerTeamId, state: { type: TicketStateType.PRODUCT, statusId, statusCategory: StatusCategory.NEW, workflowVersion }, statusChangedAt: ctx.now };
     this.record(eventOf(TICKET_TRIAGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, ownerTeamId, statusId, workflowVersion }, ctx));
     return Ok(undefined);
   }
@@ -634,7 +646,7 @@ export class Ticket extends AggregateRoot<string> {
     if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
     const previous = current.type === TicketStateType.PRODUCT ? { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } : null;
     const { productId } = this.state; // null for a ticket in triage
-    this.state = { ...this.state, state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous } };
+    this.state = { ...this.state, state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous }, statusChangedAt: ctx.now };
     this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: previous === null ? null : previous.statusId }, ctx));
     return Ok(undefined);
   }
@@ -653,7 +665,7 @@ export class Ticket extends AggregateRoot<string> {
     if (place.statusCategory !== StatusCategory.NEW) return invalid('statusCategory');
     if (!Number.isSafeInteger(place.workflowVersion) || place.workflowVersion < 1) return invalid('workflowVersion');
     const productId = this.state.productId as string; // a discarded ticket was a product ticket
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion } };
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion }, statusChangedAt: ctx.now };
     this.record(eventOf(TICKET_RESTORED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, statusId: place.statusId, workflowVersion: place.workflowVersion }, ctx));
     return Ok(undefined);
   }
@@ -715,5 +727,6 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     createdAt: new Date(snapshot.createdAt),
     firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),
     lastMessageAt: new Date(snapshot.lastMessageAt),
+    statusChangedAt: new Date(snapshot.statusChangedAt),
   };
 }

@@ -93,6 +93,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
         createdAt: clock.now(),
         firstResponseAt: null,
         lastMessageAt: clock.now(),
+        statusChangedAt: clock.now(),
         messageCount: 1,
       });
       expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.ticket-opened', { type: 'SERVICE', id: KEY }, 'corr-1']]);

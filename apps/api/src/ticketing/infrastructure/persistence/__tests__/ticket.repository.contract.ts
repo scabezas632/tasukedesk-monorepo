@@ -148,10 +148,11 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       const ticket = aTicket();
       expectOk(await world.repository.save(ticket));
       const loaded = await stored(ticket);
-      expectOk(loaded.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.OPEN }, ctx));
+      const movedAt = new Date(ctx.now.getTime() + 60_000);
+      expectOk(loaded.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.OPEN }, { ...ctx, now: movedAt }));
       expectOk(await world.repository.save(loaded));
       expect(await world.outboxRows()).toBe(2); // ticket-opened + ticket-status-changed
-      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'OPEN', workflowVersion: 1 } });
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'OPEN', workflowVersion: 1 }, statusChangedAt: movedAt });
     });
 
     it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {

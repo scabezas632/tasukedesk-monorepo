@@ -7,7 +7,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { TicketStateType } from '../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -39,7 +39,7 @@ export type ApplyReplyDeliveredEffectsError = TicketNotFoundError | TicketAlread
  * again after a commit it could not acknowledge, changes nothing. A message that is not a SENT reply of the ticket applies nothing.
  * And the status (P18): a ticket the help desk was working (NEW or OPEN category) now waits for its customer, in the product's waiting status (the earliest
  * active WAITING_CUSTOMER one), as a change of status of the SYSTEM in the same unit of work. A ticket parked elsewhere (ON_HOLD), already waiting or
- * SOLVED stays where it is. A system move follows no edge, but the ticket must be able to leave the status: one its workflow version does not reference
+ * SOLVED stays where it is, and so does one the customer answered, or whose status changed, after the delivery (the effects run later than it). A system move follows no edge, but the ticket must be able to leave the status: one its workflow version does not reference
  * is not entered. No notification: there is no notification channel yet; it belongs here when it exists.
  */
 export class ApplyReplyDeliveredEffects {
@@ -59,19 +59,24 @@ export class ApplyReplyDeliveredEffects {
       const savedReply = await messages.save(reply);
       if (savedReply.isErr()) return savedReply;
       if (!ticket.replyDelivered(command.deliveredAt, await categoryOfTicket(statuses, ticket))) return Ok({ applied: false });
-      await this.awaitCustomer(ticket, ctx);
+      await this.awaitCustomer(ticket, command.deliveredAt, ctx);
       const saved = await tickets.save(ticket);
       return saved.isErr() ? saved : Ok({ applied: true });
     });
   }
 
-  /** P18: the move to the product's waiting status, when the ticket is where the help desk works it and its workflow version knows that status. */
-  private async awaitCustomer(ticket: Ticket, ctx: DomainContext): Promise<void> {
+  /**
+   * P18: the move to the product's waiting status, when the ticket is where the help desk works it, its workflow version knows that status and the reply is
+   * still the last word: the customer has not written since it was delivered (asked of the PUBLIC messages, which the store narrows at the query).
+   */
+  private async awaitCustomer(ticket: Ticket, deliveredAt: Date, ctx: DomainContext): Promise<void> {
     const { productId, ticketState: state } = ticket;
     if (productId === null || state.type !== TicketStateType.PRODUCT) return;
     const target = await this.deps.statuses.waitingCustomerStatusOf(productId);
     if (target.isNone() || !(await this.deps.workflows.referencesStatus(productId, state.workflowVersion, target.unwrap().statusId))) return;
+    const thread = await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC });
+    const customerWroteSince = thread.some((message) => message.writtenByCustomerSince(deliveredAt));
     // The products context answers an active status of category WAITING_CUSTOMER: a refusal is a bug of ours, never an outcome.
-    ticket.awaitCustomer(target.unwrap(), ctx).unwrap();
+    ticket.awaitCustomer(target.unwrap(), { deliveredAt, customerWroteSince }, ctx).unwrap();
   }
 }

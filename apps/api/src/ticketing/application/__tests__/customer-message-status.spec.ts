@@ -136,4 +136,21 @@ describe('AddCustomerMessage on a ticket that waited for its customer (P18)', ()
     expect((await stateOf(ticket.id)).state).toMatchObject({ statusId: REOPEN, statusCategory: 'OPEN' });
     expect(logger.warnings).toContainEqual({ event: 'ticket_reopened_outside_its_workflow', fields: { ticketId: ticket.id, productId: PRODUCT, workflowVersion: 1 } });
   });
+
+  // Like the late effects of a delivered reply, which skip a product without a waiting status: the customer's message is never lost for a catalog of ours.
+  it('adds the message and leaves the ticket waiting when the product has no REOPEN status, and reports it after the commit', async () => {
+    statuses = new FakeStatusDirectory();
+    const messages = new InMemoryMessageRepository();
+    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger, {
+      intake: new FakeProductIntakeDirectory(),
+      numbers: new InMemoryTicketNumberSequence(),
+      contacts: new FakeContactDirectory(ids),
+    });
+    const ticket = await storeIn(StatusCategory.WAITING_CUSTOMER);
+    const { messageId } = expectOk(await byWidget(ticket.id));
+    expect((await messages.findById(messageId)).isSome()).toBe(true);
+    expect(await stateOf(ticket.id)).toMatchObject({ messageCount: 2, state: { statusId: STATUS, statusCategory: 'WAITING_CUSTOMER' } });
+    expect(statusEvents()).toEqual([]);
+    expect(logger.warnings).toContainEqual({ event: 'ticket_resume_status_missing', fields: { ticketId: ticket.id, productId: PRODUCT } });
+  });
 });

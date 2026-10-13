@@ -329,13 +329,18 @@ export class AddCustomerMessage {
   /**
    * P18: the customer answered a ticket that waited for them, which goes back to work in the status with the REOPEN role (the OPEN status a customer message
    * puts a ticket back in), as a change of status of the system; a version that does not know it is reported after the commit, as for a reopening.
+   * A product without that status (its catalog cannot be read) leaves the ticket waiting and is reported after the commit: the status move is a side effect,
+   * and the customer's message is never lost for it, as the late effects of a delivered reply skip a product without a waiting status.
    */
   private async resume(ticket: Ticket, ctx: DomainContext): Promise<void> {
     const productId = ticket.productId as string; // a ticket with a status has a product
     const target = await this.statuses.reopenStatusOf(productId);
-    if (target.isNone()) throw new Error(`The product ${productId} has no reopen status`); // a catalog always has one: a bug of ours, never an outcome
-    const { workflowVersion } = ticket.placeInWorkflow().unwrap(); // it was just accepted as a WAITING_CUSTOMER product ticket
-    // An active OPEN status of the product: a refusal is a bug of ours, never an outcome.
+    if (target.isNone()) {
+      this.unitOfWork.afterCommit(() => this.logger.warn('ticket_resume_status_missing', { ticketId: ticket.id, productId }));
+      return;
+    }
+    // Both cannot fail: the ticket was just accepted as a WAITING_CUSTOMER product ticket (so it is in a workflow) and the target is an active OPEN status.
+    const { workflowVersion } = ticket.placeInWorkflow().unwrap();
     if (!ticket.resumeForCustomer(target.unwrap(), { ...ctx, actor: reopenActor(ctx.tenantId) }).unwrap()) return;
     if (!(await this.workflows.referencesStatus(productId, workflowVersion, target.unwrap().statusId))) {
       this.unitOfWork.afterCommit(() => this.logger.warn('ticket_reopened_outside_its_workflow', { ticketId: ticket.id, productId, workflowVersion }));

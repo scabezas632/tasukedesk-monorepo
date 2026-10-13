@@ -68,6 +68,8 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     createdAt: doc.createdAt,
     firstResponseAt: doc.firstResponseAt,
     lastMessageAt: doc.lastMessageAt,
+    // A ticket stored before P18 has no instant of its last change of status: its creation is the earliest it can be, so no later move looks newer than it is not.
+    statusChangedAt: doc.statusChangedAt ?? doc.createdAt,
     messageCount: doc.messageCount,
     origin: originOf(doc),
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
@@ -106,6 +108,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     createdAt: s.createdAt,
     firstResponseAt: s.firstResponseAt,
     lastMessageAt: s.lastMessageAt,
+    statusChangedAt: s.statusChangedAt,
     messageCount: s.messageCount,
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
