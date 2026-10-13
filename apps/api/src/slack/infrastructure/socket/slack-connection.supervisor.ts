@@ -6,6 +6,8 @@ import type { SlackEnvelopeSink } from '../../application/ports/slack-envelope.j
 /** ADR-0054 §4: the lease lasts 60 seconds and its holder renews it every 20. */
 export const SLACK_CONNECTION_LEASE_MS = 60_000;
 export const SLACK_CONNECTION_RENEW_MS = 20_000;
+/** A connect that has not settled by then is given up, well before the lease would lapse while the ticks wait behind it. */
+export const SLACK_CONNECT_TIMEOUT_MS = 30_000;
 
 /** The one lease of the installation's Socket Mode connection. */
 export interface ConnectionLease {
@@ -28,13 +30,19 @@ export interface SlackConnectionSupervisorOptions {
   /** Who this process is in the lease (host and pid): only the holder renews or releases it. */
   readonly holderId: string;
   readonly leaseMs?: number;
+  readonly connectTimeoutMs?: number;
+}
+
+class ConnectTimeoutError extends Error {
+  override readonly name = 'TimeoutError';
 }
 
 /**
  * ADR-0054 §4: keeps the installation's single Socket Mode connection in the replica that holds the lease. Every tick (each 20 s, and when the tokens change)
  * it takes or renews the lease and makes the connection follow it: open while it holds the lease and there are tokens, closed otherwise. Without tokens it
  * does not compete at all (ADR-0037). During a hand-over two connections may live for a few seconds; the inbox of SP-19 absorbs a repeated envelope.
- * Ticks never overlap: one waits for the one before. A failure is logged with a code and retried on the next tick; nothing here ever logs a token.
+ * Ticks never overlap: one waits for the one before, so a connect is bounded (`connectTimeoutMs`): a connection that arrives after it was given up is closed.
+ * A failure is logged with a code and retried on the next tick; nothing here ever logs a token.
  */
 export class SlackConnectionSupervisor {
   private socket: { readonly appToken: string; readonly handle: SlackSocketHandle } | undefined;
@@ -71,11 +79,26 @@ export class SlackConnectionSupervisor {
     if (this.socket?.appToken === tokens.appToken) return;
     await this.closeSocket();
     try {
-      this.socket = { appToken: tokens.appToken, handle: await this.opener.connect(tokens.appToken, this.sink) };
+      this.socket = { appToken: tokens.appToken, handle: await this.connectWithin(tokens.appToken) };
       this.logger.info('slack_socket_connected', {});
     } catch (error) {
       this.logger.warn('slack_socket_connect_failed', { error: errorName(error) });
     }
+  }
+
+  private connectWithin(appToken: string): Promise<SlackSocketHandle> {
+    const connecting = this.opener.connect(appToken, this.sink);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ConnectTimeoutError()), this.options.connectTimeoutMs ?? SLACK_CONNECT_TIMEOUT_MS);
+      timer.unref();
+    });
+    return Promise.race([connecting, timeout])
+      .finally(() => clearTimeout(timer))
+      .catch((error: unknown) => {
+        if (error instanceof ConnectTimeoutError) void connecting.then((late) => late.close()).catch(() => undefined);
+        throw error;
+      });
   }
 
   private async letGo(): Promise<void> {

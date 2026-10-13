@@ -1,6 +1,6 @@
 /**
- * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`, `chat.postMessage`
- * and `users.info`. No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
+ * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`,
+ * `conversations.history`, `chat.postMessage` and `users.info`. No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
  * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
  *
  * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node apps/api/test/support/fake-slack-server.ts` from the
@@ -39,6 +39,7 @@ export interface FakeSlackPost {
   readonly threadTs: string | undefined;
   readonly text: string;
   readonly blocks: unknown;
+  readonly metadata: unknown;
 }
 
 export interface FakeSlackOptions {
@@ -54,6 +55,12 @@ interface Failure {
   readonly status: number;
   readonly body: Record<string, unknown>;
   readonly headers: Record<string, string>;
+  remaining: number;
+}
+
+interface Delay {
+  readonly method: string;
+  readonly ms: number;
   remaining: number;
 }
 
@@ -83,6 +90,7 @@ export class FakeSlackServer {
   readonly channels = new Map<string, FakeSlackChannel>();
   readonly users = new Map<string, FakeSlackUser>();
   private readonly failures: Failure[] = [];
+  private readonly delays: Delay[] = [];
   private server: Server | undefined;
   private sequence = 0;
   private botToken: string;
@@ -124,10 +132,21 @@ export class FakeSlackServer {
     this.failures.push({ method, status: 200, body: { ok: false, error }, headers: {}, remaining: times });
   }
 
+  /** The next `times` calls of `method` answer `body` as it is (HTTP 200), whatever Slack would have said. */
+  respond(method: string, body: Record<string, unknown>, times = 1): void {
+    this.failures.push({ method, status: 200, body, headers: {}, remaining: times });
+  }
+
+  /** The next `times` calls of `method` are done as usual, but answered only after `ms` (a client that gives up first never learns they were). */
+  delay(method: string, ms: number, times = 1): void {
+    this.delays.push({ method, ms, remaining: times });
+  }
+
   reset(): void {
     this.calls.length = 0;
     this.posts.length = 0;
     this.failures.length = 0;
+    this.delays.length = 0;
     this.channels.clear();
     this.users.clear();
     this.botToken = this.options.botToken;
@@ -156,37 +175,59 @@ export class FakeSlackServer {
       failure.remaining -= 1;
       return json(res, failure.status, failure.body, failure.headers);
     }
-    if (method === 'apps.connections.open') {
-      if (token !== this.appToken) return json(res, 200, { ok: false, error: 'invalid_auth' });
-      return json(res, 200, { ok: true, url: 'wss://fake-slack.invalid/link' });
+    const answer = this.answer(method, token, body);
+    const delay = this.delays.find((candidate) => candidate.method === method && candidate.remaining > 0);
+    if (delay !== undefined) {
+      delay.remaining -= 1;
+      await new Promise((resolve) => setTimeout(resolve, delay.ms));
+      if (res.destroyed) return;
     }
-    if (token !== this.botToken) return json(res, 200, { ok: false, error: 'invalid_auth' });
+    return json(res, 200, answer);
+  }
+
+  /** What Slack answers to a call that passed the failures a test set up; a post is kept at once, before any delay of its answer. */
+  private answer(method: string, token: string | undefined, body: Record<string, unknown>): Record<string, unknown> {
+    if (method === 'apps.connections.open') {
+      if (token !== this.appToken) return { ok: false, error: 'invalid_auth' };
+      return { ok: true, url: 'wss://fake-slack.invalid/link' };
+    }
+    if (token !== this.botToken) return { ok: false, error: 'invalid_auth' };
     switch (method) {
       case 'auth.test':
-        return json(res, 200, { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.options.botUserId ?? 'U0BOT', bot_id: 'B0BOT' });
+        return { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.options.botUserId ?? 'U0BOT', bot_id: 'B0BOT' };
       case 'conversations.list':
-        return json(res, 200, { ok: true, channels: [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel)), response_metadata: { next_cursor: '' } });
+        return { ok: true, channels: [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel)), response_metadata: { next_cursor: '' } };
       case 'conversations.info': {
         const channel = this.channels.get(String(body['channel']));
-        return channel === undefined ? json(res, 200, { ok: false, error: 'channel_not_found' }) : json(res, 200, { ok: true, channel: this.channelJson(channel) });
+        return channel === undefined ? { ok: false, error: 'channel_not_found' } : { ok: true, channel: this.channelJson(channel) };
+      }
+      case 'conversations.history': {
+        // The channel's top-level messages from `oldest` on, newest first, with their metadata when asked for; one page.
+        const oldest = Number(body['oldest'] ?? '0');
+        const withMetadata = String(body['include_all_metadata']) === 'true';
+        const messages = this.posts
+          .filter((post) => post.channel === body['channel'] && post.threadTs === undefined && Number(post.ts) >= oldest)
+          .reverse()
+          .map((post) => ({ type: 'message', ts: post.ts, text: post.text, ...(withMetadata && post.metadata !== undefined ? { metadata: post.metadata } : {}) }));
+        return { ok: true, messages, has_more: false, response_metadata: { next_cursor: '' } };
       }
       case 'chat.postMessage': {
         const channel = this.channels.get(String(body['channel']));
-        if (channel === undefined) return json(res, 200, { ok: false, error: 'channel_not_found' });
-        if (channel.isMember === false) return json(res, 200, { ok: false, error: 'not_in_channel' });
+        if (channel === undefined) return { ok: false, error: 'channel_not_found' };
+        if (channel.isMember === false) return { ok: false, error: 'not_in_channel' };
         this.sequence += 1;
         const ts = `1760000000.${String(this.sequence).padStart(6, '0')}`;
         const threadTs = typeof body['thread_ts'] === 'string' ? body['thread_ts'] : undefined;
-        this.posts.push({ channel: channel.id, ts, threadTs, text: typeof body['text'] === 'string' ? body['text'] : '', blocks: body['blocks'] });
-        return json(res, 200, { ok: true, channel: channel.id, ts });
+        this.posts.push({ channel: channel.id, ts, threadTs, text: typeof body['text'] === 'string' ? body['text'] : '', blocks: body['blocks'], metadata: body['metadata'] });
+        return { ok: true, channel: channel.id, ts };
       }
       case 'users.info': {
         const user = this.users.get(String(body['user']));
-        if (user === undefined) return json(res, 200, { ok: false, error: 'user_not_found' });
-        return json(res, 200, { ok: true, user: { id: user.id, deleted: user.deleted ?? false, is_bot: user.isBot ?? false, profile: user.email === undefined ? {} : { email: user.email } } });
+        if (user === undefined) return { ok: false, error: 'user_not_found' };
+        return { ok: true, user: { id: user.id, deleted: user.deleted ?? false, is_bot: user.isBot ?? false, profile: user.email === undefined ? {} : { email: user.email } } };
       }
       default:
-        return json(res, 200, { ok: false, error: 'unknown_method' });
+        return { ok: false, error: 'unknown_method' };
     }
   }
 

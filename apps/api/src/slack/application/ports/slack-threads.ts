@@ -76,6 +76,8 @@ export interface ThreadComposer {
 }
 
 export interface SlackPostRequest {
+  /** The ticket the thread is of: a parent is marked with it (Slack message metadata), so that one whose answer never came can be found again. */
+  readonly ticketId: string;
   readonly channelId: string;
   /** The parent's ts for a reply; `undefined` for a parent. */
   readonly threadTs: string | undefined;
@@ -87,27 +89,44 @@ export type SlackPostOutcome =
   | { readonly kind: 'RATE_LIMITED'; readonly retryAfterSeconds: number }
   /** Slack refused the post for a reason a retry cannot fix (`not_in_channel`, `channel_not_found`, `is_archived`, a token it no longer takes). */
   | { readonly kind: 'REFUSED'; readonly code: string }
-  | { readonly kind: 'UNAVAILABLE' };
+  /** Slack answered that it did not post (a fault of its own), or could not be reached: nothing was posted. */
+  | { readonly kind: 'UNAVAILABLE' }
+  /** The request may have reached Slack and been posted, but no answer said so (a timeout, a broken connection, an answer without a ts). */
+  | { readonly kind: 'UNCERTAIN' };
 
-/** Application port: `chat.postMessage` with the bot token. */
+export type ParentSearch = { readonly kind: 'FOUND'; readonly ts: string } | { readonly kind: 'ABSENT' } | { readonly kind: 'UNAVAILABLE' };
+
+/** Application port: `chat.postMessage` with the bot token, and the search of a parent whose post went unanswered. */
 export interface SlackPoster {
   post(request: SlackPostRequest): Promise<SlackPostOutcome>;
+  /** The parent of the ticket's thread posted in the channel since `since` (by its mark), if Slack has one. */
+  findParent(channelId: string, ticketId: string, since: Date): Promise<ParentSearch>;
 }
 
-/** Application port: about one message per second per channel (ADR-0054 §8). `undefined`: post now (the slot is taken); a date: wait until then. */
+/**
+ * Application port: about one message per second per channel (ADR-0054 §8). `undefined`: post now (the slot is taken); a date: wait until then, the slot at
+ * that date being kept for `holder` (the run of a task), which posts in it when it comes back.
+ */
 export interface ChannelPace {
-  reserve(channelId: string, now: Date): Date | undefined;
+  reserve(channelId: string, now: Date, holder: string): Date | undefined;
 }
 
-export type ThreadClaim = { readonly kind: 'CLAIMED' } | { readonly kind: 'READY'; readonly ts: string } | { readonly kind: 'BUSY' };
+/** A claim older than this belongs to a run that died: another run takes it over. Each claim by the same claimant starts it again. */
+export const CLAIM_STALE_MS = 60_000;
+
+/** `CLAIMED` with `uncertainSince`: a parent post of an earlier run may have reached Slack unanswered at about that instant; look for it before posting. */
+export type ThreadClaim = { readonly kind: 'CLAIMED'; readonly uncertainSince?: Date } | { readonly kind: 'READY'; readonly ts: string } | { readonly kind: 'BUSY' };
 
 /**
  * Application port: the thread of each ticket in each channel (`slackThreadTs` of docs/03, kept by the Slack context). Opening one is claimed first, so two
- * runs never open two threads for the same ticket and channel; a claim older than a minute is taken over (its run died).
+ * runs never open two threads for the same ticket and channel; a claim older than `CLAIM_STALE_MS` is taken over (its run died).
  */
 export interface SlackThreads {
   find(ticketId: string, channelId: string): Promise<string | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
-  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<void>;
+  /** Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. */
+  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean>;
+  /** Keeps the claim, noting that its parent post may have reached Slack without an answer at `now`. */
+  uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void>;
   abandon(ticketId: string, channelId: string, claimant: string): Promise<void>;
 }

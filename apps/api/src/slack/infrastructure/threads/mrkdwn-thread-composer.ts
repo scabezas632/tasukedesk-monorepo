@@ -104,8 +104,10 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     if (view.body === undefined) return view.kind === 'REPLY_SENT' ? copy.replySentExternal : copy.customerWroteExternal; // an external channel: the fact only
     const name = view.authorName === undefined || view.authorName === null ? null : escapeMrkdwn(view.authorName);
     const heading = view.kind === 'CUSTOMER_MESSAGE' ? copy.customerWrote(name) : view.kind === 'INTERNAL_NOTE' ? copy.note(name) : copy.replySent(name);
-    const cut = view.body.length > MAX_MIRRORED_CHARACTERS;
-    const lines = [heading, quote(escapeMrkdwn(cut ? view.body.slice(0, MAX_MIRRORED_CHARACTERS) : view.body))];
+    // Cut in characters (code points), never inside a surrogate pair: an emoji is kept whole or left out.
+    const characters = Array.from(view.body);
+    const cut = characters.length > MAX_MIRRORED_CHARACTERS;
+    const lines = [heading, quote(escapeMrkdwn(cut ? characters.slice(0, MAX_MIRRORED_CHARACTERS).join('') : view.body))];
     if (cut) lines.push(copy.cut);
     if ((view.attachments ?? 0) > 0) lines.push(copy.attachments(view.attachments ?? 0));
     return lines.join('\n');

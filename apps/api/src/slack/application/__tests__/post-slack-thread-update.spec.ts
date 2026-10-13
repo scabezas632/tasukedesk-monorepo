@@ -4,7 +4,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memory-slack-channel-bindings.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, MessageDigest, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, MessageDigest, ParentSearch, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -48,18 +48,31 @@ class SpyComposer implements ThreadComposer {
   }
 }
 
+/** `LANDED`: Slack posted it but the answer never came (a timeout), so the poster says `UNCERTAIN`. */
 class FakePoster implements SlackPoster {
-  readonly posts: SlackPostRequest[] = [];
-  next: SlackPostOutcome[] = [];
+  readonly posts: Array<SlackPostRequest & { readonly ts: string }> = [];
+  next: Array<SlackPostOutcome | 'LANDED'> = [];
+  searchFails = false;
+  /** Runs while a post is in flight (another run acting meanwhile). */
+  during: (() => Promise<unknown>) | undefined;
   private sequence = 0;
-  post(request: SlackPostRequest): Promise<SlackPostOutcome> {
+  async post(request: SlackPostRequest): Promise<SlackPostOutcome> {
     const outcome = this.next.shift();
-    if (outcome !== undefined && outcome.kind !== 'POSTED') return Promise.resolve(outcome);
-    this.posts.push(request);
+    if (this.during !== undefined) await this.during();
+    if (outcome !== undefined && outcome !== 'LANDED' && outcome.kind !== 'POSTED') return outcome;
     this.sequence += 1;
-    return Promise.resolve({ kind: 'POSTED', ts: `1760000000.00000${this.sequence}` });
+    const ts = `1760000000.00000${this.sequence}`;
+    this.posts.push({ ...request, ts });
+    return outcome === 'LANDED' ? { kind: 'UNCERTAIN' } : { kind: 'POSTED', ts };
+  }
+  findParent(channelId: string, ticketId: string): Promise<ParentSearch> {
+    if (this.searchFails) return Promise.resolve({ kind: 'UNAVAILABLE' });
+    const found = this.posts.find((posted) => posted.channelId === channelId && posted.ticketId === ticketId && posted.threadTs === undefined);
+    return Promise.resolve(found === undefined ? { kind: 'ABSENT' } : { kind: 'FOUND', ts: found.ts });
   }
 }
+/** What was posted, without the ts the fake gave it. */
+const sent = (poster: FakePoster): SlackPostRequest[] => poster.posts.map((posted) => ({ ticketId: posted.ticketId, channelId: posted.channelId, threadTs: posted.threadTs, text: posted.text }));
 
 /** What Slack says of a channel now: internal unless a test shares it (Slack Connect) or makes Slack unable to tell. */
 class FakeAudiences implements ChannelAudiences {
@@ -71,7 +84,9 @@ class FakeAudiences implements ChannelAudiences {
 
 class FakePace implements ChannelPace {
   waitUntil: Date | undefined;
-  reserve(): Date | undefined {
+  readonly holders: string[] = [];
+  reserve(_channelId: string, _now: Date, holder: string): Date | undefined {
+    this.holders.push(holder);
     return this.waitUntil;
   }
 }
@@ -111,7 +126,7 @@ describe('posting a ticket update to its Slack thread', () => {
     it('opens its thread in the product channel with the minimal data, and keeps its ts', async () => {
       expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
 
-      expect(poster.posts).toEqual([{ channelId: 'C0PRODUCT', threadTs: undefined, text: 'parent:AAA-7' }]);
+      expect(sent(poster)).toEqual([{ ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: undefined, text: 'parent:AAA-7' }]);
       expect(composer.parents).toEqual([{ audience: 'INTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN', subject: 'Cannot sign in', contactName: 'Jane Customer', companyName: 'Acme' }]);
       expect(await threads.find(TICKET, 'C0PRODUCT')).toBe('1760000000.000001');
     });
@@ -150,7 +165,7 @@ describe('posting a ticket update to its Slack thread', () => {
 
       await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'WAITING_CUSTOMER' });
 
-      expect(poster.posts[1]).toEqual({ channelId: 'C0PRODUCT', threadTs: '1760000000.000001', text: 'reply:STATUS_CHANGED' });
+      expect(sent(poster)[1]).toEqual({ ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: '1760000000.000001', text: 'reply:STATUS_CHANGED' });
       expect(composer.replies).toEqual([{ kind: 'STATUS_CHANGED', to: 'WAITING_CUSTOMER' }]);
     });
 
@@ -288,7 +303,7 @@ describe('posting a ticket update to its Slack thread', () => {
 
       await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' });
 
-      expect(poster.posts.at(-1)).toEqual({ channelId: 'C0PRODUCT', threadTs: '1760000000.000002', text: 'reply:STATUS_CHANGED' });
+      expect(sent(poster).at(-1)).toEqual({ ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: '1760000000.000002', text: 'reply:STATUS_CHANGED' });
     });
   });
 
@@ -308,6 +323,19 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(poster.posts).toHaveLength(1);
     });
 
+    it('keeps each run\'s slot for that run (the task id holds it)', async () => {
+      await run({ kind: 'ASSIGNED', ticketId: TICKET }, 'task-9');
+
+      expect(pace.holders).toEqual(['task-9', 'task-9']);
+    });
+
+    it('waits out a 429 on a reply too, at least a second', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      poster.next = [{ kind: 'RATE_LIMITED', retryAfterSeconds: 0 }];
+
+      expect(await run({ kind: 'REOPENED', ticketId: TICKET })).toEqual({ kind: 'WAIT', until: new Date(NOW.getTime() + 1_000) });
+    });
+
     it('waits while another run is opening the same thread, so a ticket never gets two', async () => {
       expect(await threads.claim(TICKET, 'C0PRODUCT', 'task-0', NOW)).toEqual({ kind: 'CLAIMED' });
 
@@ -322,6 +350,67 @@ describe('posting a ticket update to its Slack thread', () => {
 
       expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
       expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+    });
+
+    it('never posts a parent twice when Slack took the first one without answering: it is found again by its mark', async () => {
+      poster.next = ['LANDED'];
+
+      expect(await run({ kind: 'ASSIGNED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      expect(await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' }, 'task-2')).toEqual({ kind: 'WAIT', until: new Date(NOW.getTime() + 2_000) });
+      clock.advance({ seconds: 5 });
+      expect(await run({ kind: 'ASSIGNED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(poster.posts.map((posted) => posted.threadTs ?? null)).toEqual([null, '1760000000.000001']);
+      expect(await threads.find(TICKET, 'C0PRODUCT')).toBe('1760000000.000001');
+      expect(logger.warnings).toEqual([{ event: 'slack_post_uncertain', fields: { ticketId: TICKET, channelId: 'C0PRODUCT' } }]);
+    });
+
+    it('posts the parent again when Slack has no trace of the unanswered one, and waits while it cannot look', async () => {
+      poster.next = [{ kind: 'UNCERTAIN' }];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      poster.searchFails = true;
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      expect(poster.posts).toEqual([]);
+
+      poster.searchFails = false;
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(poster.posts).toHaveLength(1);
+    });
+
+    it('never repeats a reply Slack may have taken without answering: it is dropped, with a warning', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      poster.next = [{ kind: 'UNCERTAIN' }];
+
+      expect(await run({ kind: 'REOPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(logger.warnings).toEqual([{ event: 'slack_post_uncertain', fields: { ticketId: TICKET, channelId: 'C0PRODUCT' } }]);
+    });
+
+    it('never replies in a parent it posted after another run took its claim over: it waits for the recorded thread', async () => {
+      poster.during = async () => {
+        poster.during = undefined;
+        await threads.claim(TICKET, 'C0PRODUCT', 'task-2', new Date(NOW.getTime() + 61_000));
+        await threads.complete(TICKET, 'C0PRODUCT', 'task-2', '1760000000.999999', new Date(NOW.getTime() + 62_000));
+      };
+
+      expect(await run({ kind: 'REOPENED', ticketId: TICKET })).toEqual({ kind: 'WAIT', until: new Date(NOW.getTime() + 2_000) });
+      expect(composer.replies).toEqual([]);
+      expect(logger.warnings).toEqual([{ event: 'slack_thread_parent_orphaned', fields: { ticketId: TICKET, channelId: 'C0PRODUCT' } }]);
+
+      expect(await run({ kind: 'REOPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(poster.posts.at(-1)?.threadTs).toBe('1760000000.999999');
+    });
+
+    it('drops a reply Slack refuses, and a discard in an external channel, but says a reopening there', async () => {
+      await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0SHARED', true));
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      await run({ kind: 'DISCARDED', ticketId: TICKET });
+      await run({ kind: 'REOPENED', ticketId: TICKET });
+      poster.next = [{ kind: 'REFUSED', code: 'is_archived' }];
+      expect(await run({ kind: 'REOPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(composer.replies).toEqual([{ kind: 'REOPENED' }, { kind: 'REOPENED' }]);
     });
 
     it('drops the update when Slack refuses the channel (the bot was removed), logging the code only', async () => {

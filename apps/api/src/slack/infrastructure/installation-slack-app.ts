@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
 import { Ok } from '../../shared/kernel/result.js';
@@ -31,6 +32,8 @@ export interface InstallationSlackAppOptions {
   /** Single mode only: a hosted installation would need a published app (ADR-0054 §7, its own ADR). */
   readonly enabled: boolean;
   readonly reloadMs?: number;
+  /** Where a listener that fails is reported (its class only). */
+  readonly logger?: AppLogger;
 }
 
 interface Snapshot {
@@ -42,7 +45,9 @@ interface Snapshot {
 /**
  * The installation's Slack app, read when it is used (ADR-0054 §3): the tokens saved from the panel, unsealed in memory only. Kept as a snapshot that the
  * adapters read synchronously, loaded at boot, replaced at once by a save in this process and read again every `reloadMs` (another replica's save). A store
- * that cannot be read keeps the snapshot it had. Listeners hear every change of the tokens: the Socket Mode connection follows them.
+ * that cannot be read keeps the snapshot it had. Listeners hear every change of the tokens: the Socket Mode connection follows them. A save or a removal
+ * sets the snapshot from what it wrote, without reading it back, so a store write that succeeded is never reported as failed; a listener that throws is
+ * logged and never stops the others or the write.
  */
 export class InstallationSlackApp implements SlackAppSettings {
   private snapshot: Snapshot | undefined;
@@ -84,9 +89,7 @@ export class InstallationSlackApp implements SlackAppSettings {
             workspace: found.workspace,
             connectedAt: found.connectedAt,
           };
-    if (read < this.applied) return;
-    this.applied = read;
-    this.apply(next);
+    this.applyRead(read, next);
   }
 
   async save(tokens: SlackTokens, workspace: SlackWorkspace, at: Date): Promise<Result<void, SecretSealingNotConfiguredError>> {
@@ -97,14 +100,15 @@ export class InstallationSlackApp implements SlackAppSettings {
     const app = await this.options.sealer.seal(tokens.appToken, SLACK_APP_TOKEN_CONTEXT);
     if (app.isErr()) return app;
     await this.options.store.put({ botToken: bot.unwrap(), appToken: app.unwrap(), workspace, connectedAt: at });
-    await this.reload();
+    // Numbered once written: a read that started before the write may answer the old app, and must lose.
+    this.applyRead(++this.reads, { tokens, workspace, connectedAt: at });
     return Ok(undefined);
   }
 
   async remove(): Promise<void> {
     if (!this.options.enabled) return;
     await this.options.store.delete();
-    await this.reload();
+    this.applyRead(++this.reads, undefined);
   }
 
   /** Nest lifecycle: loads the stored app, then keeps it fresh. A failure is reported by the next use, never fatal to the boot. */
@@ -119,11 +123,20 @@ export class InstallationSlackApp implements SlackAppSettings {
     clearInterval(this.timer);
   }
 
-  private apply(next: Snapshot | undefined): void {
+  /** Sets the snapshot unless a newer read or write already did. */
+  private applyRead(read: number, next: Snapshot | undefined): void {
+    if (read < this.applied) return;
+    this.applied = read;
     const before = this.snapshot?.tokens;
     this.snapshot = next;
     const after = next?.tokens;
     if (before?.botToken === after?.botToken && before?.appToken === after?.appToken) return;
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch (error) {
+        this.options.logger?.warn('slack_app_listener_failed', { error: error instanceof Error ? error.name : 'unknown' });
+      }
+    }
   }
 }

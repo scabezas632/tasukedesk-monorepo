@@ -4,12 +4,11 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
-import type { Connection } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { AGENT_MODEL } from '../identity/identity.tokens.js';
 import type { AgentDoc } from '../identity/infrastructure/persistence/agent.schema.js';
-import type { Model } from 'mongoose';
 import { SlackUserDirectory } from './application/slack-user-directory.js';
 import { PostSlackThreadUpdate } from './application/post-slack-thread-update.js';
 import type { TicketDigests } from './application/ports/slack-threads.js';
@@ -87,6 +86,9 @@ import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SLACK_THREAD_EVENTS, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
+/** ADR-0037: whether the installation has a Slack app connected; without one nothing is scheduled or posted. */
+const connectedOf = (app: InstallationSlackApp) => (): boolean => app.tokens() !== undefined;
+
 /** Registers the consumer of the ticketing events and the handler of the post tasks before the dispatcher and the scheduler start. */
 @Injectable()
 class SlackHandlerRegistration implements OnModuleInit {
@@ -116,7 +118,12 @@ class SlackHandlerRegistration implements OnModuleInit {
     {
       provide: INSTALLATION_SLACK_APP,
       useFactory: (tenancy: ConfigType<typeof tenancyConfig>, directory: Connection, sealer: SecretSealer) =>
-        new InstallationSlackApp({ store: new MongoInstallationSlackAppStore(installationSlackAppModelOf(directory)), sealer, enabled: tenancy.mode === TenancyMode.SINGLE }),
+        new InstallationSlackApp({
+          store: new MongoInstallationSlackAppStore(installationSlackAppModelOf(directory)),
+          sealer,
+          enabled: tenancy.mode === TenancyMode.SINGLE,
+          logger: new NestAppLogger('SlackApp'),
+        }),
       inject: [tenancyConfig.KEY, DIRECTORY_CONNECTION, SECRET_SEALER],
     },
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },
@@ -193,7 +200,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         clock: Clock,
       ) =>
         new PostSlackThreadUpdate({
-          connected: () => app.tokens() !== undefined,
+          connected: connectedOf(app),
           tickets: digests,
           bindings,
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
@@ -206,7 +213,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         }),
       inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, SLACK_CHANNEL_DIRECTORY, slackConfig.KEY, CLOCK],
     },
-    { provide: SLACK_THREAD_EVENTS, useFactory: (scheduler: Scheduler, app: InstallationSlackApp) => new SlackThreadEventsHandler(scheduler, () => app.tokens() !== undefined), inject: [SCHEDULER, INSTALLATION_SLACK_APP] },
+    { provide: SLACK_THREAD_EVENTS, useFactory: (scheduler: Scheduler, app: InstallationSlackApp) => new SlackThreadEventsHandler(scheduler, connectedOf(app)), inject: [SCHEDULER, INSTALLATION_SLACK_APP] },
     { provide: SLACK_THREAD_UPDATE_TASKS, useFactory: (post: PostSlackThreadUpdate) => new SlackThreadUpdateTaskHandler(post), inject: [PostSlackThreadUpdate] },
     SlackHandlerRegistration,
   ],

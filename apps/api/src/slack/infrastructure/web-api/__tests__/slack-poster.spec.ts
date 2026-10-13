@@ -1,9 +1,13 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeSlackServer } from '../../../../../test/support/fake-slack-server.js';
 import { WebApiSlackPoster } from '../slack-poster.js';
 import { SlackWebClients } from '../slack-web-clients.js';
 
 const BOT = 'xoxb-test-bot';
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const SINCE = new Date('2025-01-01T00:00:00.000Z');
 
 /** ADR-0054 §8 against a fake of the Web API: a post, its thread, a 429 with its Retry-After, and the refusals a retry cannot fix. */
 describe('WebApiSlackPoster', () => {
@@ -26,9 +30,9 @@ describe('WebApiSlackPoster', () => {
   });
 
   it('posts a parent and a reply in its thread', async () => {
-    const parent = await poster.post({ channelId: 'C0SUPPORT', threadTs: undefined, text: '*AAA-7*' });
+    const parent = await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: undefined, text: '*AAA-7*' });
     expect(parent).toEqual({ kind: 'POSTED', ts: '1760000000.000001' });
-    await poster.post({ channelId: 'C0SUPPORT', threadTs: '1760000000.000001', text: 'reply' });
+    await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: '1760000000.000001', text: 'reply' });
 
     expect(slack.posts.map((post) => [post.channel, post.threadTs ?? null, post.text])).toEqual([
       ['C0SUPPORT', null, '*AAA-7*'],
@@ -40,16 +44,56 @@ describe('WebApiSlackPoster', () => {
   it('answers the wait a 429 asks for, without retrying by itself', async () => {
     slack.rateLimit('chat.postMessage', 7);
 
-    expect(await poster.post({ channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'RATE_LIMITED', retryAfterSeconds: 7 });
+    expect(await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: undefined, text: 'x' })).toEqual({ kind: 'RATE_LIMITED', retryAfterSeconds: 7 });
     expect(slack.calls).toHaveLength(1);
   });
 
   it('tells a refusal no retry fixes from a fault of Slack', async () => {
-    expect(await poster.post({ channelId: 'C0OUT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'not_in_channel' });
-    expect(await poster.post({ channelId: 'C0GONE', threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'channel_not_found' });
+    expect(await poster.post({ channelId: 'C0OUT', ticketId: TICKET, threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'not_in_channel' });
+    expect(await poster.post({ channelId: 'C0GONE', ticketId: TICKET, threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'channel_not_found' });
     slack.fail('chat.postMessage', 'internal_error');
-    expect(await poster.post({ channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'UNAVAILABLE' });
+    expect(await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: undefined, text: 'x' })).toEqual({ kind: 'UNAVAILABLE' });
     tokens = undefined;
-    expect(await poster.post({ channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'not_connected' });
+    expect(await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: undefined, text: 'x' })).toEqual({ kind: 'REFUSED', code: 'not_connected' });
+  });
+
+  describe('a post Slack may have taken without answering', () => {
+    it('marks a parent with its ticket (message metadata), never a reply', async () => {
+      await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'parent' });
+      await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: '1760000000.000001', text: 'reply' });
+
+      expect(slack.posts.map((post) => post.metadata ?? null)).toEqual([{ event_type: 'tasuke_ticket_thread', event_payload: { ticket_id: TICKET } }, null]);
+    });
+
+    it('is uncertain, never unavailable, when the answer does not come in time or comes without a ts', async () => {
+      const impatient = new WebApiSlackPoster(new SlackWebClients({ apiUrl: slack.apiUrl, timeoutMs: 100 }), { tokens: () => tokens });
+      slack.delay('chat.postMessage', 400);
+      expect(await impatient.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'UNCERTAIN' });
+      expect(slack.posts).toHaveLength(1);
+
+      slack.respond('chat.postMessage', { ok: true });
+      expect(await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'UNCERTAIN' });
+    });
+
+    it('is unavailable when Slack could not even be reached (nothing was sent)', async () => {
+      const closed = createServer();
+      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+      const { port } = closed.address() as AddressInfo;
+      await new Promise<void>((resolve) => closed.close(() => resolve()));
+      const unreachable = new WebApiSlackPoster(new SlackWebClients({ apiUrl: `http://127.0.0.1:${port}/api/`, timeoutMs: 1_000 }), { tokens: () => tokens });
+
+      expect(await unreachable.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'x' })).toEqual({ kind: 'UNAVAILABLE' });
+    });
+
+    it('finds the parent of a ticket again in the channel by its mark, and only that one', async () => {
+      await poster.post({ ticketId: '00000000-0000-7000-8000-0000000000c2', channelId: 'C0SUPPORT', threadTs: undefined, text: 'other ticket' });
+      const parent = await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'parent' });
+      await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: parent.kind === 'POSTED' ? parent.ts : '', text: 'a reply' });
+
+      expect(await poster.findParent('C0SUPPORT', TICKET, SINCE)).toEqual(parent.kind === 'POSTED' ? { kind: 'FOUND', ts: parent.ts } : undefined);
+      expect(await poster.findParent('C0SUPPORT', '00000000-0000-7000-8000-0000000000c9', SINCE)).toEqual({ kind: 'ABSENT' });
+      slack.fail('conversations.history', 'internal_error');
+      expect(await poster.findParent('C0SUPPORT', TICKET, SINCE)).toEqual({ kind: 'UNAVAILABLE' });
+    });
   });
 });

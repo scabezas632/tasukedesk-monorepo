@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT } from '../installation-slack-app.js';
@@ -25,10 +26,11 @@ class MemoryStore implements StoredSlackAppStore {
 
 const sealed = (context: string, value: string): SealedSecret => `sealed(${context})${value}` as SealedSecret;
 const aStoredApp = (bot = 'xoxb-1', app = 'xapp-1'): StoredSlackApp => ({ botToken: sealed(SLACK_BOT_TOKEN_CONTEXT, bot), appToken: sealed(SLACK_APP_TOKEN_CONTEXT, app), workspace: WORKSPACE, connectedAt: AT });
-const make = (options: { enabled?: boolean; sealer?: FakeSecretSealer } = {}) => {
+const make = (options: { enabled?: boolean; sealer?: FakeSecretSealer; reloadMs?: number } = {}) => {
   const store = new MemoryStore();
-  const app = new InstallationSlackApp({ store, sealer: options.sealer ?? new FakeSecretSealer(), enabled: options.enabled ?? true });
-  return { store, app };
+  const logger = new FakeAppLogger();
+  const app = new InstallationSlackApp({ store, sealer: options.sealer ?? new FakeSecretSealer(), enabled: options.enabled ?? true, logger, ...(options.reloadMs === undefined ? {} : { reloadMs: options.reloadMs }) });
+  return { store, app, logger };
 };
 
 /** ADR-0054 §3: the Slack app of a self-hosted installation, its two tokens sealed in the directory, unsealed in memory only. */
@@ -103,5 +105,65 @@ describe('the Slack app of the installation', () => {
 
     expect(app.current()).toBeUndefined();
     await expect(app.save({ botToken: 'xoxb-a', appToken: 'xapp-a' }, WORKSPACE, AT)).rejects.toThrow();
+  });
+
+  describe('when something around it fails', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('still tells every other listener, and the save still succeeds, when one listener throws', async () => {
+      const { store, app, logger } = make();
+      let heard = 0;
+      app.onChange(() => {
+        throw new Error('listener down');
+      });
+      app.onChange(() => (heard += 1));
+
+      expect((await app.save({ botToken: 'xoxb-a', appToken: 'xapp-a' }, WORKSPACE, AT)).isOk()).toBe(true);
+
+      expect(heard).toBe(1);
+      expect(store.stored).toEqual(aStoredApp('xoxb-a', 'xapp-a'));
+      expect(logger.warnings).toEqual([{ event: 'slack_app_listener_failed', fields: { error: 'Error' } }]);
+    });
+
+    it('uses what it just saved at once, even when the store cannot be read back', async () => {
+      const { store, app } = make();
+      store.failing = true;
+
+      expect((await app.save({ botToken: 'xoxb-a', appToken: 'xapp-a' }, WORKSPACE, AT)).isOk()).toBe(true);
+      expect(app.tokens()).toEqual({ botToken: 'xoxb-a', appToken: 'xapp-a' });
+    });
+
+    it('never lets an older read that answers last replace what was saved since', async () => {
+      const { store, app } = make();
+      store.stored = aStoredApp('xoxb-old', 'xapp-old');
+      let answer: (value: StoredSlackApp | undefined) => void = () => undefined;
+      const slow = vi.spyOn(store, 'get').mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const timerRead = app.reload();
+
+      await app.save({ botToken: 'xoxb-new', appToken: 'xapp-new' }, WORKSPACE, AT);
+      answer(aStoredApp('xoxb-old', 'xapp-old'));
+      await timerRead;
+
+      expect(slow).toHaveBeenCalled();
+      expect(app.tokens()).toEqual({ botToken: 'xoxb-new', appToken: 'xapp-new' });
+    });
+
+    it('reads the store again every reloadMs (another replica\'s save) until it is destroyed', async () => {
+      vi.useFakeTimers();
+      const { store, app } = make({ reloadMs: 1_000 });
+      await app.onModuleInit();
+      expect(app.tokens()).toBeUndefined();
+
+      store.stored = aStoredApp('xoxb-b', 'xapp-b');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(app.tokens()).toEqual({ botToken: 'xoxb-b', appToken: 'xapp-b' });
+
+      app.onModuleDestroy();
+      store.stored = undefined;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(app.tokens()).toEqual({ botToken: 'xoxb-b', appToken: 'xapp-b' });
+    });
   });
 });

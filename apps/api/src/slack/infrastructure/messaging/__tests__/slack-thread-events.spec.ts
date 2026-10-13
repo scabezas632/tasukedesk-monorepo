@@ -63,13 +63,13 @@ describe('the Slack thread events', () => {
 
 describe('the Slack post task', () => {
   const run = (payload: Record<string, unknown>) => ({ id: 'task-1', type: POST_SLACK_THREAD_UPDATE_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: AT });
-  const handlerAnswering = (outcome: ThreadOutcome, seen: SlackThreadUpdate[] = []) =>
-    new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push(update)).then(() => outcome) });
+  const handlerAnswering = (outcome: ThreadOutcome, seen: Array<[SlackThreadUpdate, string]> = []) =>
+    new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate, claimant: string) => Promise.resolve(void seen.push([update, claimant])).then(() => outcome) });
 
   it('posts the update with the task id as the claimant, and completes', async () => {
-    const seen: SlackThreadUpdate[] = [];
+    const seen: Array<[SlackThreadUpdate, string]> = [];
     expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'OPENED', ticketId: TICKET }))).toEqual({ kind: 'COMPLETED' });
-    expect(seen).toEqual([{ kind: 'OPENED', ticketId: TICKET }]);
+    expect(seen).toEqual([[{ kind: 'OPENED', ticketId: TICKET }, 'task-1']]);
   });
 
   it('pauses without spending an attempt for a wait, and retries a fault', async () => {

@@ -42,10 +42,17 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   trata como `external`, y si Slack no responde no se publica y la tarea se reintenta.
 - **Aviso de clasificación.** Solo se publica en el hilo del ticket en el canal de triage configurado, nunca en el hilo
   de otro canal (de un equipo o de otro producto), y no se publica si ese canal es externo o es el mismo del producto.
-- **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal y, ante un
-  `429`, una pausa hasta su `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento; si una
-  tarea muere entre la respuesta de Slack y el registro, su reintento puede publicar una vez más (Slack no tiene clave
-  de idempotencia).
+- **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal (cada tarea
+  que espera recibe su propio turno, así una ráfaga no despierta a todas a la vez) y, ante un `429`, una pausa hasta su
+  `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento.
+- **Publicaciones sin respuesta.** Slack no tiene clave de idempotencia. Si `chat.postMessage` no responde a tiempo (o
+  responde sin `ts`), el mensaje pudo publicarse igual. El mensaje padre lleva una marca (metadatos del mensaje con el id
+  del ticket, que su enlace al panel ya muestra): la reclamación del hilo se conserva con ese instante y el siguiente
+  intento lo busca en el historial del canal (`conversations.history`) antes de publicar otro. Una respuesta del hilo no
+  se busca: se descarta con un aviso en el log (como mucho una vez; el panel tiene el ticket completo). Si una tarea
+  tarda más que el minuto de su reclamación y otra la toma, su padre queda sin registrar (aviso en el log) y la
+  actualización va al hilo registrado. La conexión de Socket Mode tiene un tiempo máximo de apertura (30 s), menor que
+  el lease.
 - **Derivaciones.** El canal de cada equipo ya se configura y el adaptador sabe abrir el hilo de un ticket en él, pero
   todavía no se publica nada: el contexto de derivaciones llega en la Fase 3 ([08](08-roadmap.md)).
 - **Usuarios.** `SlackUserDirectory` mapea un usuario de Slack a un agente activo por el correo de `users.info`, con

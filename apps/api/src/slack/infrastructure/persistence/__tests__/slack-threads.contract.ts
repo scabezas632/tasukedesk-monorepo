@@ -16,7 +16,7 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
     run(async () => {
       expect(await threads.claim(TICKET, 'C1', 'a', T0)).toEqual({ kind: 'CLAIMED' });
       expect(await threads.claim(TICKET, 'C1', 'b', at(1))).toEqual({ kind: 'BUSY' });
-      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(2));
+      expect(await threads.complete(TICKET, 'C1', 'a', '1.0001', at(2))).toBe(true);
 
       expect(await threads.find(TICKET, 'C1')).toBe('1.0001');
       expect(await threads.claim(TICKET, 'C1', 'b', at(3))).toEqual({ kind: 'READY', ts: '1.0001' });
@@ -27,8 +27,30 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       await threads.claim(TICKET, 'C1', 'a', T0);
       expect(await threads.claim(TICKET, 'C1', 'a', at(5))).toEqual({ kind: 'CLAIMED' });
       expect(await threads.claim(TICKET, 'C1', 'b', at(66))).toEqual({ kind: 'CLAIMED' });
-      await threads.complete(TICKET, 'C1', 'a', 'late', at(67));
+      expect(await threads.complete(TICKET, 'C1', 'a', 'late', at(67))).toBe(false);
       expect(await threads.find(TICKET, 'C1')).toBeUndefined();
+    }));
+
+  it('restarts the minute of a claim each time its claimant claims it again (a redelivered task still posting)', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.claim(TICKET, 'C1', 'a', at(50));
+
+      expect(await threads.claim(TICKET, 'C1', 'b', at(66))).toEqual({ kind: 'BUSY' });
+      expect(await threads.claim(TICKET, 'C1', 'b', at(111))).toEqual({ kind: 'CLAIMED' });
+    }));
+
+  it('keeps a claim whose parent may have reached Slack, and tells whoever claims it next since when', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.uncertain(TICKET, 'C1', 'a', at(1));
+      await threads.abandon(TICKET, 'C1', 'b');
+
+      expect(await threads.claim(TICKET, 'C1', 'b', at(5))).toEqual({ kind: 'BUSY' });
+      expect(await threads.claim(TICKET, 'C1', 'a', at(6))).toEqual({ kind: 'CLAIMED', uncertainSince: at(1) });
+      expect(await threads.claim(TICKET, 'C1', 'b', at(67))).toEqual({ kind: 'CLAIMED', uncertainSince: at(1) });
+      expect(await threads.complete(TICKET, 'C1', 'b', '1.0003', at(68))).toBe(true);
+      expect(await threads.find(TICKET, 'C1')).toBe('1.0003');
     }));
 
   it('frees an abandoned claim, never a thread already open', () =>

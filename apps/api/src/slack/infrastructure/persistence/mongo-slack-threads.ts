@@ -3,7 +3,7 @@ import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { CLAIM_STALE_MS } from '../../application/post-slack-thread-update.js';
+import { CLAIM_STALE_MS } from '../../application/ports/slack-threads.js';
 import type { SlackThreads, ThreadClaim } from '../../application/ports/slack-threads.js';
 
 export const SLACK_THREADS_COLLECTION = 'slack_threads';
@@ -19,6 +19,7 @@ export interface SlackThreadDoc {
   ts: string | null;
   claimant: string | null;
   claimedAt: Date | null;
+  uncertainAt?: Date | null;
   openedAt: Date | null;
 }
 
@@ -30,6 +31,7 @@ export const SlackThreadSchema = new Schema<SlackThreadDoc>(
     ts: { type: String, default: null },
     claimant: { type: String, default: null },
     claimedAt: { type: Date, default: null },
+    uncertainAt: { type: Date, default: null },
     openedAt: { type: Date, default: null },
   },
   { collection: SLACK_THREADS_COLLECTION, versionKey: false, timestamps: false },
@@ -54,16 +56,25 @@ export class MongoSlackThreads implements SlackThreads {
     }
     const doc = await this.threads.findOne(key);
     if (doc?.ts) return { kind: 'READY', ts: doc.ts };
-    if (doc?.claimant === claimant) return { kind: 'CLAIMED' };
-    const taken = await this.threads.updateOne(
+    // The claimant's own claim (just inserted, or claimed again by a redelivered run) restarts its minute, as a take-over of a stale one does.
+    const taken = await this.threads.findOneAndUpdate(
       { ...key, ts: null, $or: [{ claimant }, { claimedAt: { $lte: new Date(now.getTime() - CLAIM_STALE_MS) } }] },
       { $set: { claimant, claimedAt: now } },
     );
-    return taken.matchedCount === 1 ? { kind: 'CLAIMED' } : { kind: 'BUSY' };
+    if (taken === null) return { kind: 'BUSY' };
+    return taken.uncertainAt ? { kind: 'CLAIMED', uncertainSince: taken.uncertainAt } : { kind: 'CLAIMED' };
   }
 
-  async complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<void> {
-    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId, claimant, ts: null }, { $set: { ts, claimant: null, claimedAt: null, openedAt: now } });
+  async complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean> {
+    const done = await this.threads.updateOne(
+      { ticketId: toBinary(ticketId), channelId, claimant, ts: null },
+      { $set: { ts, claimant: null, claimedAt: null, uncertainAt: null, openedAt: now } },
+    );
+    return done.matchedCount === 1;
+  }
+
+  async uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void> {
+    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId, claimant, ts: null }, { $set: { uncertainAt: now } });
   }
 
   async abandon(ticketId: string, channelId: string, claimant: string): Promise<void> {

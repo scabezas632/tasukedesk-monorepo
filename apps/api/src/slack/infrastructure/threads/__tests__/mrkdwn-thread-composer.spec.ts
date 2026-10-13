@@ -36,6 +36,13 @@ describe('the mrkdwn of the threads', () => {
     expect(text.length).toBeLessThan(MAX_MIRRORED_CHARACTERS + 100);
   });
 
+  it('never cuts a long message inside an emoji (a surrogate pair)', () => {
+    const text = es.reply({ kind: 'INTERNAL_NOTE', authorName: 'Ada', body: 'x' + '😀'.repeat(MAX_MIRRORED_CHARACTERS), attachments: 0 });
+
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(text).toContain('😀');
+  });
+
   it('says only that the customer wrote or was answered when the view carries no text (an external channel)', () => {
     expect(es.reply({ kind: 'CUSTOMER_MESSAGE' })).toBe(':speech_balloon: El cliente escribió (léelo en Tasuke Desk)');
     expect(es.reply({ kind: 'REPLY_SENT' })).toBe(':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)');

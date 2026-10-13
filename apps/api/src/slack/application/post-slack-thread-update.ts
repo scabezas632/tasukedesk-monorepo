@@ -6,8 +6,8 @@ import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
 import type { ChannelAudiences, ChannelPace, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
-/** A claim to open a thread that is older than this belongs to a run that died: another run takes it over. */
-export const CLAIM_STALE_MS = 60_000;
+/** How far before an unanswered parent post its search in the channel starts: the post left at most one client timeout earlier. */
+const UNCERTAIN_LOOKBACK_MS = 60_000;
 /** How long a run waits for another run that is opening the same thread. */
 const BUSY_WAIT_MS = 2_000;
 
@@ -50,8 +50,11 @@ type Step<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; 
  * the number, the status category and the link, the fact that the customer wrote or was answered without the text, and nothing else: no subject, no
  * contact, no names, no internal note, no assignment, and no triage decision (where a ticket was classified, that it was discarded). Whether a channel is
  * external is asked of Slack before each post (`ChannelAudiences`), never only taken from when it was chosen: it may have been shared since. Posts go at the
- * channel's pace and a 429 is waited out. A post that may have reached Slack without an answer (a timeout) is never repeated blindly: see `ensureParent`
- * and `post`.
+ * channel's pace and a 429 is waited out. Slack has no idempotency key, so a post that may have reached Slack without an answer (`UNCERTAIN`: a timeout)
+ * is never repeated blindly. A parent carries a mark (the ticket id) and its claim is kept with the instant: the next run that claims it looks for the mark
+ * in the channel first and records the parent it finds instead of posting another. A reply is not looked for: it is dropped with a warning (at most once:
+ * a missing mirror is better than a repeated one; the panel keeps the whole ticket). A parent whose claim was taken over while it was posted (a run slower
+ * than the claim's minute) is left unrecorded with a warning, and the update goes to the thread that was recorded.
  */
 export class PostSlackThreadUpdate {
   constructor(private readonly deps: PostSlackThreadUpdateDeps) {}
@@ -67,14 +70,14 @@ export class PostSlackThreadUpdate {
         const opened = await this.openThread(ticket, binding, claimant);
         if (!opened.ok) return opened.outcome;
       }
-      return this.announceTriage(ticket, binding?.channelId);
+      return this.announceTriage(ticket, binding?.channelId, claimant);
     }
     if (binding === undefined) return DONE;
     const opened = await this.openThread(ticket, binding, claimant);
     if (!opened.ok) return opened.outcome;
     if (update.kind === 'OPENED') return DONE;
     const view = await this.replyView(update, ticket, opened.value.audience);
-    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view));
+    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
   }
 
   /**
@@ -95,7 +98,7 @@ export class PostSlackThreadUpdate {
    * another channel (a team's, or a product's), and not at all when the triage channel is now shared with another organization (a triage decision is
    * internal) or is the product's own channel (the thread just goes on).
    */
-  private async announceTriage(ticket: TicketDigest, productChannelId: string | undefined): Promise<ThreadOutcome> {
+  private async announceTriage(ticket: TicketDigest, productChannelId: string | undefined, claimant: string): Promise<ThreadOutcome> {
     const triage = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TRIAGE' }));
     if (triage === undefined || triage.channelId === productChannelId) return DONE;
     const ts = await this.deps.threads.find(ticket.id, triage.channelId);
@@ -103,7 +106,7 @@ export class PostSlackThreadUpdate {
     const audience = await this.audienceOf(triage);
     if (audience === undefined) return RETRY;
     if (audience === 'EXTERNAL') return DONE;
-    return this.post(ticket.id, triage.channelId, ts, this.deps.composer.reply({ kind: 'TRIAGED_AWAY', productName: ticket.productName }));
+    return this.post(ticket.id, triage.channelId, ts, this.deps.composer.reply({ kind: 'TRIAGED_AWAY', productName: ticket.productName }), claimant);
   }
 
   /** External when it was chosen so, or when Slack says so now (shared since); `undefined` when Slack cannot tell. */
@@ -125,19 +128,37 @@ export class PostSlackThreadUpdate {
     const now = this.deps.clock.now();
     const claim = await this.deps.threads.claim(ticket.id, channelId, claimant, now);
     if (claim.kind === 'READY') return { ok: true, value: claim.ts };
-    if (claim.kind === 'BUSY') return { ok: false, outcome: { kind: 'WAIT', until: new Date(now.getTime() + BUSY_WAIT_MS) } };
-    const wait = this.deps.pace.reserve(channelId, now);
+    if (claim.kind === 'BUSY') return { ok: false, outcome: this.busy(now) };
+    if (claim.uncertainSince !== undefined) {
+      const search = await this.deps.poster.findParent(channelId, ticket.id, new Date(claim.uncertainSince.getTime() - UNCERTAIN_LOOKBACK_MS));
+      if (search.kind === 'UNAVAILABLE') return { ok: false, outcome: RETRY }; // the claim and its instant stay for the next run
+      if (search.kind === 'FOUND') return this.record(ticket.id, channelId, claimant, search.ts);
+    }
+    const wait = this.deps.pace.reserve(channelId, now, claimant);
     if (wait !== undefined) {
-      await this.deps.threads.abandon(ticket.id, channelId, claimant);
+      if (claim.uncertainSince === undefined) await this.deps.threads.abandon(ticket.id, channelId, claimant);
       return { ok: false, outcome: { kind: 'WAIT', until: wait } };
     }
-    const outcome = await this.deps.poster.post({ channelId: channelId, threadTs: undefined, text: this.deps.composer.parent(this.parentView(ticket, audience)) });
-    if (outcome.kind === 'POSTED') {
-      await this.deps.threads.complete(ticket.id, channelId, claimant, outcome.ts, this.deps.clock.now());
-      return { ok: true, value: outcome.ts };
+    const outcome = await this.deps.poster.post({ ticketId: ticket.id, channelId, threadTs: undefined, text: this.deps.composer.parent(this.parentView(ticket, audience)) });
+    if (outcome.kind === 'POSTED') return this.record(ticket.id, channelId, claimant, outcome.ts);
+    if (outcome.kind === 'UNCERTAIN') {
+      await this.deps.threads.uncertain(ticket.id, channelId, claimant, this.deps.clock.now());
+      this.deps.logger.warn('slack_post_uncertain', { ticketId: ticket.id, channelId });
+      return { ok: false, outcome: RETRY };
     }
     await this.deps.threads.abandon(ticket.id, channelId, claimant);
     return { ok: false, outcome: this.failed(outcome, ticket.id, channelId) };
+  }
+
+  /** Records the parent's ts while this run still holds the claim; otherwise the thread recorded by the run that took it over is the ticket's. */
+  private async record(ticketId: string, channelId: string, claimant: string, ts: string): Promise<Step<string>> {
+    if (await this.deps.threads.complete(ticketId, channelId, claimant, ts, this.deps.clock.now())) return { ok: true, value: ts };
+    this.deps.logger.warn('slack_thread_parent_orphaned', { ticketId, channelId });
+    return { ok: false, outcome: this.busy(this.deps.clock.now()) };
+  }
+
+  private busy(now: Date): ThreadOutcome {
+    return { kind: 'WAIT', until: new Date(now.getTime() + BUSY_WAIT_MS) };
   }
 
   private parentView(ticket: TicketDigest, audience: SlackAudience): ThreadParentView {
@@ -173,15 +194,18 @@ export class PostSlackThreadUpdate {
     }
   }
 
-  private async post(ticketId: string, channelId: string, threadTs: string, text: string): Promise<ThreadOutcome> {
-    const wait = this.deps.pace.reserve(channelId, this.deps.clock.now());
+  private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string): Promise<ThreadOutcome> {
+    const wait = this.deps.pace.reserve(channelId, this.deps.clock.now(), claimant);
     if (wait !== undefined) return { kind: 'WAIT', until: wait };
-    const outcome = await this.deps.poster.post({ channelId, threadTs, text });
+    const outcome = await this.deps.poster.post({ ticketId, channelId, threadTs, text });
     return outcome.kind === 'POSTED' ? DONE : this.failed(outcome, ticketId, channelId);
   }
 
   private failed(outcome: Exclude<SlackPostOutcome, { kind: 'POSTED' }>, ticketId: string, channelId: string): ThreadOutcome {
     switch (outcome.kind) {
+      case 'UNCERTAIN':
+        this.deps.logger.warn('slack_post_uncertain', { ticketId, channelId });
+        return DONE;
       case 'RATE_LIMITED':
         return { kind: 'WAIT', until: new Date(this.deps.clock.now().getTime() + Math.max(1, outcome.retryAfterSeconds) * 1000) };
       case 'UNAVAILABLE':

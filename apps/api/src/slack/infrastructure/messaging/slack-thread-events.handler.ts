@@ -30,6 +30,7 @@ const parse = <T extends ThreadEvent>(type: T, payload: unknown): z.infer<(typeo
 
 /** The update an event makes in the ticket's thread: ids and closed facts only, as the event carries them. */
 export function threadUpdateOf(event: EventEnvelope): SlackThreadUpdate {
+  if (!(EVENTS as readonly string[]).includes(event.type)) throw new PermanentHandlerError(`${event.type} is not an event a Slack thread follows`, 'UNSUPPORTED_EVENT');
   const type = event.type as ThreadEvent;
   switch (type) {
     case 'ticketing.ticket-opened':

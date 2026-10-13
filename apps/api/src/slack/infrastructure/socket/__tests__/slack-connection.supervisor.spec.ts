@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import type { SlackTokens } from '../../../application/ports/slack-app.js';
@@ -36,8 +36,21 @@ class SharedLease implements ConnectionLease {
 class FakeOpener implements SlackSocketOpener {
   readonly open: Array<{ appToken: string; closed: boolean }> = [];
   failNext = false;
+  /** The next connect hangs until the test settles it (Slack keeps retrying `apps.connections.open` while the network is down). */
+  hangNext = false;
+  settleHung: () => void = () => undefined;
   sink: SlackEnvelopeSink | undefined;
   connect(appToken: string, sink: SlackEnvelopeSink): Promise<SlackSocketHandle> {
+    if (this.hangNext) {
+      this.hangNext = false;
+      const socket = { appToken, closed: false };
+      return new Promise((resolve) => {
+        this.settleHung = () => {
+          this.open.push(socket);
+          resolve({ close: () => Promise.resolve(void (socket.closed = true)) });
+        };
+      });
+    }
     if (this.failNext) {
       this.failNext = false;
       return Promise.reject(new Error('refused'));
@@ -169,5 +182,44 @@ describe('the Slack connection supervisor', () => {
 
     expect(opener.live()).toEqual([]);
     expect(lease.holder).toBeUndefined();
+  });
+
+  describe('when something it waits on does not answer', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('gives up a connect that never settles after connectTimeoutMs, keeps renewing the lease, and closes the late connection', async () => {
+      vi.useFakeTimers();
+      const one = new SlackConnectionSupervisor({ tokens: () => tokens }, lease, opener, new RecordingSink(), clock, logger, { holderId: 'replica-1', connectTimeoutMs: 30_000 });
+      opener.hangNext = true;
+
+      const first = one.tick();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await first;
+      expect(logger.warnings).toEqual([{ event: 'slack_socket_connect_failed', fields: { error: 'TimeoutError' } }]);
+
+      opener.settleHung();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opener.live()).toEqual([]);
+
+      clock.advance({ seconds: 20 });
+      await one.tick();
+      expect(lease.acquisitions).toHaveLength(2);
+      expect(opener.live()).toEqual(['xapp-1']);
+    });
+
+    it('logs a lease that cannot be read without a token, and recovers on the next tick', async () => {
+      const one = supervisor('replica-1');
+      const acquire = vi.spyOn(lease, 'acquire').mockRejectedValueOnce(new Error('mongo down'));
+
+      await one.tick();
+      expect(logger.warnings).toEqual([{ event: 'slack_socket_supervision_failed', fields: { error: 'Error' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain('xapp');
+
+      await one.tick();
+      expect(acquire).toHaveBeenCalledTimes(2);
+      expect(opener.live()).toEqual(['xapp-1']);
+    });
   });
 });

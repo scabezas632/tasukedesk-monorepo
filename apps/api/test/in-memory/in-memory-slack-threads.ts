@@ -1,10 +1,11 @@
-import { CLAIM_STALE_MS } from '../../src/slack/application/post-slack-thread-update.js';
+import { CLAIM_STALE_MS } from '../../src/slack/application/ports/slack-threads.js';
 import type { SlackThreads, ThreadClaim } from '../../src/slack/application/ports/slack-threads.js';
 
 interface Row {
   ts: string | null;
   claimant: string | null;
   claimedAt: number;
+  uncertainAt: Date | null;
   openedAt: number;
 }
 
@@ -21,15 +22,23 @@ export class InMemorySlackThreads implements SlackThreads {
     const row = this.rows.get(key);
     if (row?.ts) return Promise.resolve({ kind: 'READY', ts: row.ts });
     if (row === undefined || row.claimant === claimant || row.claimedAt + CLAIM_STALE_MS <= now.getTime()) {
-      this.rows.set(key, { ts: null, claimant, claimedAt: now.getTime(), openedAt: 0 });
-      return Promise.resolve({ kind: 'CLAIMED' });
+      const uncertainAt = row?.uncertainAt ?? null;
+      this.rows.set(key, { ts: null, claimant, claimedAt: now.getTime(), uncertainAt, openedAt: 0 });
+      return Promise.resolve(uncertainAt === null ? { kind: 'CLAIMED' } : { kind: 'CLAIMED', uncertainSince: uncertainAt });
     }
     return Promise.resolve({ kind: 'BUSY' });
   }
 
-  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<void> {
+  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean> {
     const row = this.rows.get(`${ticketId}|${channelId}`);
-    if (row !== undefined && row.claimant === claimant && row.ts === null) Object.assign(row, { ts, claimant: null, openedAt: now.getTime() });
+    if (row === undefined || row.claimant !== claimant || row.ts !== null) return Promise.resolve(false);
+    Object.assign(row, { ts, claimant: null, uncertainAt: null, openedAt: now.getTime() });
+    return Promise.resolve(true);
+  }
+
+  uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void> {
+    const row = this.rows.get(`${ticketId}|${channelId}`);
+    if (row !== undefined && row.claimant === claimant && row.ts === null) row.uncertainAt = now;
     return Promise.resolve();
   }
 

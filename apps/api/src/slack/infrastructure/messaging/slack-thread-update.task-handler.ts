@@ -2,15 +2,22 @@ import { z } from 'zod';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
 import type { RetryPolicy, ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
-import type { PostSlackThreadUpdate } from '../../application/post-slack-thread-update.js';
+import { STATUS_CATEGORIES } from '../../../shared/kernel/status-category.js';
+import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { PostSlackThreadUpdate, SlackThreadUpdate } from '../../application/post-slack-thread-update.js';
 import { POST_SLACK_THREAD_UPDATE_TASK } from './slack-thread-events.handler.js';
 
 const id = z.uuid();
 const updateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['OPENED', 'TRIAGED', 'ASSIGNED', 'REOPENED', 'DISCARDED']), ticketId: id }),
-  z.strictObject({ kind: z.literal('STATUS_CHANGED'), ticketId: id, to: z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']) }),
+  z.strictObject({ kind: z.literal('STATUS_CHANGED'), ticketId: id, to: z.enum(STATUS_CATEGORIES as [StatusCategory, ...StatusCategory[]]) }),
   z.strictObject({ kind: z.enum(['CUSTOMER_MESSAGE', 'INTERNAL_NOTE', 'REPLY_SENT']), ticketId: id, messageId: id }),
 ]);
+
+/** The schema and `SlackThreadUpdate` must say the same: a kind added to one and not the other fails the type check here, not every task at runtime. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const schemaMatchesUpdate: Same<z.infer<typeof updateSchema>, SlackThreadUpdate> = true;
+void schemaMatchesUpdate;
 
 /** Slack that does not answer is tried six times in about 43 minutes; a wait Slack asks for (429) or the channel's pace spends no attempt. */
 export const SLACK_POST_RETRY: RetryPolicy = { maxAttempts: 6, delaysMs: [5_000, 30_000, 120_000, 600_000, 1_800_000] };
