@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakeSlackServer } from '../../../../../test/support/fake-slack-server.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { SlackNotConnectedError, SlackUnavailableError } from '../../../domain/slack.errors.js';
+import { WebApiSlackChannelDirectory } from '../slack-channel-directory.js';
+import { SlackWebClients } from '../slack-web-clients.js';
+
+const BOT = 'xoxb-test-bot';
+
+/** The channels of the connected workspace against a fake of the Web API: `conversations.list` and `conversations.info` with the bot token. */
+describe('WebApiSlackChannelDirectory', () => {
+  const slack = new FakeSlackServer({ botToken: BOT, appToken: 'xapp-test' });
+  let tokens: { botToken: string; appToken: string } | undefined;
+  let directory: WebApiSlackChannelDirectory;
+
+  beforeAll(async () => {
+    await slack.start();
+    directory = new WebApiSlackChannelDirectory(new SlackWebClients({ apiUrl: slack.apiUrl, timeoutMs: 2_000 }), { tokens: () => tokens });
+  });
+  afterAll(async () => {
+    await slack.stop();
+  });
+  beforeEach(() => {
+    slack.reset();
+    tokens = { botToken: BOT, appToken: 'xapp-test' };
+    slack.addChannel({ id: 'C0SUPPORT', name: 'soporte' });
+    slack.addChannel({ id: 'G0PRIVATE', name: 'privado', isPrivate: true });
+    slack.addChannel({ id: 'C0SHARED', name: 'compartido', isExtShared: true });
+    slack.addChannel({ id: 'C0NOTMEMBER', name: 'general', isMember: false });
+    slack.addChannel({ id: 'C0ARCHIVED', name: 'viejo', isArchived: true });
+  });
+
+  it('lists the public and private channels the bot is a member of, the Slack Connect ones external', async () => {
+    expect(expectOk(await directory.memberChannels())).toEqual([
+      { id: 'C0SUPPORT', name: 'soporte', isPrivate: false, external: false },
+      { id: 'G0PRIVATE', name: 'privado', isPrivate: true, external: false },
+      { id: 'C0SHARED', name: 'compartido', isPrivate: false, external: true },
+    ]);
+    expect(slack.calls[0]).toMatchObject({ method: 'conversations.list', token: BOT, body: { types: 'public_channel,private_channel', exclude_archived: 'true' } });
+  });
+
+  it('finds one channel only when the bot is a member of it and it is not archived', async () => {
+    expect(expectOk(await directory.memberChannel('C0SHARED')).unwrap()).toEqual({ id: 'C0SHARED', name: 'compartido', isPrivate: false, external: true });
+    expect(expectOk(await directory.memberChannel('C0NOTMEMBER')).isNone()).toBe(true);
+    expect(expectOk(await directory.memberChannel('C0ARCHIVED')).isNone()).toBe(true);
+    expect(expectOk(await directory.memberChannel('C0UNKNOWN')).isNone()).toBe(true);
+  });
+
+  it('answers that Slack is not connected without tokens, and unavailable when it does not answer', async () => {
+    tokens = undefined;
+    expectErr(await directory.memberChannels(), SlackNotConnectedError);
+
+    tokens = { botToken: BOT, appToken: 'xapp-test' };
+    slack.fail('conversations.list', 'internal_error');
+    expectErr(await directory.memberChannels(), SlackUnavailableError);
+    slack.rateLimit('conversations.info', 5);
+    expectErr(await directory.memberChannel('C0SUPPORT'), SlackUnavailableError);
+  });
+});
