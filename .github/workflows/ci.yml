@@ -69,19 +69,85 @@ jobs:
             exit 1
           fi
 
-      # The browser tests of the panel (apps/admin/test) and of the widget (packages/widget/test) need Chromium, the same
-      # Playwright version for both. The panel's stack (API, development identity provider, panel) runs against the same
-      # cached mongod binary as the API tests; the widget's runs against its development server. Nothing needs a secret.
+  # The end-to-end suites, one job per package that defines `test:e2e`, in parallel with `verify` (together they no
+  # longer fit its timeout). A package that gains a `test:e2e` script must be added to the matrix. `test:e2e` depends on
+  # `build` (turbo.json), so each job builds only what its suite needs (the package, its workspace dependencies and the
+  # api/dev-idp builds the stacks start). Builds come from the turbo cache `verify` saved on earlier runs when unchanged;
+  # these jobs only restore it, so `verify` stays its single writer. Every suite runs against the cached mongod binary
+  # of mongodb-memory-server (ADR-0022); the panel and widget suites also need Chromium. Nothing needs a secret.
+  e2e:
+    name: End-to-end tests (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    # Timeouts: setup took ~1 min in the old job (install 27 s, browser 30 s), plus the builds on a turbo cache miss.
+    # Suites there, sharing one runner: API over 8.5 min (still running when the job was cancelled), panel 4.5 min,
+    # widget 1 min, dev-seed 0.5 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: api
+            package: api
+            browser: false
+            timeout: 25
+          - suite: panel
+            package: admin
+            browser: true
+            timeout: 15
+          - suite: widget
+            package: '@tasuke/widget'
+            browser: true
+            timeout: 10
+          - suite: dev-seed
+            package: dev-seed
+            browser: false
+            timeout: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Read the mongod version used by the tests
+        run: echo "MONGOMS_VERSION=$(node -p "require('./apps/api/package.json').config.mongodbMemoryServer.version")" >> "$GITHUB_ENV"
+
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ env.MONGOMS_VERSION }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # The panel and the widget use the same Playwright version, so they share the browser cache.
+      - if: matrix.browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: Install the browser of the panel and widget tests
-        run: pnpm --filter admin exec playwright install --with-deps chromium
+      - name: Install the browser of the tests
+        if: matrix.browser
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: pnpm --filter "$PACKAGE" exec playwright install --with-deps chromium
 
-      - name: End-to-end tests (API, panel and widget)
-        run: pnpm turbo run test:e2e
+      - name: End-to-end tests
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: pnpm turbo run test:e2e --filter="$PACKAGE"
 
   # ADR-0031: the application image and the panel image of the production Compose (deploy/compose) must keep
   # building. Nothing is pushed. The Compose file is validated with its example configuration.
