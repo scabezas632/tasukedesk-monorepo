@@ -75,7 +75,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'name', 'prefix', 'replySettings', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies and of the acknowledgement is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies and of the notices is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
   });
 

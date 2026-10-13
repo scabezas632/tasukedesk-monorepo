@@ -51,6 +51,8 @@ export interface ProductDoc extends VersionedDoc {
   replySettings?: ReplySettingsDoc | null;
   /** ADR-0050: the acknowledgement of new e-mail tickets; absent or `null` until a PRODUCT_ADMIN configures it (off). Configuration, not personal data. */
   acknowledgement?: AcknowledgementDoc | null;
+  /** ADR-0053: the notice to the customer when a ticket is escalated; absent or `null` until a PRODUCT_ADMIN configures it (off). Same shape as the acknowledgement. */
+  escalationNotice?: AcknowledgementDoc | null;
 }
 
 export interface AcknowledgementDoc {
@@ -105,6 +107,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     customerIdentity: { type: CustomerIdentitySchema, required: false, default: null },
     replySettings: { type: ReplySettingsSchema, required: false, default: null },
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
+    escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
   },
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );

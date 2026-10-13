@@ -31,7 +31,8 @@ export interface AcknowledgementView extends AcknowledgementSettings {
   readonly defaultTemplate: string;
 }
 
-const loadProduct = async (products: ProductRepository, productId: string): Promise<Result<Product, ProductNotFoundError>> => {
+/** The product named by the caller's id, or not found (an id that is not one included). Shared by the notice settings. */
+export const loadProduct = async (products: ProductRepository, productId: string): Promise<Result<Product, ProductNotFoundError>> => {
   const found = isCanonicalUuid(productId) ? await products.findById(productId) : undefined;
   return found === undefined || found.isNone() ? Err(new ProductNotFoundError(productId)) : Ok(found.unwrap());
 };

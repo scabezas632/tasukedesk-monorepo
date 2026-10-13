@@ -1,7 +1,7 @@
 import type { CustomerLanguage } from './reply-settings.js';
-import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
-import { characterCount } from './text.js';
+import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
+import type { NoticeTemplateProblem } from './notice-template.js';
 
 /**
  * The fields of a product's acknowledgement of a new e-mail ticket (ADR-0050 §2): the ticket number, the ticket's subject and the product's name. Nothing
@@ -16,7 +16,7 @@ export const MAX_ACKNOWLEDGEMENT_LENGTH = 2000;
 /** ADR-0050 §2: `{{ticket.subject}}` repeats what the sender wrote, cut to this many characters and kept on one line. */
 export const MAX_ACKNOWLEDGEMENT_SUBJECT = 120;
 
-export type AcknowledgementTemplateProblem = 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG';
+export type AcknowledgementTemplateProblem = NoticeTemplateProblem;
 
 export interface AcknowledgementValues {
   readonly ticketNumber: string;
@@ -25,23 +25,12 @@ export interface AcknowledgementValues {
   readonly productName: string;
 }
 
-const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
-
 /**
  * A template as an admin saved it: trimmed, NFC, at most `MAX_ACKNOWLEDGEMENT_LENGTH` characters, every `{{ … }}` an allowed field and no brace left over;
  * `null` when it is empty. The problem names a kind, never the text.
  */
 export function parseAcknowledgementTemplate(raw: string): Result<string | null, AcknowledgementTemplateProblem> {
-  const template = raw.trim().normalize('NFC');
-  if (template === '') return Ok(null);
-  if (characterCount(template) > MAX_ACKNOWLEDGEMENT_LENGTH) return Err('TOO_LONG');
-  if (template.includes('\u0000')) return Err('MALFORMED');
-  for (const [, name] of template.matchAll(FIELD)) {
-    if (name === undefined || name === '') return Err('MALFORMED');
-    if (!ACKNOWLEDGEMENT_FIELDS.has(name)) return Err('UNKNOWN_FIELD');
-  }
-  if (/\{\{|\}\}/.test(template.replace(FIELD, ''))) return Err('MALFORMED');
-  return Ok(template);
+  return parseNoticeTemplate(raw, ACKNOWLEDGEMENT_FIELDS, MAX_ACKNOWLEDGEMENT_LENGTH);
 }
 
 /**
@@ -56,8 +45,7 @@ export function acknowledgementSubjectOf(subject: string | null): string {
 
 /** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
 export function renderAcknowledgement(template: string, values: AcknowledgementValues): string {
-  const byField: Record<string, string> = { 'ticket.number': values.ticketNumber, 'ticket.subject': values.ticketSubject, 'product.name': values.productName };
-  return template.replace(FIELD, (match, name: string) => byField[name] ?? match);
+  return renderNoticeTemplate(template, { 'ticket.number': values.ticketNumber, 'ticket.subject': values.ticketSubject, 'product.name': values.productName });
 }
 
 /** ADR-0050 §3: the text the panel offers, in the language of the product's customer; it names the ticket number and nothing the sender wrote. */

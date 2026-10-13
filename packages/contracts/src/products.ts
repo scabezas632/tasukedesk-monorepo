@@ -156,3 +156,29 @@ export const configureAcknowledgementRequestSchema = z
   .strictObject({ enabled: z.boolean(), template: acknowledgementTemplate.nullable() })
   .meta({ id: 'ConfigureAcknowledgementRequest' });
 export type ConfigureAcknowledgementRequest = z.infer<typeof configureAcknowledgementRequestSchema>;
+
+/** ADR-0053 §2: the body of the escalation notice, in CHARACTERS (code points of the trimmed NFC text), as the acknowledgement's. */
+export const MAX_ESCALATION_NOTICE_LENGTH = 2000;
+/**
+ * The escalation notice is plain text whose only fields are `{{ticket.number}}`, `{{product.name}}` and `{{contact.firstName}}`; the domain refuses any other one
+ * (422 `INVALID_ESCALATION_NOTICE_SETTINGS`), never repeating the text.
+ */
+const escalationNoticeTemplate = z.string().trim().normalize('NFC').max(MAX_ESCALATION_NOTICE_LENGTH);
+
+/**
+ * `GET /v1/products/:productId/escalation-notice` (ADR-0053 §1-3): whether the customer of an e-mail ticket is told that it was escalated (off until a PRODUCT_ADMIN
+ * turns it on), its template (`null`: none saved) and the suggested text in the language of the product's customer. Configuration, not personal data.
+ */
+export const escalationNoticeSettingsSchema = z
+  .object({ enabled: z.boolean(), template: z.string().nullable(), defaultTemplate: z.string() })
+  .meta({ id: 'EscalationNoticeSettings' });
+export type EscalationNoticeSettings = z.infer<typeof escalationNoticeSettingsSchema>;
+
+/**
+ * `PUT /v1/products/:productId/escalation-notice`: the PRODUCT_ADMIN replaces it. STRICT. Turning it on needs a template (422 `INVALID_ESCALATION_NOTICE_SETTINGS`);
+ * an empty template is none.
+ */
+export const configureEscalationNoticeRequestSchema = z
+  .strictObject({ enabled: z.boolean(), template: escalationNoticeTemplate.nullable() })
+  .meta({ id: 'ConfigureEscalationNoticeRequest' });
+export type ConfigureEscalationNoticeRequest = z.infer<typeof configureEscalationNoticeRequestSchema>;

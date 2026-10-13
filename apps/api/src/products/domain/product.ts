@@ -9,9 +9,11 @@ import { DEFAULT_REPLY_SETTINGS, isCustomerLanguage, isSenderNameOption, isUndoW
 import type { ReplySettings } from '../../shared/kernel/reply-settings.js';
 import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '../../shared/kernel/acknowledgement-template.js';
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
+import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
+import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
-import { InvalidAcknowledgementSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -26,6 +28,8 @@ export interface ProductSnapshot {
   replySettings: ReplySettings | null;
   /** The acknowledgement of new e-mail tickets (ADR-0050). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
   acknowledgement: AcknowledgementSettings | null;
+  /** The notice to the customer when the ticket is escalated (ADR-0053). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
+  escalationNotice: EscalationNoticeSettings | null;
 }
 
 /** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
@@ -50,6 +54,7 @@ export const PRODUCT_CREATED = 'products.product-created';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
+export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
 
 /** Kept for tickets that have no product yet (triage, ADR-0018): no product may take it. */
 export const RESERVED_PREFIX = 'TRI';
@@ -72,23 +77,28 @@ export class Product extends AggregateRoot<string> {
     const name = input.name.trim().normalize('NFC');
     if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null });
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
   /**
-   * `replySettings` and `acknowledgement` may be left out: a product that never configured them (and the stores and fixtures of before ADR-0048 and ADR-0050)
-   * use the defaults.
+   * `replySettings`, `acknowledgement` and `escalationNotice` may be left out: a product that never configured them (and the stores and fixtures of before
+   * ADR-0048, ADR-0050 and ADR-0053) use the defaults.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement'> & { readonly replySettings?: ReplySettings | null; readonly acknowledgement?: AcknowledgementSettings | null },
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice'> & {
+      readonly replySettings?: ReplySettings | null;
+      readonly acknowledgement?: AcknowledgementSettings | null;
+      readonly escalationNotice?: EscalationNoticeSettings | null;
+    },
   ): Product {
     return new Product({
       ...snapshot,
       customerIdentity: copyIdentity(snapshot.customerIdentity),
       replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings },
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
+      escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
     });
   }
 
@@ -145,6 +155,26 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** The notice to the customer when a ticket is escalated (ADR-0053): off, without a template, until a PRODUCT_ADMIN configures it. */
+  get escalationNotice(): EscalationNoticeSettings {
+    return { ...(this.state.escalationNotice ?? DEFAULT_ESCALATION_NOTICE_SETTINGS) };
+  }
+
+  /**
+   * ADR-0053 §1-2: whether the customer is told that their ticket was escalated, and the template (trimmed and NFC, only the allowed fields, at most 2,000
+   * characters; empty is none). Turning it on needs a template. All or nothing; idempotent; the event says that it changed, never the text.
+   */
+  configureEscalationNotice(input: EscalationNoticeSettings, ctx: DomainContext): Result<void, InvalidEscalationNoticeSettingsError> {
+    const template = parseEscalationNoticeTemplate(input.template ?? '');
+    if (template.isErr()) return Err(new InvalidEscalationNoticeSettingsError('template', template.unwrapErr()));
+    if (input.enabled && template.unwrap() === null) return Err(new InvalidEscalationNoticeSettingsError('template', 'REQUIRED'));
+    const next: EscalationNoticeSettings = { enabled: input.enabled, template: template.unwrap() };
+    if (this.state.escalationNotice !== null && JSON.stringify(this.escalationNotice) === JSON.stringify(next)) return Ok(undefined);
+    this.state = { ...this.state, escalationNotice: next };
+    this.record(eventOf(ESCALATION_NOTICE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
   get customerIdentity(): CustomerIdentity | null {
     return copyIdentity(this.state.customerIdentity);
   }
@@ -172,6 +202,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement } };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice } };
   }
 }

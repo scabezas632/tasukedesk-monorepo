@@ -654,6 +654,15 @@ export interface ConfigureCustomerIdentityRequest {
   publicKeys?: CustomerPublicKey[];
 }
 
+export interface ConfigureEscalationNoticeRequest {
+  enabled: boolean;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  template: string | null;
+}
+
 export interface ConfigureGmailClientRequest {
   /**
      * @minLength 1
@@ -1003,6 +1012,13 @@ export interface EnableJustInTimeRequest {
      * @maxLength 100
      */
   providerId: string;
+}
+
+export interface EscalationNoticeSettings {
+  defaultTemplate: string;
+  enabled: boolean;
+  /** @nullable */
+  template: string | null;
 }
 
 export interface ExchangeTokenRequest {

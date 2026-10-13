@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -11,6 +11,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConfigureCustomerIdentity } from '../../application/configure-customer-identity.js';
 import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
 import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
+import { ConfigureEscalationNotice, GetEscalationNotice } from '../../application/escalation-notice-settings.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
@@ -45,6 +46,8 @@ export class ProductsController {
     private readonly getReplySettings: GetReplySettings,
     private readonly configureAcknowledgementOf: ConfigureAcknowledgement,
     private readonly getAcknowledgement: GetAcknowledgement,
+    private readonly configureEscalationNoticeOf: ConfigureEscalationNotice,
+    private readonly getEscalationNotice: GetEscalationNotice,
   ) {}
 
   /**
@@ -165,5 +168,30 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureAcknowledgementOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
+  }
+
+  /** ADR-0053 §1-3: the notice to the customer of an escalated ticket, read by every agent with a role in the product (off until configured), with the suggested text. */
+  @Get(':productId/escalation-notice')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(escalationNoticeSettingsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async escalationNotice(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<EscalationNoticeSettings> {
+    return orProblem(await this.getEscalationNotice.execute({ actor, productId: path.productId }));
+  }
+
+  /**
+   * The PRODUCT_ADMIN of the product turns the escalation notice on or off and writes its template (ADR-0053 §2): only `{{ticket.number}}`, `{{product.name}}` and
+   * `{{contact.firstName}}`; any other field, or turning it on without a template, is 422 `INVALID_ESCALATION_NOTICE_SETTINGS`. Audited without the text.
+   */
+  @Put(':productId/escalation-notice')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The customers of escalated e-mail tickets of the product are told as configured' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureEscalationNotice(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureEscalationNoticeRequestSchema }) body: ConfigureEscalationNoticeRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureEscalationNoticeOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
   }
 }

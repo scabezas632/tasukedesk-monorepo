@@ -73,6 +73,20 @@ export class InvalidAcknowledgementSettingsError extends DomainError {
 }
 
 /**
+ * ADR-0053 §1-2: the escalation notice of a product breaks a rule: its template has a field outside `{{ticket.number}}`, `{{product.name}}` and
+ * `{{contact.firstName}}`, is malformed or too long, or it is turned on without a template (`REQUIRED`). Never the text an admin typed.
+ */
+export class InvalidEscalationNoticeSettingsError extends DomainError {
+  readonly code = 'INVALID_ESCALATION_NOTICE_SETTINGS';
+  constructor(
+    readonly field: 'template',
+    readonly reason: 'REQUIRED' | 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
+  ) {
+    super(`Invalid escalation notice settings: ${field} (${reason})`);
+  }
+}
+
+/**
  * ADR-0008, ADR-0048 §8: reply settings the product cannot keep. Names the field (and, for the signature, the kind of problem: an unknown smart field,
  * a malformed template, one too long), never the value an admin typed.
  */

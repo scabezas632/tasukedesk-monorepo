@@ -53,6 +53,7 @@ export class MongoProductRepository implements ProductRepository {
               customerLanguage: doc.replySettings.customerLanguage as CustomerLanguage,
             },
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
+      escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
     }));
   }
 
@@ -64,7 +65,7 @@ export class MongoProductRepository implements ProductRepository {
         const saved = await this.writer.saveAggregate(this.products, product, {
           aggregateType: 'Product',
           // jwksUri null and publicKeys [] are written, never left out: an update that left a field out would keep the other key source.
-          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement } },
+          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement }, escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice } },
         });
         if (saved.isErr()) return saved;
         const recorded = await this.directory.recordProduct({

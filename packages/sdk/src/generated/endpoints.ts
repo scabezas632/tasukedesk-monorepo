@@ -38,6 +38,7 @@ import type {
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
   ConfigureCustomerIdentityRequest,
+  ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
   ConfigureReplySettingsRequest,
   CreateApiKeyRequest,
@@ -51,6 +52,7 @@ import type {
   CustomerTopicList,
   DiscardTicketRequest,
   EnableJustInTimeRequest,
+  EscalationNoticeSettings,
   ExchangeTokenRequest,
   FirstSteps,
   GmailClient,
@@ -1856,6 +1858,63 @@ return tasukeFetch<void>(getStatusesSetDefaultUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(setDefaultNewStatusRequest)
+  }
+);}
+
+
+
+export const getProductsEscalationNoticeUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/escalation-notice`
+}
+
+export const productsEscalationNotice = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationNoticeSettings> => {
+
+  return tasukeFetch<EscalationNoticeSettings>(getProductsEscalationNoticeUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureEscalationNoticeUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/escalation-notice`
+}
+
+export const productsConfigureEscalationNotice = async (productId: string,
+    configureEscalationNoticeRequest: ConfigureEscalationNoticeRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureEscalationNoticeUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureEscalationNoticeRequest)
   }
 );}
 
