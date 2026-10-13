@@ -37,6 +37,8 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
 
 ## Acuse de recibo y aviso de `NOT_SUPPORT` (ADR-0050, ADR-0035 §3-4)
 
+El aviso al cliente al derivar (ADR-0053) usa el mismo puerto y el mismo registro; se describe en [Derivación](#derivación).
+
 1. `TicketOpened` de un ticket nuevo por correo de un producto (también el seguimiento de un `CLOSED`) llega desde el
    outbox a su consumidor, que programa la tarea `ticketing.send-system-notice` con el ticket y el correo que lo abrió.
    Nunca para el widget, la API, un ticket en triage ni una división. Un correo que se guarda en un ticket descartado como
@@ -122,10 +124,33 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
 
 **Validador:** el ticket no puede pasar a un estado `SOLVED` con derivaciones abiertas.
 
-**Aviso al cliente (propuesta):** al derivarse un ticket, el equipo destino recibe el aviso interno del diagrama, y el
-cliente podría recibir un aviso del sistema configurable por producto, apagado por defecto, por el canal del ticket (hoy
-correo), a lo sumo uno por ventana de derivaciones abiertas y sin nombrar al equipo ni ningún dato interno
-([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md), Aceptada).
+**Aviso al cliente ([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md)):** al derivarse un ticket, el equipo destino
+recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sistema, si el producto lo encendió
+(Producto › Respuestas al cliente, apagado por defecto):
+
+1. **Ventana.** El ticket abre una ventana cuando pasa de no tener derivaciones abiertas a tener al menos una (se deriva o
+   se lo vincula a una derivación abierta); la clave de la ventana es el id de la derivación que la abrió. El evento que la
+   abre (contexto de derivaciones, Fase 3) programa la tarea `ticketing.send-system-notice` de tipo `ESCALATION_NOTICE`
+   5 minutos después, una sola por ventana. Hasta que exista el contexto de derivaciones no se abre ninguna ventana y no
+   se programa el aviso.
+2. **Decisión al correr.** `SendSystemNotice` abre el registro del ticket, el tipo y la ventana (uno por ventana) y envía
+   solo si el producto lo tiene encendido, el ticket entró por correo, sigue en su producto, no está descartado ni en un
+   estado `SOLVED` o `CLOSED`, la ventana sigue siendo la abierta del ticket (si todas sus derivaciones se cerraron
+   durante la espera, o otra ventana la reemplazó, queda `WINDOW_CLOSED`) y el ticket no recibió otro aviso de derivación
+   en las últimas 24 horas (`NOTIFIED_RECENTLY`). Rigen las mismas reglas del destinatario que el acuse, la casilla en
+   solo lectura (`MAILBOX_READ_ONLY`, no se envía más tarde) y el límite de 3 por dirección y producto en 24 horas,
+   contado aparte del acuse.
+3. **Texto.** La plantilla del producto con `{{ticket.number}}`, `{{product.name}}` y `{{contact.firstName}}` (la primera
+   palabra del nombre del contacto, hasta 40 caracteres; vacío si no tiene nombre o se lo conoce solo por su dirección).
+   Nunca el asunto del ticket, un mensaje ni nada de la derivación (equipo, motivo, resumen).
+4. **Envío.** Por el puerto de avisos del sistema, como el acuse: desde la casilla del producto, solo al contacto, con
+   `Re:` y el asunto original, `Auto-Submitted: auto-replied`, y en el hilo como una respuesta (`In-Reply-To` el último
+   `Message-ID` público que vio el cliente, `References` los últimos). No cambia el estado, no cuenta como primera
+   respuesta ni produce `ReplyDelivered`; lo enviado queda en la auditoría del ticket
+   (`ticketing.escalation-notice-sent`).
+5. **Lo que ve el cliente.** Mientras el ticket está en un estado con el rol `INTERNAL_REVIEW` o `PENDING_COMMUNICATION`,
+   las vistas del cliente (el ticket y «mis tickets») informan `statusCategory: OPEN` («En curso»); los agentes, el SLA y
+   las estadísticas siguen viendo la categoría real.
 
 ## Envío diferido con deshacer
 

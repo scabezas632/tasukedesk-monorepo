@@ -256,7 +256,10 @@ Estados de sincronización que cada producto debe tener configurados: **"En revi
 (categoría `ON_HOLD`, al abrir una derivación), **"Pendiente de comunicar"** (categoría `OPEN`,
 al resolverse la derivación; el reloj del SLA corre porque la mesa de ayuda debe actuar) y, desde ADR-0035,
 **"En progreso"** con el rol `REOPEN` (categoría `OPEN`): el estado al que un mensaje del cliente devuelve un ticket `SOLVED`.
-Se encuentran por rol, nunca por nombre.
+Se encuentran por rol, nunca por nombre. Mientras un ticket está en un estado con el rol `INTERNAL_REVIEW` o
+`PENDING_COMMUNICATION`, las vistas del cliente informan la categoría `OPEN` («En curso»): derivar no cambia lo que ve el
+cliente; los agentes, el SLA y las estadísticas siguen con la categoría real
+([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md) §7).
 
 Modelado (ADR-0027): el catálogo de estados de un producto es un solo agregado (`StatusCatalog`); un
 estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización (`INTERNAL_REVIEW`,

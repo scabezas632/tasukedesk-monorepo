@@ -45,7 +45,8 @@ notificaciones y trabajo en el hilo, y deja App Home, recordatorios por mensaje 
 
 Transporte, hilado, contenido y respuestas: [ADR-0048](adr/0048-canal-de-correo.md); adjuntos:
 [ADR-0049](adr/0049-adjuntos.md); acuse de recibo: [ADR-0050](adr/0050-acuse-de-recibo-configurable.md) (las tres
-Aceptadas el 2026-10-11). Lo que sigue es el resumen.
+Aceptadas el 2026-10-11); aviso al derivar: [ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md) (Aceptada el 2026-10-13).
+Lo que sigue es el resumen.
 
 - Una casilla por producto (el destinatario determina el producto).
 - Un correo a una dirección que no corresponde a ningún producto, o dirigido a varias casillas
@@ -90,7 +91,7 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   ingreso es idéntico (tickets, hilos, adjuntos, triage), pero nada sale hacia el cliente desde los tickets de esa casilla
   (la que recibió el correo o la del producto): `ReplyToCustomer` y el reenvío responden 409 `MAILBOX_READ_ONLY`, una
   respuesta que esperaba al cambiar de modo falla con ese motivo y no se envía al volver a Activa, y el acuse de
-  ADR-0050 y el aviso de ADR-0035 consultan la misma verificación y no salen (motivo `MAILBOX_READ_ONLY`). Sirve para un piloto en paralelo con otra mesa de
+  ADR-0050, el aviso de ADR-0035 y el aviso al derivar de ADR-0053 consultan la misma verificación y no salen (motivo `MAILBOX_READ_ONLY`). Sirve para un piloto en paralelo con otra mesa de
   ayuda: Tasuke lee la casilla con la API y solo agrega sus etiquetas (`Tasuke/Procesado`, o `Tasuke/Error` para un correo
   que no pudo tomar), sin archivar ni borrar
   ([13](13-instalacion.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
@@ -108,6 +109,12 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
 - **Aviso de `NOT_SUPPORT` (ADR-0035 §3-4):** un correo que llega a un ticket descartado como `NOT_SUPPORT` se guarda sin
   reabrirlo y recibe, una sola vez por ticket, un aviso de texto fijo (en el idioma del cliente, con asunto fijo, sin el
   número ni nada del ticket) por el mismo puerto y con las mismas reglas. Nunca para `SPAM` ni `AUTOMATED`.
+- **Aviso al derivar (ADR-0053):** opcional por producto, apagado por defecto, con el mismo editor que el acuse y los
+  campos `{{ticket.number}}`, `{{product.name}}` y `{{contact.firstName}}` (nunca el asunto del ticket ni nada de la
+  derivación). Sale por el mismo puerto, a lo sumo uno por ventana de derivaciones abiertas, 5 minutos después de abrirse
+  y solo si sigue abierta, nunca dos en 24 horas al mismo ticket, con las mismas reglas del destinatario y un límite de 3
+  por dirección y producto en 24 horas contado aparte del acuse. Va en el hilo como una respuesta y no cambia el ticket
+  ni su SLA. El flujo está en [05](05-flujos.md#derivación).
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto
   de `no` (RFC 3834), `Precedence: bulk|list|junk`, rebotes (`multipart/report` con
   `report-type=delivery-status`) y los marcados como spam por el proveedor, tanto para tickets
