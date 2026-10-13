@@ -27,6 +27,8 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const ESCALATED = '00000000-0000-7000-8000-0000000000c5';
+const PAUSED = '00000000-0000-7000-8000-0000000000c6';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const JOHN = '00000000-0000-7000-8000-0000000000ca';
@@ -135,6 +137,24 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       const ticket = (await tickets.findById(ticketId)).unwrap();
       expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), originalSubject: null, subject: 'Rewritten by support' })));
       expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ subject: 'My invoice is wrong' });
+    });
+
+    // ADR-0053 §7: while the ticket is escalated the customer reads «En curso»: the statuses with the INTERNAL_REVIEW or PENDING_COMMUNICATION role, by role.
+    it.each([['ON_HOLD'], ['OPEN']] as const)('reads OPEN while the ticket is in a status only the escalations move it into (%s), and the agent reads the real category', async (category) => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), state: { type: 'PRODUCT', statusId: ESCALATED, statusCategory: category, workflowVersion: 2 } })));
+      statuses.set(PRODUCT, ESCALATED, category);
+      statuses.setEscalationStatuses(PRODUCT, [ESCALATED]);
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ statusCategory: 'OPEN' });
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ statusCategory: category });
+    });
+
+    it('reads the real category of any other status, ON_HOLD included', async () => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), state: { type: 'PRODUCT', statusId: PAUSED, statusCategory: 'ON_HOLD', workflowVersion: 2 } })));
+      statuses.set(PRODUCT, PAUSED, 'ON_HOLD');
+      statuses.setEscalationStatuses(PRODUCT, [ESCALATED]);
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ statusCategory: 'ON_HOLD' });
     });
 
     it('finds the ticket whatever the letter case of its id', async () => {

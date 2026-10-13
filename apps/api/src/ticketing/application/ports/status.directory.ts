@@ -19,6 +19,11 @@ export interface StatusDirectory {
   waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
+  /**
+   * The statuses of the product that only the escalations move a ticket into (ADR-0053 §7): the holders of the `INTERNAL_REVIEW` and `PENDING_COMMUNICATION`
+   * sync roles, found by role and never by name, archived or not. The customer views read a ticket in one of them as `OPEN`. Empty for an unknown product.
+   */
+  escalationStatusIdsOf(productId: string): Promise<readonly string[]>;
   /** The status exists in the product and is ACTIVE: an archived or unknown one takes no new tickets, and a discarded ticket goes back only to one that does (ADR-0024). */
   isActive(productId: string, statusId: string): Promise<boolean>;
 }

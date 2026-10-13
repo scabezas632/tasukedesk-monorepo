@@ -1,7 +1,7 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { customerSubjectOf } from '../../domain/ticket.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
@@ -148,7 +148,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
  * customer's own words (`pii.originalSubject`, else `pii.excerpt`). Never the working subject (`pii.subject`, the help desk's), the status id or name, the contact snapshot,
  * the counters or the rest.
  */
-export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
+export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, statusId: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
 
 /**
  * The query of a page of a customer's tickets (ADR-0035 section 6), or `undefined` when nothing can match (a contact, a product or a cursor that is not an id,
@@ -170,7 +170,7 @@ export function contactTicketListFilter(criteria: ContactTicketListCriteria): Cl
   return { $and: clauses };
 }
 
-const customerRowOf = (doc: TicketDoc): CustomerTicketRow => ({
+const customerRowOf = (doc: TicketDoc): CustomerTicketListRow => ({
   id: fromBinary(doc._id),
   number: doc.number,
   createdAt: doc.createdAt,
@@ -179,6 +179,7 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketRow => ({
   // ADR-0043: the customer's own words, never `pii.subject` (the help desk's, not even read); a ticket of before ADR-0039 has no `pii` and says nothing.
   subject: customerSubjectOf({ originalSubject: doc.pii?.originalSubject ?? null, excerpt: doc.pii?.excerpt ?? '' }),
   statusCategory: doc.statusCategory as StatusCategory, // the filter keeps tickets in a workflow, which always have one
+  statusId: fromBinary(doc.statusId as NonNullable<TicketDoc['statusId']>), // for the use case's label rule (ADR-0053 §7), never handed to the customer
 });
 
 /**
@@ -202,7 +203,7 @@ export function openTicketsOfContactFilter(criteria: OpenTicketsOfContactCriteri
 export class MongoTicketListReader implements TicketListReader {
   constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
 
-  async pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]> {
+  async pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketListRow[]> {
     const filter = contactTicketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, like `page`: Mongoose cannot compare a BSON UUID with `$lt`, and the keyset needs it on `_id`.

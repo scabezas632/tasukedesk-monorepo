@@ -107,6 +107,11 @@ export interface CustomerTicketRow {
   readonly statusCategory: StatusCategory;
 }
 
+/** A customer's row as the store reads it: the row, and the id of the ticket's status, which the use case needs for the label rule (ADR-0053 §7) and never hands over. */
+export interface CustomerTicketListRow extends CustomerTicketRow {
+  readonly statusId: string;
+}
+
 /**
  * Which tickets are the OTHER open tickets of a customer (ADR-0041): the contact's, in one product, in a status category other than SOLVED and CLOSED, not discarded, not the ticket
  * the admin acts from, and inside the visibility scope of the actor (the scope is part of the query, as for the list).
@@ -130,7 +135,7 @@ export interface TicketListReader {
    * triage has no product), newest first, as `CustomerTicketRow`s. The contact and the product are the query's, so the tickets of another customer, or of the
    * same customer in another product, are never read. An id that is not an id answers nothing.
    */
-  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]>;
+  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketListRow[]>;
   /** How many open tickets the contact has in the product besides the one named (ADR-0041), among the ones the scope lets through. A value that is not an id counts nothing. */
   countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number>;
   /** Their ids in ascending order, at most `limit`, after `afterId` when it is given: a stable walk that a write to those tickets does not move (the order is by id alone). */

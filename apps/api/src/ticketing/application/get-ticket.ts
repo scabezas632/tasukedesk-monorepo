@@ -16,6 +16,7 @@ import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
+import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 
 /** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
@@ -145,8 +146,10 @@ export class GetTicket {
   private async customerView(ticket: Ticket): Promise<CustomerTicketView | undefined> {
     const [thread, category] = await Promise.all([this.messages.findCustomerVisibleByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
-    const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous?.statusCategory : category; // no place: discarded from triage, never a customer's view
-    if (statusCategory === undefined) return undefined;
+    const place = snapshot.state.type === 'DISCARDED' ? (snapshot.state.previous ?? undefined) : snapshot.state.type === 'PRODUCT' ? { statusId: snapshot.state.statusId, statusCategory: category } : undefined;
+    if (place === undefined || place.statusCategory === undefined || snapshot.productId === null) return undefined; // no place: discarded from triage, never a customer's view
+    // ADR-0053 §7: an escalated ticket reads «En curso» for its customer, by the role of its status.
+    const statusCategory = customerStatusCategoryOf(place.statusCategory, place.statusId, await this.statuses.escalationStatusIdsOf(snapshot.productId));
     const files = await this.filesOf(thread, 'CONTACT');
     return {
       viewer: 'CONTACT',

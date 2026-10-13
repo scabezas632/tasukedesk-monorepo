@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -19,6 +20,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const ESCALATED = '00000000-0000-7000-8000-0000000000c5';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
 const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
@@ -31,6 +33,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
   let tickets: InMemoryTicketRepository;
   let reader: InMemoryTicketListReader;
   let list: ListMyTickets;
+  let statuses: FakeStatusDirectory;
   const ids = new FakeIdGenerator();
   const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let sequence = 0;
@@ -64,7 +67,9 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
   beforeEach(() => {
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
-    list = new ListMyTickets(reader);
+    statuses = new FakeStatusDirectory();
+    statuses.setEscalationStatuses(PRODUCT, [ESCALATED]);
+    list = new ListMyTickets(reader, statuses);
   });
 
   it('answers them newest first as the customer reads a ticket (id, number, when it was opened) and where it came from', async () => {
@@ -89,6 +94,15 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     const [item] = expectOk(await run(jane())).items;
     expect(item).toMatchObject({ id: opened, subject: 'No puedo entrar', statusCategory: 'WAITING_CUSTOMER' });
     expect(JSON.stringify(item)).not.toContain('SSO');
+  });
+
+  // ADR-0053 §7: an escalated ticket reads «En curso» for its customer: the statuses only the escalations move it into, by role, never by name.
+  it('reads OPEN for a ticket in a status only the escalations move it into, and the real category of any other ON_HOLD status', async () => {
+    const escalated = await seed({ minutes: 1, state: { type: 'PRODUCT', statusId: ESCALATED, statusCategory: 'ON_HOLD', workflowVersion: 1 } });
+    const paused = await seed({ minutes: 2, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'ON_HOLD', workflowVersion: 1 } });
+    const items = expectOk(await run(jane())).items;
+    expect(items.map((item) => [item.id, item.statusCategory])).toEqual([[paused, 'ON_HOLD'], [escalated, 'OPEN']]);
+    expect(JSON.stringify(items)).not.toContain('statusId');
   });
 
   it('only the tickets of that contact in that product: another customer\'s, and their own in another product, are never read', async () => {

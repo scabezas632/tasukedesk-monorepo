@@ -70,6 +70,17 @@ export class FakeStatusDirectory implements StatusDirectory {
     this.categories.set(`${productId}|${statusId}`, category);
   }
 
+  private readonly escalationStatuses = new Map<string, readonly string[]>();
+
+  /** The statuses of the product that hold the INTERNAL_REVIEW and PENDING_COMMUNICATION roles (ADR-0053 §7). None by default. */
+  setEscalationStatuses(productId: string, statusIds: readonly string[]): void {
+    this.escalationStatuses.set(productId, [...statusIds]);
+  }
+
+  escalationStatusIdsOf(productId: string): Promise<readonly string[]> {
+    return Promise.resolve(this.escalationStatuses.get(productId) ?? []);
+  }
+
   /** The status was archived: it still has its category (a ticket may sit in it) but takes no new tickets. */
   archive(productId: string, statusId: string): void {
     this.archived.add(`${productId}|${statusId}`);

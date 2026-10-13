@@ -3,6 +3,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { pageOf } from './list-tickets.js';
+import { customerStatusCategoryOf } from './customer-status-category.js';
+import type { StatusDirectory } from './ports/status.directory.js';
 import type { CustomerTicketRow, TicketListReader } from './ports/ticket-list.reader.js';
 import { encodeTicketCursor } from './ticket-cursor.js';
 
@@ -33,7 +35,11 @@ export type ListMyTicketsError = TicketListNotAllowedError | InvalidTicketQueryE
  * An agent, a service and the system have no "my tickets" (golden rule 9: the policy is here, and the route only authenticates). It writes nothing.
  */
 export class ListMyTickets {
-  constructor(private readonly reader: TicketListReader) {}
+  constructor(
+    private readonly reader: TicketListReader,
+    /** The statuses only the escalations move a ticket into, which the customer reads as OPEN (ADR-0053 §7). */
+    private readonly statuses: Pick<StatusDirectory, 'escalationStatusIdsOf'>,
+  ) {}
 
   async execute(query: ListMyTicketsQuery): Promise<Result<MyTicketPage, ListMyTicketsError>> {
     const { actor } = query;
@@ -42,7 +48,9 @@ export class ListMyTickets {
     if (paged.isErr()) return paged;
     const { limit, after } = paged.unwrap();
     const rows = await this.reader.pageOfContact({ contactId: actor.contactId, productId: actor.productId, ...(after === undefined ? {} : { after }), limit: limit + 1 });
-    const items = rows.slice(0, limit);
+    const escalationStatusIds = rows.length === 0 ? [] : await this.statuses.escalationStatusIdsOf(actor.productId);
+    // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it.
+    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, ...row }) => ({ ...row, statusCategory: customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds) }));
     const last = items[items.length - 1];
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.createdAt, id: last.id }) : null });
   }

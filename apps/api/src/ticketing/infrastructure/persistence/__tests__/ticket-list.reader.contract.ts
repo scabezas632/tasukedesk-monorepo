@@ -481,9 +481,9 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const [first, second] = [await seed({ minutes: 1 }), await seed({ minutes: 2, origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } })];
         const rows = await mine();
         expect(rows.map((r) => r.id)).toEqual([second, first]);
-        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null, subject: expect.any(String), statusCategory: expect.any(String) });
+        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null, subject: expect.any(String), statusCategory: expect.any(String), statusId: STATUS_NEW });
         expect(rows[0]?.origin).toEqual({ kind: 'SPLIT', ticketId: FROM }); // the ticket it came from, by id: not the message
-        expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt`));
+        expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|assigneeId|ownerTeamId|messageCount|lastMessageAt`)); // statusId: read for the use case, never handed over (ADR-0053 §7)
       });
 
       // ADR-0043: the customer's own words (the original subject, else the excerpt) and the category of the status; never the working subject.

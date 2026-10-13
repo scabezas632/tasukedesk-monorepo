@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
@@ -33,7 +33,7 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
 };
 
 /** A row of the customer's list, for a ticket in a workflow; the query keeps only those (a discarded ticket is in no list, ADR-0024; one in triage has no product). */
-const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }): CustomerTicketRow => {
+const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }): CustomerTicketListRow => {
   return {
     id: snapshot.id,
     number: snapshot.number,
@@ -41,6 +41,7 @@ const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }
     origin: snapshot.origin === null ? null : { kind: snapshot.origin.kind, ticketId: snapshot.origin.ticketId },
     subject: customerSubjectOf(snapshot),
     statusCategory: snapshot.state.statusCategory,
+    statusId: snapshot.state.statusId,
   };
 };
 
@@ -134,7 +135,7 @@ export class InMemoryTicketListReader implements TicketListReader {
   }
 
   /** The customer's pages: the contact and the product decide which tickets are rows at all, and a value that is not an id answers nothing, like the store. */
-  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]> {
+  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketListRow[]> {
     const [contact, product] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
     const { after } = criteria;
     if (contact === undefined || product === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);

@@ -354,7 +354,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy) => new ListTickets(reader, topics, policy),
       inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy],
     },
-    { provide: ListMyTickets, useFactory: (reader: TicketListReader) => new ListMyTickets(reader), inject: [TICKET_LIST_READER] },
+    { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
     { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3
     {
       provide: TransitionTicket,

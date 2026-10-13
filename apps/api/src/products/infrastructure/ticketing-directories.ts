@@ -12,6 +12,7 @@ import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReadiness } from '../application/product-readiness.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import { SyncRole } from '../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
@@ -101,6 +102,15 @@ export class ProductsStatusDirectory implements StatusDirectory {
     const catalog = await this.catalogs.findByProduct(product);
     if (catalog.isNone()) return None;
     return Some({ statusId: catalog.unwrap().waitingCustomerStatusId(), statusCategory: StatusCategory.WAITING_CUSTOMER });
+  }
+
+  /** ADR-0053 §7: the holders of the INTERNAL_REVIEW and PENDING_COMMUNICATION roles, by role: the catalog's invariants say each role has exactly one. */
+  async escalationStatusIdsOf(productId: string): Promise<readonly string[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return [];
+    const catalog = await this.catalogs.findByProduct(product);
+    if (catalog.isNone()) return [];
+    return catalog.unwrap().toSnapshot().statuses.filter((status) => status.syncRole === SyncRole.INTERNAL_REVIEW || status.syncRole === SyncRole.PENDING_COMMUNICATION).map((status) => status.id);
   }
 
   /** The status exists in the product's catalog and was not archived: it takes new tickets. A ticket that was discarded in it can go back only if it still does (ADR-0024). */

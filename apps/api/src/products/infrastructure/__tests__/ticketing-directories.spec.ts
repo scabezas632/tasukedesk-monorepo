@@ -179,6 +179,20 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  // ADR-0053 §7: the statuses only the escalations move a ticket into, found by their ROLE and never by name: the customer reads them as OPEN.
+  describe('ProductsStatusDirectory.escalationStatusIdsOf (what the customer views read as OPEN)', () => {
+    it('answers the statuses that hold the INTERNAL_REVIEW and PENDING_COMMUNICATION roles, whatever they are called, and none for an unknown product', async () => {
+      const { productId, ids } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(stored.renameStatus(ids.INTERNAL_REVIEW, 'Escalado', ctx()));
+      expectOk(await catalogs.save(stored));
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect([...(await directory.escalationStatusIdsOf(productId.toUpperCase()))].sort()).toEqual([ids.INTERNAL_REVIEW, ids.PENDING_COMMUNICATION].sort());
+      expect(await directory.escalationStatusIdsOf(GHOST)).toEqual([]);
+      expect(await directory.escalationStatusIdsOf('not-a-uuid')).toEqual([]);
+    });
+  });
+
   // ADR-0035: the status a customer message reopens a SOLVED ticket into is found by its ROLE (golden rule 5), with the category the ticket will keep.
   describe('ProductsStatusDirectory.reopenStatusOf (AddCustomerMessage: where a SOLVED ticket goes back to)', () => {
     it('answers the status that holds the REOPEN role and its category, whatever it is called', async () => {
