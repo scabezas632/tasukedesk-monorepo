@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
+import ConfigPage from '../../components/config/ConfigPage.vue';
 import InstallationPage from '../platform/installation.vue';
 
 /** The «Instalación» page outside Nuxt (ADR-0052 §5): what it asks of the BFF, and what it says when a read fails. */
@@ -17,15 +18,17 @@ const STATUS = {
 let api: ReturnType<typeof vi.fn>;
 let gmailFails: boolean;
 let slackConnected: boolean;
+let triageFails: boolean;
 const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'display_information:' };
 
 beforeEach(() => {
   gmailFails = false;
   slackConnected = false;
+  triageFails = false;
   api = vi.fn((url: string) => {
     if (url === '/api/installation/slack') return Promise.resolve(slackConnected ? { ...SLACK, connected: true } : { ...SLACK, connected: false, workspace: null, connectedAt: null });
     if (url === '/api/slack/channels') return Promise.resolve({ connected: true, channels: [{ id: 'C0TRIAGE', name: 'triage', isPrivate: false, external: false }] });
-    if (url === '/api/installation/slack/triage-channel') return Promise.resolve({ channel: null });
+    if (url === '/api/installation/slack/triage-channel') return triageFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'SLACK_UNAVAILABLE' } })) : Promise.resolve({ channel: null });
     if (url === '/api/installation/status') return Promise.resolve(STATUS);
     if (url === '/api/installation/gmail-client') {
       return gmailFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve({ source: 'NONE', clientId: null, redirectUri: null, editable: true, connectedMailboxes: 0 });
@@ -105,5 +108,34 @@ describe('the «Instalación» page', () => {
     expect(connected.get('[data-part="slack-connected"]').text()).toContain('Acme');
     expect(connected.find('[data-part="slack-triage"] select').exists()).toBe(true);
     connected.unmount();
+  });
+
+  it('says so when the triage channel cannot be read, and reads it again on retry, instead of leaving the section out silently', async () => {
+    slackConnected = true;
+    triageFails = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack-triage"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="slack-triage-error"]').text()).toContain('No pudimos leer los canales de Slack.');
+
+    triageFails = false;
+    await wrapper.get('[data-part="slack-triage-error"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack-triage"] select').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('reads the Slack channels and the triage channel again when the page is retried', async () => {
+    slackConnected = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    api.mockClear();
+
+    (wrapper.findComponent(ConfigPage).vm as unknown as { $emit: (event: string) => void }).$emit('retry');
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/slack/channels');
+    expect(api).toHaveBeenCalledWith('/api/installation/slack/triage-channel');
+    wrapper.unmount();
   });
 });

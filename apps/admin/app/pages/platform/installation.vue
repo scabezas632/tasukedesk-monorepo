@@ -36,8 +36,16 @@ const slack = useAsyncData('installation-slack', () => (entitled.value ? api<Sla
 const slackConnected = computed(() => slack.data.value?.connected === true);
 const slackChannels = useAsyncData('installation-slack-channels', () => (slackConnected.value ? api<SlackChannelList>('/api/slack/channels') : Promise.resolve(null)), { watch: [slackConnected] });
 const triageChannel = useAsyncData('installation-slack-triage', () => (slackConnected.value ? api<ChosenSlackChannel>('/api/installation/slack/triage-channel') : Promise.resolve(null)), { watch: [slackConnected] });
+const triageFailure = computed(() => slackChannels.error.value ?? triageChannel.error.value);
+const retryTriage = (): Promise<unknown> => Promise.all([slackChannels.refresh(), triageChannel.refresh()]);
 const retry = (): Promise<unknown> =>
-  Promise.all([me.refresh(), entitled.value ? status.refresh() : undefined, entitled.value ? gmail.refresh() : undefined, entitled.value ? slack.refresh() : undefined]);
+  Promise.all([
+    me.refresh(),
+    entitled.value ? status.refresh() : undefined,
+    entitled.value ? gmail.refresh() : undefined,
+    entitled.value ? slack.refresh() : undefined,
+    slackConnected.value ? retryTriage() : undefined,
+  ]);
 
 // ADR-0052 §5: the client is saved through the BFF; a new client id disconnects the mailboxes, which the toast says.
 const saving = ref(false);
@@ -59,12 +67,14 @@ async function slackAction(action: () => Promise<string>): Promise<void> {
   slackBusy.value = true;
   try {
     pushToast({ kind: 'success', message: await action() });
-    await Promise.all([slack.refresh(), slackChannels.refresh(), triageChannel.refresh()]);
   } catch (error) {
     pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    return;
   } finally {
     slackBusy.value = false;
   }
+  // The change was made: a read that fails afterwards shows on its own section, never as an error toast of the change.
+  await Promise.all([slack.refresh(), slackChannels.refresh(), triageChannel.refresh()]).catch(() => undefined);
 }
 const connectSlack = (value: { botToken: string; appToken: string }): Promise<void> =>
   slackAction(async () => {
@@ -163,6 +173,23 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
             @choose="chooseTriageChannel"
           />
         </section>
+        <div
+          v-else-if="slackConnected && triageFailure"
+          class="installation__gmail-error"
+          data-part="slack-triage-error"
+        >
+          <UiState
+            kind="error"
+            :title="t('slack.channels.unavailable')"
+            :code="failure(triageFailure)"
+          />
+          <UiButton
+            variant="secondary"
+            @click="retryTriage()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </div>
       </SlackAppPanel>
       <UiState
         v-else-if="slack.error.value"
