@@ -22,8 +22,8 @@ export interface AgentNotificationPageCriteria {
 export interface AgentNotificationReader {
   /** At most `limit` notices of the recipient, newest first, older than `after` when it is given. */
   page(criteria: AgentNotificationPageCriteria): Promise<readonly AgentNotificationRow[]>;
-  /** The tickets the recipient has unread notices about, each once. */
-  unreadTicketIds(recipientId: string): Promise<readonly string[]>;
-  /** How many unread notices the recipient has about these tickets. */
-  countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number>;
+  /** The tickets the recipient has unread notices about, each once, those of the newest unread notices first: at most `limit`. */
+  unreadTicketIds(recipientId: string, limit: number): Promise<readonly string[]>;
+  /** How many unread notices the recipient has about these tickets, counted up to `cap`. */
+  countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number>;
 }

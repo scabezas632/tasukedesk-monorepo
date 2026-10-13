@@ -57,18 +57,24 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     await store.add(noticeOf(1));
     await store.add(noticeOf(2, ADA, 1));
     await store.add(noticeOf(3));
-    expect([...(await store.unreadTicketIds(ADA))].sort()).toEqual([ticket(1), ticket(3)]);
-    expect(await store.countUnread(ADA, [ticket(1)])).toBe(2);
+    expect([...(await store.unreadTicketIds(ADA, 10))].sort()).toEqual([ticket(1), ticket(3)]);
+    expect(await store.countUnread(ADA, [ticket(1)], 10)).toBe(2);
     const later = new Date(AT.getTime() + 60_000);
     await store.markRead(ADA, id(1), later);
     await store.markRead(ADA, id(1), new Date(later.getTime() + 60_000));
     await store.markRead(SAM, id(2), later); // not Sam's: nothing changes
     const read = await store.findOf(ADA, id(1));
     expect(read.isSome() && read.unwrap().readAt).toEqual(later);
-    expect(await store.countUnread(ADA, [ticket(1), ticket(3)])).toBe(2);
+    expect(await store.countUnread(ADA, [ticket(1), ticket(3)], 10)).toBe(2);
     await store.markAllRead(ADA, later);
-    expect(await store.unreadTicketIds(ADA)).toEqual([]);
-    expect(await store.countUnread(ADA, [ticket(1), ticket(3)])).toBe(0);
+    expect(await store.unreadTicketIds(ADA, 10)).toEqual([]);
+    expect(await store.countUnread(ADA, [ticket(1), ticket(3)], 10)).toBe(0);
+  });
+
+  it('bounds the unread tickets to the newest ones and the count to a cap', async () => {
+    for (const n of [1, 2, 3, 4]) await store.add(noticeOf(n));
+    expect(await store.unreadTicketIds(ADA, 2)).toEqual([ticket(4), ticket(3)]);
+    expect(await store.countUnread(ADA, [ticket(1), ticket(2), ticket(3), ticket(4)], 3)).toBe(3);
   });
 
   it('never shows a notice to another tenant (ADR-0030)', async () => {
@@ -76,6 +82,6 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(await inTenant(OTHER_TENANT_ID, () => store.page({ recipientId: ADA, limit: 10 }))).toEqual([]);
     expect((await inTenant(OTHER_TENANT_ID, () => store.findOf(ADA, id(1)))).isNone()).toBe(true);
     await inTenant(OTHER_TENANT_ID, () => store.markAllRead(ADA, AT));
-    expect(await store.unreadTicketIds(ADA)).toEqual([ticket(1)]);
+    expect(await store.unreadTicketIds(ADA, 10)).toEqual([ticket(1)]);
   });
 }

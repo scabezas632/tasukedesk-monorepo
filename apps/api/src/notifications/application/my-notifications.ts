@@ -25,11 +25,18 @@ const agentOf = (actor: ActorRef): Result<AgentActor, NotificationsNotAllowedErr
  */
 const MAX_BATCHES = 4;
 
+/**
+ * The unread count is what the bell shows, and it shows "99+" past 99: it counts up to `MAX_UNREAD_COUNTED`, over the tickets of the agent's newest
+ * `MAX_UNREAD_TICKETS` unread ones. So each poll costs the same however many notices an agent leaves unread (they are kept 90 days).
+ */
+export const MAX_UNREAD_COUNTED = 100;
+export const MAX_UNREAD_TICKETS = 200;
+
 async function unreadCountOf(actor: AgentActor, notifications: AgentNotificationReader, tickets: NotifiedTicketDirectory): Promise<number> {
-  const ticketIds = await notifications.unreadTicketIds(actor.agentId);
+  const ticketIds = await notifications.unreadTicketIds(actor.agentId, MAX_UNREAD_TICKETS);
   if (ticketIds.length === 0) return 0;
   const visible = await tickets.visibleTo(actor, ticketIds);
-  return visible.size === 0 ? 0 : notifications.countUnread(actor.agentId, [...visible]);
+  return visible.size === 0 ? 0 : notifications.countUnread(actor.agentId, [...visible], MAX_UNREAD_COUNTED);
 }
 
 export interface MyNotificationsReadDeps {

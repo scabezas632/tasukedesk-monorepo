@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeNotifiedTickets } from '../../../../test/fakes/fake-notified-tickets.js';
 import { InMemoryAgentNotifications } from '../../../../test/in-memory/in-memory-agent-notifications.js';
@@ -8,7 +8,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { AgentNotification } from '../../domain/agent-notification.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../domain/notification.errors.js';
-import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from '../my-notifications.js';
+import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead, MAX_UNREAD_COUNTED, MAX_UNREAD_TICKETS } from '../my-notifications.js';
 
 const ADA = '00000000-0000-7000-8000-0000000000a1';
 const SAM = '00000000-0000-7000-8000-0000000000a2';
@@ -109,6 +109,27 @@ describe('the personal notices of an agent', () => {
     });
   });
 
+  describe('CountMyUnreadNotifications', () => {
+    it('stays bounded for an agent who never reads: it asks ticketing about the newest tickets only and counts up to what the bell shows (99+)', async () => {
+      const many = MAX_UNREAD_TICKETS + 50;
+      for (let n = 1; n <= many; n += 1) {
+        const ticket = `00000000-0000-7000-8000-00000001${n.toString(16).padStart(4, '0')}`;
+        tickets.add({ id: ticket, number: `IBU-${n}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: ADA });
+        await store.add(
+          AgentNotification.create(
+            { id: `00000000-0000-7000-8000-00000002${n.toString(16).padStart(4, '0')}`, recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: ticket, ticketNumber: `IBU-${n}`, productId: PRODUCT, sourceEventId: `00000000-0000-7000-8000-00000003${n.toString(16).padStart(4, '0')}` },
+            clock.now(),
+          ),
+        );
+      }
+      const asked = vi.spyOn(tickets, 'visibleTo');
+
+      expect(expectOk(await count.execute({ actor: ada }))).toEqual({ unreadCount: MAX_UNREAD_COUNTED });
+      expect(asked.mock.calls[0]?.[1]).toHaveLength(MAX_UNREAD_TICKETS);
+      expect(asked.mock.calls[0]?.[1]).toContain(`00000000-0000-7000-8000-00000001${many.toString(16).padStart(4, '0')}`);
+    });
+  });
+
   describe('MarkNotificationRead', () => {
     it('marks one notice read at the instant of the clock, and the count goes down', async () => {
       await notice(1);
@@ -120,10 +141,13 @@ describe('the personal notices of an agent', () => {
       expect(page.unreadCount).toBe(1);
     });
 
-    it('is idempotent', async () => {
+    it('is idempotent: the first read instant is kept', async () => {
       await notice(1);
       expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1) }));
+      const firstRead = clock.now();
+      clock.advance({ minutes: 1 });
       expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1) }));
+      expect(store.all().find((row) => row.id === noticeId(1))?.readAt).toEqual(firstRead);
     });
 
     it('says a notice of somebody else, one of a ticket the agent no longer sees, an unknown one and a value that is no id do not exist', async () => {
@@ -131,6 +155,8 @@ describe('the personal notices of an agent', () => {
       await notice(2, ADA, OTHER_TEAM);
       for (const id of [noticeId(1), noticeId(2), noticeId(99), 'nope']) expectErr(await markRead.execute({ actor: ada, notificationId: id }), NotificationNotFoundError);
       expect(expectOk(await count.execute({ actor: sam }))).toEqual({ unreadCount: 1 });
+      // The hidden notice of the other team's ticket was not marked read behind the refusal.
+      expect(store.all().find((row) => row.id === noticeId(2))?.readAt).toBeNull();
     });
   });
 

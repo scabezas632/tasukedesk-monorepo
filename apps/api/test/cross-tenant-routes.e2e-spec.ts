@@ -29,6 +29,8 @@ const probe = (as: Caller, method: Method, path: string, status: number, body?: 
 /** A probe whose answer lists the attacker's own rows of A (see `echoesForged`). */
 const ownRows = (p: Probe): Probe => ({ ...p, echoesForged: true });
 const NOT_FOUND = 404;
+/** A personal notice stored in B, forged for the attacker of A (its recipient is A's platform admin): only the tenancy keeps it from A. */
+const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
 
@@ -136,7 +138,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
   'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
-  'POST /v1/me/notifications/{id}/read': (_, b) => [probe('attacker', 'POST', `/v1/me/notifications/${b.bobId}/read`, NOT_FOUND)],
+  'POST /v1/me/notifications/{id}/read': () => [probe('attacker', 'POST', `/v1/me/notifications/${B_NOTICE_ID}/read`, NOT_FOUND)],
   'POST /v1/me/notifications/read-all': () => [probe('attacker', 'POST', '/v1/me/notifications/read-all', 204)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
@@ -270,6 +272,20 @@ describe.each<[string, WorldLocation]>([
     // The forgery, straight into storage: what a bug in a write path (or a hand-edited row) would leave behind.
     await agents.updateOne({ _id: toBinary(a.bossId) }, { $push: { memberships: { productId: toBinary(b.productId), role: 'PRODUCT_ADMIN' } } } as never);
     expect((await world.dataOf('b').collection('teams').updateOne({ _id: toBinary(b.helpDeskId) }, { $push: { members: toBinary(a.bossId) } } as never)).matchedCount).toBe(1);
+    // A notice of B for the attacker's agent id: listing, counting and marking it from A must not see it, and read-all must leave it unread.
+    await world.dataOf('b').collection('agent_notifications').insertOne({
+      _id: toBinary(B_NOTICE_ID),
+      tenantId: toBinary(b.tenantId),
+      recipientId: toBinary(a.bossId),
+      kind: 'TICKET_ASSIGNED',
+      ticketId: toBinary(b.ticketId),
+      ticketNumber: 'B-NOTICE',
+      productId: toBinary(b.productId),
+      sourceEventId: toBinary('019a0000-0000-7000-8000-00000000b0b2'),
+      createdAt: new Date(),
+      readAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    } as never);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];
     ROUTES['POST /v1/auth/sessions'] = () => [probe('anonymous', 'POST', '/v1/auth/sessions', 401, { subjectToken: subjectTokens.session })];
@@ -328,6 +344,17 @@ describe.each<[string, WorldLocation]>([
 
   // F72: the answer itself, not only its status: A's sign-in options list A's provider, never B's canary one. A slug is the organization's own name (a probe above
   // makes A a provider called canary-b too, 'Alpha copy'), so B's provider is told by what only it has: its name and its id.
+  it('never lists, counts or marks a notice of B, even one stored with the attacker as its recipient', async () => {
+    const { a } = world;
+    const list = (await a.http.get('/v1/me/notifications').set(attacker).expect(200)).body as { items: Array<{ id: string }>; unreadCount: number };
+    expect(list.items.map((item) => item.id)).not.toContain(B_NOTICE_ID);
+    expect(JSON.stringify(list)).not.toContain('B-NOTICE');
+    const count = (await a.http.get('/v1/me/notifications/unread-count').set(attacker).expect(200)).body as { unreadCount: number };
+    expect(count.unreadCount).toBe(list.items.filter((item) => (item as { readAt?: unknown }).readAt === null).length);
+    const stored = await world.dataOf('b').collection('agent_notifications').findOne({ _id: toBinary(B_NOTICE_ID) });
+    expect(stored?.['readAt']).toBeNull();
+  });
+
   it('lists only A\'s own providers in the sign-in options of A\'s organization', async () => {
     const { a, b } = world;
     const body = (await a.http.get('/v1/auth/sign-in-options').expect(200)).body as { items: Array<{ slug: string; displayName: string }> };

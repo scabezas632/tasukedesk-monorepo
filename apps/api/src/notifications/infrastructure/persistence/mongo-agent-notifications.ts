@@ -8,6 +8,9 @@ import type { AgentNotification, NotificationKind } from '../../domain/agent-not
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
+/** How many unread notices `unreadTicketIds` reads per ticket it may answer: an agent rarely has more unread notices of one ticket. */
+const UNREAD_SCAN_FACTOR = 5;
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -88,17 +91,18 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
     return docs.map(rowOf);
   }
 
-  async unreadTicketIds(recipientId: string): Promise<readonly string[]> {
+  async unreadTicketIds(recipientId: string, limit: number): Promise<readonly string[]> {
     const recipient = binaryOf(recipientId);
     if (recipient === undefined) return [];
-    const docs = await this.notices.driver.find({ recipientId: recipient, readAt: null }, { projection: { ticketId: 1 } });
-    return [...new Set(docs.map((doc) => fromBinary(doc.ticketId)))];
+    // Newest first (ids are UUIDv7): a ticket ranks by its newest unread notice. A bounded read: a few notices per ticket, at most.
+    const docs = await this.notices.driver.find({ recipientId: recipient, readAt: null }, { projection: { ticketId: 1 }, sort: { _id: -1 }, limit: limit * UNREAD_SCAN_FACTOR });
+    return [...new Set(docs.map((doc) => fromBinary(doc.ticketId)))].slice(0, limit);
   }
 
-  async countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number> {
+  async countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number> {
     const recipient = binaryOf(recipientId);
     const tickets = ticketIds.flatMap((id) => binaryOf(id) ?? []);
     if (recipient === undefined || tickets.length === 0) return 0;
-    return this.notices.driver.countDocuments({ recipientId: recipient, readAt: null, ticketId: { $in: tickets } });
+    return (await this.notices.driver.find({ recipientId: recipient, readAt: null, ticketId: { $in: tickets } }, { projection: { _id: 1 }, limit: cap })).length;
   }
 }

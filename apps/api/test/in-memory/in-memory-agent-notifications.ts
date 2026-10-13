@@ -50,12 +50,16 @@ export class InMemoryAgentNotifications implements AgentNotificationRepository, 
     return Promise.resolve(rows.map(rowOf));
   }
 
-  unreadTicketIds(recipientId: string): Promise<readonly string[]> {
-    return Promise.resolve([...new Set(this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null).map((row) => row.ticketId))]);
+  unreadTicketIds(recipientId: string, limit: number): Promise<readonly string[]> {
+    const newestFirst = this.rows
+      .values()
+      .filter((row) => row.recipientId === recipientId && row.readAt === null)
+      .sort((a, b) => (a.id < b.id ? 1 : -1));
+    return Promise.resolve([...new Set(newestFirst.map((row) => row.ticketId))].slice(0, limit));
   }
 
-  countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number> {
-    return Promise.resolve(this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && ticketIds.includes(row.ticketId)).length);
+  countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number> {
+    return Promise.resolve(Math.min(cap, this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && ticketIds.includes(row.ticketId)).length));
   }
 
   /** Everything stored in the tenant of the test, for assertions. */
