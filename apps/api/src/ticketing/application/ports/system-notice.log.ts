@@ -52,6 +52,8 @@ export interface SystemNoticeLog {
   open(input: OpenNotice): Promise<SystemNoticeRecord>;
   /** When a notice of this kind last left for the ticket (the latest SENT record), or `undefined` when none did (ADR-0053 §4.4). */
   lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined>;
+  /** Whether another notice of this kind for the ticket than `exceptId` may have left without an answer: still PENDING, handed over at least once. */
+  uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string): Promise<boolean>;
   /** Marks it counted in the per-address limit. False when it is no longer PENDING. */
   admit(id: string): Promise<boolean>;
   /** Counts one more hand-over to the channel. False when it is no longer PENDING. */

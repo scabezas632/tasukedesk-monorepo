@@ -159,8 +159,9 @@ export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin
 export function contactTicketListFilter(criteria: ContactTicketListCriteria): Clause | undefined {
   const [contactId, productId] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
   if (contactId === undefined || productId === undefined) return undefined;
-  // In a workflow, with the category of a status: a discarded ticket is in no list (ADR-0024), and every row says its category (ADR-0043).
-  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' } }];
+  // In a workflow, with the category and the id of a status: a discarded ticket is in no list (ADR-0024), every row says its category (ADR-0043), and a
+  // document bent by hand without its status is left out rather than failing the whole page.
+  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' }, statusId: { $type: 'binData' } }];
   if (criteria.after !== undefined) {
     const { createdAt } = criteria.after;
     const id = canonicalUuid(criteria.after.id);
@@ -179,7 +180,7 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketListRow => ({
   // ADR-0043: the customer's own words, never `pii.subject` (the help desk's, not even read); a ticket of before ADR-0039 has no `pii` and says nothing.
   subject: customerSubjectOf({ originalSubject: doc.pii?.originalSubject ?? null, excerpt: doc.pii?.excerpt ?? '' }),
   statusCategory: doc.statusCategory as StatusCategory, // the filter keeps tickets in a workflow, which always have one
-  statusId: fromBinary(doc.statusId as NonNullable<TicketDoc['statusId']>), // for the use case's label rule (ADR-0053 §7), never handed to the customer
+  statusId: fromBinary(doc.statusId as NonNullable<TicketDoc['statusId']>), // the filter keeps tickets with one; for the label rule (ADR-0053 §7), never handed to the customer
 });
 
 /**

@@ -211,6 +211,28 @@ describe('SendSystemNotice: the escalation notice (ADR-0053 §4-5)', () => {
     expect(channel.handed).toHaveLength(2);
   });
 
+  it('never tells a new window while the notice of an earlier one may have left unanswered (handed over, still pending)', async () => {
+    const opened = await escalated();
+    channel.answer({ kind: 'TRANSIENT_FAILURE' });
+    expect(await run(opened.ticketId)).toMatchObject({ kind: 'RETRY' });
+    expect(recordsOf(opened.ticketId)).toEqual([expect.objectContaining({ status: 'PENDING', handedOver: 1 })]);
+
+    escalations.open(opened.ticketId, LATER_WINDOW);
+    await run(opened.ticketId, LATER_WINDOW);
+
+    expect(channel.handed).toHaveLength(1);
+    expect(recordsOf(opened.ticketId).at(-1)).toMatchObject({ windowKey: LATER_WINDOW, status: 'SKIPPED', reason: 'NOTIFIED_RECENTLY' });
+  });
+
+  it('retries its own uncertain notice: a pending one only blocks the other windows', async () => {
+    const opened = await escalated();
+    channel.answer({ kind: 'TRANSIENT_FAILURE' });
+    await run(opened.ticketId);
+
+    expect(await run(opened.ticketId, WINDOW, 2)).toEqual({ kind: 'COMPLETED' });
+    expect(recordsOf(opened.ticketId)).toEqual([expect.objectContaining({ status: 'SENT' })]);
+  });
+
   it('leaves at most three times per address and product in 24 hours, counted apart from the acknowledgement', async () => {
     for (let i = 0; i < 4; i += 1) {
       const opened = await escalated({}, `00000000-0000-7000-8000-0000000001${i.toString().padStart(2, '0')}`);

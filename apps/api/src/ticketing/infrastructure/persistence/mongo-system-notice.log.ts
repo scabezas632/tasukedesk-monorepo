@@ -120,6 +120,14 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     return latest?.settledAt ?? undefined;
   }
 
+  async uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string): Promise<boolean> {
+    const canonical = canonicalUuid(ticketId);
+    const except = canonicalUuid(exceptId);
+    if (canonical === undefined || except === undefined) return false;
+    const [other] = await this.notices.find({ ticketId: toBinary(canonical), kind, status: 'PENDING', handedOver: { $gt: 0 }, _id: { $ne: toBinary(except) } }, { limit: 1 });
+    return other !== undefined;
+  }
+
   admit(id: string): Promise<boolean> {
     return this.pending(id, { $set: { admitted: true } });
   }

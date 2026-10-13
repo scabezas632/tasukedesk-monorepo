@@ -396,10 +396,10 @@ describe('MongoTicketListReader', () => {
 
     // ADR-0043: the customer sees a status category, never a status. A ticket written before it, or bent by hand, has no category to show, so it is
     // left out of the list rather than shown with an invented one.
-    it('leaves out a ticket whose status category is missing or is not a string', async () => {
+    it('leaves out a ticket whose status category is missing or is not a string, or that has no status id, instead of failing the page', async () => {
       await reset();
       const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
-      for (const sequence of [1, 2, 3])
+      for (const sequence of [1, 2, 3, 4])
         expectOk(
           await repository.save(
             expectOk(
@@ -421,10 +421,11 @@ describe('MongoTicketListReader', () => {
             ),
           ),
         );
-      const [kept, missing, notString] = await tickets.collection.find({}, { projection: { _id: 1 } }).sort({ createdAt: 1, _id: 1 }).toArray();
-      expect([kept, missing, notString].every((doc) => doc !== undefined)).toBe(true);
+      const [kept, missing, notString, noStatus] = await tickets.collection.find({}, { projection: { _id: 1 } }).sort({ createdAt: 1, _id: 1 }).toArray();
+      expect([kept, missing, notString, noStatus].every((doc) => doc !== undefined)).toBe(true);
       await tickets.collection.updateOne({ _id: missing!._id }, { $unset: { statusCategory: '' } });
       await tickets.collection.updateOne({ _id: notString!._id }, { $set: { statusCategory: 3 } });
+      await tickets.collection.updateOne({ _id: noStatus!._id }, { $unset: { statusId: '' } });
 
       const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
 

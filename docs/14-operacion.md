@@ -316,8 +316,8 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_replies_failed_total` | contador | `reason` | Respuestas que quedaron «Fallida»: `RECIPIENT_REJECTED`, `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED`, `ATTACHMENTS_NOT_CLEARED`, `MAILBOX_READ_ONLY` |
 | `tasuke_reply_transient_failures_total` | contador | — | Intentos que el canal falló por ahora (se reintentan) |
 | `tasuke_reply_channel_waits_total` | contador | — | Entregas que encontraron el canal no disponible (sin casilla o desconectada) y esperaron sin gastar intento |
-| `tasuke_system_notices_sent_total` | contador | `kind` | Avisos automáticos enviados (`ACKNOWLEDGEMENT`, `NOT_SUPPORT`) |
-| `tasuke_system_notices_skipped_total` | contador | `kind`, `reason` | Avisos que no salieron por regla; `RATE_LIMITED` es el límite por dirección |
+| `tasuke_system_notices_sent_total` | contador | `kind` | Avisos automáticos enviados (`ACKNOWLEDGEMENT`, `NOT_SUPPORT`, `ESCALATION_NOTICE`) |
+| `tasuke_system_notices_skipped_total` | contador | `kind`, `reason` | Avisos que no salieron por regla; `RATE_LIMITED` es el límite por dirección. Del aviso de derivación: `TICKET_RESOLVED` (el ticket ya estaba resuelto o cerrado), `WINDOW_CLOSED` (las derivaciones de la ventana se cerraron antes, o otra ventana la reemplazó) y `NOTIFIED_RECENTLY` (ya hubo un aviso de derivación en las últimas 24 horas, o uno de otra ventana pudo salir sin respuesta) |
 | `tasuke_system_notices_failed_total` | contador | `kind`, `reason` | Avisos abandonados |
 | `tasuke_attachment_store_up` | gauge | — | Resultado de la última prueba del almacén de adjuntos (1 pasó, 0 falló); la corren las comprobaciones de disponibilidad |
 | `tasuke_migrations_pending` | gauge | — | Migraciones de datos de esta versión sin aplicar, contadas al arrancar el proceso |

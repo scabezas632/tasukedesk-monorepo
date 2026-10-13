@@ -54,6 +54,20 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect(await log.lastSentAt(anId(), 'ESCALATION_NOTICE')).toBeUndefined();
     });
 
+    it('tells whether another notice of a kind for a ticket may have left unanswered (pending and handed over)', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const first = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId() });
+      const second = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId() });
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(false);
+      await log.handOver(first.id);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(true);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', first.id)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ACKNOWLEDGEMENT', second.id)).toBe(false);
+      await log.settle(first.id, { status: 'SENT', at: AT });
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(false);
+    });
+
     it('counts the hand-overs, marks the admission and settles once: a settled record never moves again', async () => {
       const log = await make();
       const ticketId = anId();

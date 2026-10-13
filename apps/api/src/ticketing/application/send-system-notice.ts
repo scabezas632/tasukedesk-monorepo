@@ -190,7 +190,7 @@ export class SendSystemNotice {
       escalationNoticeEnabled: product.escalationNotice.enabled && product.escalationNotice.template !== null,
       statusCategory: state.type === 'PRODUCT' ? state.statusCategory : null,
       escalationWindowOpen: escalation && (await this.deps.escalations.openWindowOf(ticket.id)) === run.windowKey,
-      notifiedRecently: escalation && (await this.notifiedRecently(ticket.id, ctx)),
+      notifiedRecently: escalation && (await this.notifiedRecently(ticket.id, record.id, ctx)),
       senderAuthenticated: origin.email?.senderAuthenticated === true,
       recipient,
       recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
@@ -231,10 +231,15 @@ export class SendSystemNotice {
     return { email, thread: email === undefined ? [] : [email.messageId] };
   }
 
-  /** ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window. */
-  private async notifiedRecently(ticketId: string, ctx: DomainContext): Promise<boolean> {
+  /**
+   * ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window. One of another window that may have left without an
+   * answer (handed over, still pending its retry) counts as left now: its retry is then skipped as WINDOW_CLOSED, so it is never known, and two notices to
+   * the customer within 24 hours are worse than one (at most once).
+   */
+  private async notifiedRecently(ticketId: string, recordId: string, ctx: DomainContext): Promise<boolean> {
     const last = await this.deps.log.lastSentAt(ticketId, SystemNoticeKind.ESCALATION_NOTICE);
-    return last !== undefined && ctx.now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS;
+    if (last !== undefined && ctx.now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS) return true;
+    return this.deps.log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId);
   }
 
   private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[]): Promise<OutboundSystemNotice> {
