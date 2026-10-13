@@ -84,7 +84,9 @@ write_secrets() {
     exit 1
   fi
   tmp=$(mktemp "$target.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT INT TERM HUP
+  # A signal exits (a trap that does not would let the script carry on); the EXIT trap then removes the partial file.
+  trap 'rm -f "$tmp"' EXIT
+  trap 'exit 130' INT TERM HUP
   "$generator" > "$tmp"
   has_all_keys "$tmp" "$keys" || { echo "init.sh: could not generate $target (is openssl 1.1.1 or newer?)" >&2; exit 1; }
   mv "$tmp" "$target"

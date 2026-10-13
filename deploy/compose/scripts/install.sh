@@ -9,12 +9,18 @@
 #     --acme-email ops@example.com           # automation: flags and environment variables, never a question
 #
 # Every flag has an environment variable of the same meaning (--help lists them). Secrets (MONGODB_URI,
-# GOOGLE_CLIENT_SECRET, GMAIL_OAUTH_CLIENT_SECRET, AWS_SECRET_ACCESS_KEY) are only read from the environment or typed
-# at the prompt without echo: a flag would show them in the process list. The installer never prints a secret.
+# GOOGLE_CLIENT_SECRET, GMAIL_OAUTH_CLIENT_SECRET, TASUKE_S3_SECRET_ACCESS_KEY) are only read from the environment or
+# typed at the prompt without echo: a flag would show them in the process list. The installer never prints a secret.
+# It never reads the operator's own AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, profiles): static S3 keys
+# for a server outside AWS are only written when given explicitly (TASUKE_S3_* or the prompt). No answer may hold a
+# line break or another control character.
 #
 # It refuses to touch an installation that already has .env, api.env or panel.env, unless --force: then those three are
-# written again from the answers, keeping the database name, users, passwords and replica set key of the old .env (the
-# database already uses them). The secrets files (api.secrets.env, panel.secrets.env) are never replaced.
+# written again from the answers, keeping from the old .env the database name, users, passwords and replica set key
+# (the database already uses them) and, unless the answers change it, the MongoDB topology (external URI and
+# COMPOSE_FILE), the registry and the edge subnet. The secrets files (api.secrets.env, panel.secrets.env) are never
+# replaced. The new files are validated with `docker compose config` before they replace anything; an interrupted run
+# leaves the old files as they were.
 #
 # Needs: a POSIX shell, openssl 1.1.1 or newer (scripts/init.sh) and Docker with the Compose plugin. No Node.
 #
@@ -51,8 +57,10 @@ Without --non-interactive it asks for each value (environment variables and flag
   --s3-prefix PREFIX       With s3, optional (ATTACHMENT_S3_PREFIX, default attachments)
   --s3-kms-key-id KEY      With s3, optional: SSE-KMS key (ATTACHMENT_S3_KMS_KEY_ID)
   --s3-endpoint URL        With s3, optional: an S3-compatible store (ATTACHMENT_S3_ENDPOINT)
-  --s3-access-key-id ID    With s3, optional: static credentials (AWS_ACCESS_KEY_ID); the secret: AWS_SECRET_ACCESS_KEY.
-                           Without them the SDK's default chain (an EC2 instance role) is used
+  --s3-access-key-id ID    With s3, only for a server outside AWS: static keys of an IAM user limited to the bucket
+                           (TASUKE_S3_ACCESS_KEY_ID); the secret: TASUKE_S3_SECRET_ACCESS_KEY. Written to api.env as
+                           AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Without them the SDK's default chain (an EC2
+                           instance role) is used. Your own AWS_* variables and profiles are never read
   -h, --help               This help
 EOF
 }
@@ -79,7 +87,8 @@ s3_region=${ATTACHMENT_S3_REGION:-}
 s3_prefix=${ATTACHMENT_S3_PREFIX:-}
 s3_kms_key_id=${ATTACHMENT_S3_KMS_KEY_ID:-}
 s3_endpoint=${ATTACHMENT_S3_ENDPOINT:-}
-s3_access_key_id=${AWS_ACCESS_KEY_ID:-}
+# Never AWS_ACCESS_KEY_ID: the operator's own credentials must not end up in api.env by accident.
+s3_access_key_id=${TASUKE_S3_ACCESS_KEY_ID:-}
 tasuke_version=${TASUKE_VERSION:-}
 public_url=${PUBLIC_URL:-}
 acme_email=${ACME_EMAIL:-}
@@ -87,7 +96,7 @@ acme_email=${ACME_EMAIL:-}
 mongodb_uri=${MONGODB_URI:-}
 google_client_secret=${GOOGLE_CLIENT_SECRET:-}
 gmail_client_secret=${GMAIL_OAUTH_CLIENT_SECRET:-}
-s3_secret_access_key=${AWS_SECRET_ACCESS_KEY:-}
+s3_secret_access_key=${TASUKE_S3_SECRET_ACCESS_KEY:-}
 
 need_value() {
   [ "$#" -ge 2 ] || refuse "$1 needs a value (see --help)"
@@ -129,6 +138,16 @@ case $start in '' | yes | no) ;; *) refuse "TASUKE_INSTALL_START must be yes or 
 command -v openssl >/dev/null 2>&1 || die "openssl is required (scripts/init.sh generates the secrets with it)"
 docker compose version >/dev/null 2>&1 || die "Docker with the Compose plugin is required (docker compose version failed)"
 
+# Interrupted by a signal: stop (a trap that does not exit lets the script carry on), cleaning what is being written.
+staging=
+interrupted() {
+  [ -z "$staging" ] || rm -rf "$staging"
+  stty echo 2>/dev/null || :
+  printf '\ninstall.sh: interrupted; nothing was replaced.\n' >&2
+  exit 130
+}
+trap interrupted INT TERM HUP
+
 existing=
 for file in .env api.env panel.env; do
   [ -e "$file" ] && existing="$existing $file"
@@ -136,6 +155,28 @@ done
 if [ -n "$existing" ] && [ -z "$force" ]; then
   refuse "this installation is already configured (exists:$existing). Nothing was changed. Edit the files, or run again with --force to rewrite them from new answers (the database credentials and the secrets files are kept)."
 fi
+
+# The raw text after NAME= on the last such line of a file; empty when missing.
+raw_value() {
+  [ -f "$2" ] || return 0
+  grep "^$1=" "$2" | tail -n 1 | cut -d= -f2-
+}
+
+# --force: the MongoDB topology of the installation stays unless the operator chooses another (--mongo, TASUKE_MONGO
+# or MONGODB_URI, or the answer to the question, whose default it becomes).
+old_compose_file=$(raw_value COMPOSE_FILE .env)
+case $old_compose_file in
+  *compose.external-mongo.yaml*)
+    if [ -z "$mongo" ]; then
+      mongo=external
+      if [ -z "$mongodb_uri" ]; then
+        mongodb_uri=$(raw_value MONGODB_URI .env)
+        mongodb_uri=${mongodb_uri#\'}
+        mongodb_uri=${mongodb_uri%\'}
+      fi
+    fi
+    ;;
+esac
 
 # --- Questions ---------------------------------------------------------------------------------------------------------
 
@@ -156,13 +197,12 @@ ask() {
 
 # ask_secret "<question>" "<current value>": like ask, without echo on a terminal and never showing the value.
 ask_secret() {
-  if [ -n "$2" ]; then printf '%s [Enter keeps the value from the environment]: ' "$1" >&2; else printf '%s: ' "$1" >&2; fi
+  if [ -n "$2" ]; then printf '%s [Enter keeps the current value]: ' "$1" >&2; else printf '%s: ' "$1" >&2; fi
   if [ -t 0 ]; then
+    # The INT/TERM/HUP trap (interrupted) restores the echo too.
     stty -echo
-    trap 'stty echo' EXIT INT TERM HUP
     read_line "$1"
     stty echo
-    trap - EXIT INT TERM HUP
     printf '\n' >&2
   else
     read_line "$1"
@@ -185,6 +225,14 @@ ask_yes_no() {
 
 matches() {
   printf '%s' "$1" | grep -Eq "$2"
+}
+
+# Whether a value holds a line break or another control character (CR from a Windows file, tab, escape...): such a
+# value could add lines to an env file, so no answer may have one.
+has_control() {
+  case $1 in *'
+'*) return 0 ;; esac
+  printf '%s' "$1" | LC_ALL=C grep -q '[[:cntrl:]]'
 }
 
 # One value per line, no quote that could end a quoted value, no backslash (the files are read by Compose).
@@ -231,14 +279,20 @@ valid_endpoint() { [ -z "$1" ] || matches "$1" '^https?://[A-Za-z0-9.-]+(:[0-9]{
 value() {
   _name=$1 _question=$2 _validator=$3 _current=$4 _error=$5 _secret=${6:-}
   if [ -n "$non_interactive" ]; then
+    ! has_control "$_current" || refuse "$_name: line breaks and other control characters are not allowed"
     "$_validator" "$_current" || refuse "$_name: $_error"
     answer=$_current
     return 0
   fi
   while :; do
     if [ -n "$_secret" ]; then ask_secret "$_question" "$_current"; else ask "$_question" "$_current"; fi
-    if "$_validator" "$answer"; then return 0; fi
-    printf '  %s\n' "$_error" >&2
+    if has_control "$answer"; then
+      printf '  Line breaks and other control characters are not allowed.\n' >&2
+    elif "$_validator" "$answer"; then
+      return 0
+    else
+      printf '  %s\n' "$_error" >&2
+    fi
   done
 }
 
@@ -351,13 +405,25 @@ case ${attachments:-gridfs} in
     value ATTACHMENT_S3_ENDPOINT "S3-compatible endpoint (empty: AWS itself)" valid_endpoint "$s3_endpoint" \
       "an http(s) URL such as http://minio:9000"
     s3_endpoint=$answer
-    value AWS_ACCESS_KEY_ID "Access key ID (empty: the server's instance role)" valid_optional_token "$s3_access_key_id" \
-      "an access key ID"
-    s3_access_key_id=$answer
-    if [ -n "$s3_access_key_id" ]; then
-      value AWS_SECRET_ACCESS_KEY "Secret access key (not shown)" valid_secret "$s3_secret_access_key" \
+    # Static keys only when asked for: on EC2 the instance role needs none, and the operator's own credentials are
+    # never taken from the environment.
+    static_keys=no
+    if [ -n "$non_interactive" ]; then
+      [ -z "$s3_access_key_id" ] || static_keys=yes
+    else
+      if [ -n "$s3_access_key_id" ]; then static_default=yes; else static_default=no; fi
+      ask_yes_no "Static access keys of an IAM user for this bucket (only for a server outside AWS)?" "$static_default"
+      static_keys=$answer
+    fi
+    if [ "$static_keys" = yes ]; then
+      value TASUKE_S3_ACCESS_KEY_ID "Access key ID of that IAM user" valid_secret "$s3_access_key_id" "an access key ID"
+      s3_access_key_id=$answer
+      value TASUKE_S3_SECRET_ACCESS_KEY "Secret access key (not shown)" valid_secret "$s3_secret_access_key" \
         "the secret access key, on one line" secret
       s3_secret_access_key=$answer
+    else
+      s3_access_key_id=
+      s3_secret_access_key=
     fi
     ;;
   *) refuse "ATTACHMENT_STORE / --attachments must be gridfs or s3" ;;
@@ -399,11 +465,13 @@ fi
 
 # Written in a staging folder next to the kit and moved into place only when complete.
 staging=$(mktemp -d .install.XXXXXX)
-trap 'rm -rf "$staging"' EXIT INT TERM HUP
+trap 'rm -rf "$staging"' EXIT
 
 # set_value <file> <name> <value>: the active NAME= line becomes NAME=value; else the first commented "# NAME=" line of
-# the example; else it is appended. The value is passed through the environment, so awk never interprets it.
+# the example; else it is appended. The value is passed through the environment, so awk never interprets it. A value
+# with a control character never gets here (has_control); refusing it again keeps one env line per variable regardless.
 set_value() {
+  ! has_control "$3" || die "internal error: a control character in the value of $2"
   if grep -q "^$2=" "$1"; then _mode=active; elif grep -Eq "^#[[:space:]]*$2=" "$1"; then _mode=comment; else _mode=append; fi
   NAME=$2 VALUE=$3 MODE=$_mode awk '
     BEGIN { name = ENVIRON["NAME"]; line = name "=" ENVIRON["VALUE"]; mode = ENVIRON["MODE"]; done = 0 }
@@ -426,18 +494,13 @@ quoted() {
   if matches "$1" '^[A-Za-z0-9._@:/+=,~-]*$'; then printf '%s' "$1"; else printf "'%s'" "$1"; fi
 }
 
-# The raw text after NAME= on the last such line of a file; empty when missing.
-raw_value() {
-  [ -f "$2" ] || return 0
-  grep "^$1=" "$2" | tail -n 1 | cut -d= -f2-
-}
-
 cp .env.example "$staging/.env"
 cp api.env.example "$staging/api.env"
 cp panel.env.example "$staging/panel.env"
 
 # --force: the database already exists with these; scripts/init.sh generates only what is still a placeholder.
-for name in TASUKE_DATABASE MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_APP_USERNAME MONGO_APP_PASSWORD MONGO_REPLICA_SET_KEY; do
+for name in TASUKE_DATABASE MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_APP_USERNAME MONGO_APP_PASSWORD MONGO_REPLICA_SET_KEY \
+  TASUKE_REGISTRY TASUKE_EDGE_SUBNET; do
   kept=$(raw_value "$name" .env)
   case $kept in '' | '<'*) ;; *) set_value "$staging/.env" "$name" "$kept" ;; esac
 done
@@ -451,10 +514,21 @@ if [ "$scheme" = http ]; then
 elif [ -n "$port" ] && [ "$port" != 443 ]; then
   set_value "$staging/.env" HTTPS_PORT "$port"
 fi
+# COMPOSE_FILE: the old list (e.g. with compose.build.yaml) with the external MongoDB file added or removed.
+compose_file=$old_compose_file
 if [ "$mongo" = external ]; then
-  set_value "$staging/.env" COMPOSE_FILE compose.yaml:compose.external-mongo.yaml
+  case $compose_file in
+    *compose.external-mongo.yaml*) ;;
+    '') compose_file=compose.yaml:compose.external-mongo.yaml ;;
+    *) compose_file=$compose_file:compose.external-mongo.yaml ;;
+  esac
   set_value "$staging/.env" MONGODB_URI "'$mongodb_uri'"
+else
+  compose_file=$(printf '%s' "$compose_file" | awk -F: '{ out = ""; for (i = 1; i <= NF; i++) if ($i != "compose.external-mongo.yaml") out = out (out == "" ? "" : ":") $i; print out }')
+  [ "$compose_file" != compose.yaml ] || compose_file=
 fi
+[ -z "$compose_file" ] || set_value "$staging/.env" COMPOSE_FILE "$compose_file"
+
 
 if [ "$google" = yes ]; then
   domains_json=$(printf '%s' "$google_domains" | awk -F, '{ for (i = 1; i <= NF; i++) printf "%s\"%s\"", (i > 1 ? "," : ""), $i }')
@@ -486,11 +560,21 @@ if [ "$attachments" = s3 ]; then
   fi
 fi
 
+# Validated before anything is replaced: the staged files next to links to the kit's Compose files (only a check; the
+# paths it resolves are not used).
+for compose in compose*.yaml; do
+  ln -s "../$compose" "$staging/$compose"
+done
+if ! (cd "$staging" && docker compose config --quiet); then
+  die "docker compose config rejected the new configuration (see above); nothing was replaced."
+fi
+
 for file in .env api.env panel.env; do
   mv "$staging/$file" "$file"
 done
 rm -rf "$staging"
-trap - EXIT INT TERM HUP
+staging=
+trap - EXIT
 printf '\nWrote .env, api.env and panel.env (readable by this user only).\n'
 
 # The MongoDB passwords and the installation's keys: generated once, never replaced (scripts/init.sh).

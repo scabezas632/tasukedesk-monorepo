@@ -172,11 +172,14 @@ Pregunta, en orden, y ofrece entre corchetes el valor que toma con Enter:
 | MongoDB: el replica set del kit, o uno externo (Atlas o propio) con su cadena de conexión | Con uno externo, `COMPOSE_FILE` y `MONGODB_URI` en `.env` ([MongoDB externo](#mongodb-externo)) |
 | Ingreso con Google Workspace (opcional ahora): ID y secreto del cliente del paso 3 y dominios del Workspace | `AGENT_IDENTITY_PROVIDERS` y `GOOGLE_CLIENT_SECRET` en `api.env` |
 | Cliente de Gmail para la casilla (opcional) | `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` en `api.env` |
-| Adjuntos: GridFS (por defecto) o S3, con bucket, región, prefijo, clave KMS, endpoint y credenciales opcionales | `ATTACHMENT_*` (y `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) en `api.env` ([Adjuntos](#adjuntos)) |
+| Adjuntos: GridFS (por defecto) o S3, con bucket, región, prefijo, clave KMS y endpoint; y, solo para un servidor fuera de AWS y si se responde que sí, las claves de un usuario de IAM | `ATTACHMENT_*` (y, con claves, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`) en `api.env` ([Adjuntos](#adjuntos)) |
 
-Los secretos se escriben sin eco y **nunca se muestran**: el resumen final dice solo si están definidos. Con las
-respuestas confirmadas escribe `.env`, `api.env` y `panel.env` (permisos `600`; primero en una carpeta temporal y
-después en su lugar), corre `scripts/init.sh` para las contraseñas de MongoDB y las claves de la instalación, valida
+Los secretos se escriben sin eco y **nunca se muestran**: el resumen final dice solo si están definidos. Ninguna
+respuesta puede tener saltos de línea ni otros caracteres de control (se rechazan). El instalador **nunca toma las
+credenciales de AWS de quien lo corre** (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, perfiles): las claves de S3 se
+escriben solo si se piden explícitamente. Con las respuestas confirmadas prepara `.env`, `api.env` y `panel.env` en
+una carpeta temporal, los valida con `docker compose config` y recién entonces los pone en su lugar (permisos `600`;
+interrumpido con Ctrl+C, no reemplaza nada), corre `scripts/init.sh` para las contraseñas de MongoDB y las claves de la instalación, valida
 con `docker compose config`, pregunta si arranca el servicio (`docker compose up -d --wait`, con `docker login ghcr.io`
 hecho antes mientras los paquetes sean privados) y termina con `scripts/next-steps.sh`.
 
@@ -185,7 +188,8 @@ pasos que faltan lo recuerdan, y basta completar `AGENT_IDENTITY_PROVIDERS` y `G
 líneas quedan comentadas como modelo) y `docker compose up -d`.
 
 **Sin preguntas**, para automatizar: `--non-interactive`, los valores en opciones o variables de entorno, y los secretos
-**solo** en variables de entorno (una opción los dejaría a la vista en la lista de procesos). `./scripts/install.sh --help`
+**solo** en variables de entorno (una opción los dejaría a la vista en la lista de procesos). Las claves de S3 van en
+`--s3-access-key-id` y `TASUKE_S3_SECRET_ACCESS_KEY`, nunca en las variables `AWS_*` propias. `./scripts/install.sh --help`
 lista todo.
 
 ```bash
@@ -198,8 +202,10 @@ GOOGLE_CLIENT_SECRET='…' \
 
 **No pisa una instalación.** Si ya existe `.env`, `api.env` o `panel.env`, se niega sin tocar nada (código de salida
 2). Con `--force` los vuelve a escribir a partir de las respuestas, pero conserva del `.env` anterior el nombre de la
-base, los usuarios, las contraseñas de MongoDB y la clave del replica set (la base ya los usa), y nunca reemplaza
-`api.secrets.env` ni `panel.secrets.env`. Lo demás que se haya editado a mano en esos tres archivos se pierde: copiarlo
+base, los usuarios, las contraseñas de MongoDB y la clave del replica set (la base ya los usa), `TASUKE_REGISTRY` y
+`TASUKE_EDGE_SUBNET`, y la topología de MongoDB: con una base externa, su `MONGODB_URI` y `COMPOSE_FILE` (con lo que se
+le haya agregado, como `compose.build.yaml`) siguen salvo que se elija otra (`--mongo`, `MONGODB_URI` o la respuesta a la
+pregunta, que la ofrece por defecto). Nunca reemplaza `api.secrets.env` ni `panel.secrets.env`. Lo demás que se haya editado a mano en esos tres archivos se pierde: copiarlo
 antes. Códigos de salida: 0 terminado, 1 falló un paso (por ejemplo `docker compose config` o el arranque), 2 rechazado
 (configuración existente, o un valor que falta o no es válido).
 
