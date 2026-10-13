@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '../index.js';
+
+const ID = '00000000-0000-7000-8000-0000000000a1';
+const aNotice = {
+  id: ID,
+  kind: 'TICKET_ASSIGNED',
+  ticketId: '00000000-0000-7000-8000-0000000000f1',
+  ticketNumber: 'IBU-1042',
+  productId: '00000000-0000-7000-8000-0000000000e1',
+  createdAt: '2026-10-13T10:00:00.000Z',
+  readAt: null,
+};
+
+/** SP-17: what the panel's bell reads. Minimal on purpose (golden rule 7). */
+describe('agentNotificationSchema', () => {
+  it('accepts an unread and a read notice of each kind', () => {
+    expect(agentNotificationSchema.parse(aNotice)).toEqual(aNotice);
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'CUSTOMER_MESSAGE', readAt: '2026-10-13T10:05:00.000Z' }).readAt).toBe('2026-10-13T10:05:00.000Z');
+  });
+
+  // A response schema is an allowlist: whatever a use case hands over by mistake (a body, an address, the recipient) never leaves.
+  it('strips what it does not declare', () => {
+    expect(JSON.stringify(agentNotificationSchema.parse({ ...aNotice, recipientId: ID, body: 'secret', email: 'jane@acme.test' }))).not.toMatch(/recipientId|secret|jane/);
+  });
+
+  it.each([
+    ['an unknown kind', { kind: 'SOMETHING' }],
+    ['an id that is not a UUID', { id: 'n1' }],
+    ['no number', { ticketNumber: undefined }],
+    ['a date that is not an instant', { createdAt: 'yesterday' }],
+  ])('refuses %s', (_, change) => {
+    expect(agentNotificationSchema.safeParse({ ...aNotice, ...change }).success).toBe(false);
+  });
+});
+
+describe('the list, the count and the query', () => {
+  it('pages with a cursor and carries the unread count', () => {
+    expect(agentNotificationListSchema.parse({ items: [aNotice], nextCursor: null, unreadCount: 3 }).unreadCount).toBe(3);
+    expect(agentNotificationListSchema.safeParse({ items: [], nextCursor: null, unreadCount: -1 }).success).toBe(false);
+    expect(unreadNotificationCountSchema.parse({ unreadCount: 0 })).toEqual({ unreadCount: 0 });
+  });
+
+  it('takes only a limit and a cursor', () => {
+    expect(listMyNotificationsQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
+    expect(listMyNotificationsQuerySchema.safeParse({ unread: 'true' }).success).toBe(false);
+  });
+});

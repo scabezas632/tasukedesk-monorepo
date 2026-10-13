@@ -163,3 +163,5 @@ export {
   updateMailboxRequestSchema,
 } from './mailboxes.js';
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
+export { agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
+export type { AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';

@@ -1,11 +1,10 @@
 /**
- * What an agent is told about (SP-17). The panel's bell shows the kinds it knows and words each one itself (i18n): the notice carries no text.
- * `ESCALATION_OPENED` exists in the policy only until the escalations context does (Phase 3): no event makes one yet.
+ * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. An escalation opened to a team is already a rule
+ * of `NotificationPolicy`; its kind joins this list (and the contract) with the escalations context (Phase 3), when an event makes one.
  */
 export const NotificationKind = {
   TICKET_ASSIGNED: 'TICKET_ASSIGNED',
   CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
-  ESCALATION_OPENED: 'ESCALATION_OPENED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 

@@ -130,6 +130,11 @@ describe('generateOpenApi', () => {
       ['/v1/auth/exchange', 'post', 'authExchange', '200', 'AccessToken', ['401', '404', '422', '429', '500', '503']],
       // A new path (ADR-0016): who is calling. 503 only because a customer's product whose key set cannot be fetched is one, as on every route of the customer.
       ['/v1/me', 'get', 'meGet', '200', 'Me', ['401', '403', '500', '503']],
+      // SP-17: the panel's bell, new paths (additive inside /v1). Agents only: no 503 (no customer key set is ever asked).
+      ['/v1/me/notifications', 'get', 'myNotificationsList', '200', 'AgentNotificationList', ['401', '403', '422', '500']],
+      ['/v1/me/notifications/unread-count', 'get', 'myNotificationsUnreadCount', '200', 'UnreadNotificationCount', ['401', '403', '500']],
+      ['/v1/me/notifications/{id}/read', 'post', 'myNotificationsMarkRead', '204', null, ['401', '403', '404', '422', '500']],
+      ['/v1/me/notifications/read-all', 'post', 'myNotificationsMarkAllRead', '204', null, ['401', '403', '500']],
       ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],

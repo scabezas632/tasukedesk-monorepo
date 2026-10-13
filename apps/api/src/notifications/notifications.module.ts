@@ -18,9 +18,12 @@ import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.s
 import { TicketNotificationDirectory } from '../ticketing/infrastructure/ticket-notification.directory.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
 import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
+import { MyNotificationsController } from './infrastructure/http/my-notifications.controller.js';
 import { AgentNotificationsHandler } from './infrastructure/messaging/agent-notifications.handler.js';
 import { AgentNotificationSchema } from './infrastructure/persistence/agent-notification.schema.js';
 import type { AgentNotificationDoc } from './infrastructure/persistence/agent-notification.schema.js';
@@ -43,9 +46,11 @@ class NotificationHandlerRegistration implements OnModuleInit {
 /**
  * Notifications context (SP-17): the personal notices of agents in the panel. It reacts to ticketing's events through the dispatcher and asks ticketing about tickets
  * through `NotifiedTicketDirectory`, whose adapter ticketing provides over its own store (`TicketStoreModule` exports the model; the module never reads tickets itself).
+ * `GET /v1/me/notifications` and its marks are the panel's bell.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, IdentityModule], // IdentityModule: the agent guard of the controller
+  controllers: [MyNotificationsController],
   providers: [
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
     {
@@ -63,6 +68,26 @@ class NotificationHandlerRegistration implements OnModuleInit {
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator) =>
         new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids }),
       inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR],
+    },
+    {
+      provide: ListMyNotifications,
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory) => new ListMyNotifications({ notifications, tickets }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY],
+    },
+    {
+      provide: CountMyUnreadNotifications,
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory) => new CountMyUnreadNotifications({ notifications, tickets }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY],
+    },
+    {
+      provide: MarkNotificationRead,
+      useFactory: (notices: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock) => new MarkNotificationRead({ notices, tickets, clock }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK],
+    },
+    {
+      provide: MarkAllNotificationsRead,
+      useFactory: (notices: MongoAgentNotifications, clock: Clock) => new MarkAllNotificationsRead({ notices, clock }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK],
     },
     NotificationHandlerRegistration,
   ],

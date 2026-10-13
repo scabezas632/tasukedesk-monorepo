@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+
+/**
+ * What an agent is told about (SP-17): a ticket assigned to them by somebody else, or a public customer message on a ticket they have. Clients must tolerate kinds
+ * they do not know (escalations will add one, ADR-0016: `/v1` only grows) and word each kind themselves: a notice carries no text.
+ */
+export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE']).meta({ id: 'NotificationKind' });
+
+/**
+ * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's
+ * name or address. A response schema is an allowlist: nothing else leaves.
+ */
+export const agentNotificationSchema = z
+  .object({
+    id,
+    kind: notificationKindSchema,
+    ticketId: id,
+    ticketNumber: z.string().min(1),
+    productId: id,
+    createdAt: instant,
+    /** `null` while unread. */
+    readAt: instant.nullable(),
+  })
+  .meta({ id: 'AgentNotification' });
+export type AgentNotification = z.infer<typeof agentNotificationSchema>;
+
+/** A page of `GET /v1/me/notifications`, newest first, and every unread notice the agent may see (not only this page's). */
+export const agentNotificationListSchema = z
+  .object({ items: z.array(agentNotificationSchema), nextCursor: z.string().nullable(), unreadCount: z.number().int().min(0) })
+  .meta({ id: 'AgentNotificationList' });
+export type AgentNotificationList = z.infer<typeof agentNotificationListSchema>;
+
+/** `GET /v1/me/notifications/unread-count`: what the bell polls. */
+export const unreadNotificationCountSchema = z.object({ unreadCount: z.number().int().min(0) }).meta({ id: 'UnreadNotificationCount' });
+export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSchema>;
+
+/** The page of `GET /v1/me/notifications`. STRICT: a parameter nobody declared is refused. */
+export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
