@@ -130,6 +130,11 @@ ya dice de quién es la página. El índice es `{ contactId, productId, createdA
   Cada ticket tiene a lo sumo un seguimiento (índice único parcial): si dos mensajes llegan a la vez, el que pierde lee al ganador
   en una transacción nueva y agrega su mensaje ahí. La respuesta (201) dice el ticket que recibió el mensaje (`ticketId`), para
   que el widget cambie a él.
+- **`WAITING_CUSTOMER`** (P18): el mensaje se agrega y, en la misma transacción, el ticket vuelve a `OPEN` en el estado con
+  el rol `REOPEN`, como transición del sistema registrada con `TicketStatusChanged` (actor `SYSTEM`). En `NEW`, `OPEN` u
+  `ON_HOLD` el ticket no cambia de estado. A la inversa, una respuesta entregada (`ReplyDelivered`) lleva un ticket en `NEW`
+  u `OPEN` al primer estado activo de categoría `WAITING_CUSTOMER` del catálogo, si la versión de su flujo lo referencia
+  (detalle en [05](05-flujos.md), «Estado automático de la conversación»).
 - **`DISCARDED`** (o una cadena que termina en un descartado): 409 `CONVERSATION_CLOSED` en el widget y la API, sin guardar nada y
   sin decir que el ticket fue descartado ni por qué (confirmarlo a quien envía spam es lo que ADR-0024 evita). Por correo (Fase 2)
   el mensaje se guardará sin reabrir y, si el motivo fue `NOT_SUPPORT`, el cliente recibirá un único aviso del sistema: **Fase 2, no
@@ -275,6 +280,7 @@ Nuevo → En progreso ⇄ Esperando cliente
 En progreso ⇄ En revisión interna → Pendiente de comunicar → En progreso | Resuelto
 En progreso → Resuelto            (validador: sin derivaciones abiertas)
 Resuelto → En progreso            (reapertura manual; la del cliente no usa la arista: es una transición del sistema, ADR-0035)
+En progreso → Esperando cliente   (también automática al entregarse una respuesta; el mensaje del cliente lo devuelve, P18)
 Resuelto → Cerrado                (manual en la Fase 1)
 ```
 

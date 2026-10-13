@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../ticket.js';
+import type { TicketSnapshot } from '../ticket.js';
+import { TicketNumber } from '../ticket-number.js';
+import { InvalidTicketDataError } from '../ticketing.errors.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const WAITING = '00000000-0000-7000-8000-0000000000c4';
+const IN_PROGRESS = '00000000-0000-7000-8000-0000000000c3';
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const AGENT = '00000000-0000-7000-8000-0000000000e1';
+
+const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const system = (reason: string) => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason } });
+
+/** A product ticket as the store hands it back (no events recorded), in the category asked for. */
+const ticketIn = (category: StatusCategory, override: Partial<TicketSnapshot> = {}): Ticket => {
+  const opened = expectOk(
+    Ticket.open(
+      {
+        number: expectOk(TicketNumber.of('IBU', 7)),
+        productId: PRODUCT,
+        ownerTeamId: TEAM,
+        statusId: STATUS,
+        workflowVersion: 2,
+        source: 'WEB',
+        contactId: CONTACT,
+        contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+        firstMessageId: '00000000-0000-7000-8000-0000000000d1',
+        firstMessageBody: 'Help',
+      },
+      system('test'),
+    ),
+  );
+  return Ticket.fromSnapshot({ ...opened.toSnapshot(), version: 1, assigneeId: AGENT, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: category, workflowVersion: 2 }, ...override });
+};
+const eventsOf = (ticket: Ticket) => ticket.peekEvents().map((e) => [e.type, e.actor, e.payload]);
+const DISCARDED = { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T10:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 2 } } as const;
+
+// P18: a reply that reached the customer puts the ticket in the product's WAITING_CUSTOMER status, as the system. Only from where the help desk was
+// working it (NEW or OPEN): a ticket the agent parked elsewhere (ON_HOLD), already waiting, SOLVED or CLOSED stays where it is.
+describe('awaitCustomer (a delivered reply: the ticket now waits for its customer)', () => {
+  const awaitIn = (ticket: Ticket, statusId = WAITING, category: string = StatusCategory.WAITING_CUSTOMER) =>
+    ticket.awaitCustomer({ statusId, statusCategory: category as never }, system('reply-delivered-effects'));
+
+  it.each([StatusCategory.NEW, StatusCategory.OPEN])('moves a ticket in category %s to the waiting status, recording the change of status as the system', (category) => {
+    const ticket = ticketIn(category);
+    const before = ticket.toSnapshot();
+    expect(expectOk(awaitIn(ticket))).toBe(true);
+    expect(ticket.toSnapshot()).toEqual({ ...before, state: { type: 'PRODUCT', statusId: WAITING, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 2 } });
+    expect(eventsOf(ticket)).toEqual([
+      [
+        'ticketing.ticket-status-changed',
+        { type: 'SYSTEM', id: 'reply-delivered-effects' },
+        { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: WAITING, from: category, to: 'WAITING_CUSTOMER', workflowVersion: 2 },
+      ],
+    ]);
+  });
+
+  it.each([StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD, StatusCategory.SOLVED, StatusCategory.CLOSED])('leaves a ticket in category %s where it is', (category) => {
+    const ticket = ticketIn(category);
+    const before = ticket.toSnapshot();
+    expect(expectOk(awaitIn(ticket))).toBe(false);
+    expect(ticket.toSnapshot()).toEqual(before);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+
+  it('leaves a DISCARDED ticket and one in triage where they are', () => {
+    for (const ticket of [ticketIn(StatusCategory.NEW, { state: DISCARDED }), ticketIn(StatusCategory.NEW, { state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null })]) {
+      expect(expectOk(awaitIn(ticket))).toBe(false);
+      expect(ticket.peekEvents()).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['a status that is not a UUID', 'esperando', StatusCategory.WAITING_CUSTOMER, 'statusId'],
+    ['a SOLVED target (golden rule 6 is never skipped by the system)', WAITING, StatusCategory.SOLVED, 'statusCategory'],
+    ['an OPEN target', WAITING, StatusCategory.OPEN, 'statusCategory'],
+  ])('refuses %s, changing nothing', (_, statusId, category, field) => {
+    const ticket = ticketIn(StatusCategory.OPEN);
+    expect(expectErr(awaitIn(ticket, statusId, category), InvalidTicketDataError).field).toBe(field);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+});
+
+// P18: a customer who writes on a ticket that waited for them puts it back to work, in the OPEN status the product gave the REOPEN role. Only from
+// WAITING_CUSTOMER: a SOLVED ticket is reopened (ADR-0035, `reopen`), and a ticket the agent parked in ON_HOLD stays parked.
+describe('resumeForCustomer (a customer message on a ticket that waited for them)', () => {
+  const resumeIn = (ticket: Ticket, statusId = IN_PROGRESS, category: string = StatusCategory.OPEN) =>
+    ticket.resumeForCustomer({ statusId, statusCategory: category as never }, system('customer-message'));
+
+  it('moves a WAITING_CUSTOMER ticket to the OPEN status, keeping its assignee and version, and records the change as the system', () => {
+    const ticket = ticketIn(StatusCategory.WAITING_CUSTOMER);
+    const before = ticket.toSnapshot();
+    expect(expectOk(resumeIn(ticket))).toBe(true);
+    expect(ticket.toSnapshot()).toEqual({ ...before, state: { type: 'PRODUCT', statusId: IN_PROGRESS, statusCategory: 'OPEN', workflowVersion: 2 } });
+    expect(eventsOf(ticket)).toEqual([
+      [
+        'ticketing.ticket-status-changed',
+        { type: 'SYSTEM', id: 'customer-message' },
+        { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: IN_PROGRESS, from: 'WAITING_CUSTOMER', to: 'OPEN', workflowVersion: 2 },
+      ],
+    ]);
+  });
+
+  it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.ON_HOLD, StatusCategory.SOLVED, StatusCategory.CLOSED])('leaves a ticket in category %s where it is', (category) => {
+    const ticket = ticketIn(category);
+    const before = ticket.toSnapshot();
+    expect(expectOk(resumeIn(ticket))).toBe(false);
+    expect(ticket.toSnapshot()).toEqual(before);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+
+  it.each([
+    ['a status that is not a UUID', 'en-progreso', StatusCategory.OPEN, 'statusId'],
+    ['a target that is not OPEN', IN_PROGRESS, StatusCategory.SOLVED, 'statusCategory'],
+  ])('refuses %s, changing nothing', (_, statusId, category, field) => {
+    const ticket = ticketIn(StatusCategory.WAITING_CUSTOMER);
+    expect(expectErr(resumeIn(ticket, statusId, category), InvalidTicketDataError).field).toBe(field);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+});

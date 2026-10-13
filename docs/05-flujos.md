@@ -29,8 +29,8 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
 4. `ReceiveEmail`: un `Message-ID` ya recibido en la organización no escribe nada. Busca el ticket por los `Message-ID`
    guardados a los que responde, por el número de nuestro `Message-ID` o por la subdirección (`soporte+IBU-1042@`),
    nunca por el asunto. Si el remitente pasó SPF o DKIM alineado (según `mx.google.com`) y participa del ticket, el
-   correo se agrega (un agente activo de la organización deja una nota interna; un `SOLVED` se reabre, un `CLOSED` pasa
-   a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
+   correo se agrega (un agente activo de la organización deja una nota interna; un `SOLVED` se reabre, un
+   `WAITING_CUSTOMER` vuelve a `OPEN`, un `CLOSED` pasa a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
    verificado» cuando no pasó.
 5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
    entregaron: un corte a mitad se vuelve a leer (sin duplicar nada).
@@ -140,10 +140,10 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
    producto, en el hilo de Gmail del cliente, con `In-Reply-To`/`References`, la cita del último mensaje del cliente,
    el número al pie y, si la casilla lo activa (apagado por defecto), `Reply-To` con subdirección; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
    de reenviar un intento dudoso busca el envío por su registro y en los enviados por `rfc822msgid:`.
-6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): hoy,
-   la primera respuesta del SLA, el conteo de mensajes y la última actividad del ticket. El cambio de estado
-   y las notificaciones se agregarán ahí cuando existan; ningún documento fija aún a qué estado pasa el
-   ticket. Un fallo transitorio se reintenta a los 1, 5 y 15 minutos (4 intentos); agotados, o ante un
+6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): la
+   primera respuesta del SLA, el conteo de mensajes, la última actividad del ticket y el cambio de estado
+   automático (ver «Estado automático de la conversación»). Las notificaciones se agregarán ahí cuando
+   existan. Un fallo transitorio se reintenta a los 1, 5 y 15 minutos (4 intentos); agotados, o ante un
    fallo permanente, la respuesta pasa a `FAILED` con `ReplyFailed` (un motivo de un conjunto cerrado) y sin
    efectos. Un canal no disponible (casilla desconectada) pausa la entrega sin gastar intentos. La mesa de
    ayuda dueña puede reenviar una respuesta `FAILED` (`FAILED → SCHEDULED`, inmediata).
@@ -151,10 +151,30 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
 
 Cancelar y enviar usan la misma actualización condicional: exactamente uno gana.
 
+## Estado automático de la conversación (P18)
+
+El estado sigue a la conversación sin que el agente lo mueva. Son transiciones del sistema (actor `SYSTEM`, como
+la reapertura de ADR-0035): no usan aristas, condiciones ni validadores del flujo, se registran como cualquier cambio
+de estado (`ticketing.ticket-status-changed`, con su entrada de auditoría) y nunca llevan a `SOLVED` (regla de oro 6).
+Las reglas leen categorías, nunca nombres (regla de oro 5).
+
+1. **Respuesta entregada** (`ReplyDelivered`, nunca al programarla, regla de oro 4): un ticket en `NEW` u `OPEN` pasa
+   al estado de espera del producto: el primer estado **activo** de categoría `WAITING_CUSTOMER` del catálogo, en
+   el orden en que se crearon (la semilla da «Esperando cliente»; si se archiva, el siguiente). El catálogo solo tiene
+   un estado por defecto para `NEW` y ningún rol de sincronización para la espera, por eso la regla es por categoría y
+   orden. Si la versión del flujo del ticket no referencia ese estado, el ticket no se mueve (no podría salir de él).
+   Una respuesta entregada a un ticket en `WAITING_CUSTOMER`, `ON_HOLD` o `SOLVED` no cambia su estado.
+2. **Mensaje del cliente** (widget, API o correo): un ticket en `WAITING_CUSTOMER` vuelve a `OPEN`, al estado con el
+   rol `REOPEN` del producto (el mismo de la reapertura; la semilla lo da a «En progreso»). Si la versión del flujo no
+   lo referencia, se mueve igual y se deja un aviso en el log con ids solamente, como en la reapertura. Un `SOLVED` se
+   reabre según ADR-0035 (`TicketReopened`), un `CLOSED` pasa a su seguimiento y un `NEW`, `OPEN` u `ON_HOLD` no cambia:
+   un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
+3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
+
 ## Automatizaciones
 
-- **Por evento:** cliente responde en `WAITING_CUSTOMER` → pasa a `OPEN`; prioridad
-  crítica → notificar al canal de incidentes.
+- **Por evento:** cliente responde en `WAITING_CUSTOMER` → pasa a `OPEN` (ya es una regla fija del sistema, ver
+  «Estado automático de la conversación»); prioridad crítica → notificar al canal de incidentes.
 - **Por tiempo:** 3 días en `WAITING_CUSTOMER` → recordatorio; 7 días → `SOLVED`;
   5 días en `SOLVED` → `CLOSED`. SLA por vencer → aviso por mensaje directo.
 

@@ -206,6 +206,22 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  // P18: the status a delivered reply puts a ticket in, with the category the ticket will keep.
+  describe('ProductsStatusDirectory.waitingCustomerStatusOf (ApplyReplyDeliveredEffects: where a ticket waits for its customer)', () => {
+    it('answers the earliest active WAITING_CUSTOMER status of THE product, and None for a product without statuses and ids that are not ids', async () => {
+      const { productId, ids } = await seedProduct();
+      const other = await seedProduct({ prefix: 'OTH' });
+      const bare = await seedProduct({ prefix: 'BAR', catalog: false });
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.waitingCustomerStatusOf(productId)).unwrap()).toEqual({ statusId: ids.WAITING_CUSTOMER, statusCategory: 'WAITING_CUSTOMER' });
+      expect((await directory.waitingCustomerStatusOf(other.productId)).unwrap().statusId).toBe(other.ids.WAITING_CUSTOMER);
+      expect((await directory.waitingCustomerStatusOf(bare.productId)).isNone()).toBe(true);
+      expect((await directory.waitingCustomerStatusOf(GHOST)).isNone()).toBe(true);
+      catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect((await directory.waitingCustomerStatusOf('not-a-uuid')).isNone()).toBe(true);
+    });
+  });
+
   describe('ProductsStatusDirectory.isActive (RestoreDiscardedTicket: the status a discarded ticket had still takes tickets)', () => {
     it('is true for an active status of the product, and false for an archived one, one of another product, an unknown one and ids that are not ids', async () => {
       const { productId, ids } = await seedProduct();

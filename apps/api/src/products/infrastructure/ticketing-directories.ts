@@ -8,7 +8,7 @@ import type { ProductReader } from '../application/ports/product.reader.js';
 import type { TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../ticketing/application/ports/workflow.directory.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
-import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReadiness } from '../application/product-readiness.js';
 import type { ProductRepository } from '../domain/product.repository.js';
@@ -92,6 +92,15 @@ export class ProductsStatusDirectory implements StatusDirectory {
     const statusCategory = catalog.unwrap().categoryOf(statusId);
     if (statusCategory === undefined) throw new Error(`The product ${product} has a reopen status its statuses do not have`); // the catalog's own invariant: a bug of ours
     return Some({ statusId, statusCategory });
+  }
+
+  /** The status a delivered reply puts a ticket in (P18): the catalog's earliest active WAITING_CUSTOMER status, with its category. */
+  async waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    const catalog = await this.catalogs.findByProduct(product);
+    if (catalog.isNone()) return None;
+    return Some({ statusId: catalog.unwrap().waitingCustomerStatusId(), statusCategory: StatusCategory.WAITING_CUSTOMER });
   }
 
   /** The status exists in the product's catalog and was not archived: it takes new tickets. A ticket that was discarded in it can go back only if it still does (ADR-0024). */

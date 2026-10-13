@@ -95,6 +95,19 @@ export class FakeStatusDirectory implements StatusDirectory {
     const found = this.reopen.get(productId);
     return Promise.resolve(found === undefined ? None : Some(found));
   }
+
+  private readonly waiting = new Map<string, string>();
+
+  /** The status of the product a delivered reply puts a ticket in (P18), of category WAITING_CUSTOMER. A product that never set one has none. */
+  setWaitingCustomer(productId: string, statusId: string): void {
+    this.set(productId, statusId, 'WAITING_CUSTOMER');
+    this.waiting.set(productId, statusId);
+  }
+
+  waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const statusId = this.waiting.get(productId);
+    return Promise.resolve(statusId === undefined ? None : Some({ statusId, statusCategory: 'WAITING_CUSTOMER' as const }));
+  }
 }
 
 /** Team members, set by the test. */

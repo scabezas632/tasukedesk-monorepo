@@ -106,8 +106,10 @@ export interface FollowUpDependencies {
   readonly scheduler?: Scheduler;
 }
 
-/** The actor of the transition that reopens a SOLVED ticket (ADR-0035): the system, not the customer, whose own event is the message. */
-/** The actor of the reopening a customer message causes: the system, in the tenant of the change (ADR-0030). */
+/**
+ * The actor of the move a customer message causes (reopening a SOLVED ticket, ADR-0035; resuming a WAITING_CUSTOMER one, P18): the system, not the customer,
+ * whose own event is the message, in the tenant of the change (ADR-0030).
+ */
 const reopenActor = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'customer-message' });
 /**
  * A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. Only the refusal
@@ -135,9 +137,11 @@ const MAX_CHAIN = 1000;
  *   ticket is unique (the store's key), so under a race the loser reads the winner in a new transaction and adds its message there.
  * - DISCARDED, or a chain that ends in a discarded ticket (section 3): `ConversationClosedError`, nothing is stored, and the customer is told nothing of
  *   the discard.
+ * - WAITING_CUSTOMER (P18): the message is added and the ticket goes back to work, in the same transaction, in the same REOPEN status, as a change of status
+ *   of the SYSTEM (`ticket-status-changed`). Any other category (NEW, OPEN, ON_HOLD) only takes the message: a ticket the agent parked stays parked.
  *
  * The message announces itself (`customer-message-added`), except the first message of a new follow-up, which `ticket-opened` names (ADR-0034 section 3);
- * the ticket records `ticket-reopened` when it moves and otherwise only counts the message.
+ * the ticket records `ticket-reopened` or `ticket-status-changed` when it moves and otherwise only counts the message.
  */
 export class AddCustomerMessage {
   constructor(
@@ -253,6 +257,7 @@ export class AddCustomerMessage {
       const reopened = await this.reopen(ticket, message.unwrap().id, ctx);
       if (reopened.isErr()) return reopened;
     }
+    if (category === StatusCategory.WAITING_CUSTOMER) await this.resume(ticket, ctx);
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket;
     const savedMessage = extras === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
@@ -319,6 +324,22 @@ export class AddCustomerMessage {
     if (savedMessage.isErr()) return savedMessage;
     await extras?.files.link({ messageId: firstMessageId, ticketId: ticket.id });
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
+  }
+
+  /**
+   * P18: the customer answered a ticket that waited for them, which goes back to work in the status with the REOPEN role (the OPEN status a customer message
+   * puts a ticket back in), as a change of status of the system; a version that does not know it is reported after the commit, as for a reopening.
+   */
+  private async resume(ticket: Ticket, ctx: DomainContext): Promise<void> {
+    const productId = ticket.productId as string; // a ticket with a status has a product
+    const target = await this.statuses.reopenStatusOf(productId);
+    if (target.isNone()) throw new Error(`The product ${productId} has no reopen status`); // a catalog always has one: a bug of ours, never an outcome
+    const { workflowVersion } = ticket.placeInWorkflow().unwrap(); // it was just accepted as a WAITING_CUSTOMER product ticket
+    // An active OPEN status of the product: a refusal is a bug of ours, never an outcome.
+    if (!ticket.resumeForCustomer(target.unwrap(), { ...ctx, actor: reopenActor(ctx.tenantId) }).unwrap()) return;
+    if (!(await this.workflows.referencesStatus(productId, workflowVersion, target.unwrap().statusId))) {
+      this.unitOfWork.afterCommit(() => this.logger.warn('ticket_reopened_outside_its_workflow', { ticketId: ticket.id, productId, workflowVersion }));
+    }
   }
 
   /** Puts the SOLVED ticket back in the status with the REOPEN role, as the system, and reports (after the commit) a version that does not know it. */

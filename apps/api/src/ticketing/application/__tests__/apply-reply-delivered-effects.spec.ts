@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -18,6 +18,7 @@ import { ApplyReplyDeliveredEffects } from '../apply-reply-delivered-effects.js'
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const WAITING = '00000000-0000-7000-8000-0000000000c4';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const FIRST = '00000000-0000-7000-8000-0000000000d8';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
@@ -27,6 +28,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
   let messages: InMemoryMessageRepository;
   let replyId: string;
   let statuses: FakeStatusDirectory;
+  let workflows: FakeWorkflowDirectory;
   let apply: ApplyReplyDeliveredEffects;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -38,8 +40,11 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     tickets = new InMemoryTicketRepository();
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    statuses.setWaitingCustomer(PRODUCT, WAITING);
+    workflows = new FakeWorkflowDirectory();
+    workflows.reference(PRODUCT, 1, WAITING);
     messages = new InMemoryMessageRepository();
-    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, unitOfWork: new InMemoryUnitOfWork(), contexts });
+    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts });
     const opened = expectOk(
       Ticket.open(
         {
@@ -59,6 +64,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     );
     expectOk(await tickets.save(opened));
     ticketId = opened.id;
+    tickets.outbox.length = 0;
     replyId = await deliveredReply();
   });
 
@@ -105,6 +111,57 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     const before = (await tickets.findById(ticketId)).unwrap().toSnapshot();
     expect(expectOk(await apply.execute(command()))).toEqual({ applied: false });
     expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toEqual(before);
+  });
+
+  /** The stored ticket is now in a status of this category (as the agent left it), and the products context agrees. */
+  const placeIn = async (category: StatusCategory): Promise<void> => {
+    const stored = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: category, workflowVersion: 1 } })));
+    statuses.set(PRODUCT, STATUS, category);
+    tickets.outbox.length = 0;
+  };
+  const statusChanges = () => tickets.outbox.filter((e) => e.type === 'ticketing.ticket-status-changed').map((e) => [e.actor, e.payload]);
+  const stateOf = async () => (await tickets.findById(ticketId)).unwrap().toSnapshot().state;
+
+  // P18: once the reply reached the customer (never when it was only scheduled, golden rule 4), the ticket waits for them.
+  describe('the ticket now waits for its customer (P18)', () => {
+    it.each([StatusCategory.NEW, StatusCategory.OPEN])('moves a ticket in category %s to the product\'s waiting status, recorded as a change of status of the system', async (category) => {
+      await placeIn(category);
+      expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+      expect(await stateOf()).toEqual({ type: 'PRODUCT', statusId: WAITING, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 1 });
+      expect(statusChanges()).toEqual([
+        [{ type: 'SYSTEM', id: 'reply-delivered-effects' }, { ticketId, productId: PRODUCT, fromStatusId: STATUS, toStatusId: WAITING, from: category, to: 'WAITING_CUSTOMER', workflowVersion: 1 }],
+      ]);
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ firstResponseAt: deliveredAt, messageCount: 2 });
+    });
+
+    it('moves it once: a repeated ReplyDelivered and a second reply record no other change of status', async () => {
+      await placeIn(StatusCategory.OPEN);
+      const second = await deliveredReply();
+      expectOk(await apply.execute(command()));
+      expectOk(await apply.execute(command()));
+      expectOk(await apply.execute(command({ messageId: second })));
+      expect(statusChanges()).toHaveLength(1);
+    });
+
+    // Conservative rule (no document says otherwise): a ticket the agent parked elsewhere stays where they left it; SOLVED never moves backwards.
+    it.each([StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD, StatusCategory.SOLVED])('leaves a ticket in category %s where it is, and still applies the other effects', async (category) => {
+      await placeIn(category);
+      expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+      expect(await stateOf()).toMatchObject({ statusId: STATUS, statusCategory: category });
+      expect(statusChanges()).toEqual([]);
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ firstResponseAt: deliveredAt, messageCount: 2 });
+    });
+
+    // A system move needs no edge, but a ticket must be able to leave the status it is put in: never into one its workflow version does not know.
+    it('leaves the ticket where it is when its workflow version does not reference the waiting status', async () => {
+      await placeIn(StatusCategory.OPEN);
+      workflows = new FakeWorkflowDirectory();
+      apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts });
+      expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
+      expect(await stateOf()).toMatchObject({ statusId: STATUS, statusCategory: 'OPEN' });
+      expect(statusChanges()).toEqual([]);
+    });
   });
 
   it('answers "not found" for a ticket that does not exist', async () => {

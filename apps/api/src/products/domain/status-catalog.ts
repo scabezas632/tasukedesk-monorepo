@@ -149,6 +149,17 @@ export class StatusCatalog extends AggregateRoot<string> {
     return holder.id;
   }
 
+  /**
+   * The status a delivered reply puts a ticket in to wait for its customer (P18). The catalog keeps a default for NEW only and no sync role for this, so
+   * the rule is by category and order, never by name (golden rule 5): the earliest ACTIVE status of category WAITING_CUSTOMER (the seeded "Esperando
+   * cliente" until it is archived). There is always one: a category never loses its last active status.
+   */
+  waitingCustomerStatusId(): string {
+    const status = this.state.statuses.find((s) => s.category === StatusCategory.WAITING_CUSTOMER && !s.archived);
+    if (status === undefined) throw new Error('The status catalog has no active waiting status'); // `fromSnapshot` refuses such a catalog: a bug of ours
+    return status.id;
+  }
+
   /** The category of an ACTIVE status; `undefined` for an archived or unknown one. What a workflow asks before it points at a status. */
   activeCategoryOf(statusId: string): StatusCategory | undefined {
     const status = this.find(statusId);

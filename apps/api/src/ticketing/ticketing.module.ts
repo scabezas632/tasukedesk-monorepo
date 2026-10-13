@@ -454,9 +454,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ApplyReplyDeliveredEffects,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, unitOfWork, contexts }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     // The e-mail channel's way in (ADR-0048 §3-7): the e-mail context reads and decides, this use case writes.
     {

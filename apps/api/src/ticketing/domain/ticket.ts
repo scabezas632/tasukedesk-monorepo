@@ -569,6 +569,25 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
+   * A reply reached the customer (P18, run on `ReplyDelivered`, golden rule 4): the ticket now waits for them, in the WAITING_CUSTOMER status the use
+   * case chose. Only a ticket the help desk was working (NEW or OPEN) moves; one the agent parked elsewhere (ON_HOLD), already waiting, SOLVED, CLOSED,
+   * DISCARDED or in triage stays where it is (`false`). Like the reopening, a transition of the SYSTEM: no edge, condition or validator of the workflow,
+   * and the target can never be SOLVED (golden rule 6). Recorded as any other change of status.
+   */
+  awaitCustomer(into: StatusMove, ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
+    return this.moveAsSystem(into, StatusCategory.WAITING_CUSTOMER, [StatusCategory.NEW, StatusCategory.OPEN], ctx);
+  }
+
+  /**
+   * The customer wrote on a ticket that waited for them (P18): it goes back to work, in the OPEN status the use case chose (the one with the REOPEN
+   * role). Only from WAITING_CUSTOMER: a SOLVED ticket is reopened instead (`reopen`, ADR-0035) and a ticket the agent parked in ON_HOLD stays parked
+   * (`false`). A transition of the SYSTEM, recorded as any other change of status.
+   */
+  resumeForCustomer(into: StatusMove, ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
+    return this.moveAsSystem(into, StatusCategory.OPEN, [StatusCategory.WAITING_CUSTOMER], ctx);
+  }
+
+  /**
    * Where the ticket is in its workflow: the status, its category and the version it runs on. A ticket that is not in one (DISCARDED,
    * or in triage) or that is CLOSED (immutable, docs/03) is not modifiable and answers why. The use case that moves a ticket asks it
    * first, because the workflow it evaluates is the one of this version and from this status.
@@ -661,6 +680,17 @@ export class Ticket extends AggregateRoot<string> {
 
   toSnapshot(): TicketSnapshot {
     return copy({ ...this.state, version: this.version });
+  }
+
+  /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */
+  private moveAsSystem(into: StatusMove, to: StatusCategory, from: readonly StatusCategory[], ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
+    if (!isCanonicalUuid(into.statusId)) return invalid('statusId');
+    if (into.statusCategory !== to) return invalid('statusCategory');
+    const current = this.state.state;
+    if (current.type !== TicketStateType.PRODUCT || !from.includes(current.statusCategory) || current.statusId === into.statusId) return Ok(false);
+    // A product ticket outside CLOSED, a valid id and category: the move cannot be refused, and it records `ticket-status-changed` like any other.
+    this.transitionTo(into, ctx).unwrap();
+    return Ok(true);
   }
 
   private blockedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | undefined {

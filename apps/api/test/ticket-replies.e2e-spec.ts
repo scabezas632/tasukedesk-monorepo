@@ -50,6 +50,28 @@ describe('tickets through the app: replies to the customer', () => {
     expect(await w.stored(ticketId)).toMatchObject({ firstResponseAt: w.clock.now(), messageCount: 2 });
   });
 
+  // P18: the status follows the conversation, as changes of status of the system: a delivered reply (never a scheduled one) waits for the customer, and
+  // the customer's answer puts the ticket back to work in the product's REOPEN status.
+  it('moves the ticket to the waiting status once the reply is delivered, and back to work when the customer answers', async () => {
+    const ticketId = await openAsCustomer();
+    expect((await agentView(ticketId)).statusCategory).toBe('NEW');
+    await replyAs(w.ada, ticketId).expect(201);
+    expect((await agentView(ticketId)).statusCategory).toBe('NEW'); // scheduled only: nothing moves (golden rule 4)
+    w.clock.advance({ seconds: 10 });
+    await runner.runDue();
+    await w.dispatcher.drain();
+    expect((await agentView(ticketId)).statusCategory).toBe('WAITING_CUSTOMER');
+
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Thanks, it is still charged twice' }).expect(201);
+    expect((await agentView(ticketId)).statusCategory).toBe('OPEN');
+    await w.dispatcher.drain();
+    const changes = (await w.audit.listByAggregate('Ticket', ticketId)).filter((e) => e.eventType === 'ticketing.ticket-status-changed');
+    expect(changes.map((e) => e.actor)).toEqual([
+      { type: 'SYSTEM', id: 'reply-delivered-effects' },
+      { type: 'SYSTEM', id: 'customer-message' },
+    ]);
+  });
+
   it('keeps every event and audit entry free of the reply text, the signature and the customer (golden rule 7)', async () => {
     const ticketId = await openAsCustomer();
     const { id } = replyScheduledSchema.parse((await replyAs(w.ada, ticketId).expect(201)).body);

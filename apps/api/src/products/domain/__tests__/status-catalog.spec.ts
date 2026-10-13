@@ -245,6 +245,18 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       expect(catalog.reopenStatusId()).toBe(ids.IN_PROGRESS);
     });
 
+    // P18: a delivered reply puts a ticket in the product's waiting status. The catalog has no default per category except NEW, so the rule is the
+    // earliest ACTIVE status of category WAITING_CUSTOMER in the catalog's order (the seeded "Esperando cliente" until it is archived).
+    it('answers the earliest active WAITING_CUSTOMER status as the waiting status, whatever it is called', () => {
+      const { catalog, ids } = seeded();
+      expect(catalog.waitingCustomerStatusId()).toBe(ids.WAITING_CUSTOMER);
+      const later = expectOk(catalog.addStatus({ name: 'Esperando datos', category: 'WAITING_CUSTOMER' }, ctx()));
+      expectOk(catalog.renameStatus(ids.WAITING_CUSTOMER, 'Respondido', ctx()));
+      expect(catalog.waitingCustomerStatusId()).toBe(ids.WAITING_CUSTOMER);
+      expectOk(catalog.archiveStatus(ids.WAITING_CUSTOMER, ctx()));
+      expect(catalog.waitingCustomerStatusId()).toBe(later);
+    });
+
     it('answers the category of an ACTIVE status only: an archived or unknown one has none to offer a workflow', () => {
       const { catalog } = seeded();
       const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));

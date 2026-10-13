@@ -12,6 +12,11 @@ export interface StatusDirectory {
    * with its category (OPEN) so the ticket keeps the category it will be in. `None` for a product without statuses, an unknown one or an id that is not one.
    */
   reopenStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
+  /**
+   * The status a delivered reply puts a ticket in to wait for its customer (P18): the earliest active status of category WAITING_CUSTOMER of the product
+   * (there is no default per category but NEW), with its category. `None` for a product without statuses, an unknown one or an id that is not one.
+   */
+  waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   /** The status exists in the product and is ACTIVE: an archived or unknown one takes no new tickets, and a discarded ticket goes back only to one that does (ADR-0024). */
