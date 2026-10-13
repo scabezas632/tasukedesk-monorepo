@@ -1,6 +1,7 @@
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
@@ -10,6 +11,35 @@ import { AGENT_MODEL } from '../identity/identity.tokens.js';
 import type { AgentDoc } from '../identity/infrastructure/persistence/agent.schema.js';
 import type { Model } from 'mongoose';
 import { SlackUserDirectory } from './application/slack-user-directory.js';
+import { PostSlackThreadUpdate } from './application/post-slack-thread-update.js';
+import type { TicketDigests } from './application/ports/slack-threads.js';
+import { SlackThreadEventsHandler } from './infrastructure/messaging/slack-thread-events.handler.js';
+import { SlackThreadUpdateTaskHandler } from './infrastructure/messaging/slack-thread-update.task-handler.js';
+import { MongoSlackThreads, SlackThreadSchema } from './infrastructure/persistence/mongo-slack-threads.js';
+import type { SlackThreadDoc } from './infrastructure/persistence/mongo-slack-threads.js';
+import { InMemoryChannelPace } from './infrastructure/threads/in-memory-channel-pace.js';
+import { MrkdwnThreadComposer } from './infrastructure/threads/mrkdwn-thread-composer.js';
+import { StoreTicketDigests } from './infrastructure/ticket-digests.js';
+import { WebApiSlackPoster } from './infrastructure/web-api/slack-poster.js';
+import { ContactsModule } from '../contacts/contacts.module.js';
+import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
+import type { CompanyRepository } from '../contacts/domain/company.repository.js';
+import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
+import type { ProductRepository } from '../products/domain/product.repository.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
+import type { MessageRepository } from '../ticketing/domain/message.repository.js';
+import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { TenantAgentsByEmail } from './infrastructure/agents-by-email.directory.js';
 import { WebApiSlackUserProfiles } from './infrastructure/web-api/slack-user-profiles.js';
 import { ProductsModule } from '../products/products.module.js';
@@ -53,14 +83,31 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { SLACK_THREAD_EVENTS, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
+
+/** Registers the consumer of the ticketing events and the handler of the post tasks before the dispatcher and the scheduler start. */
+@Injectable()
+class SlackHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(SLACK_THREAD_EVENTS) private readonly threadEvents: SlackThreadEventsHandler,
+    @Inject(SLACK_THREAD_UPDATE_TASKS) private readonly threadTasks: SlackThreadUpdateTaskHandler,
+  ) {}
+
+  onModuleInit(): void {
+    this.events.register(this.threadEvents);
+    this.tasks.register(this.threadTasks);
+  }
+}
 
 /**
  * Slack, an optional integration of the agents (ADR-0037, ADR-0054): the installation's own app, its two tokens saved sealed from the «Instalación» page. An
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
@@ -120,7 +167,33 @@ import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY
         new SlackUserDirectory(new WebApiSlackUserProfiles(clients, app), new TenantAgentsByEmail(new TenantScopedCollection(agents, tenants)), clock),
       inject: [SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, AGENT_MODEL, TENANT_CONTEXT, CLOCK],
     },
+    // docs/06, ADR-0054 §8: a thread per ticket, its updates as replies, posted by the scheduler at each channel's pace.
+    {
+      provide: SLACK_TICKET_DIGESTS,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, products: ProductRepository, companies: CompanyRepository, agents: AgentDirectory): TicketDigests =>
+        new StoreTicketDigests({ tickets, messages, products, companies, agents }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY],
+    },
+    {
+      provide: PostSlackThreadUpdate,
+      useFactory: (app: InstallationSlackApp, digests: TicketDigests, bindings: SlackChannelBindings, models: TenantModels, tenants: TenantContext, clients: SlackWebClients, config: ConfigType<typeof slackConfig>, clock: Clock) =>
+        new PostSlackThreadUpdate({
+          connected: () => app.tokens() !== undefined,
+          tickets: digests,
+          bindings,
+          threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
+          poster: new WebApiSlackPoster(clients, app),
+          pace: new InMemoryChannelPace(),
+          composer: new MrkdwnThreadComposer(config.locale, config.panelUrl),
+          clock,
+          logger: new NestAppLogger('SlackThreads'),
+        }),
+      inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, slackConfig.KEY, CLOCK],
+    },
+    { provide: SLACK_THREAD_EVENTS, useFactory: (scheduler: Scheduler, app: InstallationSlackApp) => new SlackThreadEventsHandler(scheduler, () => app.tokens() !== undefined), inject: [SCHEDULER, INSTALLATION_SLACK_APP] },
+    { provide: SLACK_THREAD_UPDATE_TASKS, useFactory: (post: PostSlackThreadUpdate) => new SlackThreadUpdateTaskHandler(post), inject: [PostSlackThreadUpdate] },
+    SlackHandlerRegistration,
   ],
-  exports: [INSTALLATION_SLACK_APP, SlackUserDirectory],
+  exports: [INSTALLATION_SLACK_APP, SlackUserDirectory, PostSlackThreadUpdate],
 })
 export class SlackModule {}

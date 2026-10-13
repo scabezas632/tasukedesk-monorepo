@@ -1,0 +1,121 @@
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { FakeSlackServer } from './support/fake-slack-server.js';
+import { SECRET_BODY, SECRET_EMAIL, SECRET_NOTE } from './support/ticketing-world.js';
+
+const BOT = 'xoxb-e2e-bot';
+const APP = 'xapp-e2e-app';
+const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
+
+/** docs/06, ADR-0054 §8 through the real app, the outbox, the scheduler and a fake of Slack: a thread per ticket, its updates as replies. */
+describe('the Slack thread of a ticket', () => {
+  const slack = new FakeSlackServer({ botToken: BOT, appToken: APP });
+  beforeAll(async () => {
+    await slack.start();
+  });
+  afterAll(async () => {
+    await slack.stop();
+  });
+  const world = configurationWorld({
+    secretSealing: sealing,
+    scheduler: { enabled: false },
+    slack: {
+      panelUrl: 'https://desk.example.com',
+      get apiUrl() {
+        return slack.apiUrl;
+      },
+    },
+  });
+  const { w } = world;
+  let runner: ScheduledTaskRunner;
+
+  beforeAll(() => {
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+  });
+  beforeEach(async () => {
+    slack.reset();
+    slack.addChannel({ id: 'C0SUPPORT', name: 'soporte-aaa' });
+    slack.addChannel({ id: 'C0SHARED', name: 'acme-compartido', isExtShared: true });
+    await Promise.all(['slack_channel_bindings', 'slack_threads', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await w.http.put('/v1/installation/slack').set(world.owner).send({ botToken: BOT, appToken: APP }).expect(200);
+  });
+
+  /** Lets the outbox reach the Slack consumer, then runs the post tasks, each channel at its pace (a second apart). */
+  const deliver = async (): Promise<void> => {
+    await w.dispatcher.drain();
+    for (let round = 0; round < 10; round += 1) {
+      await runner.runDue();
+      w.clock.advance({ seconds: 1 });
+    }
+  };
+  const chooseProductChannel = async (channelId: string) => w.http.put(`/v1/products/${w.productA}/slack-channel`).set(await world.productAdminOf(w.productA)).send({ channelId }).expect(200);
+  const openAsCustomer = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL })).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+
+  it('opens a thread in the product channel and mirrors the updates as replies, never the contact\'s e-mail', async () => {
+    await chooseProductChannel('C0SUPPORT');
+    const ticketId = await openAsCustomer();
+    await deliver();
+
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: SECRET_NOTE }).expect(201);
+    await deliver();
+
+    const [parent, ...replies] = slack.posts;
+    expect(parent).toMatchObject({ channel: 'C0SUPPORT', threadTs: undefined });
+    expect(parent?.text).toContain('*AAA-');
+    expect(parent?.text).toContain(`<https://desk.example.com/inbox/${ticketId}|Abrir en Tasuke Desk>`);
+    expect(replies.map((reply) => reply.threadTs)).toEqual([parent?.ts, parent?.ts]);
+    expect(replies.map((reply) => reply.text.split('\n')[0])).toEqual([':bust_in_silhouette: Asignado a Ada Lovelace', ':memo: Nota interna de Ada Lovelace:']);
+    expect(JSON.stringify(slack.posts)).not.toContain(SECRET_EMAIL);
+    expect(slack.calls.filter((call) => call.method === 'chat.postMessage').every((call) => call.token === BOT)).toBe(true);
+  });
+
+  it('posts once per event: a redelivered outbox event schedules nothing more', async () => {
+    await chooseProductChannel('C0SUPPORT');
+    await openAsCustomer();
+    await deliver();
+    await w.connection.collection('outbox').updateMany({}, { $set: { status: 'pending', attempts: 0 } });
+    await deliver();
+
+    expect(slack.posts).toHaveLength(1);
+  });
+
+  it('never sends the text of a message or an internal note to a Slack Connect channel (golden rule 2)', async () => {
+    await chooseProductChannel('C0SHARED');
+    const ticketId = await openAsCustomer();
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: SECRET_NOTE }).expect(201);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer({ email: SECRET_EMAIL })).send({ body: 'CANARY-FOLLOW-UP' }).expect(201);
+    await deliver();
+
+    expect(slack.posts.map((post) => post.channel)).toEqual(['C0SHARED', 'C0SHARED']);
+    const text = JSON.stringify(slack.posts);
+    for (const secret of [SECRET_BODY, SECRET_NOTE, 'CANARY-FOLLOW-UP', SECRET_EMAIL, 'Jane']) expect(text).not.toContain(secret);
+  });
+
+  it('waits out a 429 at its Retry-After and posts then', async () => {
+    await chooseProductChannel('C0SUPPORT');
+    slack.rateLimit('chat.postMessage', 30);
+    await openAsCustomer();
+
+    await deliver();
+    expect(slack.posts).toHaveLength(0);
+    w.clock.advance({ seconds: 30 });
+    await deliver();
+    expect(slack.posts).toHaveLength(1);
+  });
+
+  it('posts nothing without a channel, nor once Slack is disconnected (ADR-0037)', async () => {
+    await openAsCustomer();
+    await deliver();
+    await chooseProductChannel('C0SUPPORT');
+    await w.http.delete('/v1/installation/slack').set(world.owner).expect(204);
+    await openAsCustomer();
+    await deliver();
+
+    expect(slack.posts).toEqual([]);
+    expect(await w.count('scheduled_tasks', { type: 'slack.post-thread-update', status: 'PENDING' })).toBe(0);
+  });
+});

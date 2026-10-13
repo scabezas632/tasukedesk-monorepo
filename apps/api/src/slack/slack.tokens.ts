@@ -15,3 +15,9 @@ export const SLACK_CHANNEL_DIRECTORY = Symbol('SlackChannelDirectory');
 export const SLACK_CHANNEL_BINDINGS = Symbol('SlackChannelBindings');
 /** `TeamProductDirectory`: the product of a team, through the products context. */
 export const SLACK_TEAM_PRODUCTS = Symbol('SlackTeamProducts');
+/** `TicketDigests`: what a thread may say of a ticket, read through the stores of the other contexts. */
+export const SLACK_TICKET_DIGESTS = Symbol('SlackTicketDigests');
+/** `SlackThreadEventsHandler`: the consumer of the ticketing events a thread follows. */
+export const SLACK_THREAD_EVENTS = Symbol('SlackThreadEvents');
+/** `SlackThreadUpdateTaskHandler`: the scheduler's handler of `slack.post-thread-update`. */
+export const SLACK_THREAD_UPDATE_TASKS = Symbol('SlackThreadUpdateTasks');

@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import type { ScheduleTask, Scheduler } from '../../../../shared/application/scheduler.js';
+import type { SlackThreadUpdate, ThreadOutcome } from '../../../application/post-slack-thread-update.js';
+import { POST_SLACK_THREAD_UPDATE_TASK, SlackThreadEventsHandler } from '../slack-thread-events.handler.js';
+import { SlackThreadUpdateTaskHandler } from '../slack-thread-update.task-handler.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+const AGENT = '00000000-0000-7000-8000-0000000000e1';
+const AT = new Date('2026-10-13T12:00:00.000Z');
+const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
+  id: '00000000-0000-7000-8000-0000000000f1', type, schemaVersion: 1, occurredAt: AT, aggregateType: 'Ticket', aggregateId: TICKET, aggregateVersion: 2,
+  tenantId: TEST_TENANT_ID, productId: PRODUCT, actor: { type: 'SYSTEM', id: 'test' }, correlationId: 'c', causationId: 'c', payload,
+});
+
+class RecordingScheduler implements Scheduler {
+  readonly tasks: ScheduleTask[] = [];
+  schedule(task: ScheduleTask) {
+    this.tasks.push(task);
+    return Promise.resolve({ id: 't', created: true });
+  }
+  cancel = () => Promise.resolve(false);
+  cancelByKey = () => Promise.resolve(false);
+}
+
+/** docs/06: the ticketing events a thread follows become post tasks (ADR-0054 §8: through the scheduler). */
+describe('the Slack thread events', () => {
+  it.each([
+    ['ticketing.ticket-opened', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: PRODUCT, statusId: PRODUCT, workflowVersion: 1, priority: 'NORMAL', source: 'EMAIL', contactId: AGENT, topicId: null, messageId: MESSAGE }, { kind: 'OPENED', ticketId: TICKET }],
+    ['ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: PRODUCT, toStatusId: PRODUCT, from: 'NEW', to: 'OPEN', workflowVersion: 1 }, { kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' }],
+    ['ticketing.internal-note-added', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL' }, { kind: 'INTERNAL_NOTE', ticketId: TICKET, messageId: MESSAGE }],
+    ['ticketing.reply-delivered', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT }, { kind: 'REPLY_SENT', ticketId: TICKET, messageId: MESSAGE }],
+  ])('schedules the post of %s, with ids only', async (type, payload, update) => {
+    const scheduler = new RecordingScheduler();
+
+    await new SlackThreadEventsHandler(scheduler, () => true).handle(envelope(type, payload));
+
+    expect(scheduler.tasks).toEqual([{ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT }]);
+  });
+
+  it('subscribes to a reply on its delivery, never on its scheduling (golden rule 4)', () => {
+    const handler = new SlackThreadEventsHandler(new RecordingScheduler(), () => true);
+    expect(handler.eventTypes).toContain('ticketing.reply-delivered');
+    expect(handler.eventTypes).not.toContain('ticketing.reply-scheduled');
+  });
+
+  it('schedules nothing while Slack is not connected (ADR-0037)', async () => {
+    const scheduler = new RecordingScheduler();
+
+    await new SlackThreadEventsHandler(scheduler, () => false).handle(envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT }));
+
+    expect(scheduler.tasks).toEqual([]);
+  });
+
+  it('fails an event that breaks its contract for good', async () => {
+    await expect(new SlackThreadEventsHandler(new RecordingScheduler(), () => true).handle(envelope('ticketing.ticket-assigned', { ticketId: 'x' }))).rejects.toThrow(PermanentHandlerError);
+  });
+});
+
+describe('the Slack post task', () => {
+  const run = (payload: Record<string, unknown>) => ({ id: 'task-1', type: POST_SLACK_THREAD_UPDATE_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: AT });
+  const handlerAnswering = (outcome: ThreadOutcome, seen: SlackThreadUpdate[] = []) =>
+    new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push(update)).then(() => outcome) });
+
+  it('posts the update with the task id as the claimant, and completes', async () => {
+    const seen: SlackThreadUpdate[] = [];
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'OPENED', ticketId: TICKET }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen).toEqual([{ kind: 'OPENED', ticketId: TICKET }]);
+  });
+
+  it('pauses without spending an attempt for a wait, and retries a fault', async () => {
+    const until = new Date(AT.getTime() + 1_000);
+    expect(await handlerAnswering({ kind: 'WAIT', until }).handle(run({ kind: 'OPENED', ticketId: TICKET }))).toEqual({ kind: 'DEFERRED', until });
+    expect(await handlerAnswering({ kind: 'RETRY' }).handle(run({ kind: 'OPENED', ticketId: TICKET }))).toEqual({ kind: 'RETRY' });
+  });
+
+  it('fails a task whose payload is not an update for good', async () => {
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, body: 'x' }))).rejects.toThrow(PermanentHandlerError);
+  });
+});
