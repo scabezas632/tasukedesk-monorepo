@@ -1,4 +1,7 @@
 import type { Provider } from '@nestjs/common';
+import { NOOP_METRICS } from '../shared/application/metrics.js';
+import type { Metrics } from '../shared/application/metrics.js';
+import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { KeyedHasher } from '../shared/application/keyed-hasher.js';
@@ -63,10 +66,14 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
       events: EventRecorder,
       unitOfWork: UnitOfWork,
       contexts: DomainContextFactory,
-    ) => new SendSystemNotice({ tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name) }),
+      metrics: Metrics | undefined,
+    ) =>
+      new SendSystemNotice({
+        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS,
+      }),
     inject: [
       TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA,
-      SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
+      SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true },
     ],
   },
 ];

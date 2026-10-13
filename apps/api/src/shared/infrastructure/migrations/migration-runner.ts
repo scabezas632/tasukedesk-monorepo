@@ -119,6 +119,19 @@ export class MigrationRunner {
     }
   }
 
+  /**
+   * How many migrations of this build each location has yet to record, summed (the pending migrations gauge, SP-14). Reads only: no lock, nothing applied,
+   * and an id of a newer version is not this count's business (the boot and `doctor` say it).
+   */
+  async pendingCount(): Promise<number> {
+    let pending = 0;
+    for (const location of await this.locations()) {
+      const ids = (await location.db.collection<MigrationRecord>(MIGRATIONS_COLLECTION).find({}, { projection: { _id: 1 } }).toArray()).map((record) => record._id);
+      pending += pendingMigrations(this.migrations, location.target, new Set(ids)).length;
+    }
+    return pending;
+  }
+
   private async locations(): Promise<MigrationLocation[]> {
     const organizations: MigrationLocation[] = [{ target: 'organization', label: 'SHARED', db: dbOf(this.shared) }];
     const databases = (await databaseLocationsIn(this.directory)).flatMap((location) => (location.kind === 'DATABASE' ? [location.database] : []));

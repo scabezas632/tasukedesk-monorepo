@@ -3,6 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeCustomerReplyChannel } from '../../../../test/fakes/fake-customer-reply-channel.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -15,6 +16,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import type { TicketSource } from '../../domain/ticket-vocabulary.js';
 import { DELIVER_REPLY_RETRY_POLICY, DeliverReply, REPLY_DELIVERY_ATTEMPTS, UNAVAILABLE_CHANNEL_WAIT_MS } from '../deliver-reply.js';
+import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from '../reply-delivery.metrics.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -27,6 +29,7 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
   let messages: InMemoryMessageRepository;
   let channel: FakeCustomerReplyChannel;
   let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
   let deliver: DeliverReply;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -73,7 +76,8 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
     messages = new InMemoryMessageRepository();
     channel = new FakeCustomerReplyChannel();
     logger = new FakeAppLogger();
-    deliver = new DeliverReply({ tickets, messages, channel, contexts, logger });
+    metrics = new FakeMetrics();
+    deliver = new DeliverReply({ tickets, messages, channel, contexts, logger, metrics });
     ticketId = await openTicket('EMAIL');
   });
 
@@ -264,6 +268,42 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
       expect(await run(messageId, 1)).toEqual({ kind: 'DEFERRED', until });
       expect(await run(messageId, REPLY_DELIVERY_ATTEMPTS)).toEqual({ kind: 'DEFERRED', until: new Date(clock.now().getTime() + UNAVAILABLE_CHANNEL_WAIT_MS) });
       expect((await statusOf(messageId))?.status).toBe('SENDING');
+    });
+  });
+
+  describe('metrics (SP-14): by channel and reason, never an id', () => {
+    it('counts a reply sent by e-mail and observes how long after it was due it left', async () => {
+      const messageId = await scheduledReply();
+      clock.advance({ seconds: 42 });
+      await run(messageId);
+
+      expect(metrics.count(REPLIES_SENT, { channel: 'EMAIL' })).toBe(1);
+      expect(metrics.observed(REPLY_DELIVERY_DELAY, { channel: 'EMAIL' })).toEqual([42]);
+      expect(metrics.seriesKeys().join()).not.toContain(messageId);
+    });
+
+    it('counts a reply of a ticket without an outbound channel as delivered in the app', async () => {
+      ticketId = await openTicket('WEB');
+      await run(await scheduledReply());
+      expect(metrics.count(REPLIES_SENT, { channel: 'IN_APP' })).toBe(1);
+      expect(metrics.count(REPLIES_SENT, { channel: 'EMAIL' })).toBe(0);
+    });
+
+    it('counts a failed reply by its reason, a transient failure, and a wait for the channel', async () => {
+      const rejected = await scheduledReply();
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'RECIPIENT_REJECTED' });
+      await run(rejected);
+      const flaky = await scheduledReply();
+      channel.answer({ kind: 'TRANSIENT_FAILURE' }, { kind: 'UNAVAILABLE' });
+      await run(flaky, 1);
+      await run(flaky, 2);
+      await run(flaky, REPLY_DELIVERY_ATTEMPTS + 1);
+
+      expect(metrics.count(REPLIES_FAILED, { reason: 'RECIPIENT_REJECTED' })).toBe(1);
+      expect(metrics.count(REPLIES_FAILED, { reason: 'RETRIES_EXHAUSTED' })).toBe(1);
+      expect(metrics.count(REPLY_TRANSIENT_FAILURES, {})).toBe(1);
+      expect(metrics.count(REPLY_WAITS_FOR_CHANNEL, {})).toBe(1);
+      expect(metrics.count(REPLIES_SENT, { channel: 'EMAIL' })).toBe(0);
     });
   });
 });

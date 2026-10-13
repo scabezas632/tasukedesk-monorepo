@@ -1,4 +1,8 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { NOOP_METRICS } from '../shared/application/metrics.js';
+import type { Metrics } from '../shared/application/metrics.js';
+import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
+import { MongoMailboxGauges, registerMailboxGauges } from './infrastructure/metrics/mongo-mailbox-gauges.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -22,7 +26,7 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import type { MailboxAddressDirectory } from './application/ports/mailbox-address.directory.js';
-import { MAILBOX_CURSORS, GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, MAILBOX_AUTHORIZER, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_CONNECTION_DEPS, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
+import { MAILBOX_CURSORS, GOOGLE_OAUTH_CLIENT, MAILBOX, MAILBOX_ADDRESS_DIRECTORY, MAILBOX_AUTHORIZER, MAILBOX_CONNECTION_ATTEMPTS, MAILBOX_CONNECTION_DEPS, MAILBOX_GAUGES, SUPPORT_MAILBOX_MODEL, SUPPORT_MAILBOX_REPOSITORY } from './email.tokens.js';
 import { GmailMailbox } from './infrastructure/gmail/gmail-mailbox.js';
 import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js';
 import { gmailConfig } from './infrastructure/gmail.config.js';
@@ -214,18 +218,37 @@ class EmailEventRegistration implements OnModuleInit {
     { provide: StartMailboxPolling, useFactory: (cursors: MailboxCursorStore, scheduler: Scheduler, clock: Clock) => new StartMailboxPolling(cursors, scheduler, clock), inject: [MAILBOX_CURSORS, SCHEDULER, CLOCK] },
     {
       provide: ProcessInboundEmail,
-      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail, models: TenantModels, tenants: TenantContext, clock: Clock) =>
+      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail, models: TenantModels, tenants: TenantContext, clock: Clock, metrics: Metrics | undefined) =>
         new ProcessInboundEmail({
-          mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name), clock, faults: new InfrastructureIntakeFaults(),
+          mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name), metrics: metrics ?? NOOP_METRICS, clock, faults: new InfrastructureIntakeFaults(),
           failures: new MongoIntakeFailureStore(new TenantScopedCollection(models.model<EmailIntakeFailureDoc>('EmailIntakeFailure', EmailIntakeFailureSchema), tenants)),
         }),
-      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail, TENANT_MODELS, TENANT_CONTEXT, CLOCK],
+      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail, TENANT_MODELS, TENANT_CONTEXT, CLOCK, { token: METRICS, optional: true }],
     },
     {
       provide: PollMailbox,
-      useFactory: (mailboxes: SupportMailboxRepository, cursors: MailboxCursorStore, mailbox: Mailbox, process: ProcessInboundEmail, contexts: DomainContextFactory, clock: Clock, config: ConfigType<typeof gmailConfig>) =>
-        new PollMailbox({ mailboxes, cursors, mailbox, process, contexts, clock, logger: new NestAppLogger(PollMailbox.name), intervalMs: config.pollIntervalSeconds * 1000 }),
-      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CURSORS, MAILBOX, ProcessInboundEmail, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY],
+      useFactory: (
+        mailboxes: SupportMailboxRepository,
+        cursors: MailboxCursorStore,
+        mailbox: Mailbox,
+        process: ProcessInboundEmail,
+        contexts: DomainContextFactory,
+        clock: Clock,
+        config: ConfigType<typeof gmailConfig>,
+        metrics: Metrics | undefined,
+      ) => new PollMailbox({ mailboxes, cursors, mailbox, process, contexts, clock, logger: new NestAppLogger(PollMailbox.name), metrics: metrics ?? NOOP_METRICS, intervalMs: config.pollIntervalSeconds * 1000 }),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX_CURSORS, MAILBOX, ProcessInboundEmail, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY, { token: METRICS, optional: true }],
+    },
+    {
+      provide: MAILBOX_GAUGES,
+      // SP-14: the mailboxes of every tenant location by status, read on a scrape (cached).
+      useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoMailboxGauges => {
+        const gauges = new MongoMailboxGauges(async () => Promise.all((await models.locations()).map((location) => models.modelAt<SupportMailboxDoc>(location, 'SupportMailbox'))));
+        registerMailboxGauges(metrics ?? NOOP_METRICS, gauges, clock);
+        return gauges;
+      },
+      // After the model provider: the registry knows the model by then.
+      inject: [TENANT_MODELS, CLOCK, { token: METRICS, optional: true }, SUPPORT_MAILBOX_MODEL],
     },
     // The way out (ADR-0048 §8-9): the customer channel of e-mail tickets.
     {

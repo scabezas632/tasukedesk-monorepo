@@ -41,6 +41,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'Counts the pending and failed outbox rows of every tenant location, like the dispatcher across tenants; reads one date, no payload, and writes nothing.',
   },
   {
+    file: 'email/infrastructure/metrics/mongo-mailbox-gauges.ts',
+    classes: ['MongoMailboxGauges'],
+    reason: 'Counts the support mailboxes of every tenant location by status; reads the status only, never an address, and writes nothing.',
+  },
+  {
     file: 'shared/infrastructure/persistence/tenant-models.ts',
     classes: ['TenantModels'],
     reason: 'The registry of the models of each tenant location (ADR-0030 §2): registers them per database and hands each use the one of the tenant in context.',

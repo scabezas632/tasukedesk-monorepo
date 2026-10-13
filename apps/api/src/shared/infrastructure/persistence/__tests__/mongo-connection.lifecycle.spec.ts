@@ -33,6 +33,7 @@ function setup(openUri: () => Promise<unknown> = () => Promise.resolve(), { auto
       calls.push('migrate');
       await migrate();
     }),
+    pendingCount: () => Promise.resolve(0),
   };
   const migrations = new BootMigrations(runner, { autoRun });
   return { calls, connection, runner, lifecycle: new MongoConnectionLifecycle(connection as unknown as Connection, config, directory as unknown as Connection, migrations) };

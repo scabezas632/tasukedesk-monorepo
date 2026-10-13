@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { InMemorySupportMailboxRepository } from '../../../../test/in-memory/in-memory-support-mailbox.repository.js';
 import { actors, PRODUCT, stubMailbox } from '../../../../test/support/email-world.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -13,6 +14,7 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { SupportMailbox } from '../../domain/support-mailbox.js';
 import type { MailboxCursorStore, MailboxSyncState } from '../ports/mailbox-cursor.store.js';
 import type { MailboxChanges, MailboxFailure } from '../ports/mailbox.js';
+import { MAILBOX_POLL_DURATION } from '../email-intake.metrics.js';
 import { POLL_PAUSE_MS, PollMailbox, RESYNC_DAYS } from '../poll-mailbox.js';
 import type { InboundContext } from '../process-inbound-email.js';
 
@@ -36,6 +38,7 @@ describe('PollMailbox (ADR-0048 §2: the recurring reading of one mailbox)', () 
   let mailboxes: InMemorySupportMailboxRepository;
   let cursors: InMemoryCursors;
   let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
   let changes: Result<MailboxChanges, MailboxFailure>;
   let recent: Result<MailboxChanges, MailboxFailure>;
   let processed: string[];
@@ -49,6 +52,7 @@ describe('PollMailbox (ADR-0048 §2: the recurring reading of one mailbox)', () 
     mailboxes = new InMemorySupportMailboxRepository();
     cursors = new InMemoryCursors();
     logger = new FakeAppLogger();
+    metrics = new FakeMetrics();
     processed = [];
     processResult = () => Ok(undefined);
     changes = Ok({ changes: [{ providerMessageId: 'a' }, { providerMessageId: 'b' }], cursor: '120' });
@@ -71,8 +75,21 @@ describe('PollMailbox (ADR-0048 §2: the recurring reading of one mailbox)', () 
       contexts: contexts(),
       clock,
       logger,
+      metrics,
       intervalMs: 15_000,
     });
+  });
+
+  it('times each poll by its result (SP-14), never by mailbox', async () => {
+    processResult = () => {
+      clock.advance({ milliseconds: 750 });
+      return Ok(undefined);
+    };
+    await poll.execute({ tenantId: TEST_TENANT_ID, mailboxId });
+    await poll.execute({ tenantId: TEST_TENANT_ID, mailboxId: '00000000-0000-7000-8000-00000000dead' });
+    expect(metrics.observed(MAILBOX_POLL_DURATION, { result: 'NEXT' })).toEqual([1.5]);
+    expect(metrics.observed(MAILBOX_POLL_DURATION, { result: 'STOPPED' })).toEqual([0]);
+    expect(metrics.seriesKeys().join()).not.toContain(mailboxId);
   });
 
   it('reads what changed since its cursor, hands each message over in order, moves the cursor and comes back in 15 seconds', async () => {

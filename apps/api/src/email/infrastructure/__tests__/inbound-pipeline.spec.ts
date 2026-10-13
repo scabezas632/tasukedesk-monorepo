@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { InMemoryMailboxAddressDirectory } from '../../../../test/in-memory/in-memory-support-mailbox.repository.js';
 import { InMemoryIntakeFailures, stubMailbox } from '../../../../test/support/email-world.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -11,6 +12,7 @@ import type { FetchedMail } from '../../application/ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntakeAnswer } from '../../application/ports/ticket-intake.js';
 import { FULL_TEXT_FILENAME, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
 import type { InboundContext } from '../../application/process-inbound-email.js';
+import { EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from '../../application/email-intake.metrics.js';
 
 const access = { tenantId: TEST_TENANT_ID, mailboxId: 'm-ibu', refreshToken: 'sealed' as SealedSecret };
 const context: InboundContext = {
@@ -50,6 +52,7 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
   let received: ReceiveEmailCommand[];
   let answer: TicketIntakeAnswer;
   let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
   let directory: InMemoryMailboxAddressDirectory;
   let process: ProcessInboundEmail;
 
@@ -63,6 +66,7 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     received = [];
     answer = { kind: 'RECEIVED', outcome: { kind: 'OPENED', ticketId: 't', messageId: 'm' } };
     logger = new FakeAppLogger();
+    metrics = new FakeMetrics();
     directory = new InMemoryMailboxAddressDirectory();
     await directory.record('m-ibu', ['soporte@ibu.example.com']);
     const mailbox = stubMailbox({
@@ -82,7 +86,7 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
         return intakeFault === undefined ? Promise.resolve(answer) : Promise.reject(intakeFault);
       },
     };
-    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, failures, clock, faults: { isTransient: (error) => error instanceof OutageError } });
+    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, metrics, failures, clock, faults: { isTransient: (error) => error instanceof OutageError } });
   });
   const arrive = (id: string, lines: readonly string[], facts: Partial<FetchedMail> = {}): void => {
     mails.set(id, { providerMessageId: id, threadId: `thr-${id}`, raw: raw(lines), spam: false, sentByMailbox: false, processed: false, ...facts });
@@ -208,6 +212,30 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
       for (let run = 0; run < 20; run += 1) expect((await poll('g11')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
       expect(quarantined).toEqual(['g10']);
       expect(failures.counts.size).toBe(0);
+    });
+  });
+
+  describe('metrics (SP-14): outcomes and reasons, never a sender, a subject or an id', () => {
+    it('counts accepted, ignored by reason, quarantined, deferred and failed messages', async () => {
+      arrive('a1', HUMAN);
+      await process.execute(context, 'a1');
+      arrive('s1', HUMAN, { spam: true });
+      await process.execute(context, 's1');
+      arrive('n1', ['To: soporte@ibu.example.com', '', 'who?']);
+      await process.execute(context, 'n1');
+      arrive('q1', HUMAN);
+      answer = { kind: 'REFUSED', code: 'NOTE_NOT_ALLOWED' };
+      await process.execute(context, 'q1');
+      answer = { kind: 'REFUSED', code: 'CONCURRENT_MODIFICATION' };
+      await process.execute(context, 'q1');
+      intakeFault = new Error('a bug this e-mail triggers');
+      await process.execute(context, 'q1');
+
+      const outcome = (value: string) => metrics.count(EMAIL_INBOUND_MESSAGES, { outcome: value });
+      expect([outcome('ACCEPTED'), outcome('IGNORED'), outcome('QUARANTINED'), outcome('DEFERRED'), outcome('FAILED')]).toEqual([1, 2, 1, 1, 1]);
+      expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'SPAM_VERDICT' })).toBe(1);
+      expect(metrics.count(EMAIL_IGNORED_MESSAGES, { reason: 'NO_SENDER' })).toBe(1);
+      expect(metrics.seriesKeys().join()).not.toMatch(/@|m-ibu|q1|pedido/i);
     });
   });
 });

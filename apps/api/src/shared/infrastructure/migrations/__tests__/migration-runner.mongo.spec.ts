@@ -96,6 +96,16 @@ describe('MigrationRunner (memory replica set)', () => {
     expect(log.lines.at(-1)).toBe('log migrations_up_to_date');
   });
 
+  it('counts the migrations pending in every location without applying or locking anything (the gauge of SP-14)', async () => {
+    const migrations = [tracked('2026-10-11-001-dir', 'directory', runs), tracked('2026-10-11-002-org', 'organization', runs)];
+    expect(await runner(migrations).pendingCount()).toBe(4); // the directory, the shared database and two of their own
+    expect(runs).toEqual([]);
+    expect(await lockDoc()).toBeNull();
+    await runner(migrations).run();
+    expect(await runner(migrations).pendingCount()).toBe(0);
+    expect(await runner([...migrations, tracked('2026-10-12-001-org', 'organization', runs)]).pendingCount()).toBe(3);
+  });
+
   it('refuses to run when a database records a migration this build does not know (a downgrade), before applying anything anywhere', async () => {
     await shared.useDb(own[1]!, { useCache: true }).db!.collection(MIGRATIONS_COLLECTION).insertOne({ _id: '2099-01-01-001-from-the-future' as never });
 

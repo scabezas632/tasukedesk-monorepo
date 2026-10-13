@@ -2,10 +2,12 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
 import { FakeS3Server } from '../../../../../test/support/fake-s3-server.js';
 import type { S3Operation } from '../../../../../test/support/fake-s3-server.js';
 import { AttachmentStoreProbeError, AttachmentStoreReadiness, PROBE_TIMEOUT_MS, PROBE_VALIDITY_MS } from '../attachment-store.probe.js';
 import type { AttachmentStoreProbe } from '../attachment-store.probe.js';
+import { ATTACHMENT_STORE_UP, registerAttachmentStoreGauge } from '../attachment-store.metrics.js';
 import { S3AttachmentStore } from '../s3-attachment.store.js';
 
 describe('the readiness probe of the attachment store (P10: a role that misses a permission says which)', () => {
@@ -90,6 +92,20 @@ describe('the readiness probe of the attachment store (P10: a role that misses a
       probe.failWith = undefined;
       await readiness.check();
       expect(logger.infos.map((line) => line.event)).toEqual(['attachment_store_probe_passed']);
+    });
+
+    it('exposes the outcome of the last probe as a gauge (SP-14): none before the first probe, 0 while it fails, 1 once it passes', async () => {
+      const probe = new CountingProbe();
+      const readiness = new AttachmentStoreReadiness(probe, clock, new FakeAppLogger());
+      const metrics = new FakeMetrics();
+      registerAttachmentStoreGauge(metrics, readiness);
+      expect(await metrics.read(ATTACHMENT_STORE_UP)).toEqual([]);
+      probe.failWith = new AttachmentStoreProbeError('S3_PUT_OBJECT_DENIED', 'cannot write: grant s3:PutObject', { permission: 's3:PutObject' });
+      await expect(readiness.check()).rejects.toBeInstanceOf(AttachmentStoreProbeError);
+      expect(await metrics.read(ATTACHMENT_STORE_UP)).toEqual([{ value: 0, labels: {} }]);
+      probe.failWith = undefined;
+      await readiness.check();
+      expect(await metrics.read(ATTACHMENT_STORE_UP)).toEqual([{ value: 1, labels: {} }]);
     });
   });
 });

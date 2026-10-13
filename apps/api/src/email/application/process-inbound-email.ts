@@ -1,4 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import { NOOP_METRICS } from '../../shared/application/metrics.js';
+import type { Metrics } from '../../shared/application/metrics.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -11,6 +13,7 @@ import type { MailboxAddressDirectory } from './ports/mailbox-address.directory.
 import type { InboundEmailParser, ParsedEmail } from './ports/inbound-email-parser.js';
 import type { FetchedMail, Mailbox, MailboxAccess, MailboxFailure } from './ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntake } from './ports/ticket-intake.js';
+import { EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from './email-intake.metrics.js';
 
 /** The derived files of an e-mail (ADR-0048 §6): for the agents only, always text. */
 export const ORIGINAL_HTML_FILENAME = 'correo-original.html.txt';
@@ -32,6 +35,8 @@ export interface ProcessInboundEmailDeps {
   readonly directory: MailboxAddressDirectory;
   readonly intake: TicketIntake;
   readonly logger: AppLogger;
+  /** The operational metrics (SP-14): each outcome, and the ignored ones by reason. Without it, none. */
+  readonly metrics?: Metrics;
   readonly failures: IntakeFailureStore;
   readonly faults: IntakeFaults;
   readonly clock: Clock;
@@ -56,7 +61,11 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set(['CONCURRENT_MODIFICATION']
  * A failure of the provider is answered as it is: the poller stops there and reads it again next time.
  */
 export class ProcessInboundEmail {
-  constructor(private readonly deps: ProcessInboundEmailDeps) {}
+  private readonly metrics: Metrics;
+
+  constructor(private readonly deps: ProcessInboundEmailDeps) {
+    this.metrics = deps.metrics ?? NOOP_METRICS;
+  }
 
   async execute(context: InboundContext, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
     try {
@@ -93,12 +102,14 @@ export class ProcessInboundEmail {
       return this.deps.faults.isTransient(error) ? this.deferred(context, mail.providerMessageId, 'OUTAGE') : this.failed(context, mail, 'INTAKE_FAULT');
     }
     if (answer.kind === 'REFUSED') return TRANSIENT_CODES.has(answer.code) ? this.deferred(context, mail.providerMessageId, answer.code) : this.quarantine(context, mail, answer.code);
+    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'ACCEPTED' });
     return this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
   }
 
   /** A passing condition (an outage, a conflict): the whole poll waits and reads the message again (the cursor stays). Nothing is counted. */
   private deferred(context: InboundContext, providerMessageId: string, code: string): Result<void, MailboxFailure> {
     this.deps.logger.warn('email_intake_deferred', { mailboxId: context.mailboxId, providerMessageId, code });
+    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'DEFERRED' });
     return Err({ kind: 'UNAVAILABLE' });
   }
 
@@ -116,17 +127,21 @@ export class ProcessInboundEmail {
     }
     if (recorded.attempts >= MAX_INTAKE_ATTEMPTS && now.getTime() - recorded.since.getTime() >= MIN_QUARANTINE_SPAN_MS) return this.quarantine(context, mail, code);
     this.deps.logger.warn('email_intake_failed', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code, attempt: recorded.attempts });
+    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'FAILED' });
     return Err({ kind: 'UNAVAILABLE' });
   }
 
   private async quarantine(context: InboundContext, mail: Pick<FetchedMail, 'providerMessageId'>, code: string): Promise<Result<void, MailboxFailure>> {
     this.deps.logger.warn('email_quarantined', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code });
+    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'QUARANTINED' });
     return this.deps.mailbox.markQuarantined(context.access, mail.providerMessageId);
   }
 
   private async ignore(context: InboundContext, mail: FetchedMail, reason: IgnoreReason): Promise<Result<void, MailboxFailure>> {
-    // ADR-0024 §1: the reason and the technical id only. The counter of ignored mail by reason is this line until the installation has metrics.
+    // ADR-0024 §1: the reason and the technical id only; the operational metrics count it by reason.
     this.deps.logger.info('email_ignored', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, reason });
+    this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'IGNORED' });
+    this.metrics.increment(EMAIL_IGNORED_MESSAGES, { reason });
     const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
     return marked.isErr() ? Err(marked.unwrapErr()) : Ok(undefined);
   }

@@ -1,4 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import { NOOP_METRICS } from '../../shared/application/metrics.js';
+import type { Metrics } from '../../shared/application/metrics.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -9,6 +11,7 @@ import type { SupportMailboxRepository } from '../domain/support-mailbox.reposit
 import type { MailboxCursorStore } from './ports/mailbox-cursor.store.js';
 import type { Mailbox, MailboxAccess, MailboxChanges, MailboxFailure } from './ports/mailbox.js';
 import type { InboundContext, ProcessInboundEmail } from './process-inbound-email.js';
+import { MAILBOX_POLL_DURATION } from './email-intake.metrics.js';
 
 /** ADR-0048 §2: when the provider no longer keeps the changes since the cursor, the inbox of the last 7 days that was not processed is read. No further back. */
 export const RESYNC_DAYS = 7;
@@ -28,6 +31,8 @@ export interface PollMailboxDeps {
   readonly contexts: DomainContextFactory;
   readonly clock: Clock;
   readonly logger: AppLogger;
+  /** The operational metrics (SP-14): how long each poll took, by result. Without it, none. */
+  readonly metrics?: Metrics;
   /** `GMAIL_POLL_INTERVAL_SECONDS`, in milliseconds. */
   readonly intervalMs: number;
 }
@@ -43,6 +48,13 @@ export class PollMailbox {
   constructor(private readonly deps: PollMailboxDeps) {}
 
   async execute(run: { readonly tenantId: TenantId; readonly mailboxId: string }): Promise<PollOutcome> {
+    const started = this.deps.clock.now().getTime();
+    const outcome = await this.poll(run);
+    (this.deps.metrics ?? NOOP_METRICS).observe(MAILBOX_POLL_DURATION, (this.deps.clock.now().getTime() - started) / 1000, { result: outcome.kind });
+    return outcome;
+  }
+
+  private async poll(run: { readonly tenantId: TenantId; readonly mailboxId: string }): Promise<PollOutcome> {
     const { mailboxes, cursors, clock, logger } = this.deps;
     const id = canonicalUuid(run.mailboxId);
     const found = id === undefined ? undefined : await mailboxes.findById(id);

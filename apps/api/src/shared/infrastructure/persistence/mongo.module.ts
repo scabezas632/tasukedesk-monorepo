@@ -1,4 +1,7 @@
 import { Logger, Module } from '@nestjs/common';
+import { NOOP_METRICS } from '../../application/metrics.js';
+import type { Metrics } from '../../application/metrics.js';
+import { METRICS } from '../metrics/metrics.tokens.js';
 import { ConfigModule } from '@nestjs/config';
 import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
@@ -63,8 +66,8 @@ const READINESS_TIMEOUT_MS = 2000;
     },
     {
       provide: BOOT_MIGRATIONS,
-      useFactory: (runner: MigrationRunner, config: ConfigType<typeof migrationsConfig>) => new BootMigrations(runner, config),
-      inject: [MIGRATION_RUNNER, migrationsConfig.KEY],
+      useFactory: (runner: MigrationRunner, config: ConfigType<typeof migrationsConfig>, metrics: Metrics | undefined) => new BootMigrations(runner, config, metrics ?? NOOP_METRICS),
+      inject: [MIGRATION_RUNNER, migrationsConfig.KEY, { token: METRICS, optional: true }],
     },
     MongoConnectionLifecycle,
   ],

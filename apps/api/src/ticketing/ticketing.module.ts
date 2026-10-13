@@ -1,5 +1,9 @@
 import { S3Client } from '@aws-sdk/client-s3';
-import { Inject, Injectable, Module } from '@nestjs/common';
+import { NOOP_METRICS } from '../shared/application/metrics.js';
+import type { Metrics } from '../shared/application/metrics.js';
+import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
+import { registerAttachmentStoreGauge } from './infrastructure/attachments/attachment-store.metrics.js';
+import { Inject, Injectable, Module, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -148,8 +152,10 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
     @Inject(CLOCK) clock: Clock,
+    @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
+    registerAttachmentStoreGauge(metrics ?? NOOP_METRICS, this.storeReadiness);
   }
 
   onModuleInit(): void {
@@ -430,9 +436,21 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: DeliverReply,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory, attachments: AttachmentRepository, store: AttachmentStore, conversations: EmailConversationRepository, channelCheck: CustomerChannelCheck) =>
-        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck],
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        channel: CustomerReplyChannel,
+        contexts: DomainContextFactory,
+        attachments: AttachmentRepository,
+        store: AttachmentStore,
+        conversations: EmailConversationRepository,
+        channelCheck: CustomerChannelCheck,
+        metrics: Metrics | undefined,
+      ) => new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS }),
+      inject: [
+        TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck,
+        { token: METRICS, optional: true },
+      ],
     },
     {
       provide: ApplyReplyDeliveredEffects,

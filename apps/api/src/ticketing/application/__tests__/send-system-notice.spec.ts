@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { FakeSystemNoticeChannel } from '../../../../test/fakes/fake-system-notice-channel.js';
 import { FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
@@ -20,6 +21,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
 import { NOTICE_ATTEMPTS, NOTICE_UNAVAILABLE_LIMIT_MS, NOT_SUPPORT_NOTICE_TEXTS, SendSystemNotice } from '../send-system-notice.js';
 import type { SystemNoticeKind } from '../system-notice.policy.js';
+import { SYSTEM_NOTICES_FAILED, SYSTEM_NOTICES_SENT, SYSTEM_NOTICES_SKIPPED } from '../system-notice.metrics.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -39,6 +41,7 @@ describe('SendSystemNotice', () => {
   let addresses: InMemorySupportAddressDirectory;
   let events: InMemoryEventRecorder;
   let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
   let readOnly: boolean;
   let quota: InMemorySystemNoticeQuota;
   let send: SendSystemNotice;
@@ -63,11 +66,12 @@ describe('SendSystemNotice', () => {
     addresses.add('soporte@acme.example.com');
     events = new InMemoryEventRecorder();
     logger = new FakeAppLogger();
+    metrics = new FakeMetrics();
     readOnly = false;
     const gate = { anyReadOnly: () => Promise.resolve(readOnly) };
     quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
     build = () => new SendSystemNotice({
-      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, quota,
+      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, quota, metrics,
       channelCheck: new CustomerChannelCheck(gate, conversations),
       unitOfWork: new InMemoryUnitOfWork(),
     });
@@ -326,6 +330,27 @@ describe('SendSystemNotice', () => {
       await run(shadow, 'NOT_SUPPORT');
       expect(channel.handed).toEqual([]);
       expect([recordOf(unauthenticated.ticketId)?.reason, recordOf(shadow.ticketId)?.reason]).toEqual(['SENDER_NOT_AUTHENTICATED', 'MAILBOX_READ_ONLY']);
+    });
+  });
+
+  describe('metrics (SP-14): by kind and reason, never an address or an id', () => {
+    it('counts the notices sent, skipped (the per-address limit included) and failed', async () => {
+      for (let i = 0; i < 4; i += 1) {
+        await run(await openTicket());
+        clock.advance({ minutes: 10 });
+      }
+      await run(await openTicket({ triage: true }));
+      await run(await openTicket({ authenticated: false }));
+      const refused = await openTicket({ from: 'mary@example.net' });
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'RECIPIENT_REJECTED' });
+      await run(refused);
+
+      expect(metrics.count(SYSTEM_NOTICES_SENT, { kind: 'ACKNOWLEDGEMENT' })).toBe(3);
+      expect(metrics.count(SYSTEM_NOTICES_SKIPPED, { kind: 'ACKNOWLEDGEMENT', reason: 'RATE_LIMITED' })).toBe(1);
+      expect(metrics.count(SYSTEM_NOTICES_SKIPPED, { kind: 'ACKNOWLEDGEMENT', reason: 'IN_TRIAGE' })).toBe(1);
+      expect(metrics.count(SYSTEM_NOTICES_SKIPPED, { kind: 'ACKNOWLEDGEMENT', reason: 'SENDER_NOT_AUTHENTICATED' })).toBe(1);
+      expect(metrics.count(SYSTEM_NOTICES_FAILED, { kind: 'ACKNOWLEDGEMENT', reason: 'RECIPIENT_REJECTED' })).toBe(1);
+      expect(metrics.seriesKeys().join()).not.toMatch(/@|IBU-/);
     });
   });
 });

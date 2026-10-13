@@ -11,3 +11,5 @@ export const MAILBOX_CONNECTION_ATTEMPTS = Symbol('MailboxConnectionAttemptStore
 export const MAILBOX_CONNECTION_DEPS = Symbol('MailboxConnectionDeps');
 /** Where the poller of each mailbox is (`MailboxCursorStore`). */
 export const MAILBOX_CURSORS = Symbol('MailboxCursorStore');
+/** `MongoMailboxGauges`, registered as the mailbox gauge of the operational metrics (SP-14). */
+export const MAILBOX_GAUGES = Symbol('MailboxGauges');

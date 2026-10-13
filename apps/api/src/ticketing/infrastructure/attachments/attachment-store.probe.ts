@@ -55,6 +55,7 @@ async function withTimeout(probe: Promise<void>, timeoutMs: number): Promise<voi
 export class AttachmentStoreReadiness implements ReadinessProbe {
   private passedAt: number | undefined;
   private lastFailure: string | undefined;
+  private last: 'PASSED' | 'FAILED' | undefined;
 
   constructor(
     private readonly store: AttachmentStoreProbe,
@@ -75,10 +76,17 @@ export class AttachmentStoreReadiness implements ReadinessProbe {
       const failure = error instanceof AttachmentStoreProbeError ? error : new AttachmentStoreProbeError('ATTACHMENT_STORE_UNAVAILABLE', 'The attachment store failed its probe', { cause: error });
       if (failure.message !== this.lastFailure) this.logger.warn('attachment_store_probe_failed', { code: failure.code, ...(failure.permission === undefined ? {} : { permission: failure.permission }) });
       this.lastFailure = failure.message;
+      this.last = 'FAILED';
       throw failure;
     }
     if (this.lastFailure !== undefined) this.logger.info('attachment_store_probe_passed', {});
     this.passedAt = now;
     this.lastFailure = undefined;
+    this.last = 'PASSED';
+  }
+
+  /** How the last probe ended; `undefined` before the first one. The gauge of the operational metrics reads it (SP-14). */
+  lastOutcome(): 'PASSED' | 'FAILED' | undefined {
+    return this.last;
   }
 }

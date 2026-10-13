@@ -1,4 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import { NOOP_METRICS } from '../../shared/application/metrics.js';
+import type { Metrics } from '../../shared/application/metrics.js';
 import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
 import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -16,6 +18,7 @@ import type { AttachmentStore } from './ports/attachment.store.js';
 import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
+import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from './reply-delivery.metrics.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
 export const REPLY_DELIVERY_ATTEMPTS = 4;
@@ -59,6 +62,8 @@ export interface DeliverReplyDeps {
   readonly conversations?: EmailConversationRepository;
   /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
   readonly channelCheck?: CustomerChannelCheck;
+  /** The operational metrics (SP-14): sent by channel and delay, failed by reason, transient failures and waits. Without it, none. */
+  readonly metrics?: Metrics;
 }
 
 /** At most this many `Message-ID`s go in `References`: the newest ones. */
@@ -78,7 +83,11 @@ const MAX_REFERENCES = 20;
  *   `ReplyFailed`; a transient failure retries; an unavailable channel waits without spending an attempt.
  */
 export class DeliverReply {
-  constructor(private readonly deps: DeliverReplyDeps) {}
+  private readonly metrics: Metrics;
+
+  constructor(private readonly deps: DeliverReplyDeps) {
+    this.metrics = deps.metrics ?? NOOP_METRICS;
+  }
 
   async execute(run: DeliverReplyRun): Promise<TaskOutcome> {
     const { messages, logger } = this.deps;
@@ -99,7 +108,7 @@ export class DeliverReply {
     const loaded = await this.deps.tickets.findById(reply.ticketId);
     if (loaded.isNone()) throw new Error('A reply of a ticket that does not exist'); // a broken store, not an outcome: the runner retries, then fails the task
     const ticket = loaded.unwrap().toSnapshot();
-    if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx);
+    if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx, 'IN_APP');
     // A shadow mailbox (decision of 2026-10-12): a reply that waited when it switched to READ_ONLY never leaves, and is not sent if it switches back.
     if (await this.deps.channelCheck?.isReadOnly(ticket)) return this.fail(reply, ReplyFailureReason.MAILBOX_READ_ONLY, ctx);
 
@@ -133,15 +142,17 @@ export class DeliverReply {
     const outcome = await this.handOver(outbound);
     switch (outcome.kind) {
       case 'SENT':
-        return this.delivered(reply, ctx, outcome.emailMessageId);
+        return this.delivered(reply, ctx, 'EMAIL', outcome.emailMessageId);
       case 'PERMANENT_FAILURE':
         logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
         return this.fail(reply, outcome.reason, ctx);
       case 'UNAVAILABLE':
+        this.metrics.increment(REPLY_WAITS_FOR_CHANNEL, {});
         await this.waitForChannel(reply.id, ctx);
         return TaskOutcome.deferred(outcome.until ?? new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
       case 'TRANSIENT_FAILURE':
         logger.warn('reply_delivery_transient_failure', { messageId: reply.id, attempt: run.attempt });
+        this.metrics.increment(REPLY_TRANSIENT_FAILURES, {});
         return run.attempt >= REPLY_DELIVERY_ATTEMPTS ? this.fail(reply, ReplyFailureReason.RETRIES_EXHAUSTED, ctx) : TaskOutcome.retry(outcome.retryAt);
     }
   }
@@ -208,7 +219,7 @@ export class DeliverReply {
     }
   }
 
-  private async delivered(reply: Message, ctx: DomainContext, emailMessageId?: string): Promise<TaskOutcome> {
+  private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', emailMessageId?: string): Promise<TaskOutcome> {
     let kept: string | undefined;
     await this.move(reply.id, (message) => {
       const marked = message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId });
@@ -218,6 +229,9 @@ export class DeliverReply {
     // The reply left: it is SENT whatever the channel said, but a Message-ID it cannot keep loses the threading by In-Reply-To (the subaddress and the number
     // still thread): said, with ids only, never dropped in silence.
     if (emailMessageId !== undefined && kept !== emailMessageId) this.deps.logger.warn('reply_message_id_not_kept', { messageId: reply.id });
+    this.metrics.increment(REPLIES_SENT, { channel });
+    const dueAt = reply.toSnapshot().reply?.sendAt;
+    if (dueAt !== undefined) this.metrics.observe(REPLY_DELIVERY_DELAY, Math.max(0, ctx.now.getTime() - dueAt.getTime()) / 1000, { channel });
     return TaskOutcome.completed();
   }
 
@@ -243,6 +257,7 @@ export class DeliverReply {
 
   private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
     await this.move(reply.id, (message) => message.markFailed(reason, ctx));
+    this.metrics.increment(REPLIES_FAILED, { reason });
     return TaskOutcome.completed();
   }
 

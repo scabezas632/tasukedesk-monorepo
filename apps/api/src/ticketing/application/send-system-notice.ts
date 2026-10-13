@@ -1,4 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import { NOOP_METRICS } from '../../shared/application/metrics.js';
+import type { Metrics } from '../../shared/application/metrics.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
 import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
@@ -19,6 +21,7 @@ import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } f
 import type { NoticeChange, NoticeFailureReason, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import { NoticeSkipReason, systemNoticeRefusal, SystemNoticeKind } from './system-notice.policy.js';
+import { SYSTEM_NOTICES_FAILED, SYSTEM_NOTICES_SENT, SYSTEM_NOTICES_SKIPPED } from './system-notice.metrics.js';
 
 /** ADR-0050 §5, as a reply (ADR-0048 §9): the channel is tried four times in all, 1, 5 and 15 minutes apart. */
 export const NOTICE_ATTEMPTS = 4;
@@ -93,6 +96,8 @@ export interface SendSystemNoticeDeps {
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
+  /** The operational metrics (SP-14): sent, skipped and failed by kind and reason. Without it, none. */
+  readonly metrics?: Metrics;
 }
 
 const normalized = (address: string): string => address.trim().toLowerCase();
@@ -108,13 +113,17 @@ const withoutSubaddress = (address: string): string => {
  *
  * 1. The record of the ticket and kind is opened first, with a conditional write: a notice leaves at most once per ticket, whatever runs again.
  * 2. The rules of `systemNoticeRefusal` decide whether it may leave; then the per-address limit, counted once. A refusal is recorded with its reason and logged
- *    with ids only (the counter of each reason is the log line until the installation has metrics).
+ *    with ids only (and counted by reason in the operational metrics).
  * 3. The text is the product's template filled with the allowed fields (acknowledgement) or a fixed text (NOT_SUPPORT): never a message body.
  * 4. It is handed over in the thread of the e-mail; SENT records the event the ticket's audit trail shows; failures retry as a reply's and then are given up
  *    with a log line, without touching the ticket.
  */
 export class SendSystemNotice {
-  constructor(private readonly deps: SendSystemNoticeDeps) {}
+  private readonly metrics: Metrics;
+
+  constructor(private readonly deps: SendSystemNoticeDeps) {
+    this.metrics = deps.metrics ?? NOOP_METRICS;
+  }
 
   async execute(run: SendSystemNoticeRun): Promise<TaskOutcome> {
     const { logger } = this.deps;
@@ -127,7 +136,9 @@ export class SendSystemNotice {
     const ticket = found.unwrap();
     if (ticket.productId === null) {
       // A ticket without a product (triage, or discarded from triage) has no template, language nor sender: nothing to record against a product.
-      logger.info('system_notice_skipped', { ticketId: ticket.id, kind: run.kind, reason: run.kind === SystemNoticeKind.ACKNOWLEDGEMENT ? NoticeSkipReason.IN_TRIAGE : NoticeSkipReason.NOT_APPLICABLE });
+      const reason = run.kind === SystemNoticeKind.ACKNOWLEDGEMENT ? NoticeSkipReason.IN_TRIAGE : NoticeSkipReason.NOT_APPLICABLE;
+      logger.info('system_notice_skipped', { ticketId: ticket.id, kind: run.kind, reason });
+      this.metrics.increment(SYSTEM_NOTICES_SKIPPED, { kind: run.kind, reason });
       return TaskOutcome.completed();
     }
     const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now });
@@ -247,18 +258,21 @@ export class SendSystemNotice {
       return Ok(undefined);
     });
     this.deps.logger.info('system_notice_sent', { ticketId: record.ticketId, kind: record.kind });
+    this.metrics.increment(SYSTEM_NOTICES_SENT, { kind: record.kind });
     return TaskOutcome.completed();
   }
 
   private async skip(record: SystemNoticeRecord, place: QuotaPlace, reason: NoticeSkipReason, ctx: DomainContext): Promise<TaskOutcome> {
     await this.settle(record, place, { status: 'SKIPPED', reason, at: ctx.now });
     this.deps.logger.info('system_notice_skipped', { ticketId: record.ticketId, kind: record.kind, reason });
+    this.metrics.increment(SYSTEM_NOTICES_SKIPPED, { kind: record.kind, reason });
     return TaskOutcome.completed();
   }
 
   private async fail(record: SystemNoticeRecord, place: QuotaPlace, reason: NoticeFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
     await this.settle(record, place, { status: 'FAILED', reason, at: ctx.now });
     this.deps.logger.warn('system_notice_failed', { ticketId: record.ticketId, kind: record.kind, reason });
+    this.metrics.increment(SYSTEM_NOTICES_FAILED, { kind: record.kind, reason });
     return TaskOutcome.completed();
   }
 

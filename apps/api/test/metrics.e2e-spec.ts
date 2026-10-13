@@ -58,6 +58,14 @@ describe('operational metrics (SP-14): an internal port of their own, in the Pro
     expect(text).toMatch(/^tasuke_outbox_failed_events 0$/m);
   });
 
+  it('exposes the migrations pending at boot, the mailboxes by status and the last probe of the attachment store', async () => {
+    const text = await scrape();
+    expect(text).toMatch(/^tasuke_migrations_pending 0$/m);
+    expect(text).toMatch(/^tasuke_email_mailboxes\{status="CONNECTED"\} 0$/m);
+    expect(text).toMatch(/^tasuke_email_mailboxes\{status="DISCONNECTED"\} 0$/m);
+    expect(text).toMatch(/^tasuke_attachment_store_up 1$/m);
+  });
+
   it('never carries an address, an id or anything personal in a label (golden rule 7)', async () => {
     const values = labelValues(await scrape());
     expect(values.length).toBeGreaterThan(0);
