@@ -178,6 +178,9 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
   value: "true"
 - name: METRICS_PORT
   value: {{ include "tasuke.metricsPort" . | quote }}
+# The Service and the scraper reach the pod's own address: a key of api.existingSecret cannot bind the server to another one.
+- name: METRICS_HOST
+  value: "0.0.0.0"
 {{- end }}
 {{- with .Values.api.extraEnv }}
 {{ toYaml . }}

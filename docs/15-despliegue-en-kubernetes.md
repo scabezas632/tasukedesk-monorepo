@@ -747,9 +747,9 @@ api:
 Para mirarlas a mano: `kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464` (queda en primer plano) y, en otra
 terminal, `curl -s localhost:9464/metrics`.
 
-El chart fija `METRICS_ENABLED` y `METRICS_PORT`, y deja `METRICS_HOST` en el valor de la API (`0.0.0.0`): el Service y
-el recolector llegan a la dirección del pod, así que el servidor no puede escuchar en otra (por eso `api.env` no puede
-cambiarlo). El puerto no puede ser el de la API (3000): el chart lo rechaza al instalar.
+El chart fija `METRICS_ENABLED`, `METRICS_PORT` y `METRICS_HOST=0.0.0.0`: el Service y el recolector llegan a la
+dirección del pod, así que el servidor no puede escuchar en otra (`api.env` no puede cambiarlo y una clave del Secret
+`api.existingSecret` no gana). El puerto no puede ser el de la API (3000): el chart lo rechaza al instalar.
 
 Opciones en AWS, de la más simple a la más completa:
 
