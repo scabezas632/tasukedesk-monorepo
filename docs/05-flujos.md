@@ -122,6 +122,11 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
 
 **Validador:** el ticket no puede pasar a un estado `SOLVED` con derivaciones abiertas.
 
+**Aviso al cliente (propuesta):** al derivarse un ticket, el equipo destino recibe el aviso interno del diagrama, y el
+cliente podría recibir un aviso del sistema configurable por producto, apagado por defecto, por el canal del ticket (hoy
+correo), a lo sumo uno por ventana de derivaciones abiertas y sin nombrar al equipo ni ningún dato interno
+([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md), Propuesta).
+
 ## Envío diferido con deshacer
 
 1. El agente envía la respuesta (modal de Slack o panel).
