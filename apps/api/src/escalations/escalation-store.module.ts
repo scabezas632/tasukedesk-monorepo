@@ -1,0 +1,53 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { escalationsEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER } from './escalations.tokens.js';
+import { EscalationSchema } from './infrastructure/persistence/escalation.schema.js';
+import type { EscalationDoc } from './infrastructure/persistence/escalation.schema.js';
+import { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
+import { MongoEscalationTicketReader } from './infrastructure/persistence/mongo-escalation-ticket.reader.js';
+
+/** Registers the payload contract of every escalations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
+@Injectable()
+class EscalationEventRegistration implements OnModuleInit {
+  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+
+  onModuleInit(): void {
+    for (const [type, schema] of Object.entries(escalationsEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/**
+ * The escalations store and what ticketing asks of it (golden rule 6, ADR-0053 §4, ADR-0055 §6). A module of its own, like `TicketStoreModule`, so that
+ * `TicketingModule` imports it while `EscalationsModule` imports `TicketingModule` (for the ticket's side of an escalation) without a cycle.
+ */
+@Module({
+  imports: [MongoModule, EventingModule],
+  providers: [
+    { provide: ESCALATION_MODEL, useFactory: (models: TenantModels) => models.model<EscalationDoc>('Escalation', EscalationSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ESCALATION_REPOSITORY,
+      useFactory: (model: Model<EscalationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoEscalationRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [ESCALATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    {
+      provide: ESCALATION_TICKET_READER,
+      useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new MongoEscalationTicketReader(new TenantScopedCollection(model, tenants)),
+      inject: [ESCALATION_MODEL, TENANT_CONTEXT],
+    },
+    EscalationEventRegistration,
+  ],
+  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER],
+})
+export class EscalationStoreModule {}

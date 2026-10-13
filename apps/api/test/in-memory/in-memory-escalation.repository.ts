@@ -61,6 +61,11 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 
+  clear(): void {
+    this.rows.clear();
+    this.outbox.length = 0;
+  }
+
   snapshots(): EscalationSnapshot[] {
     return this.rows.values().map((row) => Escalation.fromSnapshot(row).toSnapshot());
   }

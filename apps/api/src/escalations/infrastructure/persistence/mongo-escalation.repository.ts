@@ -1,0 +1,71 @@
+import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow } from '../../application/ports/escalation-queue.reader.js';
+import { isEscalationState } from '../../domain/escalation.js';
+import type { Escalation } from '../../domain/escalation.js';
+import type { EscalationRepository } from '../../domain/escalation.repository.js';
+import { toAggregate, toDocument } from './escalation.mapper.js';
+import type { EscalationDoc } from './escalation.schema.js';
+
+/** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
+const QUEUE_PROJECTION = { productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1 } as const;
+
+function queueRowOf(doc: EscalationDoc): EscalationQueueRow {
+  const leg = doc.legs[doc.legs.length - 1];
+  if (leg === undefined || !isEscalationState(doc.state)) throw new Error(`The escalation ${fromBinary(doc._id)} is not one the model wrote`);
+  return {
+    id: fromBinary(doc._id),
+    productId: fromBinary(doc.productId),
+    ticketIds: doc.ticketIds.map(fromBinary),
+    ownerTeamId: fromBinary(doc.ownerTeamId),
+    state: doc.state,
+    teamId: fromBinary(doc.teamId),
+    level: leg.level,
+    takerId: leg.takenBy === null || leg.takenBy === undefined ? null : fromBinary(leg.takenBy),
+    redirectCount: doc.legs.length - 1,
+    openedAt: doc.openedAt,
+    legStartedAt: leg.startedAt,
+  };
+}
+
+/** The `escalations` collection behind the tenant chokepoint (ADR-0030): the aggregate with its outbox rows in one transaction, and the queue of a team. */
+export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader {
+  constructor(
+    private readonly escalations: TenantScopedCollection<EscalationDoc>,
+    private readonly writer: AggregateWriter,
+  ) {}
+
+  async findById(id: string): Promise<Option<Escalation>> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return None; // BSON UUIDs would throw on it
+    const doc = await this.escalations.findOne({ _id: toBinary(canonical) });
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async findByTicket(ticketId: string): Promise<Escalation[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    const docs = await this.escalations.find({ ticketIds: toBinary(id) }, { sort: { _id: 1 } }); // joins the unit of work: it reads what that work wrote
+    return docs.map(toAggregate);
+  }
+
+  save(escalation: Escalation): Promise<Result<void, ConcurrencyError>> {
+    return this.writer.saveAggregate(this.escalations, escalation, { aggregateType: 'Escalation', document: toDocument(escalation.toSnapshot()) });
+  }
+
+  /** Through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`. */
+  async page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
+    const filter = {
+      teamId: toBinary(query.teamId),
+      state: { $in: [...query.states] },
+      ...(query.after === undefined ? {} : { _id: { $lt: toBinary(query.after) } }),
+    };
+    const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: -1 }, limit: query.limit + 1 });
+    return docs.map(queueRowOf);
+  }
+}

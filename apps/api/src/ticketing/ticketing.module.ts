@@ -120,7 +120,6 @@ import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/htt
 import { MyTicketsController } from './infrastructure/http/my-tickets.controller.js';
 import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
-import { NoOpenEscalations } from './infrastructure/no-open-escalations.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
@@ -130,7 +129,10 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
+import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
+import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -195,7 +197,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
   providers: [
     // Attachments (ADR-0049, P10).
@@ -355,7 +357,16 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy],
     },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
-    { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3
+    // Golden rule 6 and ADR-0053 §4: the real reader of the escalations context; ADR-0055 §6: the teams that read a ticket through an escalation.
+    { provide: OPEN_ESCALATIONS_READER, useExisting: ESCALATION_TICKET_READER },
+    { provide: ESCALATED_TEAMS_READER, useExisting: ESCALATION_TICKET_READER },
+    // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
+    {
+      provide: SyncTicketWithEscalations,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, scheduler: Scheduler, access: TicketAccessPolicy, unitOfWork: UnitOfWork) =>
+        new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name) }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, SCHEDULER, TicketAccessPolicy, UNIT_OF_WORK],
+    },
     {
       provide: TransitionTicket,
       useFactory: (tickets: TicketRepository, workflows: WorkflowDirectory, escalations: OpenEscalationsReader, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
@@ -501,6 +512,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ...TRIAGE_PROVIDERS,
     ...SYSTEM_NOTICE_PROVIDERS,
   ],
-  exports: [ReceiveEmail, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [SyncTicketWithEscalations, ReceiveEmail, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

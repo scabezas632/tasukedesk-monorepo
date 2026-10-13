@@ -51,6 +51,7 @@ import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import { CustomerIdentityDirectory } from './infrastructure/customer-identity.directory.js';
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
+import { ProductsEscalationTeamDirectory } from './infrastructure/escalation-team.directory.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import {
@@ -68,6 +69,7 @@ import {
   TICKET_INTAKE_DIRECTORY,
   TICKET_STATUS_DIRECTORY,
   TICKET_TEAM_DIRECTORY,
+  ESCALATION_TEAM_DIRECTORY,
   TICKET_REPLY_SETTINGS_DIRECTORY,
   TICKET_WORKFLOW_DIRECTORY,
   TICKET_TOPIC_DIRECTORY,
@@ -204,6 +206,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
+    { provide: ESCALATION_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsEscalationTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: TICKET_WORKFLOW_DIRECTORY,
@@ -222,7 +225,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
-    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY,
+    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,

@@ -1,0 +1,49 @@
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { EscalatedTeamsReader } from '../../../ticketing/application/ports/escalated-teams.reader.js';
+import type { OpenEscalationsReader } from '../../../ticketing/application/ports/open-escalations.reader.js';
+import { OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import type { EscalationDoc } from './escalation.schema.js';
+
+const OPEN = { $in: [...OPEN_ESCALATION_STATES] };
+
+/**
+ * Implements what ticketing asks of the escalations (like `TicketTeamOwnershipReader` does the other way): the validator `NO_OPEN_ESCALATIONS` (golden rule 6),
+ * the escalation window of a ticket (ADR-0053 §4) and the teams that read a ticket through an escalation (ADR-0055 §6). Over the escalations of the tenant of
+ * the context, never a text: each query projects ids and the state only. Asked inside the transaction of a move, it reads what that transaction sees.
+ */
+export class MongoEscalationTicketReader implements OpenEscalationsReader, EscalatedTeamsReader {
+  constructor(private readonly escalations: TenantScopedCollection<EscalationDoc>) {}
+
+  async hasOpenEscalations(ticketId: string): Promise<boolean> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return false;
+    return (await this.escalations.findOne({ ticketIds: toBinary(id), state: OPEN }, { projection: { _id: 1 } })) !== null;
+  }
+
+  /** The key of the window of the ticket: every open escalation of it carries the same one, so any of them answers it. */
+  async openWindowOf(ticketId: string): Promise<string | null> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return null;
+    const doc = await this.escalations.findOne({ ticketIds: toBinary(id), state: OPEN }, { projection: { windows: 1 } });
+    const link = doc?.windows.find((window) => fromBinary(window.ticketId) === id);
+    return link === undefined ? null : fromBinary(link.windowKey);
+  }
+
+  async teamsOf(ticketId: string): Promise<readonly string[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    const docs = await this.escalations.find({ ticketIds: toBinary(id) }, { projection: { teamId: 1 } });
+    return [...new Set(docs.map((doc) => fromBinary(doc.teamId)))];
+  }
+
+  async ticketsEscalatedTo(teamIds: readonly string[], ticketIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const teams = [...new Set(teamIds.flatMap((teamId) => canonicalUuid(teamId) ?? []))];
+    const tickets = [...new Set(ticketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []))];
+    if (teams.length === 0 || tickets.length === 0) return new Set();
+    const docs = await this.escalations.find({ ticketIds: { $in: tickets.map(toBinary) }, teamId: { $in: teams.map(toBinary) } }, { projection: { ticketIds: 1 } });
+    const asked = new Set(tickets);
+    return new Set(docs.flatMap((doc) => doc.ticketIds.map(fromBinary)).filter((id) => asked.has(id)));
+  }
+}

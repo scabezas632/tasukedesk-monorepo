@@ -1,0 +1,108 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const ESCALATIONS_COLLECTION = 'escalations';
+
+/**
+ * RETENTION (Ley 21.719, Phase 4, ADR-0021): what people wrote in an escalation (the reason and summary, the reason of each redirect, the questions and their
+ * answers, the notes, the resolution note or the return reason) may name the customer. Every one of those texts lives in a `pii` subdocument (of the escalation,
+ * of a leg, of a request, of a note, of the closure) so that an anonymizer clears them in place; ids, states, levels and instants stay.
+ */
+export interface EscalationDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the escalation belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  productId: Binary;
+  ownerTeamId: Binary;
+  /** ADR-0055 §8: one ticket in the pilot, several later. What `findByTicket` and the open-escalations reader query. */
+  ticketIds: Binary[];
+  /** The escalation window of each linked ticket (ADR-0053 §4): the id of the escalation that opened it. */
+  windows: Array<{ ticketId: Binary; windowKey: Binary }>;
+  state: string;
+  /** The team of the CURRENT leg, kept next to the legs (derived on every save): the queue of a team filters by it. */
+  teamId: Binary;
+  openedBy: Binary;
+  openedAt: Date;
+  legs: Array<{ teamId: Binary; level: number; startedAt: Date; takenBy: Binary | null; takenAt: Date | null; pii: { reason: string | null } }>;
+  informationRequests: Array<{ id: Binary; askedBy: Binary; askedAt: Date; answeredBy: Binary | null; answeredAt: Date | null; pii: { question: string; answer: string | null } }>;
+  notes: Array<{ id: Binary; authorId: Binary; createdAt: Date; pii: { body: string } }>;
+  /** `null`, never absent, while the escalation is open. */
+  closure: { kind: string; by: Binary; at: Date; pii: { text: string } } | null;
+  pii: { reason: string; summary: string };
+}
+
+const uuid = { type: Schema.Types.UUID, required: true } as const;
+const optionalUuid = { type: Schema.Types.UUID, required: false, default: null } as const;
+const optionalDate = { type: Date, required: false, default: null } as const;
+
+const LegSchema = new Schema<EscalationDoc['legs'][number]>(
+  {
+    teamId: uuid,
+    level: { type: Number, required: true },
+    startedAt: { type: Date, required: true },
+    takenBy: optionalUuid,
+    takenAt: optionalDate,
+    pii: { type: new Schema({ reason: { type: String, required: false, default: null } }, { _id: false }), required: true },
+  },
+  { _id: false },
+);
+
+const RequestSchema = new Schema<EscalationDoc['informationRequests'][number]>(
+  {
+    id: uuid,
+    askedBy: uuid,
+    askedAt: { type: Date, required: true },
+    answeredBy: optionalUuid,
+    answeredAt: optionalDate,
+    pii: { type: new Schema({ question: { type: String, required: true }, answer: { type: String, required: false, default: null } }, { _id: false }), required: true },
+  },
+  { _id: false },
+);
+
+const NoteSchema = new Schema<EscalationDoc['notes'][number]>(
+  {
+    id: uuid,
+    authorId: uuid,
+    createdAt: { type: Date, required: true },
+    pii: { type: new Schema({ body: { type: String, required: true } }, { _id: false }), required: true },
+  },
+  { _id: false },
+);
+
+const ClosureSchema = new Schema<NonNullable<EscalationDoc['closure']>>(
+  {
+    kind: { type: String, required: true },
+    by: uuid,
+    at: { type: Date, required: true },
+    pii: { type: new Schema({ text: { type: String, required: true } }, { _id: false }), required: true },
+  },
+  { _id: false },
+);
+
+export const EscalationSchema = new Schema<EscalationDoc>(
+  {
+    _id: uuid,
+    version: { type: Number, required: true },
+    tenantId: uuid,
+    productId: uuid,
+    ownerTeamId: uuid,
+    ticketIds: { type: [{ type: Schema.Types.UUID }], required: true },
+    windows: { type: [new Schema({ ticketId: uuid, windowKey: uuid }, { _id: false })], required: true },
+    state: { type: String, required: true },
+    teamId: uuid,
+    openedBy: uuid,
+    openedAt: { type: Date, required: true },
+    legs: { type: [LegSchema], required: true },
+    informationRequests: { type: [RequestSchema], default: [] },
+    notes: { type: [NoteSchema], default: [] },
+    closure: { type: ClosureSchema, required: false, default: null },
+    pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
+  },
+  { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
+);
+
+// Every index starts with the tenant (ADR-0030: the chokepoint adds it to every query).
+// The escalations of a ticket, oldest first (`findByTicket`), which is also what the open-escalations reader asks (golden rule 6, ADR-0053 §4).
+EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
+// The queue of a team: the escalations whose current leg is at it, by state, newest first (keyset on the id), so a page reads in order and stops at the limit.
+EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, _id: -1 });

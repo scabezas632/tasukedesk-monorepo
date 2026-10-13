@@ -1,0 +1,139 @@
+import { escalationsEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Err } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import { Escalation } from '../../../domain/escalation.js';
+import { EscalationSchema } from '../escalation.schema.js';
+import type { EscalationDoc } from '../escalation.schema.js';
+import { MongoEscalationRepository } from '../mongo-escalation.repository.js';
+import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
+import { escalationRepositoryContract } from './escalation.repository.contract.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000b2';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
+const BILLING = { id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 };
+const HELPER = '00000000-0000-7000-8000-00000000a001';
+const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+
+describe('MongoEscalationRepository', () => {
+  let db: TestDatabase;
+  let escalations: Model<EscalationDoc>;
+  let outbox: Model<OutboxDoc>;
+  let runner: MongoTransactionRunner;
+  let repository: MongoEscalationRepository;
+  let reader: MongoEscalationTicketReader;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    escalations = db.connection.model<EscalationDoc>('Escalation', EscalationSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([escalations.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(escalationsEventSchemas)) schemas.register(type, schema); // the real contracts
+    runner = new MongoTransactionRunner(db.connection);
+    repository = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(schemas)));
+    reader = new MongoEscalationTicketReader(scoped(escalations));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([escalations.deleteMany({}), outbox.deleteMany({})]);
+  };
+
+  escalationRepositoryContract(() => Promise.resolve({ repository, queue: repository, reset }));
+
+  describe('on MongoDB', () => {
+    let contexts: DefaultDomainContextFactory;
+    beforeEach(async () => {
+      await reset();
+      contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    });
+    const ctxOf = (agentId: string) =>
+      contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
+    const anEscalation = (ticketId = TICKET, windowKey: string | null = null, target = TECH): Escalation =>
+      expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target, reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' }, ctxOf(HELPER)));
+
+    it('writes the events with the aggregate, by ids only, and keeps every text under pii', async () => {
+      const escalation = anEscalation();
+      expectOk(await repository.save(escalation));
+      const rows = await outbox.find().lean();
+      expect(rows.map((row) => [row.type, row.aggregateType, row.aggregateVersion])).toEqual([['escalations.escalation-opened', 'Escalation', 1]]);
+      expect(JSON.stringify(rows)).not.toMatch(/jane|login loop/i);
+      const doc = (await escalations.findOne().lean())!;
+      expect(doc.pii).toEqual({ reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' });
+      expect(JSON.stringify({ ...doc, pii: null })).not.toMatch(/jane|login loop/i);
+    });
+
+    it('writes neither the escalation nor its events when the unit of work rolls back', async () => {
+      const escalation = anEscalation();
+      const result = await runner.run(async (): Promise<Result<void, ConcurrencyError>> => {
+        expectOk(await repository.save(escalation));
+        return Err(new ConcurrencyError('Escalation', escalation.id));
+      });
+      expectErr(result, ConcurrencyError);
+      expect(await escalations.countDocuments()).toBe(0);
+      expect(await outbox.countDocuments()).toBe(0);
+    });
+
+    describe('MongoEscalationTicketReader (implements the ports ticketing asks: golden rule 6, ADR-0053 §4, ADR-0055 §6)', () => {
+      it('says whether a ticket has an open escalation and which window it is in', async () => {
+        expect(await reader.hasOpenEscalations(TICKET)).toBe(false);
+        expect(await reader.openWindowOf(TICKET)).toBeNull();
+        const first = anEscalation();
+        expectOk(await repository.save(first));
+        const second = anEscalation(TICKET, first.id, BILLING);
+        expectOk(await repository.save(second));
+        expect(await reader.hasOpenEscalations(TICKET)).toBe(true);
+        expect(await reader.hasOpenEscalations(TICKET.toUpperCase())).toBe(true);
+        expect(await reader.openWindowOf(TICKET)).toBe(first.id);
+        expect(await reader.hasOpenEscalations(OTHER_TICKET)).toBe(false);
+        expect(await reader.hasOpenEscalations('not-an-id')).toBe(false);
+        expect(await inTenant(OTHER_TENANT_ID, () => reader.hasOpenEscalations(TICKET))).toBe(false);
+
+        const closing = (await repository.findById(first.id)).unwrap();
+        expectOk(closing.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(closing));
+        expect(await reader.openWindowOf(TICKET)).toBe(first.id); // the window lasts while ANY escalation of it is open
+        const last = (await repository.findById(second.id)).unwrap();
+        expectOk(last.returnToHelpDesk('Not ours either', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(last));
+        expect(await reader.hasOpenEscalations(TICKET)).toBe(false);
+        expect(await reader.openWindowOf(TICKET)).toBeNull();
+      });
+
+      it('answers the teams the escalations of a ticket are at now, open or closed, and which tickets reach a team', async () => {
+        const escalation = anEscalation();
+        expectOk(escalation.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(escalation));
+        const returned = anEscalation(OTHER_TICKET);
+        expectOk(returned.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(returned));
+        expect(await reader.teamsOf(TICKET)).toEqual([BILLING.id]);
+        expect(await reader.teamsOf(OTHER_TICKET)).toEqual([TECH.id]);
+        expect(await reader.teamsOf('not-an-id')).toEqual([]);
+        expect([...(await reader.ticketsEscalatedTo([TECH.id], [TICKET, OTHER_TICKET, 'x']))]).toEqual([OTHER_TICKET]);
+        expect([...(await reader.ticketsEscalatedTo([], [TICKET]))]).toEqual([]);
+        expect([...(await inTenant(OTHER_TENANT_ID, () => reader.ticketsEscalatedTo([TECH.id], [OTHER_TICKET])))]).toEqual([]);
+      });
+    });
+  });
+});

@@ -9,8 +9,10 @@ export const TICKET_COUNTER_MODEL = Symbol('TicketCounterModel');
 export const TICKET_NUMBER_SEQUENCE = Symbol('TicketNumberSequence');
 /** `TicketListReader`: the read side of the list of tickets (docs/04 "Consultas"). */
 export const TICKET_LIST_READER = Symbol('TicketListReader');
-/** `OpenEscalationsReader`: the validator of golden rule 6. Phase 1 binds `NoOpenEscalations`; the escalations context replaces it in Phase 3. */
+/** `OpenEscalationsReader`: the validator of golden rule 6 and the escalation window of ADR-0053 §4, bound to the escalations context's reader. */
 export const OPEN_ESCALATIONS_READER = Symbol('OpenEscalationsReader');
+/** `EscalatedTeamsReader`: the teams that read a ticket through an escalation (ADR-0055 §6), bound to the escalations context's reader. */
+export const ESCALATED_TEAMS_READER = Symbol('EscalatedTeamsReader');
 /** `CustomerReplyChannel`: the outbound customer port (golden rule 1), injected into `DeliverReply` only. `NotConfiguredReplyChannel` until a mailbox exists (SP-4). */
 export const CUSTOMER_REPLY_CHANNEL = Symbol('CustomerReplyChannel');
 /** `TicketContactPresenceReader`: implements the contacts port `ContactTicketPresenceReader` (ADR-0032). Bound in contacts through `TicketStoreModule`. */

@@ -31,6 +31,8 @@ export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
 export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
 export const TICKET_STATUS_DIRECTORY = Symbol('TicketStatusDirectory');
 export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');
+/** `EscalationTeamDirectory`: implements the escalations port (a team's product, level and members). */
+export const ESCALATION_TEAM_DIRECTORY = Symbol('EscalationTeamDirectory');
 /** `ReplySettingsDirectory`: how the replies of a product leave (ADR-0048 §8), for `ReplyToCustomer`. */
 export const TICKET_REPLY_SETTINGS_DIRECTORY = Symbol('TicketReplySettingsDirectory');
 /** What products offers ticketing: an implementation of ticketing's `WorkflowDirectory` (the edges of the version a ticket runs on). */
