@@ -22,6 +22,7 @@ describe('the configuration check', () => {
           migrationsAutoRun: true,
           trustedProxies: 1,
           gmailClient: false,
+          metrics: false,
         },
       },
     ]);
@@ -66,6 +67,11 @@ describe('the configuration check', () => {
 
     expect(findings[0]?.facts).toMatchObject({ firstAdministrator: 'BOOTSTRAP_ADMIN_*', attachmentStore: 's3 (example-bucket, us-east-1)' });
     expect(JSON.stringify(findings)).not.toContain('100000000000000000000');
+  });
+
+  it('says whether the operational metrics are on, and names a metrics port the boot would refuse (SP-14)', () => {
+    expect(checkConfiguration(installationEnv({ METRICS_ENABLED: 'true' })).findings[0]?.facts).toMatchObject({ metrics: true });
+    expect(checkConfiguration(installationEnv({ METRICS_ENABLED: 'true', METRICS_PORT: '3000' })).findings[0]?.facts).toMatchObject({ variables: ['METRICS_PORT'] });
   });
 
   it('says the position of a bad entry of a list variable', () => {

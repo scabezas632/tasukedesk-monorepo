@@ -11,6 +11,7 @@ import { parseBootstrapAdminEnv } from '../../identity/infrastructure/config/boo
 import { parseExchangeRateLimitEnv } from '../../identity/infrastructure/config/exchange-rate-limit.config.js';
 import { parseSignInOptionsRateLimitEnv } from '../../identity/infrastructure/config/sign-in-options-rate-limit.config.js';
 import { readProblemTypeBaseUri } from '../../shared/infrastructure/http/problem-type-base-uri.js';
+import { parseMetricsEnv } from '../../shared/infrastructure/metrics/metrics.config.js';
 import { parseMigrationsEnv } from '../../shared/infrastructure/migrations/migrations.config.js';
 import type { MigrationsConfig } from '../../shared/infrastructure/migrations/migrations.config.js';
 import { parseSchedulerEnv } from '../../shared/infrastructure/scheduling/scheduler.config.js';
@@ -44,6 +45,7 @@ const PARSERS = {
   signInOptionsRateLimit: parseSignInOptionsRateLimitEnv,
   tenantLookupRateLimit: parseTenantLookupRateLimitEnv,
   gmail: parseGmailEnv,
+  metrics: parseMetricsEnv,
 } as const satisfies Record<string, (env: NodeJS.ProcessEnv) => unknown>;
 
 type Part = keyof typeof PARSERS;
@@ -90,6 +92,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     migrationsAutoRun: parsed.migrations.autoRun,
     trustedProxies: parsed.trustedProxies.length,
     gmailClient: parsed.gmail.oauth !== undefined,
+    metrics: parsed.metrics.enabled,
   };
 }
 
