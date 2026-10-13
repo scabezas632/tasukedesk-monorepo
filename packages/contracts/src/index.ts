@@ -169,3 +169,41 @@ export { agentNotificationListSchema, agentNotificationSchema, listMyNotificatio
 export type { AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
 export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';
 export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackWorkspace } from './slack.js';
+export {
+  escalateTicketRequestSchema,
+  escalationChangeSchema,
+  escalationCreatedSchema,
+  escalationInformationRequestedSchema,
+  escalationNoteCreatedSchema,
+  escalationNoteRequestSchema,
+  escalationQueueSchema,
+  escalationSchema,
+  escalationStateSchema,
+  escalationSummarySchema,
+  listEscalationsQuerySchema,
+  provideEscalationInformationRequestSchema,
+  redirectEscalationRequestSchema,
+  requestEscalationInformationRequestSchema,
+  resolveEscalationRequestSchema,
+  returnEscalationRequestSchema,
+  ticketEscalationListSchema,
+} from './escalations.js';
+export type {
+  EscalateTicketRequest,
+  Escalation,
+  EscalationChange,
+  EscalationCreated,
+  EscalationInformationRequested,
+  EscalationNoteCreated,
+  EscalationNoteRequest,
+  EscalationQueue,
+  EscalationStateName,
+  EscalationSummary,
+  ListEscalationsQuery,
+  ProvideEscalationInformationRequest,
+  RedirectEscalationRequest,
+  RequestEscalationInformationRequest,
+  ResolveEscalationRequest,
+  ReturnEscalationRequest,
+  TicketEscalationList,
+} from './escalations.js';

@@ -1,0 +1,150 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  escalationChangeSchema,
+  escalationInformationRequestedSchema,
+  escalationNoteCreatedSchema,
+  escalationNoteRequestSchema,
+  escalationQueueSchema,
+  escalationSchema,
+  listEscalationsQuerySchema,
+  provideEscalationInformationRequestSchema,
+  redirectEscalationRequestSchema,
+  requestEscalationInformationRequestSchema,
+  resolveEscalationRequestSchema,
+  returnEscalationRequestSchema,
+} from '@tasuke/contracts';
+import type {
+  Escalation,
+  EscalationChange,
+  EscalationInformationRequested,
+  EscalationNoteCreated,
+  EscalationNoteRequest,
+  EscalationQueue,
+  ListEscalationsQuery,
+  ProvideEscalationInformationRequest,
+  RedirectEscalationRequest,
+  RequestEscalationInformationRequest,
+  ResolveEscalationRequest,
+  ReturnEscalationRequest,
+} from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../../application/escalation-actions.js';
+import { GetEscalation, ListTeamEscalations } from '../../application/escalation-queries.js';
+import { escalationToWire, summaryToWire } from './escalation-wire.js';
+
+/** The id of an escalation in a path: any text up to a bound; what is not an escalation's id is "not found" (404), like an id that does not exist. */
+const escalationPath = z.object({ id: z.string().min(1).max(100) });
+type EscalationPath = z.infer<typeof escalationPath>;
+
+/**
+ * Escalations over HTTP (ADR-0055, docs/04): an adapter that translates a request into a command with an identified agent (golden rule 3) and an `Err` into a
+ * problem. The agent guard authenticates; the use cases authorize, with the same rules Slack will use: 404 to whoever may not read the escalation, 403 to whoever
+ * reads it and may not do this, 409 when its state does not allow it. Commands answer 200 with the state the escalation is in now.
+ */
+@Controller({ path: 'escalations', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class EscalationsController {
+  constructor(
+    private readonly takeEscalation: TakeEscalation,
+    private readonly requestInformation: RequestEscalationInformation,
+    private readonly provideInformation: ProvideEscalationInformation,
+    private readonly resolveEscalation: ResolveEscalation,
+    private readonly returnEscalation: ReturnEscalation,
+    private readonly redirectEscalation: RedirectEscalation,
+    private readonly addNote: AddEscalationNote,
+    private readonly getEscalation: GetEscalation,
+    private readonly listTeamEscalations: ListTeamEscalations,
+  ) {}
+
+  /** The queue of a team: the escalations at it now (the open ones, or one `state`), newest first. Its members and the product's supervisors; 403 for anyone else. */
+  @Get()
+  @ApiOk(escalationQueueSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async list(@Query({ schema: listEscalationsQuerySchema }) query: ListEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
+    const page = orProblem(await this.listTeamEscalations.execute({ actor, teamId: query.teamId, state: query.state, limit: query.limit, cursor: query.cursor }));
+    return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
+  }
+
+  /** One escalation with its texts: the help desk that owns the ticket, the team it is at and the product's supervisors. Anyone else gets a 404. */
+  @Get(':id')
+  @ApiOk(escalationSchema)
+  @ApiProblems(401, 404, 500)
+  async get(@Param({ schema: escalationPath }) path: EscalationPath, @CurrentActor() actor: AgentActorRef): Promise<Escalation> {
+    return escalationToWire(orProblem(await this.getEscalation.execute({ actor, escalationId: path.id })));
+  }
+
+  /** "Tomar": any member of the team it is at. */
+  @Post(':id/take')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async take(@Param({ schema: escalationPath }) path: EscalationPath, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.takeEscalation.execute({ actor, escalationId: path.id }));
+  }
+
+  /** "Solicitar información" (ADR-0055 §4): the team asks the help desk, never the customer. */
+  @Post(':id/request-information')
+  @HttpCode(200)
+  @ApiOk(escalationInformationRequestedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async request(
+    @Param({ schema: escalationPath }) path: EscalationPath,
+    @Body({ schema: requestEscalationInformationRequestSchema }) body: RequestEscalationInformationRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<EscalationInformationRequested> {
+    return orProblem(await this.requestInformation.execute({ actor, escalationId: path.id, question: body.question }));
+  }
+
+  /** "Responder a la derivación" (ADR-0055 §4): the help desk that owns the ticket answers. */
+  @Post(':id/provide-information')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async provide(
+    @Param({ schema: escalationPath }) path: EscalationPath,
+    @Body({ schema: provideEscalationInformationRequestSchema }) body: ProvideEscalationInformationRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<EscalationChange> {
+    return orProblem(await this.provideInformation.execute({ actor, escalationId: path.id, answer: body.answer }));
+  }
+
+  /** "Resolver": the agent who took it, or a SUPERVISOR of the team it is at, with a resolution note. */
+  @Post(':id/resolve')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async resolve(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: resolveEscalationRequestSchema }) body: ResolveEscalationRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.resolveEscalation.execute({ actor, escalationId: path.id, resolution: body.resolution }));
+  }
+
+  /** "Devolver a mesa de ayuda" (ADR-0055 §2): terminal, with a reason. */
+  @Post(':id/return')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async return(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: returnEscalationRequestSchema }) body: ReturnEscalationRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.returnEscalation.execute({ actor, escalationId: path.id, reason: body.reason }));
+  }
+
+  /** "Redirigir" (ADR-0004, ADR-0055 §3): to another team of level 2 or more of the product, twice at most (409 `REDIRECT_LIMIT_REACHED`). */
+  @Post(':id/redirect')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async redirect(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: redirectEscalationRequestSchema }) body: RedirectEscalationRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.redirectEscalation.execute({ actor, escalationId: path.id, teamId: body.teamId, reason: body.reason }));
+  }
+
+  /** A note of the team it is at (ADR-0055 §6), on an open escalation. */
+  @Post(':id/notes')
+  @ApiOk(escalationNoteCreatedSchema, { status: 201 })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async note(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: escalationNoteRequestSchema }) body: EscalationNoteRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationNoteCreated> {
+    return orProblem(await this.addNote.execute({ actor, escalationId: path.id, body: body.body }));
+  }
+}

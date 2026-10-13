@@ -86,6 +86,8 @@ export interface Tenant {
   readonly contactId: string;
   readonly ticketId: string;
   readonly messageId: string;
+  /** An escalation of the ticket to the specialists (ADR-0055), opened by the boss. */
+  readonly escalationId: string;
   readonly statusId: string;
   readonly topicId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -197,6 +199,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
+      const escalated = await http.post(`/v1/tickets/${ticketId}/escalations`).set(boss).send({ teamId: ids.specialistsId, reason: `Canary reason ${label}`, summary: `Canary summary ${label}` }).expect(201);
+      const escalationId = (escalated.body as { escalationId: string }).escalationId;
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
       // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
@@ -222,6 +226,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         contactId,
         ticketId,
         messageId,
+        escalationId,
         statusId,
         topicId,
         providerId: ids.providerId,
@@ -230,7 +235,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         customer,
         subjectToken,
         secrets: [
-          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, statusId, topicId,
+          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId,
+          `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],

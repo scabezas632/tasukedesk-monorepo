@@ -1,0 +1,68 @@
+import { Module } from '@nestjs/common';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { ProductsModule } from '../products/products.module.js';
+import { ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
+import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { EscalateTicket } from './application/escalate-ticket.js';
+import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from './application/escalation-actions.js';
+import type { EscalationDeps } from './application/escalation-deps.js';
+import { EscalationPolicy } from './application/escalation.policy.js';
+import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
+import type { EscalatedTickets } from './application/ports/escalated-tickets.js';
+import type { EscalationTeamDirectory } from './application/ports/escalation-team.directory.js';
+import { EscalationStoreModule } from './escalation-store.module.js';
+import { ESCALATED_TICKETS, ESCALATION_REPOSITORY } from './escalations.tokens.js';
+import { EscalationsController } from './infrastructure/http/escalations.controller.js';
+import { TicketEscalationsController } from './infrastructure/http/ticket-escalations.controller.js';
+import type { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
+
+const ESCALATION_DEPS = Symbol('EscalationDeps');
+
+/** Every use case and query of the context is built from the same dependencies. */
+const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, useFactory: (deps: EscalationDeps) => new type(deps), inject: [ESCALATION_DEPS] });
+
+/**
+ * Escalations context (docs/03, docs/04, ADR-0003, ADR-0004, ADR-0019, ADR-0055): the Escalation aggregate, its use cases and its HTTP API. It asks ticketing for
+ * the ticket an actor sees and for the ticket's synchronization (`SyncTicketWithEscalations`, bound to the `EscalatedTickets` port: the same methods), and
+ * products for the target team. Ticketing reads the escalations back through `EscalationStoreModule`, which is how the two avoid a module cycle.
+ */
+@Module({
+  imports: [MongoModule, SharedModule, EscalationStoreModule, TicketingModule, ProductsModule, IdentityModule], // IdentityModule: the agent guard
+  controllers: [TicketEscalationsController, EscalationsController],
+  providers: [
+    { provide: ESCALATED_TICKETS, useFactory: (sync: SyncTicketWithEscalations): EscalatedTickets => sync, inject: [SyncTicketWithEscalations] },
+    {
+      provide: ESCALATION_DEPS,
+      useFactory: (store: MongoEscalationRepository, tickets: EscalatedTickets, teams: EscalationTeamDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): EscalationDeps => ({
+        escalations: store,
+        queue: store,
+        tickets,
+        teams,
+        policy: new EscalationPolicy(),
+        unitOfWork,
+        contexts,
+      }),
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    useCase(EscalateTicket),
+    useCase(TakeEscalation),
+    useCase(RequestEscalationInformation),
+    useCase(ProvideEscalationInformation),
+    useCase(ResolveEscalation),
+    useCase(ReturnEscalation),
+    useCase(RedirectEscalation),
+    useCase(AddEscalationNote),
+    useCase(GetEscalation),
+    useCase(ListTicketEscalations),
+    useCase(ListTeamEscalations),
+  ],
+  exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, GetEscalation],
+})
+export class EscalationsModule {}

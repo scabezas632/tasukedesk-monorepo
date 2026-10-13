@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { escalateTicketRequestSchema, escalationSummarySchema, listEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+
+const TEAM = '00000000-0000-7000-8000-0000000000c2';
+
+describe('escalation request schemas (ADR-0055)', () => {
+  it('accepts an escalation with a team, a reason and a summary, trimmed as the domain keeps them', () => {
+    expect(escalateTicketRequestSchema.parse({ teamId: TEAM, reason: '  Login fails ', summary: 'Since Monday' })).toEqual({ teamId: TEAM, reason: 'Login fails', summary: 'Since Monday' });
+  });
+
+  it.each([
+    ['no reason', { teamId: TEAM, summary: 'x' }],
+    ['a blank reason', { teamId: TEAM, reason: '   ', summary: 'x' }],
+    ['a reason over 1000 characters', { teamId: TEAM, reason: 'x'.repeat(1001), summary: 'x' }],
+    ['a summary over 5000 characters', { teamId: TEAM, reason: 'x', summary: 'x'.repeat(5001) }],
+    ['a team that is not an id', { teamId: 'tech', reason: 'x', summary: 'x' }],
+    ['a key it does not declare (the product is the ticket\'s)', { teamId: TEAM, reason: 'x', summary: 'x', productId: TEAM }],
+  ])('refuses %s', (_, body) => {
+    expect(escalateTicketRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('needs a resolution note and a redirect reason', () => {
+    expect(resolveEscalationRequestSchema.safeParse({ resolution: '' }).success).toBe(false);
+    expect(redirectEscalationRequestSchema.safeParse({ teamId: TEAM }).success).toBe(false);
+  });
+
+  it('reads the queue query strictly: a team, an optional state, a page', () => {
+    expect(listEscalationsQuerySchema.parse({ teamId: TEAM, state: 'PENDING', limit: '10' })).toEqual({ teamId: TEAM, state: 'PENDING', limit: 10 });
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'OPEN' }).success).toBe(false);
+    expect(listEscalationsQuerySchema.safeParse({ state: 'PENDING' }).success).toBe(false);
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, productId: TEAM }).success).toBe(false);
+  });
+
+  it('strips a text from a row of a list (an allowlist: the texts are read one escalation at a time)', () => {
+    const row = { id: TEAM, productId: TEAM, ticketIds: [TEAM], ownerTeamId: TEAM, state: 'PENDING', teamId: TEAM, level: 2, takerId: null, redirectCount: 0, openedAt: '2026-01-01T00:00:00.000Z', legStartedAt: '2026-01-01T00:00:00.000Z' };
+    expect(escalationSummarySchema.parse({ ...row, reason: 'Jane cannot log in' })).toEqual(row);
+  });
+});

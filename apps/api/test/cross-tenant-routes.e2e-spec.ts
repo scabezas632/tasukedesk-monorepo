@@ -186,6 +186,21 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Tickets.
   'GET /v1/tickets': (_, b) => [probe('attacker', 'GET', '/v1/tickets', 200), probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}`, 200)],
   'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
+  // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
+  'POST /v1/tickets/{id}/escalations': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/escalations`, NOT_FOUND, { teamId: b.specialistsId, reason: 'Hijack', summary: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/escalations`, UNKNOWN_REFERENCE, { teamId: b.specialistsId, reason: 'Hijack', summary: 'Hijack' }),
+  ],
+  'GET /v1/tickets/{id}/escalations': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/escalations`, NOT_FOUND)],
+  'GET /v1/escalations': (_, b) => [probe('attacker', 'GET', `/v1/escalations?teamId=${b.specialistsId}`, 403), probe('attacker', 'GET', `/v1/escalations?teamId=${b.helpDeskId}`, 403)],
+  'GET /v1/escalations/{id}': (_, b) => [probe('attacker', 'GET', `/v1/escalations/${b.escalationId}`, NOT_FOUND)],
+  'POST /v1/escalations/{id}/take': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/take`, NOT_FOUND)],
+  'POST /v1/escalations/{id}/request-information': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/request-information`, NOT_FOUND, { question: 'Hijack' })],
+  'POST /v1/escalations/{id}/provide-information': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/provide-information`, NOT_FOUND, { answer: 'Hijack' })],
+  'POST /v1/escalations/{id}/resolve': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/resolve`, NOT_FOUND, { resolution: 'Hijack' })],
+  'POST /v1/escalations/{id}/return': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/return`, NOT_FOUND, { reason: 'Hijack' })],
+  'POST /v1/escalations/{id}/redirect': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/redirect`, NOT_FOUND, { teamId: a.specialistsId, reason: 'Hijack' })],
+  'POST /v1/escalations/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/notes`, NOT_FOUND, { body: 'Hijack' })],
   'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),

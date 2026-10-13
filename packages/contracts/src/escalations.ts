@@ -1,0 +1,113 @@
+import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+/**
+ * The texts of an escalation as the domain keeps them: trimmed and in NFC, 1 to 1000 characters for a reason (the escalation's, a redirect's, a return's) and
+ * 1 to 5000 for the rest. PERSONAL DATA (a person typed them, and may name the customer): only the help desk, the target team and the product's supervisors read
+ * them, never a customer (golden rule 2). The domain checks them again (it owns the rule) and answers 422 `INVALID_ESCALATION_DATA` naming the field.
+ */
+const reason = z.string().trim().normalize('NFC').min(1).max(1000);
+const text = z.string().trim().normalize('NFC').min(1).max(5000);
+
+/** The states of an escalation (docs/03): open in the first three, terminal in the last two. */
+export const escalationStateSchema = z.enum(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']).meta({ id: 'EscalationState' });
+export type EscalationStateName = z.infer<typeof escalationStateSchema>;
+
+/**
+ * `POST /v1/tickets/:id/escalations` (ADR-0055 §1, §8): the owner help desk escalates the ticket to a team of level 2 or more of its product, with a reason and a
+ * summary. STRICT: the product and the help desk are the ticket's, so nothing else rides along.
+ */
+export const escalateTicketRequestSchema = z.strictObject({ teamId: id, reason, summary: text }).meta({ id: 'EscalateTicketRequest' });
+export type EscalateTicketRequest = z.infer<typeof escalateTicketRequestSchema>;
+
+export const escalationCreatedSchema = z.object({ escalationId: id }).meta({ id: 'EscalationCreated' });
+export type EscalationCreated = z.infer<typeof escalationCreatedSchema>;
+
+/** What a command on an escalation answers: the escalation and the state it is in now. */
+export const escalationChangeSchema = z.object({ escalationId: id, state: escalationStateSchema }).meta({ id: 'EscalationChange' });
+export type EscalationChange = z.infer<typeof escalationChangeSchema>;
+
+/** `POST /v1/escalations/:id/request-information` (ADR-0055 §4): the question of the target team, to the help desk and never to the customer. */
+export const requestEscalationInformationRequestSchema = z.strictObject({ question: text }).meta({ id: 'RequestEscalationInformationRequest' });
+export type RequestEscalationInformationRequest = z.infer<typeof requestEscalationInformationRequestSchema>;
+export const escalationInformationRequestedSchema = z.object({ escalationId: id, state: escalationStateSchema, requestId: id }).meta({ id: 'EscalationInformationRequested' });
+export type EscalationInformationRequested = z.infer<typeof escalationInformationRequestedSchema>;
+
+/** `POST /v1/escalations/:id/provide-information` (ADR-0055 §4, `ProvideEscalationInformation`): the help desk's answer. */
+export const provideEscalationInformationRequestSchema = z.strictObject({ answer: text }).meta({ id: 'ProvideEscalationInformationRequest' });
+export type ProvideEscalationInformationRequest = z.infer<typeof provideEscalationInformationRequestSchema>;
+
+/** `POST /v1/escalations/:id/resolve`: the resolution note is required (docs/03). */
+export const resolveEscalationRequestSchema = z.strictObject({ resolution: text }).meta({ id: 'ResolveEscalationRequest' });
+export type ResolveEscalationRequest = z.infer<typeof resolveEscalationRequestSchema>;
+
+/** `POST /v1/escalations/:id/return` (ADR-0055 §2): why it goes back to the help desk. */
+export const returnEscalationRequestSchema = z.strictObject({ reason }).meta({ id: 'ReturnEscalationRequest' });
+export type ReturnEscalationRequest = z.infer<typeof returnEscalationRequestSchema>;
+
+/** `POST /v1/escalations/:id/redirect` (ADR-0004, ADR-0055 §3): another team of level 2 or more of the product, and why. */
+export const redirectEscalationRequestSchema = z.strictObject({ teamId: id, reason }).meta({ id: 'RedirectEscalationRequest' });
+export type RedirectEscalationRequest = z.infer<typeof redirectEscalationRequestSchema>;
+
+/** `POST /v1/escalations/:id/notes` (ADR-0055 §6). */
+export const escalationNoteRequestSchema = z.strictObject({ body: text }).meta({ id: 'EscalationNoteRequest' });
+export type EscalationNoteRequest = z.infer<typeof escalationNoteRequestSchema>;
+export const escalationNoteCreatedSchema = z.object({ escalationId: id, noteId: id }).meta({ id: 'EscalationNoteCreated' });
+export type EscalationNoteCreated = z.infer<typeof escalationNoteCreatedSchema>;
+
+/** One stretch of the escalation at one team (ADR-0019): the team, the level it had when the leg started, why it was redirected there (`null` for the first) and who took it. */
+const escalationLegSchema = z
+  .object({ teamId: id, level: z.number().int().min(2), startedAt: instant, reason: z.string().nullable(), takenBy: id.nullable(), takenAt: instant.nullable() })
+  .meta({ id: 'EscalationLeg' });
+
+/**
+ * A row of a list of escalations: ids and facts of the current leg, never a text (they are read one escalation at a time). `legStartedAt` is when the current
+ * leg began: the opening, or the last redirect.
+ */
+export const escalationSummarySchema = z
+  .object({
+    id,
+    productId: id,
+    ticketIds: z.array(id),
+    ownerTeamId: id,
+    state: escalationStateSchema,
+    teamId: id,
+    level: z.number().int().min(2),
+    takerId: id.nullable(),
+    redirectCount: z.number().int().min(0).max(2),
+    openedAt: instant,
+    legStartedAt: instant,
+  })
+  .meta({ id: 'EscalationSummary' });
+export type EscalationSummary = z.infer<typeof escalationSummarySchema>;
+
+/** `GET /v1/tickets/:id/escalations`: the escalations of the ticket the caller may read, oldest first. */
+export const ticketEscalationListSchema = z.object({ items: z.array(escalationSummarySchema) }).meta({ id: 'TicketEscalationList' });
+export type TicketEscalationList = z.infer<typeof ticketEscalationListSchema>;
+
+/** `GET /v1/escalations?teamId=` (the queue of a team): the open ones by default, or one state; newest first, keyset pages (STRICT: a key it does not know is a 422). */
+export const listEscalationsQuerySchema = z.strictObject({ teamId: id, state: escalationStateSchema.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;
+export const escalationQueueSchema = z.object({ items: z.array(escalationSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'EscalationQueue' });
+export type EscalationQueue = z.infer<typeof escalationQueueSchema>;
+
+/**
+ * `GET /v1/escalations/:id`: the whole escalation for the help desk that owns the ticket, the team it is at and the product's supervisors. Internal (golden
+ * rule 2): never served to a customer. Its texts are personal data.
+ */
+export const escalationSchema = escalationSummarySchema
+  .extend({
+    reason: z.string(),
+    summary: z.string(),
+    openedBy: id,
+    legs: z.array(escalationLegSchema),
+    informationRequests: z.array(
+      z.object({ id, question: z.string(), askedBy: id, askedAt: instant, answer: z.string().nullable(), answeredBy: id.nullable(), answeredAt: instant.nullable() }).meta({ id: 'EscalationInformationRequest' }),
+    ),
+    notes: z.array(z.object({ id, authorId: id, body: z.string(), createdAt: instant }).meta({ id: 'EscalationNote' })),
+    closure: z.object({ kind: z.enum(['RESOLVED', 'RETURNED']), text: z.string(), by: id, at: instant }).nullable(),
+  })
+  .meta({ id: 'Escalation' });
+export type Escalation = z.infer<typeof escalationSchema>;

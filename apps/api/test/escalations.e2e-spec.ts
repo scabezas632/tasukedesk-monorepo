@@ -1,0 +1,103 @@
+import { escalationQueueSchema, escalationSchema, ticketEscalationListSchema } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+
+/**
+ * Escalations through the real wiring (ADR-0055, docs/04): the use cases, the Mongo stores, the ticket's synchronization in the same transaction, the validator of
+ * golden rule 6 over the real reader, the ADR-0053 notice and the Problem Details of every refusal.
+ */
+describe('escalations through the app', () => {
+  const w = ticketingWorld();
+
+  const openTicket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+  const statuses = async () => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const role = (syncRole: string) => catalog.statuses.find((s) => s.syncRole === syncRole)?.id as string;
+    return { IN_PROGRESS: role('REOPEN'), REVIEW: role('INTERNAL_REVIEW'), PENDING: role('PENDING_COMMUNICATION'), SOLVED: catalog.statuses.find((s) => s.category === 'SOLVED')?.id as string };
+  };
+  const specialists = async (): Promise<string> => (await w.teamIdsOf(w.grace))[0] as string;
+  /** Escalates the ticket and checks the status of the answer (an async helper cannot hand back an unsent request: awaiting it sends it). */
+  const escalate = async (ticketId: string, status: number, who = w.agent(w.ada), teamId?: string) =>
+    w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), who).send({ teamId: teamId ?? (await specialists()), reason: 'Duplicated charge', summary: 'Canary summary: card 4242' }).expect(status);
+  const act = (escalationId: string, action: string, who: Record<string, string>, body: Record<string, unknown> = {}) => w.as(w.http.post(`/v1/escalations/${escalationId}/${action}`), who).send(body);
+  const statusOf = async (ticketId: string) => (await w.stored(ticketId))?.['statusId'] as unknown;
+
+  it('walks an escalation from the help desk to the specialists and back, moving the ticket as the system (ADR-0055 §5)', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    const created = (await escalate(ticketId, 201)).body as { escalationId: string };
+    const id = created.escalationId;
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW));
+    // ADR-0053 §7: the customer keeps reading «En curso» while the ticket is in internal review.
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body).toMatchObject({ viewer: 'CONTACT', statusCategory: 'OPEN' });
+    // ADR-0053 §4-5: the notice of the window, keyed by the escalation that opened it.
+    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.windowKey': id })).toBe(1);
+
+    expect((await act(id, 'take', w.agent(w.grace)).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
+    expect((await act(id, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200)).body).toMatchObject({ escalationId: id, state: 'AWAITING_INFORMATION' });
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW)); // ADR-0055 §4: the ticket does not move
+    await act(id, 'provide-information', w.agent(w.ada), { answer: 'The Visa' }).expect(200);
+    await act(id, 'notes', w.agent(w.grace), { body: 'Refund requested' }).expect(201);
+    expect((await act(id, 'resolve', w.agent(w.grace), { resolution: 'Refunded' }).expect(200)).body).toEqual({ escalationId: id, state: 'RESOLVED' });
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.PENDING));
+
+    const view = escalationSchema.parse((await w.as(w.http.get(`/v1/escalations/${id}`), w.agent(w.ada)).expect(200)).body);
+    expect(view).toMatchObject({ state: 'RESOLVED', ticketIds: [ticketId], reason: 'Duplicated charge', closure: { kind: 'RESOLVED', text: 'Refunded', by: w.grace } });
+    expect(view.informationRequests).toMatchObject([{ question: 'Which card?', answer: 'The Visa', askedBy: w.grace, answeredBy: w.ada }]);
+
+    // The moves of the ticket are the system's, recorded like any change of status; the escalation's events carry no text (golden rule 7).
+    const moves = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-status-changed', aggregateId: toBinary(ticketId) }).toArray();
+    expect(moves.map((row) => row['actor'] as unknown)).toEqual([{ type: 'SYSTEM', id: 'escalation-sync' }, { type: 'SYSTEM', id: 'escalation-sync' }]);
+    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }).toArray();
+    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-taken', 'escalations.information-requested', 'escalations.information-provided', 'escalations.note-added', 'escalations.escalation-resolved']);
+    expect(JSON.stringify(events)).not.toMatch(/Canary|Duplicated|Which card|Visa|Refund/);
+  });
+
+  it('refuses SOLVED while an escalation is open (golden rule 6), and puts a returned-only window back in the REOPEN status', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.IN_PROGRESS }).expect(200); // the help desk may work on it meanwhile
+    const refused = await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.SOLVED }).expect(409);
+    expect(w.problem(refused)).toMatchObject({ code: 'TRANSITION_VALIDATION_FAILED' });
+
+    await act(escalationId, 'return', w.agent(w.grace), { reason: 'Not ours' }).expect(200);
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.IN_PROGRESS));
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.SOLVED }).expect(200);
+    // A SOLVED ticket takes no escalation: the help desk reopens it first.
+    expect(w.problem(await escalate(ticketId, 409))).toMatchObject({ code: 'TICKET_NOT_ESCALATABLE' });
+  });
+
+  it('answers every refusal with a problem: 404 to who does not see, 403 to who sees and may not, 422 for a bad target, 409 for the state', async () => {
+    const ticketId = await openTicket();
+    expect(w.problem(await escalate(ticketId, 404, w.agent(w.bob)))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
+    expect(w.problem(await escalate(ticketId, 403, w.agent(w.sam)))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' });
+    expect(w.problem(await escalate(ticketId, 422, w.agent(w.ada), w.helpDeskA))).toMatchObject({ code: 'INVALID_ESCALATION_TARGET' });
+    const invalid = await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: await specialists(), reason: '', summary: 'x' }).expect(422);
+    expect(w.problem(invalid)).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    expect(w.problem(await act(escalationId, 'take', w.agent(w.bob)).expect(404))).toMatchObject({ code: 'ESCALATION_NOT_FOUND' });
+    expect(w.problem(await act(escalationId, 'take', w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' });
+    expect(w.problem(await act(escalationId, 'resolve', w.agent(w.grace), { resolution: 'x' }).expect(403))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' }); // nobody took it
+    expect(w.problem(await act(escalationId, 'request-information', w.agent(w.grace), { question: 'x' }).expect(409))).toMatchObject({ code: 'INVALID_ESCALATION_TRANSITION' });
+    expect(w.problem(await act(escalationId, 'redirect', w.agent(w.grace), { teamId: w.helpDeskA, reason: 'x' }).expect(422))).toMatchObject({ code: 'INVALID_ESCALATION_TARGET' });
+    expect(w.problem(await act('not-an-id', 'take', w.agent(w.grace)).expect(404))).toMatchObject({ code: 'ESCALATION_NOT_FOUND' });
+    await w.http.post(`/v1/escalations/${escalationId}/take`).expect(401);
+  });
+
+  it('lists the escalations of a ticket and the queue of a team, without their texts', async () => {
+    const ticketId = await openTicket();
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    const list = ticketEscalationListSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).expect(200)).body);
+    expect(list.items.map((row) => [row.id, row.state, row.redirectCount])).toEqual([[escalationId, 'PENDING', 0]]);
+    const team = await specialists();
+    const queue = await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.grace)).expect(200);
+    expect(escalationQueueSchema.parse(queue.body)).toMatchObject({ items: [{ id: escalationId, teamId: team, level: 2, ticketIds: [ticketId] }], nextCursor: null });
+    expect(JSON.stringify(queue.body)).not.toMatch(/Canary|Duplicated/);
+    expect(w.problem(await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_QUEUE_NOT_ALLOWED' });
+    await w.as(w.http.get(`/v1/escalations?teamId=${team}&state=OPEN`), w.agent(w.grace)).expect(422);
+    expect(w.problem(await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
+  });
+});
