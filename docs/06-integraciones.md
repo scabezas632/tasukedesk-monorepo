@@ -10,10 +10,40 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 ([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)). Cuando está activo, rige lo siguiente
 ([ADR-0005](adr/0005-slack-interfaz-principal.md)).
 
-Modelo de instalación propuesto para la instalación autohospedada: Socket Mode, una app por instalación creada desde un
+Modelo de instalación de la instalación autohospedada: Socket Mode, una app por instalación creada desde un
 manifiesto de Tasuke, tokens sellados configurados desde el panel y una sola conexión activa; el piloto cubre
 notificaciones y trabajo en el hilo, y deja App Home, recordatorios por mensaje directo y `/tasuke` para después
-([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada).
+([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada). Cómo conectarlo:
+[13](13-instalacion.md#conectar-slack).
+
+### Lo construido (SP-18: configuración e hilos salientes)
+
+- **Configuración.** El administrador de la organización pega el token del bot (`xoxb-`) y el de nivel de app
+  (`xapp-`) en la página «Instalación»; la API los valida (`auth.test` y `apps.connections.open`) y los guarda sellados
+  en la base del directorio. Nunca se devuelven ni se registran. El canal de triage se elige en la misma página; el del
+  producto y el de cada equipo, en **Producto › Slack**, entre los canales públicos y privados donde está el bot
+  (`conversations.list`). Un canal compartido con otra organización (`is_ext_shared`) se marca `external`.
+- **Una conexión.** Solo la réplica que tiene el lease de MongoDB (60 s, renovado cada 20 s) mantiene la conexión de
+  Socket Mode. En SP-18 cada envoltorio se confirma y se descarta: lo que entra por Slack (notas desde el hilo,
+  botones, modales, responder al cliente) llega en SP-19, por un traductor a los mismos casos de uso con un actor
+  identificado.
+- **Hilos.** Se siguen los eventos del outbox: ticket abierto (abre el hilo en el canal del producto, o en el de
+  triage sin producto), clasificado (abre el hilo en el canal del producto y lo avisa en el de triage), asignado,
+  cambio de estado (por categoría), reabierto, descartado, mensaje del cliente, nota interna y respuesta entregada
+  (en `ReplyDelivered`, regla de oro 4). El hilo de cada ticket y canal se guarda en `slack_threads` (es el
+  `slackThreadTs` de [03](03-modelo-de-dominio.md)). El mensaje padre lleva número, asunto de trabajo, nombre del
+  contacto, empresa, estado y enlace al panel; nunca correo ni teléfono.
+- **Canales `external`.** Reciben el número, la categoría del estado, el enlace y el aviso de que el cliente escribió o
+  recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones ni notas internas
+  (regla de oro 2). Se pueden elegir para que la otra organización siga sus tickets sin ver contenido.
+- **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal y, ante un
+  `429`, una pausa hasta su `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento; si una
+  tarea muere entre la respuesta de Slack y el registro, su reintento puede publicar una vez más (Slack no tiene clave
+  de idempotencia).
+- **Derivaciones.** El canal de cada equipo ya se configura y el adaptador sabe abrir el hilo de un ticket en él, pero
+  todavía no se publica nada: el contexto de derivaciones llega en la Fase 3 ([08](08-roadmap.md)).
+- **Usuarios.** `SlackUserDirectory` mapea un usuario de Slack a un agente activo por el correo de `users.info`, con
+  caché de 10 minutos por organización; sin agente, o con más de uno con ese correo, no hay actor. Lo usa SP-19.
 
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo

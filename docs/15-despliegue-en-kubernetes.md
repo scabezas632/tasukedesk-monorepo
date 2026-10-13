@@ -611,6 +611,19 @@ Kubernetes cambia dónde va la configuración.
 Los problemas al conectar (`admin_policy_enforced`/`access_denied`, cuenta equivocada, Gmail API sin habilitar) y el
 piloto en solo lectura están en [13](13-instalacion.md#5-problemas-al-conectar).
 
+## Conectar Slack
+
+Los pasos en Slack y en el panel son los de [13](13-instalacion.md#conectar-slack): crear la app desde el manifiesto de
+la página **Instalación**, instalarla, pegar el token del bot (`xoxb-`) y el de nivel de app (`xapp-`), invitar al bot
+a los canales y elegirlos en el panel. En Kubernetes:
+
+- No hay Ingress ni valores nuevos: Slack se activa desde el panel y los tokens quedan sellados en MongoDB con la clave
+  de sellado del Secret (paso 3).
+- La API abre una conexión saliente (Socket Mode): un filtro de salida debe permitir `slack.com` y
+  `*.slack.com` (WebSocket) por HTTPS.
+- Con varias réplicas, solo la que tiene el lease (60 s, renovado cada 20 s) mantiene la conexión; si esa réplica cae,
+  otra la toma en menos de un minuto. Las publicaciones salen desde cualquier réplica, por el scheduler.
+
 ## Actualizar
 
 Las migraciones de datos funcionan como en [14](14-operacion.md#actualizar) (solo hacia adelante, un candado para que

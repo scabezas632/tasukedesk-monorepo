@@ -243,6 +243,17 @@ docker compose logs caddy mongo
 - **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
   subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
 
+### Slack
+
+- **Conexión:** `slack_socket_connected` y `slack_socket_closed` los escribe la réplica que tiene el lease de Socket
+  Mode ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md) §4). `slack_socket_connect_failed` (con
+  la clase del error) dice que Slack no aceptó la conexión: se reintenta cada 20 s; si sigue, revisar en la página
+  **Instalación** que los tokens sigan vigentes y que la app tenga Socket Mode.
+- **Publicaciones:** cada cambio de un ticket es una tarea `slack.post-thread-update` del scheduler. Un `429` de Slack
+  la pausa hasta su `Retry-After` sin gastar intentos; Slack sin responder se reintenta 6 veces. `slack_post_refused`
+  (con el canal y el código, por ejemplo `not_in_channel`) dice que el bot ya no está en el canal: invitarlo otra vez.
+- Los logs de Slack llevan ids (ticket, canal) y códigos; nunca tokens, nombres ni textos.
+
 ## Salud y monitoreo
 
 Todas en la única dirección pública (`PUBLIC_URL`, aquí `https://desk.tuempresa.com`): `/v1` va a la API y el resto al
