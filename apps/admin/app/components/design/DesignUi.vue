@@ -51,7 +51,7 @@ const tabs = computed(() => [
 /** Typed over every icon name: an icon added to UiIcon without a place here fails the type check. */
 const ICONS: Record<IconName, true> = {
   inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
-  sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true,
+  sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true,
 };
 const iconNames = Object.keys(ICONS) as IconName[];
 const cycle = (): void => {

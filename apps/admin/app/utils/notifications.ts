@@ -1,0 +1,38 @@
+import type { AgentNotification } from '@tasuke/sdk';
+
+/** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text. */
+export interface BellItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly ticketNumber: string;
+  /** The name of the ticket's product among the agent's products; empty when the panel does not know it. */
+  readonly productName: string;
+  readonly createdAt: string;
+  readonly read: boolean;
+}
+
+/** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
+export const NOTIFICATION_POLL_MS = 30_000;
+
+/** The number on the badge: nothing when nothing is unread, and `99+` past 99. */
+export function badgeText(count: number | null): string {
+  if (count === null || count <= 0) return '';
+  return count > 99 ? '99+' : String(count);
+}
+
+export function bellItems(notices: readonly AgentNotification[], products: ReadonlyArray<{ readonly id: string; readonly name: string }>): BellItem[] {
+  return notices.map((notice) => ({
+    id: notice.id,
+    kind: notice.kind,
+    ticketNumber: notice.ticketNumber,
+    productName: products.find((product) => product.id === notice.productId)?.name ?? '',
+    createdAt: notice.createdAt,
+    read: notice.readAt !== null,
+  }));
+}
+
+/** Where a notice takes the agent: its ticket in the inbox. */
+export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId'>): string => `/inbox/${notice.ticketId}`;
+
+/** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
+export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;

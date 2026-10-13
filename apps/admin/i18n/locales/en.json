@@ -164,7 +164,9 @@
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "The installation has no PUBLIC_URL nor GMAIL_OAUTH_REDIRECT_URI: Google would have nowhere to return. Set PUBLIC_URL.",
     "INVALID_GMAIL_CLIENT_DATA": "The client ID or secret is not valid. Copy them again from Google Cloud.",
-    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "The Gmail client was not changed: some mailboxes could not be disconnected (they changed meanwhile). The ones that were disconnected must be connected again; save again to try the rest."
+    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "The Gmail client was not changed: some mailboxes could not be disconnected (they changed meanwhile). The ones that were disconnected must be connected again; save again to try the rest.",
+    "NOTIFICATION_NOT_FOUND": "That notification is no longer available.",
+    "NOTIFICATIONS_NOT_ALLOWED": "Notifications are for agents only."
   },
   "tickets": {
     "priority": {
@@ -426,6 +428,24 @@
     "triage": {
       "link": "Triage",
       "pending": "{count} to classify"
+    },
+    "notifications": {
+      "label": "Notifications: {count} unread",
+      "labelNone": "Notifications: nothing unread",
+      "title": "Notifications",
+      "markAll": "Mark all as read",
+      "empty": "You have no notifications.",
+      "loading": "Loading notifications…",
+      "error": "We could not load your notifications.",
+      "retry": "Retry",
+      "more": "Show more",
+      "unread": "Unread",
+      "announcement": "You have {count} unread notification | You have {count} unread notifications",
+      "kind": {
+        "TICKET_ASSIGNED": "{number} was assigned to you",
+        "CUSTOMER_MESSAGE": "The customer wrote on {number}",
+        "other": "News on {number}"
+      }
     },
     "language": "Language",
     "switcher": {

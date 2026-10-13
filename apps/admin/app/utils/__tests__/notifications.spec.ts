@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentNotification } from '@tasuke/sdk';
+import { badgeText, bellItems, grewFrom, ticketPathOf } from '../notifications';
+
+const notice = (over: Partial<AgentNotification> = {}): AgentNotification => ({
+  id: 'n1',
+  kind: 'TICKET_ASSIGNED',
+  ticketId: 't1',
+  ticketNumber: 'IBU-4',
+  productId: 'p1',
+  createdAt: '2026-10-13T10:00:00.000Z',
+  readAt: null,
+  ...over,
+});
+
+describe('the bell', () => {
+  it.each([
+    [null, ''],
+    [0, ''],
+    [7, '7'],
+    [99, '99'],
+    [100, '99+'],
+  ])('shows %s unread as "%s" on its badge', (count, text) => {
+    expect(badgeText(count)).toBe(text);
+  });
+
+  it('names each notice\'s product from the products of the agent, and says whether it was read', () => {
+    const items = bellItems([notice(), notice({ id: 'n2', productId: 'p2', readAt: '2026-10-13T10:05:00.000Z', kind: 'CUSTOMER_MESSAGE' })], [{ id: 'p1', name: 'iBuilder' }]);
+    expect(items).toEqual([
+      { id: 'n1', kind: 'TICKET_ASSIGNED', ticketNumber: 'IBU-4', productName: 'iBuilder', createdAt: '2026-10-13T10:00:00.000Z', read: false },
+      { id: 'n2', kind: 'CUSTOMER_MESSAGE', ticketNumber: 'IBU-4', productName: '', createdAt: '2026-10-13T10:00:00.000Z', read: true },
+    ]);
+  });
+
+  it('opens the ticket of a notice in the inbox', () => {
+    expect(ticketPathOf(notice())).toBe('/inbox/t1');
+  });
+
+  it.each([
+    [null, 2, false],
+    [2, 2, false],
+    [3, 2, false],
+    [2, 3, true],
+  ])('announces a count that went from %s to %s: %s (only news, never the first read)', (before, after, expected) => {
+    expect(grewFrom(before, after)).toBe(expected);
+  });
+});

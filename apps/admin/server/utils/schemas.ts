@@ -213,3 +213,7 @@ export const enableJustInTimeBody = z.object({ providerId: uuid }).strict();
 
 /** `PUT /api/installation/gmail-client`: the Gmail OAuth client to save (ADR-0052 §5); the secret is passed on and never answered back. */
 export const configureGmailClientBody = z.object({ clientId: z.string().min(1).max(255), clientSecret: z.string().min(1).max(1024) }).strict();
+
+/** SP-17: a page of the agent's notices (only a limit and a cursor), and one notice by id. */
+export const notificationListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
+export const notificationParams = z.object({ id: uuid });

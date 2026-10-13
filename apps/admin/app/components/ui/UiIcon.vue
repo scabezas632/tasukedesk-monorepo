@@ -25,6 +25,7 @@ const PATHS = {
   logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
   info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 11v5 M12 8h.01',
   swap: 'M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15z M10 20.5a2 2 0 0 0 4 0',
 } as const;
 
 export type IconName = keyof typeof PATHS;

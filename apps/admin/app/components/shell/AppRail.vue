@@ -32,18 +32,22 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 <template>
   <div class="rail">
-    <NuxtLink
-      class="rail__brand"
-      to="/inbox"
-      :aria-label="t('shell.brand')"
-    >
-      <img
-        src="/brand/logo-mark-on-dark.webp"
-        width="144"
-        height="87"
-        alt=""
+    <div class="rail__top">
+      <NuxtLink
+        class="rail__brand"
+        to="/inbox"
+        :aria-label="t('shell.brand')"
       >
-    </NuxtLink>
+        <img
+          src="/brand/logo-mark-on-dark.webp"
+          width="144"
+          height="87"
+          alt=""
+        >
+      </NuxtLink>
+      <!-- SP-17: the bell of the agent's notices, beside the mark where the rail is the shell (the layout puts it in the top bar on a phone). -->
+      <slot name="notifications" />
+    </div>
     <ProductSwitcher
       :products="products"
       :current="productId"
@@ -150,6 +154,13 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   color: var(--color-rail-ink);
   background: var(--color-rail);
   --color-focus: var(--color-focus-on-rail);
+}
+
+.rail__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .rail__brand {

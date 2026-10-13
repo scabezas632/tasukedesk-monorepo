@@ -7,6 +7,7 @@ import { trackAgent } from '../utils/agent-data';
 import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
+import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 
 const { t, setLocale } = useI18n();
 const route = useRoute();
@@ -43,6 +44,9 @@ async function logout(): Promise<void> {
 const workspaceError = computed<unknown>(() => me.error.value ?? products.error.value);
 const retryWorkspace = (): Promise<unknown> => Promise.all([me.refresh(), products.refresh()]);
 
+/** SP-17: one bell at a time, where the shell's chrome is: the top bar on a phone or small tablet, the rail beside the mark elsewhere. */
+const compact = useMediaQuery('(max-width: 63.99rem)');
+
 const currentProductName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 </script>
 
@@ -68,6 +72,11 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         <UiIcon name="menu" />
       </button>
       <span class="topbar__product">{{ currentProductName }}</span>
+      <NotificationBellContainer
+        v-if="compact && agent"
+        class="topbar__bell"
+        align="end"
+      />
     </header>
     <aside
       id="rail"
@@ -85,7 +94,11 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         @select-product="selectProduct"
         @locale="(code: string) => setLocale(code as 'es' | 'en')"
         @logout="logout"
-      />
+      >
+        <template #notifications>
+          <NotificationBellContainer v-if="!compact && agent" />
+        </template>
+      </AppRail>
     </aside>
     <div
       v-if="menuOpen"
@@ -183,6 +196,10 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     border: 0;
     border-radius: var(--radius-md);
     cursor: pointer;
+  }
+
+  .topbar__bell {
+    margin-inline-start: auto;
   }
 
   .topbar__product {

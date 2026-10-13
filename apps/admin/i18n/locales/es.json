@@ -164,7 +164,9 @@
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "La instalación no tiene PUBLIC_URL ni GMAIL_OAUTH_REDIRECT_URI: Google no tendría adónde volver. Configura PUBLIC_URL.",
     "INVALID_GMAIL_CLIENT_DATA": "El ID o el secreto del cliente no son válidos. Cópialos de nuevo desde Google Cloud.",
-    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "El cliente de Gmail no se cambió: algunas casillas no se pudieron desconectar (cambiaron mientras tanto). Las que sí se desconectaron hay que volver a conectarlas; guarda de nuevo para intentar con el resto."
+    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "El cliente de Gmail no se cambió: algunas casillas no se pudieron desconectar (cambiaron mientras tanto). Las que sí se desconectaron hay que volver a conectarlas; guarda de nuevo para intentar con el resto.",
+    "NOTIFICATION_NOT_FOUND": "Ese aviso ya no está disponible.",
+    "NOTIFICATIONS_NOT_ALLOWED": "Los avisos son solo para agentes."
   },
   "tickets": {
     "priority": {
@@ -426,6 +428,24 @@
     "triage": {
       "link": "Triage",
       "pending": "{count} por clasificar"
+    },
+    "notifications": {
+      "label": "Avisos: {count} sin leer",
+      "labelNone": "Avisos: nada sin leer",
+      "title": "Avisos",
+      "markAll": "Marcar todos como leídos",
+      "empty": "No tienes avisos.",
+      "loading": "Cargando avisos…",
+      "error": "No pudimos cargar tus avisos.",
+      "retry": "Reintentar",
+      "more": "Ver más",
+      "unread": "Sin leer",
+      "announcement": "Tienes {count} aviso sin leer | Tienes {count} avisos sin leer",
+      "kind": {
+        "TICKET_ASSIGNED": "Te asignaron {number}",
+        "CUSTOMER_MESSAGE": "El cliente escribió en {number}",
+        "other": "Novedad en {number}"
+      }
     },
     "language": "Idioma",
     "switcher": {

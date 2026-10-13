@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import NotificationBell from '../NotificationBell.vue';
+import type { BellItem } from '../../../utils/notifications';
+
+const items: BellItem[] = [
+  { id: 'n1', kind: 'TICKET_ASSIGNED', ticketNumber: 'IBU-4', productName: 'iBuilder', createdAt: '2026-10-13T10:00:00.000Z', read: false },
+  { id: 'n2', kind: 'CUSTOMER_MESSAGE', ticketNumber: 'IBU-9', productName: 'iBuilder', createdAt: '2026-10-13T09:00:00.000Z', read: true },
+];
+const base = { unreadCount: 1, items, status: 'success' as const, hasMore: false };
+const mountBell = (props: Record<string, unknown> = {}) => mount(NotificationBell, { props: { ...base, ...props } as never, attachTo: document.body });
+
+describe('the notification bell', () => {
+  it('is a button that says how many notices are unread, with the number on its badge', () => {
+    const wrapper = mountBell({ unreadCount: 3 });
+    const button = wrapper.get('[data-part="bell"]');
+    expect(button.attributes('aria-label')).toBe('Avisos: 3 sin leer');
+    expect(button.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.get('[data-part="bell-badge"]').text()).toBe('3');
+    wrapper.unmount();
+  });
+
+  it('shows no badge and says so when nothing is unread', () => {
+    const wrapper = mountBell({ unreadCount: 0 });
+    expect(wrapper.find('[data-part="bell-badge"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="bell"]').attributes('aria-label')).toBe('Avisos: nada sin leer');
+    wrapper.unmount();
+  });
+
+  it('opens on click and lists each notice in words of its kind, with its product, the unread ones marked', async () => {
+    const wrapper = mountBell();
+    await wrapper.get('[data-part="bell"]').trigger('click');
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([true]);
+    await wrapper.setProps({ open: true });
+    const rows = wrapper.findAll('[data-part="notification"]');
+    expect(rows.map((row) => row.get('[data-part="notification-text"]').text())).toEqual(['Te asignaron IBU-4', 'El cliente escribió en IBU-9']);
+    expect(rows[0]?.text()).toContain('iBuilder');
+    expect(rows.map((row) => row.attributes('data-unread'))).toEqual(['true', 'false']);
+    expect(rows[0]?.get('.sr-only').text()).toBe('Sin leer');
+    wrapper.unmount();
+  });
+
+  it('asks to open a notice and to mark all read', async () => {
+    const wrapper = mountBell({ open: true });
+    await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');
+    await wrapper.get('[data-part="mark-all"]').trigger('click');
+    expect(wrapper.emitted('select')).toEqual([['n2']]);
+    expect(wrapper.emitted('mark-all')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('does not offer to mark all read when nothing is unread', () => {
+    const wrapper = mountBell({ open: true, unreadCount: 0 });
+    expect(wrapper.get('[data-part="mark-all"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('says there is nothing yet, that it is loading, or that it failed with a way to retry', async () => {
+    const wrapper = mountBell({ open: true, items: [], unreadCount: 0 });
+    expect(wrapper.text()).toContain('No tienes avisos.');
+    await wrapper.setProps({ status: 'pending' });
+    expect(wrapper.text()).toContain('Cargando avisos…');
+    await wrapper.setProps({ status: 'error' });
+    await wrapper.get('[data-part="retry"]').trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('offers the next page when there is one', async () => {
+    const wrapper = mountBell({ open: true, hasMore: true });
+    await wrapper.get('[data-part="more"]').trigger('click');
+    expect(wrapper.emitted('more')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('announces politely when new notices arrive, never on the first count', async () => {
+    const wrapper = mountBell({ unreadCount: null });
+    const live = wrapper.get('[data-part="bell-live"]');
+    expect(live.attributes('aria-live')).toBe('polite');
+    await wrapper.setProps({ unreadCount: 2 });
+    await nextTick();
+    expect(live.text()).toBe('');
+    await wrapper.setProps({ unreadCount: 3 });
+    await nextTick();
+    expect(live.text()).toBe('Tienes 3 avisos sin leer');
+    wrapper.unmount();
+  });
+});
