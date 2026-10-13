@@ -30,7 +30,7 @@ api:
       - 10.0.0.0/24
       - 10.0.1.0/24
   # SP-14: the operational metrics, scraped from the monitoring namespace (the ServiceMonitor needs its CRD, which
-  # kubeconform does not know: it is rendered by the metrics case of notes-check.sh instead).
+  # kubeconform does not know: ci/metrics-check.sh renders it and checks that it selects the metrics Service).
   metrics:
     enabled: true
     allowedFrom:

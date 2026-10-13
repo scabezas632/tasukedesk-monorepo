@@ -93,8 +93,10 @@ case_ "hosted mode never offers a setup code" ci-values \
 case_ "SP-14: operational metrics on, scraped from the monitoring namespace" ci-values \
 "Operational metrics (docs/14): each API pod serves them on port 9464 (/metrics)
 tasuke-desk-api-metrics, never through the Ingress
-kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464" \
-"no scraper in the cluster can reach that port"
+  kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464
+  curl -s localhost:9464/metrics" \
+"no scraper in the cluster can reach that port
+9464 && curl"
 
 case_ "SP-14: metrics behind the NetworkPolicy with nobody allowed: says no scraper can reach them" ci-values \
 "no scraper in the cluster can reach that port" \

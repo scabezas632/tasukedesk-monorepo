@@ -262,6 +262,11 @@ jobs:
       - name: Next steps printed after an install
         run: sh "$CHART/ci/notes-check.sh"
 
+      # SP-14: the ServiceMonitor (a CRD kubeconform cannot check) selects the metrics Service, and api.metrics.port is
+      # refused when it is not a port or is the API's own.
+      - name: Operational metrics objects and port checks
+        run: sh "$CHART/ci/metrics-check.sh"
+
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
       # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with
       # exactly the keys it generates.

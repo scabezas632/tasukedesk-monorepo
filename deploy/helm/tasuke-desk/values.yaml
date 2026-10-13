@@ -119,7 +119,8 @@ api:
       scrapeTimeout: 10s
       labels: {}   # what the Prometheus' serviceMonitorSelector matches, e.g. release: kube-prometheus-stack
     # With api.networkPolicy.enabled: who may reach the metrics port, as NetworkPolicy peers (the scraper's namespace or
-    # pods). Empty: only the pod's own node, so a Prometheus in the cluster cannot scrape.
+    # pods). Empty: no pod in the cluster can reach it, so a Prometheus in the cluster cannot scrape; `kubectl port-forward`
+    # still works (it enters the pod through the kubelet, not the pod network).
     allowedFrom: []
     #  - namespaceSelector:
     #      matchLabels:
@@ -150,8 +151,9 @@ api:
   #   BOOTSTRAP_ADMIN_PROVIDER: google
   # An OIDC or Google entry may leave out redirectUris with publicUrl: the API uses <publicUrl>/auth/oidc/callback.
   # Set by the chart, not here: PORT, NO_COLOR, PUBLIC_URL, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
-  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments), GMAIL_* (see gmail) and
-  # METRICS_* (see metrics).
+  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments), GMAIL_* (see gmail),
+  # METRICS_ENABLED / METRICS_PORT (see metrics) and METRICS_HOST, which stays the API's 0.0.0.0: the Service and the
+  # scraper reach the pod's own address, so binding the server to another one (127.0.0.1) would hide the metrics.
   # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
   env: {}
   # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.

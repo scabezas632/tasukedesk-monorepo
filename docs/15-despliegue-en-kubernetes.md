@@ -736,14 +736,20 @@ api:
     serviceMonitor:
       enabled: false
       labels: {}          # lo que elige su serviceMonitorSelector, por ejemplo release: kube-prometheus-stack
-    # Con api.networkPolicy.enabled: quién puede leer el puerto de métricas. Vacío: nadie dentro del cluster.
+    # Con api.networkPolicy.enabled: quién puede leer el puerto de métricas. Vacío: ningún pod del cluster (un
+    # Prometheus del cluster no puede leerlas; kubectl port-forward sí, porque entra al pod por el kubelet).
     allowedFrom:
       - namespaceSelector:
           matchLabels:
             kubernetes.io/metadata.name: monitoring
 ```
 
-Para mirarlas a mano: `kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464` y `curl -s localhost:9464/metrics`.
+Para mirarlas a mano: `kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464` (queda en primer plano) y, en otra
+terminal, `curl -s localhost:9464/metrics`.
+
+El chart fija `METRICS_ENABLED` y `METRICS_PORT`, y deja `METRICS_HOST` en el valor de la API (`0.0.0.0`): el Service y
+el recolector llegan a la dirección del pod, así que el servidor no puede escuchar en otra (por eso `api.env` no puede
+cambiarlo). El puerto no puede ser el de la API (3000): el chart lo rechaza al instalar.
 
 Opciones en AWS, de la más simple a la más completa:
 

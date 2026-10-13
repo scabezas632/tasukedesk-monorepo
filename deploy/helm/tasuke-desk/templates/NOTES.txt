@@ -59,8 +59,10 @@ Data migrations ran in the Job {{ include "tasuke.migrateName" . }} before this 
 {{- if .Values.api.metrics.enabled }}
 
 Operational metrics (docs/14): each API pod serves them on port {{ include "tasuke.metricsPort" . }} (/metrics), through the Service
-{{ include "tasuke.apiName" . }}-metrics, never through the Ingress. A quick look:
-  kubectl port-forward -n {{ .Release.Namespace }} deploy/{{ include "tasuke.apiName" . }} {{ include "tasuke.metricsPort" . }} && curl -s localhost:{{ include "tasuke.metricsPort" . }}/metrics
+{{ include "tasuke.apiName" . }}-metrics, never through the Ingress. A quick look (the first command stays in the foreground; run the second
+in another shell):
+  kubectl port-forward -n {{ .Release.Namespace }} deploy/{{ include "tasuke.apiName" . }} {{ include "tasuke.metricsPort" . }}
+  curl -s localhost:{{ include "tasuke.metricsPort" . }}/metrics
 {{- if and .Values.api.networkPolicy.enabled (not .Values.api.metrics.allowedFrom) }}
   - api.networkPolicy is on and api.metrics.allowedFrom is empty: no scraper in the cluster can reach that port.
 {{- end }}

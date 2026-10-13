@@ -156,7 +156,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
   value: {{ $value | toString | quote }}
 {{- end }}
 - name: PORT
-  value: "3000"
+  value: {{ include "tasuke.apiPort" . | quote }}
 - name: NO_COLOR
   value: "1"
 {{- if eq (include "tasuke.addressMode" .) "publicUrl" }}
@@ -184,11 +184,20 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 {{- end }}
 {{- end }}
 
-{{- /* SP-14: the port of the operational metrics, a whole number that is not the API's own port (3000). */ -}}
+{{- /* The port the API container listens on (its PORT and its `http` containerPort): one place, so the metrics port check never compares with a stale copy. */ -}}
+{{- define "tasuke.apiPort" -}}
+3000
+{{- end }}
+
+{{- /*
+SP-14: the port of the operational metrics, a whole number that is not the API's own port (`tasuke.apiPort`). A YAML 9464 reaches the template as a
+float64, whose toString is "9464"; a string with anything but digits is refused.
+*/ -}}
 {{- define "tasuke.metricsPort" -}}
 {{- $port := toString .Values.api.metrics.port -}}
+{{- $apiPort := include "tasuke.apiPort" . -}}
 {{- if not (regexMatch "^[0-9]{1,5}$" $port) }}{{ fail "api.metrics.port must be a port number, from 1 to 65535" }}{{ end -}}
-{{- if or (lt (int $port) 1) (gt (int $port) 65535) (eq (int $port) 3000) }}{{ fail "api.metrics.port must be from 1 to 65535 and not 3000, the API's own port" }}{{ end -}}
+{{- if or (lt (int $port) 1) (gt (int $port) 65535) (eq (int $port) (int $apiPort)) }}{{ fail (printf "api.metrics.port must be from 1 to 65535 and not %s, the API's own port" $apiPort) }}{{ end -}}
 {{- $port -}}
 {{- end }}
 
