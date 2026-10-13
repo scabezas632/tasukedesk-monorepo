@@ -17,7 +17,7 @@ export interface ApplyReplyDeliveredEffectsCommand {
   readonly tenantId: TenantId;
   readonly ticketId: string;
   readonly messageId: string;
-  /** When the reply was delivered: the instant of `ReplyDelivered`. */
+  /** When the reply was delivered: the instant of `ReplyDelivered`, stamped by our clock (`ctx.now`), never the provider's, like the instants it is compared with. */
   readonly deliveredAt: Date;
 }
 

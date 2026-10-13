@@ -102,6 +102,30 @@ describe('awaitCustomer (a delivered reply: the ticket now waits for its custome
     expect(ticket.toSnapshot().statusChangedAt).toEqual(new Date('2026-06-01T12:03:00.000Z'));
   });
 
+  // The late effects of a delivery must never override a newer decision: every other way a ticket changes its status stamps the instant too.
+  it('remembers it on a discard, a restore, a triage, a reopen and a resume for the customer', () => {
+    const at = (iso: string) => ({ ...system('test'), now: new Date(iso) });
+    const changedAt = (ticket: Ticket) => ticket.toSnapshot().statusChangedAt;
+
+    const fresh = ticketIn(StatusCategory.NEW);
+    expectOk(fresh.discard('SPAM', at('2026-06-01T12:01:00.000Z')));
+    expect(changedAt(fresh)).toEqual(new Date('2026-06-01T12:01:00.000Z'));
+    expectOk(fresh.restore({ statusId: STATUS, statusCategory: StatusCategory.NEW, workflowVersion: 2 }, at('2026-06-01T12:02:00.000Z')));
+    expect(changedAt(fresh)).toEqual(new Date('2026-06-01T12:02:00.000Z'));
+
+    const inTriage = ticketIn(StatusCategory.NEW, { state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+    expectOk(inTriage.triage({ productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, at('2026-06-01T12:03:00.000Z')));
+    expect(changedAt(inTriage)).toEqual(new Date('2026-06-01T12:03:00.000Z'));
+
+    const solved = ticketIn(StatusCategory.SOLVED);
+    expectOk(solved.reopen({ statusId: IN_PROGRESS, statusCategory: StatusCategory.OPEN }, { messageId: '00000000-0000-7000-8000-0000000000d2' }, at('2026-06-01T12:04:00.000Z')));
+    expect(changedAt(solved)).toEqual(new Date('2026-06-01T12:04:00.000Z'));
+
+    const waiting = ticketIn(StatusCategory.WAITING_CUSTOMER);
+    expect(expectOk(waiting.resumeForCustomer({ statusId: IN_PROGRESS, statusCategory: StatusCategory.OPEN }, at('2026-06-01T12:05:00.000Z')))).toBe(true);
+    expect(changedAt(waiting)).toEqual(new Date('2026-06-01T12:05:00.000Z'));
+  });
+
   it('leaves a DISCARDED ticket and one in triage where they are', () => {
     for (const ticket of [ticketIn(StatusCategory.NEW, { state: DISCARDED }), ticketIn(StatusCategory.NEW, { state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null })]) {
       expect(expectOk(awaitIn(ticket))).toBe(false);
