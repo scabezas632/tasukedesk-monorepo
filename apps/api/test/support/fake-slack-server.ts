@@ -91,6 +91,8 @@ export class FakeSlackServer {
   readonly users = new Map<string, FakeSlackUser>();
   private readonly failures: Failure[] = [];
   private readonly delays: Delay[] = [];
+  /** How many channels a page of `conversations.list` holds; all of them on one page when unset. */
+  private listPageSize: number | undefined;
   private server: Server | undefined;
   private sequence = 0;
   private botToken: string;
@@ -142,7 +144,13 @@ export class FakeSlackServer {
     this.delays.push({ method, ms, remaining: times });
   }
 
+  /** `conversations.list` answers `size` channels a page, with a `next_cursor` while more remain. */
+  paginate(size: number): void {
+    this.listPageSize = size;
+  }
+
   reset(): void {
+    this.listPageSize = undefined;
     this.calls.length = 0;
     this.posts.length = 0;
     this.failures.length = 0;
@@ -195,8 +203,13 @@ export class FakeSlackServer {
     switch (method) {
       case 'auth.test':
         return { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.options.botUserId ?? 'U0BOT', bot_id: 'B0BOT' };
-      case 'conversations.list':
-        return { ok: true, channels: [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel)), response_metadata: { next_cursor: '' } };
+      case 'conversations.list': {
+        const all = [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel));
+        const from = Number(body['cursor'] ?? '0');
+        const size = this.listPageSize ?? all.length;
+        const next = from + size < all.length ? String(from + size) : '';
+        return { ok: true, channels: all.slice(from, from + size), response_metadata: { next_cursor: next } };
+      }
       case 'conversations.info': {
         const channel = this.channels.get(String(body['channel']));
         return channel === undefined ? { ok: false, error: 'channel_not_found' } : { ok: true, channel: this.channelJson(channel) };

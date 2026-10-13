@@ -71,7 +71,7 @@ export class ListSlackChannels {
       const error = channels.unwrapErr();
       return error.code === 'SLACK_NOT_CONNECTED' ? Ok({ connected: false, channels: [] }) : Err(error);
     }
-    return Ok({ connected: true, channels: [...channels.unwrap()].sort((a, b) => a.name.localeCompare(b.name)) });
+    return Ok({ connected: true, channels: [...channels.unwrap()].sort((a, b) => a.name.localeCompare(b.name, 'en')) });
   }
 }
 

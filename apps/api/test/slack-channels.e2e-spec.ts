@@ -101,4 +101,35 @@ describe('the Slack channels of the organization', () => {
     const refused = await w.http.put(`/v1/products/${w.productA}/slack-channel`).set(admin).send({ channelId: 'C0SUPPORT' });
     expect([refused.status, w.problem(refused).code]).toEqual([409, 'SLACK_NOT_CONNECTED']);
   });
+
+  it('shows the channel of a product or of one of its teams to its members only', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    await w.http.put(`/v1/products/${w.productA}/slack-channel`).set(admin).send({ channelId: 'C0SUPPORT' }).expect(200);
+    await w.http.put(`/v1/teams/${w.helpDeskA}/slack-channel`).set(admin).send({ channelId: 'G0BILLING' }).expect(200);
+
+    for (const outsider of await world.notMembersOfA()) {
+      expect((await w.http.get(`/v1/products/${w.productA}/slack-channel`).set(outsider)).status).toBe(403);
+      expect((await w.http.get(`/v1/teams/${w.helpDeskA}/slack-channel`).set(outsider)).status).toBe(403);
+    }
+  });
+
+  it('lets only the administrator of the team\'s product choose its channel, never an administrator of another product', async () => {
+    for (const outsider of await world.notAdminsOfA()) {
+      expect((await w.http.put(`/v1/teams/${w.helpDeskA}/slack-channel`).set(outsider).send({ channelId: 'G0BILLING' })).status).toBe(403);
+    }
+    expect(await w.count('slack_channel_bindings')).toBe(0);
+  });
+
+  it('answers 503 SLACK_UNAVAILABLE when Slack fails, never a refusal of the channel, and stores nothing', async () => {
+    const admin = await world.productAdminOf(w.productA);
+
+    slack.fail('conversations.list', 'internal_error');
+    const list = await w.http.get('/v1/slack/channels').set(admin);
+    expect([list.status, w.problem(list).code]).toEqual([503, 'SLACK_UNAVAILABLE']);
+
+    slack.fail('conversations.info', 'internal_error');
+    const chosen = await w.http.put(`/v1/products/${w.productA}/slack-channel`).set(admin).send({ channelId: 'C0SUPPORT' });
+    expect([chosen.status, w.problem(chosen).code]).toEqual([503, 'SLACK_UNAVAILABLE']);
+    expect(await w.count('slack_channel_bindings')).toBe(0);
+  });
 });

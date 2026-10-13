@@ -30,6 +30,22 @@ describe('WebApiSlackChannelDirectory', () => {
     slack.addChannel({ id: 'C0ARCHIVED', name: 'viejo', isArchived: true });
   });
 
+  it('reads every page of a large workspace, forwarding each cursor and stopping on an empty one', async () => {
+    slack.paginate(2);
+
+    expect(expectOk(await directory.memberChannels()).map((channel) => channel.id)).toEqual(['C0SUPPORT', 'G0PRIVATE', 'C0SHARED']);
+    expect(slack.calls.map((call) => call.body['cursor'] ?? null)).toEqual([null, '2']);
+  });
+
+  it('stops after twenty pages (4000 channels) instead of reading on', async () => {
+    slack.reset();
+    for (let n = 0; n < 25; n += 1) slack.addChannel({ id: `C0P${String(n).padStart(3, '0')}`, name: `canal-${n}` });
+    slack.paginate(1);
+
+    expect(expectOk(await directory.memberChannels())).toHaveLength(20);
+    expect(slack.calls).toHaveLength(20);
+  });
+
   it('lists the public and private channels the bot is a member of, the Slack Connect ones external', async () => {
     expect(expectOk(await directory.memberChannels())).toEqual([
       { id: 'C0SUPPORT', name: 'soporte', isPrivate: false, external: false },
