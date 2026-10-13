@@ -1,3 +1,5 @@
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -22,7 +24,14 @@ import { installationSlackAppModelOf, MongoInstallationSlackAppStore } from './i
 import { slackConfig } from './infrastructure/slack.config.js';
 import { WebApiSlackTokenVerifier } from './infrastructure/web-api/slack-token-verifier.js';
 import { SlackWebClients } from './infrastructure/web-api/slack-web-clients.js';
-import { INSTALLATION_SLACK_APP, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
+import { AcknowledgeOnlySink } from './application/acknowledge-only.sink.js';
+import type { SlackEnvelopeSink } from './application/ports/slack-envelope.js';
+import { MongoSlackConnectionLease } from './infrastructure/socket/mongo-slack-connection-lease.js';
+import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connection.lifecycle.js';
+import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
+import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { INSTALLATION_SLACK_APP, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
 /**
  * Slack, an optional integration of the agents (ADR-0037, ADR-0054): the installation's own app, its two tokens saved sealed from the «Instalación» page. An
@@ -49,6 +58,19 @@ import { INSTALLATION_SLACK_APP, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from 
       inject: [INSTALLATION_SLACK_APP, SLACK_TOKEN_VERIFIER, CLOCK],
     },
     { provide: DisconnectSlackApp, useFactory: (app: InstallationSlackApp) => new DisconnectSlackApp(app), inject: [INSTALLATION_SLACK_APP] },
+    // ADR-0054 §4: one Socket Mode connection per installation, in the replica that holds the lease. SP-18 only acknowledges what comes in.
+    { provide: SLACK_ENVELOPE_SINK, useFactory: (): SlackEnvelopeSink => new AcknowledgeOnlySink() },
+    {
+      provide: SLACK_CONNECTION_SUPERVISOR,
+      useFactory: (app: InstallationSlackApp, directory: Connection, sink: SlackEnvelopeSink, clock: Clock, config: ConfigType<typeof slackConfig>) => {
+        const logger = new NestAppLogger('SlackConnection');
+        return new SlackConnectionSupervisor(app, new MongoSlackConnectionLease(directory), new SocketModeOpener({ apiUrl: config.apiUrl, logger }), sink, clock, logger, {
+          holderId: `${hostname()}:${process.pid}:${randomUUID()}`,
+        });
+      },
+      inject: [INSTALLATION_SLACK_APP, DIRECTORY_CONNECTION, SLACK_ENVELOPE_SINK, CLOCK, slackConfig.KEY],
+    },
+    SlackConnectionLifecycle,
   ],
   exports: [INSTALLATION_SLACK_APP],
 })

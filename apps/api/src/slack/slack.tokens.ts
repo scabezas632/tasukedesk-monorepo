@@ -5,3 +5,7 @@ export const INSTALLATION_SLACK_APP = Symbol('InstallationSlackApp');
 export const SLACK_WEB_CLIENTS = Symbol('SlackWebClients');
 /** `SlackTokenVerifier`: asks Slack whether pasted tokens work. */
 export const SLACK_TOKEN_VERIFIER = Symbol('SlackTokenVerifier');
+/** `SlackConnectionSupervisor`: keeps the one Socket Mode connection in the replica that holds the lease (ADR-0054 §4). */
+export const SLACK_CONNECTION_SUPERVISOR = Symbol('SlackConnectionSupervisor');
+/** `SlackEnvelopeSink`: where each envelope goes before it is acknowledged (SP-18: nowhere; SP-19: the inbox and the translator). */
+export const SLACK_ENVELOPE_SINK = Symbol('SlackEnvelopeSink');
