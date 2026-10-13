@@ -90,5 +90,19 @@ case_ "hosted mode never offers a setup code" ci-values \
 "Panel: https://desk.example.com" \
 "installation_setup_code" --set api.env.BOOTSTRAP_ADMIN_SUBJECT= --set api.env.TENANCY_MODE=hosted
 
+case_ "SP-14: operational metrics on, scraped from the monitoring namespace" ci-values \
+"Operational metrics (docs/14): each API pod serves them on port 9464 (/metrics)
+tasuke-desk-api-metrics, never through the Ingress
+kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464" \
+"no scraper in the cluster can reach that port"
+
+case_ "SP-14: metrics behind the NetworkPolicy with nobody allowed: says no scraper can reach them" ci-values \
+"no scraper in the cluster can reach that port" \
+"-" --set-json 'api.metrics.allowedFrom=[]'
+
+case_ "SP-14: metrics off by default: not mentioned" single-address-values \
+"Panel: https://desk.example.com" \
+"Operational metrics"
+
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

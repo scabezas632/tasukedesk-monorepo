@@ -29,6 +29,14 @@ api:
     allowedCidrs:
       - 10.0.0.0/24
       - 10.0.1.0/24
+  # SP-14: the operational metrics, scraped from the monitoring namespace (the ServiceMonitor needs its CRD, which
+  # kubeconform does not know: it is rendered by the metrics case of notes-check.sh instead).
+  metrics:
+    enabled: true
+    allowedFrom:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
   env:
     AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"example.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","redirectUris":["https://desk.example.com/auth/oidc/callback"],"allowedDomains":["example.com"]}]'
     BOOTSTRAP_ADMIN_PROVIDER: google

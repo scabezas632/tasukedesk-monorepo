@@ -21,9 +21,9 @@ spec:
         {{- with .Values.api.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.api.podAnnotations }}
+      {{- with include "tasuke.apiPodAnnotations" . }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
     spec:
       serviceAccountName: {{ include "tasuke.serviceAccountName" . }}
@@ -45,6 +45,12 @@ spec:
             - name: http
               containerPort: 3000
               protocol: TCP
+            {{- if .Values.api.metrics.enabled }}
+            # SP-14: the operational metrics, scraped through <release>-api-metrics; never routed by the Ingress.
+            - name: metrics
+              containerPort: {{ include "tasuke.metricsPort" . }}
+              protocol: TCP
+            {{- end }}
           envFrom:
             {{- include "tasuke.apiEnvFrom" . | nindent 12 }}
           env:

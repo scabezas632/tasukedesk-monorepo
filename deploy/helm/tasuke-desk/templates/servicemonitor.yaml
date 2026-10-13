@@ -1,0 +1,25 @@
+{{- if and .Values.api.metrics.enabled .Values.api.metrics.serviceMonitor.enabled }}
+# SP-14: tells a Prometheus Operator to scrape the operational metrics of the API pods (docs/15). Needs its CRD.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "tasuke.apiName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-metrics
+    {{- with .Values.api.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "api-metrics") | nindent 6 }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.api.metrics.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.api.metrics.serviceMonitor.scrapeTimeout }}
+{{- end }}

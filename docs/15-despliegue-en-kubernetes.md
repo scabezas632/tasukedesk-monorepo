@@ -720,6 +720,44 @@ Un monitor externo debería consultar `https://desk.tuempresa.com/v1/health/read
 también prueba el DNS, el certificado y el ALB. A diferencia de Compose, Kubernetes reinicia un contenedor cuya sonda
 de vida falla.
 
+### Métricas
+
+Las métricas operativas de la API (catálogo y alertas sugeridas en [14](14-operacion.md#métricas)) vienen apagadas. Con
+`api.metrics.enabled: true`, cada pod de la API las sirve en el puerto `api.metrics.port` (9464), que solo alcanza el
+Service sin IP `<release>-api-metrics`: ni el Service de la API, ni el Ingress, ni el ALB lo publican.
+
+```yaml
+api:
+  metrics:
+    enabled: true
+    # Anotaciones prometheus.io/scrape, /port y /path en los pods (por defecto, true).
+    podAnnotations: true
+    # Con el Prometheus Operator (kube-prometheus-stack): un ServiceMonitor. Requiere su CRD.
+    serviceMonitor:
+      enabled: false
+      labels: {}          # lo que elige su serviceMonitorSelector, por ejemplo release: kube-prometheus-stack
+    # Con api.networkPolicy.enabled: quién puede leer el puerto de métricas. Vacío: nadie dentro del cluster.
+    allowedFrom:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+```
+
+Para mirarlas a mano: `kubectl port-forward -n tasuke deploy/tasuke-desk-api 9464` y `curl -s localhost:9464/metrics`.
+
+Opciones en AWS, de la más simple a la más completa:
+
+- **CloudWatch Container Insights** con la recolección de Prometheus del agente de CloudWatch: descubre los pods por las
+  anotaciones `prometheus.io/*` y publica las series como métricas de CloudWatch (con su costo por métrica); las
+  alarmas se arman en CloudWatch.
+- **Amazon Managed Service for Prometheus** con un recolector administrado (o un agente en el cluster) que lea el
+  `ServiceMonitor` o las anotaciones, y **Amazon Managed Grafana** para tableros y alertas.
+- **kube-prometheus-stack** dentro del cluster (Prometheus, Alertmanager y Grafana): `serviceMonitor.enabled: true` con
+  la etiqueta que su Prometheus selecciona.
+
+Con una réplica, una métrica por pod basta; con más, los gauges de la base informan el mismo valor en cada pod (usar
+`max`) y los contadores se suman (`sum(rate(...))`).
+
 ## Escala y límites del piloto
 
 - **Una sola réplica de la API** (`api.replicaCount: 1`). Los límites de uso (el freno del ingreso, las consultas

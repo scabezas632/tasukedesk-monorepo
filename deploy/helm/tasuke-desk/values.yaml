@@ -102,6 +102,29 @@ api:
     enabled: false
     allowedCidrs: []   # e.g. [10.20.0.0/24, 10.20.1.0/24]
 
+  # Operational metrics (docs/14 "Métricas", docs/15): each API pod serves them in the Prometheus text format on a port of
+  # its own (METRICS_PORT), reached through the Service <release>-api-metrics and never through the API's Service, the
+  # Ingress or the ALB. Off by default: turn them on where something scrapes them. No label carries an id, an address or a
+  # message (golden rule 7).
+  metrics:
+    enabled: false
+    port: 9464
+    # prometheus.io/scrape, /port and /path on the API pods, for scrapers that find pods by annotation (the CloudWatch
+    # agent's Prometheus support in Container Insights, a Prometheus with kubernetes_sd pod discovery). api.podAnnotations wins.
+    podAnnotations: true
+    # A ServiceMonitor for the Prometheus Operator (kube-prometheus-stack); needs its CRD (monitoring.coreos.com/v1).
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      scrapeTimeout: 10s
+      labels: {}   # what the Prometheus' serviceMonitorSelector matches, e.g. release: kube-prometheus-stack
+    # With api.networkPolicy.enabled: who may reach the metrics port, as NetworkPolicy peers (the scraper's namespace or
+    # pods). Empty: only the pod's own node, so a Prometheus in the cluster cannot scrape.
+    allowedFrom: []
+    #  - namespaceSelector:
+    #      matchLabels:
+    #        kubernetes.io/metadata.name: monitoring
+
   # Where the attachments live (ADR-0049, docs/15). gridfs keeps them in MongoDB (on Atlas: storage cost and tier caps);
   # s3 keeps them in a private bucket, reached with the IAM role of serviceAccount.irsaRoleArn (no static keys). The role
   # needs s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/* (deploy/terraform/attachments-bucket);
@@ -127,7 +150,8 @@ api:
   #   BOOTSTRAP_ADMIN_PROVIDER: google
   # An OIDC or Google entry may leave out redirectUris with publicUrl: the API uses <publicUrl>/auth/oidc/callback.
   # Set by the chart, not here: PORT, NO_COLOR, PUBLIC_URL, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
-  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments) and GMAIL_* (see gmail).
+  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments), GMAIL_* (see gmail) and
+  # METRICS_* (see metrics).
   # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
   env: {}
   # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.

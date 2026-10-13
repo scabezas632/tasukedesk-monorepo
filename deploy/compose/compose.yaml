@@ -117,6 +117,11 @@ services:
       retries: 5
       start_period: 30s
     stop_grace_period: 30s
+    # Operational metrics (METRICS_ENABLED=true in api.env, docs/14 "Métricas"): served on port 9464 of this container and
+    # never through Caddy. A Prometheus (or Grafana Alloy) container on the edge network scrapes http://api:9464/metrics;
+    # to scrape from the host instead, publish the port on the loopback interface only, never on every interface:
+    # ports:
+    #   - "127.0.0.1:9464:9464"
     deploy:
       resources:
         limits:

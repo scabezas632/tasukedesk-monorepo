@@ -150,7 +150,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -173,9 +173,35 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
   value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}
 {{ include "tasuke.attachmentsEnv" . }}
 {{ include "tasuke.gmailEnv" . }}
+{{- if .Values.api.metrics.enabled }}
+- name: METRICS_ENABLED
+  value: "true"
+- name: METRICS_PORT
+  value: {{ include "tasuke.metricsPort" . | quote }}
+{{- end }}
 {{- with .Values.api.extraEnv }}
 {{ toYaml . }}
 {{- end }}
+{{- end }}
+
+{{- /* SP-14: the port of the operational metrics, a whole number that is not the API's own port (3000). */ -}}
+{{- define "tasuke.metricsPort" -}}
+{{- $port := toString .Values.api.metrics.port -}}
+{{- if not (regexMatch "^[0-9]{1,5}$" $port) }}{{ fail "api.metrics.port must be a port number, from 1 to 65535" }}{{ end -}}
+{{- if or (lt (int $port) 1) (gt (int $port) 65535) (eq (int $port) 3000) }}{{ fail "api.metrics.port must be from 1 to 65535 and not 3000, the API's own port" }}{{ end -}}
+{{- $port -}}
+{{- end }}
+
+{{- /* The annotations of the API pods: the prometheus.io ones when api.metrics asks for them, then api.podAnnotations (which wins). */ -}}
+{{- define "tasuke.apiPodAnnotations" -}}
+{{- $annotations := dict -}}
+{{- if and .Values.api.metrics.enabled .Values.api.metrics.podAnnotations -}}
+{{- $_ := set $annotations "prometheus.io/scrape" "true" -}}
+{{- $_ := set $annotations "prometheus.io/port" (include "tasuke.metricsPort" .) -}}
+{{- $_ := set $annotations "prometheus.io/path" "/metrics" -}}
+{{- end -}}
+{{- with .Values.api.podAnnotations }}{{ $annotations = merge (deepCopy .) $annotations }}{{ end -}}
+{{- with $annotations }}{{ toYaml . }}{{ end -}}
 {{- end }}
 
 {{- /* ADR-0048: the installation's OAuth client for the support mailboxes. Its secret (GMAIL_OAUTH_CLIENT_SECRET) comes from api.existingSecret; Google

@@ -139,5 +139,9 @@ lectura tiene su proyección (una lista de versiones no trae sus aristas) y su t
 
 Logs estructurados con `ticketId`, `escalationId`, `productId` y `correlationId`;
 métricas de colas (profundidad, DLQ), latencia de entrega de respuestas, tareas
-programadas atrasadas y errores de integraciones. Los fallos del intercambio de tokens y los rechazos por tasa se registran con una
+programadas atrasadas y errores de integraciones. Desde el piloto, la API expone métricas operativas en el formato de
+Prometheus en un puerto interno propio, apagadas por defecto (`METRICS_ENABLED`): HTTP, scheduler, outbox, ingreso de
+correo, entrega de respuestas, avisos automáticos, almacén de adjuntos y migraciones pendientes. Sus etiquetas son
+conjuntos cerrados, nunca ids, direcciones ni contenido (regla de oro 7); catálogo y alertas sugeridas en
+[14](14-operacion.md#métricas). Los fallos del intercambio de tokens y los rechazos por tasa se registran con una
 razón constante (`token_exchange_failed reason=...`, `token_exchange_rate_limited scope=identity|address`), nunca el token, el sujeto ni la dirección.

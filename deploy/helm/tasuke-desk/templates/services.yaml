@@ -42,3 +42,25 @@ spec:
       port: {{ .Values.panel.service.port }}
       targetPort: http
       protocol: TCP
+{{- if .Values.api.metrics.enabled }}
+---
+# SP-14: the operational metrics of every API pod (headless: a scraper reaches each pod through its endpoints). No Ingress
+# routes it; the ServiceMonitor, when enabled, selects it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tasuke.apiName" . }}-metrics
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-metrics
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "api") | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ include "tasuke.metricsPort" . }}
+      targetPort: metrics
+      protocol: TCP
+{{- end }}

@@ -29,4 +29,12 @@ spec:
       ports:
         - protocol: TCP
           port: http
+    {{- if and .Values.api.metrics.enabled .Values.api.metrics.allowedFrom }}
+    # SP-14: the scraper of the operational metrics, on the metrics port only.
+    - from:
+        {{- toYaml .Values.api.metrics.allowedFrom | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: metrics
+    {{- end }}
 {{- end }}
