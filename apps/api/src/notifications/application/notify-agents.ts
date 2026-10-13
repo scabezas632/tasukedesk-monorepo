@@ -12,7 +12,12 @@ import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-t
 /** The event that may deserve notices, as its handler reads it: ids and facts only. */
 export type NotificationTrigger =
   | { readonly kind: 'TICKET_ASSIGNED'; readonly ticketId: string; readonly assigneeId: string; readonly by: ActorSummary }
-  | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticketId: string };
+  | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticketId: string }
+  /**
+   * An escalation was opened to a team (Phase 3). No event exists yet, so nothing subscribes: the escalations context's handler will call this use case with the
+   * ACTIVE members of the target team (it reads them; this context does not know teams). No event contract is assumed here.
+   */
+  | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -32,8 +37,16 @@ export interface NotifyAgentsDeps {
   readonly ids: IdGenerator;
 }
 
-const factOf = (trigger: NotificationTrigger, ticket: NotifiedTicket): NotificationFact =>
-  trigger.kind === 'TICKET_ASSIGNED' ? { kind: 'TICKET_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by } : { kind: 'CUSTOMER_MESSAGE', ticket };
+function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket): NotificationFact {
+  switch (trigger.kind) {
+    case 'TICKET_ASSIGNED':
+      return { kind: 'TICKET_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by };
+    case 'CUSTOMER_MESSAGE':
+      return { kind: 'CUSTOMER_MESSAGE', ticket };
+    case 'ESCALATION_OPENED':
+      return { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: trigger.activeTeamMemberIds, by: trigger.by };
+  }
+}
 
 /**
  * Records the personal notices an event deserves (SP-17): the policy says who, this stores one unread notice per recipient. Idempotent per recipient and event, so a

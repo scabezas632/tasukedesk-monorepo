@@ -35,7 +35,7 @@ watch(
     if (grewFrom(before ?? null, after)) announcement.value = t('shell.notifications.announcement', { count: after ?? 0 }, after ?? 0);
   },
 );
-const KNOWN = new Set(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE']);
+const KNOWN = new Set(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED']);
 const textOf = (item: BellItem): string => t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, { number: item.ticketNumber });
 </script>
 

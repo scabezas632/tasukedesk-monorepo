@@ -52,6 +52,14 @@ describe('NotifyAgents', () => {
     expect(expectOk(await notify.execute({ actor: system, sourceEventId: '00000000-0000-7000-8000-0000000000c2', trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: other } }))).toEqual({ recipients: 0 });
   });
 
+  // Phase 3 feeds this trigger from the escalations context (no such event exists yet): it reads the ACTIVE members of the target team and hands them over.
+  it('tells every active member of the team an escalation was opened to, once each', async () => {
+    const grace = '00000000-0000-7000-8000-0000000000a3';
+    const trigger = { kind: 'ESCALATION_OPENED', ticketId: TICKET, activeTeamMemberIds: [grace, SAM, grace], by: { type: 'AGENT', id: ADA } } as const;
+    expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger }))).toEqual({ recipients: 2 });
+    expect(store.all().map((n) => [n.recipientId, n.kind]).sort()).toEqual([[grace, 'ESCALATION_OPENED'], [SAM, 'ESCALATION_OPENED']].sort());
+  });
+
   it('is idempotent: the same event twice leaves one notice per recipient', async () => {
     const command = { actor: system, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } } as const;
     expectOk(await notify.execute(command));

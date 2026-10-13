@@ -42,6 +42,16 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  it('words an escalation to the agent\'s team, and a kind it does not know yet without failing', () => {
+    const more: BellItem[] = [
+      { ...items[0], id: 'n3', kind: 'ESCALATION_OPENED', ticketNumber: 'IBU-5' } as BellItem,
+      { ...items[0], id: 'n4', kind: 'SOMETHING_NEW', ticketNumber: 'IBU-6' } as BellItem,
+    ];
+    const wrapper = mountBell({ open: true, items: more });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual(['Derivaron IBU-5 a tu equipo', 'Novedad en IBU-6']);
+    wrapper.unmount();
+  });
+
   it('asks to open a notice and to mark all read', async () => {
     const wrapper = mountBell({ open: true });
     await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');

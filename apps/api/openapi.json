@@ -2700,7 +2700,8 @@
       "NotificationKind": {
         "enum": [
           "TICKET_ASSIGNED",
-          "CUSTOMER_MESSAGE"
+          "CUSTOMER_MESSAGE",
+          "ESCALATION_OPENED"
         ],
         "type": "string"
       },

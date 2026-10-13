@@ -17,6 +17,7 @@ describe('agentNotificationSchema', () => {
   it('accepts an unread and a read notice of each kind', () => {
     expect(agentNotificationSchema.parse(aNotice)).toEqual(aNotice);
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'CUSTOMER_MESSAGE', readAt: '2026-10-13T10:05:00.000Z' }).readAt).toBe('2026-10-13T10:05:00.000Z');
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_OPENED' }).kind).toBe('ESCALATION_OPENED');
   });
 
   // A response schema is an allowlist: whatever a use case hands over by mistake (a body, an address, the recipient) never leaves.

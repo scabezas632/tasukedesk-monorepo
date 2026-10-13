@@ -444,6 +444,7 @@
       "kind": {
         "TICKET_ASSIGNED": "{number} was assigned to you",
         "CUSTOMER_MESSAGE": "The customer wrote on {number}",
+        "ESCALATION_OPENED": "{number} was escalated to your team",
         "other": "News on {number}"
       }
     },

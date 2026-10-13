@@ -5,10 +5,11 @@ const id = z.uuid();
 const instant = z.iso.datetime();
 
 /**
- * What an agent is told about (SP-17): a ticket assigned to them by somebody else, or a public customer message on a ticket they have. Clients must tolerate kinds
- * they do not know (escalations will add one, ADR-0016: `/v1` only grows) and word each kind themselves: a notice carries no text.
+ * What an agent is told about (SP-17): a ticket assigned to them by somebody else, a public customer message on a ticket they have, or an escalation opened to one of
+ * their teams (declared now; produced once the escalations context exists, Phase 3). Clients must tolerate kinds they do not know (ADR-0016: `/v1` only grows) and
+ * word each kind themselves: a notice carries no text.
  */
-export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE']).meta({ id: 'NotificationKind' });
+export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED']).meta({ id: 'NotificationKind' });
 
 /**
  * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's

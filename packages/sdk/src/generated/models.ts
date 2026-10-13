@@ -163,6 +163,7 @@ export type NotificationKind = typeof NotificationKind[keyof typeof Notification
 export const NotificationKind = {
   TICKET_ASSIGNED: 'TICKET_ASSIGNED',
   CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
+  ESCALATION_OPENED: 'ESCALATION_OPENED',
 } as const;
 
 export interface AgentNotification {
