@@ -1,0 +1,166 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { EscalationState } from '../domain/escalation.js';
+import type { Escalation } from '../domain/escalation.js';
+import { EscalationActionNotAllowedError, EscalationNotFoundError, InvalidEscalationTargetError } from '../domain/escalation.errors.js';
+import type {
+  EscalationLimitReachedError,
+  EscalationTransitionNotAllowedError,
+  InvalidEscalationDataError,
+  RedirectLimitReachedError,
+} from '../domain/escalation.errors.js';
+import type { EscalationDeps } from './escalation-deps.js';
+import type { EscalationParties } from './escalation.policy.js';
+
+/** Every command on an existing escalation: an identified actor (golden rule 3) and the escalation, by the id the caller typed. */
+export interface EscalationCommand {
+  readonly actor: ActorRef;
+  readonly escalationId: string;
+  readonly correlationId?: string;
+}
+
+/** What a command answers: the escalation and the state it is in now. */
+export interface EscalationChange {
+  readonly escalationId: string;
+  readonly state: EscalationState;
+}
+
+/** The errors every command on an existing escalation can answer. */
+export type EscalationCommandError = EscalationNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError | InvalidEscalationDataError | ConcurrencyError;
+
+type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER';
+
+const partiesOf = (escalation: Escalation): EscalationParties => ({
+  productId: escalation.productId,
+  ownerTeamId: escalation.ownerTeamId,
+  teamId: escalation.teamId,
+  takerId: escalation.takerId,
+});
+
+/**
+ * The shape every command on an existing escalation shares (architecture: load, authorize, behave, save), in this order so that nobody learns what they may
+ * not: whoever may not read the escalation is told it does not exist (404); whoever reads it and may not do this gets a 403; the state machine comes last.
+ * When the command closes the escalation, the ticket's synchronization joins the same unit of work (ADR-0055 §5): the last open escalation of a ticket closes
+ * its window, and the ticket learns whether an escalation of that window was resolved.
+ */
+async function runCommand<T, E>(
+  deps: EscalationDeps,
+  command: EscalationCommand,
+  rule: Rule,
+  act: (escalation: Escalation, ctx: DomainContext) => Promise<Result<T, E>> | Result<T, E>,
+): Promise<Result<T, E | EscalationCommandError>> {
+  const { escalations, policy, unitOfWork, contexts } = deps;
+  const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
+  return unitOfWork.run(async (): Promise<Result<T, E | EscalationCommandError>> => {
+    const id = canonicalUuid(command.escalationId);
+    const found = id === undefined ? undefined : await escalations.findById(id);
+    if (found === undefined || found.isNone()) return Err(new EscalationNotFoundError());
+    const escalation = found.unwrap();
+    const parties = partiesOf(escalation);
+    if (!policy.canRead(command.actor, parties)) return Err(new EscalationNotFoundError());
+    const allowed = rule === 'HELP_DESK' ? policy.isHelpDesk(command.actor, parties) : rule === 'TARGET_TEAM' ? policy.isTargetMember(command.actor, parties) : policy.canResolve(command.actor, parties);
+    if (!allowed) return Err(new EscalationActionNotAllowedError());
+    const wasOpen = escalation.isOpen;
+    const acted = await act(escalation, ctx);
+    if (acted.isErr()) return acted;
+    const saved = await escalations.save(escalation);
+    if (saved.isErr()) return saved;
+    if (wasOpen && !escalation.isOpen) {
+      const synced = await closeWindows(deps, escalation, ctx);
+      if (synced.isErr()) return synced;
+    }
+    return acted;
+  });
+}
+
+/**
+ * ADR-0055 §5: for each linked ticket, whether the escalation that just closed was its last open one (read inside the same unit of work, which sees the save
+ * above), and whether any escalation of the same window was resolved. The ticket is always told, so that closings of the same ticket conflict on it.
+ */
+async function closeWindows(deps: EscalationDeps, closed: Escalation, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+  for (const ticketId of closed.ticketIds) {
+    const all = await deps.escalations.findByTicket(ticketId);
+    const windowKey = closed.windowKeyOf(ticketId);
+    const closesWindow = !all.some((escalation) => escalation.isOpen);
+    const anyResolved = all.some((escalation) => escalation.windowKeyOf(ticketId) === windowKey && escalation.state === EscalationState.RESOLVED);
+    const synced = await deps.tickets.escalationClosed({ ticketId, closesWindow, anyResolved }, ctx);
+    if (synced.isErr()) return synced;
+  }
+  return Ok(undefined);
+}
+
+const changed = (escalation: Escalation): EscalationChange => ({ escalationId: escalation.id, state: escalation.state });
+
+/** "Tomar derivación" (docs/04, ADR-0055 §1): any active member of the team of the current leg. */
+export class TakeEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand): Promise<Result<EscalationChange, EscalationCommandError>> {
+    return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.take(ctx).map(() => changed(escalation)));
+  }
+}
+
+/** "Solicitar información" (ADR-0055 §4): the target team asks the help desk, never the customer. The ticket does not move. */
+export class RequestEscalationInformation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand & { readonly question: string }): Promise<Result<EscalationChange & { readonly requestId: string }, EscalationCommandError | EscalationLimitReachedError>> {
+    return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.requestInformation(command.question, ctx).map((requestId) => ({ ...changed(escalation), requestId })));
+  }
+}
+
+/** "Responder a la derivación" (`ProvideEscalationInformation`, ADR-0055 §4): the help desk that owns the ticket answers; the escalation is IN_PROGRESS again. */
+export class ProvideEscalationInformation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand & { readonly answer: string }): Promise<Result<EscalationChange, EscalationCommandError>> {
+    return runCommand(this.deps, command, 'HELP_DESK', (escalation, ctx) => escalation.provideInformation(command.answer, ctx).map(() => changed(escalation)));
+  }
+}
+
+/** "Resolver derivación" (ADR-0055 §1): only who took it, or a member of the target team with SUPERVISOR or more. A resolution note is required. */
+export class ResolveEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand & { readonly resolution: string }): Promise<Result<EscalationChange, EscalationCommandError>> {
+    return runCommand(this.deps, command, 'RESOLVER', (escalation, ctx) => escalation.resolve(command.resolution, ctx).map(() => changed(escalation)));
+  }
+}
+
+/** "Devolver a mesa de ayuda" (ADR-0055 §2): any member of the target team, with a reason. Terminal: the help desk opens another one if needed. */
+export class ReturnEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand & { readonly reason: string }): Promise<Result<EscalationChange, EscalationCommandError>> {
+    return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.returnToHelpDesk(command.reason, ctx).map(() => changed(escalation)));
+  }
+}
+
+/** "Redirigir derivación" (ADR-0004, ADR-0055 §3): any member of the target team, to another team of level 2 or more of the product, with a reason; twice at most. */
+export class RedirectEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(
+    command: EscalationCommand & { readonly teamId: string; readonly reason: string },
+  ): Promise<Result<EscalationChange, EscalationCommandError | RedirectLimitReachedError | InvalidEscalationTargetError>> {
+    return runCommand(this.deps, command, 'TARGET_TEAM', async (escalation, ctx): Promise<Result<EscalationChange, EscalationCommandError | RedirectLimitReachedError | InvalidEscalationTargetError>> => {
+      const teamId = canonicalUuid(command.teamId);
+      const team = teamId === undefined ? undefined : await this.deps.teams.find(teamId);
+      if (team === undefined || team.isNone()) return Err(new InvalidEscalationTargetError('NOT_FOUND'));
+      return escalation.redirect(team.unwrap(), command.reason, ctx).map(() => changed(escalation));
+    });
+  }
+}
+
+/** "Agregar nota a la derivación" (ADR-0055 §6): the target team, on an open escalation. Answers the id of the note. */
+export class AddEscalationNote {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand & { readonly body: string }): Promise<Result<{ readonly escalationId: string; readonly noteId: string }, EscalationCommandError | EscalationLimitReachedError>> {
+    return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.addNote(command.body, ctx).map((noteId) => ({ escalationId: escalation.id, noteId })));
+  }
+}

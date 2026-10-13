@@ -1,0 +1,315 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeEscalatedTickets, FakeEscalationTeamDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import type { EscalatedTicketPlace } from '../ports/escalated-tickets.js';
+import {
+  EscalatedTicketNotFoundError,
+  EscalationActionNotAllowedError,
+  EscalationNotFoundError,
+  EscalationQueueNotAllowedError,
+  EscalationTransitionNotAllowedError,
+  InvalidEscalationTargetError,
+  RedirectLimitReachedError,
+  TicketNotEscalatableError,
+} from '../../domain/escalation.errors.js';
+import { EscalationPolicy } from '../escalation.policy.js';
+import type { EscalationDeps } from '../escalation-deps.js';
+import { EscalateTicket } from '../escalate-ticket.js';
+import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
+import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const TICKET_2 = '00000000-0000-7000-8000-0000000000b2';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH = '00000000-0000-7000-8000-0000000000c2';
+const BILLING = '00000000-0000-7000-8000-0000000000c3';
+const DEV = '00000000-0000-7000-8000-0000000000c4';
+const ONBOARDING = '00000000-0000-7000-8000-0000000000c5';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000c6';
+const UNKNOWN_TEAM = '00000000-0000-7000-8000-0000000000cf';
+
+const agent = (agentId: string, teamIds: string[], role: ProductRole = 'AGENT', productId = PRODUCT): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId,
+  tenantAdmin: false,
+  memberships: [{ productId, role }],
+  teamIds,
+});
+const HELPER = agent('00000000-0000-7000-8000-00000000a001', [HELP_DESK]);
+const SPECIALIST = agent('00000000-0000-7000-8000-00000000a002', [TECH]);
+const COLLEAGUE = agent('00000000-0000-7000-8000-00000000a003', [TECH]);
+const TECH_LEAD = agent('00000000-0000-7000-8000-00000000a004', [TECH], 'SUPERVISOR');
+const PRODUCT_SUPERVISOR = agent('00000000-0000-7000-8000-00000000a005', [], 'SUPERVISOR');
+const BILLER = agent('00000000-0000-7000-8000-00000000a006', [BILLING]);
+const OUTSIDER = agent('00000000-0000-7000-8000-00000000a007', [OTHER_TEAM], 'PRODUCT_ADMIN', OTHER_PRODUCT);
+const DEVELOPER = agent('00000000-0000-7000-8000-00000000a008', [DEV]);
+const CUSTOMER: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000d1', productId: PRODUCT, companyScope: false };
+
+describe('escalation use cases (docs/04, ADR-0055)', () => {
+  let escalations: InMemoryEscalationRepository;
+  let tickets: FakeEscalatedTickets;
+  let deps: EscalationDeps;
+
+  beforeEach(() => {
+    escalations = new InMemoryEscalationRepository();
+    tickets = new FakeEscalatedTickets();
+    const teams = new FakeEscalationTeamDirectory();
+    teams.put({ id: HELP_DESK, productId: PRODUCT, level: 1, memberIds: [] });
+    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: BILLING, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [] });
+    teams.put({ id: ONBOARDING, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: OTHER_TEAM, productId: OTHER_PRODUCT, level: 2, memberIds: [] });
+    tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
+    tickets.put({ id: TICKET_2, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'NEW' });
+    deps = { escalations, queue: escalations, tickets, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
+  });
+
+  const escalate = (overrides: Partial<Parameters<EscalateTicket['execute']>[0]> = {}) =>
+    new EscalateTicket(deps).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since the update', ...overrides });
+  const anEscalation = async (ticketId = TICKET): Promise<string> => expectOk(await escalate({ ticketId })).escalationId;
+  const takenBy = async (actor: ActorRef = SPECIALIST): Promise<string> => {
+    const id = await anEscalation();
+    expectOk(await new TakeEscalation(deps).execute({ actor, escalationId: id }));
+    return id;
+  };
+
+  describe('EscalateTicket', () => {
+    it('opens a PENDING escalation from the owner help desk, and opens the escalation window of the ticket (keyed by its id)', async () => {
+      const { escalationId } = expectOk(await escalate());
+      expect(escalations.snapshots()).toEqual([expect.objectContaining({ id: escalationId, state: 'PENDING', ownerTeamId: HELP_DESK, tickets: [{ ticketId: TICKET, windowKey: escalationId }] })]);
+      expect(tickets.opened).toEqual([{ ticketId: TICKET, windowKey: escalationId, opensWindow: true, actor: 'AGENT' }]);
+      expect(escalations.outbox.map((event) => event.type)).toEqual(['escalations.escalation-opened']);
+    });
+
+    it('joins the open window when the ticket already has an open escalation: the ticket does not move again', async () => {
+      const first = await anEscalation();
+      const { escalationId } = expectOk(await escalate({ teamId: BILLING }));
+      expect(escalations.snapshots().find((s) => s.id === escalationId)?.tickets).toEqual([{ ticketId: TICKET, windowKey: first }]);
+      expect(tickets.opened.at(-1)).toEqual({ ticketId: TICKET, windowKey: first, opensWindow: false, actor: 'AGENT' });
+    });
+
+    it.each<[string, ActorRef, new () => Error]>([
+      ['a supervisor outside the help desk', PRODUCT_SUPERVISOR, EscalationActionNotAllowedError],
+      ['a specialist', SPECIALIST, EscalatedTicketNotFoundError],
+      ['an agent of another product', OUTSIDER, EscalatedTicketNotFoundError],
+      ['the customer', CUSTOMER, EscalatedTicketNotFoundError],
+    ])('refuses %s', async (_, actor, error) => {
+      expectErr(await escalate({ actor }), error as never);
+      expect(escalations.snapshots()).toEqual([]);
+      expect(tickets.opened).toEqual([]);
+    });
+
+    it.each<[EscalatedTicketPlace, string]>([
+      ['DISCARDED', 'DISCARDED'],
+      ['SOLVED', 'SOLVED'],
+      ['CLOSED', 'CLOSED'],
+    ])('refuses a ticket that is %s (ADR-0055 §8, golden rule 6)', async (place, reason) => {
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place });
+      expect(expectErr(await escalate(), TicketNotEscalatableError).reason).toBe(reason);
+      expect(escalations.outbox).toEqual([]);
+    });
+
+    it('refuses a ticket in triage with a domain error, not a hidden one', async () => {
+      tickets.put({ id: TICKET, productId: null, ownerTeamId: null, place: 'PENDING_TRIAGE' });
+      expect(expectErr(await escalate(), TicketNotEscalatableError).reason).toBe('PENDING_TRIAGE');
+    });
+
+    it.each<[string, string, string]>([
+      ['an unknown team', UNKNOWN_TEAM, 'NOT_FOUND'],
+      ['a value that is not an id', 'tech', 'NOT_FOUND'],
+      ['a team of another product', OTHER_TEAM, 'OTHER_PRODUCT'],
+      ['the help desk', HELP_DESK, 'HELP_DESK_LEVEL'],
+    ])('refuses %s as the target', async (_, teamId, reason) => {
+      expect(expectErr(await escalate({ teamId }), InvalidEscalationTargetError).reason).toBe(reason);
+    });
+
+    it('answers "not found" for a ticket that does not exist', async () => {
+      expectErr(await escalate({ ticketId: '00000000-0000-7000-8000-0000000000ff' }), EscalatedTicketNotFoundError);
+    });
+  });
+
+  describe('TakeEscalation (any active member of the target team)', () => {
+    it.each([['a member', SPECIALIST], ['the team supervisor', TECH_LEAD]])('lets %s take it', async (_, actor) => {
+      const id = await anEscalation();
+      expect(expectOk(await new TakeEscalation(deps).execute({ actor, escalationId: id }))).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
+    });
+
+    it.each<[string, ActorRef, new () => Error]>([
+      ['the help desk', HELPER, EscalationActionNotAllowedError],
+      ['a product supervisor outside the team', PRODUCT_SUPERVISOR, EscalationActionNotAllowedError],
+      ['another team', BILLER, EscalationNotFoundError],
+      ['another product', OUTSIDER, EscalationNotFoundError],
+      ['the customer', CUSTOMER, EscalationNotFoundError],
+    ])('refuses %s', async (_, actor, error) => {
+      const id = await anEscalation();
+      expectErr(await new TakeEscalation(deps).execute({ actor, escalationId: id }), error as never);
+    });
+
+    it('answers "not found" for an id that is not one', async () => {
+      expectErr(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: 'nope' }), EscalationNotFoundError);
+    });
+  });
+
+  describe('information requests (ADR-0055 §4)', () => {
+    it('the target team asks, the help desk answers; the ticket does not move', async () => {
+      const id = await takenBy();
+      const asked = expectOk(await new RequestEscalationInformation(deps).execute({ actor: COLLEAGUE, escalationId: id, question: 'Which browser?' }));
+      expect(asked.state).toBe('AWAITING_INFORMATION');
+      expectErr(await new ProvideEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, answer: 'Firefox' }), EscalationActionNotAllowedError);
+      expect(expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'Firefox' })).state).toBe('IN_PROGRESS');
+      expect(tickets.closed).toEqual([]);
+      expect(tickets.opened).toHaveLength(1);
+    });
+
+    it('refuses a question from the help desk', async () => {
+      const id = await takenBy();
+      expectErr(await new RequestEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, question: '?' }), EscalationActionNotAllowedError);
+    });
+  });
+
+  describe('ResolveEscalation (the taker or a SUPERVISOR of the target team)', () => {
+    it.each([['the taker', SPECIALIST], ['a supervisor of the team', TECH_LEAD]])('lets %s resolve', async (_, actor) => {
+      const id = await takenBy();
+      expect(expectOk(await new ResolveEscalation(deps).execute({ actor, escalationId: id, resolution: 'Fixed' })).state).toBe('RESOLVED');
+    });
+
+    it.each<[string, ActorRef, new () => Error]>([
+      ['a team member who did not take it', COLLEAGUE, EscalationActionNotAllowedError],
+      ['the help desk', HELPER, EscalationActionNotAllowedError],
+      ['a product supervisor outside the team', PRODUCT_SUPERVISOR, EscalationActionNotAllowedError],
+    ])('refuses %s', async (_, actor, error) => {
+      const id = await takenBy();
+      expectErr(await new ResolveEscalation(deps).execute({ actor, escalationId: id, resolution: 'Fixed' }), error as never);
+    });
+
+    it('closes the window when it was the last open escalation of the ticket: something to tell the customer', async () => {
+      const id = await takenBy();
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, resolution: 'Fixed' }));
+      expect(tickets.closed).toEqual([{ ticketId: TICKET, closesWindow: true, anyResolved: true }]);
+    });
+
+    it('keeps the window open while another escalation of the ticket is open', async () => {
+      const id = await takenBy();
+      await anEscalation();
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, resolution: 'Fixed' }));
+      expect(tickets.closed).toEqual([{ ticketId: TICKET, closesWindow: false, anyResolved: true }]);
+    });
+  });
+
+  describe('ReturnEscalation (ADR-0055 §2)', () => {
+    it('returns to the help desk; the last one closes the window with nothing resolved (the ticket goes back to REOPEN)', async () => {
+      const id = await anEscalation();
+      expect(expectOk(await new ReturnEscalation(deps).execute({ actor: COLLEAGUE, escalationId: id, reason: 'Not ours' })).state).toBe('RETURNED');
+      expect(tickets.closed).toEqual([{ ticketId: TICKET, closesWindow: true, anyResolved: false }]);
+    });
+
+    it('closes the window as resolved when another escalation of the same window was resolved', async () => {
+      const resolved = await takenBy();
+      const returned = await anEscalation();
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: resolved, resolution: 'Fixed' }));
+      expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: returned, reason: 'Duplicate' }));
+      expect(tickets.closed.at(-1)).toEqual({ ticketId: TICKET, closesWindow: true, anyResolved: true });
+    });
+
+    it('does not count a resolution of an earlier window', async () => {
+      const earlier = await takenBy();
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: earlier, resolution: 'Fixed' }));
+      const later = await anEscalation();
+      expect(tickets.opened.at(-1)).toMatchObject({ windowKey: later, opensWindow: true });
+      expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: later, reason: 'Not ours' }));
+      expect(tickets.closed.at(-1)).toEqual({ ticketId: TICKET, closesWindow: true, anyResolved: false });
+    });
+
+    it('refuses the help desk', async () => {
+      const id = await anEscalation();
+      expectErr(await new ReturnEscalation(deps).execute({ actor: HELPER, escalationId: id, reason: 'Never mind' }), EscalationActionNotAllowedError);
+    });
+  });
+
+  describe('RedirectEscalation (ADR-0004, ADR-0055 §3)', () => {
+    it('moves it to another team of the product; the new team sees it and the old one no longer does', async () => {
+      const id = await takenBy();
+      expect(expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: DEV, reason: 'Code' })).state).toBe('PENDING');
+      expectOk(await new TakeEscalation(deps).execute({ actor: DEVELOPER, escalationId: id }));
+      expectErr(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }), EscalationNotFoundError);
+      expect(tickets.closed).toEqual([]);
+    });
+
+    it('refuses a third redirect, an unknown team and the help desk', async () => {
+      const id = await anEscalation();
+      expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+      expect(expectErr(await new RedirectEscalation(deps).execute({ actor: BILLER, escalationId: id, teamId: UNKNOWN_TEAM, reason: 'x' }), InvalidEscalationTargetError).reason).toBe('NOT_FOUND');
+      expect(expectErr(await new RedirectEscalation(deps).execute({ actor: BILLER, escalationId: id, teamId: HELP_DESK, reason: 'x' }), InvalidEscalationTargetError).reason).toBe('HELP_DESK_LEVEL');
+      expectOk(await new RedirectEscalation(deps).execute({ actor: BILLER, escalationId: id, teamId: DEV, reason: 'Code' }));
+      expectErr(await new RedirectEscalation(deps).execute({ actor: DEVELOPER, escalationId: id, teamId: ONBOARDING, reason: 'x' }), RedirectLimitReachedError);
+    });
+  });
+
+  describe('AddEscalationNote (ADR-0055 §6)', () => {
+    it('lets the target team add a note, and refuses the help desk', async () => {
+      const id = await anEscalation();
+      expect(expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Looking' }))).toEqual({ escalationId: id, noteId: expect.any(String) });
+      expectErr(await new AddEscalationNote(deps).execute({ actor: HELPER, escalationId: id, body: 'Me too' }), EscalationActionNotAllowedError);
+    });
+
+    it('refuses a note on a closed escalation', async () => {
+      const id = await anEscalation();
+      expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, reason: 'Not ours' }));
+      expectErr(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Late' }), EscalationTransitionNotAllowedError);
+    });
+  });
+
+  it('writes nothing when a command is refused', async () => {
+    const id = await anEscalation();
+    const before = escalations.outbox.length;
+    expectErr(await new ResolveEscalation(deps).execute({ actor: TECH_LEAD, escalationId: id, resolution: 'Fixed' }), EscalationTransitionNotAllowedError); // PENDING: nobody took it
+    expect(escalations.outbox).toHaveLength(before);
+    expect(tickets.closed).toEqual([]);
+  });
+
+  describe('reads', () => {
+    it('GetEscalation shows the texts to the help desk, the target team and the product supervisors; nobody else learns it exists', async () => {
+      const id = await takenBy();
+      for (const actor of [HELPER, SPECIALIST, PRODUCT_SUPERVISOR]) {
+        const view = expectOk(await new GetEscalation(deps).execute({ actor, escalationId: id }));
+        expect(view).toMatchObject({ id, state: 'IN_PROGRESS', teamId: TECH, level: 2, takerId: SPECIALIST.type === 'AGENT' ? SPECIALIST.agentId : null, reason: 'Login fails', summary: 'Since the update', ticketIds: [TICKET] });
+      }
+      for (const actor of [BILLER, OUTSIDER, CUSTOMER]) expectErr(await new GetEscalation(deps).execute({ actor, escalationId: id }), EscalationNotFoundError);
+    });
+
+    it('ListTicketEscalations lists what the actor may read of the ticket; a stranger is told the ticket does not exist', async () => {
+      const tech = await anEscalation();
+      expectOk(await escalate({ teamId: BILLING }));
+      expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET })).map((row) => row.teamId)).toEqual([TECH, BILLING]);
+      expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: SPECIALIST, ticketId: TICKET })).map((row) => row.id)).toEqual([tech]);
+      expectErr(await new ListTicketEscalations(deps).execute({ actor: OUTSIDER, ticketId: TICKET }), EscalatedTicketNotFoundError);
+      expectErr(await new ListTicketEscalations(deps).execute({ actor: DEVELOPER, ticketId: TICKET }), EscalatedTicketNotFoundError);
+    });
+
+    it('ListTeamEscalations pages the queue of a team for its members and the product supervisors, newest first, by state', async () => {
+      const first = await anEscalation();
+      const second = await anEscalation(TICKET_2);
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: first }));
+      const page = expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH, limit: 1 }));
+      expect(page.items.map((row) => row.id)).toEqual([second]);
+      const next = expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH, limit: 1, cursor: page.nextCursor ?? '' }));
+      expect(next).toEqual({ items: [expect.objectContaining({ id: first, state: 'IN_PROGRESS', ticketIds: [TICKET] })], nextCursor: null });
+      expect(expectOk(await new ListTeamEscalations(deps).execute({ actor: PRODUCT_SUPERVISOR, teamId: TECH, state: 'PENDING' })).items.map((row) => row.id)).toEqual([second]);
+      expectErr(await new ListTeamEscalations(deps).execute({ actor: HELPER, teamId: TECH }), EscalationQueueNotAllowedError);
+      expectErr(await new ListTeamEscalations(deps).execute({ actor: OUTSIDER, teamId: TECH }), EscalationQueueNotAllowedError);
+      expectErr(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH, cursor: 'garbage!' }), InvalidListQueryError);
+    });
+  });
+});

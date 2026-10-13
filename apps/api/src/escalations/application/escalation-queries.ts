@@ -1,0 +1,135 @@
+import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.js';
+import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest } from '../domain/escalation.js';
+import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
+import type { EscalationDeps } from './escalation-deps.js';
+import type { EscalationQueueRow } from './ports/escalation-queue.reader.js';
+
+/**
+ * An escalation as the help desk, its target team and the product's supervisors read it: internal, never shown to a customer (golden rule 2). The texts are
+ * what people wrote and may name the customer, so they are in this view only, never in a list, an event or a log line (golden rule 7).
+ */
+export interface EscalationView {
+  readonly id: string;
+  readonly productId: string;
+  readonly ownerTeamId: string;
+  readonly ticketIds: readonly string[];
+  readonly state: EscalationState;
+  readonly teamId: string;
+  readonly level: number;
+  readonly takerId: string | null;
+  readonly redirectCount: number;
+  readonly reason: string;
+  readonly summary: string;
+  readonly openedBy: string;
+  readonly openedAt: Date;
+  readonly legs: readonly EscalationLeg[];
+  readonly informationRequests: readonly InformationRequest[];
+  readonly notes: readonly EscalationNote[];
+  readonly closure: EscalationClosure | null;
+}
+
+const viewOf = (escalation: Escalation): EscalationView => {
+  const snapshot = escalation.toSnapshot();
+  return {
+    id: snapshot.id,
+    productId: snapshot.productId,
+    ownerTeamId: snapshot.ownerTeamId,
+    ticketIds: escalation.ticketIds,
+    state: snapshot.state,
+    teamId: escalation.teamId,
+    level: escalation.level,
+    takerId: escalation.takerId,
+    redirectCount: escalation.redirectCount,
+    reason: snapshot.reason,
+    summary: snapshot.summary,
+    openedBy: snapshot.openedBy,
+    openedAt: snapshot.openedAt,
+    legs: snapshot.legs,
+    informationRequests: snapshot.informationRequests,
+    notes: snapshot.notes,
+    closure: snapshot.closure,
+  };
+};
+
+const rowOf = (escalation: Escalation): EscalationQueueRow => {
+  const { legs, openedAt } = escalation.toSnapshot();
+  return {
+    id: escalation.id,
+    productId: escalation.productId,
+    ticketIds: escalation.ticketIds,
+    ownerTeamId: escalation.ownerTeamId,
+    state: escalation.state,
+    teamId: escalation.teamId,
+    level: escalation.level,
+    takerId: escalation.takerId,
+    redirectCount: escalation.redirectCount,
+    openedAt,
+    legStartedAt: legs[legs.length - 1]?.startedAt ?? openedAt,
+  };
+};
+
+const partiesOf = (escalation: Escalation) => ({ productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.takerId });
+
+/** One escalation, for whoever may read it (`EscalationPolicy.canRead`); anyone else, and an escalation that does not exist, get the same "not found". */
+export class GetEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  async execute(query: { readonly actor: ActorRef; readonly escalationId: string }): Promise<Result<EscalationView, EscalationNotFoundError>> {
+    const id = canonicalUuid(query.escalationId);
+    const found = id === undefined ? undefined : await this.deps.escalations.findById(id);
+    if (found === undefined || found.isNone() || !this.deps.policy.canRead(query.actor, partiesOf(found.unwrap()))) return Err(new EscalationNotFoundError());
+    return Ok(viewOf(found.unwrap()));
+  }
+}
+
+/**
+ * The escalations of a ticket, oldest first, that the actor may read: all of them for whoever sees the ticket and may read them (its help desk, the product's
+ * supervisors), only those at their team for a specialist (ADR-0055 §6). Whoever sees neither the ticket nor any of its escalations is told the ticket does not exist.
+ */
+export class ListTicketEscalations {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  async execute(query: { readonly actor: ActorRef; readonly ticketId: string }): Promise<Result<readonly EscalationQueueRow[], EscalatedTicketNotFoundError>> {
+    const ticketId = canonicalUuid(query.ticketId);
+    if (ticketId === undefined) return Err(new EscalatedTicketNotFoundError());
+    const sees = (await this.deps.tickets.findFor(query.actor, ticketId)).isSome();
+    const readable = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => this.deps.policy.canRead(query.actor, partiesOf(escalation)));
+    if (!sees && readable.length === 0) return Err(new EscalatedTicketNotFoundError());
+    return Ok(readable.map(rowOf));
+  }
+}
+
+export interface ListTeamEscalationsQuery {
+  readonly actor: ActorRef;
+  readonly teamId: string;
+  /** One state; without it, the open ones (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`): the work of the team. */
+  readonly state?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly cursor?: string | undefined;
+}
+
+/**
+ * The queue of a team (ADR-0055 §1): the escalations whose current leg is at it, newest first, a page at a time (keyset on the id, `page-query`). Its members and
+ * the SUPERVISORs of its product read it; anybody else, and a team that does not exist, get the same refusal.
+ */
+export class ListTeamEscalations {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  async execute(query: ListTeamEscalationsQuery): Promise<Result<{ readonly items: readonly EscalationQueueRow[]; readonly nextCursor: string | null }, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+    const teamId = canonicalUuid(query.teamId);
+    const team = teamId === undefined ? undefined : await this.deps.teams.find(teamId);
+    if (team === undefined || team.isNone() || !this.deps.policy.canReadQueue(query.actor, team.unwrap())) return Err(new EscalationQueueNotAllowedError());
+    const bounds = pageBounds(query);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const states = query.state === undefined ? OPEN_ESCALATION_STATES : isEscalationState(query.state) ? [query.state] : undefined;
+    if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
+    const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: bounds.after });
+    return Ok(pageOf(rows, bounds.limit));
+  }
+}

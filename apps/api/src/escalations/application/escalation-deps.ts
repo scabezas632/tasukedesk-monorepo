@@ -1,0 +1,18 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { EscalationRepository } from '../domain/escalation.repository.js';
+import type { EscalationPolicy } from './escalation.policy.js';
+import type { EscalatedTickets } from './ports/escalated-tickets.js';
+import type { EscalationQueueReader } from './ports/escalation-queue.reader.js';
+import type { EscalationTeamDirectory } from './ports/escalation-team.directory.js';
+
+/** What every escalation use case and query is built from (the module wires one of each). */
+export interface EscalationDeps {
+  readonly escalations: EscalationRepository;
+  readonly queue: EscalationQueueReader;
+  readonly tickets: EscalatedTickets;
+  readonly teams: EscalationTeamDirectory;
+  readonly policy: EscalationPolicy;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+}

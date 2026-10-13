@@ -1,0 +1,67 @@
+import { Escalation } from '../../src/escalations/domain/escalation.js';
+import type { EscalationSnapshot } from '../../src/escalations/domain/escalation.js';
+import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow } from '../../src/escalations/application/ports/escalation-queue.reader.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { TenantRows } from './tenant-rows.js';
+
+/** The row of a queue, as the Mongo reader projects it. */
+export const queueRowOf = (snapshot: EscalationSnapshot): EscalationQueueRow => {
+  const leg = snapshot.legs[snapshot.legs.length - 1]!;
+  return {
+    id: snapshot.id,
+    productId: snapshot.productId,
+    ticketIds: snapshot.tickets.map((link) => link.ticketId),
+    ownerTeamId: snapshot.ownerTeamId,
+    state: snapshot.state,
+    teamId: leg.teamId,
+    level: leg.level,
+    takerId: leg.takenBy,
+    redirectCount: snapshot.legs.length - 1,
+    openedAt: snapshot.openedAt,
+    legStartedAt: leg.startedAt,
+  };
+};
+
+/** Same contract as the Mongo repository and queue reader, in the tenant of the test context (ADR-0030). */
+export class InMemoryEscalationRepository implements EscalationRepository, EscalationQueueReader {
+  private readonly rows = new TenantRows<EscalationSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findById(id: string): Promise<Option<Escalation>> {
+    const canonical = canonicalUuid(id);
+    const row = canonical === undefined ? undefined : this.rows.get(canonical);
+    return Promise.resolve(row === undefined ? None : Some(Escalation.fromSnapshot(row)));
+  }
+
+  findByTicket(ticketId: string): Promise<Escalation[]> {
+    const id = canonicalUuid(ticketId);
+    const rows = id === undefined ? [] : this.rows.values().filter((row) => row.tickets.some((link) => link.ticketId === id));
+    return Promise.resolve(rows.sort((a, b) => a.id.localeCompare(b.id)).map((row) => Escalation.fromSnapshot(row)));
+  }
+
+  save(escalation: Escalation): Promise<Result<void, ConcurrencyError>> {
+    const snapshot = escalation.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Escalation', snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...escalation.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
+    const rows = this.rows
+      .values()
+      .map(queueRowOf)
+      .filter((row) => row.teamId === query.teamId && query.states.includes(row.state) && (query.after === undefined || row.id < query.after))
+      .sort((a, b) => b.id.localeCompare(a.id));
+    return Promise.resolve(rows.slice(0, query.limit + 1));
+  }
+
+  snapshots(): EscalationSnapshot[] {
+    return this.rows.values().map((row) => Escalation.fromSnapshot(row).toSnapshot());
+  }
+}
