@@ -17,6 +17,13 @@ export interface StatusDirectory {
    * (there is no default per category but NEW), with its category. `None` for a product without statuses, an unknown one or an id that is not one.
    */
   waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
+  /**
+   * ADR-0055 §5: the status the first open escalation of a ticket puts it in (the holder of the INTERNAL_REVIEW role) and the one it leaves to when the window
+   * closes with something resolved (PENDING_COMMUNICATION), found by role and never by name, with their categories. When nothing was resolved it goes to the
+   * REOPEN one (`reopenStatusOf`). `None` for a product without statuses, an unknown one or an id that is not one.
+   */
+  internalReviewStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
+  pendingCommunicationStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   /**

@@ -109,6 +109,27 @@ export class FakeStatusDirectory implements StatusDirectory {
     return Promise.resolve(found === undefined ? None : Some(found));
   }
 
+  private readonly syncHolders = new Map<string, { statusId: string; statusCategory: StatusCategory }>();
+
+  /** The holders of the INTERNAL_REVIEW (ON_HOLD by default) and PENDING_COMMUNICATION (OPEN) roles (ADR-0055 §5); they also count as the escalation statuses of ADR-0053 §7. */
+  setEscalationSync(productId: string, review: string, pending: string): void {
+    this.set(productId, review, 'ON_HOLD');
+    this.set(productId, pending, 'OPEN');
+    this.syncHolders.set(`${productId}|INTERNAL_REVIEW`, { statusId: review, statusCategory: 'ON_HOLD' });
+    this.syncHolders.set(`${productId}|PENDING_COMMUNICATION`, { statusId: pending, statusCategory: 'OPEN' });
+    this.setEscalationStatuses(productId, [review, pending]);
+  }
+
+  internalReviewStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const found = this.syncHolders.get(`${productId}|INTERNAL_REVIEW`);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+
+  pendingCommunicationStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const found = this.syncHolders.get(`${productId}|PENDING_COMMUNICATION`);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+
   private readonly waiting = new Map<string, string>();
 
   /** The status of the product a delivered reply puts a ticket in (P18), of category WAITING_CUSTOMER. A product that never set one has none. */

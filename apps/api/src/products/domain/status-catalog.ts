@@ -150,6 +150,16 @@ export class StatusCatalog extends AggregateRoot<string> {
   }
 
   /**
+   * The status that holds a sync role (ADR-0020, ADR-0035, ADR-0055 §5): found by role, never by name (golden rule 5). There is always exactly one holder of each
+   * role, active: the invariants of a catalog say so.
+   */
+  syncStatusId(role: SyncRole): string {
+    const holder = this.state.statuses.find((s) => s.syncRole === role);
+    if (holder === undefined) throw new Error(`The status catalog has no ${role} status`); // `fromSnapshot` refuses such a catalog: a bug of ours
+    return holder.id;
+  }
+
+  /**
    * The status a delivered reply puts a ticket in to wait for its customer (P18). The catalog keeps a default for NEW only and no sync role for this, so
    * the rule is by category and order, never by name (golden rule 5): the earliest ACTIVE status of category WAITING_CUSTOMER (the seeded "Esperando
    * cliente" until it is archived). There is always one: a category never loses its last active status.

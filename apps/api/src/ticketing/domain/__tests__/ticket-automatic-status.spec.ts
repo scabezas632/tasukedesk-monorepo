@@ -181,3 +181,39 @@ describe('resumeForCustomer (a customer message on a ticket that waited for them
     expect(ticket.peekEvents()).toEqual([]);
   });
 });
+
+// ADR-0055 §5: the escalations move the ticket in and out of internal review as the system, outside the edges of its workflow, and never into SOLVED (golden rule 6).
+describe('moveForEscalations (the escalation window of the ticket opened or closed)', () => {
+  const REVIEW = '00000000-0000-7000-8000-0000000000c5';
+  const moveIn = (ticket: Ticket, statusId = REVIEW, category: string = StatusCategory.ON_HOLD) =>
+    ticket.moveForEscalations({ statusId, statusCategory: category as never }, system('escalation-sync'));
+
+  it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD])('moves a ticket in category %s, keeping its assignee and version, as the system', (category) => {
+    const ticket = ticketIn(category);
+    const before = ticket.toSnapshot();
+    expect(expectOk(moveIn(ticket))).toBe(true);
+    expect(ticket.toSnapshot()).toEqual({ ...before, state: { type: 'PRODUCT', statusId: REVIEW, statusCategory: 'ON_HOLD', workflowVersion: 2 }, statusChangedAt: clock.now() });
+    expect(eventsOf(ticket)).toEqual([
+      ['ticketing.ticket-status-changed', { type: 'SYSTEM', id: 'escalation-sync' }, { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REVIEW, from: category, to: 'ON_HOLD', workflowVersion: 2 }],
+    ]);
+  });
+
+  it('leaves a ticket already in that status, and a SOLVED, CLOSED or discarded one, where it is', () => {
+    for (const ticket of [ticketIn(StatusCategory.ON_HOLD, { state: { type: 'PRODUCT', statusId: REVIEW, statusCategory: 'ON_HOLD', workflowVersion: 2 } }), ticketIn(StatusCategory.SOLVED), ticketIn(StatusCategory.CLOSED), ticketIn(StatusCategory.NEW, { state: DISCARDED })]) {
+      const before = ticket.toSnapshot();
+      expect(expectOk(moveIn(ticket))).toBe(false);
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['a status that is not a UUID', 'en-revision', StatusCategory.ON_HOLD, 'statusId'],
+    ['a SOLVED target (golden rule 6)', REVIEW, StatusCategory.SOLVED, 'statusCategory'],
+    ['a CLOSED target', REVIEW, StatusCategory.CLOSED, 'statusCategory'],
+  ])('refuses %s, changing nothing', (_, statusId, category, field) => {
+    const ticket = ticketIn(StatusCategory.OPEN);
+    expect(expectErr(moveIn(ticket, statusId, category), InvalidTicketDataError).field).toBe(field);
+    expect(ticket.peekEvents()).toEqual([]);
+  });
+});

@@ -95,6 +95,27 @@ export class ProductsStatusDirectory implements StatusDirectory {
     return Some({ statusId, statusCategory });
   }
 
+  /** ADR-0055 §5: the status that holds the INTERNAL_REVIEW role, with its category: where the first open escalation of a ticket puts it. */
+  internalReviewStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    return this.holderOf(productId, SyncRole.INTERNAL_REVIEW);
+  }
+
+  /** ADR-0055 §5: the status that holds the PENDING_COMMUNICATION role, with its category: where the ticket goes when its escalation window closes with something resolved. */
+  pendingCommunicationStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    return this.holderOf(productId, SyncRole.PENDING_COMMUNICATION);
+  }
+
+  private async holderOf(productId: string, role: SyncRole): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    const catalog = await this.catalogs.findByProduct(product);
+    if (catalog.isNone()) return None;
+    const statusId = catalog.unwrap().syncStatusId(role);
+    const statusCategory = catalog.unwrap().categoryOf(statusId);
+    if (statusCategory === undefined) throw new Error(`The product ${product} has a ${role} status its statuses do not have`); // the catalog's own invariant: a bug of ours
+    return Some({ statusId, statusCategory });
+  }
+
   /** The status a delivered reply puts a ticket in (P18): the catalog's earliest active WAITING_CUSTOMER status, with its category. */
   async waitingCustomerStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
     const product = canonicalUuid(productId);

@@ -193,6 +193,28 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  // ADR-0055 §5: where the escalations move a ticket, found by ROLE (golden rule 5), with the category the ticket will keep.
+  describe('ProductsStatusDirectory.internalReviewStatusOf / pendingCommunicationStatusOf (the escalation sync)', () => {
+    it('answers the holders of the INTERNAL_REVIEW and PENDING_COMMUNICATION roles with their categories, whatever they are called', async () => {
+      const { productId, ids } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(stored.renameStatus(ids.INTERNAL_REVIEW, 'Escalado', ctx()));
+      expectOk(await catalogs.save(stored));
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.internalReviewStatusOf(productId.toUpperCase())).unwrap()).toEqual({ statusId: ids.INTERNAL_REVIEW, statusCategory: 'ON_HOLD' });
+      expect((await directory.pendingCommunicationStatusOf(productId)).unwrap()).toEqual({ statusId: ids.PENDING_COMMUNICATION, statusCategory: 'OPEN' });
+    });
+
+    it('answers None for a product without statuses, an unknown one and ids that are not ids', async () => {
+      const bare = await seedProduct({ prefix: 'BAR', catalog: false });
+      const directory = new ProductsStatusDirectory(catalogs);
+      for (const productId of [bare.productId, GHOST, 'not-a-uuid']) {
+        expect((await directory.internalReviewStatusOf(productId)).isNone()).toBe(true);
+        expect((await directory.pendingCommunicationStatusOf(productId)).isNone()).toBe(true);
+      }
+    });
+  });
+
   // ADR-0035: the status a customer message reopens a SOLVED ticket into is found by its ROLE (golden rule 5), with the category the ticket will keep.
   describe('ProductsStatusDirectory.reopenStatusOf (AddCustomerMessage: where a SOLVED ticket goes back to)', () => {
     it('answers the status that holds the REOPEN role and its category, whatever it is called', async () => {

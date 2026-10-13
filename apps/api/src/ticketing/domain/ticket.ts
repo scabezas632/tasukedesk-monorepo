@@ -600,6 +600,21 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
+   * The escalation window of the ticket opened or closed (ADR-0055 §5): it goes to the status the use case chose by its sync role (INTERNAL_REVIEW when the
+   * window opens; PENDING_COMMUNICATION or REOPEN when it closes). A transition of the SYSTEM, like the reopening of ADR-0035: no edge, condition or validator
+   * of the workflow, recorded as any other change of status. It never leads to SOLVED (golden rule 6) nor CLOSED. A ticket that is SOLVED, CLOSED, discarded
+   * or in triage, or already in that status, stays where it is (`false`): none of them can be in an escalation window.
+   */
+  moveForEscalations(into: StatusMove, ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
+    if (!isCanonicalUuid(into.statusId)) return invalid('statusId');
+    if (!isStatusCategory(into.statusCategory) || into.statusCategory === StatusCategory.SOLVED || into.statusCategory === StatusCategory.CLOSED) return invalid('statusCategory');
+    const current = this.state.state;
+    if (current.type !== TicketStateType.PRODUCT || current.statusCategory === StatusCategory.SOLVED || current.statusCategory === StatusCategory.CLOSED || current.statusId === into.statusId) return Ok(false);
+    this.transitionTo(into, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
+    return Ok(true);
+  }
+
+  /**
    * Where the ticket is in its workflow: the status, its category and the version it runs on. A ticket that is not in one (DISCARDED,
    * or in triage) or that is CLOSED (immutable, docs/03) is not modifiable and answers why. The use case that moves a ticket asks it
    * first, because the workflow it evaluates is the one of this version and from this status.
