@@ -3,10 +3,11 @@
 - Estado: Propuesta
 - Fecha: 2026-10-13
 - Modificaría, si se acepta: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§4, el puerto de
-  avisos del sistema) y [ADR-0050](0050-acuse-de-recibo-configurable.md) (§6, la lista de excepciones a la regla de oro 1)
+  avisos del sistema), [ADR-0050](0050-acuse-de-recibo-configurable.md) (§6, la lista de excepciones a la regla de oro 1)
+  y [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (§1, la etiqueta que ve el cliente en los estados de
+  sincronización de las derivaciones)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
-  [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (lo que ve el cliente), [ADR-0048](0048-canal-de-correo.md)
-  (canal de correo e hilado)
+  [ADR-0048](0048-canal-de-correo.md) (canal de correo e hilado)
 
 ## Contexto
 Cuando la mesa de ayuda deriva un ticket a un equipo especialista (Tecnología, Onboarding, ...), el trabajo sigue del
@@ -29,8 +30,8 @@ Puntos de la documentación vigente que no encajan del todo con la decisión y q
 1. **El estado que ve el cliente sí cambia en el widget.** Abrir una derivación mueve el ticket al estado de
    sincronización «En revisión interna», de categoría `ON_HOLD` ([03](../03-modelo-de-dominio.md)), y
    [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) muestra esa categoría al cliente como «En pausa». Por correo
-   el cliente no ve ningún estado, así que en el piloto (solo correo) la decisión se cumple; en el widget, no. Ver la
-   pregunta abierta 1.
+   el cliente no ve ningún estado, así que en el piloto (solo correo) la decisión se cumple; en el widget, no. Lo
+   resuelve el punto 7 (decisión del usuario del 2026-10-13).
 2. **El contacto no tiene nombre de pila.** El contacto guarda un solo nombre en `pii`
    ([ADR-0032](0032-contactos-resolucion-y-administracion.md)); el campo `{{contact.firstName}}` del punto 2 se deriva de
    él.
@@ -136,19 +137,32 @@ se acepta, la regla de oro 1 pasa a decir:
 >    allowed placeholders, never revealing the escalation's team, reason or any other
 >    internal data).
 
+### 7. El estado que ve el cliente no cambia al derivar
+Decisión del usuario (2026-10-13): los agentes conservan el estado interno «En revisión interna» y su categoría
+`ON_HOLD`, que el SLA sigue usando ([ADR-0019](0019-sla-por-nivel.md)); lo que cambia es solo la vista del cliente.
+- Mientras el ticket está en un estado con el rol de sincronización `INTERNAL_REVIEW` o `PENDING_COMMUNICATION`, las
+  vistas del cliente informan `statusCategory: OPEN`, y el widget muestra «En curso» / «In progress», en lugar de la
+  categoría real del estado.
+- Los dos roles son los estados a los que solo entra el flujo de derivaciones (`workflow.ts`: al abrirse una derivación
+  y al resolverse). `PENDING_COMMUNICATION` ya está sembrado en `OPEN`, así que para él la regla no cambia nada hoy;
+  se incluye para que la vista dependa del rol y no de la categoría que tenga el estado. El rol `REOPEN` no se incluye:
+  no lo fija una derivación.
+- La regla vive donde se arma la vista del cliente, por rol y nunca por nombre; la vista de los agentes, el SLA, las
+  estadísticas y las automatizaciones siguen trabajando sobre la categoría real (regla de oro 5).
+- Modifica la tabla de [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) §1 solo para esos dos roles; el resto
+  del mapeo de categoría a etiqueta no cambia.
+
 ## Preguntas abiertas
-1. **Estado visible en el widget:** con el estado sembrado «En revisión interna» en `ON_HOLD`, el cliente del widget ve
-   «En pausa» al derivarse su ticket. Opciones: aceptarlo (el aviso lo explica), sembrar ese estado en `OPEN` («En
-   curso»), o hacer que ADR-0043 muestre `ON_HOLD` como «En curso». Cambiar la categoría afecta al SLA, que se pausa en
-   `ON_HOLD` según la configuración ([ADR-0019](0019-sla-por-nivel.md)).
-2. **Campos de la firma:** si el aviso debe llevar la firma del producto (ADR-0048) o sus campos. Esta propuesta los
+1. **Campos de la firma:** si el aviso debe llevar la firma del producto (ADR-0048) o sus campos. Esta propuesta los
    excluye.
-3. **Espera de gracia y separación:** si 5 minutos y 24 horas son valores fijos o ajustes del producto.
+2. **Espera de gracia y separación:** si 5 minutos y 24 horas son valores fijos o ajustes del producto.
 
 ## Consecuencias
 - El cliente que escribió por correo sabe que su consulta sigue viva aunque la mesa de ayuda espere a otro equipo, si el
   producto lo decide.
 - La regla de oro 1 pasa a tener tres excepciones, todas en el mismo puerto; `CLAUDE.md` cambia al aceptarse.
+- El cliente del widget ve «En curso» mientras su ticket está derivado; ADR-0043 §1 queda modificado para los roles
+  `INTERNAL_REVIEW` y `PENDING_COMMUNICATION`.
 - `products` gana la segunda plantilla y su interruptor; `ticketing`, el tipo de aviso `ESCALATION_NOTICE`, la clave de
   ventana en `system_notices` y su contador por dirección; el contexto de derivaciones, el evento que abre la ventana.
 - Depende de las derivaciones (Fase 3 de [08](../08-roadmap.md)); no entra antes.
