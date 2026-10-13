@@ -5,6 +5,13 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
+import { AgentStoreModule } from '../identity/agent-store.module.js';
+import { AGENT_MODEL } from '../identity/identity.tokens.js';
+import type { AgentDoc } from '../identity/infrastructure/persistence/agent.schema.js';
+import type { Model } from 'mongoose';
+import { SlackUserDirectory } from './application/slack-user-directory.js';
+import { TenantAgentsByEmail } from './infrastructure/agents-by-email.directory.js';
+import { WebApiSlackUserProfiles } from './infrastructure/web-api/slack-user-profiles.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TEAM_REPOSITORY } from '../products/products.tokens.js';
 import type { TeamRepository } from '../products/domain/team.repository.js';
@@ -53,7 +60,7 @@ import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
@@ -106,7 +113,14 @@ import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY
       useFactory: (bindings: SlackChannelBindings, directory: SlackChannelDirectory, teams: TeamProductDirectory, clock: Clock) => new ChooseSlackChannel(bindings, directory, teams, clock),
       inject: [SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_TEAM_PRODUCTS, CLOCK],
     },
+    // ADR-0054 §5: the Slack user who acts, mapped to an active agent by e-mail. SP-19's inbound translator is its first user.
+    {
+      provide: SlackUserDirectory,
+      useFactory: (clients: SlackWebClients, app: InstallationSlackApp, agents: Model<AgentDoc>, tenants: TenantContext, clock: Clock) =>
+        new SlackUserDirectory(new WebApiSlackUserProfiles(clients, app), new TenantAgentsByEmail(new TenantScopedCollection(agents, tenants)), clock),
+      inject: [SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, AGENT_MODEL, TENANT_CONTEXT, CLOCK],
+    },
   ],
-  exports: [INSTALLATION_SLACK_APP],
+  exports: [INSTALLATION_SLACK_APP, SlackUserDirectory],
 })
 export class SlackModule {}
