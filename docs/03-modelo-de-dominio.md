@@ -22,7 +22,7 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 (vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
 estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs`,
-`firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+`statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
 es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
 `{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo); solo ids.
