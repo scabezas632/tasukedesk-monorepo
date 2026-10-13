@@ -66,6 +66,8 @@ export interface DoctorConfig {
   readonly sealing?: boolean;
   /** The Gmail OAuth client (ADR-0048); `undefined` when there is none or its variables are invalid. */
   readonly gmail?: GmailOAuthSettings;
+  /** Where Google returns after a consent, client or not (ADR-0052 §5: what a client saved from the panel uses). */
+  readonly gmailRedirectUri?: string;
 }
 
 /** `entry 2` from `Invalid environment configuration: X (entry 2)`: a position, never a value. */
@@ -118,6 +120,7 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...(parsed.migrations !== undefined && { migrations: parsed.migrations }),
     ...(parsed.secretSealing !== undefined && { sealing: parsed.secretSealing.keyring !== undefined }),
     ...(parsed.gmail?.oauth !== undefined && { gmail: parsed.gmail.oauth }),
+    ...(parsed.gmail?.redirectUri !== undefined && { gmailRedirectUri: parsed.gmail.redirectUri }),
   };
   if (variables.size > 0) {
     const facts: Facts = { variables: [...variables].sort(), ...(where.size > 0 && { where: [...where] }) };

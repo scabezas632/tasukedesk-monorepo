@@ -33,6 +33,20 @@ const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
 });
 
 describe('runDoctor', () => {
+  it('reads the saved Gmail client from the directory only when the database answered, with the redirect URI of the configuration', async () => {
+    let asked = 0;
+    const storedGmailClientId = (): Promise<string> => ((asked += 1), Promise.resolve('saved.apps.googleusercontent.com'));
+    const env = installationEnv({ PUBLIC_URL: 'https://desk.example.com' });
+
+    const found = await runDoctor(env, adapters({ database: () => ({ ...reachable, storedGmailClientId }) }));
+    expect(found.find((item) => item.check === 'mailboxes')).toMatchObject({ code: 'GMAIL_CLIENT_SAVED', facts: { clientId: 'saved.apps.googleusercontent.com', redirectUri: 'https://desk.example.com/mailboxes/callback' } });
+
+    asked = 0;
+    const down = await runDoctor(env, adapters({ database: () => ({ ...unreachable, storedGmailClientId }) }));
+    expect(asked).toBe(0);
+    expect(down.filter((item) => item.check === 'mailboxes').map((item) => item.code)).not.toContain('CHECK_CRASHED');
+  });
+
   it('reports the Gmail client saved from the panel when the environment has none, and the environment\'s when it has one (ADR-0052 §5)', async () => {
     const saved = adapters({ storedGmailClient: () => Promise.resolve({ clientId: 'saved.apps.googleusercontent.com', redirectUri: 'https://desk.example.com/mailboxes/callback' }) });
     const fromPanel = await runDoctor(installationEnv(), saved);

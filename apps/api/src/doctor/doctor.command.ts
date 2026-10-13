@@ -14,16 +14,6 @@ import { MongoDoctorDatabase } from './mongo-doctor-database.js';
 import { NodePublicUrlProbe } from './node-public-url.probe.js';
 import { runDoctor } from './run-doctor.js';
 import type { DoctorAdapters } from './run-doctor.js';
-import { parseGmailEnv } from '../email/infrastructure/gmail.config.js';
-
-/** Where Google returns after a consent, from the environment; `undefined` when it is invalid (the configuration check says so) or there is none. */
-function gmailRedirectUriOf(env: NodeJS.ProcessEnv): string | undefined {
-  try {
-    return parseGmailEnv(env).redirectUri;
-  } catch {
-    return undefined;
-  }
-}
 import type { DoctorFinding } from './doctor-finding.js';
 
 /** EX_USAGE: the entrypoint's own code for a role or an argument it does not know. */
@@ -64,12 +54,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
       publicUrl: new NodePublicUrlProbe(),
       clock,
       migrations: MIGRATIONS,
-      // ADR-0052 §5: the API knows the client it saved; the doctor role reads its id from the directory, with the redirect URI of the configuration.
-      storedGmailClient: options.storedGmailClient ?? (async () => {
-        const clientId = await database?.storedGmailClientId();
-        const redirectUri = gmailRedirectUriOf(env);
-        return clientId === undefined || redirectUri === undefined ? undefined : { clientId, redirectUri };
-      }),
+      ...options, // ADR-0052 §5: the API passes the Gmail client it saved; without it the doctor reads the id from the directory (`runDoctor`)
     });
   } finally {
     await database?.close();

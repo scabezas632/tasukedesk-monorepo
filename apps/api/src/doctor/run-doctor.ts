@@ -72,6 +72,21 @@ const skipped = (check: DoctorCheck, code: 'SKIPPED_NO_DATABASE' | 'SKIPPED_INVA
 const storeLabel = (config: AttachmentsConfig): string => (config.s3 === undefined ? config.store : `${config.store} (${config.s3.bucket}, ${config.s3.region})`);
 
 /**
+ * ADR-0052 §5: the Gmail client saved from the panel, when `GMAIL_OAUTH_*` are not set. The API passes the one it holds; the `doctor` role reads its id from the directory,
+ * but only from a database that answered (never a second wait on one that did not), with the redirect URI of the configuration.
+ */
+async function savedGmailClient(
+  adapters: DoctorAdapters,
+  reachable: DoctorDatabase | undefined,
+  redirectUri: string | undefined,
+): Promise<{ readonly clientId: string; readonly redirectUri: string } | undefined> {
+  if (adapters.storedGmailClient !== undefined) return adapters.storedGmailClient();
+  if (reachable?.storedGmailClientId === undefined || redirectUri === undefined) return undefined;
+  const clientId = await reachable.storedGmailClientId();
+  return clientId === undefined ? undefined : { clientId, redirectUri };
+}
+
+/**
  * Every check of `doctor`, in order, read-only but for the probes the checks write and delete. A check that needs what an earlier one found broken (the
  * configuration, the database) is skipped, never run on a guess.
  */
@@ -121,7 +136,7 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   findings.push(
     ...(await guarded('mailboxes', async () => {
       const counts: MailboxCounts | undefined = reachable === undefined ? undefined : await reachable.mailboxCounts();
-      const stored = config.gmail === undefined ? await adapters.storedGmailClient?.() : undefined;
+      const stored = config.gmail === undefined ? await savedGmailClient(adapters, reachable, config.gmailRedirectUri) : undefined;
       const gmail = config.gmail ?? (stored === undefined ? undefined : { ...stored, clientSecret: '' });
       return checkMailboxes(gmail, { sealing: config.sealing ?? false, counts, unavailable: noDatabase, ...(stored !== undefined && { saved: true }) });
     })),
