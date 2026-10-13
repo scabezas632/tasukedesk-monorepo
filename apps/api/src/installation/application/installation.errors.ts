@@ -23,3 +23,17 @@ export class InvalidGmailClientDataError extends DomainError {
     super(`Invalid Gmail client data: ${field}`);
   }
 }
+
+/**
+ * A new client id needs every connected mailbox disconnected first (a grant belongs to the client that gave it), and some could not be (changed meanwhile). The client
+ * was NOT changed: the old one is still in use; the mailboxes already disconnected stay so (reconnected by consent) and a new save tries the rest again. Counts only.
+ */
+export class GmailClientMailboxesNotDisconnectedError extends DomainError {
+  readonly code = 'GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED';
+  constructor(
+    readonly disconnected: number,
+    readonly failed: number,
+  ) {
+    super(`The client was not changed: ${disconnected} mailboxes were disconnected and ${failed} could not be; save again`);
+  }
+}

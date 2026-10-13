@@ -5,11 +5,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
-import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { ConfigureGmailClient, GetGmailClient } from '../gmail-client.js';
-import { GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../installation.errors.js';
+import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../installation.errors.js';
 import type { ConnectedMailboxes, GmailClientSettings } from '../ports/gmail-client.js';
 
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -35,15 +34,16 @@ class FakeSettings implements GmailClientSettings {
 
 class FakeMailboxes implements ConnectedMailboxes {
   connected = 0;
-  failing = false;
+  /** How many of the connected ones refuse to be disconnected (a concurrent change of the mailbox). */
+  stuck = 0;
   log: string[] = [];
   count = () => Promise.resolve(this.connected);
-  disconnectAll(): Promise<Result<number, ConcurrencyError>> {
-    if (this.failing) return Promise.resolve(Err(new ConcurrencyError('SupportMailbox', 'x')));
+  disconnectAll(): Promise<{ disconnected: number; failed: number }> {
     this.log.push('disconnect');
-    const n = this.connected;
-    this.connected = 0;
-    return Promise.resolve(Ok(n));
+    const failed = Math.min(this.stuck, this.connected);
+    const disconnected = this.connected - failed;
+    this.connected = failed;
+    return Promise.resolve({ disconnected, failed });
   }
 }
 
@@ -93,13 +93,19 @@ describe('the Gmail OAuth client from the panel', () => {
     expect(mailboxes.connected).toBe(3);
   });
 
-  it('saves no client when a mailbox could not be disconnected', async () => {
+  it('tries every mailbox, and keeps the old client when one could not be disconnected, saying how many changed (409, nothing half-saved)', async () => {
     settings.client = { source: 'INSTALLATION', clientId: 'old' };
-    mailboxes.connected = 1;
-    mailboxes.failing = true;
+    mailboxes.connected = 3;
+    mailboxes.stuck = 1;
 
-    expectErr(await configure.execute({ actor: admin, clientId: 'new', clientSecret: 's' }), ConcurrencyError);
+    const refused = expectErr(await configure.execute({ actor: admin, clientId: 'new', clientSecret: 's' }), GmailClientMailboxesNotDisconnectedError);
+
+    expect([refused.disconnected, refused.failed]).toEqual([2, 1]);
     expect(settings.saved).toEqual([]);
+    expect(settings.client).toEqual({ source: 'INSTALLATION', clientId: 'old' });
+
+    mailboxes.stuck = 0; // the administrator saves again: the mailboxes already disconnected are not counted twice
+    expect(expectOk(await configure.execute({ actor: admin, clientId: 'new', clientSecret: 's' }))).toEqual({ disconnectedMailboxes: 1 });
   });
 
   it.each<[string, () => void, { clientId?: string; clientSecret?: string }, new (...args: never[]) => unknown]>([

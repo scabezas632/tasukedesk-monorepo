@@ -3,10 +3,9 @@ import { SecretSealingNotConfiguredError } from '../../shared/domain/secret-seal
 import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
-import type { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from './installation.errors.js';
+import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from './installation.errors.js';
 import type { ConnectedMailboxes, GmailClientSettings } from './ports/gmail-client.js';
 
 const denied = (actor: ActorRef): boolean => actor.type !== 'AGENT' || !isTenantAdmin(actor);
@@ -44,13 +43,19 @@ export class GetGmailClient {
   }
 }
 
-export type ConfigureGmailClientError = InsufficientRoleError | GmailClientManagedByEnvironmentError | GmailRedirectUriUnknownError | InvalidGmailClientDataError | SecretSealingNotConfiguredError | DomainError;
+export type ConfigureGmailClientError =
+  | InsufficientRoleError
+  | GmailClientManagedByEnvironmentError
+  | GmailRedirectUriUnknownError
+  | InvalidGmailClientDataError
+  | SecretSealingNotConfiguredError
+  | GmailClientMailboxesNotDisconnectedError;
 
 /**
  * ADR-0052 §5: the administrator of a self-hosted installation saves its Gmail OAuth client from the panel: the secret sealed in the directory, in use at once. The
  * environment wins (409 while `GMAIL_OAUTH_*` are set). A grant belongs to the client that gave it, so a client with another id first disconnects every connected
  * mailbox (each one is reconnected by consent with the new client; the old grant is revoked at Google, best effort): the panel warns before. A new secret of the same
- * client keeps them. Nothing is saved when a mailbox could not be disconnected.
+ * client keeps them. Every mailbox is tried; when one could not be disconnected the client is NOT changed (409, with how many were and were not) and a new save tries again.
  */
 export class ConfigureGmailClient {
   constructor(
@@ -70,9 +75,10 @@ export class ConfigureGmailClient {
     if (command.clientSecret.trim() === '' || command.clientSecret.length > MAX_SECRET) return Err(new InvalidGmailClientDataError('clientSecret'));
     let disconnectedMailboxes = 0;
     if (current?.clientId !== clientId) {
-      const disconnected = await this.mailboxes.disconnectAll(command.actor);
-      if (disconnected.isErr()) return disconnected;
-      disconnectedMailboxes = disconnected.unwrap();
+      // Every mailbox is tried; the client changes only when none is left connected, so a mailbox never keeps a grant of a client that is no longer in use.
+      const { disconnected, failed } = await this.mailboxes.disconnectAll(command.actor);
+      if (failed > 0) return Err(new GmailClientMailboxesNotDisconnectedError(disconnected, failed));
+      disconnectedMailboxes = disconnected;
     }
     const saved = await this.settings.save(clientId, command.clientSecret.trim(), this.clock.now());
     if (saved.isErr()) return saved;
