@@ -38,6 +38,14 @@ export interface TicketDigests {
 /** Who reads a channel: the organization (`INTERNAL`) or also another organization (`EXTERNAL`, Slack Connect), which never sees internal content. */
 export type SlackAudience = 'INTERNAL' | 'EXTERNAL';
 
+/**
+ * Application port: who reads a channel now. A channel can be shared through Slack Connect after it was chosen, so the `external` flag kept with its binding
+ * is not trusted alone: every post asks this first (golden rule 2). `undefined`: Slack could not tell, and nothing is posted.
+ */
+export interface ChannelAudiences {
+  audienceOf(channelId: string): Promise<SlackAudience | undefined>;
+}
+
 /** The parent message of a ticket's thread, already cut to its audience: an external channel gets no subject, contact or company. */
 export type ThreadParentView =
   | {
@@ -99,8 +107,6 @@ export type ThreadClaim = { readonly kind: 'CLAIMED' } | { readonly kind: 'READY
  */
 export interface SlackThreads {
   find(ticketId: string, channelId: string): Promise<string | undefined>;
-  /** The open thread of the ticket in another channel than `channelId`, the newest one: where a ticket classified out of triage says where it went. */
-  latestElsewhere(ticketId: string, channelId: string): Promise<{ readonly channelId: string; readonly ts: string } | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
   complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<void>;
   abandon(ticketId: string, channelId: string, claimant: string): Promise<void>;

@@ -20,6 +20,7 @@ import type { SlackThreadDoc } from './infrastructure/persistence/mongo-slack-th
 import { InMemoryChannelPace } from './infrastructure/threads/in-memory-channel-pace.js';
 import { MrkdwnThreadComposer } from './infrastructure/threads/mrkdwn-thread-composer.js';
 import { StoreTicketDigests } from './infrastructure/ticket-digests.js';
+import { CachedSlackChannelAudiences } from './infrastructure/web-api/slack-channel-audiences.js';
 import { WebApiSlackPoster } from './infrastructure/web-api/slack-poster.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
@@ -180,7 +181,17 @@ class SlackHandlerRegistration implements OnModuleInit {
     },
     {
       provide: PostSlackThreadUpdate,
-      useFactory: (app: InstallationSlackApp, digests: TicketDigests, bindings: SlackChannelBindings, models: TenantModels, tenants: TenantContext, clients: SlackWebClients, config: ConfigType<typeof slackConfig>, clock: Clock) =>
+      useFactory: (
+        app: InstallationSlackApp,
+        digests: TicketDigests,
+        bindings: SlackChannelBindings,
+        models: TenantModels,
+        tenants: TenantContext,
+        clients: SlackWebClients,
+        channels: SlackChannelDirectory,
+        config: ConfigType<typeof slackConfig>,
+        clock: Clock,
+      ) =>
         new PostSlackThreadUpdate({
           connected: () => app.tokens() !== undefined,
           tickets: digests,
@@ -188,11 +199,12 @@ class SlackHandlerRegistration implements OnModuleInit {
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
           poster: new WebApiSlackPoster(clients, app),
           pace: new InMemoryChannelPace(),
+          audiences: new CachedSlackChannelAudiences(channels, clock),
           composer: new MrkdwnThreadComposer(config.locale, config.panelUrl),
           clock,
           logger: new NestAppLogger('SlackThreads'),
         }),
-      inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, slackConfig.KEY, CLOCK],
+      inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, SLACK_CHANNEL_DIRECTORY, slackConfig.KEY, CLOCK],
     },
     { provide: SLACK_THREAD_EVENTS, useFactory: (scheduler: Scheduler, app: InstallationSlackApp) => new SlackThreadEventsHandler(scheduler, () => app.tokens() !== undefined), inject: [SCHEDULER, INSTALLATION_SLACK_APP] },
     { provide: SLACK_THREAD_UPDATE_TASKS, useFactory: (post: PostSlackThreadUpdate) => new SlackThreadUpdateTaskHandler(post), inject: [PostSlackThreadUpdate] },

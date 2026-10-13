@@ -4,7 +4,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memory-slack-channel-bindings.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelPace, MessageDigest, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, MessageDigest, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -61,6 +61,14 @@ class FakePoster implements SlackPoster {
   }
 }
 
+/** What Slack says of a channel now: internal unless a test shares it (Slack Connect) or makes Slack unable to tell. */
+class FakeAudiences implements ChannelAudiences {
+  readonly now = new Map<string, SlackAudience | undefined>();
+  audienceOf(channelId: string): Promise<SlackAudience | undefined> {
+    return Promise.resolve(this.now.has(channelId) ? this.now.get(channelId) : 'INTERNAL');
+  }
+}
+
 class FakePace implements ChannelPace {
   waitUntil: Date | undefined;
   reserve(): Date | undefined {
@@ -77,6 +85,7 @@ describe('posting a ticket update to its Slack thread', () => {
   let composer: SpyComposer;
   let poster: FakePoster;
   let pace: FakePace;
+  let audiences: FakeAudiences;
   let connected: boolean;
   let logger: FakeAppLogger;
   let post: PostSlackThreadUpdate;
@@ -90,9 +99,10 @@ describe('posting a ticket update to its Slack thread', () => {
     composer = new SpyComposer();
     poster = new FakePoster();
     pace = new FakePace();
+    audiences = new FakeAudiences();
     connected = true;
     logger = new FakeAppLogger();
-    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, composer, clock, logger });
+    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, clock, logger });
     await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT'));
     await bindings.put(binding('TRIAGE', 'C0TRIAGE'));
   });
@@ -207,6 +217,32 @@ describe('posting a ticket update to its Slack thread', () => {
     });
   });
 
+  describe('a channel shared with another organization after it was chosen', () => {
+    beforeEach(() => {
+      audiences.now.set('C0PRODUCT', 'EXTERNAL');
+    });
+
+    it('is treated as external from the next post on: Slack is asked, the binding is not trusted', async () => {
+      digests.messages.set('note', { ticketId: TICKET, visibility: 'INTERNAL', author: 'AGENT', authorName: 'Ada', body: 'CANARY-NOTE', attachments: 0 });
+
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'INTERNAL_NOTE', ticketId: TICKET, messageId: 'note' });
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(composer.parents).toEqual([{ audience: 'EXTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN' }]);
+      expect(composer.replies).toEqual([{ kind: 'CUSTOMER_MESSAGE' }]);
+      expect(JSON.stringify(poster.posts)).not.toContain('CANARY');
+    });
+
+    it('posts nothing and retries when Slack cannot tell who reads the channel', async () => {
+      audiences.now.set('C0PRODUCT', undefined);
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      expect(poster.posts).toEqual([]);
+      expect(await threads.find(TICKET, 'C0PRODUCT')).toBeUndefined();
+    });
+  });
+
   describe('a ticket classified out of triage (ADR-0018)', () => {
     beforeEach(async () => {
       digests.ticket = aTicket({ productId: null, productName: null, number: 'TRI-3', statusCategory: null });
@@ -223,6 +259,28 @@ describe('posting a ticket update to its Slack thread', () => {
         ['C0TRIAGE', '1760000000.000001', 'reply:TRIAGED_AWAY'],
       ]);
       expect(composer.replies).toEqual([{ kind: 'TRIAGED_AWAY', productName: 'Product A' }]);
+    });
+
+    it('says so only in the triage thread, never in the newest thread of another channel (a team escalation thread)', async () => {
+      await threads.claim(TICKET, 'G0TEAM', 'escalation', NOW);
+      await threads.complete(TICKET, 'G0TEAM', 'escalation', '1760000000.900000', new Date(NOW.getTime() + 60_000));
+      await bindings.remove(`PRODUCT:${PRODUCT}`);
+
+      await run({ kind: 'TRIAGED', ticketId: TICKET });
+
+      expect(poster.posts.map((posted) => [posted.channelId, posted.threadTs ?? null])).toEqual([
+        ['C0TRIAGE', null],
+        ['C0TRIAGE', '1760000000.000001'],
+      ]);
+    });
+
+    it('never names the product in a triage channel shared with another organization (an internal triage decision)', async () => {
+      audiences.now.set('C0TRIAGE', 'EXTERNAL');
+
+      expect(await run({ kind: 'TRIAGED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(composer.replies).toEqual([]);
+      expect(poster.posts.map((posted) => posted.channelId)).toEqual(['C0TRIAGE', 'C0PRODUCT']);
     });
 
     it('continues in the product thread afterwards', async () => {

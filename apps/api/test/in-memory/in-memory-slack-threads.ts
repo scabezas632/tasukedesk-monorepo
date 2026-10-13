@@ -16,13 +16,6 @@ export class InMemorySlackThreads implements SlackThreads {
     return Promise.resolve(this.rows.get(`${ticketId}|${channelId}`)?.ts ?? undefined);
   }
 
-  latestElsewhere(ticketId: string, channelId: string): Promise<{ channelId: string; ts: string } | undefined> {
-    const found = [...this.rows.entries()]
-      .filter(([key, row]) => key.startsWith(`${ticketId}|`) && !key.endsWith(`|${channelId}`) && row.ts !== null)
-      .sort((a, b) => b[1].openedAt - a[1].openedAt)[0];
-    return Promise.resolve(found === undefined ? undefined : { channelId: found[0].split('|')[1] ?? '', ts: found[1].ts ?? '' });
-  }
-
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {
     const key = `${ticketId}|${channelId}`;
     const row = this.rows.get(key);

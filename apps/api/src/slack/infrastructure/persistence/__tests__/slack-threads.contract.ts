@@ -41,15 +41,15 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       expect(await threads.find(TICKET, 'C1')).toBe('1.0002');
     }));
 
-  it('keeps a thread per channel and finds the newest one elsewhere (the triage thread of a classified ticket)', () =>
+  it('keeps a thread per channel (the triage thread of a classified ticket stays)', () =>
     run(async () => {
       await threads.claim(TICKET, 'CTRIAGE', 'a', T0);
       await threads.complete(TICKET, 'CTRIAGE', 'a', '1.0001', T0);
       await threads.claim(TICKET, 'CPRODUCT', 'a', at(10));
       await threads.complete(TICKET, 'CPRODUCT', 'a', '1.0002', at(10));
 
-      expect(await threads.latestElsewhere(TICKET, 'CPRODUCT')).toEqual({ channelId: 'CTRIAGE', ts: '1.0001' });
-      expect(await threads.latestElsewhere(TICKET, 'COTHER')).toEqual({ channelId: 'CPRODUCT', ts: '1.0002' });
-      expect(await threads.latestElsewhere('00000000-0000-7000-8000-0000000000c9', 'CPRODUCT')).toBeUndefined();
+      expect(await threads.find(TICKET, 'CTRIAGE')).toBe('1.0001');
+      expect(await threads.find(TICKET, 'CPRODUCT')).toBe('1.0002');
+      expect(await threads.find('00000000-0000-7000-8000-0000000000c9', 'CPRODUCT')).toBeUndefined();
     }));
 }

@@ -4,7 +4,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelPace, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** A claim to open a thread that is older than this belongs to a run that died: another run takes it over. */
 export const CLAIM_STALE_MS = 60_000;
@@ -25,6 +25,7 @@ export type SlackThreadUpdate =
 export type ThreadOutcome = { readonly kind: 'DONE' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'RETRY' };
 
 const DONE: ThreadOutcome = { kind: 'DONE' };
+const RETRY: ThreadOutcome = { kind: 'RETRY' };
 
 export interface PostSlackThreadUpdateDeps {
   /** Whether the installation has a Slack app connected (ADR-0037: without one nothing is posted). */
@@ -34,6 +35,7 @@ export interface PostSlackThreadUpdateDeps {
   readonly threads: SlackThreads;
   readonly poster: SlackPoster;
   readonly pace: ChannelPace;
+  readonly audiences: ChannelAudiences;
   readonly composer: ThreadComposer;
   readonly clock: Clock;
   readonly logger: AppLogger;
@@ -45,9 +47,11 @@ type Step<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; 
  * docs/06, ADR-0054 §8: keeps the Slack thread of a ticket. The thread lives in the product's channel, or in the triage channel while the ticket has no
  * product; it is opened by the first update that finds none (the ticket's opening, or any later one when Slack was connected after it). Every other update
  * is a reply in it. Golden rule 2 is decided HERE, before any text is written: a channel shared with another organization (Slack Connect, `external`) gets
- * the number, the status and the link, the fact that the customer wrote or was answered without the text, and nothing else: no subject, no contact, no
- * names, no internal note, no assignment. Posts go at the channel's pace and a 429 is waited out. A run that dies between Slack's answer and the record
- * may post once more on its retry (Slack has no idempotency key); the claim makes two threads for one ticket impossible otherwise.
+ * the number, the status category and the link, the fact that the customer wrote or was answered without the text, and nothing else: no subject, no
+ * contact, no names, no internal note, no assignment, and no triage decision (where a ticket was classified, that it was discarded). Whether a channel is
+ * external is asked of Slack before each post (`ChannelAudiences`), never only taken from when it was chosen: it may have been shared since. Posts go at the
+ * channel's pace and a 429 is waited out. A post that may have reached Slack without an answer (a timeout) is never repeated blindly: see `ensureParent`
+ * and `post`.
  */
 export class PostSlackThreadUpdate {
   constructor(private readonly deps: PostSlackThreadUpdateDeps) {}
@@ -57,16 +61,20 @@ export class PostSlackThreadUpdate {
     const ticket = await this.deps.tickets.ticketOf(update.ticketId);
     if (ticket === undefined) return DONE;
     const binding = await this.deps.bindings.find(slackChannelKeyOf(ticket.productId === null ? { kind: 'TRIAGE' } : { kind: 'PRODUCT', productId: ticket.productId }));
-    if (binding !== undefined) {
-      const parent = await this.ensureParent(ticket, binding, claimant);
-      if (!parent.ok) return parent.outcome;
-      if (update.kind === 'OPENED') return DONE;
-      if (update.kind !== 'TRIAGED') {
-        const view = await this.replyView(update, ticket, binding.external ? 'EXTERNAL' : 'INTERNAL');
-        return view === undefined ? DONE : this.post(ticket.id, binding.channelId, parent.value, this.deps.composer.reply(view));
+    // A classified ticket opens its product thread (when the product has a channel), then says so in its triage thread.
+    if (update.kind === 'TRIAGED') {
+      if (binding !== undefined) {
+        const opened = await this.openThread(ticket, binding, claimant);
+        if (!opened.ok) return opened.outcome;
       }
+      return this.announceTriage(ticket, binding?.channelId);
     }
-    return update.kind === 'TRIAGED' ? this.announceTriage(ticket, binding) : DONE;
+    if (binding === undefined) return DONE;
+    const opened = await this.openThread(ticket, binding, claimant);
+    if (!opened.ok) return opened.outcome;
+    if (update.kind === 'OPENED') return DONE;
+    const view = await this.replyView(update, ticket, opened.value.audience);
+    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view));
   }
 
   /**
@@ -78,36 +86,58 @@ export class PostSlackThreadUpdate {
     const ticket = await this.deps.tickets.ticketOf(ticketId);
     const binding = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TEAM', teamId }));
     if (ticket === undefined || binding === undefined) return DONE;
-    const parent = await this.ensureParent(ticket, binding, claimant);
-    return parent.ok ? { kind: 'DONE', threadTs: parent.value } : parent.outcome;
+    const opened = await this.openThread(ticket, binding, claimant);
+    return opened.ok ? { kind: 'DONE', threadTs: opened.value.ts } : opened.outcome;
   }
 
-  /** ADR-0018: the triage thread says the ticket was classified (and where it continues), once the product's thread, if any, is open. */
-  private async announceTriage(ticket: TicketDigest, productBinding: SlackChannelBinding | undefined): Promise<ThreadOutcome> {
-    const previous = await this.deps.threads.latestElsewhere(ticket.id, productBinding?.channelId ?? '');
-    if (previous === undefined) return DONE;
-    return this.post(ticket.id, previous.channelId, previous.ts, this.deps.composer.reply({ kind: 'TRIAGED_AWAY', productName: ticket.productName }));
+  /**
+   * ADR-0018: the ticket's thread in the triage channel says the ticket was classified and in which product it continues. Only there: never in a thread of
+   * another channel (a team's, or a product's), and not at all when the triage channel is now shared with another organization (a triage decision is
+   * internal) or is the product's own channel (the thread just goes on).
+   */
+  private async announceTriage(ticket: TicketDigest, productChannelId: string | undefined): Promise<ThreadOutcome> {
+    const triage = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TRIAGE' }));
+    if (triage === undefined || triage.channelId === productChannelId) return DONE;
+    const ts = await this.deps.threads.find(ticket.id, triage.channelId);
+    if (ts === undefined) return DONE;
+    const audience = await this.audienceOf(triage);
+    if (audience === undefined) return RETRY;
+    if (audience === 'EXTERNAL') return DONE;
+    return this.post(ticket.id, triage.channelId, ts, this.deps.composer.reply({ kind: 'TRIAGED_AWAY', productName: ticket.productName }));
   }
 
-  private async ensureParent(ticket: TicketDigest, binding: SlackChannelBinding, claimant: string): Promise<Step<string>> {
-    const existing = await this.deps.threads.find(ticket.id, binding.channelId);
+  /** External when it was chosen so, or when Slack says so now (shared since); `undefined` when Slack cannot tell. */
+  private async audienceOf(binding: SlackChannelBinding): Promise<SlackAudience | undefined> {
+    return binding.external ? 'EXTERNAL' : this.deps.audiences.audienceOf(binding.channelId);
+  }
+
+  /** The thread of the ticket in the binding's channel, opened when there is none, with who reads that channel now. */
+  private async openThread(ticket: TicketDigest, binding: SlackChannelBinding, claimant: string): Promise<Step<{ readonly ts: string; readonly audience: SlackAudience }>> {
+    const audience = await this.audienceOf(binding);
+    if (audience === undefined) return { ok: false, outcome: RETRY };
+    const parent = await this.ensureParent(ticket, binding.channelId, audience, claimant);
+    return parent.ok ? { ok: true, value: { ts: parent.value, audience } } : parent;
+  }
+
+  private async ensureParent(ticket: TicketDigest, channelId: string, audience: SlackAudience, claimant: string): Promise<Step<string>> {
+    const existing = await this.deps.threads.find(ticket.id, channelId);
     if (existing !== undefined) return { ok: true, value: existing };
     const now = this.deps.clock.now();
-    const claim = await this.deps.threads.claim(ticket.id, binding.channelId, claimant, now);
+    const claim = await this.deps.threads.claim(ticket.id, channelId, claimant, now);
     if (claim.kind === 'READY') return { ok: true, value: claim.ts };
     if (claim.kind === 'BUSY') return { ok: false, outcome: { kind: 'WAIT', until: new Date(now.getTime() + BUSY_WAIT_MS) } };
-    const wait = this.deps.pace.reserve(binding.channelId, now);
+    const wait = this.deps.pace.reserve(channelId, now);
     if (wait !== undefined) {
-      await this.deps.threads.abandon(ticket.id, binding.channelId, claimant);
+      await this.deps.threads.abandon(ticket.id, channelId, claimant);
       return { ok: false, outcome: { kind: 'WAIT', until: wait } };
     }
-    const outcome = await this.deps.poster.post({ channelId: binding.channelId, threadTs: undefined, text: this.deps.composer.parent(this.parentView(ticket, binding.external ? 'EXTERNAL' : 'INTERNAL')) });
+    const outcome = await this.deps.poster.post({ channelId: channelId, threadTs: undefined, text: this.deps.composer.parent(this.parentView(ticket, audience)) });
     if (outcome.kind === 'POSTED') {
-      await this.deps.threads.complete(ticket.id, binding.channelId, claimant, outcome.ts, this.deps.clock.now());
+      await this.deps.threads.complete(ticket.id, channelId, claimant, outcome.ts, this.deps.clock.now());
       return { ok: true, value: outcome.ts };
     }
-    await this.deps.threads.abandon(ticket.id, binding.channelId, claimant);
-    return { ok: false, outcome: this.failed(outcome, ticket.id, binding.channelId) };
+    await this.deps.threads.abandon(ticket.id, channelId, claimant);
+    return { ok: false, outcome: this.failed(outcome, ticket.id, channelId) };
   }
 
   private parentView(ticket: TicketDigest, audience: SlackAudience): ThreadParentView {
@@ -123,6 +153,8 @@ export class PostSlackThreadUpdate {
         return audience === 'EXTERNAL' ? undefined : { kind: 'ASSIGNED', assigneeName: ticket.assigneeName };
       case 'STATUS_CHANGED':
         return { kind: 'STATUS_CHANGED', to: update.to };
+      // Reopening is a change of status category, which an external channel may see. A discard is a triage decision (ADR-0035: not a support case), as
+      // internal as the product a ticket was classified into: an external channel never learns it.
       case 'REOPENED':
         return { kind: 'REOPENED' };
       case 'DISCARDED':
@@ -153,7 +185,7 @@ export class PostSlackThreadUpdate {
       case 'RATE_LIMITED':
         return { kind: 'WAIT', until: new Date(this.deps.clock.now().getTime() + Math.max(1, outcome.retryAfterSeconds) * 1000) };
       case 'UNAVAILABLE':
-        return { kind: 'RETRY' };
+        return RETRY;
       case 'REFUSED':
         this.deps.logger.warn('slack_post_refused', { ticketId, channelId, code: outcome.code });
         return DONE;

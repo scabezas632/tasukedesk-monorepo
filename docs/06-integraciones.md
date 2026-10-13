@@ -35,8 +35,13 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   `slackThreadTs` de [03](03-modelo-de-dominio.md)). El mensaje padre lleva número, asunto de trabajo, nombre del
   contacto, empresa, estado y enlace al panel; nunca correo ni teléfono.
 - **Canales `external`.** Reciben el número, la categoría del estado, el enlace y el aviso de que el cliente escribió o
-  recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones ni notas internas
-  (regla de oro 2). Se pueden elegir para que la otra organización siga sus tickets sin ver contenido.
+  recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones, notas internas ni
+  decisiones de triage (el producto al que se clasificó, el descarte) (regla de oro 2). Se pueden elegir para que la
+  otra organización siga sus tickets sin ver contenido. Como un canal puede compartirse después de elegirlo, antes de
+  publicar se pregunta a Slack (`conversations.info`, recordado un minuto por canal): si ahora es `is_ext_shared` se
+  trata como `external`, y si Slack no responde no se publica y la tarea se reintenta.
+- **Aviso de clasificación.** Solo se publica en el hilo del ticket en el canal de triage configurado, nunca en el hilo
+  de otro canal (de un equipo o de otro producto), y no se publica si ese canal es externo o es el mismo del producto.
 - **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal y, ante un
   `429`, una pausa hasta su `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento; si una
   tarea muere entre la respuesta de Slack y el registro, su reintento puede publicar una vez más (Slack no tiene clave

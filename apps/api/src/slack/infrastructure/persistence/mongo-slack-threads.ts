@@ -45,11 +45,6 @@ export class MongoSlackThreads implements SlackThreads {
     return (await this.threads.findOne({ ticketId: toBinary(ticketId), channelId }))?.ts ?? undefined;
   }
 
-  async latestElsewhere(ticketId: string, channelId: string): Promise<{ readonly channelId: string; readonly ts: string } | undefined> {
-    const [doc] = await this.threads.find({ ticketId: toBinary(ticketId), channelId: { $ne: channelId }, ts: { $type: 'string' } }, { sort: { openedAt: -1 }, limit: 1 });
-    return doc?.ts === undefined || doc.ts === null ? undefined : { channelId: doc.channelId, ts: doc.ts };
-  }
-
   async claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {
     const key = { ticketId: toBinary(ticketId), channelId };
     try {
