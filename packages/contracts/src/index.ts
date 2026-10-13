@@ -165,3 +165,5 @@ export {
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
 export { agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
+export { connectSlackAppRequestSchema, slackAppConnectedSchema, slackAppSchema, slackWorkspaceSchema } from './slack.js';
+export type { ConnectSlackAppRequest, SlackApp, SlackAppConnected, SlackWorkspace } from './slack.js';

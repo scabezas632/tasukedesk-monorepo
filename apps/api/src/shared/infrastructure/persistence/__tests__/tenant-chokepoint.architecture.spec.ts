@@ -98,6 +98,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['MongoInstallationSlackAppStore'],
     reason: 'The Slack app a self-hosted installation saved from its panel (ADR-0054 §3), one document in the directory database: it serves the installation, no tenant.',
   },
+  { file: 'slack/slack.module.ts', classes: [], reason: 'Wires the Slack app store over the directory connection: reads and writes no document itself.' },
   // The data migrations (docs/14) run before any tenant is in context, on whole databases (the directory and every organization location), by design. A
   // migration script under `migrations/scripts/` that touches its database is listed here too, with what it changes.
   { file: 'shared/infrastructure/migrations/migration-runner.ts', classes: ['MigrationRunner'], reason: 'Runs and records the data migrations on the directory and on every organization location.' },

@@ -27,6 +27,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
 import { InstallationModule } from './installation/installation.module.js';
+import { SlackModule } from './slack/slack.module.js';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { InstallationModule } from './installation/installation.module.js';
     NotificationsModule,
     EmailModule,
     InstallationModule,
+    SlackModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [

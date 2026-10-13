@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { SLACK_APP_MANIFEST } from '../slack-app-manifest.js';
+
+/** The lines of a YAML list under `key` (two-space indentation, `- item`), as written. */
+function listUnder(manifest: string, key: string): string[] {
+  const lines = manifest.split('\n');
+  const start = lines.findIndex((line) => line.trim() === `${key}:`);
+  if (start === -1) return [];
+  const indent = (lines[start] ?? '').search(/\S/);
+  const items: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === '') continue;
+    if (line.search(/\S/) <= indent) break;
+    const item = /^\s*- (\S+)$/.exec(line);
+    if (item?.[1] !== undefined) items.push(item[1]);
+  }
+  return items;
+}
+
+/** ADR-0054 §2: the app is created from Tasuke's manifest, which asks for exactly what the pilot needs and nothing else. */
+describe('the Slack app manifest', () => {
+  it('asks for exactly the bot scopes of ADR-0054 §2', () => {
+    expect(listUnder(SLACK_APP_MANIFEST, 'bot')).toEqual(['chat:write', 'channels:read', 'groups:read', 'channels:history', 'groups:history', 'users:read', 'users:read.email']);
+  });
+
+  it('subscribes to the messages of the channels where the bot is, and nothing else', () => {
+    expect(listUnder(SLACK_APP_MANIFEST, 'bot_events')).toEqual(['message.channels', 'message.groups']);
+  });
+
+  it('turns on Socket Mode and interactivity, without org-wide deploy or token rotation', () => {
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}socket_mode_enabled: true$/m);
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {4}is_enabled: true$/m);
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}org_deploy_enabled: false$/m);
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}token_rotation_enabled: false$/m);
+  });
+
+  it.each(['chat:write.public', 'im:write', 'commands', 'reactions:', 'files:read', 'request_url'])('leaves out %s on purpose', (excluded) => {
+    expect(SLACK_APP_MANIFEST).not.toContain(excluded);
+  });
+});

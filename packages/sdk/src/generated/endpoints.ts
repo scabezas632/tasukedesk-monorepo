@@ -42,6 +42,7 @@ import type {
   ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
   ConfigureReplySettingsRequest,
+  ConnectSlackAppRequest,
   CreateApiKeyRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
@@ -103,6 +104,8 @@ import type {
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
   SignInOptions,
+  SlackApp,
+  SlackAppConnected,
   StartOidcSignInRequest,
   StatusCatalog,
   StatusCreated,
@@ -1320,6 +1323,83 @@ export const installationSetup = async ( options?: Parameters<typeof tasukeFetch
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getSlackAppDisconnectUrl = () => {
+
+
+
+
+  return `/v1/installation/slack`
+}
+
+export const slackAppDisconnect = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getSlackAppDisconnectUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getSlackAppGetUrl = () => {
+
+
+
+
+  return `/v1/installation/slack`
+}
+
+export const slackAppGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackApp> => {
+
+  return tasukeFetch<SlackApp>(getSlackAppGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlackAppConnectUrl = () => {
+
+
+
+
+  return `/v1/installation/slack`
+}
+
+export const slackAppConnect = async (connectSlackAppRequest: ConnectSlackAppRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackAppConnected> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<SlackAppConnected>(getSlackAppConnectUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(connectSlackAppRequest)
   }
 );}
 
