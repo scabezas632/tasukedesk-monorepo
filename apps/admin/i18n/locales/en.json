@@ -159,6 +159,7 @@
     "MAILBOX_CONSENT_BLOCKED": "Google blocked the authorization: the organization does not allow this app. In the Google Workspace Admin console, mark the Tasuke client as trusted (Security › Access and data control › API controls) and connect again.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text.",
+    "INVALID_ESCALATION_NOTICE_SETTINGS": "Check the escalation notice: it only takes the listed fields and, to turn it on, a text.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "The installation has no PUBLIC_URL nor GMAIL_OAUTH_REDIRECT_URI: Google would have nowhere to return. Set PUBLIC_URL.",
@@ -756,7 +757,8 @@
       "topicMoved": "Topic moved.",
       "topicRestored": "Topic restored.",
       "repliesConfigured": "Reply settings saved",
-      "acknowledgementConfigured": "Acknowledgement saved"
+      "acknowledgementConfigured": "Acknowledgement saved",
+      "escalationNoticeConfigured": "Escalation notice saved"
     },
     "roles": {
       "AGENT": "Agent",
@@ -1017,6 +1019,46 @@
         "limits": "More than once per ticket, or more than 3 times in 24 hours to the same address."
       },
       "save": "Save acknowledgement"
+    },
+    "escalationNotice": {
+      "title": "Escalation notice",
+      "description": "An automatic email to the customer when their ticket is escalated to another team, so they know it is still in progress. It leaves from the product mailbox, in the same thread, in the name of the team, and never says which team it went to or why.",
+      "enabled": "Notify the customer when their ticket is escalated",
+      "template": "Notice text",
+      "templateHint": "Plain text, up to {max} characters. It never includes the ticket subject or messages.",
+      "templateRequired": "Write the notice text to turn it on.",
+      "templateUnknown": "These fields do not exist: {fields}",
+      "templateTooLong": "The notice takes up to {max} characters.",
+      "useDefault": "Use the suggested text",
+      "fields": "Insert a field",
+      "field": {
+        "ticketNumber": "Ticket number",
+        "productName": "Product name",
+        "contactFirstName": "Customer first name"
+      },
+      "preview": "What the customer will see",
+      "previewFrom": "From: {name}",
+      "previewSubject": "Subject: {subject}",
+      "previewWithName": "If the customer is called {name}",
+      "previewWithoutName": "If we do not know their name",
+      "noText": "No text yet",
+      "sample": {
+        "subject": "I cannot sign in to my account",
+        "firstName": "Laura"
+      },
+      "notSentTitle": "When it is not sent",
+      "notSent": {
+        "off": "When the notice is off for the product.",
+        "channel": "When the ticket did not arrive by email.",
+        "onePerWindow": "More than once while any escalation stays open: another escalation, a redirect, taking it, asking for information or resolving one of several does not send another.",
+        "daily": "Twice within 24 hours for the same ticket.",
+        "grace": "Before 5 minutes: it waits that long and is not sent if every escalation was closed by then.",
+        "ticketState": "When the ticket is solved, closed or discarded.",
+        "recipient": "When the sender passes neither SPF nor DKIM aligned with their address, nor to system addresses or a mailbox of the installation.",
+        "limits": "More than 3 times in 24 hours to the same address in the product.",
+        "readOnly": "When the ticket's mailbox is read-only."
+      },
+      "save": "Save notice"
     }
   },
   "platform": {

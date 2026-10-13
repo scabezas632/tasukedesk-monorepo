@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACKNOWLEDGEMENT_FIELDS, acknowledgementTooLong, insertField, MAX_ACKNOWLEDGEMENT_CHARACTERS, previewAcknowledgement, sampleSubject, unknownAcknowledgementFields } from '../acknowledgement';
+import { ACKNOWLEDGEMENT_FIELDS, acknowledgementTooLong, MAX_ACKNOWLEDGEMENT_CHARACTERS, previewAcknowledgement, sampleSubject, unknownAcknowledgementFields } from '../acknowledgement';
+import { insertField } from '../template-fields';
 
 const values = { 'ticket.number': 'ACM-1042', 'ticket.subject': 'Mi pedido no llegó', 'product.name': 'Acme' };
 

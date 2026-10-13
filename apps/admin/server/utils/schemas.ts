@@ -50,6 +50,13 @@ export const acknowledgementBody = z
     template: z.string().trim().normalize('NFC').max(2000).nullable(),
   })
   .strict();
+/** ADR-0053: the escalation notice to the customer, measured as the acknowledgement; which fields it may hold is the API's to say. */
+export const escalationNoticeBody = z
+  .object({
+    enabled: z.boolean(),
+    template: z.string().trim().normalize('NFC').max(2000).nullable(),
+  })
+  .strict();
 
 export const replySettingsBody = z
   .object({

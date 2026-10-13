@@ -159,6 +159,7 @@
     "MAILBOX_CONSENT_BLOCKED": "Google bloqueó la autorización: la organización no permite esta aplicación. En la consola de administración de Google Workspace, marca el cliente de Tasuke como «De confianza» (Seguridad › Acceso y control de datos › Controles de API) y vuelve a conectar.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto.",
+    "INVALID_ESCALATION_NOTICE_SETTINGS": "Revisa el aviso de derivación: solo admite los campos de la lista y, para encenderlo, un texto.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "La instalación no tiene PUBLIC_URL ni GMAIL_OAUTH_REDIRECT_URI: Google no tendría adónde volver. Configura PUBLIC_URL.",
@@ -756,7 +757,8 @@
       "topicMoved": "Tema movido.",
       "topicRestored": "Tema restaurado.",
       "repliesConfigured": "Configuración de respuestas guardada",
-      "acknowledgementConfigured": "Acuse de recibo guardado"
+      "acknowledgementConfigured": "Acuse de recibo guardado",
+      "escalationNoticeConfigured": "Aviso de derivación guardado"
     },
     "roles": {
       "AGENT": "Agente",
@@ -1017,6 +1019,46 @@
         "limits": "Más de una vez por ticket, ni más de 3 veces en 24 horas a la misma dirección."
       },
       "save": "Guardar acuse"
+    },
+    "escalationNotice": {
+      "title": "Aviso de derivación",
+      "description": "Un correo automático al cliente cuando su ticket se deriva a otro equipo, para que sepa que sigue en curso. Sale desde la casilla del producto, en el mismo hilo, a nombre del equipo, y nunca dice a qué equipo se derivó ni por qué.",
+      "enabled": "Avisar al cliente cuando su ticket se deriva",
+      "template": "Texto del aviso",
+      "templateHint": "Texto plano, hasta {max} caracteres. Nunca incluye el asunto ni los mensajes del ticket.",
+      "templateRequired": "Escribe el texto del aviso para poder encenderlo.",
+      "templateUnknown": "Estos campos no existen: {fields}",
+      "templateTooLong": "El aviso admite hasta {max} caracteres.",
+      "useDefault": "Usar el texto sugerido",
+      "fields": "Insertar un campo",
+      "field": {
+        "ticketNumber": "Número del ticket",
+        "productName": "Nombre del producto",
+        "contactFirstName": "Nombre del cliente"
+      },
+      "preview": "Así lo verá el cliente",
+      "previewFrom": "De: {name}",
+      "previewSubject": "Asunto: {subject}",
+      "previewWithName": "Si el cliente se llama {name}",
+      "previewWithoutName": "Si no sabemos su nombre",
+      "noText": "Sin texto todavía",
+      "sample": {
+        "subject": "No puedo entrar a mi cuenta",
+        "firstName": "Laura"
+      },
+      "notSentTitle": "Cuándo no se envía",
+      "notSent": {
+        "off": "Si el aviso está apagado en el producto.",
+        "channel": "Si el ticket no llegó por correo.",
+        "onePerWindow": "Más de una vez mientras siga abierta alguna derivación: otra derivación, una redirección, tomarla, pedir información o resolver una de varias no envían otro aviso.",
+        "daily": "Dos veces en menos de 24 horas para el mismo ticket.",
+        "grace": "Antes de 5 minutos: espera ese tiempo y no sale si para entonces se cerraron todas las derivaciones.",
+        "ticketState": "Si el ticket está resuelto, cerrado o descartado.",
+        "recipient": "Si el remitente no pasa SPF ni DKIM alineados con su dirección, ni a direcciones de sistema o a una casilla de la instalación.",
+        "limits": "Más de 3 veces en 24 horas a la misma dirección en el producto.",
+        "readOnly": "Si la casilla del ticket está en solo lectura."
+      },
+      "save": "Guardar aviso"
     }
   },
   "platform": {

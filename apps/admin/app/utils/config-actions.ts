@@ -40,6 +40,7 @@ export type ConfigAction =
   | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest)
   | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ReplySettings }
   | { readonly kind: 'acknowledgement.configure'; readonly productId: string; readonly enabled: boolean; readonly template: string | null }
+  | { readonly kind: 'escalationNotice.configure'; readonly productId: string; readonly enabled: boolean; readonly template: string | null }
   | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string };
@@ -139,6 +140,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'DELETE', url: `/api/mailboxes/${id(action.mailboxId)}/connection`, successKey: 'mailboxes.toast.disconnected' };
     case 'acknowledgement.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/acknowledgement`, body: { enabled: action.enabled, template: action.template }, successKey: 'config.toast.acknowledgementConfigured' };
+    case 'escalationNotice.configure':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/escalation-notice`, body: { enabled: action.enabled, template: action.template }, successKey: 'config.toast.escalationNoticeConfigured' };
     case 'replies.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':
