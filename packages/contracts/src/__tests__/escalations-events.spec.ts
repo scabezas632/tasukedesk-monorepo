@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { escalationsEventSchemas } from '../index.js';
+
+const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TEAM = '00000000-0000-7000-8000-0000000000c2';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000c3';
+const AGENT = '00000000-0000-7000-8000-0000000000d1';
+const REQUEST = '00000000-0000-7000-8000-0000000000f1';
+
+const valid = {
+  'escalations.escalation-opened': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2 },
+  'escalations.escalation-taken': { escalationId: ESCALATION, productId: PRODUCT, teamId: TEAM, level: 2, agentId: AGENT },
+  'escalations.information-requested': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2, requestId: REQUEST },
+  'escalations.information-provided': { escalationId: ESCALATION, productId: PRODUCT, teamId: TEAM, level: 2, requestId: REQUEST },
+  'escalations.escalation-redirected': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: TEAM, teamId: OTHER_TEAM, level: 3, redirectCount: 1 },
+  'escalations.escalation-resolved': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
+  'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
+  'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, noteId: REQUEST },
+} as const;
+const types = Object.keys(valid) as Array<keyof typeof valid>;
+
+describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 §8)', () => {
+  it('declares exactly the events the escalations context records', () => {
+    expect(Object.keys(escalationsEventSchemas).sort()).toEqual([...types].sort());
+  });
+
+  it.each(types)('accepts a well-formed %s', (type) => {
+    expect(escalationsEventSchemas[type].safeParse(valid[type]).success).toBe(true);
+  });
+
+  // Strict on purpose (golden rules 2 and 7): the texts of an escalation and anything of the customer refuse the event instead of leaking into the outbox.
+  it.each(types.flatMap((type) => ['reason', 'summary', 'question', 'answer', 'note', 'body', 'teamName', 'email'].map((key) => [type, key] as const)))(
+    'refuses a %s that carries %s, a key it does not declare',
+    (type, key) => {
+      expect(escalationsEventSchemas[type].safeParse({ ...valid[type], [key]: 'jane@example.test wrote this' }).success).toBe(false);
+    },
+  );
+
+  it('refuses a leg at the level of the help desk and an escalation linked to no ticket', () => {
+    expect(escalationsEventSchemas['escalations.escalation-opened'].safeParse({ ...valid['escalations.escalation-opened'], level: 1 }).success).toBe(false);
+    expect(escalationsEventSchemas['escalations.escalation-opened'].safeParse({ ...valid['escalations.escalation-opened'], ticketIds: [] }).success).toBe(false);
+  });
+
+  it('refuses a third redirect (ADR-0055 §3: two per escalation)', () => {
+    expect(escalationsEventSchemas['escalations.escalation-redirected'].safeParse({ ...valid['escalations.escalation-redirected'], redirectCount: 3 }).success).toBe(false);
+  });
+});

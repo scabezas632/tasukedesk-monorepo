@@ -1,3 +1,15 @@
+import {
+  EscalatedTicketNotFoundError,
+  EscalationActionNotAllowedError,
+  EscalationLimitReachedError,
+  EscalationNotFoundError,
+  EscalationQueueNotAllowedError,
+  EscalationTransitionNotAllowedError,
+  InvalidEscalationDataError,
+  InvalidEscalationTargetError,
+  RedirectLimitReachedError,
+  TicketNotEscalatableError,
+} from '../../../escalations/domain/escalation.errors.js';
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
@@ -348,6 +360,17 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SlackNotConnectedError, 409, 'Slack not connected'],
   [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
   [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
+  // Escalations (ADR-0055): who may not act gets a 403 once they see the escalation; whoever does not see it, a 404.
+  [InvalidEscalationDataError, 422, 'Invalid escalation data'],
+  [EscalationNotFoundError, 404, 'Escalation not found'],
+  [EscalatedTicketNotFoundError, 404, 'Escalated ticket not found'],
+  [EscalationActionNotAllowedError, 403, 'Escalation action not allowed'],
+  [EscalationTransitionNotAllowedError, 409, 'Invalid escalation transition'],
+  [RedirectLimitReachedError, 409, 'Redirect limit reached'],
+  [InvalidEscalationTargetError, 422, 'Invalid escalation target'],
+  [TicketNotEscalatableError, 409, 'Ticket not escalatable'],
+  [EscalationLimitReachedError, 409, 'Escalation limit reached'],
+  [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

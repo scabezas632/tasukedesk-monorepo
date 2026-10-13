@@ -1,5 +1,5 @@
 import {
-  contactsEventSchemas, identityEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
+  contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
 } from '@tasuke/contracts';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';

@@ -1,0 +1,99 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+
+/** The fields of an escalation and of its commands that can be invalid. Named, never their value: they are text people wrote (golden rule 7). */
+export type EscalationField = 'productId' | 'ticketIds' | 'ownerTeamId' | 'teamId' | 'level' | 'reason' | 'summary' | 'question' | 'answer' | 'note' | 'resolution' | 'actor';
+
+/** A value of an escalation or of a command on it is not one the model accepts. */
+export class InvalidEscalationDataError extends DomainError {
+  readonly code = 'INVALID_ESCALATION_DATA';
+  constructor(readonly field: EscalationField) {
+    super(`Invalid escalation data: ${field}`);
+  }
+}
+
+/** The escalation does not exist, or the actor may not see it: both read the same (ADR-0055 §1), so nobody learns which escalations exist. */
+export class EscalationNotFoundError extends DomainError {
+  readonly code = 'ESCALATION_NOT_FOUND';
+  constructor() {
+    super('The escalation does not exist');
+  }
+}
+
+/**
+ * The ticket to escalate does not exist, or the actor may not see it. The same code as ticketing's "not found" on purpose: for a client it is the same
+ * answer, whichever context gave it.
+ */
+export class EscalatedTicketNotFoundError extends DomainError {
+  readonly code = 'TICKET_NOT_FOUND';
+  constructor() {
+    super('The ticket does not exist');
+  }
+}
+
+/**
+ * The actor sees the escalation (or the ticket) and may not do this with it (ADR-0055 §1): the help desk escalates and answers information requests, the
+ * target team takes, asks, redirects and returns, and only the taker or a SUPERVISOR of the target team resolves.
+ */
+export class EscalationActionNotAllowedError extends DomainError {
+  readonly code = 'ESCALATION_ACTION_NOT_ALLOWED';
+  constructor() {
+    super('The actor may not do this with the escalation');
+  }
+}
+
+/** The state machine of an escalation does not allow this action in the state it is in (docs/03). Names the state, a closed set. */
+export class EscalationTransitionNotAllowedError extends DomainError {
+  readonly code = 'INVALID_ESCALATION_TRANSITION';
+  constructor(readonly state: string) {
+    super(`The escalation cannot do this while ${state}`);
+  }
+}
+
+/** ADR-0055 §3: an escalation is redirected twice at most; then it can only be resolved or returned. */
+export class RedirectLimitReachedError extends DomainError {
+  readonly code = 'REDIRECT_LIMIT_REACHED';
+  constructor() {
+    super('The escalation was already redirected as many times as allowed');
+  }
+}
+
+/** Why a team cannot be the target of an escalation or of a redirect (ADR-0004, ADR-0055 §3): a closed set. */
+export type EscalationTargetProblem = 'NOT_FOUND' | 'OTHER_PRODUCT' | 'HELP_DESK_LEVEL' | 'SAME_TEAM';
+
+/** The team asked for is not one an escalation can go to: unknown, of another product, of level 1 (the help desk), or the one it is already at. */
+export class InvalidEscalationTargetError extends DomainError {
+  readonly code = 'INVALID_ESCALATION_TARGET';
+  constructor(readonly reason: EscalationTargetProblem) {
+    super(`The team cannot receive the escalation: ${reason}`);
+  }
+}
+
+/** Why a ticket takes no escalation now (ADR-0055 §8, golden rule 6): a closed set. */
+export type TicketNotEscalatableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED';
+
+/**
+ * A ticket in triage (no product nor owner team) or discarded takes no escalation (ADR-0055 §8), and neither does a SOLVED or CLOSED one: an open escalation
+ * on a SOLVED ticket breaks golden rule 6, so the help desk reopens it first; a CLOSED ticket is immutable.
+ */
+export class TicketNotEscalatableError extends DomainError {
+  readonly code = 'TICKET_NOT_ESCALATABLE';
+  constructor(readonly reason: TicketNotEscalatableReason) {
+    super(`The ticket cannot be escalated: ${reason}`);
+  }
+}
+
+/** An escalation keeps a bounded number of notes and information requests in its document. */
+export class EscalationLimitReachedError extends DomainError {
+  readonly code = 'ESCALATION_LIMIT_REACHED';
+  constructor(readonly what: 'notes' | 'informationRequests') {
+    super(`The escalation has as many ${what} as it can keep`);
+  }
+}
+
+/** The actor may not read the queue of that team: only its members and the SUPERVISORs of its product do (ADR-0017). */
+export class EscalationQueueNotAllowedError extends DomainError {
+  readonly code = 'ESCALATION_QUEUE_NOT_ALLOWED';
+  constructor() {
+    super('The actor may not read the escalations of this team');
+  }
+}

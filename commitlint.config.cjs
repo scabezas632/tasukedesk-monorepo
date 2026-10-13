@@ -13,7 +13,7 @@ module.exports = {
         'automations', 'analytics', 'scheduling', 'shared',
         'slack', 'email', 'linear', 'messaging',
         'sdk', 'widget', 'admin', 'contracts',
-        'infra', 'docs', 'deps', 'tools',
+        'infra', 'docs', 'deps', 'tools', 'notifications',
       ],
     ],
   },

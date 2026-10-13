@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+/** A team's level (ADR-0019): an escalation only reaches level 2 or more, the help desk is level 1. */
+const level = z.number().int().min(2);
+/** The tickets an escalation is linked to (ADR-0055 §8): one in the pilot, several later, never none. */
+const ticketIds = z.array(id).min(1).max(100);
+
+/**
+ * Payload contract of the escalations events (outbox, ADR-0021, ADR-0055 §8). Strict on purpose: the reason, the summary, the question, the answer, the
+ * notes and the resolution are text somebody wrote, so a key that is not listed here makes the outbox mapper refuse the event (golden rules 2 and 7). Events
+ * carry ids and what the per-level targets of Phase 4 need (ADR-0019): the team and the level of each leg (opening and redirects), when it is taken, and when
+ * it enters and leaves `AWAITING_INFORMATION`; the instant of each fact is the event's `occurredAt`. Never a team name nor anything of the customer.
+ */
+export const escalationsEventSchemas = {
+  /** The help desk opened an escalation to a team: its first leg, which starts without a taker (`PENDING`). */
+  'escalations.escalation-opened': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level }),
+  /** A member of the team of the current leg took it (`PENDING` to `IN_PROGRESS`): the end of the time to take of that leg. */
+  'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, teamId: id, level, agentId: id }),
+  /** The team asked the help desk for information (`AWAITING_INFORMATION`): the level clock pauses. `requestId` names the question, never its text. */
+  'escalations.information-requested': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level, requestId: id }),
+  /** The help desk answered the question (`IN_PROGRESS` again): the level clock runs again. */
+  'escalations.information-provided': z.strictObject({ escalationId: id, productId: id, teamId: id, level, requestId: id }),
+  /** The escalation moved to another team of the product (ADR-0004): a new leg, without a taker, with the level of that team. `redirectCount` is 1 or 2 (ADR-0055 §3). */
+  'escalations.escalation-redirected': z.strictObject({ escalationId: id, productId: id, ticketIds, fromTeamId: id, teamId: id, level, redirectCount: z.number().int().min(1).max(2) }),
+  /** The escalation was resolved (terminal), with a resolution note that stays in it. */
+  'escalations.escalation-resolved': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
+  /** The escalation went back to the help desk (terminal), with a reason that stays in it. */
+  'escalations.escalation-returned': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
+  /** Somebody added a note to the escalation: by id, never its text. */
+  'escalations.note-added': z.strictObject({ escalationId: id, productId: id, noteId: id }),
+} as const;
+
+export type EscalationsEventType = keyof typeof escalationsEventSchemas;
