@@ -134,7 +134,9 @@ case $start in '' | yes | no) ;; *) refuse "TASUKE_INSTALL_START must be yes or 
 
 # --- Preconditions, before any question --------------------------------------------------------------------------------
 
-[ -f compose.yaml ] && [ -f scripts/init.sh ] || die "run it from a copy of the Compose kit (compose.yaml and scripts/init.sh next to it)"
+if [ ! -f compose.yaml ] || [ ! -f scripts/init.sh ]; then
+  die "run it from a copy of the Compose kit (compose.yaml and scripts/init.sh next to it)"
+fi
 command -v openssl >/dev/null 2>&1 || die "openssl is required (scripts/init.sh generates the secrets with it)"
 docker compose version >/dev/null 2>&1 || die "Docker with the Compose plugin is required (docker compose version failed)"
 
