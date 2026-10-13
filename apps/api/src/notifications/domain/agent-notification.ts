@@ -1,0 +1,48 @@
+/**
+ * What an agent is told about (SP-17). The panel's bell shows the kinds it knows and words each one itself (i18n): the notice carries no text.
+ * `ESCALATION_OPENED` exists in the policy only until the escalations context does (Phase 3): no event makes one yet.
+ */
+export const NotificationKind = {
+  TICKET_ASSIGNED: 'TICKET_ASSIGNED',
+  CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
+  ESCALATION_OPENED: 'ESCALATION_OPENED',
+} as const;
+export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
+
+/** How long a notice is kept: a TTL index on `expiresAt` purges it (read or not). */
+export const NOTIFICATION_RETENTION_DAYS = 90;
+const RETENTION_MS = NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export interface NewAgentNotification {
+  readonly id: string;
+  readonly recipientId: string;
+  readonly kind: NotificationKind;
+  readonly ticketId: string;
+  /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
+  readonly ticketNumber: string;
+  readonly productId: string;
+  /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
+  readonly sourceEventId: string;
+}
+
+/**
+ * A personal notice of one agent (SP-17). Minimal on purpose (golden rule 7): ids, the number of the ticket and the kind; never a customer's address, a message body
+ * or an internal note (golden rule 2), so nothing in it depends on the visibility of a message. Whether the agent may still see the ticket is asked when it is read,
+ * never stored: a notice of a ticket they lost access to is hidden, not deleted.
+ */
+export interface AgentNotification extends NewAgentNotification {
+  readonly createdAt: Date;
+  readonly readAt: Date | null;
+  readonly expiresAt: Date;
+}
+
+export const AgentNotification = {
+  create(input: NewAgentNotification, now: Date): AgentNotification {
+    return { ...input, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
+  },
+
+  /** Read once: the first instant stays. */
+  markRead(notice: AgentNotification, at: Date): AgentNotification {
+    return notice.readAt === null ? { ...notice, readAt: at } : notice;
+  },
+} as const;

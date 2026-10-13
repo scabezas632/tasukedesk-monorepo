@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeNotifiedTickets } from '../../../../test/fakes/fake-notified-tickets.js';
+import { InMemoryAgentNotifications } from '../../../../test/in-memory/in-memory-agent-notifications.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import { AgentNotification } from '../../domain/agent-notification.js';
+import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../domain/notification.errors.js';
+import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from '../my-notifications.js';
+
+const ADA = '00000000-0000-7000-8000-0000000000a1';
+const SAM = '00000000-0000-7000-8000-0000000000a2';
+const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+const ticketId = (n: number): string => `00000000-0000-7000-8000-0000000001${n.toString(16).padStart(2, '0')}`;
+const noticeId = (n: number): string => `00000000-0000-7000-8000-0000000002${n.toString(16).padStart(2, '0')}`;
+const eventId = (n: number): string => `00000000-0000-7000-8000-0000000003${n.toString(16).padStart(2, '0')}`;
+
+const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] };
+const sam: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: SAM, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] };
+
+describe('the personal notices of an agent', () => {
+  let clock: FakeClock;
+  let store: InMemoryAgentNotifications;
+  let tickets: FakeNotifiedTickets;
+  let list: ListMyNotifications;
+  let count: CountMyUnreadNotifications;
+  let markRead: MarkNotificationRead;
+  let markAll: MarkAllNotificationsRead;
+
+  /** Notice `n` for `recipient`, about ticket `n` (of the help desk unless told otherwise); higher `n` is newer (ids are UUIDv7). */
+  const notice = async (n: number, recipient = ADA, ownerTeamId = HELP_DESK): Promise<void> => {
+    tickets.add({ id: ticketId(n), number: `IBU-${n}`, productId: PRODUCT, ownerTeamId, assigneeId: recipient });
+    await store.add(AgentNotification.create({ id: noticeId(n), recipientId: recipient, kind: 'TICKET_ASSIGNED', ticketId: ticketId(n), ticketNumber: `IBU-${n}`, productId: PRODUCT, sourceEventId: eventId(n) }, clock.now()));
+  };
+
+  beforeEach(() => {
+    clock = new FakeClock(new Date('2026-10-13T10:00:00.000Z'));
+    store = new InMemoryAgentNotifications();
+    tickets = new FakeNotifiedTickets();
+    list = new ListMyNotifications({ notifications: store, tickets });
+    count = new CountMyUnreadNotifications({ notifications: store, tickets });
+    markRead = new MarkNotificationRead({ notices: store, tickets, clock });
+    markAll = new MarkAllNotificationsRead({ notices: store, clock });
+  });
+
+  describe('ListMyNotifications', () => {
+    it('lists only the agent\'s own notices, newest first, with the unread count', async () => {
+      await notice(1);
+      await notice(2);
+      await notice(3, SAM);
+      const page = expectOk(await list.execute({ actor: ada }));
+      expect(page.items.map((item) => item.ticketNumber)).toEqual(['IBU-2', 'IBU-1']);
+      expect(page.items[0]).toEqual({ id: noticeId(2), kind: 'TICKET_ASSIGNED', ticketId: ticketId(2), ticketNumber: 'IBU-2', productId: PRODUCT, createdAt: clock.now(), readAt: null });
+      expect(page).toMatchObject({ nextCursor: null, unreadCount: 2 });
+    });
+
+    it('pages with a cursor and never repeats a notice', async () => {
+      for (let n = 1; n <= 5; n += 1) await notice(n);
+      const first = expectOk(await list.execute({ actor: ada, limit: 2 }));
+      expect(first.items.map((item) => item.ticketNumber)).toEqual(['IBU-5', 'IBU-4']);
+      const second = expectOk(await list.execute({ actor: ada, limit: 2, cursor: first.nextCursor as string }));
+      expect(second.items.map((item) => item.ticketNumber)).toEqual(['IBU-3', 'IBU-2']);
+      const third = expectOk(await list.execute({ actor: ada, limit: 2, cursor: second.nextCursor as string }));
+      expect(third.items.map((item) => item.ticketNumber)).toEqual(['IBU-1']);
+      expect(third.nextCursor).toBeNull();
+    });
+
+    it('hides the notices of a ticket the agent can no longer see, in the page and in the count', async () => {
+      await notice(1);
+      await notice(2, ADA, OTHER_TEAM); // the ticket moved to a team Ada is not in
+      await notice(3);
+      const page = expectOk(await list.execute({ actor: ada, limit: 1 }));
+      expect(page.items.map((item) => item.ticketNumber)).toEqual(['IBU-3']);
+      const rest = expectOk(await list.execute({ actor: ada, limit: 1, cursor: page.nextCursor as string }));
+      expect(rest.items.map((item) => item.ticketNumber)).toEqual(['IBU-1']);
+      expect(rest.unreadCount).toBe(2);
+      expect(expectOk(await count.execute({ actor: ada }))).toEqual({ unreadCount: 2 });
+    });
+
+    it('fills a page past a long run of hidden notices, and ends it with a cursor when the run is longer than it looks at once', async () => {
+      await notice(1);
+      for (let n = 2; n <= 12; n += 1) await notice(n, ADA, OTHER_TEAM);
+      const page = expectOk(await list.execute({ actor: ada, limit: 1 }));
+      // 11 hidden notices: more than the batches of one call read (4 batches of limit + 1), so the page is short and says where to go on
+      expect(page.items).toEqual([]);
+      expect(page.nextCursor).not.toBeNull();
+      const rest = expectOk(await list.execute({ actor: ada, limit: 1, cursor: page.nextCursor as string }));
+      expect(rest.items.map((item) => item.ticketNumber)).toEqual(['IBU-1']);
+      expect(rest.nextCursor).toBeNull();
+    });
+
+    it.each([
+      ['a limit out of range', { limit: 0 }, 'limit'],
+      ['a cursor the API did not make', { cursor: 'not-a-cursor' }, 'cursor'],
+    ])('refuses %s, naming the field', async (_, query, field) => {
+      expect(expectErr(await list.execute({ actor: ada, ...query }), InvalidListQueryError).field).toBe(field);
+    });
+
+    it('is for agents only', async () => {
+      const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ADA, productId: PRODUCT, companyScope: false };
+      expectErr(await list.execute({ actor: contact }), NotificationsNotAllowedError);
+      expectErr(await count.execute({ actor: contact }), NotificationsNotAllowedError);
+      expectErr(await markAll.execute({ actor: contact }), NotificationsNotAllowedError);
+      expectErr(await markRead.execute({ actor: contact, notificationId: noticeId(1) }), NotificationsNotAllowedError);
+    });
+  });
+
+  describe('MarkNotificationRead', () => {
+    it('marks one notice read at the instant of the clock, and the count goes down', async () => {
+      await notice(1);
+      await notice(2);
+      clock.advance({ minutes: 5 });
+      expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1).toUpperCase() }));
+      const page = expectOk(await list.execute({ actor: ada }));
+      expect(page.items.map((item) => [item.ticketNumber, item.readAt])).toEqual([['IBU-2', null], ['IBU-1', clock.now()]]);
+      expect(page.unreadCount).toBe(1);
+    });
+
+    it('is idempotent', async () => {
+      await notice(1);
+      expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1) }));
+      expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1) }));
+    });
+
+    it('says a notice of somebody else, one of a ticket the agent no longer sees, an unknown one and a value that is no id do not exist', async () => {
+      await notice(1, SAM);
+      await notice(2, ADA, OTHER_TEAM);
+      for (const id of [noticeId(1), noticeId(2), noticeId(99), 'nope']) expectErr(await markRead.execute({ actor: ada, notificationId: id }), NotificationNotFoundError);
+      expect(expectOk(await count.execute({ actor: sam }))).toEqual({ unreadCount: 1 });
+    });
+  });
+
+  describe('MarkAllNotificationsRead', () => {
+    it('marks every notice of the agent read, and nobody else\'s', async () => {
+      await notice(1);
+      await notice(2);
+      await notice(3, SAM);
+      expectOk(await markAll.execute({ actor: ada }));
+      expect(expectOk(await count.execute({ actor: ada }))).toEqual({ unreadCount: 0 });
+      expect(expectOk(await count.execute({ actor: sam }))).toEqual({ unreadCount: 1 });
+    });
+  });
+});

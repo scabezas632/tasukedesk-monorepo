@@ -1,0 +1,29 @@
+import type { NotificationKind } from '../../domain/agent-notification.js';
+
+/** A notice as the bell lists it. */
+export interface AgentNotificationRow {
+  readonly id: string;
+  readonly kind: NotificationKind;
+  readonly ticketId: string;
+  readonly ticketNumber: string;
+  readonly productId: string;
+  readonly createdAt: Date;
+  readonly readAt: Date | null;
+}
+
+export interface AgentNotificationPageCriteria {
+  readonly recipientId: string;
+  /** Where the previous page ended: the id of its last row (UUIDv7: the order of creation, newest first). */
+  readonly after?: string;
+  readonly limit: number;
+}
+
+/** The read side of the personal notices of one agent, in the tenant of the context. It knows nothing of tickets: what the agent may see is asked of ticketing. */
+export interface AgentNotificationReader {
+  /** At most `limit` notices of the recipient, newest first, older than `after` when it is given. */
+  page(criteria: AgentNotificationPageCriteria): Promise<readonly AgentNotificationRow[]>;
+  /** The tickets the recipient has unread notices about, each once. */
+  unreadTicketIds(recipientId: string): Promise<readonly string[]>;
+  /** How many unread notices the recipient has about these tickets. */
+  countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number>;
+}

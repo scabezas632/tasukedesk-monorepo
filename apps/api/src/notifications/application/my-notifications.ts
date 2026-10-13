@@ -1,0 +1,134 @@
+import { encodeIdCursor, pageBounds } from '../../shared/application/page-query.js';
+import type { PageQuery } from '../../shared/application/page-query.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { Clock } from '../../shared/kernel/clock.js';
+import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
+import { NotificationNotFoundError, NotificationsNotAllowedError } from '../domain/notification.errors.js';
+import type { AgentNotificationReader, AgentNotificationRow } from './ports/agent-notification.reader.js';
+import type { NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
+
+type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
+
+/**
+ * The policy of the personal notices (SP-17, golden rule 9): an agent reads and marks only their own, and only those of tickets they may still see (ticketing
+ * decides that, through `NotifiedTicketDirectory`). Anybody else is refused.
+ */
+const agentOf = (actor: ActorRef): Result<AgentActor, NotificationsNotAllowedError> => (actor.type === 'AGENT' ? Ok(actor) : Err(new NotificationsNotAllowedError()));
+
+/**
+ * How many store pages one list call reads at most while it skips notices of tickets the agent no longer sees. A run longer than that ends the page early, with a
+ * cursor after the last notice read: the client asks again, and never gets a notice twice.
+ */
+const MAX_BATCHES = 4;
+
+async function unreadCountOf(actor: AgentActor, notifications: AgentNotificationReader, tickets: NotifiedTicketDirectory): Promise<number> {
+  const ticketIds = await notifications.unreadTicketIds(actor.agentId);
+  if (ticketIds.length === 0) return 0;
+  const visible = await tickets.visibleTo(actor, ticketIds);
+  return visible.size === 0 ? 0 : notifications.countUnread(actor.agentId, [...visible]);
+}
+
+export interface MyNotificationsReadDeps {
+  readonly notifications: AgentNotificationReader;
+  readonly tickets: NotifiedTicketDirectory;
+}
+
+export interface ListMyNotificationsQuery extends PageQuery {
+  readonly actor: ActorRef;
+}
+
+export interface MyNotificationsPage {
+  readonly items: readonly AgentNotificationRow[];
+  readonly nextCursor: string | null;
+  /** Every unread notice the agent may see, not only this page's. */
+  readonly unreadCount: number;
+}
+
+/** `GET /v1/me/notifications`: the agent's notices, newest first, a page at a time, with the unread count. */
+export class ListMyNotifications {
+  constructor(private readonly deps: MyNotificationsReadDeps) {}
+
+  async execute(query: ListMyNotificationsQuery): Promise<Result<MyNotificationsPage, NotificationsNotAllowedError | InvalidListQueryError>> {
+    const agent = agentOf(query.actor);
+    if (agent.isErr()) return agent;
+    const actor = agent.unwrap();
+    const bounds = pageBounds(query);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const { limit } = bounds;
+
+    const shown: AgentNotificationRow[] = [];
+    let after = bounds.after;
+    let exhausted = false;
+    for (let batch = 0; batch < MAX_BATCHES && shown.length <= limit; batch += 1) {
+      const rows = await this.deps.notifications.page({ recipientId: actor.agentId, limit: limit + 1, ...(after === undefined ? {} : { after }) });
+      const visible = rows.length === 0 ? new Set<string>() : await this.deps.tickets.visibleTo(actor, [...new Set(rows.map((row) => row.ticketId))]);
+      for (const row of rows) {
+        if (visible.has(row.ticketId)) shown.push(row);
+        if (shown.length > limit) break;
+      }
+      after = rows[rows.length - 1]?.id;
+      if (rows.length <= limit) {
+        exhausted = true;
+        break;
+      }
+    }
+
+    const items = shown.slice(0, limit);
+    const last = items[items.length - 1];
+    // One more visible notice than the page: the next page starts after the last one shown. A run of hidden ones cut short: after the last one read.
+    const nextCursor = shown.length > limit && last !== undefined ? encodeIdCursor(last.id) : !exhausted && after !== undefined ? encodeIdCursor(after) : null;
+    return Ok({ items, nextCursor, unreadCount: await unreadCountOf(actor, this.deps.notifications, this.deps.tickets) });
+  }
+}
+
+/** `GET /v1/me/notifications/unread-count`: what the bell polls. Cheap: no page is read. */
+export class CountMyUnreadNotifications {
+  constructor(private readonly deps: MyNotificationsReadDeps) {}
+
+  async execute(query: { readonly actor: ActorRef }): Promise<Result<{ readonly unreadCount: number }, NotificationsNotAllowedError>> {
+    const agent = agentOf(query.actor);
+    if (agent.isErr()) return agent;
+    return Ok({ unreadCount: await unreadCountOf(agent.unwrap(), this.deps.notifications, this.deps.tickets) });
+  }
+}
+
+export interface MarkNotificationReadCommand {
+  readonly actor: ActorRef;
+  /** As the caller typed it: any letter case finds the notice. */
+  readonly notificationId: string;
+}
+
+/** `POST /v1/me/notifications/:id/read`: one notice read. Idempotent. A notice the agent may not see does not exist for them. */
+export class MarkNotificationRead {
+  constructor(private readonly deps: { readonly notices: AgentNotificationRepository; readonly tickets: NotifiedTicketDirectory; readonly clock: Clock }) {}
+
+  async execute(command: MarkNotificationReadCommand): Promise<Result<void, NotificationsNotAllowedError | NotificationNotFoundError>> {
+    const agent = agentOf(command.actor);
+    if (agent.isErr()) return agent;
+    const actor = agent.unwrap();
+    const id = canonicalUuid(command.notificationId);
+    if (id === undefined) return Err(new NotificationNotFoundError());
+    const found = await this.deps.notices.findOf(actor.agentId, id);
+    if (found.isNone()) return Err(new NotificationNotFoundError());
+    const { ticketId } = found.unwrap();
+    if (!(await this.deps.tickets.visibleTo(actor, [ticketId])).has(ticketId)) return Err(new NotificationNotFoundError());
+    await this.deps.notices.markRead(actor.agentId, id, this.deps.clock.now());
+    return Ok(undefined);
+  }
+}
+
+/** `POST /v1/me/notifications/read-all`: every notice of the agent read, hidden ones too (they stay hidden). Idempotent. */
+export class MarkAllNotificationsRead {
+  constructor(private readonly deps: { readonly notices: AgentNotificationRepository; readonly clock: Clock }) {}
+
+  async execute(command: { readonly actor: ActorRef }): Promise<Result<void, NotificationsNotAllowedError>> {
+    const agent = agentOf(command.actor);
+    if (agent.isErr()) return agent;
+    await this.deps.notices.markAllRead(agent.unwrap().agentId, this.deps.clock.now());
+    return Ok(undefined);
+  }
+}

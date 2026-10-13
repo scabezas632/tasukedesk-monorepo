@@ -1,0 +1,65 @@
+import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../src/notifications/application/ports/agent-notification.reader.js';
+import { AgentNotification } from '../../src/notifications/domain/agent-notification.js';
+import type { AgentNotificationRepository } from '../../src/notifications/domain/agent-notification.repository.js';
+import { None, Some } from '../../src/shared/kernel/result.js';
+import type { Option } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
+
+const rowOf = (notice: AgentNotification): AgentNotificationRow => ({
+  id: notice.id,
+  kind: notice.kind,
+  ticketId: notice.ticketId,
+  ticketNumber: notice.ticketNumber,
+  productId: notice.productId,
+  createdAt: notice.createdAt,
+  readAt: notice.readAt,
+});
+
+/** Same contract as `MongoAgentNotifications`: the store and the read side of the personal notices, per tenant. */
+export class InMemoryAgentNotifications implements AgentNotificationRepository, AgentNotificationReader {
+  private readonly rows = new TenantRows<AgentNotification>();
+
+  add(notice: AgentNotification): Promise<void> {
+    const duplicate = this.rows.values().some((row) => row.recipientId === notice.recipientId && row.sourceEventId === notice.sourceEventId);
+    if (!duplicate) this.rows.set(notice.id, notice);
+    return Promise.resolve();
+  }
+
+  findOf(recipientId: string, id: string): Promise<Option<AgentNotification>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined || row.recipientId !== recipientId ? None : Some(row));
+  }
+
+  markRead(recipientId: string, id: string, at: Date): Promise<void> {
+    const row = this.rows.get(id);
+    if (row !== undefined && row.recipientId === recipientId) this.rows.set(id, AgentNotification.markRead(row, at));
+    return Promise.resolve();
+  }
+
+  markAllRead(recipientId: string, at: Date): Promise<void> {
+    for (const row of this.rows.values()) if (row.recipientId === recipientId) this.rows.set(row.id, AgentNotification.markRead(row, at));
+    return Promise.resolve();
+  }
+
+  page(criteria: AgentNotificationPageCriteria): Promise<readonly AgentNotificationRow[]> {
+    const rows = this.rows
+      .values()
+      .filter((row) => row.recipientId === criteria.recipientId && (criteria.after === undefined || row.id < criteria.after))
+      .sort((a, b) => (a.id < b.id ? 1 : -1))
+      .slice(0, criteria.limit);
+    return Promise.resolve(rows.map(rowOf));
+  }
+
+  unreadTicketIds(recipientId: string): Promise<readonly string[]> {
+    return Promise.resolve([...new Set(this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null).map((row) => row.ticketId))]);
+  }
+
+  countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number> {
+    return Promise.resolve(this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && ticketIds.includes(row.ticketId)).length);
+  }
+
+  /** Everything stored in the tenant of the test, for assertions. */
+  all(): AgentNotification[] {
+    return this.rows.values();
+  }
+}

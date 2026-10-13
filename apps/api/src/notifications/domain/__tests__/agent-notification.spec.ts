@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { AgentNotification, NOTIFICATION_RETENTION_DAYS } from '../agent-notification.js';
+
+const AT = new Date('2026-10-13T10:00:00.000Z');
+const input = {
+  id: '00000000-0000-7000-8000-000000000001',
+  recipientId: '00000000-0000-7000-8000-0000000000a1',
+  kind: 'TICKET_ASSIGNED',
+  ticketId: '00000000-0000-7000-8000-0000000000f1',
+  ticketNumber: 'IBU-1042',
+  productId: '00000000-0000-7000-8000-0000000000e2',
+  sourceEventId: '00000000-0000-7000-8000-0000000000e1',
+} as const;
+
+describe('AgentNotification', () => {
+  it('is born unread, at the instant it is given, and expires after the retention', () => {
+    const notice = AgentNotification.create(input, AT);
+    expect(notice.readAt).toBeNull();
+    expect(notice.createdAt).toEqual(AT);
+    expect(NOTIFICATION_RETENTION_DAYS).toBe(90);
+    expect(notice.expiresAt).toEqual(new Date(AT.getTime() + 90 * 24 * 60 * 60 * 1000));
+  });
+
+  it('keeps only ids, the number of the ticket and the kind: nothing a person wrote', () => {
+    const notice = AgentNotification.create(input, AT);
+    expect(Object.keys(notice).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'sourceEventId', 'ticketId', 'ticketNumber']);
+  });
+
+  it('is read once: reading it again keeps the first instant', () => {
+    const later = new Date(AT.getTime() + 60_000);
+    const read = AgentNotification.markRead(AgentNotification.create(input, AT), later);
+    expect(read.readAt).toEqual(later);
+    expect(AgentNotification.markRead(read, new Date(later.getTime() + 60_000)).readAt).toEqual(later);
+  });
+});
