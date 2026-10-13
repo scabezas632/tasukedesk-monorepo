@@ -137,7 +137,7 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     expect(escalationNoticeBody.parse({ enabled: false, template: null })).toEqual({ enabled: false, template: null });
     expect(escalationNoticeBody.parse({ enabled: false, template: '\u{1F600}'.repeat(2000) }).template).toHaveLength(4000);
     expect(escalationNoticeBody.parse({ enabled: false, template: `  ${'e\u0301'.repeat(2000)}  ` }).template).toBe('\u00e9'.repeat(2000));
-    for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: 'e\u0301'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
+    for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: '\u{1F600}'.repeat(2001) }, { enabled: false, template: 'e\u0301'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
       expect(() => escalationNoticeBody.parse(body)).toThrow(ZodError);
     }
   });
