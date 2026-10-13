@@ -1,0 +1,71 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import type { Model } from 'mongoose';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { CLOCK, ID_GENERATOR } from '../shared/shared.tokens.js';
+import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
+import { TicketNotificationDirectory } from '../ticketing/infrastructure/ticket-notification.directory.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
+import { NotificationPolicy } from './application/notification.policy.js';
+import { NotifyAgents } from './application/notify-agents.js';
+import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
+import { AgentNotificationsHandler } from './infrastructure/messaging/agent-notifications.handler.js';
+import { AgentNotificationSchema } from './infrastructure/persistence/agent-notification.schema.js';
+import type { AgentNotificationDoc } from './infrastructure/persistence/agent-notification.schema.js';
+import { MongoAgentNotifications } from './infrastructure/persistence/mongo-agent-notifications.js';
+import { AGENT_NOTIFICATION_MODEL, AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY } from './notifications.tokens.js';
+
+/** Registers the handler that turns ticketing's events into personal notices, before the dispatcher starts. */
+@Injectable()
+class NotificationHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(NotifyAgents) private readonly notify: NotifyAgents,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new AgentNotificationsHandler(this.notify));
+  }
+}
+
+/**
+ * Notifications context (SP-17): the personal notices of agents in the panel. It reacts to ticketing's events through the dispatcher and asks ticketing about tickets
+ * through `NotifiedTicketDirectory`, whose adapter ticketing provides over its own store (`TicketStoreModule` exports the model; the module never reads tickets itself).
+ */
+@Module({
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule],
+  providers: [
+    { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
+    {
+      provide: AGENT_NOTIFICATIONS,
+      useFactory: (model: Model<AgentNotificationDoc>, tenants: TenantContext) => new MongoAgentNotifications(new TenantScopedCollection(model, tenants)),
+      inject: [AGENT_NOTIFICATION_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: NOTIFIED_TICKET_DIRECTORY,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketNotificationDirectory(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: NotifyAgents,
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator) =>
+        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR],
+    },
+    NotificationHandlerRegistration,
+  ],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY],
+})
+export class NotificationsModule {}

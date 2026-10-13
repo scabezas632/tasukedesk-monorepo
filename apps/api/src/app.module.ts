@@ -23,6 +23,7 @@ import { ContactsHttpModule } from './contacts/contacts-http.module.js';
 import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
 import { InstallationModule } from './installation/installation.module.js';
@@ -46,6 +47,7 @@ import { InstallationModule } from './installation/installation.module.js';
     ContactsHttpModule,
     ContactsModule,
     TicketingModule,
+    NotificationsModule,
     EmailModule,
     InstallationModule,
   ],

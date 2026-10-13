@@ -1,0 +1,46 @@
+import { Schema } from 'mongoose';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const AGENT_NOTIFICATIONS_COLLECTION = 'agent_notifications';
+
+/** One personal notice of one agent (SP-17). Ids are BSON UUIDs; nothing a person wrote is kept (golden rule 7). */
+export interface AgentNotificationDoc {
+  _id: Binary;
+  tenantId: Binary;
+  recipientId: Binary;
+  kind: string;
+  ticketId: Binary;
+  ticketNumber: string;
+  productId: Binary;
+  sourceEventId: Binary;
+  createdAt: Date;
+  readAt: Date | null;
+  /** `createdAt` plus the retention (90 days): the TTL index removes the notice then, read or not. */
+  expiresAt: Date;
+}
+
+export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    recipientId: { type: Schema.Types.UUID, required: true },
+    kind: { type: String, required: true },
+    ticketId: { type: Schema.Types.UUID, required: true },
+    ticketNumber: { type: String, required: true },
+    productId: { type: Schema.Types.UUID, required: true },
+    sourceEventId: { type: Schema.Types.UUID, required: true },
+    createdAt: { type: Date, required: true },
+    readAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true },
+  },
+  { collection: AGENT_NOTIFICATIONS_COLLECTION, versionKey: false, timestamps: false },
+);
+
+// One notice per recipient and event: the key of the idempotent insert, next to the inbox of the handler.
+AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, sourceEventId: 1 }, { unique: true });
+// The bell's list: the recipient's notices, newest first by id (keyset on _id).
+AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, _id: -1 });
+// The unread count: the recipient's unread notices by ticket (null readAt is an equality the index serves).
+AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, readAt: 1, ticketId: 1 });
+// Retention: a TTL index must be single-field (MongoDB).
+AgentNotificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

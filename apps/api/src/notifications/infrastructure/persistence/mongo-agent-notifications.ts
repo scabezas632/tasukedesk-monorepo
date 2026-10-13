@@ -1,0 +1,104 @@
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
+import type { AgentNotification, NotificationKind } from '../../domain/agent-notification.js';
+import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
+import type { AgentNotificationDoc } from './agent-notification.schema.js';
+
+const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
+  id: fromBinary(doc._id),
+  recipientId: fromBinary(doc.recipientId),
+  kind: doc.kind as NotificationKind, // written from a NotificationKind
+  ticketId: fromBinary(doc.ticketId),
+  ticketNumber: doc.ticketNumber,
+  productId: fromBinary(doc.productId),
+  sourceEventId: fromBinary(doc.sourceEventId),
+  createdAt: doc.createdAt,
+  readAt: doc.readAt ?? null,
+  expiresAt: doc.expiresAt,
+});
+
+const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
+  const { id, kind, ticketId, ticketNumber, productId, createdAt, readAt } = toDomain(doc);
+  return { id, kind, ticketId, ticketNumber, productId, createdAt, readAt };
+};
+
+/** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
+const binaryOf = (value: string) => {
+  const id = canonicalUuid(value);
+  return id === undefined ? undefined : toBinary(id);
+};
+
+/**
+ * The personal notices in MongoDB (`agent_notifications`), always through the tenant chokepoint (ADR-0030). Writes join the ambient transaction: the handler's
+ * inbox transaction, so a notice and the inbox row of its event commit together. The page goes through the driver collection: Mongoose cannot compare a BSON UUID
+ * with `$lt`, and the keyset needs it on `_id`.
+ */
+export class MongoAgentNotifications implements AgentNotificationRepository, AgentNotificationReader {
+  constructor(private readonly notices: TenantScopedCollection<AgentNotificationDoc>) {}
+
+  async add(notice: AgentNotification): Promise<void> {
+    // Upsert on (recipient, event): the unique index makes a concurrent duplicate fail, and the handler's retry then matches and inserts nothing.
+    await this.notices.updateOne(
+      { recipientId: toBinary(notice.recipientId), sourceEventId: toBinary(notice.sourceEventId) },
+      {
+        $setOnInsert: {
+          _id: toBinary(notice.id),
+          kind: notice.kind,
+          ticketId: toBinary(notice.ticketId),
+          ticketNumber: notice.ticketNumber,
+          productId: toBinary(notice.productId),
+          createdAt: notice.createdAt,
+          readAt: notice.readAt,
+          expiresAt: notice.expiresAt,
+        },
+      },
+      { upsert: true },
+    );
+  }
+
+  async findOf(recipientId: string, id: string): Promise<Option<AgentNotification>> {
+    const [recipient, notice] = [binaryOf(recipientId), binaryOf(id)];
+    if (recipient === undefined || notice === undefined) return None;
+    const doc = await this.notices.findOne({ _id: notice, recipientId: recipient });
+    return doc === null ? None : Some(toDomain(doc));
+  }
+
+  async markRead(recipientId: string, id: string, at: Date): Promise<void> {
+    const [recipient, notice] = [binaryOf(recipientId), binaryOf(id)];
+    if (recipient === undefined || notice === undefined) return;
+    await this.notices.updateOne({ _id: notice, recipientId: recipient, readAt: null }, { $set: { readAt: at } });
+  }
+
+  async markAllRead(recipientId: string, at: Date): Promise<void> {
+    const recipient = binaryOf(recipientId);
+    if (recipient === undefined) return;
+    await this.notices.updateMany({ recipientId: recipient, readAt: null }, { $set: { readAt: at } });
+  }
+
+  async page(criteria: AgentNotificationPageCriteria): Promise<readonly AgentNotificationRow[]> {
+    const recipient = binaryOf(criteria.recipientId);
+    const after = criteria.after === undefined ? undefined : binaryOf(criteria.after);
+    if (recipient === undefined || (criteria.after !== undefined && after === undefined)) return [];
+    const filter = after === undefined ? { recipientId: recipient } : { recipientId: recipient, _id: { $lt: after } };
+    const docs = await this.notices.driver.find(filter, { sort: { _id: -1 }, limit: criteria.limit });
+    return docs.map(rowOf);
+  }
+
+  async unreadTicketIds(recipientId: string): Promise<readonly string[]> {
+    const recipient = binaryOf(recipientId);
+    if (recipient === undefined) return [];
+    const docs = await this.notices.driver.find({ recipientId: recipient, readAt: null }, { projection: { ticketId: 1 } });
+    return [...new Set(docs.map((doc) => fromBinary(doc.ticketId)))];
+  }
+
+  async countUnread(recipientId: string, ticketIds: readonly string[]): Promise<number> {
+    const recipient = binaryOf(recipientId);
+    const tickets = ticketIds.flatMap((id) => binaryOf(id) ?? []);
+    if (recipient === undefined || tickets.length === 0) return 0;
+    return this.notices.driver.countDocuments({ recipientId: recipient, readAt: null, ticketId: { $in: tickets } });
+  }
+}

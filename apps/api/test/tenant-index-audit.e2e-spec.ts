@@ -41,7 +41,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_identity_providers', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'email_conversations', 'email_intake_failures', 'email_sent_replies', 'installation_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agent_notifications', 'agents', 'api_keys', 'attachments', 'companies', 'contacts', 'email_conversations', 'email_intake_failures', 'email_sent_replies', 'installation_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
   // exception of the chokepoint) asks for it with the attachment id on every read and delete.
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
@@ -59,6 +59,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
   { collection: 'mailbox_connection_attempts', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a mailbox connection attempt once it expired (ADR-0048 §2).' },
   { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
+  { collection: 'agent_notifications', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a personal notice 90 days after it was made (SP-17).' },
   { collection: 'email_intake_failures', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets the failed intake attempts of a message a week after the last one.' },
   { collection: 'migrations', key: ID_KEY, reason: 'The data migrations applied to this database (docs/14), keyed by the migration id: about the database, not about a tenant.' },
   // The scheduler's queue (ADR-0006): one runner claims due tasks across tenants and runs each in the tenant of its task. The dedupe index leads with tenantId.

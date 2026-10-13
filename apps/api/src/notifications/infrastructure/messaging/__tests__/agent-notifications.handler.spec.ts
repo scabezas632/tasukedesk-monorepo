@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
+import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import { NotificationPolicy } from '../../../application/notification.policy.js';
+import { NotifyAgents } from '../../../application/notify-agents.js';
+import { AgentNotificationsHandler } from '../agent-notifications.handler.js';
+
+const ADA = '00000000-0000-7000-8000-0000000000a1';
+const SAM = '00000000-0000-7000-8000-0000000000a2';
+const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
+const TICKET = '00000000-0000-7000-8000-0000000000f1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000f9';
+
+const envelope = (type: string, payload: Record<string, unknown>, actor = { type: 'AGENT' as const, id: SAM }): EventEnvelope => ({
+  id: '00000000-0000-7000-8000-0000000000c1',
+  type,
+  schemaVersion: 1,
+  occurredAt: new Date('2026-10-13T10:00:00.000Z'),
+  aggregateType: 'Ticket',
+  aggregateId: TICKET,
+  aggregateVersion: 2,
+  tenantId: TEST_TENANT_ID,
+  productId: PRODUCT,
+  actor,
+  correlationId: 'corr',
+  causationId: 'cause',
+  payload,
+});
+
+describe('AgentNotificationsHandler', () => {
+  let store: InMemoryAgentNotifications;
+  let handler: AgentNotificationsHandler;
+
+  beforeEach(() => {
+    store = new InMemoryAgentNotifications();
+    const tickets = new FakeNotifiedTickets();
+    tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: null, assigneeId: ADA });
+    handler = new AgentNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }));
+  });
+
+  it('has a stable inbox name and listens to assignments and public customer messages only', () => {
+    expect(handler.consumer).toBe('notifications-agent');
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added']);
+  });
+
+  it('turns ticket-assigned into a notice for the assignee, with the actor of the event as who assigned it', async () => {
+    await handler.handle(envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: ADA }));
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.sourceEventId])).toEqual([[ADA, 'TICKET_ASSIGNED', '00000000-0000-7000-8000-0000000000c1']]);
+  });
+
+  it('makes no notice when the assignee took the ticket', async () => {
+    await handler.handle(envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: ADA }, { type: 'AGENT', id: ADA }));
+    expect(store.all()).toEqual([]);
+  });
+
+  it('turns customer-message-added into a notice for the assignee of the ticket', async () => {
+    await handler.handle(envelope('ticketing.customer-message-added', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' }, { type: 'CONTACT', id: 'c' } as never));
+    expect(store.all().map((n) => [n.recipientId, n.kind])).toEqual([[ADA, 'CUSTOMER_MESSAGE']]);
+  });
+
+  it('fails for good on a payload that breaks its contract, without echoing it', async () => {
+    const failure = handler.handle(envelope('ticketing.customer-message-added', { ticketId: TICKET, visibility: 'INTERNAL', body: 'secret' }));
+    await expect(failure).rejects.toBeInstanceOf(PermanentHandlerError);
+    await expect(failure).rejects.not.toThrow(/secret/);
+  });
+});

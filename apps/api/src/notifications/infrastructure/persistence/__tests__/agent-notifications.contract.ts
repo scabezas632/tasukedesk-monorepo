@@ -1,0 +1,81 @@
+import { beforeEach, expect, it } from 'vitest';
+import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { AgentNotificationReader } from '../../../application/ports/agent-notification.reader.js';
+import { AgentNotification } from '../../../domain/agent-notification.js';
+import type { AgentNotificationRepository } from '../../../domain/agent-notification.repository.js';
+
+export type AgentNotificationStore = AgentNotificationRepository & AgentNotificationReader;
+
+const ADA = '00000000-0000-7000-8000-0000000000a1';
+const SAM = '00000000-0000-7000-8000-0000000000a2';
+const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
+const AT = new Date('2036-06-01T12:00:00.000Z'); // ahead of the real clock: the TTL monitor must not purge in the middle of a test
+const hex = (n: number): string => n.toString(16).padStart(2, '0');
+const id = (n: number): string => `00000000-0000-7000-8000-0000000002${hex(n)}`;
+const ticket = (n: number): string => `00000000-0000-7000-8000-0000000001${hex(n)}`;
+const event = (n: number): string => `00000000-0000-7000-8000-0000000003${hex(n)}`;
+
+const noticeOf = (n: number, recipientId = ADA, ticketN = n, eventN = n): AgentNotification =>
+  AgentNotification.create({ id: id(n), recipientId, kind: 'CUSTOMER_MESSAGE', ticketId: ticket(ticketN), ticketNumber: `IBU-${n}`, productId: PRODUCT, sourceEventId: event(eventN) }, AT);
+
+/** The same suite for the in-memory store and the Mongo one (tdd-workflow): what the use cases rely on. */
+export function agentNotificationsContract(make: () => Promise<{ readonly store: AgentNotificationStore; readonly reset: () => Promise<void> }>): void {
+  let store: AgentNotificationStore;
+
+  beforeEach(async () => {
+    const made = await make();
+    await made.reset();
+    store = made.store;
+  });
+
+  it('stores a notice and reads it back for its recipient only', async () => {
+    await store.add(noticeOf(1));
+    const found = await store.findOf(ADA, id(1));
+    expect(found.isSome() && found.unwrap()).toEqual(noticeOf(1));
+    expect((await store.findOf(SAM, id(1))).isNone()).toBe(true);
+    expect((await store.findOf(ADA, id(9))).isNone()).toBe(true);
+  });
+
+  it('keeps one notice per recipient and event: the same event again changes nothing, another recipient gets their own', async () => {
+    await store.add(noticeOf(1));
+    await store.add(noticeOf(2, ADA, 1, 1)); // same recipient, same event, another id
+    await store.add(noticeOf(3, SAM, 1, 1));
+    expect((await store.page({ recipientId: ADA, limit: 10 })).map((row) => row.id)).toEqual([id(1)]);
+    expect((await store.page({ recipientId: SAM, limit: 10 })).map((row) => row.id)).toEqual([id(3)]);
+  });
+
+  it('pages the notices of a recipient newest first by id, after a position', async () => {
+    for (const n of [1, 2, 3, 4]) await store.add(noticeOf(n));
+    await store.add(noticeOf(5, SAM));
+    expect((await store.page({ recipientId: ADA, limit: 2 })).map((row) => row.id)).toEqual([id(4), id(3)]);
+    expect((await store.page({ recipientId: ADA, limit: 2, after: id(3) })).map((row) => row.id)).toEqual([id(2), id(1)]);
+    expect(await store.page({ recipientId: ADA, limit: 2, after: id(1) })).toEqual([]);
+    expect((await store.page({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(4), kind: 'CUSTOMER_MESSAGE', ticketId: ticket(4), ticketNumber: 'IBU-4', productId: PRODUCT, createdAt: AT, readAt: null });
+  });
+
+  it('counts the unread notices by ticket, and marking read keeps the first instant', async () => {
+    await store.add(noticeOf(1));
+    await store.add(noticeOf(2, ADA, 1));
+    await store.add(noticeOf(3));
+    expect([...(await store.unreadTicketIds(ADA))].sort()).toEqual([ticket(1), ticket(3)]);
+    expect(await store.countUnread(ADA, [ticket(1)])).toBe(2);
+    const later = new Date(AT.getTime() + 60_000);
+    await store.markRead(ADA, id(1), later);
+    await store.markRead(ADA, id(1), new Date(later.getTime() + 60_000));
+    await store.markRead(SAM, id(2), later); // not Sam's: nothing changes
+    const read = await store.findOf(ADA, id(1));
+    expect(read.isSome() && read.unwrap().readAt).toEqual(later);
+    expect(await store.countUnread(ADA, [ticket(1), ticket(3)])).toBe(2);
+    await store.markAllRead(ADA, later);
+    expect(await store.unreadTicketIds(ADA)).toEqual([]);
+    expect(await store.countUnread(ADA, [ticket(1), ticket(3)])).toBe(0);
+  });
+
+  it('never shows a notice to another tenant (ADR-0030)', async () => {
+    await store.add(noticeOf(1));
+    expect(await inTenant(OTHER_TENANT_ID, () => store.page({ recipientId: ADA, limit: 10 }))).toEqual([]);
+    expect((await inTenant(OTHER_TENANT_ID, () => store.findOf(ADA, id(1)))).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, () => store.markAllRead(ADA, AT));
+    expect(await store.unreadTicketIds(ADA)).toEqual([ticket(1)]);
+  });
+}

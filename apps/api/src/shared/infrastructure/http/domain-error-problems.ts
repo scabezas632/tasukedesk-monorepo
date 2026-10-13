@@ -1,5 +1,6 @@
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
+import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { InvalidTenantDataError, TenantNotFoundError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
 import type { DomainError } from '../../kernel/domain-error.js';
@@ -309,6 +310,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
+  // The personal notices of agents (SP-17).
+  [NotificationsNotAllowedError, 403, 'Notifications not allowed'],
+  [NotificationNotFoundError, 404, 'Notification not found'],
   // The e-mail channel (ADR-0048).
   [InvalidMailboxDataError, 422, 'Invalid mailbox data'],
   // The installation's Gmail OAuth client from the panel (ADR-0052 §5).
