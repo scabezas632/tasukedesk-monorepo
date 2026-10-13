@@ -162,7 +162,8 @@
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "La instalación no tiene PUBLIC_URL ni GMAIL_OAUTH_REDIRECT_URI: Google no tendría adónde volver. Configura PUBLIC_URL.",
-    "INVALID_GMAIL_CLIENT_DATA": "El ID o el secreto del cliente no son válidos. Cópialos de nuevo desde Google Cloud."
+    "INVALID_GMAIL_CLIENT_DATA": "El ID o el secreto del cliente no son válidos. Cópialos de nuevo desde Google Cloud.",
+    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "El cliente de Gmail no se cambió: algunas casillas no se pudieron desconectar (cambiaron mientras tanto). Las que sí se desconectaron hay que volver a conectarlas; guarda de nuevo para intentar con el resto."
   },
   "tickets": {
     "priority": {
@@ -1777,7 +1778,8 @@
       "toast": {
         "saved": "Cliente de Gmail guardado.",
         "savedDisconnected": "Cliente de Gmail guardado. {count} casillas quedaron desconectadas: vuelve a conectarlas en Casillas de correo."
-      }
+      },
+      "unavailable": "No se pudo leer el cliente de Gmail."
     },
     "copy": {
       "action": "Copiar",

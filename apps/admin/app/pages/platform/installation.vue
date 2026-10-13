@@ -5,6 +5,7 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import GmailClientPanel from '../../components/installation/GmailClientPanel.vue';
 import InstallationStatusPanel from '../../components/installation/InstallationStatusPanel.vue';
 import UiButton from '../../components/ui/UiButton.vue';
+import UiState from '../../components/ui/UiState.vue';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -83,6 +84,23 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
         :busy="saving"
         @save="saveGmailClient"
       />
+      <div
+        v-else-if="gmail.error.value"
+        class="installation__gmail-error"
+        data-part="gmail-error"
+      >
+        <UiState
+          kind="error"
+          :title="t('installation.gmail.unavailable')"
+          :code="failure(gmail.error.value)"
+        />
+        <UiButton
+          variant="secondary"
+          @click="gmail.refresh()"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
     </div>
   </ConfigPage>
 </template>
@@ -91,6 +109,12 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
 .installation {
   display: grid;
   gap: var(--space-4);
+}
+
+.installation__gmail-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
 }
 
 .installation__actions {

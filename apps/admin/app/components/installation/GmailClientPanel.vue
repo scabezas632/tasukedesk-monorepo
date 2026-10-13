@@ -27,18 +27,27 @@ watch(
 const confirming = ref(false);
 const steps = ['enableApi', 'consent', 'client', 'configure'] as const;
 
-const value = (): { clientId: string; clientSecret: string } => ({ clientId: clientId.value.trim(), clientSecret: clientSecret.value });
+/** Sends the client and forgets the secret at once: it is never kept in the form, whatever the answer (a failed save is typed again). */
+function send(): void {
+  const value = { clientId: clientId.value.trim(), clientSecret: clientSecret.value };
+  clientSecret.value = '';
+  emit('save', value);
+}
 function submit(): void {
   if (clientId.value.trim() === '' || clientSecret.value === '') return;
   if (props.client.connectedMailboxes > 0 && props.client.clientId !== null && props.client.clientId !== clientId.value.trim()) {
     confirming.value = true;
     return;
   }
-  emit('save', value());
+  send();
 }
 function confirm(): void {
   confirming.value = false;
-  emit('save', value());
+  send();
+}
+function cancel(): void {
+  confirming.value = false;
+  clientSecret.value = '';
 }
 </script>
 
@@ -133,13 +142,13 @@ function confirm(): void {
     <UiDialog
       :open="confirming"
       :title="t('installation.gmail.confirm.title')"
-      @close="confirming = false"
+      @close="cancel"
     >
       <p>{{ t('installation.gmail.confirm.text', { count: client.connectedMailboxes }) }}</p>
       <template #footer>
         <UiButton
           variant="secondary"
-          @click="confirming = false"
+          @click="cancel"
         >
           {{ t('common.cancel') }}
         </UiButton>

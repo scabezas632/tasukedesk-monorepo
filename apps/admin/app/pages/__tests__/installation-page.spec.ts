@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref, watch } from 'vue';
+import type { Ref } from 'vue';
+import InstallationPage from '../platform/installation.vue';
+
+/** The «Instalación» page outside Nuxt (ADR-0052 §5): what it asks of the BFF, and what it says when a read fails. */
+const STATUS = {
+  checkedAt: '2026-10-12T12:00:00.000Z',
+  summary: 'ok',
+  findings: [],
+  publicUrl: 'https://desk.example.com',
+  redirectUris: { signIn: null, mailboxes: null },
+  gmailClient: { source: 'NONE', clientId: null },
+};
+let api: ReturnType<typeof vi.fn>;
+let gmailFails: boolean;
+
+beforeEach(() => {
+  gmailFails = false;
+  api = vi.fn((url: string) => {
+    if (url === '/api/installation/status') return Promise.resolve(STATUS);
+    if (url === '/api/installation/gmail-client') {
+      return gmailFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve({ source: 'NONE', clientId: null, redirectUri: null, editable: true, connectedMailboxes: 0 });
+    }
+    return Promise.reject(new Error(`unexpected ${url}`));
+  });
+  Object.assign(globalThis, {
+    useApi: () => api,
+    useHead: () => undefined,
+    useWorkspace: () => ({
+      me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
+      agent: ref({ platformAdmin: true, memberships: [] }),
+      selfHosted: ref(true),
+      organizationPending: ref(false),
+    }),
+    useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
+      const data = ref<unknown>(null);
+      const error = ref<unknown>();
+      const status = ref('pending');
+      const refresh = async (): Promise<void> => {
+        try {
+          data.value = await handler();
+          error.value = undefined;
+        } catch (failure) {
+          error.value = failure;
+        }
+        status.value = 'success';
+      };
+      void refresh();
+      if (options.watch !== undefined) watch(options.watch as Ref[], () => void refresh());
+      return { data, error, status, refresh };
+    },
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const mountPage = () => mount(InstallationPage, { attachTo: document.body, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } });
+
+describe('the «Instalación» page', () => {
+  it('shows the diagnosis and the Gmail client section', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="summary"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="gmail"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says so when the Gmail client cannot be read, with a way to try again, instead of leaving the section out silently', async () => {
+    gmailFails = true;
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="gmail"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="gmail-error"]').exists()).toBe(true);
+
+    gmailFails = false;
+    await wrapper.get('[data-part="gmail-error"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="gmail"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});

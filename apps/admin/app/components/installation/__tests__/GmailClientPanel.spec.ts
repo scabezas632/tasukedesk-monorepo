@@ -41,6 +41,8 @@ describe('the Gmail OAuth client on the «Instalación» page (ADR-0052 §5)', (
 
     await dialog.get('[data-part="confirm-client"]').trigger('click');
     expect(wrapper.emitted('save')).toEqual([[{ clientId: 'new', clientSecret: 'secret' }]]);
+    await flushPromises();
+    expect((wrapper.get('[data-part="client-secret"] input').element as HTMLInputElement).value).toBe('');
     wrapper.unmount();
   });
 
@@ -50,6 +52,7 @@ describe('the Gmail OAuth client on the «Instalación» page (ADR-0052 §5)', (
     await fill(wrapper, 'same', 'rotated');
 
     expect(wrapper.emitted('save')).toEqual([[{ clientId: 'same', clientSecret: 'rotated' }]]);
+    expect((wrapper.get('[data-part="client-secret"] input').element as HTMLInputElement).value).toBe(''); // never kept once sent
     wrapper.unmount();
   });
 

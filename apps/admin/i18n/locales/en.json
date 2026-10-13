@@ -162,7 +162,8 @@
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "The installation has no PUBLIC_URL nor GMAIL_OAUTH_REDIRECT_URI: Google would have nowhere to return. Set PUBLIC_URL.",
-    "INVALID_GMAIL_CLIENT_DATA": "The client ID or secret is not valid. Copy them again from Google Cloud."
+    "INVALID_GMAIL_CLIENT_DATA": "The client ID or secret is not valid. Copy them again from Google Cloud.",
+    "GMAIL_CLIENT_MAILBOXES_NOT_DISCONNECTED": "The Gmail client was not changed: some mailboxes could not be disconnected (they changed meanwhile). The ones that were disconnected must be connected again; save again to try the rest."
   },
   "tickets": {
     "priority": {
@@ -1777,7 +1778,8 @@
       "toast": {
         "saved": "Gmail client saved.",
         "savedDisconnected": "Gmail client saved. {count} mailboxes were disconnected: connect them again in Mailboxes."
-      }
+      },
+      "unavailable": "The Gmail client could not be read."
     },
     "copy": {
       "action": "Copy",
