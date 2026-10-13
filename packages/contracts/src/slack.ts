@@ -26,3 +26,21 @@ export type ConnectSlackAppRequest = z.infer<typeof connectSlackAppRequestSchema
 /** The workspace the saved tokens belong to. */
 export const slackAppConnectedSchema = z.object({ workspace: slackWorkspaceSchema }).meta({ id: 'SlackAppConnected' });
 export type SlackAppConnected = z.infer<typeof slackAppConnectedSchema>;
+
+/** A channel the bot is a member of, for the pickers of the panel. `external`: shared with another organization (Slack Connect); it receives public-safe messages only. */
+export const slackChannelSchema = z.object({ id: z.string(), name: z.string(), isPrivate: z.boolean(), external: z.boolean() }).meta({ id: 'SlackChannel' });
+export type SlackChannel = z.infer<typeof slackChannelSchema>;
+
+/** The channels to choose from; none, with `connected: false`, while the installation has no Slack app (ADR-0037). */
+export const slackChannelListSchema = z.object({ connected: z.boolean(), channels: z.array(slackChannelSchema) }).meta({ id: 'SlackChannelList' });
+export type SlackChannelList = z.infer<typeof slackChannelListSchema>;
+
+/** The channel chosen for a product, a team or the triage queue; `null` before one is. */
+export const chosenSlackChannelSchema = z
+  .object({ channel: z.object({ id: z.string(), name: z.string(), external: z.boolean() }).nullable() })
+  .meta({ id: 'ChosenSlackChannel' });
+export type ChosenSlackChannel = z.infer<typeof chosenSlackChannelSchema>;
+
+/** The channel to use, by the id the picker gave, or `null` to stop posting there. Strict, like every setting. */
+export const chooseSlackChannelRequestSchema = z.strictObject({ channelId: z.string().min(1).max(40).nullable() }).meta({ id: 'ChooseSlackChannelRequest' });
+export type ChooseSlackChannelRequest = z.infer<typeof chooseSlackChannelRequestSchema>;

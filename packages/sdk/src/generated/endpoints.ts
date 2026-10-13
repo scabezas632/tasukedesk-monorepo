@@ -29,6 +29,8 @@ import type {
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
   ChangeTicketTopicRequest,
+  ChooseSlackChannelRequest,
+  ChosenSlackChannel,
   ClientJwks,
   ClientKeyCreated,
   CompaniesListParams,
@@ -106,6 +108,7 @@ import type {
   SignInOptions,
   SlackApp,
   SlackAppConnected,
+  SlackChannelList,
   StartOidcSignInRequest,
   StatusCatalog,
   StatusCreated,
@@ -1405,6 +1408,62 @@ return tasukeFetch<SlackAppConnected>(getSlackAppConnectUrl(),
 
 
 
+export const getSlackTriageChannelGetUrl = () => {
+
+
+
+
+  return `/v1/installation/slack/triage-channel`
+}
+
+export const slackTriageChannelGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+  return tasukeFetch<ChosenSlackChannel>(getSlackTriageChannelGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlackTriageChannelChooseUrl = () => {
+
+
+
+
+  return `/v1/installation/slack/triage-channel`
+}
+
+export const slackTriageChannelChoose = async (chooseSlackChannelRequest: ChooseSlackChannelRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ChosenSlackChannel>(getSlackTriageChannelChooseUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chooseSlackChannelRequest)
+  }
+);}
+
+
+
 export const getInstallationSettingsStatusUrl = () => {
 
 
@@ -2151,6 +2210,63 @@ return tasukeFetch<void>(getProductsConfigureRepliesUrl(productId),
 
 
 
+export const getSlackChannelsProductChannelUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/slack-channel`
+}
+
+export const slackChannelsProductChannel = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+  return tasukeFetch<ChosenSlackChannel>(getSlackChannelsProductChannelUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlackChannelsChooseProductChannelUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/slack-channel`
+}
+
+export const slackChannelsChooseProductChannel = async (productId: string,
+    chooseSlackChannelRequest: ChooseSlackChannelRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ChosenSlackChannel>(getSlackChannelsChooseProductChannelUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chooseSlackChannelRequest)
+  }
+);}
+
+
+
 export const getStatusesReadUrl = (productId: string,) => {
 
 
@@ -2490,6 +2606,27 @@ export const workflowsRead = async (productId: string,
 
 
 
+export const getSlackChannelsChannelsUrl = () => {
+
+
+
+
+  return `/v1/slack/channels`
+}
+
+export const slackChannelsChannels = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackChannelList> => {
+
+  return tasukeFetch<SlackChannelList>(getSlackChannelsChannelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getTeamsGetUrl = (teamId: string,) => {
 
 
@@ -2601,6 +2738,63 @@ export const teamsRemoveMember = async (teamId: string,
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export const getSlackChannelsTeamChannelUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/slack-channel`
+}
+
+export const slackChannelsTeamChannel = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+  return tasukeFetch<ChosenSlackChannel>(getSlackChannelsTeamChannelUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlackChannelsChooseTeamChannelUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/slack-channel`
+}
+
+export const slackChannelsChooseTeamChannel = async (teamId: string,
+    chooseSlackChannelRequest: ChooseSlackChannelRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ChosenSlackChannel> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ChosenSlackChannel>(getSlackChannelsChooseTeamChannelUrl(teamId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chooseSlackChannelRequest)
   }
 );}
 

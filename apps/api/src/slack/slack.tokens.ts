@@ -9,3 +9,9 @@ export const SLACK_TOKEN_VERIFIER = Symbol('SlackTokenVerifier');
 export const SLACK_CONNECTION_SUPERVISOR = Symbol('SlackConnectionSupervisor');
 /** `SlackEnvelopeSink`: where each envelope goes before it is acknowledged (SP-18: nowhere; SP-19: the inbox and the translator). */
 export const SLACK_ENVELOPE_SINK = Symbol('SlackEnvelopeSink');
+/** `SlackChannelDirectory`: the channels the bot is a member of (Web API). */
+export const SLACK_CHANNEL_DIRECTORY = Symbol('SlackChannelDirectory');
+/** `SlackChannelBindings`: the channel chosen for each product, team and the triage queue (`slack_channel_bindings`). */
+export const SLACK_CHANNEL_BINDINGS = Symbol('SlackChannelBindings');
+/** `TeamProductDirectory`: the product of a team, through the products context. */
+export const SLACK_TEAM_PRODUCTS = Symbol('SlackTeamProducts');

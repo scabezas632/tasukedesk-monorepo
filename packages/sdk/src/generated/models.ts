@@ -560,6 +560,29 @@ export interface ChangeTicketTopicRequest {
   topicId: string;
 }
 
+export interface ChooseSlackChannelRequest {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     * @nullable
+     */
+  channelId: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type ChosenSlackChannelChannel = {
+  external: boolean;
+  id: string;
+  name: string;
+} | null;
+
+export interface ChosenSlackChannel {
+  /** @nullable */
+  channel: ChosenSlackChannelChannel;
+}
+
 export type ClientJwksKeysItem = {
   alg: string;
   e: string;
@@ -1826,6 +1849,18 @@ export interface SlackApp {
 
 export interface SlackAppConnected {
   workspace: SlackWorkspace;
+}
+
+export interface SlackChannel {
+  external: boolean;
+  id: string;
+  isPrivate: boolean;
+  name: string;
+}
+
+export interface SlackChannelList {
+  channels: SlackChannel[];
+  connected: boolean;
 }
 
 export interface StartOidcSignInRequest {

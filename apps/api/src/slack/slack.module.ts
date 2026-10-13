@@ -5,6 +5,14 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ProductsModule } from '../products/products.module.js';
+import { TEAM_REPOSITORY } from '../products/products.tokens.js';
+import type { TeamRepository } from '../products/domain/team.repository.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { SingleModeGuard } from '../installation/infrastructure/http/single-mode.guard.js';
 import type { SecretSealer } from '../shared/application/secret-sealer.js';
@@ -19,6 +27,13 @@ import { CLOCK } from '../shared/shared.tokens.js';
 import type { SlackTokenVerifier } from './application/ports/slack-app.js';
 import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp } from './application/slack-app.js';
 import { SlackAppController } from './infrastructure/http/slack-app.controller.js';
+import { SlackChannelsController, SlackTriageChannelController } from './infrastructure/http/slack-channels.controller.js';
+import { ChooseSlackChannel, GetSlackChannel, ListSlackChannels } from './application/slack-channels.js';
+import type { SlackChannelBindings, SlackChannelDirectory, TeamProductDirectory } from './application/ports/slack-channels.js';
+import { MongoSlackChannelBindings, SlackChannelBindingSchema } from './infrastructure/persistence/mongo-slack-channel-bindings.js';
+import type { SlackChannelBindingDoc } from './infrastructure/persistence/mongo-slack-channel-bindings.js';
+import { ProductsTeamProductDirectory } from './infrastructure/team-product.directory.js';
+import { WebApiSlackChannelDirectory } from './infrastructure/web-api/slack-channel-directory.js';
 import { InstallationSlackApp } from './infrastructure/installation-slack-app.js';
 import { installationSlackAppModelOf, MongoInstallationSlackAppStore } from './infrastructure/persistence/installation-slack-app.store.js';
 import { slackConfig } from './infrastructure/slack.config.js';
@@ -31,15 +46,15 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { INSTALLATION_SLACK_APP, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
+import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
 /**
  * Slack, an optional integration of the agents (ADR-0037, ADR-0054): the installation's own app, its two tokens saved sealed from the «Instalación» page. An
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, SharedModule, SecretSealingModule, IdentityModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
-  controllers: [SlackAppController],
+  imports: [MongoModule, SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
     SingleModeGuard,
@@ -71,6 +86,26 @@ import { INSTALLATION_SLACK_APP, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SIN
       inject: [INSTALLATION_SLACK_APP, DIRECTORY_CONNECTION, SLACK_ENVELOPE_SINK, CLOCK, slackConfig.KEY],
     },
     SlackConnectionLifecycle,
+    // docs/06: the channel of each product, team and the triage queue, chosen from the channels the bot was invited to.
+    {
+      provide: SLACK_CHANNEL_DIRECTORY,
+      useFactory: (clients: SlackWebClients, app: InstallationSlackApp): SlackChannelDirectory => new WebApiSlackChannelDirectory(clients, app),
+      inject: [SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP],
+    },
+    {
+      provide: SLACK_CHANNEL_BINDINGS,
+      useFactory: (models: TenantModels, tenants: TenantContext): SlackChannelBindings =>
+        new MongoSlackChannelBindings(new TenantScopedCollection(models.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    { provide: SLACK_TEAM_PRODUCTS, useFactory: (teams: TeamRepository): TeamProductDirectory => new ProductsTeamProductDirectory(teams), inject: [TEAM_REPOSITORY] },
+    { provide: ListSlackChannels, useFactory: (directory: SlackChannelDirectory) => new ListSlackChannels(directory), inject: [SLACK_CHANNEL_DIRECTORY] },
+    { provide: GetSlackChannel, useFactory: (bindings: SlackChannelBindings, teams: TeamProductDirectory) => new GetSlackChannel(bindings, teams), inject: [SLACK_CHANNEL_BINDINGS, SLACK_TEAM_PRODUCTS] },
+    {
+      provide: ChooseSlackChannel,
+      useFactory: (bindings: SlackChannelBindings, directory: SlackChannelDirectory, teams: TeamProductDirectory, clock: Clock) => new ChooseSlackChannel(bindings, directory, teams, clock),
+      inject: [SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_TEAM_PRODUCTS, CLOCK],
+    },
   ],
   exports: [INSTALLATION_SLACK_APP],
 })
