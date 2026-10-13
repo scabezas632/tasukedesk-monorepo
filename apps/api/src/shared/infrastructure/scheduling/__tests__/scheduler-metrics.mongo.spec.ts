@@ -5,10 +5,11 @@ import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
+import { ManualTimeLimit } from '../../../../../test/fakes/manual-time-limit.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
-import { GAUGE_LOCATION_MAX_MS } from '../../../application/metrics.js';
+import type { TimeLimit } from '../../../application/metrics.js';
 import { PermanentHandlerError } from '../../../application/permanent-handler-error.js';
 import { TaskOutcome } from '../../../application/scheduled-task-handler.js';
 import type { ScheduledTaskHandler } from '../../../application/scheduled-task-handler.js';
@@ -33,16 +34,6 @@ import {
   SCHEDULER_RUNS,
 } from '../scheduler.metrics.js';
 
-
-/**
- * The healthy location reads a real database, which takes real time: the fake clock may only jump once its read settled, or its own time limit would fire too.
- * The cached read holds one timer, and each location's read one until it settles: two are left when only the stuck location still runs (one before the
- * locations are read, four while they all run). `vi.waitFor` polls on the real timers.
- */
-const onlyTheStuckLocationLeft = () =>
-  vi.waitFor(() => {
-    expect(vi.getTimerCount()).toBe(2);
-  });
 
 describe('scheduler metrics (SP-14)', () => {
   let db: TestDatabase;
@@ -130,8 +121,8 @@ describe('scheduler metrics (SP-14)', () => {
   });
 
   describe('gauges read from scheduled_tasks', () => {
-    const gauges = (locations: TaskLocations = singleTaskStore(model), logger = new FakeAppLogger()) => {
-      registerSchedulerGauges(metrics, new MongoSchedulerGauges(locations, clock, logger), clock);
+    const gauges = (locations: TaskLocations = singleTaskStore(model), logger = new FakeAppLogger(), timeLimit?: TimeLimit) => {
+      registerSchedulerGauges(metrics, new MongoSchedulerGauges(locations, clock, logger, timeLimit), clock);
       return metrics;
     };
 
@@ -185,10 +176,6 @@ describe('scheduler metrics (SP-14)', () => {
     });
 
     describe('when a tenant location cannot be read', () => {
-      afterEach(() => {
-        vi.useRealTimers();
-      });
-
       /** The healthy store, one whose database refuses, and one whose connection never answers. */
       const locations = (keys: readonly string[]): TaskLocations => ({
         all: () => Promise.resolve(keys),
@@ -201,14 +188,13 @@ describe('scheduler metrics (SP-14)', () => {
       });
 
       it('reports what the healthy locations hold, and logs each location left out by the error class only', async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const time = new ManualTimeLimit();
         await schedule({ type: 'ticketing.deliver-reply', runAt: new Date(clock.now().getTime() - 20_000) });
         const logger = new FakeAppLogger();
-        const read = gauges(locations(['stuck', 'healthy', 'refusing']), logger);
+        const read = gauges(locations(['stuck', 'healthy', 'refusing']), logger, time.limit);
 
         const due = read.read(SCHEDULER_DUE_TASKS);
-        await onlyTheStuckLocationLeft();
-        await vi.advanceTimersByTimeAsync(GAUGE_LOCATION_MAX_MS);
+        await time.expireWhenOnly(1);
         expect(await due).toEqual([{ value: 1, labels: { type: 'ticketing.deliver-reply' } }]);
         expect(logger.warnings).toEqual([
           { event: 'metrics_gauge_location_failed', fields: { gauge: 'scheduler', error: 'GaugeReadTimeoutError' } },

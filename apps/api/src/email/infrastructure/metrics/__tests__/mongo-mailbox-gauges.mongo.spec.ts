@@ -1,26 +1,16 @@
 import type { Model } from 'mongoose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
+import { ManualTimeLimit } from '../../../../../test/fakes/manual-time-limit.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { GAUGE_LOCATION_MAX_MS } from '../../../../shared/application/metrics.js';
 import { SUPPORT_MAILBOXES } from '../../../application/email-intake.metrics.js';
 import { SupportMailboxSchema } from '../../persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from '../../persistence/support-mailbox.schema.js';
 import { MongoMailboxGauges, registerMailboxGauges } from '../mongo-mailbox-gauges.js';
 
-
-/**
- * The healthy location reads a real database, which takes real time: the fake clock may only jump once its read settled, or its own time limit would fire too.
- * The cached read holds one timer, and each location's read one until it settles: two are left when only the stuck location still runs (one before the
- * locations are read, four while they all run). `vi.waitFor` polls on the real timers.
- */
-const onlyTheStuckLocationLeft = () =>
-  vi.waitFor(() => {
-    expect(vi.getTimerCount()).toBe(2);
-  });
 
 describe('the support mailboxes gauge (SP-14): how many are connected, and how many lost their grant', () => {
   let db: TestDatabase;
@@ -53,10 +43,6 @@ describe('the support mailboxes gauge (SP-14): how many are connected, and how m
   });
 
   describe('when a tenant location cannot be read', () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     /** The healthy location, one whose aggregation hits its time limit on the server, and one whose connection never answers. */
     const mailboxesAt = (location: string): Promise<Model<SupportMailboxDoc>> => {
       if (location === 'healthy') return Promise.resolve(model);
@@ -65,15 +51,14 @@ describe('the support mailboxes gauge (SP-14): how many are connected, and how m
     };
 
     it('counts the healthy locations and logs each location left out by the error class only', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const time = new ManualTimeLimit();
       await db.connection.collection('support_mailboxes').insertMany([{ status: 'CONNECTED' }]);
       const logger = new FakeAppLogger();
       const metrics = new FakeMetrics();
-      registerMailboxGauges(metrics, new MongoMailboxGauges(() => Promise.resolve(['slow', 'healthy', 'stuck']), mailboxesAt, logger), clock);
+      registerMailboxGauges(metrics, new MongoMailboxGauges(() => Promise.resolve(['slow', 'healthy', 'stuck']), mailboxesAt, logger, time.limit), clock);
 
       const read = metrics.read(SUPPORT_MAILBOXES);
-      await onlyTheStuckLocationLeft();
-      await vi.advanceTimersByTimeAsync(GAUGE_LOCATION_MAX_MS);
+      await time.expireWhenOnly(1);
       expect(await read).toEqual([
         { value: 0, labels: { status: 'NOT_CONNECTED' } },
         { value: 1, labels: { status: 'CONNECTED' } },

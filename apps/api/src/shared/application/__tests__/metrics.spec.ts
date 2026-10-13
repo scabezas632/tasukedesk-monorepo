@@ -88,24 +88,44 @@ describe('cachedRead: a gauge that costs a query is read at most once per window
       vi.useRealTimers();
     });
 
-    // A hung query must not hang every later scrape on the same shared read: it is abandoned at its time limit and the next scrape reads again.
-    it('is abandoned at its time limit, for every scrape that shared it, and the next scrape reads again', async () => {
+    // A hung query must not hang every later scrape on the same shared read: it is abandoned at its time limit, for every scrape that shared it.
+    it('is abandoned at its time limit, for every scrape that shared it', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const clock = new FakeClock(new Date('2026-10-13T10:00:00Z'));
-      let reads = 0;
-      const read = cachedRead(() => {
-        reads += 1;
-        return reads === 1 ? new Promise<never>(() => undefined) : Promise.resolve([{ value: reads, labels: {} }]);
-      }, { clock, ttlMs: 15_000 });
+      const read = cachedRead(() => new Promise<never>(() => undefined), { clock, ttlMs: 15_000 });
 
       const first = expect(read()).rejects.toBeInstanceOf(GaugeReadTimeoutError);
       const second = expect(read()).rejects.toBeInstanceOf(GaugeReadTimeoutError);
       await vi.advanceTimersByTimeAsync(GAUGE_READ_MAX_MS);
       await first;
       await second;
+    });
+
+    // An abandoned read is not cancelled: issuing another one on every scrape would pile them up on a database that never answers.
+    it('is never issued again while it has not settled: later scrapes wait on it, and the one after it settles reads again', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const clock = new FakeClock(new Date('2026-10-13T10:00:00Z'));
+      let reads = 0;
+      let settle: (value: Array<{ value: number; labels: Record<string, never> }>) => void = () => undefined;
+      const read = cachedRead(() => {
+        reads += 1;
+        return reads === 1 ? new Promise((resolve) => (settle = resolve)) : Promise.resolve([{ value: reads, labels: {} }]);
+      }, { clock, ttlMs: 15_000 });
+
+      for (let scrape = 0; scrape < 3; scrape += 1) {
+        const abandoned = expect(read()).rejects.toBeInstanceOf(GaugeReadTimeoutError);
+        await vi.advanceTimersByTimeAsync(GAUGE_READ_MAX_MS);
+        await abandoned;
+        clock.advance({ seconds: 15 });
+      }
       expect(reads).toBe(1);
 
+      const late = read();
+      settle([{ value: 1, labels: {} }]);
+      expect(await late).toEqual([{ value: 1, labels: {} }]);
+      clock.advance({ seconds: 15 });
       expect(await read()).toEqual([{ value: 2, labels: {} }]);
+      expect(reads).toBe(2);
     });
   });
 });

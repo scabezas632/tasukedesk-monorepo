@@ -1,8 +1,9 @@
 import { isTaskType } from '../../application/scheduler.js';
 import type { AppLogger } from '../../application/app-logger.js';
 import type { Clock } from '../../kernel/clock.js';
-import { readEachLocation } from '../metrics/read-each-location.js';
+import { EachLocationReader } from '../metrics/read-each-location.js';
 import { GAUGE_QUERY_MAX_MS, OTHER_LABEL_VALUE } from '../../application/metrics.js';
+import type { TimeLimit } from '../../application/metrics.js';
 import { ScheduledTaskStatus } from './scheduled-task.schema.js';
 import type { TaskLocations } from './scheduled-task-runner.js';
 
@@ -27,18 +28,23 @@ const typeKey = (type: unknown): string => (isTaskType(type) ? type : OTHER_LABE
  * The gauges of the scheduler (SP-14), read from `scheduled_tasks` of every tenant location, across tenants by design like the runner: the tasks that are due
  * and wait for a runner (and since when), and the `FAILED` ones that are kept until someone decides. Two aggregations per location on the `status, runAt`
  * index, grouped by type: never a document, a payload or a tenant id leaves the database. The locations are read at once and on their own
- * (`readEachLocation`): one that fails or hangs is left out and logged, and the others still give their reading.
+ * (`EachLocationReader`): one that fails or hangs is left out and logged, and the others still give their reading.
  */
 export class MongoSchedulerGauges {
+  private readonly reader: EachLocationReader<string>;
+
   constructor(
     private readonly locations: TaskLocations,
     private readonly clock: Clock,
-    private readonly logger: AppLogger,
-  ) {}
+    logger: AppLogger,
+    timeLimit?: TimeLimit,
+  ) {
+    this.reader = new EachLocationReader('scheduler', logger, timeLimit);
+  }
 
   async read(): Promise<SchedulerSnapshot> {
     const at = this.clock.now();
-    const readings = await readEachLocation('scheduler', await this.locations.all(), (location) => this.readAt(location, at), this.logger);
+    const readings = await this.reader.read(await this.locations.all(), (location) => this.readAt(location, at));
     const due = new Map<string, { due: number; oldestRunAt: Date }>();
     const failed = new Map<string, number>();
     for (const { dueRows, failedRows } of readings) {

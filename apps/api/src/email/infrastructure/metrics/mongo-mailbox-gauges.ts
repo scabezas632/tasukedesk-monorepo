@@ -1,9 +1,9 @@
 import type { Model } from 'mongoose';
 import { cachedRead, GAUGE_CACHE_MS, GAUGE_QUERY_MAX_MS } from '../../../shared/application/metrics.js';
-import type { Metrics } from '../../../shared/application/metrics.js';
+import type { Metrics, TimeLimit } from '../../../shared/application/metrics.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
-import { readEachLocation } from '../../../shared/infrastructure/metrics/read-each-location.js';
+import { EachLocationReader } from '../../../shared/infrastructure/metrics/read-each-location.js';
 import { MAILBOX_STATUSES } from '../../domain/support-mailbox.js';
 import type { MailboxStatus } from '../../domain/support-mailbox.js';
 import { SUPPORT_MAILBOXES } from '../../application/email-intake.metrics.js';
@@ -11,20 +11,25 @@ import type { SupportMailboxDoc } from '../persistence/support-mailbox.schema.js
 
 /**
  * The support mailboxes of every tenant location counted by status (SP-14), across tenants by design: one aggregation per location over a small collection,
- * the status only, never an address or a tenant. The locations are read at once and on their own (`readEachLocation`): one that fails or hangs is left out
+ * the status only, never an address or a tenant. The locations are read at once and on their own (`EachLocationReader`): one that fails or hangs is left out
  * and logged, and the others still give their counts.
  */
 export class MongoMailboxGauges<L = string> {
+  private readonly reader: EachLocationReader<L>;
+
   /** `locations`: every tenant location; `mailboxesAt`: the `support_mailboxes` of one (the registry's, in production). */
   constructor(
     private readonly locations: () => Promise<readonly L[]>,
     private readonly mailboxesAt: (location: L) => Promise<Model<SupportMailboxDoc>>,
-    private readonly logger: AppLogger,
-  ) {}
+    logger: AppLogger,
+    timeLimit?: TimeLimit,
+  ) {
+    this.reader = new EachLocationReader('mailboxes', logger, timeLimit);
+  }
 
   async read(): Promise<ReadonlyMap<MailboxStatus, number>> {
     const counts = new Map<MailboxStatus, number>(MAILBOX_STATUSES.map((status) => [status, 0]));
-    const readings = await readEachLocation('mailboxes', await this.locations(), (location) => this.readAt(location), this.logger);
+    const readings = await this.reader.read(await this.locations(), (location) => this.readAt(location));
     for (const rows of readings) {
       for (const row of rows) {
         const status = MAILBOX_STATUSES.find((known) => known === row._id);

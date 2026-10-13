@@ -1,28 +1,19 @@
 import type { Model } from 'mongoose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
-import { GAUGE_LOCATION_MAX_MS } from '../../../application/metrics.js';
+import { ManualTimeLimit } from '../../../../../test/fakes/manual-time-limit.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { OutboxSchema, OutboxStatus } from '../../persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../persistence/outbox.schema.js';
 import { singleOutbox } from '../in-process-event-dispatcher.js';
 import type { OutboxLocations } from '../in-process-event-dispatcher.js';
+import type { TimeLimit } from '../../../application/metrics.js';
 import { MongoOutboxGauges } from '../outbox-gauges.js';
 import { OUTBOX_FAILED_EVENTS, OUTBOX_OLDEST_DUE_AGE, OUTBOX_PENDING_EVENTS, registerOutboxGauges } from '../outbox.metrics.js';
 
-
-/**
- * The healthy location reads a real database, which takes real time: the fake clock may only jump once its read settled, or its own time limit would fire too.
- * The cached read holds one timer, and each location's read one until it settles: two are left when only the stuck location still runs (one before the
- * locations are read, four while they all run). `vi.waitFor` polls on the real timers.
- */
-const onlyTheStuckLocationLeft = () =>
-  vi.waitFor(() => {
-    expect(vi.getTimerCount()).toBe(2);
-  });
 
 describe('outbox gauges (SP-14): what the dispatcher has not delivered yet', () => {
   let db: TestDatabase;
@@ -46,9 +37,9 @@ describe('outbox gauges (SP-14): what the dispatcher has not delivered yet', () 
   const rows = (...docs: Array<{ status: string; dueInMs: number }>) =>
     db.connection.collection('outbox').insertMany(docs.map(({ status, dueInMs }) => ({ status, nextAttemptAt: new Date(clock.now().getTime() + dueInMs) })));
 
-  const metricsOver = (locations: OutboxLocations = singleOutbox(outbox), logger = new FakeAppLogger()) => {
+  const metricsOver = (locations: OutboxLocations = singleOutbox(outbox), logger = new FakeAppLogger(), timeLimit?: TimeLimit) => {
     const metrics = new FakeMetrics();
-    registerOutboxGauges(metrics, new MongoOutboxGauges(locations, clock, logger), clock);
+    registerOutboxGauges(metrics, new MongoOutboxGauges(locations, clock, logger, timeLimit), clock);
     return metrics;
   };
 
@@ -77,10 +68,6 @@ describe('outbox gauges (SP-14): what the dispatcher has not delivered yet', () 
 
   // One unreachable database must not blind the operator to the others: each location is read on its own, and one that fails or hangs is left out.
   describe('when a tenant location cannot be read', () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     /** The healthy outbox, one whose database refuses, and one whose connection never answers. */
     const locations = (keys: readonly string[]): OutboxLocations => ({
       all: () => Promise.resolve(keys),
@@ -93,14 +80,13 @@ describe('outbox gauges (SP-14): what the dispatcher has not delivered yet', () 
     });
 
     it('reports what the healthy locations hold, and logs each location left out by the error class only', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const time = new ManualTimeLimit();
       await rows({ status: OutboxStatus.PENDING, dueInMs: -30_000 }, { status: OutboxStatus.FAILED, dueInMs: -30_000 });
       const logger = new FakeAppLogger();
-      const metrics = metricsOver(locations(['refusing', 'healthy', 'stuck']), logger);
+      const metrics = metricsOver(locations(['refusing', 'healthy', 'stuck']), logger, time.limit);
 
       const pending = metrics.read(OUTBOX_PENDING_EVENTS);
-      await onlyTheStuckLocationLeft();
-      await vi.advanceTimersByTimeAsync(GAUGE_LOCATION_MAX_MS);
+      await time.expireWhenOnly(1);
       expect(await pending).toEqual([{ value: 1, labels: {} }]);
       expect(await metrics.read(OUTBOX_OLDEST_DUE_AGE)).toEqual([{ value: 30, labels: {} }]);
       expect(await metrics.read(OUTBOX_FAILED_EVENTS)).toEqual([{ value: 1, labels: {} }]);

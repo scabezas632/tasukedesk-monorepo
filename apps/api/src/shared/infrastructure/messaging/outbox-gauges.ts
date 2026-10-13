@@ -1,8 +1,9 @@
 import type { AppLogger } from '../../application/app-logger.js';
 import type { Clock } from '../../kernel/clock.js';
-import { readEachLocation } from '../metrics/read-each-location.js';
+import { EachLocationReader } from '../metrics/read-each-location.js';
 import { OutboxStatus } from '../persistence/outbox.schema.js';
 import { GAUGE_QUERY_MAX_MS } from '../../application/metrics.js';
+import type { TimeLimit } from '../../application/metrics.js';
 import type { OutboxLocations } from './in-process-event-dispatcher.js';
 
 export interface OutboxSnapshot {
@@ -17,19 +18,24 @@ export interface OutboxSnapshot {
 
 /**
  * The gauges of the outbox (SP-14), read from the outbox of every tenant location, across tenants by design like the dispatcher: counts and one date on the
- * `status, nextAttemptAt` index, never a document. The locations are read at once and on their own (`readEachLocation`): one that fails or hangs is left
+ * `status, nextAttemptAt` index, never a document. The locations are read at once and on their own (`EachLocationReader`): one that fails or hangs is left
  * out and logged, and the others still give their reading.
  */
 export class MongoOutboxGauges {
+  private readonly reader: EachLocationReader<string>;
+
   constructor(
     private readonly locations: OutboxLocations,
     private readonly clock: Clock,
-    private readonly logger: AppLogger,
-  ) {}
+    logger: AppLogger,
+    timeLimit?: TimeLimit,
+  ) {
+    this.reader = new EachLocationReader('outbox', logger, timeLimit);
+  }
 
   async read(): Promise<OutboxSnapshot> {
     const at = this.clock.now();
-    const readings = await readEachLocation('outbox', await this.locations.all(), (location) => this.readAt(location, at), this.logger);
+    const readings = await this.reader.read(await this.locations.all(), (location) => this.readAt(location, at));
     let pending = 0;
     let failed = 0;
     let oldestDueAt: Date | null = null;
