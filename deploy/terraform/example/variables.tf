@@ -161,3 +161,39 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "atlas_enabled" {
+  description = "Create the MongoDB Atlas cluster, its user and a PrivateLink endpoint with ../atlas. False: bring MONGODB_URI yourself (docs/15)."
+  type        = bool
+  default     = false
+}
+
+variable "atlas_project_id" {
+  description = "With atlas_enabled: existing Atlas project. Null: a project is created in atlas_org_id."
+  type        = string
+  default     = null
+}
+
+variable "atlas_org_id" {
+  description = "With atlas_enabled and no atlas_project_id: Atlas organization of the new project."
+  type        = string
+  default     = null
+}
+
+variable "atlas_cluster_name" {
+  description = "With atlas_enabled: name of the Atlas cluster."
+  type        = string
+  default     = "tasuke-desk"
+}
+
+variable "atlas_instance_size" {
+  description = "With atlas_enabled: dedicated tier of the cluster (M10 or larger)."
+  type        = string
+  default     = "M10"
+}
+
+variable "atlas_privatelink_subnet_ids" {
+  description = "With atlas_enabled: private subnets for the Atlas endpoint. Empty: the EKS cluster's subnets."
+  type        = list(string)
+  default     = []
+}

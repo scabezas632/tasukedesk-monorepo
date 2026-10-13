@@ -1,12 +1,13 @@
 # Example: Tasuke Desk on an existing EKS cluster with MongoDB Atlas (docs/15-despliegue-en-kubernetes.md), on ONE
 # public name (ADR-0052). A reference, not a module: the modules are ../attachments-bucket, ../dns-zone,
-# ../acm-certificate and ../external-dns, which a company's own Terraform sources pinned by release tag:
+# ../acm-certificate, ../external-dns and, optionally, ../atlas, which a company's own Terraform sources pinned by release tag:
 #   source = "git::https://github.com/<org>/<repo>.git//deploy/terraform/<module>?ref=vX.Y.Z"
 # It assumes, before the first apply:
 # - the AWS Load Balancer Controller in the cluster;
 # - the namespace and the API's Secret in it (MONGODB_URI and the client secret of the identity provider), for
 #   example synchronised from AWS Secrets Manager by the External Secrets Operator. Terraform never sees a secret
-#   value here; the chart generates the installation's own keys.
+#   value here; the chart generates the installation's own keys. With atlas_enabled, the module creates the cluster and
+#   its user, and the sensitive `atlas_mongodb_uri` output is the MONGODB_URI to put in that Secret (docs/15).
 # With dns_zone_name: the zone, the certificate and external-dns are created too; then create the NS record of the
 # `delegation_records` output at the parent domain's DNS provider, once.
 
@@ -72,6 +73,29 @@ module "attachments_bucket" {
   namespace            = var.namespace
   service_account_name = local.api_service_account
   tags                 = var.tags
+}
+
+# Optional: MongoDB Atlas (../atlas), reached from the EKS VPC through PrivateLink. Credentials from the environment
+# (MONGODB_ATLAS_CLIENT_ID and MONGODB_ATLAS_CLIENT_SECRET of an Atlas service account); without atlas_enabled the
+# provider is never used.
+provider "mongodbatlas" {}
+
+module "atlas" {
+  source = "../atlas"
+  count  = var.atlas_enabled ? 1 : 0
+
+  project_id     = var.atlas_project_id
+  org_id         = var.atlas_org_id
+  cluster_name   = var.atlas_cluster_name
+  instance_size  = var.atlas_instance_size
+  aws_region     = var.region
+  database_name  = "tasuke"
+  network_access = "privatelink"
+  vpc_id         = data.aws_eks_cluster.this.vpc_config[0].vpc_id
+  # The cluster's subnets unless given; the nodes reach the endpoint through the EKS cluster security group.
+  privatelink_subnet_ids                 = coalescelist(var.atlas_privatelink_subnet_ids, tolist(data.aws_eks_cluster.this.vpc_config[0].subnet_ids))
+  privatelink_allowed_security_group_ids = [data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id]
+  tags                                   = var.tags
 }
 
 provider "helm" {

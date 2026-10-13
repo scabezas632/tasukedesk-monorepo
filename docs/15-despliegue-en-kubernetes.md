@@ -33,7 +33,8 @@ Google.
    da el registro NS que hay que crear **una sola vez** en el proveedor de DNS actual de `tuempresa.com`;
    `acm-certificate` emite el certificado validado por DNS en esa zona; `external-dns` crea y mantiene el registro que
    apunta al ALB.
-2. Un Secret con `MONGODB_URI` y `GOOGLE_CLIENT_SECRET` (paso 3).
+2. Un Secret con `MONGODB_URI` y `GOOGLE_CLIENT_SECRET` (paso 3). Opcional: el módulo `atlas` crea el cluster de
+   Atlas, su usuario y el acceso privado desde la VPC, y da la `MONGODB_URI` ([Atlas con Terraform](#atlas-con-terraform-opcional)).
 3. `helm upgrade --install` con `publicUrl`, el `clientId` y el dominio de Google, el ARN del certificado e
    `ingress.externalDns.enabled: true` (pasos 5 y 6).
 4. Abrir `https://desk.tuempresa.com/setup` y escribir el código de configuración del log de la API
@@ -146,8 +147,12 @@ imágenes en los valores. `TASUKE_VERSION` queda registrada con cada migración 
 
 ## 2. MongoDB Atlas
 
+Con Terraform, el módulo `atlas` crea todo lo de este paso ([Atlas con Terraform](#atlas-con-terraform-opcional)). Para
+crearlo a mano o con otras herramientas, los requisitos:
+
 1. **Cluster:** M10 o superior, serie 8.x, en la región de EKS. Atlas solo acepta conexiones TLS y es siempre un replica
-   set, así que las transacciones que usa Tasuke funcionan sin configuración extra.
+   set, así que las transacciones que usa Tasuke funcionan sin configuración extra. Los niveles compartidos (M0, M2, M5,
+   Flex) no sirven: no admiten PrivateLink ni VPC peering y no tienen restauración continua.
 2. **Acceso de red** (Network Access), una de estas opciones, de la más a la menos aislada:
    - **PrivateLink** (private endpoint) hacia la VPC de EKS: el tráfico no sale de AWS. La cadena de conexión es la del
      endpoint privado.
@@ -276,9 +281,11 @@ module "dns_zone" {
 | `dns-zone` | La zona de Route 53 del subdominio delegado | `zone_id`, `name_servers`, `delegation_records` (el NS a crear una vez en el dominio padre) |
 | `acm-certificate` | El certificado del nombre, validado por DNS en esa zona | `certificate_arn` (va en `ingress.certificateArn`) |
 | `external-dns` | external-dns por `helm_release`, con un rol de IAM (IRSA) que solo cambia registros de esa zona | `role_arn`, `policy_json` |
+| `atlas` (opcional) | El cluster de MongoDB Atlas, el usuario de la API y el acceso de red desde la VPC (PrivateLink por defecto) | `mongodb_uri` (sensible, va en el Secret del paso 3), `database_names` |
 
 `deploy/terraform/example` es la única referencia que los combina: con `dns_zone_name` crea la zona, el certificado y
-external-dns, y después instala el chart en un solo nombre. Validados con `terraform fmt` y `terraform validate`.
+external-dns, con `atlas_enabled` el cluster de Atlas, y después instala el chart en un solo nombre. Validados con
+`terraform fmt` y `terraform validate`.
 
 ### Bucket de adjuntos
 
@@ -317,6 +324,60 @@ región, el prefijo y la clave KMS van en `api.attachments` (paso 5).
 4. En el chart, `ingress.externalDns.enabled: true`: la Ingress lleva las anotaciones
    `external-dns.alpha.kubernetes.io/hostname` y `…/ttl`, y external-dns crea el registro hacia el ALB apenas existe.
 
+### Atlas con Terraform (opcional)
+
+`atlas` usa el proveedor oficial `mongodb/mongodbatlas` (2.x) y, para la red, el `aws` del llamador. Las credenciales de
+Atlas no van en el código: una cuenta de servicio de la organización (`MONGODB_ATLAS_CLIENT_ID` y
+`MONGODB_ATLAS_CLIENT_SECRET` en el entorno de quien corre Terraform) con el rol `Organization Project Creator` si el
+módulo crea el proyecto, o `Project Owner` sobre un proyecto existente.
+
+```hcl
+module "atlas" {
+  source = "git::https://github.com/<org>/<repo>.git//deploy/terraform/atlas?ref=vX.Y.Z"
+
+  project_id = "<id del proyecto de Atlas>" # o org_id para crear uno
+  aws_region = "sa-east-1"                  # la región de EKS
+  vpc_id     = "<VPC de EKS>"
+
+  privatelink_subnet_ids                 = ["<subred privada 1>", "<subred privada 2>"]
+  privatelink_allowed_security_group_ids = ["<grupo de seguridad del cluster de EKS>"]
+}
+```
+
+Qué crea:
+
+- **Cluster** dedicado (`instance_size`, por defecto `M10`; los compartidos se rechazan), replica set de tres nodos en
+  la región de EKS, serie `8.0`, TLS 1.2 o posterior, escalado automático del disco, Cloud Backup con restauración
+  continua y protección contra el borrado (`termination_protection`, encendida por defecto: `terraform destroy` falla
+  hasta apagarla).
+- **Usuario de la base** de la API: `readWrite` sobre `database_name` (por defecto `tasuke`) y `<database_name>_directory`,
+  nada más, y válido solo en este cluster. La contraseña es aleatoria (32 letras y dígitos) o la de `database_password`.
+- **Acceso de red** (`network_access`), nunca abierto a todo internet:
+
+  | Valor | Qué crea | Entradas |
+  |---|---|---|
+  | `privatelink` (por defecto, recomendado) | El endpoint de Atlas en la región, un endpoint de interfaz en la VPC con su grupo de seguridad (TCP 1024–65535 solo desde los grupos o CIDR dados) y la conexión entre ambos | `vpc_id`, `privatelink_subnet_ids`, `privatelink_allowed_security_group_ids` o `privatelink_allowed_cidr_blocks` |
+  | `vpc_peering` | El contenedor de red de Atlas, el peering aceptado, las rutas al CIDR de Atlas y el CIDR de la VPC en la lista de acceso | `vpc_id`, `vpc_cidr_block`, `route_table_ids`, `atlas_cidr_block` (un /21 que no se superponga con la VPC; no cambia después del primer cluster) |
+  | `ip_access_list` | Solo la lista de acceso, con las direcciones dadas (por ejemplo las IP elásticas de los NAT Gateways, en `/32`); `/0` se rechaza | `ip_access_list` |
+
+Salidas: `mongodb_uri` (sensible) es la `MONGODB_URI` completa, `mongodb+srv://<usuario>:<contraseña>@<host>/tasuke?retryWrites=true&w=majority&appName=tasuke-desk`,
+con el host privado del endpoint o del peering; `database_names`, `database_username`, `project_id` y `cluster_name`.
+Con PrivateLink la cadena solo resuelve dentro de la VPC (los pods la usan; `api doctor` lo comprueba,
+[14](14-operacion.md#diagnóstico)). Si Atlas todavía no publicó la cadena privada (el endpoint o el peering siguen
+pendientes), el `apply` falla con ese mensaje: repetirlo cuando estén disponibles.
+
+La cadena va al Secret de la API (paso 3). Con el ejemplo y Secrets Manager:
+
+```bash
+terraform output -raw atlas_mongodb_uri \
+  | jq -R --arg google "<secreto del cliente OAuth>" '{MONGODB_URI: ., GOOGLE_CLIENT_SECRET: $google}' > tasuke-api.json
+aws secretsmanager put-secret-value --secret-id tasuke/api --secret-string file://tasuke-api.json
+shred -u tasuke-api.json
+```
+
+La contraseña queda en el estado de Terraform (como cualquier secreto que Terraform crea): el estado va a un backend
+cifrado y con acceso restringido, nunca a git.
+
 ### Requisitos sin los módulos
 
 Para un equipo que arma lo mismo con sus propias herramientas:
@@ -352,6 +413,9 @@ Para un equipo que arma lo mismo con sus propias herramientas:
   `--domain-filter=<subdominio>` y `--zone-id-filter=<id de la zona>`.
 - **Registros DNS:** el registro del nombre (`desk.tuempresa.com`) como alias o CNAME al nombre del ALB, y el CNAME de
   validación de ACM; o, delegando, un registro NS del subdominio en el dominio padre.
+- **MongoDB Atlas:** los del [paso 2](#2-mongodb-atlas): un cluster dedicado (M10 o superior, replica set, así que con
+  transacciones), acceso por PrivateLink, VPC peering o una lista de IP sin `0.0.0.0/0`, y un usuario con `readWrite`
+  sobre `<base>` y `<base>_directory` y nada más.
 - **Valores del chart:** `publicUrl`, `api.existingSecret`, `api.trustedProxies`, `api.env.AGENT_IDENTITY_PROVIDERS`,
   `ingress.certificateArn` y, con external-dns, `ingress.externalDns.enabled: true` (paso 5).
 
