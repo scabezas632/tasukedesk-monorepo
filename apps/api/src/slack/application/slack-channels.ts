@@ -1,4 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import { ProductNotFoundError } from '../../products/domain/product.errors.js';
 import { TeamNotFoundError } from '../../products/domain/team.errors.js';
 import { hasAtLeast, isTenantAdmin, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
@@ -12,7 +13,7 @@ import { SlackChannelAdministrationNotAllowedError, SlackChannelNotAvailableErro
 import type { SlackNotConnectedError, SlackUnavailableError } from '../domain/slack.errors.js';
 import { isSlackChannelId, slackChannelKeyOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding, SlackChannelTarget } from '../domain/slack-channel-binding.js';
-import type { SlackChannel, SlackChannelBindings, SlackChannelDirectory, TeamProductDirectory } from './ports/slack-channels.js';
+import type { SlackChannel, SlackChannelBindings, SlackChannelDirectory, SlackTargetDirectory } from './ports/slack-channels.js';
 
 const isProductAdmin = (actor: ActorRef, productId: string): boolean => actor.type === 'AGENT' && roleIn(actor, productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
 const memberRead = new ProductMemberReadPolicy();
@@ -24,14 +25,14 @@ export interface ChosenSlackChannel {
 
 const viewOf = (binding: SlackChannelBinding | undefined): ChosenSlackChannel => ({ channel: binding === undefined ? null : { id: binding.channelId, name: binding.channelName, external: binding.external } });
 
-type TargetError = ProductAdministrationNotAllowedError | InsufficientRoleError | TeamNotFoundError;
+type TargetError = ProductAdministrationNotAllowedError | InsufficientRoleError | TeamNotFoundError | ProductNotFoundError;
 
 /**
  * Who may read and who may choose the channel of a target, and its canonical form. A product's or a team's channel is configuration of the product: read
  * by its members (ADR-0038), chosen by its PRODUCT_ADMIN (ADR-0017: the organization administrator without a role in it does not run it). The triage
  * channel is a platform setting (docs/06): the organization administrator's. Roles come from Tasuke, never from Slack (golden rule 9).
  */
-async function authorize(actor: ActorRef, target: SlackChannelTarget, access: 'READ' | 'CHOOSE', teams: TeamProductDirectory): Promise<Result<SlackChannelTarget, TargetError>> {
+async function authorize(actor: ActorRef, target: SlackChannelTarget, access: 'READ' | 'CHOOSE', teams: SlackTargetDirectory): Promise<Result<SlackChannelTarget, TargetError>> {
   if (target.kind === 'TRIAGE') return isTenantAdmin(actor) ? Ok(target) : Err(new InsufficientRoleError('TENANT_ADMIN'));
   let productId: string | undefined;
   let canonical: SlackChannelTarget;
@@ -47,9 +48,11 @@ async function authorize(actor: ActorRef, target: SlackChannelTarget, access: 'R
   }
   if (access === 'READ') {
     const read = memberRead.check(actor, productId);
-    return read.isErr() ? read : Ok(canonical);
-  }
-  return isProductAdmin(actor, productId) ? Ok(canonical) : Err(new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'));
+    if (read.isErr()) return read;
+  } else if (!isProductAdmin(actor, productId)) return Err(new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'));
+  // After the policy, so a non-member learns nothing: a role that names a product the organization does not have (ADR-0030) reaches nothing.
+  if (target.kind === 'PRODUCT' && !(await teams.productExists(productId))) return Err(new ProductNotFoundError(productId));
+  return Ok(canonical);
 }
 
 /**
@@ -76,7 +79,7 @@ export class ListSlackChannels {
 export class GetSlackChannel {
   constructor(
     private readonly bindings: SlackChannelBindings,
-    private readonly teams: TeamProductDirectory,
+    private readonly teams: SlackTargetDirectory,
   ) {}
 
   async execute(query: { readonly actor: ActorRef; readonly target: SlackChannelTarget }): Promise<Result<ChosenSlackChannel, TargetError>> {
@@ -98,7 +101,7 @@ export class ChooseSlackChannel {
   constructor(
     private readonly bindings: SlackChannelBindings,
     private readonly directory: SlackChannelDirectory,
-    private readonly teams: TeamProductDirectory,
+    private readonly teams: SlackTargetDirectory,
     private readonly clock: Clock,
   ) {}
 

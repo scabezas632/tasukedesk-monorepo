@@ -66,10 +66,10 @@ import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp } from './application/
 import { SlackAppController } from './infrastructure/http/slack-app.controller.js';
 import { SlackChannelsController, SlackTriageChannelController } from './infrastructure/http/slack-channels.controller.js';
 import { ChooseSlackChannel, GetSlackChannel, ListSlackChannels } from './application/slack-channels.js';
-import type { SlackChannelBindings, SlackChannelDirectory, TeamProductDirectory } from './application/ports/slack-channels.js';
+import type { SlackChannelBindings, SlackChannelDirectory, SlackTargetDirectory } from './application/ports/slack-channels.js';
 import { MongoSlackChannelBindings, SlackChannelBindingSchema } from './infrastructure/persistence/mongo-slack-channel-bindings.js';
 import type { SlackChannelBindingDoc } from './infrastructure/persistence/mongo-slack-channel-bindings.js';
-import { ProductsTeamProductDirectory } from './infrastructure/team-product.directory.js';
+import { ProductsSlackTargetDirectory } from './infrastructure/slack-target.directory.js';
 import { WebApiSlackChannelDirectory } from './infrastructure/web-api/slack-channel-directory.js';
 import { InstallationSlackApp } from './infrastructure/installation-slack-app.js';
 import { installationSlackAppModelOf, MongoInstallationSlackAppStore } from './infrastructure/persistence/installation-slack-app.store.js';
@@ -152,12 +152,16 @@ class SlackHandlerRegistration implements OnModuleInit {
         new MongoSlackChannelBindings(new TenantScopedCollection(models.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
-    { provide: SLACK_TEAM_PRODUCTS, useFactory: (teams: TeamRepository): TeamProductDirectory => new ProductsTeamProductDirectory(teams), inject: [TEAM_REPOSITORY] },
+    {
+      provide: SLACK_TEAM_PRODUCTS,
+      useFactory: (products: ProductRepository, teams: TeamRepository): SlackTargetDirectory => new ProductsSlackTargetDirectory(products, teams),
+      inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
+    },
     { provide: ListSlackChannels, useFactory: (directory: SlackChannelDirectory) => new ListSlackChannels(directory), inject: [SLACK_CHANNEL_DIRECTORY] },
-    { provide: GetSlackChannel, useFactory: (bindings: SlackChannelBindings, teams: TeamProductDirectory) => new GetSlackChannel(bindings, teams), inject: [SLACK_CHANNEL_BINDINGS, SLACK_TEAM_PRODUCTS] },
+    { provide: GetSlackChannel, useFactory: (bindings: SlackChannelBindings, teams: SlackTargetDirectory) => new GetSlackChannel(bindings, teams), inject: [SLACK_CHANNEL_BINDINGS, SLACK_TEAM_PRODUCTS] },
     {
       provide: ChooseSlackChannel,
-      useFactory: (bindings: SlackChannelBindings, directory: SlackChannelDirectory, teams: TeamProductDirectory, clock: Clock) => new ChooseSlackChannel(bindings, directory, teams, clock),
+      useFactory: (bindings: SlackChannelBindings, directory: SlackChannelDirectory, teams: SlackTargetDirectory, clock: Clock) => new ChooseSlackChannel(bindings, directory, teams, clock),
       inject: [SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_TEAM_PRODUCTS, CLOCK],
     },
     // ADR-0054 §5: the Slack user who acts, mapped to an active agent by e-mail. SP-19's inbound translator is its first user.

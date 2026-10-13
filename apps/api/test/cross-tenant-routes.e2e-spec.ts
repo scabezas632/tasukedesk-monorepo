@@ -111,6 +111,19 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/installation/gmail-client': () => [probe('attacker', 'GET', '/v1/installation/gmail-client', 200)],
   'PUT /v1/installation/gmail-client': () => [probe('attacker', 'PUT', '/v1/installation/gmail-client', 409, { clientId: 'hijack', clientSecret: 'hijack' })],
   'GET /v1/installation/first-steps': () => [probe('attacker', 'GET', '/v1/installation/first-steps', 200)],
+  // The installation's Slack app (ADR-0054 §3) is the installation's, like the Gmail client: read and removed by A's admin; malformed tokens are refused before Slack is asked.
+  'GET /v1/installation/slack': () => [probe('attacker', 'GET', '/v1/installation/slack', 200)],
+  'PUT /v1/installation/slack': () => [probe('attacker', 'PUT', '/v1/installation/slack', 422, { botToken: 'hijack', appToken: 'hijack' })],
+  'DELETE /v1/installation/slack': () => [probe('attacker', 'DELETE', '/v1/installation/slack', 204)],
+  // The triage channel is a setting of A only (docs/06).
+  'GET /v1/installation/slack/triage-channel': () => [probe('attacker', 'GET', '/v1/installation/slack/triage-channel', 200)],
+  'PUT /v1/installation/slack/triage-channel': () => [probe('attacker', 'PUT', '/v1/installation/slack/triage-channel', 200, { channelId: null })],
+  // The Slack channels of a product or a team of B are not found from A, whatever role A's forged membership claims; the channel list is A's own (none: no Slack app).
+  'GET /v1/slack/channels': () => [probe('attacker', 'GET', '/v1/slack/channels', 200)],
+  'GET /v1/products/{productId}/slack-channel': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/slack-channel`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/slack-channel': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/slack-channel`, NOT_FOUND, { channelId: null })],
+  'GET /v1/teams/{teamId}/slack-channel': (_, b) => [probe('attacker', 'GET', `/v1/teams/${b.helpDeskId}/slack-channel`, NOT_FOUND)],
+  'PUT /v1/teams/{teamId}/slack-channel': (_, b) => [probe('attacker', 'PUT', `/v1/teams/${b.helpDeskId}/slack-channel`, NOT_FOUND, { channelId: null })],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.

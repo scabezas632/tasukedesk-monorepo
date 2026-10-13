@@ -24,7 +24,8 @@ export interface SlackChannelBindings {
   remove(key: SlackChannelKey): Promise<void>;
 }
 
-/** Application port, asked of the products context: the product a team belongs to, `undefined` for a team the organization does not have. */
-export interface TeamProductDirectory {
+/** Application port, asked of the products context: whether a product is the organization's, and the product a team belongs to (`undefined` for a team it does not have). */
+export interface SlackTargetDirectory {
+  productExists(productId: string): Promise<boolean>;
   productOf(teamId: string): Promise<string | undefined>;
 }

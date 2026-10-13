@@ -13,7 +13,7 @@ export const SLACK_ENVELOPE_SINK = Symbol('SlackEnvelopeSink');
 export const SLACK_CHANNEL_DIRECTORY = Symbol('SlackChannelDirectory');
 /** `SlackChannelBindings`: the channel chosen for each product, team and the triage queue (`slack_channel_bindings`). */
 export const SLACK_CHANNEL_BINDINGS = Symbol('SlackChannelBindings');
-/** `TeamProductDirectory`: the product of a team, through the products context. */
+/** `SlackTargetDirectory`: the products and teams of the organization, through the products context. */
 export const SLACK_TEAM_PRODUCTS = Symbol('SlackTeamProducts');
 /** `TicketDigests`: what a thread may say of a ticket, read through the stores of the other contexts. */
 export const SLACK_TICKET_DIGESTS = Symbol('SlackTicketDigests');

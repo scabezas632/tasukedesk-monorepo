@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
+import { ProductNotFoundError } from '../../../products/domain/product.errors.js';
 import { TeamNotFoundError } from '../../../products/domain/team.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
@@ -10,7 +11,7 @@ import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { SlackChannelAdministrationNotAllowedError, SlackChannelNotAvailableError, SlackNotConnectedError, SlackUnavailableError } from '../../domain/slack.errors.js';
 import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memory-slack-channel-bindings.js';
-import type { SlackChannel, SlackChannelDirectory, TeamProductDirectory } from '../ports/slack-channels.js';
+import type { SlackChannel, SlackChannelDirectory, SlackTargetDirectory } from '../ports/slack-channels.js';
 import { ChooseSlackChannel, GetSlackChannel, ListSlackChannels } from '../slack-channels.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -45,7 +46,10 @@ class FakeDirectory implements SlackChannelDirectory {
   }
 }
 
-const teams: TeamProductDirectory = { productOf: (teamId) => Promise.resolve(teamId === TEAM ? PRODUCT : undefined) };
+const teams: SlackTargetDirectory = {
+  productOf: (teamId) => Promise.resolve(teamId === TEAM ? PRODUCT : undefined),
+  productExists: (productId) => Promise.resolve(productId === PRODUCT || productId === OTHER_PRODUCT),
+};
 
 /** ADR-0054 §8, docs/06: the Slack channel of each product, of each team and of the triage queue, chosen from the channels the bot was invited to. */
 describe('choosing Slack channels', () => {
@@ -130,6 +134,15 @@ describe('choosing Slack channels', () => {
       ['the organization administrator without a role in it (ADR-0017)', tenantAdmin],
     ])('is refused to %s', async (_, actor) => {
       expectErr(await choose.execute({ actor, target, channelId: SUPPORT.id }), ProductAdministrationNotAllowedError);
+    });
+
+    it('says nothing of a product the organization does not have, even to whoever claims a role in it', async () => {
+      const ghost = '00000000-0000-7000-8000-0000000000ff';
+      const claimant = agentOf({ memberships: [{ productId: ghost, role: 'PRODUCT_ADMIN' }] });
+
+      expectErr(await get.execute({ actor: claimant, target: { kind: 'PRODUCT', productId: ghost } }), ProductNotFoundError);
+      expectErr(await choose.execute({ actor: claimant, target: { kind: 'PRODUCT', productId: ghost }, channelId: SUPPORT.id }), ProductNotFoundError);
+      expect(bindings.all()).toEqual([]);
     });
 
     it('is read by the members of the product only', async () => {
