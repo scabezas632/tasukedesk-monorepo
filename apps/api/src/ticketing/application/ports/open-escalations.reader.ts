@@ -9,4 +9,9 @@
  */
 export interface OpenEscalationsReader {
   hasOpenEscalations(ticketId: string): Promise<boolean>;
+  /**
+   * The ticket's escalation window (ADR-0053 §4): the id of the escalation that took it from no open escalation to at least one, while any is still open;
+   * `null` when none is open. The escalation notice of a window leaves only while this still answers that window's key.
+   */
+  openWindowOf(ticketId: string): Promise<string | null>;
 }

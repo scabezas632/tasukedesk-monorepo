@@ -381,7 +381,7 @@ describe('what the products context offers ticketing', () => {
     it('answers the name of the product and the default settings of a product that never set them', async () => {
       const { productId } = await seedProduct();
       const settings = (await new ProductsReplySettingsDirectory(products).replySettingsFor(productId.toUpperCase())).unwrap();
-      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', acknowledgement: { enabled: false, template: null } });
+      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', acknowledgement: { enabled: false, template: null }, escalationNotice: { enabled: false, template: null } });
     });
 
     it('answers the acknowledgement of new e-mail tickets as the PRODUCT_ADMIN configured it (ADR-0050)', async () => {
@@ -390,6 +390,14 @@ describe('what the products context offers ticketing', () => {
       expectOk(product.configureAcknowledgement({ enabled: true, template: 'Ticket {{ticket.number}}' }, ctx()));
       expectOk(await products.save(product));
       expect((await new ProductsReplySettingsDirectory(products).replySettingsFor(productId)).unwrap().acknowledgement).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}' });
+    });
+
+    it('answers the escalation notice as the PRODUCT_ADMIN configured it (ADR-0053)', async () => {
+      const { productId } = await seedProduct();
+      const product = (await products.findById(productId)).unwrap();
+      expectOk(product.configureEscalationNotice({ enabled: true, template: 'Hola {{contact.firstName}}' }, ctx()));
+      expectOk(await products.save(product));
+      expect((await new ProductsReplySettingsDirectory(products).replySettingsFor(productId)).unwrap().escalationNotice).toEqual({ enabled: true, template: 'Hola {{contact.firstName}}' });
     });
 
     it('answers nothing for an unknown product or a value that is not an id', async () => {

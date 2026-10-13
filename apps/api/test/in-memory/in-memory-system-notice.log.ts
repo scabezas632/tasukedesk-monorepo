@@ -1,18 +1,25 @@
 import { assertQuotaOptions } from '../../src/ticketing/application/ports/system-notice.log.js';
-import type { NoticeChange, QuotaAnswer, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../src/ticketing/application/ports/system-notice.log.js';
+import type { NoticeChange, OpenNotice, QuotaAnswer, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../src/ticketing/application/ports/system-notice.log.js';
 import type { SystemNoticeKind } from '../../src/ticketing/application/system-notice.policy.js';
 import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo log: one record per ticket and kind, and only a PENDING record moves. */
+/** Same contract as the Mongo log: one record per ticket, kind and window, and only a PENDING record moves. */
 export class InMemorySystemNoticeLog implements SystemNoticeLog {
   private readonly rows = new TenantRows<SystemNoticeRecord>();
+  private readonly settledAt = new Map<string, Date>();
 
-  open(input: { readonly id: string; readonly ticketId: string; readonly kind: SystemNoticeKind; readonly productId: string; readonly at: Date }): Promise<SystemNoticeRecord> {
-    const existing = this.rows.values().find((row) => row.ticketId === input.ticketId && row.kind === input.kind);
+  open(input: OpenNotice): Promise<SystemNoticeRecord> {
+    const windowKey = input.windowKey ?? null;
+    const existing = this.rows.values().find((row) => row.ticketId === input.ticketId && row.kind === input.kind && row.windowKey === windowKey);
     if (existing !== undefined) return Promise.resolve({ ...existing });
-    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
+    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, windowKey, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
     this.rows.set(input.id, record);
     return Promise.resolve({ ...record });
+  }
+
+  lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
+    const sent = this.rows.values().filter((row) => row.ticketId === ticketId && row.kind === kind && row.status === 'SENT').map((row) => this.settledAt.get(row.id)?.getTime() ?? 0);
+    return Promise.resolve(sent.length === 0 ? undefined : new Date(Math.max(...sent)));
   }
 
   admit(id: string): Promise<boolean> {
@@ -30,7 +37,9 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
   }
 
   settle(id: string, change: NoticeChange): Promise<boolean> {
-    return Promise.resolve(this.change(id, (row) => ({ ...row, status: change.status, reason: change.status === 'SENT' ? null : change.reason })));
+    const settled = this.change(id, (row) => ({ ...row, status: change.status, reason: change.status === 'SENT' ? null : change.reason }));
+    if (settled) this.settledAt.set(id, change.at);
+    return Promise.resolve(settled);
   }
 
   /** Every record of the tenant, for assertions. */

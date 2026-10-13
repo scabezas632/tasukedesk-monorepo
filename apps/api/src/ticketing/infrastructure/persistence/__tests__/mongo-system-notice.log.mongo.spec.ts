@@ -34,6 +34,12 @@ describe('MongoSystemNoticeLog and MongoSystemNoticeQuota', () => {
   const NOTICE = '00000000-0000-7000-8000-0000000000f1';
   const reserve = (quota: MongoSystemNoticeQuota, at = new Date('2026-10-12T12:00:00.000Z')) => quota.reserve({ productId: PRODUCT, kind: 'ACKNOWLEDGEMENT', recipient: 'jane@example.org', noticeId: NOTICE, at });
 
+  it('makes a notice unique per ticket, kind and window (ADR-0053 §5), and keeps no index of a notice per ticket and kind alone', async () => {
+    const keys = (await notices.collection.indexes()).filter((index) => index.unique === true).map((index) => JSON.stringify(index.key));
+    expect(keys).toContain('{"tenantId":1,"ticketId":1,"kind":1,"windowKey":1}');
+    expect(keys).not.toContain('{"tenantId":1,"ticketId":1,"kind":1}');
+  });
+
   it('keeps no recoverable address: a keyed hash, never the address nor its bare SHA-256 (a dictionary would reverse it)', async () => {
     await quotas.deleteMany({});
     expect(await reserve(new MongoSystemNoticeQuota(scoped(quotas), hasher, { limit: 3, windowMs: 86_400_000 }))).toBe('RESERVED');

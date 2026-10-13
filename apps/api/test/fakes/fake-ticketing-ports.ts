@@ -1,5 +1,7 @@
 import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS } from '../../src/shared/kernel/acknowledgement-template.js';
 import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledgement-template.js';
+import { DEFAULT_ESCALATION_NOTICE_SETTINGS } from '../../src/shared/kernel/escalation-notice-template.js';
+import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { AgentDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
@@ -138,8 +140,8 @@ export class FakeTeamDirectory implements TeamDirectory {
 export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
   private readonly settings = new Map<string, ProductReplySettings>();
 
-  set(productId: string, productName: string, overrides: Partial<ReplySettings> & { readonly acknowledgement?: AcknowledgementSettings } = {}): void {
-    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS, ...overrides, productName });
+  set(productId: string, productName: string, overrides: Partial<ReplySettings> & { readonly acknowledgement?: AcknowledgementSettings; readonly escalationNotice?: EscalationNoticeSettings } = {}): void {
+    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS, escalationNotice: DEFAULT_ESCALATION_NOTICE_SETTINGS, ...overrides, productName });
   }
 
   replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {
@@ -214,13 +216,27 @@ export class FakeOpenEscalationsReader implements OpenEscalationsReader {
   readonly asked: string[] = [];
   private readonly withOpen = new Set<string>();
 
-  open(ticketId: string): void {
+  private readonly windows = new Map<string, string>();
+
+  /** The ticket has an open escalation; with a window key, that window is the ticket's open one. */
+  open(ticketId: string, windowKey?: string): void {
     this.withOpen.add(ticketId);
+    if (windowKey !== undefined) this.windows.set(ticketId, windowKey);
+  }
+
+  /** Every escalation of the ticket was closed: no window. */
+  close(ticketId: string): void {
+    this.withOpen.delete(ticketId);
+    this.windows.delete(ticketId);
   }
 
   hasOpenEscalations(ticketId: string): Promise<boolean> {
     this.asked.push(ticketId);
     return Promise.resolve(this.withOpen.has(ticketId));
+  }
+
+  openWindowOf(ticketId: string): Promise<string | null> {
+    return Promise.resolve(this.withOpen.has(ticketId) ? (this.windows.get(ticketId) ?? null) : null);
   }
 }
 

@@ -6,6 +6,10 @@ import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SendSystemNotice } from '../src/ticketing/application/send-system-notice.js';
+import { escalationNoticeTaskOf } from '../src/ticketing/application/system-notice-task.js';
+import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { Scheduler } from '../src/shared/application/scheduler.js';
+import { FakeOpenEscalationsReader } from './fakes/fake-ticketing-ports.js';
 import type { SystemNoticeKind } from '../src/ticketing/application/system-notice.policy.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
@@ -15,18 +19,23 @@ import type { Headers } from './support/ticketing-world.js';
 
 const SUPPORT = 'soporte@acme.example.com';
 const TEMPLATE = 'Hola, registramos tu mensaje «{{ticket.subject}}» con el número {{ticket.number}}.\n\nEquipo de {{product.name}}';
+const ESCALATION = '00000000-0000-7000-8000-0000000000f1';
+const ESCALATION_TEMPLATE = 'Hola {{contact.firstName}}: tu consulta {{ticket.number}} necesita la revisión de otro equipo de {{product.name}}.';
 const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
 await google.start();
 
 /**
  * The automatic notices of golden rule 1 through the app, against the fake of Gmail: the acknowledgement of ADR-0050 (TicketOpened from the outbox schedules it,
- * the scheduler task sends it through the system notice port) and the NOT_SUPPORT notice of ADR-0035 §3-4.
+ * the scheduler task sends it through the system notice port), the NOT_SUPPORT notice of ADR-0035 §3-4 and the escalation notice of ADR-0053 (the test plays
+ * the escalations context: it opens the window and schedules the task as its consumer will).
  */
 describe('email through the app: automatic notices', () => {
+  const escalations = new FakeOpenEscalationsReader();
   const world = configurationWorld({
     gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
     secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
     scheduler: { enabled: false },
+    openEscalations: escalations,
   });
   const { w } = world;
   let admin: Headers;
@@ -57,7 +66,7 @@ describe('email through the app: automatic notices', () => {
     await w.dispatcher.drain();
     const tasks = await w.connection.collection('scheduled_tasks').find({ type: 'ticketing.send-system-notice', status: 'PENDING' }).toArray();
     for (const task of tasks) {
-      const payload = task['payload'] as { ticketId: string; messageId: string; kind: SystemNoticeKind };
+      const payload = task['payload'] as { ticketId: string; messageId?: string; windowKey?: string; kind: SystemNoticeKind };
       await w.app.get(SendSystemNotice).execute({ tenantId: TEST_TENANT_ID, ...payload, attempt: 1 });
       await w.connection.collection('scheduled_tasks').updateOne({ _id: task._id }, { $set: { status: 'COMPLETED' } });
     }
@@ -141,5 +150,47 @@ describe('email through the app: automatic notices', () => {
     expect(sent[0]).toMatchObject({ subject: 'Tu mensaje no llegó a soporte', to: [{ address: 'jane@example.org' }], replyTo: [{ address: SUPPORT }] });
     expect(google.sent(SUPPORT)[0]?.raw).not.toMatch(/Quiero comprar|4111|AAA-/);
     expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
+  });
+
+  it('tells the customer once per escalation window, after the grace wait, in the thread and with nothing of the escalation (ADR-0053)', async () => {
+    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: null }).expect(204);
+    await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
+    google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
+    await poll();
+    const ticket = await w.connection.collection('tickets').findOne({});
+    const ticketId = fromBinary(ticket?._id as never);
+
+    escalations.open(ticketId, ESCALATION);
+    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date()));
+    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date())); // the event delivered twice
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ type: 'ticketing.send-system-notice', status: 'PENDING' })).toBe(1);
+    await runNotices();
+    await runNotices();
+
+    const sent = await notices();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: [{ address: 'jane@example.org' }], subject: 'Re: Mi pedido', inReplyTo: `<m${String(sequence)}@example.org>` });
+    expect(sent[0]?.text).toContain(`Hola Jane: tu consulta ${String(ticket?.['number'])} necesita la revisión`);
+    expect(sent[0]?.headers.find((header) => header.key === 'auto-submitted')?.value).toBe('auto-replied');
+    expect(google.sent(SUPPORT)[0]?.raw).not.toMatch(/4111/);
+    expect(await w.connection.collection('tickets').findOne({})).toMatchObject({ statusId: ticket?.['statusId'], statusCategory: ticket?.['statusCategory'], firstResponseAt: ticket?.['firstResponseAt'] ?? null });
+
+    await w.dispatcher.drain();
+    const audit = await w.audit.listByAggregate('Ticket', ticketId);
+    expect(audit.filter((entry) => entry.eventType === 'ticketing.escalation-notice-sent').map((entry) => entry.facts)).toEqual([{ ticketId, productId: w.productA }]);
+    expect(audit.some((entry) => entry.eventType === 'ticketing.reply-delivered')).toBe(false);
+    escalations.close(ticketId);
+  });
+
+  it('sends nothing when the escalations of the window were closed during the grace wait', async () => {
+    await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
+    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: null }).expect(204);
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Otra consulta']));
+    await poll();
+    const ticketId = fromBinary((await w.connection.collection('tickets').findOne({ 'pii.originalSubject': 'Otra consulta' }))?._id as never);
+    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date()));
+    await runNotices();
+    expect(google.sent(SUPPORT)).toEqual([]);
+    expect((await w.connection.collection('system_notices').find({ kind: 'ESCALATION_NOTICE' }).toArray()).map((doc): unknown[] => [doc['status'], doc['reason'], doc['windowKey']])).toEqual([['SKIPPED', 'WINDOW_CLOSED', ESCALATION]]);
   });
 });

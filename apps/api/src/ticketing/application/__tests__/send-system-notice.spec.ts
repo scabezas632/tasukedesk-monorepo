@@ -4,7 +4,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { FakeSystemNoticeChannel } from '../../../../test/fakes/fake-system-notice-channel.js';
-import { FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeOpenEscalationsReader, FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
@@ -71,7 +71,7 @@ describe('SendSystemNotice', () => {
     const gate = { anyReadOnly: () => Promise.resolve(readOnly) };
     quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
     build = () => new SendSystemNotice({
-      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, quota, metrics,
+      tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, quota, metrics, escalations: new FakeOpenEscalationsReader(),
       channelCheck: new CustomerChannelCheck(gate, conversations),
       unitOfWork: new InMemoryUnitOfWork(),
     });

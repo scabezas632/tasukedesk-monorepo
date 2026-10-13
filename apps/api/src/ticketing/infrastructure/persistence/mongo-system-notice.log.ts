@@ -6,18 +6,22 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { KeyedHasher } from '../../../shared/application/keyed-hasher.js';
 import { assertQuotaOptions } from '../../application/ports/system-notice.log.js';
-import type { NoticeChange, QuotaAnswer, QuotaPlace, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../application/ports/system-notice.log.js';
+import type { NoticeChange, OpenNotice, QuotaAnswer, QuotaPlace, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../application/ports/system-notice.log.js';
 import type { SystemNoticeKind } from '../../application/system-notice.policy.js';
 
 export const SYSTEM_NOTICES_COLLECTION = 'system_notices';
 export const SYSTEM_NOTICE_QUOTAS_COLLECTION = 'system_notice_quotas';
+/** The unique index of a notice per ticket, kind and window (ADR-0053 §5). */
+export const SYSTEM_NOTICE_UNIQUE_INDEX = 'tenantId_1_ticketId_1_kind_1_windowKey_1';
 
-/** One automatic notice of one ticket (ADR-0050 §4.4, ADR-0035 §3): ids, a status and a closed reason. No address, no text. */
+/** One automatic notice of one ticket (ADR-0050 §4.4, ADR-0035 §3, ADR-0053 §5): ids, a status and a closed reason. No address, no text. */
 export interface SystemNoticeDoc {
   _id: Binary;
   tenantId: Binary;
   ticketId: Binary;
   kind: string;
+  /** ADR-0053 §5: the escalation window of an escalation notice (the id of the escalation that opened it); `null` (or absent, before it) for the others. */
+  windowKey?: string | null;
   productId: Binary;
   status: string;
   reason: string | null;
@@ -34,6 +38,7 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
     kind: { type: String, required: true },
+    windowKey: { type: String, default: null },
     productId: { type: Schema.Types.UUID, required: true },
     status: { type: String, required: true },
     reason: { type: String, default: null },
@@ -45,8 +50,12 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
   },
   { collection: SYSTEM_NOTICES_COLLECTION, versionKey: false, timestamps: false },
 );
-// The conditional write that makes a notice unique per ticket and kind.
-SystemNoticeSchema.index({ tenantId: 1, ticketId: 1, kind: 1 }, { unique: true });
+// The conditional write that makes a notice unique per ticket, kind and window (ADR-0053 §5): `null` for the notices that are once per ticket, which a missing
+// field equals, so the records written before the window existed keep their uniqueness. The index per ticket and kind alone it replaces is dropped by the
+// migration `2026-10-13-001-system-notices-window-key`.
+SystemNoticeSchema.index({ tenantId: 1, ticketId: 1, kind: 1, windowKey: 1 }, { unique: true, name: SYSTEM_NOTICE_UNIQUE_INDEX });
+// When a kind of notice last left for a ticket (ADR-0053 §4.4).
+SystemNoticeSchema.index({ tenantId: 1, ticketId: 1, kind: 1, status: 1, settledAt: -1 });
 
 /**
  * The places of one recipient of one product and kind in the last window (ADR-0050 §4.5): the recipient only as a keyed hash (HMAC with a key derived from the
@@ -75,6 +84,7 @@ const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   id: fromBinary(doc._id),
   ticketId: fromBinary(doc.ticketId),
   kind: doc.kind as SystemNoticeKind,
+  windowKey: doc.windowKey ?? null,
   productId: fromBinary(doc.productId),
   status: doc.status as SystemNoticeRecord['status'],
   reason: doc.reason as SystemNoticeRecord['reason'],
@@ -84,12 +94,13 @@ const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   createdAt: doc.createdAt,
 });
 
-/** `SystemNoticeLog` behind the tenant chokepoint: `open` is an upsert on the unique `(ticketId, kind)`; every other change is conditional on PENDING. */
+/** `SystemNoticeLog` behind the tenant chokepoint: `open` is an upsert on the unique `(ticketId, kind, windowKey)`; every other change is conditional on PENDING. */
 export class MongoSystemNoticeLog implements SystemNoticeLog {
   constructor(private readonly notices: TenantScopedCollection<SystemNoticeDoc>) {}
 
-  async open(input: { readonly id: string; readonly ticketId: string; readonly kind: SystemNoticeKind; readonly productId: string; readonly at: Date }): Promise<SystemNoticeRecord> {
-    const filter = { ticketId: toBinary(input.ticketId), kind: input.kind };
+  async open(input: OpenNotice): Promise<SystemNoticeRecord> {
+    // `windowKey: null` also matches a record written before the field existed: the same notice, never a second one.
+    const filter = { ticketId: toBinary(input.ticketId), kind: input.kind, windowKey: input.windowKey ?? null };
     const insert = { $setOnInsert: { _id: toBinary(input.id), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
     try {
       const doc = await this.notices.findOneAndUpdate(filter, insert, { upsert: true });
@@ -100,6 +111,13 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     const found = await this.notices.findOne(filter);
     if (found === null) throw new Error('A system notice that was just written is not there');
     return recordOf(found);
+  }
+
+  async lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
+    const canonical = canonicalUuid(ticketId);
+    if (canonical === undefined) return undefined;
+    const [latest] = await this.notices.find({ ticketId: toBinary(canonical), kind, status: 'SENT' }, { sort: { settledAt: -1 }, limit: 1 });
+    return latest?.settledAt ?? undefined;
   }
 
   admit(id: string): Promise<boolean> {

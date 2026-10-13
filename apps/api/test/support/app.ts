@@ -8,6 +8,8 @@ import { inject } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import type { CustomerTokenVerifier } from '../../src/contacts/application/ports/customer-token.verifier.js';
 import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
+import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
+import { OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
@@ -111,6 +113,8 @@ export interface TestAppOptions {
   readonly trustedProxies?: readonly string[];
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
   readonly customerTokenVerifier?: CustomerTokenVerifier;
+  /** Replaces the Phase 1 reader of open escalations (none exist before Phase 3): a test plays the escalations context (ADR-0053). */
+  readonly openEscalations?: OpenEscalationsReader;
   /**
    * Overrides parts of the in-process dispatcher's configuration. A test about WHICH event wakes the loop slows the
    * idle poll down (`idleMs`) instead of racing it with a timeout that a loaded machine can exceed.
@@ -170,6 +174,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
+  if (options.openEscalations !== undefined) builder = builder.overrideProvider(OPEN_ESCALATIONS_READER).useValue(options.openEscalations);
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());

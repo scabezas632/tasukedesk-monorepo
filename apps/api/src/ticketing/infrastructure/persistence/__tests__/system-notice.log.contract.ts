@@ -22,6 +22,38 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect(other.id).not.toBe(first.id);
     });
 
+    it('opens one record per ticket, kind and window (ADR-0053 §5): the same window answers the first, another window opens its own', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const [windowA, windowB] = [anId(), anId()];
+      const first = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: windowA });
+      expect(first).toMatchObject({ ticketId, kind: 'ESCALATION_NOTICE', windowKey: windowA, status: 'PENDING' });
+      expect(await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: windowA })).toEqual(first);
+      const second = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: windowB });
+      expect(second).toMatchObject({ windowKey: windowB, status: 'PENDING' });
+      expect(second.id).not.toBe(first.id);
+      expect((await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).windowKey).toBeNull();
+    });
+
+    it('answers when a kind of notice last left for a ticket: only SENT records count, the latest one', async () => {
+      const log = await make();
+      const ticketId = anId();
+      expect(await log.lastSentAt(ticketId, 'ESCALATION_NOTICE')).toBeUndefined();
+      const skipped = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId() });
+      await log.settle(skipped.id, { status: 'SKIPPED', reason: 'WINDOW_CLOSED', at: AT });
+      const acknowledged = await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT });
+      await log.settle(acknowledged.id, { status: 'SENT', at: AT });
+      expect(await log.lastSentAt(ticketId, 'ESCALATION_NOTICE')).toBeUndefined();
+
+      const later = new Date(AT.getTime() + 3_600_000);
+      for (const at of [AT, later]) {
+        const sent = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at, windowKey: anId() });
+        await log.settle(sent.id, { status: 'SENT', at });
+      }
+      expect(await log.lastSentAt(ticketId, 'ESCALATION_NOTICE')).toEqual(later);
+      expect(await log.lastSentAt(anId(), 'ESCALATION_NOTICE')).toBeUndefined();
+    });
+
     it('counts the hand-overs, marks the admission and settles once: a settled record never moves again', async () => {
       const log = await make();
       const ticketId = anId();

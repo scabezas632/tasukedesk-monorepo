@@ -8,7 +8,7 @@ import { PermanentHandlerError } from '../../../../shared/application/permanent-
 import { TaskOutcome } from '../../../../shared/application/scheduled-task-handler.js';
 import { SEND_SYSTEM_NOTICE_RETRY_POLICY } from '../../../application/send-system-notice.js';
 import type { SendSystemNotice } from '../../../application/send-system-notice.js';
-import { SEND_SYSTEM_NOTICE_TASK } from '../../../application/system-notice-task.js';
+import { escalationNoticeTaskOf, SEND_SYSTEM_NOTICE_TASK, systemNoticeTaskOf } from '../../../application/system-notice-task.js';
 import type { OutboundSystemNotice } from '../../../application/ports/system-notice.channel.js';
 import { NotConfiguredSystemNoticeChannel, SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from '../switchable-system-notices.js';
 import { SendSystemNoticeTaskHandler } from '../send-system-notice.task-handler.js';
@@ -20,6 +20,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 
 const opened = (overrides: Record<string, unknown> = {}): EventEnvelope => ({
   id: 'e-1',
@@ -87,7 +88,23 @@ describe('SendSystemNoticeTaskHandler (the scheduler task of a notice)', () => {
     expect(execute).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, ticketId: TICKET, messageId: MESSAGE, kind: 'NOT_SUPPORT', attempt: 2 });
   });
 
-  it.each([[{}], [{ ticketId: TICKET, messageId: MESSAGE, kind: 'SURVEY' }], [{ ticketId: 'x', messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT' }], [{ ticketId: TICKET, messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT', text: 'hi' }]])(
+  it('runs the escalation notice of a window with its key and no e-mail (ADR-0053 §5)', async () => {
+    const execute = vi.fn().mockResolvedValue(TaskOutcome.completed());
+    const handler = new SendSystemNoticeTaskHandler({ execute } as unknown as SendSystemNotice);
+    await handler.handle(run({ ticketId: TICKET, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION.toUpperCase() }, 1));
+    expect(execute).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, ticketId: TICKET, windowKey: ESCALATION, kind: 'ESCALATION_NOTICE', attempt: 1 });
+  });
+
+  it.each([
+    [{}],
+    [{ ticketId: TICKET, messageId: MESSAGE, kind: 'SURVEY' }],
+    [{ ticketId: 'x', messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT' }],
+    [{ ticketId: TICKET, messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT', text: 'hi' }],
+    [{ ticketId: TICKET, kind: 'ACKNOWLEDGEMENT', windowKey: ESCALATION }],
+    [{ ticketId: TICKET, messageId: MESSAGE, kind: 'ESCALATION_NOTICE' }],
+    [{ ticketId: TICKET, kind: 'ESCALATION_NOTICE', windowKey: 'Tecnología' }],
+    [{ ticketId: TICKET, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION, teamId: TEAM }],
+  ])(
     'fails for good a task whose payload is not ids and a known kind: %j',
     async (payload) => {
       const handler = new SendSystemNoticeTaskHandler({ execute: vi.fn() } as unknown as SendSystemNotice);
@@ -112,5 +129,21 @@ describe('the switchable system notice adapters (until the e-mail context plugs 
     expect(await addresses.isMailboxAddress('soporte@acme.example.com')).toBe(false);
     addresses.use({ isMailboxAddress: (address) => Promise.resolve(address === 'soporte@acme.example.com') });
     expect(await addresses.isMailboxAddress('soporte@acme.example.com')).toBe(true);
+  });
+});
+
+describe('the scheduler tasks of the notices', () => {
+  it('schedules an acknowledgement or a NOT_SUPPORT notice once per ticket and kind', () => {
+    expect(systemNoticeTaskOf({ ticketId: TICKET, messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT' }, new Date('2026-10-12T12:00:00.000Z')).dedupeKey).toBe(`${SEND_SYSTEM_NOTICE_TASK}:ACKNOWLEDGEMENT:${TICKET}`);
+  });
+
+  it('schedules the escalation notice 5 minutes after the window opens, once per window (ADR-0053 §4.3, §4.5)', () => {
+    const task = escalationNoticeTaskOf({ ticketId: TICKET, windowKey: ESCALATION }, new Date('2026-10-12T12:00:00.000Z'));
+    expect(task).toEqual({
+      type: SEND_SYSTEM_NOTICE_TASK,
+      payload: { ticketId: TICKET, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION },
+      runAt: new Date('2026-10-12T12:05:00.000Z'),
+      dedupeKey: `${SEND_SYSTEM_NOTICE_TASK}:ESCALATION_NOTICE:${TICKET}:${ESCALATION}`,
+    });
   });
 });

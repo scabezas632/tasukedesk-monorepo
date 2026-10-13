@@ -1,10 +1,12 @@
+import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { DiscardReason } from '../domain/ticket-vocabulary.js';
 
 /**
- * The two automatic notices the system port sends (golden rule 1, its two bounded exceptions): the acknowledgement of a new e-mail ticket (ADR-0050) and
- * the notice to an e-mail on a ticket discarded as `NOT_SUPPORT` (ADR-0035 §3-4). Anything else needs its own ADR.
+ * The three automatic notices the system port sends (golden rule 1, its three bounded exceptions): the acknowledgement of a new e-mail ticket (ADR-0050),
+ * the notice to an e-mail on a ticket discarded as `NOT_SUPPORT` (ADR-0035 §3-4) and the notice that the ticket was escalated (ADR-0053). Anything else needs
+ * its own ADR.
  */
-export const SystemNoticeKind = { ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT', NOT_SUPPORT: 'NOT_SUPPORT' } as const;
+export const SystemNoticeKind = { ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT', NOT_SUPPORT: 'NOT_SUPPORT', ESCALATION_NOTICE: 'ESCALATION_NOTICE' } as const;
 export type SystemNoticeKind = (typeof SystemNoticeKind)[keyof typeof SystemNoticeKind];
 export const SYSTEM_NOTICE_KINDS: readonly SystemNoticeKind[] = Object.freeze(Object.values(SystemNoticeKind));
 
@@ -20,6 +22,12 @@ export const NoticeSkipReason = {
   OWN_MAILBOX: 'OWN_MAILBOX',
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
   RATE_LIMITED: 'RATE_LIMITED',
+  /** ADR-0053 §4.6: the escalated ticket is in a SOLVED or CLOSED status when the notice runs. */
+  TICKET_RESOLVED: 'TICKET_RESOLVED',
+  /** ADR-0053 §4.5: every escalation of the window was closed during the grace wait (or a later window replaced it). */
+  WINDOW_CLOSED: 'WINDOW_CLOSED',
+  /** ADR-0053 §4.4: the ticket had an escalation notice in the last 24 hours. */
+  NOTIFIED_RECENTLY: 'NOTIFIED_RECENTLY',
 } as const;
 export type NoticeSkipReason = (typeof NoticeSkipReason)[keyof typeof NoticeSkipReason];
 
@@ -30,6 +38,13 @@ export interface SystemNoticeFacts {
   readonly ticketState: 'PRODUCT' | 'PENDING_TRIAGE' | 'DISCARDED';
   readonly discardReason: DiscardReason | null;
   readonly acknowledgementEnabled: boolean;
+  readonly escalationNoticeEnabled: boolean;
+  /** The category of the ticket's status, `null` without one (triage). Only the escalation notice reads it. */
+  readonly statusCategory: StatusCategory | null;
+  /** The escalation window this notice belongs to is still the ticket's open window (ADR-0053 §4.3, §4.5). Only the escalation notice reads it. */
+  readonly escalationWindowOpen: boolean;
+  /** An escalation notice of the ticket was sent within the last 24 hours (ADR-0053 §4.4). Only the escalation notice reads it. */
+  readonly notifiedRecently: boolean;
   /** SPF or DKIM aligned with `From` on the e-mail that caused the notice (ADR-0048 §4). */
   readonly senderAuthenticated: boolean;
   /** PERSONAL DATA: read here, never kept by the decision nor logged. */
@@ -53,17 +68,23 @@ export function isSystemAddress(address: string): boolean {
 }
 
 /**
- * Whether a notice may leave, and why not (ADR-0050 §4, ADR-0035 §3-4): only for an e-mail ticket; the acknowledgement only on a product ticket (never in
- * triage, never once discarded) of a product that has it on; the NOT_SUPPORT notice only on a ticket that is still discarded for that reason; both only to an
- * authenticated sender that is neither a machine nor one of our mailboxes, and never through a READ_ONLY mailbox. The e-mail that caused it already passed the
- * automatic-mail filter (ADR-0024): ignored mail opens nothing and joins nothing. The per-address limit is counted apart, last.
+ * Whether a notice may leave, and why not (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4): only for an e-mail ticket; the acknowledgement only on a product ticket
+ * (never in triage, never once discarded) of a product that has it on; the NOT_SUPPORT notice only on a ticket that is still discarded for that reason; the
+ * escalation notice only on a product ticket that is neither discarded nor SOLVED or CLOSED, of a product that has it on, while its escalation window is still
+ * open and when the ticket had none in the last 24 hours; all only to an authenticated sender that is neither a machine nor one of our mailboxes, and never
+ * through a READ_ONLY mailbox. The e-mail that caused it already passed the automatic-mail filter (ADR-0024): ignored mail opens nothing and joins nothing.
+ * The per-address limit is counted apart, last.
  */
 export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason | undefined {
   if (facts.source !== 'EMAIL') return NoticeSkipReason.NOT_EMAIL;
-  if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT) {
+  if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT || facts.kind === SystemNoticeKind.ESCALATION_NOTICE) {
     if (facts.ticketState === 'PENDING_TRIAGE') return NoticeSkipReason.IN_TRIAGE;
     if (facts.ticketState === 'DISCARDED') return NoticeSkipReason.TICKET_DISCARDED;
-    if (!facts.acknowledgementEnabled) return NoticeSkipReason.DISABLED;
+    if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT && !facts.acknowledgementEnabled) return NoticeSkipReason.DISABLED;
+    if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE) {
+      const refusal = escalationRefusal(facts);
+      if (refusal !== undefined) return refusal;
+    }
   } else if (facts.ticketState !== 'DISCARDED' || facts.discardReason !== 'NOT_SUPPORT') {
     return NoticeSkipReason.NOT_APPLICABLE;
   }
@@ -71,5 +92,14 @@ export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason 
   if (isSystemAddress(facts.recipient)) return NoticeSkipReason.SYSTEM_ADDRESS;
   if (facts.recipientIsMailbox) return NoticeSkipReason.OWN_MAILBOX;
   if (facts.mailboxReadOnly) return NoticeSkipReason.MAILBOX_READ_ONLY;
+  return undefined;
+}
+
+/** ADR-0053 §4.1, §4.3-4.6: what only the escalation notice asks, in that order. */
+function escalationRefusal(facts: SystemNoticeFacts): NoticeSkipReason | undefined {
+  if (!facts.escalationNoticeEnabled) return NoticeSkipReason.DISABLED;
+  if (facts.statusCategory === 'SOLVED' || facts.statusCategory === 'CLOSED') return NoticeSkipReason.TICKET_RESOLVED;
+  if (!facts.escalationWindowOpen) return NoticeSkipReason.WINDOW_CLOSED;
+  if (facts.notifiedRecently) return NoticeSkipReason.NOTIFIED_RECENTLY;
   return undefined;
 }

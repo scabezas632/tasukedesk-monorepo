@@ -8,14 +8,19 @@ const acknowledgement: SystemNoticeFacts = {
   ticketState: 'PRODUCT',
   discardReason: null,
   acknowledgementEnabled: true,
+  escalationNoticeEnabled: false,
+  statusCategory: 'NEW',
+  escalationWindowOpen: false,
+  notifiedRecently: false,
   senderAuthenticated: true,
   recipient: 'jane@example.org',
   recipientIsMailbox: false,
   mailboxReadOnly: false,
 };
 const notSupport: SystemNoticeFacts = { ...acknowledgement, kind: 'NOT_SUPPORT', ticketState: 'DISCARDED', discardReason: 'NOT_SUPPORT', acknowledgementEnabled: false };
+const escalation: SystemNoticeFacts = { ...acknowledgement, kind: 'ESCALATION_NOTICE', acknowledgementEnabled: false, escalationNoticeEnabled: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
 
-describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4)', () => {
+describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4)', () => {
   it.each<[string, SystemNoticeFacts, string | undefined]>([
     ['an acknowledgement of an e-mail ticket of a product that has it on, to an authenticated sender', acknowledgement, undefined],
     ['an acknowledgement when the product has it off', { ...acknowledgement, acknowledgementEnabled: false }, 'DISABLED'],
@@ -35,6 +40,20 @@ describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4)', () => 
     ['a NOT_SUPPORT notice to postmaster', { ...notSupport, recipient: 'postmaster@example.org' }, 'SYSTEM_ADDRESS'],
     ['a NOT_SUPPORT notice to a mailbox of the installation', { ...notSupport, recipientIsMailbox: true }, 'OWN_MAILBOX'],
     ['a NOT_SUPPORT notice through a READ_ONLY mailbox', { ...notSupport, mailboxReadOnly: true }, 'MAILBOX_READ_ONLY'],
+    ['an escalation notice of an e-mail ticket whose window is still open, of a product that has it on', escalation, undefined],
+    ['an escalation notice, whatever the acknowledgement says', { ...escalation, acknowledgementEnabled: true, escalationNoticeEnabled: false }, 'DISABLED'],
+    ['an escalation notice of a widget ticket', { ...escalation, source: 'WEB' }, 'NOT_EMAIL'],
+    ['an escalation notice of an API ticket', { ...escalation, source: 'API' }, 'NOT_EMAIL'],
+    ['an escalation notice of a ticket discarded meanwhile', { ...escalation, ticketState: 'DISCARDED', discardReason: 'SPAM' }, 'TICKET_DISCARDED'],
+    ['an escalation notice of a ticket in triage', { ...escalation, ticketState: 'PENDING_TRIAGE', statusCategory: null }, 'IN_TRIAGE'],
+    ['an escalation notice of a SOLVED ticket', { ...escalation, statusCategory: 'SOLVED' }, 'TICKET_RESOLVED'],
+    ['an escalation notice of a CLOSED ticket', { ...escalation, statusCategory: 'CLOSED' }, 'TICKET_RESOLVED'],
+    ['an escalation notice whose window closed during the grace wait', { ...escalation, escalationWindowOpen: false }, 'WINDOW_CLOSED'],
+    ['an escalation notice when the ticket had one in the last 24 hours', { ...escalation, notifiedRecently: true }, 'NOTIFIED_RECENTLY'],
+    ['an escalation notice to an unauthenticated sender', { ...escalation, senderAuthenticated: false }, 'SENDER_NOT_AUTHENTICATED'],
+    ['an escalation notice to a noreply address', { ...escalation, recipient: 'noreply@shop.example.com' }, 'SYSTEM_ADDRESS'],
+    ['an escalation notice to a mailbox of the installation', { ...escalation, recipientIsMailbox: true }, 'OWN_MAILBOX'],
+    ['an escalation notice through a READ_ONLY mailbox', { ...escalation, mailboxReadOnly: true }, 'MAILBOX_READ_ONLY'],
   ])('%s → %s', (_, facts, expected) => {
     expect(systemNoticeRefusal(facts)).toBe(expected);
   });

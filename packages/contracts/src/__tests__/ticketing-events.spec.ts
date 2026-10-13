@@ -35,6 +35,7 @@ const valid = {
   'ticketing.reply-resent': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
   'ticketing.acknowledgement-sent': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.not-support-notice-sent': { ticketId: TICKET, productId: PRODUCT },
+  'ticketing.escalation-notice-sent': { ticketId: TICKET, productId: PRODUCT },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -47,6 +48,7 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['an address', 'ticketing.reply-delivered', { to: 'jane@acme.example.com' }],
     ['the text of an acknowledgement', 'ticketing.acknowledgement-sent', { text: 'We received your message' }],
     ['the address of a notice', 'ticketing.not-support-notice-sent', { to: 'jane@acme.example.com' }],
+    ['the team an escalation notice would reveal', 'ticketing.escalation-notice-sent', { teamId: TICKET }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

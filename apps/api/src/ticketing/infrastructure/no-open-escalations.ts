@@ -10,4 +10,9 @@ export class NoOpenEscalations implements OpenEscalationsReader {
   hasOpenEscalations(): Promise<boolean> {
     return Promise.resolve(false);
   }
+
+  /** No escalation, no window: an escalation notice scheduled before Phase 3 (none can be) would be skipped as WINDOW_CLOSED. */
+  openWindowOf(): Promise<string | null> {
+    return Promise.resolve(null);
+  }
 }

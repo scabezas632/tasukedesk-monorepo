@@ -216,6 +216,6 @@ export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
   async replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {
     const id = canonicalUuid(productId);
     if (id === undefined) return None; // BSON UUIDs would throw on it
-    return (await this.products.findById(id)).map((product) => ({ ...product.replySettings, productName: product.toSnapshot().name, acknowledgement: product.acknowledgement }));
+    return (await this.products.findById(id)).map((product) => ({ ...product.replySettings, productName: product.toSnapshot().name, acknowledgement: product.acknowledgement, escalationNotice: product.escalationNotice }));
   }
 }

@@ -1,14 +1,16 @@
 import type { Option } from '../../../shared/kernel/result.js';
 import type { ReplySettings } from '../../../shared/kernel/reply-settings.js';
 import type { AcknowledgementSettings } from '../../../shared/kernel/acknowledgement-template.js';
+import type { EscalationNoticeSettings } from '../../../shared/kernel/escalation-notice-template.js';
 
 /**
  * What ticketing needs of the product of a ticket: how its replies leave and its name for the signature and the sender (`ReplyToCustomer`), and the
- * acknowledgement of its new e-mail tickets (ADR-0050, `SendSystemNotice`).
+ * acknowledgement of its new e-mail tickets (ADR-0050) and the notice of its escalated tickets (ADR-0053), both for `SendSystemNotice`.
  */
 export interface ProductReplySettings extends ReplySettings {
   readonly productName: string;
   readonly acknowledgement: AcknowledgementSettings;
+  readonly escalationNotice: EscalationNoticeSettings;
 }
 
 /**

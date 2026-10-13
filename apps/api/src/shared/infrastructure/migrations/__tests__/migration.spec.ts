@@ -72,6 +72,8 @@ describe('the shipped registry', () => {
   });
 
   it('marks both kinds of database with a baseline, so a later downgrade is detected from the first release on', () => {
-    expect(MIGRATIONS.map((m) => m.target).sort()).toEqual(['directory', 'organization']);
+    const baselines = MIGRATIONS.filter((m) => m.id.endsWith('-baseline'));
+    expect(baselines.map((m) => m.target).sort()).toEqual(['directory', 'organization']);
+    expect(orderedMigrations(MIGRATIONS).slice(0, 2)).toEqual(orderedMigrations(baselines)); // the first ones of each database
   });
 });

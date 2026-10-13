@@ -8,12 +8,14 @@ export type NoticeFailureReason = 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED' | 'R
 
 /**
  * The record of one notice of one ticket (ADR-0050 §4.4: at most one acknowledgement per ticket; ADR-0035 §3: at most one NOT_SUPPORT notice per discarded
- * ticket). Ids, a status and a closed reason: no address, no text.
+ * ticket; ADR-0053 §4.3: at most one escalation notice per escalation window). Ids, a status and a closed reason: no address, no text.
  */
 export interface SystemNoticeRecord {
   readonly id: string;
   readonly ticketId: string;
   readonly kind: SystemNoticeKind;
+  /** The escalation window it belongs to (ADR-0053 §5: the id of the escalation that opened it); `null` for the notices that are once per ticket. */
+  readonly windowKey: string | null;
   readonly productId: string;
   readonly status: NoticeStatus;
   readonly reason: NoticeSkipReason | NoticeFailureReason | null;
@@ -31,13 +33,25 @@ export type NoticeChange =
   | { readonly status: 'SKIPPED'; readonly reason: NoticeSkipReason; readonly at: Date }
   | { readonly status: 'FAILED'; readonly reason: NoticeFailureReason; readonly at: Date };
 
+export interface OpenNotice {
+  readonly id: string;
+  readonly ticketId: string;
+  readonly kind: SystemNoticeKind;
+  readonly productId: string;
+  readonly at: Date;
+  /** The escalation window of an escalation notice; absent (`null`) for the others. */
+  readonly windowKey?: string | null;
+}
+
 /**
- * The notices of the organization in progress (ticketing), one per ticket and kind. `open` is the conditional write that makes a notice unique: the first call
- * for a ticket and a kind writes it PENDING, any later one answers what is there. Every other change applies only to a PENDING record, so a settled notice
- * never moves again.
+ * The notices of the organization in progress (ticketing), one per ticket, kind and window. `open` is the conditional write that makes a notice unique: the
+ * first call for a ticket, a kind and a window (none for the once-per-ticket notices) writes it PENDING, any later one answers what is there. Every other change
+ * applies only to a PENDING record, so a settled notice never moves again.
  */
 export interface SystemNoticeLog {
-  open(input: { readonly id: string; readonly ticketId: string; readonly kind: SystemNoticeKind; readonly productId: string; readonly at: Date }): Promise<SystemNoticeRecord>;
+  open(input: OpenNotice): Promise<SystemNoticeRecord>;
+  /** When a notice of this kind last left for the ticket (the latest SENT record), or `undefined` when none did (ADR-0053 §4.4). */
+  lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined>;
   /** Marks it counted in the per-address limit. False when it is no longer PENDING. */
   admit(id: string): Promise<boolean>;
   /** Counts one more hand-over to the channel. False when it is no longer PENDING. */
