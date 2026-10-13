@@ -14,6 +14,7 @@ import type {
   Agent,
   AgentCreated,
   AgentList,
+  AgentNotificationList,
   AgentSession,
   AgentsListParams,
   ApiKeyCreated,
@@ -74,6 +75,7 @@ import type {
   Me,
   MessageCreated,
   MoveTopicRequest,
+  MyNotificationsListParams,
   MyTicketsListParams,
   NoteRequest,
   OidcAuthorization,
@@ -127,6 +129,7 @@ import type {
   TriageTicketRequest,
   TriageTicketView,
   TriagedTicket,
+  UnreadNotificationCount,
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
   WorkflowVersion,
@@ -1526,6 +1529,97 @@ export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promi
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyNotificationsListUrl = (params?: MyNotificationsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/notifications?${stringifiedParams}` : `/v1/me/notifications`
+}
+
+export const myNotificationsList = async (params?: MyNotificationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentNotificationList> => {
+
+  return tasukeFetch<AgentNotificationList>(getMyNotificationsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyNotificationsMarkAllReadUrl = () => {
+
+
+
+
+  return `/v1/me/notifications/read-all`
+}
+
+export const myNotificationsMarkAllRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMyNotificationsMarkAllReadUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getMyNotificationsUnreadCountUrl = () => {
+
+
+
+
+  return `/v1/me/notifications/unread-count`
+}
+
+export const myNotificationsUnreadCount = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<UnreadNotificationCount> => {
+
+  return tasukeFetch<UnreadNotificationCount>(getMyNotificationsUnreadCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyNotificationsMarkReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/notifications/${encodeURIComponent(String(id))}/read`
+}
+
+export const myNotificationsMarkRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMyNotificationsMarkReadUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }
