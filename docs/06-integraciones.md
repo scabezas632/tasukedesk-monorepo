@@ -10,9 +10,15 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 ([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)). Cuando está activo, rige lo siguiente
 ([ADR-0005](adr/0005-slack-interfaz-principal.md)).
 
+Modelo de instalación propuesto para la instalación autohospedada: Socket Mode, una app por instalación creada desde un
+manifiesto de Tasuke, tokens sellados configurados desde el panel y una sola conexión activa; el piloto cubre
+notificaciones y trabajo en el hilo, y deja App Home, recordatorios por mensaje directo y `/tasuke` para después
+([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Propuesta).
+
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo
-  del ticket.
+  del ticket. El aviso al cliente cuando su ticket se deriva no sale por Slack: es un aviso del sistema por el canal del
+  ticket ([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md), Propuesta).
 - **Lo escrito en el hilo es interno por defecto.** Responder al cliente requiere una
   acción explícita: botón "Responder al cliente" (modal con respuesta rápida, cambio de
   estado opcional y previsualización) o el shortcut "Enviar al cliente" sobre un mensaje.

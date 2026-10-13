@@ -38,7 +38,7 @@ sofisticado, sino en descuidar esos básicos.
 | Usuarios máquina para bots e integraciones | Plain | Parcial | Ya existe el actor `SERVICE` con API keys acotadas por producto ([ADR-0016](adr/0016-api-first-y-consumidores.md), [ADR-0011](adr/0011-autenticacion.md), [09](09-autenticacion.md)); `ActorRef` en [ADR-0017](adr/0017-roles-y-permisos.md). Falta un tipo de actor propio para usuarios máquina, distinto de las API keys de servicio |
 | Webhooks salientes firmados con HMAC | Plain | Parcial | Webhooks salientes en el backlog de [08](08-roadmap.md) (la línea incluye firma, reintentos y registro de entregas) |
 | Tarjetas de contexto: Tasuke consulta una URL del sistema del cliente y muestra sus datos en el ticket | Plain | Nuevo | Petición firmada, timeout y caché. Por defecto solo en el panel, para respetar la minimización de [07](07-requisitos-no-funcionales.md). Este modelo (Tasuke llama al producto) choca con [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md); ver conflicto C11 en §5 |
-| 🎫 en canales donde está el bot y shortcut de mensaje "Crear ticket" que funcione en DMs | Halp | Nuevo | Crear tickets desde Slack revierte la decisión «Slack no es una fuente de ingreso» ([01](01-vision-y-alcance.md), [03](03-modelo-de-dominio.md) `TicketSource`). El comando es `/tasuke` y se propone en [ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md) (Propuesta); no figura en el backlog de [08](08-roadmap.md). Ver conflicto C12 en §5 |
+| 🎫 en canales donde está el bot y shortcut de mensaje "Crear ticket" que funcione en DMs | Halp | Nuevo | Crear tickets desde Slack revierte la decisión «Slack no es una fuente de ingreso» ([01](01-vision-y-alcance.md), [03](03-modelo-de-dominio.md) `TicketSource`). El comando es `/tasuke` y se propone en [ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md) (Propuesta) y figura en el backlog de [08](08-roadmap.md) como deseable después del piloto de Slack ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Propuesta). Ver conflicto C12 en §5 |
 | Canal de triage, mensajes interactivos y App Home | Halp, ClearFeed | Cubierto | El canal de triage es un ajuste de plataforma, no de producto ([ADR-0018](adr/0018-triage-y-numeracion.md), [06](06-integraciones.md); Fase 2). Mensajes interactivos: [ADR-0005](adr/0005-slack-interfaz-principal.md), [06](06-integraciones.md). App Home: Fase 3 de [08](08-roadmap.md) |
 | CSAT con un clic (pulgar en Slack, enlace en el correo) | Halp | Parcial | Fase 4 de [08](08-roadmap.md) (decisión del 2026-10-09). La encuesta llega al cliente: ADR pendiente con excepción de plantilla fija como el aviso de [ADR-0035](adr/0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (regla de oro 1), un clic y canal (correo en la Fase 2, widget en 8d) |
 | Emojis configurables que disparan acciones o webhooks | Unthread | Nuevo | Regla por producto: emoji → acción |
@@ -248,6 +248,11 @@ conserva la del análisis que originó esta sección.
   firmar; la etiqueta `SPAM` de Gmail es el veredicto del proveedor de ADR-0024. El adaptador IMAP/SMTP
   definirá su propia fuente de veredicto cuando llegue. Socket Mode, migraciones e idiomas sembrados
   siguen pendientes.
+- **Socket Mode (2026-10-13, [ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Propuesta):**
+  la instalación autohospedada usa Socket Mode, con una app por instalación creada desde un manifiesto de Tasuke, tokens
+  sellados configurados desde el panel y una sola conexión activa por instalación. El transporte HTTP con verificación de
+  firma queda para la versión alojada. Resuelve este punto de C9 cuando se acepte; migraciones e idiomas sembrados siguen
+  pendientes.
 
 ### C10 — Número fuera del asunto frente a ADR-0018
 
