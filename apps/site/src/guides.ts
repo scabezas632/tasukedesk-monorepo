@@ -20,6 +20,7 @@ export const publishedGuides: readonly PublishedGuide[] = [
   { file: '14-operacion.md', id: `${GUIDES_SECTION}/operacion` },
   { file: '15-despliegue-en-kubernetes.md', id: `${GUIDES_SECTION}/despliegue-en-kubernetes` },
   { file: '16-versiones-y-publicacion.md', id: `${GUIDES_SECTION}/versiones-y-publicacion` },
+  { file: '17-notas-de-version.md', id: `${GUIDES_SECTION}/notas-de-version` },
 ];
 
 /** The repository's docs/ directory, relative to the site root (apps/site). */

@@ -22,6 +22,7 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [14 Operación](14-operacion.md) | Actualizaciones, respaldo y restauración, logs y monitoreo de una instalación autohospedada |
 | [15 Despliegue en Kubernetes](15-despliegue-en-kubernetes.md) | Instalación en EKS con MongoDB Atlas, ALB y ACM: chart de Helm, secretos en AWS Secrets Manager, bucket de adjuntos con Terraform, actualización, vuelta atrás y respaldo |
 | [16 Versiones y publicación](16-versiones-y-publicacion.md) | Política de versiones, qué publica cada versión (imágenes y chart en GHCR), acceso a los paquetes privados, caché de ECR y verificación de firmas y atestaciones |
+| [17 Notas de versión](17-notas-de-version.md) | Qué trae cada versión, cómo instalar o actualizar, migraciones de datos, cambios que rompen y artefactos publicados (también es el texto del Release en GitHub) |
 | [ADRs](adr/) | Decisiones de arquitectura |
 
 ## Sitio de documentación
