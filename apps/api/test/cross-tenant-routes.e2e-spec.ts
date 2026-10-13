@@ -120,6 +120,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
+  'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
+  'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
+  'POST /v1/me/notifications/{id}/read': (_, b) => [probe('attacker', 'POST', `/v1/me/notifications/${b.bobId}/read`, NOT_FOUND)],
+  'POST /v1/me/notifications/read-all': () => [probe('attacker', 'POST', '/v1/me/notifications/read-all', 204)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
   'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO' })],
