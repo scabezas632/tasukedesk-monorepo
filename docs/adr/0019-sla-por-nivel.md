@@ -1,6 +1,8 @@
 # ADR-0019: Metas de SLA por nivel de derivación
 
 - Estado: Aceptada
+- Modificada por: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (calendario y relojes en el piloto, no en la Fase 4; pausa en `ON_HOLD`
+  desactivada por defecto)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -38,10 +40,13 @@ al que pertenece el equipo; varios equipos pueden compartir nivel.
 ### Calendario y reportes
 Todos los relojes usan el horario laboral y los feriados del producto (Fase 4). Los reportes
 muestran el cumplimiento por nivel además del SLA del cliente.
+> Modificado por [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md): el calendario y los relojes entran en el piloto; los reportes de
+> cumplimiento siguen en la Fase 4.
 
 ### Implementación
 Se implementa en la Fase 4. Se documenta ahora para que `Team` nazca con `level` (Fase 1) y para que
 cada derivación guarde una instantánea del nivel en que está (Fase 3).
+> Modificado por [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md): las metas del cliente y las metas por nivel se implementan en el piloto.
 
 ## Consecuencias
 - Un ajuste por producto, nivel y prioridad en lugar de uno por equipo; un equipo nuevo hereda las

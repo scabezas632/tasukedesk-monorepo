@@ -136,7 +136,7 @@ Puntos de la documentación vigente que no encajan del todo con estas decisiones
 - **Validador de `SOLVED`:** el validador `NO_OPEN_ESCALATIONS` (regla de oro 6) deja de usar el adaptador que responde
   «no hay derivaciones abiertas» y pasa a usar el lector real de derivaciones abiertas (`OpenEscalationsReader`) del
   contexto de derivaciones, sin cambiar el caso de uso ([03](../03-modelo-de-dominio.md)).
-- **Eventos preparados para el SLA de la Fase 4:** los eventos de la derivación llevan lo que necesitan las metas por
+- **Eventos preparados para el SLA** ([ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md)): los eventos de la derivación llevan lo que necesitan las metas por
   nivel ([ADR-0019](0019-sla-por-nivel.md)): el momento de cada hecho, el equipo y el nivel de cada tramo (alta y
   redirecciones), cuándo se toma, y cuándo entra y sale de `AWAITING_INFORMATION`. Llevan **ids solamente**: nunca el
   motivo, el resumen, la pregunta, la respuesta, nombres de equipos ni datos del cliente (regla de oro 7).

@@ -67,7 +67,8 @@ se defina. El estado visible para el cliente sigue pendiente (conflicto C14 de d
 - Ninguna respuesta del cliente se pierde sin aviso: el «sigue sin andar» reabre, el problema nuevo lo separa el agente y
   el cliente que escribe en una conversación cerrada lo sabe en el momento (widget) o por el aviso (correo, `NOT_SUPPORT`).
 - Los puntos 1, 2, 3 (widget y API), 5 y 6 entran en la Fase 1; el correo y el aviso del sistema, en la Fase 2 con el
-  ingreso por correo. El efecto de la reapertura sobre el SLA lo define la Fase 4.
+  ingreso por correo. El efecto de la reapertura sobre el SLA lo define [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) §8: el
+  reloj de resolución se reanuda con el tiempo acumulado.
 
 ## Alternativas consideradas
 - **Ticket nuevo también para `SOLVED`:** separa el «sigue sin andar» de su historia.

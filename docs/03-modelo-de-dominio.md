@@ -240,12 +240,13 @@ que pertenece. Varios equipos pueden compartir nivel, salvo el nivel 1.
 
 ## SLA y metas por nivel (ADR-0019)
 
-Se implementa en la Fase 4; `Team.level` y la instantánea de nivel de la derivación existen desde
-antes.
+Entra en el piloto con [ADR-0058](adr/0058-relojes-de-sla-y-calendario-laboral.md): el SLA del cliente, las metas por
+nivel y el calendario laboral, con la pausa en `ON_HOLD` desactivada por defecto. `Team.level` y la instantánea de nivel
+de la derivación existen desde antes.
 
 | Nivel | Meta | Corre desde | Pausa |
 |---|---|---|---|
-| N1 | SLA del cliente: primera respuesta y resolución del ticket | Creación del ticket (ADR-0018) | `WAITING_CUSTOMER`; `ON_HOLD` configurable |
+| N1 | SLA del cliente: primera respuesta y resolución del ticket | Creación del ticket (ADR-0018) | `WAITING_CUSTOMER`; `ON_HOLD` configurable, desactivada por defecto; mientras está derivado, una respuesta marcada «Esperar respuesta del cliente» (ADR-0058 §3) |
 | N2 o superior | Meta interna (`LevelTarget`) por producto × nivel × prioridad: tiempo para tomar la derivación y para resolverla | Llegada de la derivación a ese nivel | `AWAITING_INFORMATION` |
 
 - Todos los relojes usan el horario laboral y los feriados del producto.
@@ -263,7 +264,7 @@ Cada producto define sus estados, pero cada uno pertenece a una categoría fija:
 | `NEW` | Recién creado | Corre |
 | `OPEN` | En trabajo | Corre |
 | `WAITING_CUSTOMER` | Esperando al cliente | Pausado |
-| `ON_HOLD` | Esperando terceros / interno | Pausado (configurable) |
+| `ON_HOLD` | Esperando terceros / interno | Corre por defecto; pausa configurable por producto (ADR-0058) |
 | `SOLVED` | Resuelto, reabrible | Detenido |
 | `CLOSED` | Terminal, inmutable | Detenido |
 

@@ -122,7 +122,10 @@ común, los borradores compartidos, la sugerencia de derivaciones similares y re
 
 ## Fase 4 — Medición y automatización
 - SLA con horario laboral y feriados por producto (pedido confirmado); metas internas por nivel de
-  derivación (ADR-0019).
+  derivación (ADR-0019). En el piloto: el SLA básico del cliente (metas, calendario, insignia, orden y
+  avisos en la campana) y las metas por nivel
+  ([ADR-0058](adr/0058-relojes-de-sla-y-calendario-laboral.md)); los reportes de cumplimiento siguen en
+  esta fase.
 - Proyecciones y dashboards en el panel.
 - Automatizaciones por evento y por tiempo; cierre automático. Decisión pendiente: disparadores solo por
   categoría de estado (regla de oro 5 tal como está escrita) o también por id de un estado concreto
