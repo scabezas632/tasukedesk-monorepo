@@ -2,7 +2,7 @@ import type { AppLogger } from '../../application/app-logger.js';
 import type { Clock } from '../../kernel/clock.js';
 import { EachLocationReader } from '../metrics/read-each-location.js';
 import { OutboxStatus } from '../persistence/outbox.schema.js';
-import { GAUGE_QUERY_MAX_MS } from '../../application/metrics.js';
+import { GAUGE_QUERY_OPTIONS } from '../metrics/gauge-query-options.js';
 import type { TimeLimit } from '../../application/metrics.js';
 import type { OutboxLocations } from './in-process-event-dispatcher.js';
 
@@ -47,16 +47,16 @@ export class MongoOutboxGauges {
     return { at, pending, oldestDueAt, failed };
   }
 
-  /** One location: its three queries at once, each bounded by `GAUGE_QUERY_MAX_MS`. */
+  /** One location: its three queries at once, each bounded by `GAUGE_QUERY_OPTIONS`. */
   private async readAt(location: string, at: Date): Promise<Omit<OutboxSnapshot, 'at'>> {
     const outbox = await this.locations.outboxAt(location);
     const [pending, failed, oldest] = await Promise.all([
-      outbox.countDocuments({ status: OutboxStatus.PENDING }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec(),
-      outbox.countDocuments({ status: OutboxStatus.FAILED }).maxTimeMS(GAUGE_QUERY_MAX_MS).exec(),
+      outbox.countDocuments({ status: OutboxStatus.PENDING }).setOptions(GAUGE_QUERY_OPTIONS).exec(),
+      outbox.countDocuments({ status: OutboxStatus.FAILED }).setOptions(GAUGE_QUERY_OPTIONS).exec(),
       outbox
         .findOne({ status: OutboxStatus.PENDING, nextAttemptAt: { $lte: at } }, { nextAttemptAt: 1, _id: 0 })
         .sort({ nextAttemptAt: 1 })
-        .maxTimeMS(GAUGE_QUERY_MAX_MS)
+        .setOptions(GAUGE_QUERY_OPTIONS)
         .lean<{ nextAttemptAt: Date }>()
         .exec(),
     ]);

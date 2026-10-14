@@ -1,15 +1,18 @@
+import mongoose from 'mongoose';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeMetrics } from '../../../../../test/fakes/fake-metrics.js';
 import { ManualTimeLimit } from '../../../../../test/fakes/manual-time-limit.js';
+import { FreezableTcpProxy } from '../../../../../test/support/freezable-tcp-proxy.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { OutboxSchema, OutboxStatus } from '../../persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../persistence/outbox.schema.js';
 import { singleOutbox } from '../in-process-event-dispatcher.js';
 import type { OutboxLocations } from '../in-process-event-dispatcher.js';
+import { GAUGE_QUERY_MAX_MS } from '../../../application/metrics.js';
 import type { TimeLimit } from '../../../application/metrics.js';
 import { MongoOutboxGauges } from '../outbox-gauges.js';
 import { OUTBOX_FAILED_EVENTS, OUTBOX_OLDEST_DUE_AGE, OUTBOX_PENDING_EVENTS, registerOutboxGauges } from '../outbox.metrics.js';
@@ -96,6 +99,27 @@ describe('outbox gauges (SP-14): what the dispatcher has not delivered yet', () 
       ]);
       expect(JSON.stringify(logger.warnings)).not.toContain('example.test');
     });
+
+    // F-MET1: `maxTimeMS` bounds the database's work, not a socket that stops answering; a read that never settles would keep its location out of every
+    // later scrape. The client's own limit (`timeoutMS`) settles it.
+    it('settles a read on a connection that stops answering within the limit of a gauge query, so the location is read again later', async () => {
+      const { hostname: host, port } = new URL(db.uri.replace('mongodb://', 'http://').split(',')[0] ?? '');
+      const proxy = new FreezableTcpProxy({ host, port: Number(port) });
+      const proxied = await mongoose.createConnection(`mongodb://127.0.0.1:${String(await proxy.start())}/${db.dbName}?directConnection=true`, { serverSelectionTimeoutMS: 1000 }).asPromise();
+      try {
+        const stuck = proxied.model<OutboxDoc>('Outbox', OutboxSchema);
+        await stuck.countDocuments({}).exec(); // the pool has a connection
+        proxy.freeze();
+        const metrics = metricsOver(singleOutbox(stuck), new FakeAppLogger(), new ManualTimeLimit().limit);
+
+        const started = Date.now();
+        await expect(metrics.read(OUTBOX_PENDING_EVENTS)).rejects.toBeInstanceOf(Error);
+        expect(Date.now() - started).toBeLessThan(GAUGE_QUERY_MAX_MS + 1500);
+      } finally {
+        proxy.stop(); // its client gives up ending its sessions after a second of server selection
+        await proxied.close(true).catch(() => undefined);
+      }
+    }, 15_000);
 
     // Zeros would read as "all delivered": a gauge with no location read is dropped from the scrape (its read fails) and the next scrape tries again.
     it('fails the read when no location could be read, and reads again on the next scrape', async () => {

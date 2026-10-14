@@ -323,7 +323,11 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_migrations_pending` | gauge | — | Migraciones de datos de esta versión sin aplicar, contadas al arrancar el proceso |
 
 Los gauges que consultan la base (scheduler, outbox, casillas) se calculan al leer `/metrics`, con conteos sobre índices
-y un límite de 2 segundos por consulta, y se guardan 15 segundos: lecturas más seguidas no vuelven a consultar. Cada
+y un límite de 2 segundos por consulta, y se guardan 15 segundos: lecturas más seguidas no vuelven a consultar. Ese
+límite lo aplican la base (`maxTimeMS`) y también el propio cliente (`timeoutMS` del driver): una conexión medio abierta
+(el otro extremo desapareció sin cerrarla, o un firewall descarta los paquetes) no responde nunca, y sin el límite del
+cliente esa consulta no terminaría y su ubicación quedaría fuera de todas las lecturas siguientes. Al vencer, el driver
+cierra esa conexión y la próxima lectura abre otra. Cada
 ubicación de datos se lee por separado y tiene 3 segundos: una base que falla o no responde queda fuera de esa lectura
 (`metrics_gauge_location_failed` en el log, con el gauge y la clase del error) y el gauge informa lo de las demás. Si
 ninguna responde, o la lectura entera pasa de 5 segundos (`metrics_gauge_failed`), ese gauge falta en esa lectura de

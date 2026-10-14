@@ -2,7 +2,8 @@ import { isTaskType } from '../../application/scheduler.js';
 import type { AppLogger } from '../../application/app-logger.js';
 import type { Clock } from '../../kernel/clock.js';
 import { EachLocationReader } from '../metrics/read-each-location.js';
-import { GAUGE_QUERY_MAX_MS, OTHER_LABEL_VALUE } from '../../application/metrics.js';
+import { OTHER_LABEL_VALUE } from '../../application/metrics.js';
+import { GAUGE_QUERY_OPTIONS } from '../metrics/gauge-query-options.js';
 import type { TimeLimit } from '../../application/metrics.js';
 import { ScheduledTaskStatus } from './scheduled-task.schema.js';
 import type { TaskLocations } from './scheduled-task-runner.js';
@@ -62,7 +63,7 @@ export class MongoSchedulerGauges {
     };
   }
 
-  /** One location: its two aggregations at once, each bounded by `GAUGE_QUERY_MAX_MS`. */
+  /** One location: its two aggregations at once, each bounded by `GAUGE_QUERY_OPTIONS`. */
   private async readAt(location: string, at: Date) {
     const tasks = await this.locations.tasksAt(location);
     const [dueRows, failedRows] = await Promise.all([
@@ -71,11 +72,11 @@ export class MongoSchedulerGauges {
           { $match: { status: ScheduledTaskStatus.PENDING, runAt: { $lte: at } } },
           { $group: { _id: '$type', due: { $sum: 1 }, oldestRunAt: { $min: '$runAt' } } },
         ])
-        .option({ maxTimeMS: GAUGE_QUERY_MAX_MS })
+        .option(GAUGE_QUERY_OPTIONS)
         .exec(),
       tasks
         .aggregate<{ _id: unknown; failed: number }>([{ $match: { status: ScheduledTaskStatus.FAILED } }, { $group: { _id: '$type', failed: { $sum: 1 } } }])
-        .option({ maxTimeMS: GAUGE_QUERY_MAX_MS })
+        .option(GAUGE_QUERY_OPTIONS)
         .exec(),
     ]);
     return { dueRows, failedRows };

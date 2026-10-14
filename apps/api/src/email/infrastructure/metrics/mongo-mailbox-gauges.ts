@@ -1,5 +1,6 @@
 import type { Model } from 'mongoose';
-import { cachedRead, GAUGE_CACHE_MS, GAUGE_QUERY_MAX_MS } from '../../../shared/application/metrics.js';
+import { cachedRead, GAUGE_CACHE_MS } from '../../../shared/application/metrics.js';
+import { GAUGE_QUERY_OPTIONS } from '../../../shared/infrastructure/metrics/gauge-query-options.js';
 import type { Metrics, TimeLimit } from '../../../shared/application/metrics.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -43,7 +44,7 @@ export class MongoMailboxGauges<L = string> {
     const mailboxes = await this.mailboxesAt(location);
     return mailboxes
       .aggregate<{ _id: unknown; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }])
-      .option({ maxTimeMS: GAUGE_QUERY_MAX_MS })
+      .option(GAUGE_QUERY_OPTIONS)
       .exec();
   }
 }
