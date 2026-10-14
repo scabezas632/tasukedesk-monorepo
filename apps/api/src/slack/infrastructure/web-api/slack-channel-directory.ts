@@ -9,6 +9,8 @@ import type { SlackWebClients } from './slack-web-clients.js';
 /** A page of `conversations.list` is at most 200 channels (Slack's advice); a workspace past 20 pages (4000 channels) is cut, which the picker can live with. */
 const PAGE_SIZE = 200;
 const MAX_PAGES = 20;
+/** Slack's own faults in `conversations.info`: a new try may succeed. Any other code is a refusal of that channel. */
+const TRANSIENT_ERRORS = new Set(['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout', 'unknown_error']);
 
 interface ConversationJson {
   readonly id?: string;
@@ -26,7 +28,8 @@ const channelOf = (conversation: ConversationJson): SlackChannel | undefined =>
 
 /**
  * The channels of the connected workspace with the bot token (`channels:read`, `groups:read`): public and private ones, only those the bot was invited to.
- * Any failure of Slack (a token it no longer takes included: the administrator replaces it from the panel) is "unavailable": nothing is decided on it.
+ * A failure of the list is "unavailable": nothing is decided on it. One channel tells a refused token (not connected: the administrator replaces it from the
+ * panel) and a refusal of that channel apart from a fault of Slack.
  */
 export class WebApiSlackChannelDirectory implements SlackChannelDirectory {
   constructor(
@@ -64,8 +67,11 @@ export class WebApiSlackChannelDirectory implements SlackChannelDirectory {
       const channel = answer.channel === undefined ? undefined : channelOf(answer.channel);
       return Ok(channel === undefined ? None : Some(channel));
     } catch (error) {
+      // A refused token is the app no longer connected; a refusal of Slack's that no retry fixes is a channel the bot cannot use; only a fault or a 429 is
+      // Slack being unavailable.
       const failure = slackCallFailureOf(error);
-      if (failure.kind === 'PLATFORM' && failure.error === 'channel_not_found') return Ok(None);
+      if (failure.kind === 'AUTH') return Err(new SlackNotConnectedError());
+      if (failure.kind === 'PLATFORM' && !TRANSIENT_ERRORS.has(failure.error)) return Ok(None);
       return Err(new SlackUnavailableError());
     }
   }

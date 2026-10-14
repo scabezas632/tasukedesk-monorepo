@@ -72,4 +72,15 @@ describe('WebApiSlackChannelDirectory', () => {
     slack.rateLimit('conversations.info', 5);
     expectErr(await directory.memberChannel('C0SUPPORT'), SlackUnavailableError);
   });
+
+  it('tells a refused token and a refusal no retry fixes apart from a fault of Slack', async () => {
+    slack.fail('conversations.info', 'invalid_auth');
+    expectErr(await directory.memberChannel('C0SUPPORT'), SlackNotConnectedError);
+
+    slack.fail('conversations.info', 'method_not_supported_for_channel_type');
+    expect(expectOk(await directory.memberChannel('C0SUPPORT')).isNone()).toBe(true);
+
+    slack.fail('conversations.info', 'internal_error');
+    expectErr(await directory.memberChannel('C0SUPPORT'), SlackUnavailableError);
+  });
 });

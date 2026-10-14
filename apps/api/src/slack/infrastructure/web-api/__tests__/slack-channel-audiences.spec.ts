@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { Err, None, Ok, Some } from '../../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../../shared/kernel/result.js';
-import { SlackUnavailableError } from '../../../domain/slack.errors.js';
-import type { SlackNotConnectedError } from '../../../domain/slack.errors.js';
+import { SlackNotConnectedError, SlackUnavailableError } from '../../../domain/slack.errors.js';
 import type { SlackChannel, SlackChannelDirectory } from '../../../application/ports/slack-channels.js';
 import { CachedSlackChannelAudiences } from '../slack-channel-audiences.js';
 
@@ -23,11 +22,13 @@ describe('the audience of a Slack channel', () => {
   let clock: FakeClock;
   let directory: FakeDirectory;
   let audiences: CachedSlackChannelAudiences;
+  let workspace: string | undefined;
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
     directory = new FakeDirectory();
-    audiences = new CachedSlackChannelAudiences(directory, clock);
+    workspace = 'T1';
+    audiences = new CachedSlackChannelAudiences(directory, clock, () => workspace);
   });
 
   it('is internal for a channel of the workspace only, and external once Slack says it is shared (Slack Connect)', async () => {
@@ -59,5 +60,20 @@ describe('the audience of a Slack channel', () => {
 
     directory.answer = Ok(Some({ id: 'C1', name: 'support', isPrivate: false, external: false }));
     expect(await audiences.audienceOf('C1')).toBe('INTERNAL');
+  });
+
+  it('asks Slack again once the app is connected to another workspace: what one workspace said of a channel id belongs to no other', async () => {
+    await audiences.audienceOf('C1');
+    directory.answer = Ok(Some({ id: 'C1', name: 'support', isPrivate: false, external: true }));
+    workspace = 'T2';
+
+    expect(await audiences.audienceOf('C1')).toBe('EXTERNAL');
+    expect(directory.calls).toBe(2);
+  });
+
+  it('is external when the token is refused: a retry cannot fix it, and nothing internal is risked', async () => {
+    directory.answer = Err(new SlackNotConnectedError());
+
+    expect(await audiences.audienceOf('C1')).toBe('EXTERNAL');
   });
 });
