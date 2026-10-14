@@ -58,6 +58,9 @@ describe('working a ticket from Slack (SP-19)', () => {
   let ADA = '';
   let GRACE = '';
   let NOBODY = '';
+  let SAM = '';
+  /** Each message its own ts: deterministic, and never two alike in a test. */
+  let messageTs = 0;
 
   beforeAll(() => {
     runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
@@ -80,7 +83,7 @@ describe('working a ticket from Slack (SP-19)', () => {
   const message = (user: string, text: string, options: { channel?: string; threadTs?: string; eventId?: string } = {}) => ({
     type: 'event_callback',
     event_id: options.eventId ?? `Ev${randomUUID()}`,
-    event: { type: 'message', user, channel: options.channel ?? 'C0SUPPORT', ts: `1760000100.${Math.floor(Math.random() * 1e6)}`, thread_ts: options.threadTs ?? parentTs, text },
+    event: { type: 'message', user, channel: options.channel ?? 'C0SUPPORT', ts: `1760000100.${String((messageTs += 1)).padStart(6, '0')}`, thread_ts: options.threadTs ?? parentTs, text },
   });
   const press = (user: string, action: SlackAction, value: Record<string, unknown>, options: { channel?: string; threadTs?: string } = {}) => ({
     type: 'block_actions',
@@ -116,13 +119,15 @@ describe('working a ticket from Slack (SP-19)', () => {
     slack.addChannel({ id: 'G0SPECIALISTS', name: 'facturacion', isPrivate: true });
     slack.addChannel({ id: 'C0SHARED', name: 'acme-compartido', isExtShared: true });
     round += 1;
-    [ADA, GRACE, NOBODY] = [`U0ADA${round}`, `U0GRACE${round}`, `U0NOBODY${round}`];
+    [ADA, GRACE, NOBODY, SAM] = [`U0ADA${round}`, `U0GRACE${round}`, `U0NOBODY${round}`, `U0SAM${round}`];
     slack.addUser({ id: ADA, email: 'Ada@Acme.example.com' });
     slack.addUser({ id: GRACE, email: 'grace@acme.example.com' });
     slack.addUser({ id: NOBODY, email: 'nobody@elsewhere.example' });
+    slack.addUser({ id: SAM, email: 'sam@acme.example.com' });
     await Promise.all(['slack_channel_bindings', 'slack_threads', 'slack_inbox', 'slack_note_echoes', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: 'ada@acme.example.com' } });
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.grace) }, { $set: { email: 'grace@acme.example.com' } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.sam) }, { $set: { email: 'sam@acme.example.com' } });
     await w.http.put('/v1/installation/slack').set(world.owner).send({ botToken: BOT, appToken: APP }).expect(200);
     specialists = (await w.teamIdsOf(w.grace))[0] as string;
     await chooseChannel(`/v1/products/${w.productA}/slack-channel`, 'C0SUPPORT');
@@ -226,6 +231,22 @@ describe('working a ticket from Slack (SP-19)', () => {
 
     expect(said(ADA).at(-1)).toBe(copy.replySentNow);
     expect(await w.count('scheduled_tasks', { type: 'ticketing.deliver-reply', status: 'PENDING', runAt: { $lte: w.clock.now() } })).toBe(1);
+  });
+
+  it('lets only the author send a reply now or undo it: another agent who sees the ticket is refused, and the delivery stays as it was', async () => {
+    await envelope('interactive', press(ADA, SlackAction.REPLY, { ticketId }));
+    await envelope('interactive', submission(ADA, lastView(), { reply_text: { value: 'Respuesta de Ada' } }));
+    await envelope('interactive', submission(ADA, (acks.at(-1) as { view: View }).view, {}));
+    const buttons = (slack.ephemerals.at(-1)?.blocks as Array<{ elements?: Array<{ value: string }> }>)[1]?.elements ?? [];
+    const delivery = async () => w.connection.collection('scheduled_tasks').findOne({ type: 'ticketing.deliver-reply', status: 'PENDING' });
+    const runAt = (await delivery())?.['runAt'] as Date;
+
+    await envelope('interactive', press(SAM, SlackAction.SEND_REPLY_NOW, JSON.parse(buttons[1]?.value ?? '{}') as Record<string, unknown>));
+    await envelope('interactive', press(SAM, SlackAction.UNDO_REPLY, JSON.parse(buttons[0]?.value ?? '{}') as Record<string, unknown>));
+
+    expect(said(SAM)).toEqual([copy.errors['REPLY_SEND_NOW_NOT_ALLOWED'], copy.errors['REPLY_CANCEL_NOT_ALLOWED']]);
+    expect((await delivery())?.['runAt']).toEqual(runAt);
+    expect(await w.count('messages', { ticketId: toBinary(ticketId), 'reply.status': 'SCHEDULED' })).toBe(1);
   });
 
   it('tells a specialist who presses "Responder al cliente" to leave a note for the help desk', async () => {
