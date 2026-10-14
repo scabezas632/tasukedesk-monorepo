@@ -96,6 +96,27 @@ export const escapeMrkdwn = (text: string): string => text.replaceAll('&', '&amp
 const TICKET_BUTTONS = [SlackAction.TAKE_TICKET, SlackAction.ESCALATE, SlackAction.CHANGE_STATUS, SlackAction.REPLY] as const;
 const ESCALATION_BUTTONS = [SlackAction.TAKE_ESCALATION, SlackAction.REQUEST_INFORMATION, SlackAction.RETURN_ESCALATION, SlackAction.REDIRECT_ESCALATION] as const;
 
+/**
+ * Slack refuses a section block whose text passes 3000 characters (`invalid_blocks`). The parent's fields a person wrote are cut, escaped, to these lengths:
+ * with the number, the labels and a panel link the parent stays well within it.
+ */
+export const MAX_SECTION_CHARACTERS = 3_000;
+const MAX_SUBJECT_CHARACTERS = 1_200;
+const MAX_NAME_CHARACTERS = 300;
+
+/** `text` escaped and cut to at most `max` UTF-16 units of escaped text, between characters: never inside an escape or a surrogate pair. Marked with `…`. */
+const escapedCut = (text: string, max: number): string => {
+  const escaped = escapeMrkdwn(text);
+  if (escaped.length <= max) return escaped;
+  let kept = '';
+  for (const character of text) {
+    const next = escapeMrkdwn(character);
+    if (kept.length + next.length > max - 1) break;
+    kept += next;
+  }
+  return `${kept}…`;
+};
+
 const quote = (text: string): string => text.split('\n').map((line) => `> ${line}`).join('\n');
 
 /**
@@ -113,9 +134,13 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     this.copy = COPY[locale];
   }
 
+  /** The parent's text. What a person wrote (subject, contact, company) is cut so that it always fits in a section block (`MAX_SECTION_CHARACTERS`). */
   parent(view: ThreadParentView): string {
-    const lines = [`*${escapeMrkdwn(view.number)}*${view.audience === 'INTERNAL' ? ` · ${escapeMrkdwn(view.subject ?? this.copy.noSubject)}` : ''}`];
-    if (view.audience === 'INTERNAL') lines.push(`${this.copy.customer}: ${escapeMrkdwn(view.contactName)}${view.companyName === null ? '' : ` (${escapeMrkdwn(view.companyName)})`}`);
+    const lines = [`*${escapeMrkdwn(view.number)}*${view.audience === 'INTERNAL' ? ` · ${escapedCut(view.subject ?? this.copy.noSubject, MAX_SUBJECT_CHARACTERS)}` : ''}`];
+    if (view.audience === 'INTERNAL') {
+      const company = view.companyName === null ? '' : ` (${escapedCut(view.companyName, MAX_NAME_CHARACTERS)})`;
+      lines.push(`${this.copy.customer}: ${escapedCut(view.contactName, MAX_NAME_CHARACTERS)}${company}`);
+    }
     lines.push(`${this.copy.status}: ${view.inTriage || view.statusCategory === null ? this.copy.triage : this.category(view.statusCategory)}`);
     const link = this.linkTo(view.ticketId, view.inTriage);
     if (link !== undefined) lines.push(link);

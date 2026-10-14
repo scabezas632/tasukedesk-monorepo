@@ -39,6 +39,18 @@ describe('the mrkdwn of the threads', () => {
     expect(buttons.map((button) => JSON.parse(button.value) as unknown)).toEqual(buttons.map(() => ({ ticketId: TICKET })));
   });
 
+  // Slack refuses a section whose text passes 3000 characters (invalid_blocks): the thread would never open.
+  it('keeps a parent built from a very long subject, contact and company within the 3000 characters of a section, never cutting inside an escape', () => {
+    const long = { ...internalParent, subject: 'a&'.repeat(3_000), contactName: '<b>'.repeat(1_000), companyName: '&'.repeat(2_000), actions: { kind: 'TICKET' } } as const;
+
+    const text = (es.parentBlocks(long)?.[0] as { text: { text: string } }).text.text;
+
+    expect(text.length).toBeLessThanOrEqual(3_000);
+    expect(text.replaceAll(/&(amp|lt|gt);/g, '')).not.toContain('&');
+    expect(text).toContain('…');
+    expect(text).toContain(`<https://desk.example.com/inbox/${TICKET}|Abrir en Tasuke Desk>`);
+  });
+
   it('gives a team thread\'s parent the escalation buttons of that team', () => {
     const TEAM = '00000000-0000-7000-8000-0000000000b1';
     const blocks = new MrkdwnThreadComposer('en', undefined).parentBlocks({ ...internalParent, actions: { kind: 'ESCALATION', teamId: TEAM } });
