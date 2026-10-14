@@ -1,7 +1,8 @@
 # ADR-0032: Contactos y empresas: resolución, unicidad, administración y datos personales
 
 - Estado: Aceptada
-- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización),
+  [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (lectura, búsqueda y listado de contactos en el panel)
 - Fecha: 2026-10-04
 
 ## Contexto
@@ -132,4 +133,6 @@ Cambios posteriores a la slice 6, decididos con el panel de administración (sli
 - **Historial.** `GET /v1/tickets` acepta `companyId` (los tickets cuya instantánea del contacto tiene esa empresa, ADR-0041) y `contactId` (los de ese cliente, un id que el agente ya tiene de un
   ticket). Son el mismo listado con un filtro más: el alcance de lo que el agente ve es parte de la consulta y los filtros solo quitan. La empresa tiene un índice propio
   (`contact.companyId`, `createdAt`, `_id`); el cliente usa el de «mis tickets». No hay lista de clientes ni lectura de contactos: se llega a un cliente desde uno de sus tickets.
+  > Modificado por [ADR-0057](0057-lectura-de-contactos-en-el-panel.md): los miembros de los productos que conocen a un
+  > contacto lo listan, buscan y ven en el panel; el correo, solo la mesa de ayuda.
 - **Vincular desde el ticket** cambia además la empresa de la instantánea de ese ticket y, a pedido, la de los demás tickets abiertos del cliente: ADR-0041.
