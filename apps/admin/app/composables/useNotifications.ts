@@ -21,13 +21,14 @@ export function useNotifications() {
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle');
   /** Each first page starts a new generation: an answer of an older one (a next page asked for before the bell was opened again) is ignored. */
   let generation = 0;
-  let paging = false;
+  /** The generation whose next page is on its way, if any: one at a time per opening, and a page of an earlier opening neither blocks nor frees the guard of this one. */
+  let pagingGeneration: number | undefined;
 
   async function fetchPage(after: string | null): Promise<void> {
     if (after === null) generation += 1;
-    else if (paging) return; // one next page at a time
+    else if (pagingGeneration === generation) return; // one next page at a time
     const mine = generation;
-    paging = after !== null;
+    if (after !== null) pagingGeneration = mine;
     status.value = 'pending';
     try {
       const page = await api<AgentNotificationList>('/api/me/notifications', { query: { limit: PAGE_SIZE, ...(after === null ? {} : { cursor: after }) } });
@@ -39,7 +40,7 @@ export function useNotifications() {
     } catch {
       if (mine === generation) status.value = 'error';
     } finally {
-      if (after !== null) paging = false;
+      if (after !== null && pagingGeneration === mine) pagingGeneration = undefined;
     }
   }
 

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
+import { toasts } from '../../utils/toasts';
 import InstallationPage from '../platform/installation.vue';
 
 /** The «Instalación» page outside Nuxt (ADR-0052 §5): what it asks of the BFF, and what it says when a read fails. */
@@ -19,13 +21,18 @@ let api: ReturnType<typeof vi.fn>;
 let gmailFails: boolean;
 let slackConnected: boolean;
 let triageFails: boolean;
+let slackFails: boolean;
 const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'display_information:' };
 
 beforeEach(() => {
   gmailFails = false;
   slackConnected = false;
   triageFails = false;
-  api = vi.fn((url: string) => {
+  slackFails = false;
+  toasts.value = [];
+  api = vi.fn((url: string, options?: { method?: string }) => {
+    if (url === '/api/installation/slack' && options?.method === 'DELETE') return Promise.resolve(undefined);
+    if (url === '/api/installation/slack' && slackFails) return Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } }));
     if (url === '/api/installation/slack') return Promise.resolve(slackConnected ? { ...SLACK, connected: true } : { ...SLACK, connected: false, workspace: null, connectedAt: null });
     if (url === '/api/slack/channels') return Promise.resolve({ connected: true, channels: [{ id: 'C0TRIAGE', name: 'triage', isPrivate: false, external: false }] });
     if (url === '/api/installation/slack/triage-channel') return triageFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'SLACK_UNAVAILABLE' } })) : Promise.resolve({ channel: null });
@@ -54,6 +61,7 @@ beforeEach(() => {
           error.value = undefined;
         } catch (failure) {
           error.value = failure;
+          data.value = null; // as Nuxt does: a failed read resets the data to its default
         }
         status.value = 'success';
       };
@@ -122,6 +130,25 @@ describe('the «Instalación» page', () => {
     await wrapper.get('[data-part="slack-triage-error"] button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="slack-triage"] select').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says a change was made even when the read after it fails, and shows that failure in the Slack section with a way to read it again', async () => {
+    slackConnected = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    slackFails = true;
+    (wrapper.findComponent(SlackAppPanel).vm as unknown as { $emit: (event: string) => void }).$emit('disconnect');
+    await flushPromises();
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['success']);
+    expect(wrapper.find('[data-part="slack-error"]').exists()).toBe(true);
+
+    slackFails = false;
+    slackConnected = false;
+    await wrapper.get('[data-part="slack-error"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="slack-not-connected"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

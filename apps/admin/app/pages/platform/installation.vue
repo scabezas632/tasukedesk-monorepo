@@ -73,8 +73,8 @@ async function slackAction(action: () => Promise<string>): Promise<void> {
   } finally {
     slackBusy.value = false;
   }
-  // The change was made: a read that fails afterwards shows on its own section, never as an error toast of the change.
-  await Promise.all([slack.refresh(), slackChannels.refresh(), triageChannel.refresh()]).catch(() => undefined);
+  // The change was made: a read that fails afterwards shows on its own section (`refresh` never rejects; it sets `error`), with a retry, never as an error toast of the change.
+  await Promise.all([slack.refresh(), slackChannels.refresh(), triageChannel.refresh()]);
 }
 const connectSlack = (value: { botToken: string; appToken: string }): Promise<void> =>
   slackAction(async () => {
@@ -191,13 +191,23 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
           </UiButton>
         </div>
       </SlackAppPanel>
-      <UiState
+      <div
         v-else-if="slack.error.value"
-        kind="error"
+        class="installation__gmail-error"
         data-part="slack-error"
-        :title="t('slack.app.unavailable')"
-        :code="failure(slack.error.value)"
-      />
+      >
+        <UiState
+          kind="error"
+          :title="t('slack.app.unavailable')"
+          :code="failure(slack.error.value)"
+        />
+        <UiButton
+          variant="secondary"
+          @click="slack.refresh()"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
     </div>
   </ConfigPage>
 </template>

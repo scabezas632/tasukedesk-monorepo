@@ -96,6 +96,22 @@ describe('the notices of the bell', () => {
     expect(pending).toHaveLength(2);
   });
 
+  it('asks for the next page of a reopened bell even while a page of the earlier opening is still on its way', async () => {
+    const bell = useNotifications();
+    void bell.load();
+    await answer(0, { items: [notice('n3')], nextCursor: 'c1', unreadCount: 3 });
+    void bell.more(); // never answered: the bell closes and opens again
+    void bell.load();
+    await answer(2, { items: [notice('n4'), notice('n3')], nextCursor: 'c2', unreadCount: 4 });
+    void bell.more();
+    expect(pending).toHaveLength(4);
+    expect(pending[3]?.query).toMatchObject({ cursor: 'c2' });
+
+    await answer(1, { items: [notice('n1')], nextCursor: null, unreadCount: 1 }); // the old page ends while the new one is on its way
+    void bell.more();
+    expect(pending).toHaveLength(4);
+  });
+
   it('shows the error when a page cannot be read', async () => {
     const bell = useNotifications();
     void bell.load();
