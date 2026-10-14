@@ -76,14 +76,39 @@ import { installationSlackAppModelOf, MongoInstallationSlackAppStore } from './i
 import { slackConfig } from './infrastructure/slack.config.js';
 import { WebApiSlackTokenVerifier } from './infrastructure/web-api/slack-token-verifier.js';
 import { SlackWebClients } from './infrastructure/web-api/slack-web-clients.js';
-import { AcknowledgeOnlySink } from './application/acknowledge-only.sink.js';
+import { InboxedEnvelopeSink } from './infrastructure/inbound/inboxed-envelope.sink.js';
+import { DirectorySlackActors } from './infrastructure/inbound/directory-slack-actors.js';
+import { slackInboundCopyOf } from './infrastructure/inbound/slack-inbound-copy.js';
+import { SlackInboundTranslator } from './infrastructure/inbound/slack-inbound.translator.js';
+import type { SlackInboundUseCases } from './infrastructure/inbound/slack-inbound.translator.js';
+import { MongoSlackEnvelopeInbox, SlackInboxSchema } from './infrastructure/persistence/mongo-slack-envelope-inbox.js';
+import type { SlackInboxDoc } from './infrastructure/persistence/mongo-slack-envelope-inbox.js';
+import { WebApiSlackResponder } from './infrastructure/web-api/slack-responder.js';
+import { ActorRefAssembler } from '../identity/application/actor-ref.assembler.js';
+import type { AgentRepository } from '../identity/domain/agent.repository.js';
+import { AGENT_REPOSITORY } from '../identity/identity.tokens.js';
+import { EscalationsModule } from '../escalations/escalations.module.js';
+import { EscalateTicket } from '../escalations/application/escalate-ticket.js';
+import { RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../escalations/application/escalation-actions.js';
+import { ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
+import { GetWorkflowVersion } from '../products/application/get-workflow-version.js';
+import { ListTeams } from '../products/application/list-teams.js';
+import { AddInternalNote } from '../ticketing/application/add-internal-note.js';
+import { AssignTicket } from '../ticketing/application/assign-ticket.js';
+import { CancelReplyDelivery } from '../ticketing/application/cancel-reply-delivery.js';
+import { GetTicket } from '../ticketing/application/get-ticket.js';
+import { ReplyToCustomer } from '../ticketing/application/reply-to-customer.js';
+import { SendReplyNow } from '../ticketing/application/send-reply-now.js';
+import { TransitionTicket } from '../ticketing/application/transition-ticket.js';
+import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
 import type { SlackEnvelopeSink } from './application/ports/slack-envelope.js';
 import { MongoSlackConnectionLease } from './infrastructure/socket/mongo-slack-connection-lease.js';
 import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connection.lifecycle.js';
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { SLACK_NOTE_ECHOES, SLACK_THREAD_EVENTS, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
+import { SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { MongoSlackNoteEchoes, SlackNoteEchoSchema } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoes } from './application/ports/slack-threads.js';
@@ -113,7 +138,7 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
@@ -138,8 +163,56 @@ class SlackHandlerRegistration implements OnModuleInit {
       inject: [INSTALLATION_SLACK_APP, SLACK_TOKEN_VERIFIER, CLOCK],
     },
     { provide: DisconnectSlackApp, useFactory: (app: InstallationSlackApp) => new DisconnectSlackApp(app), inject: [INSTALLATION_SLACK_APP] },
-    // ADR-0054 §4: one Socket Mode connection per installation, in the replica that holds the lease. SP-18 only acknowledges what comes in.
-    { provide: SLACK_ENVELOPE_SINK, useFactory: (): SlackEnvelopeSink => new AcknowledgeOnlySink() },
+    // ADR-0054 §1 and §5, SP-19: each envelope is recorded in the inbox before its acknowledgement, then translated into a use case's command with the
+    // agent the Slack user maps to. The installation is self-hosted (Slack is single mode only): its organization is the default one.
+    {
+      provide: SLACK_USE_CASES,
+      useFactory: (
+        addNote: AddInternalNote, assign: AssignTicket, transition: TransitionTicket, reply: ReplyToCustomer, cancelReply: CancelReplyDelivery, sendReplyNow: SendReplyNow, getTicket: GetTicket,
+        escalate: EscalateTicket, listEscalations: ListTicketEscalations, takeEscalation: TakeEscalation, requestInformation: RequestEscalationInformation,
+        returnEscalation: ReturnEscalation, redirectEscalation: RedirectEscalation, listTeams: ListTeams, workflowVersion: GetWorkflowVersion, statusCatalog: GetStatusCatalog,
+      ): SlackInboundUseCases => ({
+        addNote, assign, transition, reply, cancelReply, sendReplyNow, getTicket, escalate, listEscalations, takeEscalation, requestInformation, returnEscalation, redirectEscalation, listTeams, workflowVersion, statusCatalog,
+      }),
+      inject: [
+        AddInternalNote, AssignTicket, TransitionTicket, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, GetTicket,
+        EscalateTicket, ListTicketEscalations, TakeEscalation, RequestEscalationInformation, ReturnEscalation, RedirectEscalation,
+        ListTeams, GetWorkflowVersion, GetStatusCatalog,
+      ],
+    },
+    {
+      provide: SLACK_ENVELOPE_SINK,
+      useFactory: (
+        useCases: SlackInboundUseCases,
+        users: SlackUserDirectory,
+        agents: AgentRepository,
+        assembler: ActorRefAssembler,
+        tenants: TenantContext,
+        models: TenantModels,
+        clients: SlackWebClients,
+        app: InstallationSlackApp,
+        channels: SlackChannelDirectory,
+        echoes: SlackNoteEchoes,
+        config: ConfigType<typeof slackConfig>,
+        clock: Clock,
+      ): SlackEnvelopeSink => {
+        const logger = new NestAppLogger('SlackInbound');
+        const translator = new SlackInboundTranslator({
+          useCases,
+          actors: new DirectorySlackActors(users, agents, assembler, () => tenants.current()),
+          audiences: new CachedSlackChannelAudiences(channels, clock),
+          threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
+          echoes,
+          responder: new WebApiSlackResponder(clients, app, logger),
+          copy: slackInboundCopyOf(config.locale),
+          clock,
+          logger,
+        });
+        const inbox = new MongoSlackEnvelopeInbox(new TenantScopedCollection(models.model<SlackInboxDoc>('SlackInbox', SlackInboxSchema), tenants));
+        return new InboxedEnvelopeSink({ inbox, translator, tenants, tenantId: DEFAULT_TENANT_ID, clock, logger });
+      },
+      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK],
+    },
     {
       provide: SLACK_CONNECTION_SUPERVISOR,
       useFactory: (app: InstallationSlackApp, directory: Connection, sink: SlackEnvelopeSink, clock: Clock, config: ConfigType<typeof slackConfig>) => {
@@ -228,6 +301,6 @@ class SlackHandlerRegistration implements OnModuleInit {
     { provide: SLACK_THREAD_UPDATE_TASKS, useFactory: (post: PostSlackThreadUpdate) => new SlackThreadUpdateTaskHandler(post), inject: [PostSlackThreadUpdate] },
     SlackHandlerRegistration,
   ],
-  exports: [INSTALLATION_SLACK_APP, SlackUserDirectory, PostSlackThreadUpdate],
+  exports: [INSTALLATION_SLACK_APP, SlackUserDirectory, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
 })
 export class SlackModule {}

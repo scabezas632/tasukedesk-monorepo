@@ -7,7 +7,7 @@ export const SLACK_WEB_CLIENTS = Symbol('SlackWebClients');
 export const SLACK_TOKEN_VERIFIER = Symbol('SlackTokenVerifier');
 /** `SlackConnectionSupervisor`: keeps the one Socket Mode connection in the replica that holds the lease (ADR-0054 §4). */
 export const SLACK_CONNECTION_SUPERVISOR = Symbol('SlackConnectionSupervisor');
-/** `SlackEnvelopeSink`: where each envelope goes before it is acknowledged (SP-18: nowhere; SP-19: the inbox and the translator). */
+/** `SlackEnvelopeSink`: where each envelope goes before it is acknowledged (the inbox, then the translator into use cases, SP-19). */
 export const SLACK_ENVELOPE_SINK = Symbol('SlackEnvelopeSink');
 /** `SlackChannelDirectory`: the channels the bot is a member of (Web API). */
 export const SLACK_CHANNEL_DIRECTORY = Symbol('SlackChannelDirectory');
@@ -23,3 +23,5 @@ export const SLACK_THREAD_EVENTS = Symbol('SlackThreadEvents');
 export const SLACK_THREAD_UPDATE_TASKS = Symbol('SlackThreadUpdateTasks');
 /** `SlackNoteEchoes`: the notes written from a Slack thread, not mirrored back into their channel (SP-19). */
 export const SLACK_NOTE_ECHOES = Symbol('SlackNoteEchoes');
+/** `SlackInboundUseCases`: the use cases what comes in from Slack reaches (SP-19), the same as the panel's. */
+export const SLACK_USE_CASES = Symbol('SlackUseCases');

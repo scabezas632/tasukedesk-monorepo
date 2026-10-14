@@ -1,0 +1,357 @@
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
+import type { RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
+import type { ListTicketEscalations } from '../../../escalations/application/escalation-queries.js';
+import type { GetStatusCatalog } from '../../../products/application/get-status-catalog.js';
+import type { GetWorkflowVersion } from '../../../products/application/get-workflow-version.js';
+import type { ListTeams } from '../../../products/application/list-teams.js';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import type { AddInternalNote } from '../../../ticketing/application/add-internal-note.js';
+import type { AssignTicket } from '../../../ticketing/application/assign-ticket.js';
+import type { CancelReplyDelivery } from '../../../ticketing/application/cancel-reply-delivery.js';
+import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
+import type { ReplyToCustomer } from '../../../ticketing/application/reply-to-customer.js';
+import type { SendReplyNow } from '../../../ticketing/application/send-reply-now.js';
+import type { TransitionTicket } from '../../../ticketing/application/transition-ticket.js';
+import type { SlackAck } from '../../application/ports/slack-envelope.js';
+import type { ChannelAudiences, SlackNoteEchoes, SlackThreads } from '../../application/ports/slack-threads.js';
+import { SlackAction, SlackView } from './slack-actions.js';
+import type { ViewContext } from './slack-actions.js';
+import { errorTextOf } from './slack-inbound-copy.js';
+import type { SlackInboundCopy } from './slack-inbound-copy.js';
+import type { InboundEnvelope } from './slack-inbound-payloads.js';
+import type { EphemeralTarget, SlackActors, SlackResponder } from './slack-inbound-ports.js';
+import { plainTextOfMrkdwn } from './mrkdwn-text.js';
+import { changeStatusModal, escalateModal, ModalInput, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
+import type { ModalOption } from './slack-modals.js';
+
+type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
+
+/** The use cases Slack reaches (ADR-0054 §6, ADR-0055 §7): the same ones as the panel, with the same policies. Nothing here decides who may do what. */
+export interface SlackInboundUseCases {
+  readonly addNote: UseCase<AddInternalNote>;
+  readonly assign: UseCase<AssignTicket>;
+  readonly transition: UseCase<TransitionTicket>;
+  readonly reply: UseCase<ReplyToCustomer>;
+  readonly cancelReply: UseCase<CancelReplyDelivery>;
+  readonly sendReplyNow: UseCase<SendReplyNow>;
+  readonly getTicket: UseCase<GetTicket>;
+  readonly escalate: UseCase<EscalateTicket>;
+  readonly listEscalations: UseCase<ListTicketEscalations>;
+  readonly takeEscalation: UseCase<TakeEscalation>;
+  readonly requestInformation: UseCase<RequestEscalationInformation>;
+  readonly returnEscalation: UseCase<ReturnEscalation>;
+  readonly redirectEscalation: UseCase<RedirectEscalation>;
+  readonly listTeams: UseCase<ListTeams>;
+  readonly workflowVersion: UseCase<GetWorkflowVersion>;
+  readonly statusCatalog: UseCase<GetStatusCatalog>;
+}
+
+export interface SlackInboundDeps {
+  readonly useCases: SlackInboundUseCases;
+  readonly actors: SlackActors;
+  readonly audiences: ChannelAudiences;
+  readonly threads: Pick<SlackThreads, 'ticketAt'>;
+  readonly echoes: SlackNoteEchoes;
+  readonly responder: SlackResponder;
+  readonly copy: SlackInboundCopy;
+  readonly clock: Clock;
+  readonly logger: AppLogger;
+}
+
+/** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
+const OPEN_ESCALATION_STATES = new Set(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
+/** The most teams a modal offers (one page of the listing; a product has a handful). */
+const TEAMS_PAGE = 100;
+
+type Action = Extract<InboundEnvelope, { kind: 'ACTION' }>;
+type Submission = Extract<InboundEnvelope, { kind: 'SUBMISSION' }>;
+
+const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+
+/**
+ * SP-19 (ADR-0054 §5 and §6, ADR-0055 §7, docs/06): turns what an agent does in Slack into the command of a use case with the agent's `ActorRef`, and tells
+ * them the outcome in an ephemeral message. In this order, for every envelope:
+ *
+ * 1. Golden rule 2: nothing coming from a channel shared with another organization (Slack Connect), or one Slack cannot vouch for, becomes anything at all;
+ *    the person is told why. So a thread in an external channel can never turn Slack text into a note, and even less into something customer-facing.
+ * 2. Golden rule 3: a Slack user who maps to no active agent is told so, and nothing is executed.
+ * 3. The use case decides (golden rules 1 and 9: only the help desk that owns the ticket reaches the customer, through `ReplyToCustomer`); a refusal is told
+ *    from its code, never from its message.
+ *
+ * Opening a modal is only a convenience: the options it offers are read through the same query use cases as the panel, and the submission is decided again by
+ * the command's use case. Nothing a person wrote is logged.
+ */
+export class SlackInboundTranslator {
+  constructor(private readonly deps: SlackInboundDeps) {}
+
+  /**
+   * What the acknowledgement carries, decided at once and without any I/O (Slack's 3 seconds): the reply modal moves on to its preview, or asks for a text.
+   * Every other envelope gets a plain acknowledgement (a modal closes).
+   */
+  immediate(inbound: InboundEnvelope): SlackAck | undefined {
+    if (inbound.kind !== 'SUBMISSION' || inbound.view !== SlackView.REPLY_COMPOSE) return undefined;
+    const reply = inbound.values[ModalInput.REPLY_TEXT]?.trim() ?? '';
+    if (reply === '') return { response_action: 'errors', errors: { [ModalInput.REPLY_TEXT]: this.deps.copy.modal.replyRequired } };
+    const statusId = inbound.values[ModalInput.STATUS];
+    const status = statusId === undefined ? undefined : { id: statusId, name: inbound.labels[ModalInput.STATUS] ?? '' };
+    return { response_action: 'update', view: replyConfirmModal(this.deps.copy, this.contextOf(inbound), { text: reply, status }) };
+  }
+
+  /** Does what the envelope asks, out of the acknowledgement. */
+  async handle(inbound: InboundEnvelope): Promise<void> {
+    switch (inbound.kind) {
+      case 'THREAD_MESSAGE':
+        return this.note(inbound);
+      case 'ACTION':
+        return this.press(inbound);
+      case 'SUBMISSION':
+        return this.submit(inbound);
+    }
+  }
+
+  /** ADR-0054 §6: what an agent writes in a ticket's thread is an internal note of the ticket. Any other conversation is none of Tasuke's business. */
+  private async note(inbound: Extract<InboundEnvelope, { kind: 'THREAD_MESSAGE' }>): Promise<void> {
+    const ticketId = await this.deps.threads.ticketAt(inbound.channelId, inbound.threadTs);
+    if (ticketId === undefined) return;
+    const to = { channelId: inbound.channelId, userId: inbound.userId, threadTs: inbound.threadTs };
+    const actor = await this.actorAt(to);
+    if (actor === undefined) return;
+    const { copy } = this.deps;
+    const written = plainTextOfMrkdwn(inbound.text);
+    if (written !== '') {
+      const body = inbound.files > 0 ? `${written}\n\n${copy.attachmentsMark(inbound.files)}` : written;
+      const added = await this.deps.useCases.addNote.execute({ actor, ticketId, body });
+      if (added.isErr()) return this.refuse(to, added.unwrapErr());
+      await this.deps.echoes.remember(added.unwrap().messageId, inbound.channelId, this.deps.clock.now());
+    }
+    if (inbound.files > 0) await this.say(to, copy.attachmentsNotImported(inbound.files));
+  }
+
+  private async press(inbound: Action): Promise<void> {
+    const to = { channelId: inbound.channelId, userId: inbound.userId, threadTs: inbound.threadTs };
+    const actor = await this.actorAt(to);
+    if (actor === undefined) return;
+    const { useCases, copy } = this.deps;
+    const ticketId = inbound.value.ticketId;
+    const context: ViewContext = { ticketId, channelId: inbound.channelId, threadTs: inbound.threadTs };
+    switch (inbound.action) {
+      case SlackAction.TAKE_TICKET:
+        return this.outcome(to, await useCases.assign.execute({ actor, ticketId, assigneeId: actor.agentId }), copy.took);
+      case SlackAction.ESCALATE: {
+        const ticket = await this.agentTicket(to, actor, ticketId);
+        if (ticket === undefined) return;
+        const teams = await this.specialistTeams(to, actor, ticket.productId, undefined);
+        if (teams !== undefined) await this.deps.responder.openView(inbound.triggerId, escalateModal(copy, context, teams));
+        return;
+      }
+      case SlackAction.CHANGE_STATUS: {
+        const statuses = await this.statusOptions(to, actor, ticketId);
+        if (statuses === undefined) return;
+        if (statuses.length === 0) return this.say(to, copy.noTransitions);
+        return this.deps.responder.openView(inbound.triggerId, changeStatusModal(copy, context, statuses));
+      }
+      case SlackAction.REPLY:
+        return this.openReply(inbound, to, actor, context);
+      case SlackAction.UNDO_REPLY:
+        return this.undo(inbound, to, actor, context);
+      case SlackAction.SEND_REPLY_NOW:
+        return this.outcome(to, await useCases.sendReplyNow.execute({ actor, ticketId, messageId: inbound.value.messageId ?? '' }), copy.replySentNow);
+      case SlackAction.TAKE_ESCALATION: {
+        const escalation = await this.openEscalationOf(to, actor, inbound);
+        if (escalation === undefined) return;
+        return this.outcome(to, await useCases.takeEscalation.execute({ actor, escalationId: escalation.id }), copy.escalationTaken);
+      }
+      case SlackAction.REQUEST_INFORMATION:
+      case SlackAction.RETURN_ESCALATION:
+      case SlackAction.REDIRECT_ESCALATION:
+        return this.openEscalationModal(inbound, to, actor, context);
+    }
+  }
+
+  private async submit(inbound: Submission): Promise<void> {
+    if (inbound.view === SlackView.REPLY_COMPOSE) return; // answered in the acknowledgement: its preview
+    const context = this.contextOf(inbound);
+    const to = { channelId: context.channelId, userId: inbound.userId, threadTs: context.threadTs };
+    const actor = await this.actorAt(to);
+    if (actor === undefined) return;
+    const { useCases, copy } = this.deps;
+    const value = (input: string): string => inbound.values[input] ?? '';
+    const ticketId = context.ticketId;
+    const escalationId = context.escalationId ?? '';
+    switch (inbound.view) {
+      case SlackView.ESCALATE:
+        return this.outcome(to, await useCases.escalate.execute({ actor, ticketId, teamId: value(ModalInput.TEAM), reason: value(ModalInput.REASON), summary: value(ModalInput.SUMMARY) }), copy.escalated);
+      case SlackView.CHANGE_STATUS:
+        return this.outcome(to, await useCases.transition.execute({ actor, ticketId, toStatusId: value(ModalInput.STATUS) }), copy.statusChanged);
+      case SlackView.REPLY_CONFIRM:
+        return this.sendReply(to, actor, inbound);
+      case SlackView.REQUEST_INFORMATION:
+        return this.outcome(to, await useCases.requestInformation.execute({ actor, escalationId, question: value(ModalInput.QUESTION) }), copy.informationRequested);
+      case SlackView.RETURN_ESCALATION:
+        return this.outcome(to, await useCases.returnEscalation.execute({ actor, escalationId, reason: value(ModalInput.REASON) }), copy.escalationReturned);
+      case SlackView.REDIRECT_ESCALATION:
+        return this.outcome(to, await useCases.redirectEscalation.execute({ actor, escalationId, teamId: value(ModalInput.TEAM), reason: value(ModalInput.REASON) }), copy.escalationRedirected);
+    }
+  }
+
+  /** "Responder al cliente": the modal, for a member of the help desk that owns the ticket; a specialist is told to leave a note instead (docs/06). */
+  private async openReply(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext, initialText?: string): Promise<void> {
+    const ticket = await this.agentTicket(to, actor, inbound.value.ticketId);
+    if (ticket === undefined) return;
+    if (ticket.escalationAccess === true || !actor.teamIds.includes(ticket.ownerTeamId)) return this.say(to, this.deps.copy.specialistReply);
+    const statuses = (await this.statusOptions(undefined, actor, ticket.id)) ?? [];
+    await this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText));
+  }
+
+  /** "Deshacer" (ADR-0008): the author cancels it while it waits, and gets the modal back with the text to fix it. */
+  private async undo(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
+    const cancelled = await this.deps.useCases.cancelReply.execute({ actor, ticketId: inbound.value.ticketId, messageId: inbound.value.messageId ?? '' });
+    if (cancelled.isErr()) return this.refuse(to, cancelled.unwrapErr());
+    await this.say(to, this.deps.copy.replyUndone);
+    await this.openReply(inbound, to, actor, context, cancelled.unwrap().body);
+  }
+
+  /**
+   * The confirmed reply (golden rules 1 and 4): `ReplyToCustomer` schedules it with the product's undo window; the optional status change follows only when
+   * it was scheduled. The ephemeral answer carries "Deshacer" and "Enviar ahora" bound to that reply; every side effect waits for its delivery.
+   */
+  private async sendReply(to: EphemeralTarget, actor: AgentActorRef, inbound: Submission): Promise<void> {
+    const { useCases, copy, clock } = this.deps;
+    const ticketId = inbound.context.ticketId;
+    const scheduled = await useCases.reply.execute({ actor, ticketId, body: text(inbound.context['replyText']) ?? '' });
+    if (scheduled.isErr()) return this.refuse(to, scheduled.unwrapErr());
+    const { messageId, sendAt } = scheduled.unwrap();
+    const seconds = Math.max(0, Math.ceil((sendAt.getTime() - clock.now().getTime()) / 1000));
+    if (seconds === 0) await this.say(to, copy.replySent);
+    else {
+      const notice = copy.replyScheduled(seconds, text(inbound.context['contactName']));
+      await this.deps.responder.ephemeral(to, { text: notice, blocks: scheduledReplyBlocks(copy, notice, { ticketId, messageId }) });
+    }
+    const statusId = text(inbound.context['statusId']);
+    if (statusId === undefined) return;
+    const moved = await useCases.transition.execute({ actor, ticketId, toStatusId: statusId });
+    if (moved.isErr()) {
+      this.deps.logger.warn('slack_action_refused', { code: moved.unwrapErr().code });
+      await this.say(to, `${copy.replyStatusFailed} ${errorTextOf(copy, moved.unwrapErr().code)}`);
+    }
+  }
+
+  private async openEscalationModal(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
+    const escalation = await this.openEscalationOf(to, actor, inbound);
+    if (escalation === undefined) return;
+    const { copy, responder } = this.deps;
+    const withEscalation = { ...context, escalationId: escalation.id };
+    if (inbound.action === SlackAction.REQUEST_INFORMATION) return responder.openView(inbound.triggerId, requestInformationModal(copy, withEscalation));
+    if (inbound.action === SlackAction.RETURN_ESCALATION) return responder.openView(inbound.triggerId, returnEscalationModal(copy, withEscalation));
+    const teams = await this.specialistTeams(to, actor, escalation.productId, escalation.teamId);
+    if (teams !== undefined) await responder.openView(inbound.triggerId, redirectEscalationModal(copy, withEscalation, teams));
+  }
+
+  /** The open escalation of the ticket at the team whose channel the button is in (its value names the team). */
+  private async openEscalationOf(to: EphemeralTarget, actor: AgentActorRef, inbound: Action): Promise<{ readonly id: string; readonly productId: string; readonly teamId: string } | undefined> {
+    const listed = await this.deps.useCases.listEscalations.execute({ actor, ticketId: inbound.value.ticketId });
+    if (listed.isErr()) {
+      await this.refuse(to, listed.unwrapErr());
+      return undefined;
+    }
+    const open = listed.unwrap().find((row) => row.teamId === inbound.value.teamId && OPEN_ESCALATION_STATES.has(row.state));
+    if (open === undefined) await this.say(to, this.deps.copy.noEscalation);
+    return open;
+  }
+
+  /** The ticket as an agent reads it, or `undefined` once the refusal was told. */
+  private async agentTicket(to: EphemeralTarget, actor: AgentActorRef, ticketId: string) {
+    const read = await this.deps.useCases.getTicket.execute({ actor, ticketId });
+    if (read.isErr()) {
+      await this.refuse(to, read.unwrapErr());
+      return undefined;
+    }
+    const ticket = read.unwrap();
+    return ticket.viewer === 'AGENT' ? ticket : undefined;
+  }
+
+  /** The specialist teams (level 2 or more, ADR-0025) of the product, but `except`; `undefined` once a refusal or their absence was told. */
+  private async specialistTeams(to: EphemeralTarget, actor: AgentActorRef, productId: string, except: string | undefined): Promise<ModalOption[] | undefined> {
+    const listed = await this.deps.useCases.listTeams.execute({ actor, productId, limit: TEAMS_PAGE });
+    if (listed.isErr()) {
+      await this.refuse(to, listed.unwrapErr());
+      return undefined;
+    }
+    const teams = listed.unwrap().items.filter((team) => team.level >= 2 && team.id !== except).map((team) => ({ id: team.id, name: team.name }));
+    if (teams.length > 0) return teams;
+    await this.say(to, this.deps.copy.noTeams);
+    return undefined;
+  }
+
+  /**
+   * The statuses the ticket may move to from where it is, by its workflow VERSION (ADR-0027, ADR-0038), without archived ones: what the panel offers. The
+   * conditions and validators of each edge are the use case's to check. `to` absent: a refusal is not told (the reply modal opens without the select).
+   */
+  private async statusOptions(to: EphemeralTarget | undefined, actor: AgentActorRef, ticketId: string): Promise<ModalOption[] | undefined> {
+    const { useCases } = this.deps;
+    const fail = async (error: DomainError): Promise<undefined> => {
+      if (to !== undefined) await this.refuse(to, error);
+      return undefined;
+    };
+    const read = await useCases.getTicket.execute({ actor, ticketId });
+    if (read.isErr()) return fail(read.unwrapErr());
+    const ticket = read.unwrap();
+    if (ticket.viewer !== 'AGENT') return [];
+    const version = await useCases.workflowVersion.execute({ actor, productId: ticket.productId, number: String(ticket.workflowVersion) });
+    if (version.isErr()) return fail(version.unwrapErr());
+    const catalog = await useCases.statusCatalog.execute({ actor, productId: ticket.productId });
+    if (catalog.isErr()) return fail(catalog.unwrapErr());
+    const names = new Map(catalog.unwrap().statuses.filter((status) => !status.archived).map((status) => [status.id, status.name]));
+    const options = new Map<string, ModalOption>();
+    for (const edge of version.unwrap().transitions) {
+      const name = names.get(edge.toStatusId);
+      if (edge.fromStatusId === ticket.statusId && name !== undefined) options.set(edge.toStatusId, { id: edge.toStatusId, name });
+    }
+    return [...options.values()];
+  }
+
+  /** Golden rules 2 and 3, before anything: an internal channel, and an active agent. `undefined` once the person was told why not. */
+  private async actorAt(to: EphemeralTarget): Promise<AgentActorRef | undefined> {
+    const audience = await this.deps.audiences.audienceOf(to.channelId);
+    if (audience === undefined) {
+      await this.say(to, this.deps.copy.slackUnavailable);
+      return undefined;
+    }
+    if (audience === 'EXTERNAL') {
+      this.deps.logger.info('slack_external_channel_refused', { channelId: to.channelId });
+      await this.say(to, this.deps.copy.external);
+      return undefined;
+    }
+    const actor = await this.deps.actors.actorOf(to.userId);
+    if (actor === undefined) {
+      this.deps.logger.warn('slack_actor_unmapped', {});
+      await this.say(to, this.deps.copy.unmapped);
+    }
+    return actor;
+  }
+
+  private contextOf(inbound: Submission): ViewContext & { readonly contactName?: string } {
+    const { ticketId, channelId, threadTs, escalationId } = inbound.context;
+    const contactName = text(inbound.context['contactName']);
+    return { ticketId, channelId, ...(threadTs === undefined ? {} : { threadTs }), ...(escalationId === undefined ? {} : { escalationId }), ...(contactName === undefined ? {} : { contactName }) };
+  }
+
+  private async outcome(to: EphemeralTarget, result: Result<unknown, DomainError>, done: string): Promise<void> {
+    if (result.isErr()) return this.refuse(to, result.unwrapErr());
+    await this.say(to, done);
+  }
+
+  /** A refusal, told from its code (errors-and-results): never the error's message. */
+  private async refuse(to: EphemeralTarget, error: DomainError): Promise<void> {
+    this.deps.logger.warn('slack_action_refused', { code: error.code });
+    await this.say(to, errorTextOf(this.deps.copy, error.code));
+  }
+
+  private say(to: EphemeralTarget, message: string): Promise<void> {
+    return this.deps.responder.ephemeral(to, { text: message });
+  }
+}

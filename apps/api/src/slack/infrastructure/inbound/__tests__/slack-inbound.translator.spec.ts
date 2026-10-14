@@ -1,0 +1,505 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { InMemorySlackNoteEchoes } from '../../../../../test/in-memory/in-memory-slack-note-echoes.js';
+import { InMemorySlackThreads } from '../../../../../test/in-memory/in-memory-slack-threads.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { AgentActorRef } from '../../../../identity/application/actor-ref.assembler.js';
+import { DomainError } from '../../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import type { ChannelAudiences, SlackAudience, SlackBlock } from '../../../application/ports/slack-threads.js';
+import { actionValueOf, SlackAction, SlackView } from '../slack-actions.js';
+import { slackInboundCopyOf } from '../slack-inbound-copy.js';
+import type { InboundEnvelope } from '../slack-inbound-payloads.js';
+import type { EphemeralTarget, SlackActors, SlackResponder } from '../slack-inbound-ports.js';
+import { SlackInboundTranslator } from '../slack-inbound.translator.js';
+
+const NOW = new Date('2026-10-13T12:00:00.000Z');
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
+const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
+const OTHER_SPECIALISTS = '00000000-0000-7000-8000-0000000000b3';
+const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+const REPLY = '00000000-0000-7000-8000-0000000000d9';
+const NOTE = '00000000-0000-7000-8000-0000000000d1';
+const STATUS_OPEN = '00000000-0000-7000-8000-0000000000f1';
+const STATUS_WAITING = '00000000-0000-7000-8000-0000000000f2';
+const STATUS_SOLVED = '00000000-0000-7000-8000-0000000000f3';
+const STATUS_ARCHIVED = '00000000-0000-7000-8000-0000000000f4';
+const PARENT_TS = '1760000000.000001';
+const copy = slackInboundCopyOf('es');
+
+const agent = (agentId: string, teamIds: readonly string[]): AgentActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds });
+const ADA = agent('00000000-0000-7000-8000-0000000000a9', [HELP_DESK]);
+const GRACE = agent('00000000-0000-7000-8000-0000000000a8', [SPECIALISTS]);
+
+class Refused extends DomainError {
+  constructor(readonly code: string) {
+    super('refused');
+  }
+}
+
+/** A use case that records what it was asked and answers what the test set. */
+class Recorded<C, T> {
+  readonly calls: C[] = [];
+  next: Result<T, DomainError>;
+  constructor(ok: T) {
+    this.next = Ok(ok);
+  }
+  refuse(code: string): void {
+    this.next = Err(new Refused(code));
+  }
+  execute = (command: C): Promise<never> => {
+    this.calls.push(command);
+    return Promise.resolve(this.next as never);
+  };
+}
+
+class FakeResponder implements SlackResponder {
+  readonly ephemerals: Array<{ readonly to: EphemeralTarget; readonly text: string; readonly blocks?: readonly SlackBlock[] }> = [];
+  readonly views: Array<{ readonly triggerId: string; readonly view: SlackBlock }> = [];
+  ephemeral(to: EphemeralTarget, message: { readonly text: string; readonly blocks?: readonly SlackBlock[] }): Promise<void> {
+    this.ephemerals.push({ to, ...message });
+    return Promise.resolve();
+  }
+  openView(triggerId: string, view: SlackBlock): Promise<void> {
+    this.views.push({ triggerId, view });
+    return Promise.resolve();
+  }
+  /** The texts said, in order. */
+  said(): string[] {
+    return this.ephemerals.map((said) => said.text);
+  }
+}
+
+class FakeActors implements SlackActors {
+  readonly agents = new Map<string, AgentActorRef>([
+    ['U0ADA', ADA],
+    ['U0GRACE', GRACE],
+  ]);
+  actorOf(slackUserId: string): Promise<AgentActorRef | undefined> {
+    return Promise.resolve(this.agents.get(slackUserId));
+  }
+}
+
+class FakeAudiences implements ChannelAudiences {
+  readonly external = new Set<string>();
+  unknown = false;
+  audienceOf(channelId: string): Promise<SlackAudience | undefined> {
+    if (this.unknown) return Promise.resolve(undefined);
+    return Promise.resolve(this.external.has(channelId) ? 'EXTERNAL' : 'INTERNAL');
+  }
+}
+
+const agentView = (overrides: Record<string, unknown> = {}) => ({
+  viewer: 'AGENT',
+  id: TICKET,
+  productId: PRODUCT,
+  ownerTeamId: HELP_DESK,
+  statusId: STATUS_OPEN,
+  workflowVersion: 3,
+  contact: { contactId: 'c', displayName: 'Jane Customer', companyId: null },
+  ...overrides,
+});
+
+const useCasesOf = () => ({
+  addNote: new Recorded({ messageId: NOTE }),
+  assign: new Recorded({ assigneeId: ADA.agentId }),
+  transition: new Recorded({ statusId: STATUS_WAITING, statusCategory: 'WAITING_CUSTOMER' }),
+  reply: new Recorded({ messageId: REPLY, sendAt: new Date(NOW.getTime() + 10_000) }),
+  cancelReply: new Recorded({ messageId: REPLY, body: 'Hola Jane, ya está resuelto.' }),
+  sendReplyNow: new Recorded({ messageId: REPLY, sendAt: NOW }),
+  getTicket: new Recorded<unknown, unknown>(agentView()),
+  escalate: new Recorded({ escalationId: ESCALATION }),
+  listEscalations: new Recorded<unknown, unknown>([{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'PENDING' }]),
+  takeEscalation: new Recorded({ escalationId: ESCALATION, state: 'IN_PROGRESS' }),
+  requestInformation: new Recorded({ escalationId: ESCALATION, state: 'AWAITING_INFORMATION', requestId: 'r' }),
+  returnEscalation: new Recorded({ escalationId: ESCALATION, state: 'RETURNED' }),
+  redirectEscalation: new Recorded({ escalationId: ESCALATION, state: 'PENDING' }),
+  listTeams: new Recorded<unknown, unknown>({
+    items: [
+      { id: HELP_DESK, name: 'Mesa de ayuda', level: 1 },
+      { id: SPECIALISTS, name: 'Facturación', level: 2 },
+      { id: OTHER_SPECIALISTS, name: 'Tecnología', level: 3 },
+    ],
+    nextCursor: null,
+  }),
+  workflowVersion: new Recorded<unknown, unknown>({
+    transitions: [
+      { fromStatusId: STATUS_OPEN, toStatusId: STATUS_WAITING },
+      { fromStatusId: STATUS_OPEN, toStatusId: STATUS_SOLVED },
+      { fromStatusId: STATUS_OPEN, toStatusId: STATUS_ARCHIVED },
+      { fromStatusId: STATUS_WAITING, toStatusId: STATUS_OPEN },
+    ],
+  }),
+  statusCatalog: new Recorded<unknown, unknown>({
+    statuses: [
+      { id: STATUS_OPEN, name: 'En progreso', archived: false },
+      { id: STATUS_WAITING, name: 'Esperando al cliente', archived: false },
+      { id: STATUS_SOLVED, name: 'Resuelto', archived: false },
+      { id: STATUS_ARCHIVED, name: 'Viejo', archived: true },
+    ],
+  }),
+});
+
+const message = (overrides: Partial<Extract<InboundEnvelope, { kind: 'THREAD_MESSAGE' }>> = {}): InboundEnvelope => ({
+  kind: 'THREAD_MESSAGE',
+  userId: 'U0ADA',
+  channelId: 'C0SUPPORT',
+  threadTs: PARENT_TS,
+  text: 'Revisé el cobro: <https://billing.example/1|factura> &amp; listo',
+  files: 0,
+  ...overrides,
+});
+const press = (action: SlackAction, overrides: Partial<Extract<InboundEnvelope, { kind: 'ACTION' }>> = {}): InboundEnvelope => ({
+  kind: 'ACTION',
+  userId: 'U0ADA',
+  triggerId: 'trigger-1',
+  channelId: 'C0SUPPORT',
+  threadTs: PARENT_TS,
+  action,
+  value: { ticketId: TICKET },
+  ...overrides,
+});
+const submit = (view: SlackView, values: Record<string, string>, context: Record<string, unknown> = {}, labels: Record<string, string> = {}): InboundEnvelope => ({
+  kind: 'SUBMISSION',
+  userId: 'U0ADA',
+  view,
+  context: { ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS, ...context },
+  values,
+  labels,
+});
+const viewOf = (responder: FakeResponder, index = 0) => responder.views[index]?.view as { callback_id: string; private_metadata: string; blocks: Array<Record<string, unknown>> };
+const optionsOf = (view: ReturnType<typeof viewOf>, blockId: string) =>
+  ((view.blocks.find((block) => block['block_id'] === blockId)?.['element'] as { options: Array<{ value: string; text: { text: string } }> }).options ?? []).map((option) => [option.value, option.text.text]);
+
+/** SP-19 (ADR-0054 §5 and §6, ADR-0055 §7): what comes in from Slack becomes a use case's command with the mapped agent, and nothing else. */
+describe('translating what comes in from Slack', () => {
+  let useCases: ReturnType<typeof useCasesOf>;
+  let responder: FakeResponder;
+  let actors: FakeActors;
+  let audiences: FakeAudiences;
+  let threads: InMemorySlackThreads;
+  let echoes: InMemorySlackNoteEchoes;
+  let logger: FakeAppLogger;
+  let translator: SlackInboundTranslator;
+
+  beforeEach(async () => {
+    useCases = useCasesOf();
+    responder = new FakeResponder();
+    actors = new FakeActors();
+    audiences = new FakeAudiences();
+    threads = new InMemorySlackThreads();
+    echoes = new InMemorySlackNoteEchoes();
+    logger = new FakeAppLogger();
+    translator = new SlackInboundTranslator({ useCases, actors, audiences, threads, echoes, responder, copy, clock: new FakeClock(NOW), logger });
+    await threads.claim(TICKET, 'C0SUPPORT', 'task', NOW);
+    await threads.complete(TICKET, 'C0SUPPORT', 'task', PARENT_TS, NOW);
+  });
+
+  describe('a Slack user who maps to no agent (golden rule 3)', () => {
+    it.each([
+      ['a message in a thread', message({ userId: 'U0NOBODY' })],
+      ['a button', press(SlackAction.TAKE_TICKET, { userId: 'U0NOBODY' })],
+      ['a modal', { ...submit(SlackView.ESCALATE, { team: SPECIALISTS, reason: 'r', summary: 's' }), userId: 'U0NOBODY' }],
+    ])('is told so in an ephemeral message after %s, and nothing is executed', async (_, inbound) => {
+      await translator.handle(inbound);
+
+      expect(responder.ephemerals).toEqual([{ to: { channelId: 'C0SUPPORT', userId: 'U0NOBODY', threadTs: PARENT_TS }, text: copy.unmapped }]);
+      expect(Object.values(useCases).every((useCase) => useCase.calls.length === 0)).toBe(true);
+      expect(logger.warnings.map((warning) => warning.event)).toEqual(['slack_actor_unmapped']);
+    });
+  });
+
+  describe('a message in a ticket\'s thread', () => {
+    it('becomes an internal note of the ticket by the mapped agent, in plain text, and is not mirrored back into its channel', async () => {
+      await translator.handle(message());
+
+      expect(useCases.addNote.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Revisé el cobro: factura (https://billing.example/1) & listo' }]);
+      expect(await echoes.cameFrom(NOTE, 'C0SUPPORT')).toBe(true);
+      expect(responder.ephemerals).toEqual([]);
+    });
+
+    it('is ignored outside a ticket\'s thread: another thread, or a channel without one', async () => {
+      await translator.handle(message({ threadTs: '1760000000.999999' }));
+      await translator.handle(message({ channelId: 'C0RANDOM' }));
+
+      expect(useCases.addNote.calls).toEqual([]);
+      expect(responder.ephemerals).toEqual([]);
+    });
+
+    it('keeps the text of a message with files, marks that they were not imported, and tells the agent', async () => {
+      await translator.handle(message({ text: 'Adjunto la captura', files: 2 }));
+
+      expect(useCases.addNote.calls[0]).toMatchObject({ body: `Adjunto la captura\n\n${copy.attachmentsMark(2)}` });
+      expect(responder.said()).toEqual([copy.attachmentsNotImported(2)]);
+    });
+
+    it('records nothing for files alone, and tells the agent', async () => {
+      await translator.handle(message({ text: '', files: 1 }));
+
+      expect(useCases.addNote.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.attachmentsNotImported(1)]);
+    });
+
+    it('answers the use case\'s refusal by its code (a specialist who reads the ticket only)', async () => {
+      useCases.addNote.refuse('NOTE_NOT_ALLOWED');
+      await translator.handle(message({ userId: 'U0GRACE' }));
+
+      expect(responder.said()).toEqual([copy.errors['NOTE_NOT_ALLOWED']]);
+      expect(await echoes.cameFrom(NOTE, 'C0SUPPORT')).toBe(false);
+      expect(logger.warnings).toEqual([{ event: 'slack_action_refused', fields: { code: 'NOTE_NOT_ALLOWED' } }]);
+    });
+  });
+
+  describe('a channel shared with another organization (Slack Connect, golden rule 2)', () => {
+    beforeEach(() => audiences.external.add('C0SUPPORT'));
+
+    it.each([
+      ['a message in a thread', message()],
+      ['the reply button', press(SlackAction.REPLY)],
+      ['the reply modal', submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola' })],
+      ['the take button', press(SlackAction.TAKE_TICKET)],
+    ])('never turns %s into anything: it explains why, ephemerally', async (_, inbound) => {
+      await translator.handle(inbound);
+
+      expect(responder.said()).toEqual([copy.external]);
+      expect(Object.values(useCases).every((useCase) => useCase.calls.length === 0)).toBe(true);
+      expect(responder.views).toEqual([]);
+    });
+
+    it('refuses as well when Slack cannot tell who reads the channel', async () => {
+      audiences.external.clear();
+      audiences.unknown = true;
+      await translator.handle(message());
+
+      expect(useCases.addNote.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.slackUnavailable]);
+    });
+  });
+
+  describe('the ticket buttons', () => {
+    it('takes the ticket for the agent who pressed "Tomar"', async () => {
+      await translator.handle(press(SlackAction.TAKE_TICKET));
+
+      expect(useCases.assign.calls).toEqual([{ actor: ADA, ticketId: TICKET, assigneeId: ADA.agentId }]);
+      expect(responder.said()).toEqual([copy.took]);
+    });
+
+    it('opens the escalation modal with the specialist teams of the product, then escalates what it was given', async () => {
+      await translator.handle(press(SlackAction.ESCALATE));
+
+      expect(useCases.listTeams.calls).toEqual([{ actor: ADA, productId: PRODUCT, limit: 100 }]);
+      const view = viewOf(responder);
+      expect(responder.views[0]?.triggerId).toBe('trigger-1');
+      expect(view.callback_id).toBe(SlackView.ESCALATE);
+      expect(optionsOf(view, 'team')).toEqual([
+        [SPECIALISTS, 'Facturación'],
+        [OTHER_SPECIALISTS, 'Tecnología'],
+      ]);
+      expect(JSON.parse(view.private_metadata)).toEqual({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS });
+
+      await translator.handle(submit(SlackView.ESCALATE, { team: SPECIALISTS, reason: 'Cobro duplicado', summary: 'Dos cargos el lunes' }));
+      expect(useCases.escalate.calls).toEqual([{ actor: ADA, ticketId: TICKET, teamId: SPECIALISTS, reason: 'Cobro duplicado', summary: 'Dos cargos el lunes' }]);
+      expect(responder.said()).toEqual([copy.escalated]);
+    });
+
+    it('tells the agent when the product has no specialist team', async () => {
+      useCases.listTeams.next = Ok({ items: [{ id: HELP_DESK, name: 'Mesa de ayuda', level: 1 }], nextCursor: null });
+      await translator.handle(press(SlackAction.ESCALATE));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.noTeams]);
+    });
+
+    it('offers only the statuses the ticket\'s workflow version reaches from where it is (no archived one), then moves it', async () => {
+      await translator.handle(press(SlackAction.CHANGE_STATUS));
+
+      expect(useCases.workflowVersion.calls).toEqual([{ actor: ADA, productId: PRODUCT, number: '3' }]);
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.CHANGE_STATUS);
+      expect(optionsOf(view, 'status')).toEqual([
+        [STATUS_WAITING, 'Esperando al cliente'],
+        [STATUS_SOLVED, 'Resuelto'],
+      ]);
+
+      await translator.handle(submit(SlackView.CHANGE_STATUS, { status: STATUS_WAITING }));
+      expect(useCases.transition.calls).toEqual([{ actor: ADA, ticketId: TICKET, toStatusId: STATUS_WAITING }]);
+      expect(responder.said()).toEqual([copy.statusChanged]);
+    });
+
+    it('answers a refused status change by its code (golden rule 6)', async () => {
+      useCases.transition.refuse('TRANSITION_VALIDATION_FAILED');
+      await translator.handle(submit(SlackView.CHANGE_STATUS, { status: STATUS_SOLVED }));
+
+      expect(responder.said()).toEqual([copy.errors['TRANSITION_VALIDATION_FAILED']]);
+    });
+
+    it('answers a code without its own text with the generic one, never with the error\'s message', async () => {
+      useCases.assign.refuse('SOMETHING_NEW');
+      await translator.handle(press(SlackAction.TAKE_TICKET));
+
+      expect(responder.said()).toEqual([copy.failed]);
+    });
+  });
+
+  describe('replying to the customer (golden rules 1 and 4, ADR-0008)', () => {
+    it('opens the reply modal for a member of the help desk, with the statuses it may move to', async () => {
+      await translator.handle(press(SlackAction.REPLY));
+
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.REPLY_COMPOSE);
+      expect(optionsOf(view, 'status')).toHaveLength(2);
+      expect(JSON.parse(view.private_metadata)).toEqual({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS, contactName: 'Jane Customer' });
+    });
+
+    it('tells a specialist to leave a note for the help desk instead (docs/06), and opens nothing', async () => {
+      useCases.getTicket.next = Ok(agentView({ escalationAccess: true }));
+      await translator.handle(press(SlackAction.REPLY, { userId: 'U0GRACE' }));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.specialistReply]);
+    });
+
+    it('shows the exact text as a preview before anything is sent, and asks for a text when there is none', () => {
+      const compose = submit(SlackView.REPLY_COMPOSE, { reply_text: '  Hola Jane, ya está resuelto.  ', status: STATUS_WAITING }, { contactName: 'Jane Customer' }, { status: 'Esperando al cliente' });
+
+      const ack = translator.immediate(compose) as { response_action: string; view: { callback_id: string; private_metadata: string; blocks: unknown[] } };
+      expect(ack.response_action).toBe('update');
+      expect(ack.view.callback_id).toBe(SlackView.REPLY_CONFIRM);
+      expect(JSON.parse(ack.view.private_metadata)).toEqual({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS, contactName: 'Jane Customer', replyText: 'Hola Jane, ya está resuelto.', statusId: STATUS_WAITING });
+      expect(JSON.stringify(ack.view.blocks)).toContain('Hola Jane, ya está resuelto.');
+      expect(JSON.stringify(ack.view.blocks)).toContain('Esperando al cliente');
+      expect(translator.immediate(submit(SlackView.REPLY_COMPOSE, { reply_text: '   ' }))).toEqual({ response_action: 'errors', errors: { reply_text: copy.modal.replyRequired } });
+      expect(translator.immediate(press(SlackAction.REPLY))).toBeUndefined();
+    });
+
+    it('sends the confirmed reply through ReplyToCustomer, moves the status, and offers "Deshacer" and "Enviar ahora" for that reply', async () => {
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { contactName: 'Jane Customer', replyText: 'Hola Jane, ya está resuelto.', statusId: STATUS_WAITING }));
+
+      expect(useCases.reply.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Hola Jane, ya está resuelto.' }]);
+      expect(useCases.transition.calls).toEqual([{ actor: ADA, ticketId: TICKET, toStatusId: STATUS_WAITING }]);
+      const [said] = responder.ephemerals;
+      expect(said?.text).toBe(copy.replyScheduled(10, 'Jane Customer'));
+      expect(said?.to).toEqual({ channelId: 'C0SUPPORT', userId: 'U0ADA', threadTs: PARENT_TS });
+      const buttons = (said?.blocks?.[1] as { elements: Array<{ action_id: string; value: string }> }).elements;
+      expect(buttons.map((button) => [button.action_id, JSON.parse(button.value) as unknown])).toEqual([
+        [SlackAction.UNDO_REPLY, { ticketId: TICKET, messageId: REPLY }],
+        [SlackAction.SEND_REPLY_NOW, { ticketId: TICKET, messageId: REPLY }],
+      ]);
+    });
+
+    it('moves no status when the reply is refused, and says why', async () => {
+      useCases.reply.refuse('REPLY_NOT_ALLOWED');
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola', statusId: STATUS_WAITING }));
+
+      expect(useCases.transition.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.errors['REPLY_NOT_ALLOWED']]);
+    });
+
+    it('keeps the reply scheduled when only the status change is refused, and says so', async () => {
+      useCases.transition.refuse('TRANSITION_NOT_ALLOWED');
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola', statusId: STATUS_WAITING }));
+
+      expect(responder.said()).toEqual([copy.replyScheduled(10, undefined), `${copy.replyStatusFailed} ${copy.errors['TRANSITION_NOT_ALLOWED'] ?? ''}`]);
+    });
+
+    it('undoes the reply for its author and opens the modal again with the text', async () => {
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(useCases.cancelReply.calls).toEqual([{ actor: ADA, ticketId: TICKET, messageId: REPLY }]);
+      expect(responder.said()).toEqual([copy.replyUndone]);
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.REPLY_COMPOSE);
+      expect(JSON.stringify(view.blocks)).toContain('Hola Jane, ya está resuelto.');
+    });
+
+    it('sends the reply now for its author', async () => {
+      await translator.handle(press(SlackAction.SEND_REPLY_NOW, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(useCases.sendReplyNow.calls).toEqual([{ actor: ADA, ticketId: TICKET, messageId: REPLY }]);
+      expect(responder.said()).toEqual([copy.replySentNow]);
+    });
+
+    it('says the undo came too late when the reply already left', async () => {
+      useCases.cancelReply.refuse('REPLY_DELIVERY_STATE_CONFLICT');
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(responder.said()).toEqual([copy.errors['REPLY_DELIVERY_STATE_CONFLICT']]);
+      expect(responder.views).toEqual([]);
+    });
+  });
+
+  describe('the escalation buttons in a team\'s thread (ADR-0055 §7)', () => {
+    const inTeam = { userId: 'U0GRACE', channelId: 'G0SPECIALISTS', value: { ticketId: TICKET, teamId: SPECIALISTS } };
+
+    it('takes the open escalation of the ticket for the team of the channel', async () => {
+      await translator.handle(press(SlackAction.TAKE_ESCALATION, inTeam));
+
+      expect(useCases.listEscalations.calls).toEqual([{ actor: GRACE, ticketId: TICKET }]);
+      expect(useCases.takeEscalation.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION }]);
+      expect(responder.said()).toEqual([copy.escalationTaken]);
+    });
+
+    it('tells the specialist when the ticket has no open escalation for that team', async () => {
+      useCases.listEscalations.next = Ok([{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'RETURNED' }]);
+      await translator.handle(press(SlackAction.TAKE_ESCALATION, inTeam));
+
+      expect(useCases.takeEscalation.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.noEscalation]);
+    });
+
+    it('asks the help desk a question through its modal', async () => {
+      await translator.handle(press(SlackAction.REQUEST_INFORMATION, inTeam));
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.REQUEST_INFORMATION);
+      const context = JSON.parse(view.private_metadata) as Record<string, unknown>;
+      expect(context).toEqual({ ticketId: TICKET, channelId: 'G0SPECIALISTS', threadTs: PARENT_TS, escalationId: ESCALATION });
+
+      await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: '¿Qué tarjeta usó?' }, context), userId: 'U0GRACE' });
+      expect(useCases.requestInformation.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION, question: '¿Qué tarjeta usó?' }]);
+      expect(responder.said()).toEqual([copy.informationRequested]);
+    });
+
+    it('returns the escalation with its reason through its modal', async () => {
+      await translator.handle(press(SlackAction.RETURN_ESCALATION, inTeam));
+      const context = JSON.parse(viewOf(responder).private_metadata) as Record<string, unknown>;
+
+      await translator.handle({ ...submit(SlackView.RETURN_ESCALATION, { reason: 'No es de facturación' }, context), userId: 'U0GRACE' });
+      expect(useCases.returnEscalation.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION, reason: 'No es de facturación' }]);
+      expect(responder.said()).toEqual([copy.escalationReturned]);
+    });
+
+    it('redirects to another specialist team of the product, never offering the current one', async () => {
+      await translator.handle(press(SlackAction.REDIRECT_ESCALATION, inTeam));
+      const view = viewOf(responder);
+      expect(optionsOf(view, 'team')).toEqual([[OTHER_SPECIALISTS, 'Tecnología']]);
+
+      const context = JSON.parse(view.private_metadata) as Record<string, unknown>;
+      await translator.handle({ ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'Es un error del sistema' }, context), userId: 'U0GRACE' });
+      expect(useCases.redirectEscalation.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION, teamId: OTHER_SPECIALISTS, reason: 'Es un error del sistema' }]);
+      expect(responder.said()).toEqual([copy.escalationRedirected]);
+    });
+
+    it('answers the redirect limit by its code', async () => {
+      useCases.redirectEscalation.refuse('REDIRECT_LIMIT_REACHED');
+      await translator.handle({ ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'x' }, { channelId: 'G0SPECIALISTS', escalationId: ESCALATION }), userId: 'U0GRACE' });
+
+      expect(responder.said()).toEqual([copy.errors['REDIRECT_LIMIT_REACHED']]);
+    });
+  });
+
+  it('never logs what a person wrote', async () => {
+    useCases.addNote.refuse('NOTE_NOT_ALLOWED');
+    await translator.handle(message({ text: 'CANARY-SECRET' }));
+    await translator.handle(message({ text: 'CANARY-SECRET', userId: 'U0NOBODY' }));
+
+    expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
+  });
+
+  it('uses the button value only to name ids: a forged value is parsed, not trusted (the use case decides)', () => {
+    expect(actionValueOf({ ticketId: TICKET })).toBe(`{"ticketId":"${TICKET}"}`);
+  });
+});
