@@ -1,4 +1,5 @@
 import { decodeIdCursor, encodeIdCursor, pageBounds, pageOf } from '../../shared/application/page-query.js';
+import { roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -9,7 +10,7 @@ import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, Esca
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
 import type { EscalationQueueRow, HelpDeskPagePosition } from './ports/escalation-queue.reader.js';
-import type { EscalationTicketDigest, EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
+import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
 
 /** A row of a list of escalations with what it shows of each of its tickets, in the order of `ticketIds` (a ticket ticketing does not answer is left out). */
@@ -40,10 +41,26 @@ export interface EscalationView {
   readonly tickets: readonly EscalationTicketDigest[];
 }
 
-/** Each row with the digests of its tickets, read in one batch for the whole list. */
-async function withTickets<T extends { readonly ticketIds: readonly string[] }>(digests: EscalationTicketDigests, rows: readonly T[]): Promise<Array<T & { readonly tickets: readonly EscalationTicketDigest[] }>> {
+/**
+ * Whether the actor may read the ticket, by ticketing's rule for reads (`TicketAccessPolicy.readerOf`): whoever sees it (its help desk, the product's
+ * supervisors), or an agent with a role in its product who is a member of a team any escalation of the ticket passed through (ADR-0055 §6).
+ */
+async function readsTicket(deps: EscalationDeps, actor: ActorRef, ticketId: string): Promise<boolean> {
+  if ((await deps.tickets.findFor(actor, ticketId)).isSome()) return true;
+  if (actor.type !== 'AGENT') return false;
+  const escalations = await deps.escalations.findByTicket(ticketId);
+  return escalations.some((escalation) => roleIn(actor, escalation.productId).isSome() && escalation.toSnapshot().legs.some((leg) => actor.teamIds.includes(leg.teamId)));
+}
+
+/**
+ * Each row with the digests of its tickets, read in one batch for the whole list. A digest is personal data (subject, excerpt): only the tickets the actor may
+ * read are named; another one is left out of `tickets`, like a ticket ticketing does not answer (its id stays in `ticketIds`).
+ */
+async function withTickets<T extends { readonly ticketIds: readonly string[] }>(deps: EscalationDeps, actor: ActorRef, rows: readonly T[]): Promise<Array<T & { readonly tickets: readonly EscalationTicketDigest[] }>> {
   const ids = [...new Set(rows.flatMap((row) => row.ticketIds))];
-  const found = ids.length === 0 ? new Map<string, EscalationTicketDigest>() : await digests.digestsOf(ids);
+  const readable: string[] = [];
+  for (const id of ids) if (await readsTicket(deps, actor, id)) readable.push(id);
+  const found = readable.length === 0 ? new Map<string, EscalationTicketDigest>() : await deps.ticketDigests.digestsOf(readable);
   return rows.map((row) => ({ ...row, tickets: row.ticketIds.flatMap((id) => found.get(id) ?? []) }));
 }
 
@@ -97,7 +114,7 @@ export class GetEscalation {
     const id = canonicalUuid(query.escalationId);
     const found = id === undefined ? undefined : await this.deps.escalations.findById(id);
     if (found === undefined || found.isNone() || !this.deps.policy.canRead(query.actor, partiesOf(found.unwrap()))) return Err(new EscalationNotFoundError());
-    const [view] = await withTickets(this.deps.ticketDigests, [viewOf(found.unwrap())]);
+    const [view] = await withTickets(this.deps, query.actor, [viewOf(found.unwrap())]);
     return Ok(view as EscalationView);
   }
 }
@@ -115,7 +132,7 @@ export class ListTicketEscalations {
     const sees = (await this.deps.tickets.findFor(query.actor, ticketId)).isSome();
     const readable = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => this.deps.policy.canRead(query.actor, partiesOf(escalation)));
     if (!sees && readable.length === 0) return Err(new EscalatedTicketNotFoundError());
-    return Ok(await withTickets(this.deps.ticketDigests, readable.map(rowOf)));
+    return Ok(await withTickets(this.deps, query.actor, readable.map(rowOf)));
   }
 }
 
@@ -145,7 +162,7 @@ export class ListTeamEscalations {
     if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
     const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: bounds.after });
     const page = pageOf(rows, bounds.limit);
-    return Ok({ items: await withTickets(this.deps.ticketDigests, page.items), nextCursor: page.nextCursor });
+    return Ok({ items: await withTickets(this.deps, query.actor, page.items), nextCursor: page.nextCursor });
   }
 }
 
@@ -200,6 +217,6 @@ export class ListMyHelpDeskEscalations {
     const items = rows.slice(0, bounds.limit);
     const last = items.at(-1);
     const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeHelpDeskCursor({ awaiting: last.state === 'AWAITING_INFORMATION', id: last.id }) : null;
-    return Ok({ items: await withTickets(this.deps.ticketDigests, items), nextCursor });
+    return Ok({ items: await withTickets(this.deps, actor, items), nextCursor });
   }
 }

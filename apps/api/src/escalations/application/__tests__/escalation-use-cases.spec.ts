@@ -374,6 +374,23 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expectErr(await new ListTicketEscalations(deps).execute({ actor: DEVELOPER, ticketId: TICKET }), EscalatedTicketNotFoundError);
     });
 
+    // Review round 4: the digest of a ticket (its subject and excerpt are personal data) reaches only who may read that ticket (ticketing's readerOf:
+    // who sees it, or a team any of its escalations passed through); an escalation they read lists it without the ticket otherwise.
+    it('names a ticket only to whoever may read it, in every read that carries the tickets', async () => {
+      const id = await anEscalation();
+      const OTHER_DESK = '00000000-0000-7000-8000-0000000000c7';
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: OTHER_DESK, place: 'OPEN' }); // HELPER still reads the escalation, no longer the ticket
+      const mine = new ListMyHelpDeskEscalations(deps, { openAssignedTo: () => Promise.resolve([]) });
+
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: HELPER, escalationId: id })).tickets).toEqual([]);
+      expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET })).map((row) => row.tickets)).toEqual([[]]);
+      expect(expectOk(await mine.execute({ actor: HELPER, scope: 'team' })).items.map((row) => row.tickets)).toEqual([[]]);
+      // A member of a team the escalation reached reads the ticket through it (ADR-0055 §6), and a supervisor of the product sees it.
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).tickets).toEqual([DIGEST]);
+      expect(expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH })).items.map((row) => row.tickets)).toEqual([[DIGEST]]);
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: PRODUCT_SUPERVISOR, escalationId: id })).tickets).toEqual([DIGEST]);
+    });
+
     it('ListTeamEscalations pages the queue of a team for its members and the product supervisors, newest first, by state', async () => {
       const first = await anEscalation();
       const second = await anEscalation(TICKET_2);
