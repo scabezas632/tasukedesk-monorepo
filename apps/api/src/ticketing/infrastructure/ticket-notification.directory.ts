@@ -1,4 +1,5 @@
 import type { NotifiedTicket, NotifiedTicketDirectory } from '../../notifications/application/ports/notified-ticket.directory.js';
+import type { EscalatedTeamsReader } from '../application/ports/escalated-teams.reader.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
@@ -20,7 +21,11 @@ const PROJECTION = { number: 1, productId: 1, assigneeId: 1 } as const;
 export class TicketNotificationDirectory implements NotifiedTicketDirectory {
   private readonly policy = new TicketAccessPolicy();
 
-  constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
+  constructor(
+    private readonly tickets: TenantScopedCollection<TicketDoc>,
+    /** ADR-0055 §6: the teams an escalation of a ticket is at read it, so their notices of it stay visible. Without it, only `visibleBy` decides. */
+    private readonly escalations?: EscalatedTeamsReader,
+  ) {}
 
   async find(ticketId: string): Promise<Option<NotifiedTicket>> {
     const id = canonicalUuid(ticketId);
@@ -32,10 +37,21 @@ export class TicketNotificationDirectory implements NotifiedTicketDirectory {
 
   async visibleTo(actor: Extract<ActorRef, { type: 'AGENT' }>, ticketIds: readonly string[]): Promise<ReadonlySet<string>> {
     const ids = [...new Set(ticketIds.flatMap((id) => canonicalUuid(id) ?? []))];
+    if (ids.length === 0) return new Set();
     const scope = this.policy.listScopeOf(actor);
     const visible = scope === undefined ? undefined : visibleBy(scope);
-    if (ids.length === 0 || visible === undefined) return new Set();
-    const docs = await this.tickets.driver.find({ $and: [{ _id: { $in: ids.map(toBinary) } }, visible] }, { projection: { _id: 1 } });
-    return new Set(docs.map((doc) => fromBinary(doc._id)));
+    const seen = visible === undefined ? [] : await this.tickets.driver.find({ $and: [{ _id: { $in: ids.map(toBinary) } }, visible] }, { projection: { _id: 1 } });
+    const found = new Set(seen.map((doc) => fromBinary(doc._id)));
+    return new Set([...found, ...(await this.escalatedTo(actor, ids.filter((id) => !found.has(id))))]);
+  }
+
+  /** The tickets an escalation of which is at a team of the agent, among those of a product where they hold a role (`TicketAccessPolicy.readerOf`). */
+  private async escalatedTo(actor: Extract<ActorRef, { type: 'AGENT' }>, ids: readonly string[]): Promise<readonly string[]> {
+    const products = actor.memberships.map((membership) => membership.productId);
+    if (this.escalations === undefined || ids.length === 0 || actor.teamIds.length === 0 || products.length === 0) return [];
+    const escalated = [...(await this.escalations.ticketsEscalatedTo(actor.teamIds, ids))];
+    if (escalated.length === 0) return [];
+    const docs = await this.tickets.driver.find({ _id: { $in: escalated.map(toBinary) }, productId: { $in: products.map(toBinary) } }, { projection: { _id: 1 } });
+    return docs.map((doc) => fromBinary(doc._id));
   }
 }

@@ -17,6 +17,9 @@ import { CLOCK, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
 import { TicketNotificationDirectory } from '../ticketing/infrastructure/ticket-notification.directory.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import type { EscalatedTeamsReader } from '../ticketing/application/ports/escalated-teams.reader.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
@@ -30,7 +33,7 @@ import type { AgentNotificationDoc } from './infrastructure/persistence/agent-no
 import { MongoAgentNotifications } from './infrastructure/persistence/mongo-agent-notifications.js';
 import { AGENT_NOTIFICATION_MODEL, AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY } from './notifications.tokens.js';
 
-/** Registers the handler that turns ticketing's events into personal notices, before the dispatcher starts. */
+/** Registers the handler that turns ticketing's events into personal notices, before the dispatcher starts (escalations register their own, SP-17). */
 @Injectable()
 class NotificationHandlerRegistration implements OnModuleInit {
   constructor(
@@ -49,7 +52,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
  * `GET /v1/me/notifications` and its marks are the panel's bell.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, IdentityModule], // IdentityModule: the agent guard of the controller
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule], // IdentityModule: the agent guard of the controller
   controllers: [MyNotificationsController],
   providers: [
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
@@ -60,8 +63,9 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     {
       provide: NOTIFIED_TICKET_DIRECTORY,
-      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketNotificationDirectory(new TenantScopedCollection(model, tenants)),
-      inject: [TICKET_MODEL, TENANT_CONTEXT],
+      // ADR-0055 §6: a ticket escalated to a team of the agent stays visible to them, so the notice of that escalation does not hide itself.
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext, escalations: EscalatedTeamsReader) => new TicketNotificationDirectory(new TenantScopedCollection(model, tenants), escalations),
+      inject: [TICKET_MODEL, TENANT_CONTEXT, ESCALATION_TICKET_READER],
     },
     {
       provide: NotifyAgents,
@@ -91,6 +95,6 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     NotificationHandlerRegistration,
   ],
-  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents],
 })
 export class NotificationsModule {}

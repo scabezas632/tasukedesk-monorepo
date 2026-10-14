@@ -239,6 +239,11 @@ export const agentTicketViewSchema = z
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
     /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): replies are refused (409 `MAILBOX_READ_ONLY`), notes are not. */
     mailboxReadOnly: z.literal(true).optional(),
+    /**
+     * Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): READ-ONLY (every write answers 404 to them, a reply
+     * included: golden rule 1), and without the customer's address, like every agent view.
+     */
+    escalationAccess: z.literal(true).optional(),
     messages: z.array(
       z.object({
         id,

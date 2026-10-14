@@ -102,6 +102,7 @@ import { ListMyTickets } from './application/list-my-tickets.js';
 import { ListTickets } from './application/list-tickets.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
+import type { EscalatedTeamsReader } from './application/ports/escalated-teams.reader.js';
 import type { TicketListReader } from './application/ports/ticket-list.reader.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
@@ -221,9 +222,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: OpenAttachment,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy) =>
-        new OpenAttachment({ tickets, messages, attachments, store, access }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader) =>
+        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER],
     },
     AttachmentUploadInterceptor,
     { provide: ATTACHMENT_STORE, useFactory: (config: ConfigType<typeof attachmentsConfig>, models: TenantModels) => attachmentStoreOf(config, models), inject: [attachmentsConfig.KEY, TENANT_MODELS] },
@@ -387,9 +388,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: GetTicket,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository, channelCheck: CustomerChannelCheck) =>
-        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name)),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository, channelCheck: CustomerChannelCheck, escalatedTeams: EscalatedTeamsReader) =>
+        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.

@@ -19,6 +19,7 @@ describe('NotificationPolicy', () => {
     ['a customer message on a ticket nobody has', { kind: 'CUSTOMER_MESSAGE', ticket: { ...ticket, assigneeId: null } }, []],
     ['an escalation opened to a team', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, SAM], by: { type: 'AGENT', id: ADA } }, [GRACE, SAM]],
     ['an escalation to a team whose members repeat', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, GRACE], by: { type: 'AGENT', id: ADA } }, [GRACE]],
+    ['an escalation redirected by a member of the team that receives it: not to themselves', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, SAM], by: { type: 'AGENT', id: SAM } }, [GRACE]],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

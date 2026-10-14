@@ -10,7 +10,7 @@ export type NotificationFact =
   | { readonly kind: 'TICKET_ASSIGNED'; readonly ticket: NotifiedTicket; readonly assigneeId: string; readonly by: ActorSummary }
   /** The customer wrote on the ticket (`ticketing.customer-message-added`, PUBLIC only). */
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticket: NotifiedTicket }
-  /** An escalation was opened to a team (Phase 3: no event yet). The caller reads the active members of the TARGET team. */
+  /** An escalation was opened, or redirected, to a team (`escalations.escalation-opened` / `-redirected`). The caller reads the active members of the TARGET team. */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
 
 /**
@@ -19,7 +19,7 @@ export type NotificationFact =
  *
  * - A ticket assigned to an agent: that agent, unless they took it themselves.
  * - A public customer message: the agent the ticket is assigned to, if any.
- * - An escalation opened to a team: every active member of that team.
+ * - An escalation opened (or redirected) to a team: every active member of that team, except whoever did it.
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -31,7 +31,7 @@ export class NotificationPolicy {
       case 'CUSTOMER_MESSAGE':
         return fact.ticket.assigneeId === null ? [] : [fact.ticket.assigneeId];
       case 'ESCALATION_OPENED':
-        return [...new Set(fact.activeTeamMemberIds)];
+        return [...new Set(fact.activeTeamMemberIds)].filter((id) => !(fact.by.type === 'AGENT' && fact.by.id === id));
     }
   }
 }

@@ -36,6 +36,18 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * ADR-0055 §6 (precising ADR-0017): a member of a team an escalation of the ticket is at (`escalatedTeamIds`, open or closed) reads the ticket and its
+   * conversation, READ-ONLY, when they hold a role in its product. Only reads ask this: every write keeps `viewerOf`, so a specialist never replies to the
+   * customer (golden rule 1), notes, assigns or moves the ticket. Whoever `viewerOf` already lets see the ticket is answered as before.
+   */
+  readerOf(actor: ActorRef, ticket: Ticket, escalatedTeamIds: readonly string[]): Option<TicketViewer | 'SPECIALIST'> {
+    const viewer = this.viewerOf(actor, ticket);
+    if (viewer.isSome() || actor.type !== 'AGENT' || ticket.productId === null) return viewer;
+    const inEscalatedTeam = escalatedTeamIds.some((teamId) => actor.teamIds.includes(teamId));
+    return inEscalatedTeam && roleIn(actor, ticket.productId).isSome() ? Some('SPECIALIST') : None;
+  }
+
+  /**
    * The same rule as `viewerOf` for an agent, as data a query can apply (ADR-0017, ADR-0025): a list shows only what is in the scope, and
    * nothing is read and then filtered. Only an agent has one: a list is for agents. A test checks it against `viewerOf` for every actor and ticket.
    */

@@ -299,6 +299,28 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
+  // ADR-0055 §6: the team an escalation of the ticket is at reads it, read-only and without the customer's address; nobody else gains anything.
+  describe('a specialist reads the ticket through an escalation of their team', () => {
+    const escalatedTo = (teams: readonly string[]) => ({ teamsOf: () => Promise.resolve(teams), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
+
+    it('reads the agent view, marked as reached through an escalation, with every message and no address', async () => {
+      const reader = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, escalatedTo([SPECIALISTS]));
+      const view = expectOk(await reader.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', id: ticketId, escalationAccess: true });
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+      const helpDesk = expectOk(await reader.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(helpDesk).not.toHaveProperty('escalationAccess');
+    });
+
+    it.each<[string, ActorRef, readonly string[]]>([
+      ['a member of a team the ticket was never escalated to', agent(GRACE, 'AGENT', [SPECIALISTS]), [OTHER_PRODUCT]],
+      ['a member of the team without a role in the product', agent(GRACE, 'AGENT', [SPECIALISTS], { productId: OTHER_PRODUCT }), [SPECIALISTS]],
+      ['a customer', customer(JOHN), [SPECIALISTS]],
+    ])('still tells %s the ticket does not exist', async (_, actor, teams) => {
+      expectErr(await new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, escalatedTo(teams)).execute({ actor, ticketId }), TicketNotFoundError);
+    });
+  });
+
   it('writes nothing: a read is a read', async () => {
     const before = [tickets.outbox.length, messages.outbox.length, (await tickets.findById(ticketId)).unwrap().toSnapshot().version];
     expectOk(await get.execute({ actor: customer(), ticketId }));

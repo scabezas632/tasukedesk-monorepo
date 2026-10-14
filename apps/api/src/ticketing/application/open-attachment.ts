@@ -11,6 +11,7 @@ import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import { AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
+import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
 export interface OpenAttachmentQuery {
@@ -36,6 +37,8 @@ export interface OpenAttachmentDeps {
   readonly attachments: AttachmentRepository;
   readonly store: AttachmentStore;
   readonly access: TicketAccessPolicy;
+  /** The teams the escalations of a ticket are at (ADR-0055 §6): their members read its files, read-only. Without it, nobody reads them through an escalation. */
+  readonly escalatedTeams?: EscalatedTeamsReader;
 }
 
 export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError;
@@ -56,7 +59,10 @@ export class OpenAttachment {
     const loaded = await loadTicket(tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = access.viewerOf(query.actor, ticket);
+    const direct = access.viewerOf(query.actor, ticket);
+    const escalatedTeams = direct.isNone() && this.deps.escalatedTeams !== undefined ? await this.deps.escalatedTeams.teamsOf(ticket.id) : [];
+    // A specialist of an escalated team reads like an agent (every message), but never somebody's pending upload: they have none of their own here.
+    const viewer = direct.isSome() ? direct : access.readerOf(query.actor, ticket, escalatedTeams);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
 
     const found = await attachments.findById(query.attachmentId);

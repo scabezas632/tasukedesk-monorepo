@@ -1,6 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
-import type { Result } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
@@ -13,6 +13,7 @@ import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
@@ -84,6 +85,8 @@ export interface AgentTicketView {
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
+  /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
+  readonly escalationAccess?: true;
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -127,19 +130,29 @@ export class GetTicket {
     /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
     private readonly channelCheck?: CustomerChannelCheck,
     private readonly logger?: AppLogger,
+    /** The teams the escalations of a ticket are at (ADR-0055 §6); without it, nobody reads a ticket through an escalation. */
+    private readonly escalatedTeams?: EscalatedTeamsReader,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
     const loaded = await loadTicket(this.tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = this.access.viewerOf(query.actor, ticket);
+    const viewer = await this.readerOf(query.actor, ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') {
       const view = await this.customerView(ticket);
       return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
     }
-    return Ok(await this.agentView(ticket));
+    const view = await this.agentView(ticket);
+    return Ok(viewer.unwrap() === 'SPECIALIST' ? { ...view, escalationAccess: true } : view);
+  }
+
+  /** Who reads the ticket: `viewerOf`, and only when it says nobody, a member of a team an escalation of the ticket is at (ADR-0055 §6). */
+  private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<'CONTACT' | 'AGENT' | 'SPECIALIST'>> {
+    const viewer = this.access.viewerOf(actor, ticket);
+    if (viewer.isSome() || actor.type !== 'AGENT' || this.escalatedTeams === undefined) return viewer;
+    return this.access.readerOf(actor, ticket, await this.escalatedTeams.teamsOf(ticket.id));
   }
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */

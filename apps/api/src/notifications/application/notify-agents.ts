@@ -14,8 +14,8 @@ export type NotificationTrigger =
   | { readonly kind: 'TICKET_ASSIGNED'; readonly ticketId: string; readonly assigneeId: string; readonly by: ActorSummary }
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticketId: string }
   /**
-   * An escalation was opened to a team (Phase 3). No event exists yet, so nothing subscribes: the escalations context's handler will call this use case with the
-   * ACTIVE members of the target team (it reads them; this context does not know teams). No event contract is assumed here.
+   * An escalation was opened, or redirected, to a team (ADR-0055): the escalations context's handler calls this use case with the ACTIVE members of the target
+   * team (it reads them; this context does not know teams) and the actor of the event.
    */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
 

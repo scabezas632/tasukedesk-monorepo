@@ -128,4 +128,15 @@ describe('TicketNotificationDirectory', () => {
     expect((await inTenant(OTHER_TENANT_ID, () => directory.visibleTo(ada, [ticket.id]))).size).toBe(0);
     expect((await inTenant(OTHER_TENANT_ID, () => directory.find(ticket.id))).isNone()).toBe(true);
   });
+  // ADR-0055 §6: a specialist reads a ticket escalated to their team, so the notice of that escalation must not hide itself.
+  it('also answers the tickets escalated to a team of the agent, and only with a role in the product', async () => {
+    const own = await open(PRODUCT, HELP_DESK);
+    const escalated = await open(PRODUCT, HELP_DESK);
+    const escalations = { teamsOf: () => Promise.resolve([]), ticketsEscalatedTo: (teams: readonly string[], ids: readonly string[]) => Promise.resolve(new Set(teams.includes(SPECIALISTS) ? ids.filter((id) => id === escalated.id) : [])) };
+    const withEscalations = new TicketNotificationDirectory(scoped(tickets), escalations);
+    const specialist = agent([{ productId: PRODUCT, role: 'AGENT' }], [SPECIALISTS]);
+    expect([...(await withEscalations.visibleTo(specialist, [own.id, escalated.id]))]).toEqual([escalated.id]);
+    expect([...(await withEscalations.visibleTo(agent([], [SPECIALISTS]), [own.id, escalated.id]))]).toEqual([]);
+    expect([...(await directory.visibleTo(specialist, [own.id, escalated.id]))]).toEqual([]);
+  });
 });

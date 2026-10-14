@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+import { SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
 
 /**
  * Escalations through the real wiring (ADR-0055, docs/04): the use cases, the Mongo stores, the ticket's synchronization in the same transaction, the validator of
@@ -99,5 +99,22 @@ describe('escalations through the app', () => {
     expect(w.problem(await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_QUEUE_NOT_ALLOWED' });
     await w.as(w.http.get(`/v1/escalations?teamId=${team}&state=OPEN`), w.agent(w.grace)).expect(422);
     expect(w.problem(await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
+  });
+  // ADR-0055 §6: the target team reads the ticket and its conversation, read-only and without the address; SP-17: it hears of the escalation.
+  it('lets the target team read the ticket read-only, and tells its members of the escalation', async () => {
+    const ticketId = await openTicket();
+    await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(404);
+    await escalate(ticketId, 201);
+    const view = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200);
+    expect(view.body).toMatchObject({ viewer: 'AGENT', id: ticketId, escalationAccess: true, messages: [{ body: SECRET_BODY }] });
+    expect(JSON.stringify(view.body)).not.toContain(SECRET_EMAIL);
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).not.toHaveProperty('escalationAccess');
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.grace)).send({ body: 'Specialist note' }).expect(404); // read-only: every write keeps viewerOf
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.grace)).send({ body: 'Hello customer' }).expect(404); // golden rule 1
+
+    await w.dispatcher.drain();
+    const notices = (await w.as(w.http.get('/v1/me/notifications'), w.agent(w.grace)).expect(200)).body as { items: Array<{ kind: string; ticketId: string }> };
+    expect(notices.items).toMatchObject([{ kind: 'ESCALATION_OPENED', ticketId }]);
+    expect(((await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]); // not to whoever escalated
   });
 });

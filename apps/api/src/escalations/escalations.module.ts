@@ -1,4 +1,11 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import { NotifyAgents } from '../notifications/application/notify-agents.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { EscalationNotificationsHandler } from './infrastructure/messaging/escalation-notifications.handler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -25,6 +32,20 @@ import type { MongoEscalationRepository } from './infrastructure/persistence/mon
 
 const ESCALATION_DEPS = Symbol('EscalationDeps');
 
+/** Registers the consumers of the escalations' events before the dispatcher starts: the personal notices of the team an escalation reaches (SP-17). */
+@Injectable()
+class EscalationHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(NotifyAgents) private readonly notify: NotifyAgents,
+    @Inject(ESCALATION_TEAM_DIRECTORY) private readonly teams: EscalationTeamDirectory,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new EscalationNotificationsHandler(this.notify, this.teams));
+  }
+}
+
 /** Every use case and query of the context is built from the same dependencies. */
 const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, useFactory: (deps: EscalationDeps) => new type(deps), inject: [ESCALATION_DEPS] });
 
@@ -34,7 +55,7 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
  * products for the target team. Ticketing reads the escalations back through `EscalationStoreModule`, which is how the two avoid a module cycle.
  */
 @Module({
-  imports: [MongoModule, SharedModule, EscalationStoreModule, TicketingModule, ProductsModule, IdentityModule], // IdentityModule: the agent guard
+  imports: [MongoModule, EventingModule, SharedModule, EscalationStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
   controllers: [TicketEscalationsController, EscalationsController],
   providers: [
     { provide: ESCALATED_TICKETS, useFactory: (sync: SyncTicketWithEscalations): EscalatedTickets => sync, inject: [SyncTicketWithEscalations] },
@@ -62,6 +83,7 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     useCase(GetEscalation),
     useCase(ListTicketEscalations),
     useCase(ListTeamEscalations),
+    EscalationHandlerRegistration,
   ],
   exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, GetEscalation],
 })
