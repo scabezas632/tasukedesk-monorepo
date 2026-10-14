@@ -37,6 +37,8 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
     transition: modifiable,
     discard: modifiable && ownerTeam && ticket.statusCategory === 'NEW',
     restore: !readOnly && discarded && ownerTeam,
+    /** «Derivar» (ADR-0055 §1): offered to the owner help desk; on a ticket that takes no escalation it is shown disabled, with why (`notEscalatableReason`). */
+    escalate: !readOnly && ownerTeam,
     // The customer belongs to the product, not to this ticket: the administrator of the product links them whatever the state of the ticket.
     linkCompany: !readOnly && administersProduct(me, ticket.productId),
   };

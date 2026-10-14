@@ -13,7 +13,9 @@ import UiButton from '../ui/UiButton.vue';
  * the teams, its information requests, its notes and how it closed. The buttons are the actions the agent may take (`escalationCapabilities`); the API decides. Presentational:
  * it asks its parent through events. Nothing of the customer is shown here (golden rule 7).
  */
-const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; busy?: boolean; headingLevel?: 2 | 3 }>(), { busy: false, headingLevel: 3 });
+const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; busy?: boolean; headingLevel?: 2 | 3 | 4 }>(), { busy: false, headingLevel: 3 });
+/** The headings inside the card are one level under its title. */
+const subheading = computed(() => `h${String(props.headingLevel + 1)}`);
 const emit = defineEmits<{ take: []; act: [kind: TextActionKind] }>();
 const { t, locale } = useI18n();
 const limitId = useId();
@@ -192,9 +194,12 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
       v-if="escalation.informationRequests.length > 0"
       class="escalation__more"
     >
-      <h4 class="escalation__subhead">
+      <component
+        :is="subheading"
+        class="escalation__subhead"
+      >
         {{ t('escalations.card.questions') }}
-      </h4>
+      </component>
       <ul
         class="escalation__list"
         data-part="questions"
@@ -224,9 +229,12 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
       v-if="escalation.notes.length > 0"
       class="escalation__more"
     >
-      <h4 class="escalation__subhead">
+      <component
+        :is="subheading"
+        class="escalation__subhead"
+      >
         {{ t('escalations.card.notes') }}
-      </h4>
+      </component>
       <ul
         class="escalation__list"
         data-part="notes"

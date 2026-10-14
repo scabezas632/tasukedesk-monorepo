@@ -52,10 +52,19 @@ describe('the escalations of a ticket', () => {
     wrapper.unmount();
   });
 
-  it('says when the ticket has none', async () => {
+  it('shows nothing on a ticket without escalations, so its first message stays right under the actions', async () => {
     const wrapper = panel(deskTicket());
     await flushPromises();
-    expect(wrapper.text()).toContain(es.escalations.panel.empty);
+    expect(wrapper.find('[data-part="escalations"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says when the escalations cannot be read, with a way to try again', async () => {
+    const api = vi.fn(() => Promise.reject(Object.assign(new Error('down'), { data: { data: { code: 'UNKNOWN' } } })));
+    Object.assign(globalThis, { useApi: () => api });
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    expect(wrapper.get('[data-part="escalations"] [role="alert"]').text()).toContain(es.errors.UNKNOWN);
     wrapper.unmount();
   });
 });
@@ -64,7 +73,8 @@ describe('«Derivar» (ADR-0055 §1)', () => {
   it('escalates to a team of level 2 or more of the product, with the reason and the summary, and tells the ticket', async () => {
     const wrapper = panel(deskTicket());
     await flushPromises();
-    await wrapper.get('[data-part="escalate"]').trigger('click');
+    (wrapper.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
     const dialog = wrapper.get('dialog');
     expect(dialog.findAll('#escalate-team option').map((option) => option.text())).toEqual([es.escalations.dialog.escalate.choose, 'Facturación · Nivel 3', 'Tecnología · Nivel 2']);
     await dialog.get('#escalate-team').setValue('tech');
@@ -84,7 +94,8 @@ describe('«Derivar» (ADR-0055 §1)', () => {
   it('does not send an escalation without a summary', async () => {
     const wrapper = panel(deskTicket());
     await flushPromises();
-    await wrapper.get('[data-part="escalate"]').trigger('click');
+    (wrapper.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
     await wrapper.get('#escalate-team').setValue('tech');
     await wrapper.findAll('dialog input')[0]!.setValue('Motivo');
     await wrapper.get('dialog form').trigger('submit');
@@ -97,7 +108,8 @@ describe('«Derivar» (ADR-0055 §1)', () => {
     refuse = 'TICKET_NOT_ESCALATABLE';
     const wrapper = panel(deskTicket());
     await flushPromises();
-    await wrapper.get('[data-part="escalate"]').trigger('click');
+    (wrapper.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
     await wrapper.get('#escalate-team').setValue('tech');
     const [reason, summary] = wrapper.findAll('dialog input, dialog textarea');
     await reason!.setValue('Motivo');
@@ -108,28 +120,6 @@ describe('«Derivar» (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
-  it.each([
-    ['discarded', { statusCategory: 'NEW', discard: { reason: 'SPAM', discardedAt: '2026-10-13T00:00:00.000Z' } }, es.escalations.panel.notEscalatable.DISCARDED],
-    ['solved', { statusCategory: 'SOLVED' }, es.escalations.panel.notEscalatable.SOLVED],
-    ['closed', { statusCategory: 'CLOSED' }, es.escalations.panel.notEscalatable.CLOSED],
-  ] as const)('is disabled on a %s ticket, and says why', async (_label, overrides, why) => {
-    const wrapper = panel(deskTicket(overrides));
-    await flushPromises();
-    const button = wrapper.get('[data-part="escalate"]');
-    expect(button.attributes('disabled')).toBeDefined();
-    const reason = wrapper.get('[data-part="escalate-blocked"]');
-    expect(reason.text()).toBe(why);
-    expect(button.attributes('aria-describedby')).toBe(reason.attributes('id'));
-    wrapper.unmount();
-  });
-
-  it('is not offered to anyone outside the help desk, nor through an escalation', async () => {
-    const outside = panel(deskTicket(), specialist);
-    const through = panel(deskTicket({ escalationAccess: true }), { ...helpDesk, teamIds: ['desk', 'tech'] });
-    await flushPromises();
-    expect(outside.find('[data-part="escalate"]').exists()).toBe(false);
-    expect(through.find('[data-part="escalate"]').exists()).toBe(false);
-  });
 });
 
 describe('working an escalation from the ticket', () => {

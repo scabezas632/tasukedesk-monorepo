@@ -408,7 +408,7 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="escalations"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

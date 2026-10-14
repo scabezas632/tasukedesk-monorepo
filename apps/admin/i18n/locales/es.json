@@ -2007,8 +2007,6 @@
     },
     "panel": {
       "title": "Derivaciones",
-      "empty": "Este ticket no tiene derivaciones.",
-      "loading": "Cargando las derivaciones…",
       "escalate": "Derivar",
       "notEscalatable": {
         "DISCARDED": "Un ticket descartado no se puede derivar.",

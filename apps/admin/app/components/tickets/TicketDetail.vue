@@ -124,6 +124,7 @@ watch(
 const ticket = computed(() => store.state.ticket);
 /** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
 const openEscalations = ref(0);
+const escalations = useTemplateRef<{ openEscalate: () => void }>('escalations');
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
   void store.refresh();
@@ -285,6 +286,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
         @discard="store.discard"
         @restore="store.restore"
+        @escalate="escalations?.openEscalate()"
       />
       <p
         v-if="store.state.stale"
@@ -316,6 +318,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :code="problemCode(store.state.workflowError)"
       />
       <EscalationsPanel
+        ref="escalations"
         :ticket="ticket"
         :me="me"
         :lookup="lookup"

@@ -118,8 +118,9 @@ describe('the assignee', () => {
 });
 
 describe('the end row of the actions (discard and restore)', () => {
-  it('is not rendered when the agent can neither discard nor restore, so it takes no cell and no gap on a phone', () => {
-    const wrapper = actions({ statusCategory: 'OPEN' }); // an OPEN ticket is not discardable and is not discarded
+  it('is not rendered when the agent can neither discard, restore nor escalate, so it takes no cell and no gap on a phone', () => {
+    const open = ticket({ statusCategory: 'OPEN' }); // an OPEN ticket is not discardable and is not discarded; outside the help desk it is not escalated either
+    const wrapper = actions({ statusCategory: 'OPEN' }, { capabilities: capabilitiesOf({ ...me, teamIds: ['tech'] }, open) });
     expect(wrapper.find('[data-part="discard"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="restore"]').exists()).toBe(false);
     expect(wrapper.find('.actions__row--end').exists()).toBe(false);
@@ -196,5 +197,36 @@ describe('the discard reasons', () => {
     expect(labels()).not.toEqual(spanish);
     expect(labels()).toEqual(expect.arrayContaining(Object.values(en.tickets.discard.reason)));
     wrapper.unmount();
+  });
+});
+
+describe('«Derivar» (ADR-0055 §1, §8)', () => {
+  it('is offered to the help desk that owns the ticket, and asks to escalate', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' });
+    await wrapper.get('[data-part="escalate"]').trigger('click');
+    expect(wrapper.emitted('escalate')).toHaveLength(1);
+    expect(wrapper.find('[data-part="escalate-blocked"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['discarded', { statusCategory: 'NEW', discard: { reason: 'SPAM', discardedAt: '2026-10-08T09:00:00.000Z' } }, 'Un ticket descartado no se puede derivar.'],
+    ['solved', { statusCategory: 'SOLVED' }, 'Un ticket resuelto no se puede derivar: reábrelo antes.'],
+    ['closed', { statusCategory: 'CLOSED' }, 'Un ticket cerrado no se puede derivar.'],
+  ] as const)('is disabled on a %s ticket, and says why', (_label, overrides, why) => {
+    const wrapper = actions(overrides);
+    const button = wrapper.get('[data-part="escalate"]');
+    expect(button.attributes('disabled')).toBeDefined();
+    const reason = wrapper.get('[data-part="escalate-blocked"]');
+    expect(reason.text()).toBe(why);
+    expect(button.attributes('aria-describedby')).toBe(reason.attributes('id'));
+    wrapper.unmount();
+  });
+
+  it('is not offered outside the help desk, nor on a ticket seen through an escalation', () => {
+    const outsider = actions({}, { capabilities: capabilitiesOf({ ...me, teamIds: ['tech'] }, ticket()) });
+    const through = actions({ escalationAccess: true });
+    expect(outsider.find('[data-part="escalate"]').exists()).toBe(false);
+    expect(through.find('[data-part="escalate"]').exists()).toBe(false);
   });
 });

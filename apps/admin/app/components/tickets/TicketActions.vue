@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import type { AgentTicketView, ProductAgent } from '@tasuke/sdk';
 import type { Move } from '../../utils/transitions';
 import { problemMessageKey } from '../../utils/problem';
 import { PRIORITIES } from '../../utils/ticket-query';
 import type { PriorityName } from '../../utils/ticket-query';
 import { restoreDeadline } from '../../utils/triage';
+import { notEscalatableReason } from '../../utils/escalations';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
@@ -33,8 +34,11 @@ const emit = defineEmits<{
   transition: [statusId: string];
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
   restore: [];
+  escalate: [];
 }>();
 const { t, te } = useI18n();
+const escalateWhyId = useId();
+const escalateBlocked = computed(() => notEscalatableReason(props.ticket));
 
 const discarding = ref(false);
 const reason = ref('');
@@ -140,9 +144,19 @@ const reasonOf = (code: string | undefined): string =>
     </div>
 
     <div
-      v-if="capabilities.discard || canRestoreNow"
+      v-if="capabilities.discard || canRestoreNow || capabilities.escalate"
       class="actions__row actions__row--end"
     >
+      <UiButton
+        v-if="capabilities.escalate"
+        variant="secondary"
+        data-part="escalate"
+        :disabled="busy || escalateBlocked !== undefined"
+        :aria-describedby="escalateBlocked === undefined ? undefined : escalateWhyId"
+        @click="emit('escalate')"
+      >
+        {{ t('escalations.panel.escalate') }}
+      </UiButton>
       <UiButton
         v-if="capabilities.discard"
         variant="quiet"
@@ -161,6 +175,14 @@ const reasonOf = (code: string | undefined): string =>
       >
         {{ t('tickets.actions.restore') }}
       </UiButton>
+      <p
+        v-if="capabilities.escalate && escalateBlocked"
+        :id="escalateWhyId"
+        class="actions__why"
+        data-part="escalate-blocked"
+      >
+        {{ t(`escalations.panel.notEscalatable.${escalateBlocked}`) }}
+      </p>
     </div>
 
     <UiDialog
@@ -235,6 +257,12 @@ const reasonOf = (code: string | undefined): string =>
     grid-column: 2;
     align-self: end;
   }
+}
+
+.actions__why {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .actions__read {

@@ -2007,8 +2007,6 @@
     },
     "panel": {
       "title": "Escalations",
-      "empty": "This ticket has no escalations.",
-      "loading": "Loading the escalations…",
       "escalate": "Escalate",
       "notEscalatable": {
         "DISCARDED": "A discarded ticket cannot be escalated.",
