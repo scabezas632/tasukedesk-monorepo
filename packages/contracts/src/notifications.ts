@@ -9,7 +9,7 @@ const instant = z.iso.datetime();
  * their teams (declared now; produced once the escalations context exists, Phase 3). Clients must tolerate kinds they do not know (ADR-0016: `/v1` only grows) and
  * word each kind themselves: a notice carries no text.
  */
-export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED']).meta({ id: 'NotificationKind' });
+export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']).meta({ id: 'NotificationKind' });
 
 /**
  * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's

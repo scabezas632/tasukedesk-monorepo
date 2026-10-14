@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
-import type { NotificationFact, NotificationPolicy } from './notification.policy.js';
+import type { EscalationStepKind, NotificationFact, NotificationPolicy } from './notification.policy.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
 
 /** The event that may deserve notices, as its handler reads it: ids and facts only. */
@@ -17,7 +17,9 @@ export type NotificationTrigger =
    * An escalation was opened, or redirected, to a team (ADR-0055): the escalations context's handler calls this use case with the ACTIVE members of the target
    * team (it reads them; this context does not know teams) and the actor of the event.
    */
-  | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
+  | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
+  /** A step of an escalation of the ticket that its assignee hears of (ADR-0056 §2); the ticket says who that is. */
+  | { readonly kind: EscalationStepKind; readonly ticketId: string; readonly by: ActorSummary };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -45,6 +47,10 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket): Notificat
       return { kind: 'CUSTOMER_MESSAGE', ticket };
     case 'ESCALATION_OPENED':
       return { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: trigger.activeTeamMemberIds, by: trigger.by };
+    case 'ESCALATION_INFORMATION_REQUESTED':
+    case 'ESCALATION_RESOLVED':
+    case 'ESCALATION_RETURNED':
+      return { kind: trigger.kind, ticket, by: trigger.by };
   }
 }
 

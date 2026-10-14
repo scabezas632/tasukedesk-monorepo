@@ -11,7 +11,14 @@ export type NotificationFact =
   /** The customer wrote on the ticket (`ticketing.customer-message-added`, PUBLIC only). */
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticket: NotifiedTicket }
   /** An escalation was opened, or redirected, to a team (`escalations.escalation-opened` / `-redirected`). The caller reads the active members of the TARGET team. */
-  | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
+  | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
+  /** A step of an escalation of the ticket the help desk must hear of (ADR-0056 §2): information requested, resolved, returned. `by` is the actor of the event. */
+  | { readonly kind: EscalationStepKind; readonly ticket: NotifiedTicket; readonly by: ActorSummary };
+
+/** The escalation steps told to the agent the ticket is assigned to (ADR-0056 §2). */
+export type EscalationStepKind = 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED';
+
+const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGENT' && by.id === agentId;
 
 /**
  * Who should be notified of what (SP-17), one rule for every channel: the panel's bell uses it now and a Slack notifier (SP-18/19) must reuse it rather than decide
@@ -20,6 +27,7 @@ export type NotificationFact =
  * - A ticket assigned to an agent: that agent, unless they took it themselves.
  * - A public customer message: the agent the ticket is assigned to, if any.
  * - An escalation opened (or redirected) to a team: every active member of that team, except whoever did it.
+ * - An escalation of the ticket asks for information, is resolved or is returned: the agent the ticket is assigned to, if any, unless they did it (ADR-0056 §2).
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -27,11 +35,17 @@ export class NotificationPolicy {
   recipientsOf(fact: NotificationFact): readonly string[] {
     switch (fact.kind) {
       case 'TICKET_ASSIGNED':
-        return fact.by.type === 'AGENT' && fact.by.id === fact.assigneeId ? [] : [fact.assigneeId];
+        return isActor(fact.by, fact.assigneeId) ? [] : [fact.assigneeId];
       case 'CUSTOMER_MESSAGE':
         return fact.ticket.assigneeId === null ? [] : [fact.ticket.assigneeId];
       case 'ESCALATION_OPENED':
-        return [...new Set(fact.activeTeamMemberIds)].filter((id) => !(fact.by.type === 'AGENT' && fact.by.id === id));
+        return [...new Set(fact.activeTeamMemberIds)].filter((id) => !isActor(fact.by, id));
+      case 'ESCALATION_INFORMATION_REQUESTED':
+      case 'ESCALATION_RESOLVED':
+      case 'ESCALATION_RETURNED': {
+        const { assigneeId } = fact.ticket;
+        return assigneeId === null || isActor(fact.by, assigneeId) ? [] : [assigneeId];
+      }
     }
   }
 }

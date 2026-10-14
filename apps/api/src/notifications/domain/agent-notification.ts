@@ -1,11 +1,14 @@
 /**
- * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. `ESCALATION_OPENED` is ready (policy rule,
- * trigger of `NotifyAgents`, contract, panel copy) but nothing makes one until the escalations context exists (Phase 3) and feeds the trigger.
+ * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. The escalations context feeds the escalation
+ * kinds: `ESCALATION_OPENED` to the team it reaches, and the other three to the agent the ticket is assigned to (ADR-0056 §2).
  */
 export const NotificationKind = {
   TICKET_ASSIGNED: 'TICKET_ASSIGNED',
   CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
   ESCALATION_OPENED: 'ESCALATION_OPENED',
+  ESCALATION_INFORMATION_REQUESTED: 'ESCALATION_INFORMATION_REQUESTED',
+  ESCALATION_RESOLVED: 'ESCALATION_RESOLVED',
+  ESCALATION_RETURNED: 'ESCALATION_RETURNED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 

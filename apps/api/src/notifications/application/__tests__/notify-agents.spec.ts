@@ -60,6 +60,11 @@ describe('NotifyAgents', () => {
     expect(store.all().map((n) => [n.recipientId, n.kind]).sort()).toEqual([[grace, 'ESCALATION_OPENED'], [SAM, 'ESCALATION_OPENED']].sort());
   });
 
+  it.each(['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED'] as const)('tells the assignee of the ticket of %s (ADR-0056 §2)', async (kind) => {
+    expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind, ticketId: TICKET, by: { type: 'AGENT', id: SAM } } }))).toEqual({ recipients: 1 });
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.ticketNumber])).toEqual([[ADA, kind, 'IBU-7']]);
+  });
+
   it('is idempotent: the same event twice leaves one notice per recipient', async () => {
     const command = { actor: system, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } } as const;
     expectOk(await notify.execute(command));

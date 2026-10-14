@@ -37,10 +37,10 @@ const envelope = (type: string, payload: Record<string, unknown>, actorId = ADA)
   payload,
 });
 
-describe('EscalationNotificationsHandler (SP-17: the team an escalation reaches hears of it)', () => {
+describe('EscalationNotificationsHandler (SP-17, ADR-0056 §2: the team an escalation reaches, and the assignee of its ticket, hear of it)', () => {
   let store: InMemoryAgentNotifications;
-  let handler: EscalationNotificationsHandler;
   let tickets: FakeNotifiedTickets;
+  let handler: EscalationNotificationsHandler;
 
   beforeEach(() => {
     store = new InMemoryAgentNotifications();
@@ -52,9 +52,40 @@ describe('EscalationNotificationsHandler (SP-17: the team an escalation reaches 
     handler = new EscalationNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }), teams);
   });
 
-  it('has a stable inbox name and listens to openings and redirects only', () => {
+  it('has a stable inbox name and listens to openings, redirects, information requests, resolutions and returns', () => {
     expect(handler.consumer).toBe('escalations-agent-notifications');
-    expect(handler.eventTypes).toEqual(['escalations.escalation-opened', 'escalations.escalation-redirected']);
+    expect(handler.eventTypes).toEqual([
+      'escalations.escalation-opened',
+      'escalations.escalation-redirected',
+      'escalations.information-requested',
+      'escalations.escalation-resolved',
+      'escalations.escalation-returned',
+    ]);
+  });
+
+  describe('the assignee of the ticket (ADR-0056 §2)', () => {
+    const steps = [
+      ['escalations.information-requested', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TECH, level: 2, requestId: '00000000-0000-7000-8000-0000000000d1' }, 'ESCALATION_INFORMATION_REQUESTED'],
+      ['escalations.escalation-resolved', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH, level: 2 }, 'ESCALATION_RESOLVED'],
+      ['escalations.escalation-returned', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH, level: 2 }, 'ESCALATION_RETURNED'],
+    ] as const;
+
+    it.each(steps)('is told of %s', async (type, payload, kind) => {
+      tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: ADA });
+      await handler.handle(envelope(type, payload, GRACE));
+      expect(store.all().map((n) => [n.recipientId, n.kind, n.ticketId])).toEqual([[ADA, kind, TICKET]]);
+    });
+
+    it.each(steps)('tells nobody of %s when the ticket has no assignee', async (type, payload) => {
+      await handler.handle(envelope(type, payload, GRACE));
+      expect(store.all()).toEqual([]);
+    });
+
+    it('is not told of their own act', async () => {
+      tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: GRACE });
+      await handler.handle(envelope('escalations.escalation-resolved', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH, level: 2 }, GRACE));
+      expect(store.all()).toEqual([]);
+    });
   });
 
   it('tells every member of the target team that an escalation of the ticket was opened to it', async () => {

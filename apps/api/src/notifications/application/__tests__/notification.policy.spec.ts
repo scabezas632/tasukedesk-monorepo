@@ -20,6 +20,13 @@ describe('NotificationPolicy', () => {
     ['an escalation opened to a team', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, SAM], by: { type: 'AGENT', id: ADA } }, [GRACE, SAM]],
     ['an escalation to a team whose members repeat', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, GRACE], by: { type: 'AGENT', id: ADA } }, [GRACE]],
     ['an escalation redirected by a member of the team that receives it: not to themselves', { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: [GRACE, SAM], by: { type: 'AGENT', id: SAM } }, [GRACE]],
+    // ADR-0056 §2: the help desk hears of its escalation through the agent the ticket is assigned to.
+    ['the specialist asked for information on an assigned ticket', { kind: 'ESCALATION_INFORMATION_REQUESTED', ticket, by: { type: 'AGENT', id: GRACE } }, [ADA]],
+    ['an escalation of an assigned ticket was resolved', { kind: 'ESCALATION_RESOLVED', ticket, by: { type: 'AGENT', id: GRACE } }, [ADA]],
+    ['an escalation of an assigned ticket was returned', { kind: 'ESCALATION_RETURNED', ticket, by: { type: 'AGENT', id: GRACE } }, [ADA]],
+    ['an escalation of a ticket nobody has was resolved', { kind: 'ESCALATION_RESOLVED', ticket: { ...ticket, assigneeId: null }, by: { type: 'AGENT', id: GRACE } }, []],
+    ['an escalation resolved by the assignee themselves', { kind: 'ESCALATION_RESOLVED', ticket, by: { type: 'AGENT', id: ADA } }, []],
+    ['information asked by the assignee themselves', { kind: 'ESCALATION_INFORMATION_REQUESTED', ticket, by: { type: 'AGENT', id: ADA } }, []],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

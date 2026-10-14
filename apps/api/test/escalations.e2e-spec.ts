@@ -145,4 +145,19 @@ describe('escalations through the app', () => {
     expect(notices.items).toMatchObject([{ kind: 'ESCALATION_OPENED', ticketId }]);
     expect(((await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]); // not to whoever escalated
   });
+
+  // ADR-0056 §2: the agent the ticket is assigned to hears of the question and of the end of the escalation; a ticket nobody has tells nobody.
+  it('tells the assignee of the ticket when information is requested and when the escalation is returned', async () => {
+    const ticketId = await openTicket();
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    await act(escalationId, 'take', w.agent(w.grace)).expect(200);
+    await act(escalationId, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200);
+    await act(escalationId, 'provide-information', w.agent(w.ada), { answer: 'Visa' }).expect(200);
+    await act(escalationId, 'return', w.agent(w.grace), { reason: 'Not ours' }).expect(200);
+    await w.dispatcher.drain();
+    const notices = (await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: Array<{ kind: string; ticketId: string }> };
+    expect(notices.items.map((n) => [n.kind, n.ticketId])).toEqual([['ESCALATION_RETURNED', ticketId], ['ESCALATION_INFORMATION_REQUESTED', ticketId]]);
+    expect(JSON.stringify(notices)).not.toMatch(/Which card|Not ours/);
+  });
 });
