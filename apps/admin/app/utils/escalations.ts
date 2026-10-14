@@ -32,6 +32,12 @@ export function queueTeams(me: AgentMe, productId: string | undefined, teams: re
   return byName(teams.filter((team) => team.productId === productId && team.level >= 2 && (all || me.teamIds.includes(team.id))));
 }
 
+/** ADR-0056 §5: the agent's help desk teams (level 1) in the product, where they hold a role: «Mis derivaciones» is theirs. The API decides what it lists. */
+export function helpDeskTeams(me: AgentMe, productId: string | undefined, teams: readonly Team[]): Team[] {
+  if (productId === undefined || !me.memberships.some((membership) => membership.productId === productId)) return [];
+  return byName(teams.filter((team) => team.productId === productId && team.level === 1 && me.teamIds.includes(team.id)));
+}
+
 export interface EscalationCapabilities {
   readonly take: boolean;
   readonly requestInformation: boolean;

@@ -37,4 +37,12 @@ describe('the escalation queue in the rail', () => {
   it('shows no link to an agent without a queue', () => {
     expect(mountRail({}).find('[data-part="escalations-link"]').exists()).toBe(false);
   });
+
+  it('links «Mis derivaciones» for a help desk agent, and marks it while it is open (ADR-0056 §5)', () => {
+    const link = mountRail({ myEscalations: true, myEscalationsActive: true }).get('[data-part="my-escalations-link"]');
+    expect(link.attributes('href')).toBe('/my-escalations');
+    expect(link.attributes('aria-current')).toBe('page');
+    expect(link.text()).toBe('Mis derivaciones');
+    expect(mountRail({}).find('[data-part="my-escalations-link"]').exists()).toBe(false);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe, Escalation, Team } from '@tasuke/sdk';
-import { escalationCapabilities, escalationRequestOf, escalationTargets, isOpenEscalation, notEscalatableReason, pendingQuestion, queueTeams } from '../escalations';
+import { escalationCapabilities, escalationRequestOf, escalationTargets, helpDeskTeams, isOpenEscalation, notEscalatableReason, pendingQuestion, queueTeams } from '../escalations';
 
 const agent = (overrides: Partial<AgentMe> = {}): AgentMe => ({
   kind: 'AGENT',
@@ -89,6 +89,22 @@ describe('the queues an agent can read', () => {
   it('are none for a help desk agent, or without a product', () => {
     expect(queueTeams(agent({ teamIds: ['desk'] }), 'p', teams)).toEqual([]);
     expect(queueTeams(agent(), undefined, teams)).toEqual([]);
+  });
+});
+
+// ADR-0056 §5: «Mis derivaciones» is for the agents of the product's help desk.
+describe('the help desk teams of an agent', () => {
+  const teams = [team('desk', 1), team('tech', 2)];
+
+  it('are the level 1 teams of the product they belong to, with a role in it', () => {
+    expect(helpDeskTeams(agent({ teamIds: ['desk', 'tech'] }), 'p', teams).map((found) => found.id)).toEqual(['desk']);
+  });
+
+  it('are none for a specialist, a supervisor outside the help desk, an agent without a role or without a product', () => {
+    expect(helpDeskTeams(agent({ teamIds: ['tech'] }), 'p', teams)).toEqual([]);
+    expect(helpDeskTeams(agent({ teamIds: [], memberships: [{ productId: 'p', role: 'SUPERVISOR' }] }), 'p', teams)).toEqual([]);
+    expect(helpDeskTeams(agent({ teamIds: ['desk'], memberships: [] }), 'p', teams)).toEqual([]);
+    expect(helpDeskTeams(agent({ teamIds: ['desk'] }), undefined, teams)).toEqual([]);
   });
 });
 

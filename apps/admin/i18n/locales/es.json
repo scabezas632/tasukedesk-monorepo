@@ -481,7 +481,8 @@
     "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo.",
     "brand": "Tasuke Desk, ir a la bandeja",
     "escalations": {
-      "link": "Derivaciones"
+      "link": "Derivaciones",
+      "mine": "Mis derivaciones"
     }
   },
   "inbox": {
@@ -2141,6 +2142,37 @@
       "loading": "Cargando la derivación…",
       "ticket": "Ticket {number}",
       "ticketUnavailable": "El ticket no está disponible."
+    },
+    "mine": {
+      "title": "Mis derivaciones",
+      "description": "Las derivaciones abiertas de tus tickets: primero las que esperan una respuesta de la mesa de ayuda, después las demás, de la más antigua a la más reciente.",
+      "scope": "Tickets",
+      "scopes": {
+        "assigned": "Asignados a mí",
+        "team": "Todos los de mi equipo"
+      },
+      "columns": {
+        "ticket": "Ticket",
+        "subject": "Asunto",
+        "team": "Equipo destino",
+        "state": "Estado",
+        "age": "Antigüedad"
+      },
+      "noSubject": "(sin asunto)",
+      "loading": "Cargando tus derivaciones…",
+      "age": {
+        "minute": "{n} min",
+        "hour": "{n} h",
+        "day": "{n} d"
+      },
+      "empty": {
+        "title": "Sin derivaciones abiertas",
+        "text": "Ninguno de estos tickets tiene una derivación abierta."
+      },
+      "noHelpDesk": {
+        "title": "No eres de la mesa de ayuda",
+        "text": "Esta vista lista las derivaciones de los tickets de la mesa de ayuda del producto."
+      }
     }
   }
 }

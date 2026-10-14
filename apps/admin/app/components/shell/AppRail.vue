@@ -15,12 +15,14 @@ import ProductSwitcher from './ProductSwitcher.vue';
  * of the product, or its supervisors.
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean }>(),
   {
     triage: null,
     triageActive: false,
     escalations: false,
     escalationsActive: false,
+    myEscalations: false,
+    myEscalationsActive: false,
   },
 );
 defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string] }>();
@@ -103,6 +105,17 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           >
             <UiIcon name="swap" />
             <span>{{ t('shell.escalations.link') }}</span>
+          </NuxtLink>
+        </li>
+        <li v-if="myEscalations">
+          <NuxtLink
+            class="rail__link"
+            to="/my-escalations"
+            data-part="my-escalations-link"
+            :aria-current="myEscalationsActive ? 'page' : undefined"
+          >
+            <UiIcon name="swap" />
+            <span>{{ t('shell.escalations.mine') }}</span>
           </NuxtLink>
         </li>
       </ul>

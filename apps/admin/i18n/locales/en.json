@@ -481,7 +481,8 @@
     "logoutFailed": "Signing out failed. You are still signed in; try again.",
     "brand": "Tasuke Desk, go to the inbox",
     "escalations": {
-      "link": "Escalations"
+      "link": "Escalations",
+      "mine": "My escalations"
     }
   },
   "inbox": {
@@ -2141,6 +2142,37 @@
       "loading": "Loading the escalation…",
       "ticket": "Ticket {number}",
       "ticketUnavailable": "The ticket is not available."
+    },
+    "mine": {
+      "title": "My escalations",
+      "description": "The open escalations of your tickets: first those waiting for an answer from the help desk, then the others, oldest first.",
+      "scope": "Tickets",
+      "scopes": {
+        "assigned": "Assigned to me",
+        "team": "All of my team"
+      },
+      "columns": {
+        "ticket": "Ticket",
+        "subject": "Subject",
+        "team": "Target team",
+        "state": "State",
+        "age": "Age"
+      },
+      "noSubject": "(no subject)",
+      "loading": "Loading your escalations…",
+      "age": {
+        "minute": "{n} min",
+        "hour": "{n} h",
+        "day": "{n} d"
+      },
+      "empty": {
+        "title": "No open escalations",
+        "text": "None of these tickets has an open escalation."
+      },
+      "noHelpDesk": {
+        "title": "You are not in the help desk",
+        "text": "This view lists the escalations of the tickets of the product's help desk."
+      }
     }
   }
 }

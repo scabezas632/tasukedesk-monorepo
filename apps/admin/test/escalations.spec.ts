@@ -129,6 +129,68 @@ test.describe('the escalations', () => {
     await other.close();
   });
 
+  // ADR-0056: both sides add notes, the assignee hears of the question in the bell and finds the escalation in «Mis derivaciones».
+  test('the help desk adds a note, hears of the question in the bell and finds it in «Mis derivaciones» @critical', async ({ page, browser }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const ticket = await world.openTicket({ body: 'No llegan los correos', subject: 'Correos perdidos' });
+    await world.asAgent.ticketsAssign(ticket.id, { agentId: world.agent.id });
+    const { escalationId } = await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Correos', summary: 'No llegan desde el lunes' });
+
+    await test.step('the help desk adds a note to the open escalation from the ticket', async () => {
+      await signIn(page, world.agent);
+      await page.goto(`/inbox/${ticket.id}`);
+      const escalation = card(panel(page), tomas.teamName);
+      await escalation.getByRole('button', { name: message('escalations.actions.note') }).click();
+      const note = dialog(page, 'escalations.dialog.note.title');
+      await note.getByLabel(message('escalations.dialog.note.label')).fill('El cliente usa Outlook');
+      await note.getByRole('button', { name: message('escalations.dialog.note.submit') }).click();
+      await expect(escalation.locator('[data-part="notes"]')).toContainText('El cliente usa Outlook');
+    });
+
+    const other = await browser.newContext();
+    const specialist = await other.newPage();
+    await test.step('the specialist reads the note, takes the escalation and asks the help desk', async () => {
+      await signIn(specialist, tomas);
+      await specialist.goto(`/escalations/${escalationId}`);
+      const escalation = card(specialist, tomas.teamName);
+      await expect(escalation.locator('[data-part="notes"]')).toContainText('El cliente usa Outlook');
+      await escalation.getByRole('button', { name: message('escalations.actions.take') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
+      await escalation.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
+      const ask = dialog(specialist, 'escalations.dialog.requestInformation.title');
+      await ask.getByLabel(message('escalations.dialog.requestInformation.label')).fill('¿Qué versión de Outlook?');
+      await ask.getByRole('button', { name: message('escalations.dialog.requestInformation.submit') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
+    });
+    await other.close();
+
+    await test.step('the assignee hears of the question in the bell, which opens the ticket at its escalations', async () => {
+      await expect.poll(async () => {
+        await page.reload();
+        await page.locator('[data-part="bell"]').waitFor();
+        return page.locator('[data-part="bell-badge"]').count();
+      }, { timeout: 20_000 }).toBeGreaterThan(0);
+      await page.locator('[data-part="bell"]').click();
+      const notice = page.locator('[data-part="notification"]').filter({ hasText: ticket.number });
+      await expect(notice.first().locator('[data-part="notification-text"]')).toHaveText(message('shell.notifications.kind.ESCALATION_INFORMATION_REQUESTED', { number: ticket.number }));
+      await expect(notice.first()).not.toContainText('¿Qué versión de Outlook?'); // golden rule 7: the notice carries no text
+      await page.keyboard.press('Escape');
+    });
+
+    await test.step('«Mis derivaciones» lists it first, waiting for the help desk, and opens the ticket at its escalations', async () => {
+      await page.locator('[data-part="my-escalations-link"]').click();
+      await expect(page).toHaveURL(/\/my-escalations$/);
+      const row = page.locator('[data-part="my-escalations"] tbody tr').filter({ hasText: ticket.number });
+      await expect(row.locator('[data-part="subject"]')).toHaveText('Correos perdidos');
+      await expect(row.locator('[data-part="team"]')).toHaveText(tomas.teamName);
+      await expect(row.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
+      await row.getByRole('link', { name: ticket.number }).click();
+      await expect(page).toHaveURL(new RegExp(`/inbox/${ticket.id}#escalations$`));
+      await expect(card(panel(page), tomas.teamName).locator('[data-part="pending-question"]')).toContainText('¿Qué versión de Outlook?');
+    });
+  });
+
   test('a ticket with an open escalation cannot be solved, and the move says why (golden rule 6)', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);

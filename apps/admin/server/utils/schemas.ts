@@ -235,6 +235,10 @@ export const escalateBody = z.object({ teamId: uuid, reason: freeText(1000), sum
 export const escalationQueueQuery = z
   .object({ teamId: uuid, state: z.enum(ESCALATION_STATES).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict();
+/** ADR-0056 §5: «Mis derivaciones», the tickets assigned to the agent (the default) or every one of their help desk teams, a page at a time. */
+export const myEscalationsQuery = z
+  .object({ scope: z.enum(['assigned', 'team']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .strict();
 export const escalationQuestionBody = z.object({ question: freeText(5000) }).strict();
 export const escalationAnswerBody = z.object({ answer: freeText(5000) }).strict();
 export const escalationResolutionBody = z.object({ resolution: freeText(5000) }).strict();
