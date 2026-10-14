@@ -1,0 +1,168 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { platformAdminClient } from './support/admin-api';
+import { message } from './support/messages';
+import { agent } from './support/ports';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+
+/** A specialist team of level 2 in the world's product and one agent who works it (ADR-0055): Grace, the world's agent, is the help desk. */
+async function specialistOf(world: Workspace): Promise<{ id: string; subject: string; email: string; teamId: string; teamName: string }> {
+  const admin = await platformAdminClient();
+  const subject = `e2e-tech-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const person = { subject, email: `${subject}@example.test` };
+  const { id } = await admin.agentsRegister({ displayName: 'Tomás Técnico', email: person.email });
+  await admin.agentsLinkIdentity(id, { provider: agent.provider, subject });
+  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
+  const teamName = 'Tecnología';
+  const { id: teamId } = await world.asAgent.teamsCreate(world.productId, { name: teamName, level: 2 });
+  await world.asAgent.teamsAddMember(teamId, { agentId: id });
+  return { id, ...person, teamId, teamName };
+}
+
+const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
+const panel = (page: Page): Locator => page.getByRole('region', { name: message('escalations.panel.title') });
+const card = (scope: Page | Locator, team: string): Locator => scope.getByRole('article', { name: message('escalations.card.label', { team }) });
+const dialog = (page: Page, title: string): Locator => page.getByRole('dialog', { name: message(title) });
+
+/** The status of a ticket as the API leaves it: escalations move it on their own, a moment after the change (ADR-0055 §5). */
+async function statusBecomes(world: Workspace, ticketId: string, name: string): Promise<void> {
+  const statuses = (await world.asAgent.statusesRead(world.productId)).statuses;
+  const wanted = statuses.find((status) => status.name === name)?.id;
+  await expect.poll(async () => {
+    const ticket = await world.asAgent.ticketsGet(ticketId);
+    return ticket.viewer === 'AGENT' ? ticket.statusId : undefined;
+  }, { timeout: 20_000 }).toBe(wanted);
+}
+
+test.describe('the escalations', () => {
+  test('the help desk escalates, the specialist takes it and asks, the help desk answers and the specialist resolves @critical', async ({ page, browser }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const requester = `jane-${Date.now().toString(36)}@example.test`;
+    const ticket = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras', requester });
+
+    await test.step('the help desk escalates the ticket from the ticket itself', async () => {
+      await signIn(page, world.agent);
+      await page.goto(`/inbox/${ticket.id}`);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
+      await expect(panel(page)).toHaveCount(0); // a ticket without escalations shows no panel
+      await detail(page).getByRole('button', { name: message('escalations.panel.escalate') }).click();
+      const escalate = dialog(page, 'escalations.dialog.escalate.title');
+      await escalate.getByLabel(message('escalations.dialog.escalate.team')).selectOption({ label: `${tomas.teamName} · ${message('escalations.card.level', { level: 2 })}` });
+      await escalate.getByLabel(message('escalations.dialog.escalate.reason')).fill('Falla la exportación');
+      await escalate.getByLabel(message('escalations.dialog.escalate.summary')).fill('El cliente no puede exportar las obras desde ayer');
+      await escalate.getByRole('button', { name: message('escalations.dialog.escalate.submit') }).click();
+      await expect(escalate).toHaveCount(0);
+      await expect(card(panel(page), tomas.teamName).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.PENDING'));
+    });
+
+    const other = await browser.newContext();
+    const specialist = await other.newPage();
+    await test.step('the specialist finds it in the queue of the team and takes it', async () => {
+      await signIn(specialist, tomas);
+      await specialist.locator('[data-part="escalations-link"]').click();
+      await expect(specialist).toHaveURL(/\/escalations$/);
+      const row = specialist.locator('[data-part="escalation-queue"] li').filter({ hasText: ticket.number });
+      await expect(row).toContainText('Exportar obras');
+      await row.getByRole('link', { name: ticket.number }).click();
+      await expect(specialist).toHaveURL(/\/escalations\/[0-9a-f-]+$/);
+      const escalation = card(specialist, tomas.teamName);
+      await expect(escalation.locator('[data-part="summary"]')).toHaveText('El cliente no puede exportar las obras desde ayer');
+      await escalation.getByRole('button', { name: message('escalations.actions.take') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
+      await expect(escalation.locator('[data-part="taker"]')).toHaveText(message('escalations.card.takenBy', { agent: 'Tomás Técnico' }));
+    });
+
+    await test.step('the specialist reads the ticket, only read, without the customer\'s address (golden rule 7)', async () => {
+      await specialist.locator('[data-part="ticket-link"]').click();
+      await expect(detail(specialist).locator('[data-part="escalation-access"]')).toHaveText(message('escalations.panel.readOnly'));
+      await expect(detail(specialist)).toContainText('No puedo exportar las obras');
+      await expect(detail(specialist).getByRole('textbox')).toHaveCount(0); // no reply, no note
+      await expect(detail(specialist).locator('[data-part="move"]')).toHaveCount(0);
+      await expect(specialist.locator('body')).not.toContainText(requester);
+      await specialist.goBack();
+    });
+
+    await test.step('the specialist asks the help desk for information', async () => {
+      const escalation = card(specialist, tomas.teamName);
+      await escalation.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
+      const ask = dialog(specialist, 'escalations.dialog.requestInformation.title');
+      await ask.getByLabel(message('escalations.dialog.requestInformation.label')).fill('¿Qué versión de la aplicación usa?');
+      await ask.getByRole('button', { name: message('escalations.dialog.requestInformation.submit') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
+    });
+
+    await test.step('the help desk answers the escalation from the ticket', async () => {
+      await page.reload();
+      const escalation = card(panel(page), tomas.teamName);
+      await expect(escalation.locator('[data-part="pending-question"]')).toContainText('¿Qué versión de la aplicación usa?');
+      await escalation.getByRole('button', { name: message('escalations.actions.provideInformation') }).click();
+      const answer = dialog(page, 'escalations.dialog.provideInformation.title');
+      await expect(answer.locator('[data-part="question"]')).toContainText('¿Qué versión de la aplicación usa?');
+      await answer.getByLabel(message('escalations.dialog.provideInformation.label')).fill('La 4.2, en Android');
+      await answer.getByRole('button', { name: message('escalations.dialog.provideInformation.submit') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
+    });
+
+    await test.step('the specialist resolves it with a note', async () => {
+      await specialist.reload();
+      const escalation = card(specialist, tomas.teamName);
+      await expect(escalation.locator('[data-part="answer"]')).toHaveText('La 4.2, en Android');
+      await escalation.getByRole('button', { name: message('escalations.actions.resolve') }).click();
+      const resolve = dialog(specialist, 'escalations.dialog.resolve.title');
+      await expect(resolve.getByRole('button', { name: message('escalations.dialog.resolve.submit') })).toBeDisabled(); // the note is required
+      await resolve.getByLabel(message('escalations.dialog.resolve.label')).fill('Corregido en la 4.3');
+      await resolve.getByRole('button', { name: message('escalations.dialog.resolve.submit') }).click();
+      await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RESOLVED'));
+      await expect(escalation.locator('[data-part="closure"]')).toContainText('Corregido en la 4.3');
+    });
+
+    await test.step('the ticket is «Pendiente de comunicar» for the help desk (ADR-0055 §5)', async () => {
+      await statusBecomes(world, ticket.id, 'Pendiente de comunicar');
+      await page.reload();
+      await expect(detail(page).locator('[data-part="status"]')).toHaveText('Pendiente de comunicar');
+      await expect(card(panel(page), tomas.teamName).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RESOLVED'));
+    });
+    await other.close();
+  });
+
+  test('a ticket with an open escalation cannot be solved, and the move says why (golden rule 6)', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const ticket = await world.openTicket({ body: 'La factura sale en blanco' });
+    const statuses = (await world.asAgent.statusesRead(world.productId)).statuses;
+    const id = (name: string): string => statuses.find((status) => status.name === name)?.id ?? '';
+    await world.asAgent.ticketsTransition(ticket.id, { statusId: id('En progreso') });
+    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Facturas en blanco', summary: 'El PDF sale vacío' });
+    await statusBecomes(world, ticket.id, 'En revisión interna');
+    await world.asAgent.ticketsTransition(ticket.id, { statusId: id('En progreso') }); // the help desk takes it back by hand while the escalation is still open
+
+    await signIn(page, world.agent);
+    await page.goto(`/inbox/${ticket.id}`);
+    await expect(card(panel(page), tomas.teamName).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.PENDING'));
+    const solve = detail(page).locator('[data-part="move"]').filter({ hasText: 'Resuelto' });
+    await solve.click();
+    await expect(solve).toHaveAttribute('aria-disabled', 'true');
+    await expect(solve).toContainText(message('escalations.panel.solvedBlocked'));
+    await expect.poll(async () => {
+      const current = await world.asAgent.ticketsGet(ticket.id);
+      return current.viewer === 'AGENT' ? current.statusId : undefined;
+    }).toBe(id('En progreso'));
+  });
+
+  test('the queue and the escalation fit a phone without scrolling sideways', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const ticket = await world.openTicket({ body: 'Un ticket para el teléfono', subject: 'Un asunto bastante largo para ver cómo se acomoda en la pantalla de un teléfono' });
+    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Motivo', summary: 'Resumen' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, tomas);
+    await page.goto('/escalations');
+    await expect(page.locator('[data-part="escalation-queue"] li')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the queue does not scroll sideways').toBe(true);
+    await page.locator('[data-part="escalation-queue"] li').getByRole('link', { name: ticket.number }).click();
+    await expect(card(page, tomas.teamName)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the escalation does not scroll sideways').toBe(true);
+  });
+});
