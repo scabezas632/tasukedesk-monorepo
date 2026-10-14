@@ -219,6 +219,16 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(composer.replies).toEqual([]);
     });
 
+    it('mirrors into the product thread a note written from Slack in another channel (a team\'s thread)', async () => {
+      digests.messages.set('note', { ticketId: TICKET, visibility: 'INTERNAL', author: 'AGENT', authorName: 'Ada Lovelace', body: 'CANARY-NOTE', attachments: 0 });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await echoes.remember('note', 'G0TEAM', NOW);
+
+      expect(await run({ kind: 'INTERNAL_NOTE', ticketId: TICKET, messageId: 'note' })).toEqual({ kind: 'DONE' });
+      expect(poster.posts.at(-1)).toMatchObject({ channelId: 'C0PRODUCT', threadTs: '1760000000.000001' });
+      expect(composer.replies).toEqual([{ kind: 'INTERNAL_NOTE', authorName: 'Ada Lovelace', body: 'CANARY-NOTE', attachments: 0 }]);
+    });
+
     it('never mirrors a message of another ticket, nor a note announced as a customer message', async () => {
       digests.messages.set('other', { ticketId: 'another-ticket', visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Someone', body: 'x', attachments: 0 });
       digests.messages.set('note', { ticketId: TICKET, visibility: 'INTERNAL', author: 'AGENT', authorName: 'Ada', body: 'CANARY-NOTE', attachments: 0 });

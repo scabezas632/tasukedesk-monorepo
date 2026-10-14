@@ -1,7 +1,7 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
-import { slackChannelKeyOf } from '../domain/slack-channel-binding.js';
+import { slackChannelKeyOf, slackChannelTargetOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
 import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
@@ -248,7 +248,8 @@ export class PostSlackThreadUpdate {
 
 /** SP-19: the buttons of a parent by the channel it opens in: the ticket's in its product channel, the escalation's in a team's; none in triage. */
 function actionsOf(binding: SlackChannelBinding, ticket: TicketDigest): ThreadActions | undefined {
-  if (binding.key.startsWith('TEAM:')) return { kind: 'ESCALATION', teamId: binding.key.slice('TEAM:'.length) };
-  if (binding.key.startsWith('PRODUCT:') && ticket.productId !== null) return { kind: 'TICKET' };
+  const target = slackChannelTargetOf(binding.key);
+  if (target.kind === 'TEAM') return { kind: 'ESCALATION', teamId: target.teamId };
+  if (target.kind === 'PRODUCT' && ticket.productId !== null) return { kind: 'TICKET' };
   return undefined;
 }

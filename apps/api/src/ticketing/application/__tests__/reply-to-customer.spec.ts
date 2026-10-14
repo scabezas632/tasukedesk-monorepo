@@ -265,6 +265,14 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
     });
 
+    it('schedules no second delivery when the runner already started the one task: it delivers the reply', async () => {
+      const messageId = await scheduledBy();
+      scheduler.complete(deliveryKeyOf(messageId));
+
+      expect(expectOk(await sendNow.execute({ actor: ada, ticketId, messageId }))).toEqual({ messageId, sendAt: clock.now() });
+      expect(scheduler.pending()).toEqual([]);
+    });
+
     it('refuses another member of the team: only the author ends the window', async () => {
       const messageId = await scheduledBy();
       expectErr(await sendNow.execute({ actor: grace, ticketId, messageId }), ReplySendNowNotAllowedError);

@@ -15,6 +15,14 @@ export function slackChannelKeyOf(target: SlackChannelTarget): SlackChannelKey {
   }
 }
 
+/** The target a key names: the inverse of `slackChannelKeyOf`, so that the encoding lives here only. */
+export function slackChannelTargetOf(key: SlackChannelKey): SlackChannelTarget {
+  if (key === 'TRIAGE') return { kind: 'TRIAGE' };
+  const separator = key.indexOf(':');
+  const id = key.slice(separator + 1);
+  return key.slice(0, separator) === 'TEAM' ? { kind: 'TEAM', teamId: id } : { kind: 'PRODUCT', productId: id };
+}
+
 /**
  * The channel chosen for a target. `external` is what Slack said when it was chosen (a Slack Connect channel, `is_ext_shared`): such a channel never receives
  * internal content (golden rule 2, ADR-0054 §8). The name is kept for the panel only; Tasuke posts by id.
