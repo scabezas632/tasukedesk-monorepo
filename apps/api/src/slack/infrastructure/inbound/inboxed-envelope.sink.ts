@@ -20,8 +20,8 @@ export interface InboxedEnvelopeSinkDeps {
  * ADR-0054 §1, SP-19: the sink of the Socket Mode connection. Within Slack's 3 seconds it parses the envelope, records its key in the inbox and answers what
  * the acknowledgement carries; the work (the use case, the answers to the person) runs afterwards, out of the acknowledgement. A redelivered envelope (Slack's
  * retry, or two connections during a hand-over) finds its key and is only acknowledged. An envelope SP-19 does not act on is acknowledged and dropped,
- * unrecorded. The record comes first: an envelope whose work then fails is not done again (Slack was told it arrived), and the failure is logged with its
- * class, never with what the envelope carried.
+ * unrecorded. The record comes first; an envelope whose work then fails has its key forgotten, so that Slack delivering it again (an event Slack retries,
+ * a hand-over) does it, and the translator has told the person it failed. The failure is logged with its class, never with what the envelope carried.
  */
 export class InboxedEnvelopeSink implements SlackEnvelopeSink {
   private readonly working = new Set<Promise<void>>();
@@ -36,7 +36,12 @@ export class InboxedEnvelopeSink implements SlackEnvelopeSink {
     return tenants.run(tenantId, async () => {
       const ack = translator.immediate(inbound);
       if (!(await inbox.firstDelivery(key, clock.now()))) return ack;
-      this.track(translator.handle(inbound).catch((error: unknown) => this.deps.logger.warn('slack_envelope_failed', { envelopeType: envelope.type, error: error instanceof Error ? error.name : 'unknown' })));
+      this.track(
+        translator.handle(inbound).catch(async (error: unknown) => {
+          this.deps.logger.warn('slack_envelope_failed', { envelopeType: envelope.type, error: error instanceof Error ? error.name : 'unknown' });
+          await inbox.forget(key).catch(() => this.deps.logger.warn('slack_inbox_forget_failed', { envelopeType: envelope.type }));
+        }),
+      );
       return ack;
     });
   }

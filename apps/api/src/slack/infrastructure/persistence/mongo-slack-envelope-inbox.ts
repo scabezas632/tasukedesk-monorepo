@@ -40,4 +40,8 @@ export class MongoSlackEnvelopeInbox implements SlackEnvelopeInbox {
       throw error;
     }
   }
+
+  async forget(key: string): Promise<void> {
+    await this.inbox.deleteOne({ key });
+  }
 }

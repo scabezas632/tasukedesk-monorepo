@@ -19,6 +19,7 @@ const ES = {
     `:hourglass_flowing_sand: Se enviará ${contact === undefined ? 'al cliente' : `a ${contact}`} en ${seconds} s.`,
   replySent: ':outbox_tray: La respuesta se está enviando al cliente.',
   replyUndone: 'Respuesta cancelada: no se envió. Puedes corregirla y enviarla otra vez.',
+  replyUndoneText: (text: string) => `Respuesta cancelada: no se envió. No pudimos abrir el formulario; este es su texto para que lo corrijas:\n${text}`,
   replySentNow: 'Se envía ahora.',
   replyStatusFailed: 'La respuesta quedó programada, pero el estado no cambió:',
   specialistReply: 'Solo la mesa de ayuda responde al cliente. Deja una nota para la mesa de ayuda en el ticket.',
@@ -52,6 +53,7 @@ const ES = {
     preview: 'Así la recibirá el cliente (con la firma del producto):',
     previewStatus: (status: string) => `Después, el ticket pasa a *${status}*.`,
     replyRequired: 'Escribe la respuesta.',
+    replyTooLong: 'La respuesta es demasiado larga para enviarla desde Slack. Acórtala o envíala desde el panel.',
   },
   errors: {
     TICKET_NOT_FOUND: 'No encontramos el ticket, o no tienes acceso a él.',
@@ -92,6 +94,7 @@ const EN: typeof ES = {
   replyScheduled: (seconds: number, contact: string | undefined) => `:hourglass_flowing_sand: Sending to ${contact ?? 'the customer'} in ${seconds} s.`,
   replySent: ':outbox_tray: The reply is being sent to the customer.',
   replyUndone: 'Reply cancelled: it was not sent. You can fix it and send it again.',
+  replyUndoneText: (text: string) => `Reply cancelled: it was not sent. We could not open the form; here is its text to fix it:\n${text}`,
   replySentNow: 'Sending now.',
   replyStatusFailed: 'The reply is scheduled, but the status did not change:',
   specialistReply: 'Only the help desk replies to the customer. Leave a note for the help desk on the ticket.',
@@ -125,6 +128,7 @@ const EN: typeof ES = {
     preview: 'This is what the customer receives (with the product signature):',
     previewStatus: (status: string) => `Then the ticket moves to *${status}*.`,
     replyRequired: 'Write the reply.',
+    replyTooLong: 'The reply is too long to send from Slack. Shorten it or send it from the panel.',
   },
   errors: {
     TICKET_NOT_FOUND: 'We could not find the ticket, or you have no access to it.',

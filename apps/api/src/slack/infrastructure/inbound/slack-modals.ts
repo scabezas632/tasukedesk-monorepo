@@ -21,6 +21,10 @@ const SUMMARY_MAX = 3000;
  * well under; a longer reply is written in the panel.
  */
 export const REPLY_MAX = 1200;
+/** Slack's limit of a view's `private_metadata`, which the inbound schema enforces too: a longer one would come back as an unknown payload. */
+export const MAX_PRIVATE_METADATA = 3000;
+/** A contact's name travels in the reply modals' metadata: cut, it is only shown back in the scheduled-reply notice. */
+const CONTACT_NAME_MAX = 100;
 /** Slack's limits: 75 characters of a select's option, 100 options. */
 const OPTION_TEXT_MAX = 75;
 const OPTIONS_MAX = 100;
@@ -68,9 +72,12 @@ export const escalateModal = (copy: SlackInboundCopy, context: ViewContext, team
 export const changeStatusModal = (copy: SlackInboundCopy, context: ViewContext, statuses: readonly ModalOption[]): SlackBlock =>
   modal(SlackView.CHANGE_STATUS, copy.modal.changeStatus, copy, context, [select(copy.modal.status, ModalInput.STATUS, statuses)]);
 
+/** The context of a reply modal with the contact's name cut. */
+const replyContext = (context: ViewContext & { readonly contactName?: string }) => (context.contactName === undefined ? context : { ...context, contactName: cut(context.contactName, CONTACT_NAME_MAX) });
+
 /** "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. */
 export const replyComposeModal = (copy: SlackInboundCopy, context: ViewContext & { readonly contactName?: string }, statuses: readonly ModalOption[], initialText?: string): SlackBlock =>
-  modal(SlackView.REPLY_COMPOSE, copy.modal.reply, copy, context, [
+  modal(SlackView.REPLY_COMPOSE, copy.modal.reply, copy, replyContext(context), [
     text(copy.modal.replyText, ModalInput.REPLY_TEXT, REPLY_MAX, true, initialText),
     { type: 'context', elements: [{ type: 'plain_text', text: copy.modal.replyHint }] },
     ...(statuses.length === 0 ? [] : [select(copy.modal.statusOptional, ModalInput.STATUS, statuses, true)]),
@@ -82,11 +89,14 @@ export const replyConfirmModal = (
   context: ViewContext & { readonly contactName?: string },
   reply: { readonly text: string; readonly status: ModalOption | undefined },
 ): SlackBlock =>
-  modal(SlackView.REPLY_CONFIRM, copy.modal.confirmReply, copy, { ...context, replyText: reply.text, ...(reply.status === undefined ? {} : { statusId: reply.status.id }) }, [
+  modal(SlackView.REPLY_CONFIRM, copy.modal.confirmReply, copy, { ...replyContext(context), replyText: reply.text, ...(reply.status === undefined ? {} : { statusId: reply.status.id }) }, [
     { type: 'section', text: { type: 'mrkdwn', text: copy.modal.preview } },
     { type: 'section', text: { type: 'plain_text', text: reply.text, emoji: false } },
     ...(reply.status === undefined ? [] : [{ type: 'context', elements: [{ type: 'mrkdwn', text: copy.modal.previewStatus(escapeMrkdwn(reply.status.name)) }] }]),
   ]);
+
+/** Whether Slack will carry the view's metadata back on submission (`MAX_PRIVATE_METADATA`): a reply escaped past it is asked to be shortened. */
+export const fitsMetadata = (view: SlackBlock): boolean => typeof view['private_metadata'] !== 'string' || view['private_metadata'].length <= MAX_PRIVATE_METADATA;
 
 /** "Solicitar información" (ADR-0055 §4): the question for the help desk. */
 export const requestInformationModal = (copy: SlackInboundCopy, context: ViewContext): SlackBlock =>

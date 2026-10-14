@@ -9,4 +9,9 @@ export class InMemorySlackEnvelopeInbox implements SlackEnvelopeInbox {
     this.keys.add(key);
     return Promise.resolve(true);
   }
+
+  forget(key: string): Promise<void> {
+    this.keys.delete(key);
+    return Promise.resolve();
+  }
 }

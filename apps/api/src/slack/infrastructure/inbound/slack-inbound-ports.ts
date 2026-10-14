@@ -14,8 +14,8 @@ export interface EphemeralTarget {
  */
 export interface SlackResponder {
   ephemeral(to: EphemeralTarget, message: { readonly text: string; readonly blocks?: readonly SlackBlock[] }): Promise<void>;
-  /** Opens a modal for the press that carries `triggerId` (Slack accepts it for 3 seconds). */
-  openView(triggerId: string, view: SlackBlock): Promise<void>;
+  /** Opens a modal for the press that carries `triggerId` (Slack accepts it for 3 seconds). `false`: it did not open (logged). */
+  openView(triggerId: string, view: SlackBlock): Promise<boolean>;
 }
 
 /**
@@ -30,4 +30,6 @@ export interface SlackActors {
 export interface SlackEnvelopeInbox {
   /** Records the key: `true` the first time, `false` for an envelope Slack delivered again. */
   firstDelivery(key: string, now: Date): Promise<boolean>;
+  /** Frees the key of an envelope whose work failed: Slack delivering it again (an event's retry, a hand-over) does it then. */
+  forget(key: string): Promise<void>;
 }

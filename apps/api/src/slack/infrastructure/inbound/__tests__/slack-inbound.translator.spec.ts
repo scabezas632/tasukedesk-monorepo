@@ -60,13 +60,20 @@ class Recorded<C, T> {
 class FakeResponder implements SlackResponder {
   readonly ephemerals: Array<{ readonly to: EphemeralTarget; readonly text: string; readonly blocks?: readonly SlackBlock[] }> = [];
   readonly views: Array<{ readonly triggerId: string; readonly view: SlackBlock }> = [];
+  /** What reached Slack, in order: `view` or `ephemeral`. */
+  readonly order: string[] = [];
+  /** Slack refuses to open a view (an expired trigger id). */
+  viewsFail = false;
   ephemeral(to: EphemeralTarget, message: { readonly text: string; readonly blocks?: readonly SlackBlock[] }): Promise<void> {
     this.ephemerals.push({ to, ...message });
+    this.order.push('ephemeral');
     return Promise.resolve();
   }
-  openView(triggerId: string, view: SlackBlock): Promise<void> {
+  openView(triggerId: string, view: SlackBlock): Promise<boolean> {
+    if (this.viewsFail) return Promise.resolve(false);
     this.views.push({ triggerId, view });
-    return Promise.resolve();
+    this.order.push('view');
+    return Promise.resolve(true);
   }
   /** The texts said, in order. */
   said(): string[] {
@@ -330,6 +337,38 @@ describe('translating what comes in from Slack', () => {
       expect(responder.said()).toEqual([copy.statusChanged]);
     });
 
+    it('tells the agent when the ticket reaches no status from where it is, and opens nothing', async () => {
+      useCases.workflowVersion.next = Ok({ transitions: [] });
+      await translator.handle(press(SlackAction.CHANGE_STATUS));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.noTransitions]);
+    });
+
+    it.each([
+      ['the ticket', 'getTicket', 'TICKET_NOT_FOUND'],
+      ['the workflow version', 'workflowVersion', 'WORKFLOW_VERSION_NOT_FOUND'],
+      ['the status catalog', 'statusCatalog', 'PRODUCT_NOT_FOUND'],
+    ] as const)('answers a refusal to read %s while preparing the status modal by its code, and opens nothing', async (_, useCase, code) => {
+      useCases[useCase].refuse(code);
+      await translator.handle(press(SlackAction.CHANGE_STATUS));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.errors[code] ?? copy.failed]);
+    });
+
+    it.each([
+      ['"Derivar"', SlackAction.ESCALATE],
+      ['"Responder al cliente"', SlackAction.REPLY],
+      ['"Cambiar estado"', SlackAction.CHANGE_STATUS],
+    ])('tells the agent the ticket is not found when it reads it through a view that is not an agent\'s, after %s', async (_, action) => {
+      useCases.getTicket.next = Ok({ viewer: 'CONTACT', id: TICKET });
+      await translator.handle(press(action));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.errors['TICKET_NOT_FOUND']]);
+    });
+
     it('answers a refused status change by its code (golden rule 6)', async () => {
       useCases.transition.refuse('TRANSITION_VALIDATION_FAILED');
       await translator.handle(submit(SlackView.CHANGE_STATUS, { status: STATUS_SOLVED }));
@@ -376,6 +415,13 @@ describe('translating what comes in from Slack', () => {
       expect(translator.immediate(press(SlackAction.REPLY))).toBeUndefined();
     });
 
+    it('asks for a shorter text when the reply would not fit in what Slack carries back to the confirmation', () => {
+      // A control character is escaped as six characters in the JSON of the metadata.
+      const ack = translator.immediate(submit(SlackView.REPLY_COMPOSE, { reply_text: `a${'\u0001'.repeat(600)}` }));
+
+      expect(ack).toEqual({ response_action: 'errors', errors: { reply_text: copy.modal.replyTooLong } });
+    });
+
     it('sends the confirmed reply through ReplyToCustomer, moves the status, and offers "Deshacer" and "Enviar ahora" for that reply', async () => {
       await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { contactName: 'Jane Customer', replyText: 'Hola Jane, ya está resuelto.', statusId: STATUS_WAITING }));
 
@@ -414,6 +460,35 @@ describe('translating what comes in from Slack', () => {
       const view = viewOf(responder);
       expect(view.callback_id).toBe(SlackView.REPLY_COMPOSE);
       expect(JSON.stringify(view.blocks)).toContain('Hola Jane, ya está resuelto.');
+    });
+
+    // Slack's trigger id expires about 3 seconds after the click: the modal opens before anything else is said, reading the ticket once.
+    it('opens the modal of an undone reply before telling anything, reading the ticket once', async () => {
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(responder.order).toEqual(['view', 'ephemeral']);
+      expect(useCases.getTicket.calls).toHaveLength(1);
+    });
+
+    it('hands the text of an undone reply back in an ephemeral message when its modal cannot open: it is never lost', async () => {
+      responder.viewsFail = true;
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(responder.said()).toEqual([copy.replyUndoneText('Hola Jane, ya está resuelto.')]);
+    });
+
+    it('hands the text back as well when the ticket cannot be read after the undo', async () => {
+      useCases.getTicket.refuse('TICKET_NOT_FOUND');
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(responder.said()).toEqual([copy.errors['TICKET_NOT_FOUND'], copy.replyUndoneText('Hola Jane, ya está resuelto.')]);
+    });
+
+    it('says the reply is being sent, without "Deshacer" nor "Enviar ahora", when the product has no undo window', async () => {
+      useCases.reply.next = Ok({ messageId: REPLY, sendAt: NOW });
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola' }));
+
+      expect(responder.ephemerals).toEqual([{ to: { channelId: 'C0SUPPORT', userId: 'U0ADA', threadTs: PARENT_TS }, text: copy.replySent }]);
     });
 
     it('sends the reply now for its author', async () => {
@@ -499,7 +574,22 @@ describe('translating what comes in from Slack', () => {
     expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
   });
 
-  it('uses the button value only to name ids: a forged value is parsed, not trusted (the use case decides)', () => {
+  it('uses the button value only to name ids: a forged value is parsed, not trusted (the use case decides)', async () => {
+    const FORGED = '00000000-0000-7000-8000-0000000000ff';
+    useCases.assign.refuse('TICKET_NOT_FOUND');
     expect(actionValueOf({ ticketId: TICKET })).toBe(`{"ticketId":"${TICKET}"}`);
+
+    await translator.handle(press(SlackAction.TAKE_TICKET, { value: { ticketId: FORGED } }));
+
+    expect(useCases.assign.calls).toEqual([{ actor: ADA, ticketId: FORGED, assigneeId: ADA.agentId }]);
+    expect(responder.said()).toEqual([copy.errors['TICKET_NOT_FOUND']]);
+  });
+
+  it('tells the person when the work fails on a fault, and lets the fault through for the sink to log', async () => {
+    useCases.addNote.execute = () => Promise.reject(new TypeError('mongo down'));
+
+    await expect(translator.handle(message())).rejects.toThrow(TypeError);
+
+    expect(responder.ephemerals).toEqual([{ to: { channelId: 'C0SUPPORT', userId: 'U0ADA', threadTs: PARENT_TS }, text: copy.failed }]);
   });
 });

@@ -28,18 +28,24 @@ export class WebApiSlackResponder implements SlackResponder {
     );
   }
 
-  async openView(triggerId: string, view: SlackBlock): Promise<void> {
-    await this.call('views.open', (token) => this.clients.for(token).views.open({ trigger_id: triggerId, view: view as never }));
+  openView(triggerId: string, view: SlackBlock): Promise<boolean> {
+    return this.call('views.open', (token) => this.clients.for(token).views.open({ trigger_id: triggerId, view: view as never }));
   }
 
-  private async call(method: string, run: (token: string) => Promise<unknown>): Promise<void> {
+  /** `true` when Slack took it; a failure is logged with the method and Slack's code only. */
+  private async call(method: string, run: (token: string) => Promise<unknown>): Promise<boolean> {
     const token = this.app.tokens()?.botToken;
-    if (token === undefined) return this.logger.warn('slack_respond_failed', { method, code: 'not_connected' });
+    if (token === undefined) {
+      this.logger.warn('slack_respond_failed', { method, code: 'not_connected' });
+      return false;
+    }
     try {
       await run(token);
+      return true;
     } catch (error) {
       const failure = slackCallFailureOf(error);
       this.logger.warn('slack_respond_failed', { method, code: failure.kind === 'PLATFORM' ? failure.error : failure.kind.toLowerCase() });
+      return false;
     }
   }
 }

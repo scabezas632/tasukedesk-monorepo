@@ -125,4 +125,17 @@ describe('the inbox of the Slack envelopes', () => {
     expect(logger.warnings).toEqual([{ event: 'slack_envelope_failed', fields: { envelopeType: 'events_api', error: 'TypeError' } }]);
     expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
   });
+
+  it('forgets the key of an envelope whose work failed, so that Slack delivering it again does it', async () => {
+    const { sink, translator, inbox } = sinkOf();
+    translator.failing = true;
+    await sink.accept(threadMessage('Ev3'));
+    await sink.idle();
+    expect(inbox.keys.size).toBe(0);
+
+    translator.failing = false;
+    await sink.accept(threadMessage('Ev3', 'env-retry'));
+    await sink.idle();
+    expect(translator.handled.map((done) => done.inbound.kind)).toEqual(['THREAD_MESSAGE']);
+  });
 });

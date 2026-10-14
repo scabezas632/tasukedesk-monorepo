@@ -24,8 +24,9 @@ import { errorTextOf } from './slack-inbound-copy.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 import type { InboundEnvelope } from './slack-inbound-payloads.js';
 import type { EphemeralTarget, SlackActors, SlackResponder } from './slack-inbound-ports.js';
+import { escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
 import { plainTextOfMrkdwn } from './mrkdwn-text.js';
-import { changeStatusModal, escalateModal, ModalInput, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
+import { changeStatusModal, escalateModal, fitsMetadata, ModalInput, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
 import type { ModalOption } from './slack-modals.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
@@ -70,6 +71,13 @@ const TEAMS_PAGE = 100;
 type Action = Extract<InboundEnvelope, { kind: 'ACTION' }>;
 type Submission = Extract<InboundEnvelope, { kind: 'SUBMISSION' }>;
 
+/** What the status options are read from: the ticket as an agent reads it. */
+interface StatusOptionsTicket {
+  readonly productId: string;
+  readonly workflowVersion: number;
+  readonly statusId: string;
+}
+
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
 /**
@@ -98,26 +106,39 @@ export class SlackInboundTranslator {
     if (reply === '') return { response_action: 'errors', errors: { [ModalInput.REPLY_TEXT]: this.deps.copy.modal.replyRequired } };
     const statusId = inbound.values[ModalInput.STATUS];
     const status = statusId === undefined ? undefined : { id: statusId, name: inbound.labels[ModalInput.STATUS] ?? '' };
-    return { response_action: 'update', view: replyConfirmModal(this.deps.copy, this.contextOf(inbound), { text: reply, status }) };
+    const view = replyConfirmModal(this.deps.copy, this.contextOf(inbound), { text: reply, status });
+    // Never a confirmation Slack could not carry back: its submission would be dropped as an unknown payload, and the reply lost without a word.
+    if (!fitsMetadata(view)) return { response_action: 'errors', errors: { [ModalInput.REPLY_TEXT]: this.deps.copy.modal.replyTooLong } };
+    return { response_action: 'update', view };
   }
 
-  /** Does what the envelope asks, out of the acknowledgement. */
+  /**
+   * Does what the envelope asks, out of the acknowledgement. A fault (not a refusal: an unavailable store, a bug) is told to the person, so that nothing
+   * fails in silence, and let through for the sink to log. A message in a thread is answered only once it is known to be a ticket's.
+   */
   async handle(inbound: InboundEnvelope): Promise<void> {
-    switch (inbound.kind) {
-      case 'THREAD_MESSAGE':
-        return this.note(inbound);
-      case 'ACTION':
-        return this.press(inbound);
-      case 'SUBMISSION':
-        return this.submit(inbound);
+    const answer: { to: EphemeralTarget | undefined } = { to: inbound.kind === 'THREAD_MESSAGE' ? undefined : this.targetOf(inbound) };
+    try {
+      switch (inbound.kind) {
+        case 'THREAD_MESSAGE':
+          return await this.note(inbound, answer);
+        case 'ACTION':
+          return await this.press(inbound);
+        case 'SUBMISSION':
+          return await this.submit(inbound);
+      }
+    } catch (error) {
+      if (answer.to !== undefined) await this.say(answer.to, this.deps.copy.failed).catch(() => undefined);
+      throw error;
     }
   }
 
   /** ADR-0054 §6: what an agent writes in a ticket's thread is an internal note of the ticket. Any other conversation is none of Tasuke's business. */
-  private async note(inbound: Extract<InboundEnvelope, { kind: 'THREAD_MESSAGE' }>): Promise<void> {
+  private async note(inbound: Extract<InboundEnvelope, { kind: 'THREAD_MESSAGE' }>, answer: { to: EphemeralTarget | undefined }): Promise<void> {
     const ticketId = await this.deps.threads.ticketAt(inbound.channelId, inbound.threadTs);
     if (ticketId === undefined) return;
     const to = { channelId: inbound.channelId, userId: inbound.userId, threadTs: inbound.threadTs };
+    answer.to = to;
     const actor = await this.actorAt(to);
     if (actor === undefined) return;
     const { copy } = this.deps;
@@ -149,13 +170,17 @@ export class SlackInboundTranslator {
         return;
       }
       case SlackAction.CHANGE_STATUS: {
-        const statuses = await this.statusOptions(to, actor, ticketId);
+        const ticket = await this.agentTicket(to, actor, ticketId);
+        if (ticket === undefined) return;
+        const statuses = await this.statusOptions(to, actor, ticket);
         if (statuses === undefined) return;
         if (statuses.length === 0) return this.say(to, copy.noTransitions);
-        return this.deps.responder.openView(inbound.triggerId, changeStatusModal(copy, context, statuses));
+        await this.deps.responder.openView(inbound.triggerId, changeStatusModal(copy, context, statuses));
+        return;
       }
       case SlackAction.REPLY:
-        return this.openReply(inbound, to, actor, context);
+        await this.openReply(inbound, to, actor, context);
+        return;
       case SlackAction.UNDO_REPLY:
         return this.undo(inbound, to, actor, context);
       case SlackAction.SEND_REPLY_NOW:
@@ -198,21 +223,31 @@ export class SlackInboundTranslator {
     }
   }
 
-  /** "Responder al cliente": the modal, for a member of the help desk that owns the ticket; a specialist is told to leave a note instead (docs/06). */
-  private async openReply(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext, initialText?: string): Promise<void> {
+  /**
+   * "Responder al cliente": the modal, for a member of the help desk that owns the ticket; a specialist is told to leave a note instead (docs/06). `true`
+   * once the modal opened.
+   */
+  private async openReply(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext, initialText?: string): Promise<boolean> {
     const ticket = await this.agentTicket(to, actor, inbound.value.ticketId);
-    if (ticket === undefined) return;
-    if (ticket.escalationAccess === true || !actor.teamIds.includes(ticket.ownerTeamId)) return this.say(to, this.deps.copy.specialistReply);
-    const statuses = (await this.statusOptions(undefined, actor, ticket.id)) ?? [];
-    await this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText));
+    if (ticket === undefined) return false;
+    if (ticket.escalationAccess === true || !actor.teamIds.includes(ticket.ownerTeamId)) {
+      await this.say(to, this.deps.copy.specialistReply);
+      return false;
+    }
+    const statuses = (await this.statusOptions(undefined, actor, ticket)) ?? [];
+    return this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText));
   }
 
-  /** "Deshacer" (ADR-0008): the author cancels it while it waits, and gets the modal back with the text to fix it. */
+  /**
+   * "Deshacer" (ADR-0008): the author cancels it while it waits, and gets the modal back with the text to fix it. Slack's trigger id lives about 3 seconds,
+   * so the modal opens before anything is said; when it cannot open, the text is handed back in an ephemeral message instead, so it is never lost.
+   */
   private async undo(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
     const cancelled = await this.deps.useCases.cancelReply.execute({ actor, ticketId: inbound.value.ticketId, messageId: inbound.value.messageId ?? '' });
     if (cancelled.isErr()) return this.refuse(to, cancelled.unwrapErr());
-    await this.say(to, this.deps.copy.replyUndone);
-    await this.openReply(inbound, to, actor, context, cancelled.unwrap().body);
+    const text = cancelled.unwrap().body;
+    const opened = await this.openReply(inbound, to, actor, context, text);
+    await this.say(to, opened ? this.deps.copy.replyUndone : this.deps.copy.replyUndoneText(escapeMrkdwn(text)));
   }
 
   /**
@@ -245,8 +280,14 @@ export class SlackInboundTranslator {
     if (escalation === undefined) return;
     const { copy, responder } = this.deps;
     const withEscalation = { ...context, escalationId: escalation.id };
-    if (inbound.action === SlackAction.REQUEST_INFORMATION) return responder.openView(inbound.triggerId, requestInformationModal(copy, withEscalation));
-    if (inbound.action === SlackAction.RETURN_ESCALATION) return responder.openView(inbound.triggerId, returnEscalationModal(copy, withEscalation));
+    if (inbound.action === SlackAction.REQUEST_INFORMATION) {
+      await responder.openView(inbound.triggerId, requestInformationModal(copy, withEscalation));
+      return;
+    }
+    if (inbound.action === SlackAction.RETURN_ESCALATION) {
+      await responder.openView(inbound.triggerId, returnEscalationModal(copy, withEscalation));
+      return;
+    }
     const teams = await this.specialistTeams(to, actor, escalation.productId, escalation.teamId);
     if (teams !== undefined) await responder.openView(inbound.triggerId, redirectEscalationModal(copy, withEscalation, teams));
   }
@@ -263,7 +304,7 @@ export class SlackInboundTranslator {
     return open;
   }
 
-  /** The ticket as an agent reads it, or `undefined` once the refusal was told. */
+  /** The ticket as an agent reads it, or `undefined` once the refusal was told (a view that is not an agent's is told as not found). */
   private async agentTicket(to: EphemeralTarget, actor: AgentActorRef, ticketId: string) {
     const read = await this.deps.useCases.getTicket.execute({ actor, ticketId });
     if (read.isErr()) {
@@ -271,7 +312,9 @@ export class SlackInboundTranslator {
       return undefined;
     }
     const ticket = read.unwrap();
-    return ticket.viewer === 'AGENT' ? ticket : undefined;
+    if (ticket.viewer === 'AGENT') return ticket;
+    await this.say(to, errorTextOf(this.deps.copy, 'TICKET_NOT_FOUND'));
+    return undefined;
   }
 
   /** The specialist teams (level 2 or more, ADR-0025) of the product, but `except`; `undefined` once a refusal or their absence was told. */
@@ -291,19 +334,17 @@ export class SlackInboundTranslator {
    * The statuses the ticket may move to from where it is, by its workflow VERSION (ADR-0027, ADR-0038), without archived ones: what the panel offers. The
    * conditions and validators of each edge are the use case's to check. `to` absent: a refusal is not told (the reply modal opens without the select).
    */
-  private async statusOptions(to: EphemeralTarget | undefined, actor: AgentActorRef, ticketId: string): Promise<ModalOption[] | undefined> {
+  private async statusOptions(to: EphemeralTarget | undefined, actor: AgentActorRef, ticket: StatusOptionsTicket): Promise<ModalOption[] | undefined> {
     const { useCases } = this.deps;
     const fail = async (error: DomainError): Promise<undefined> => {
       if (to !== undefined) await this.refuse(to, error);
       return undefined;
     };
-    const read = await useCases.getTicket.execute({ actor, ticketId });
-    if (read.isErr()) return fail(read.unwrapErr());
-    const ticket = read.unwrap();
-    if (ticket.viewer !== 'AGENT') return [];
-    const version = await useCases.workflowVersion.execute({ actor, productId: ticket.productId, number: String(ticket.workflowVersion) });
+    const [version, catalog] = await Promise.all([
+      useCases.workflowVersion.execute({ actor, productId: ticket.productId, number: String(ticket.workflowVersion) }),
+      useCases.statusCatalog.execute({ actor, productId: ticket.productId }),
+    ]);
     if (version.isErr()) return fail(version.unwrapErr());
-    const catalog = await useCases.statusCatalog.execute({ actor, productId: ticket.productId });
     if (catalog.isErr()) return fail(catalog.unwrapErr());
     const names = new Map(catalog.unwrap().statuses.filter((status) => !status.archived).map((status) => [status.id, status.name]));
     const options = new Map<string, ModalOption>();
@@ -332,6 +373,12 @@ export class SlackInboundTranslator {
       await this.say(to, this.deps.copy.unmapped);
     }
     return actor;
+  }
+
+  /** Who is answered about an action or a submission: the person, in the thread they acted in. */
+  private targetOf(inbound: Action | Submission): EphemeralTarget {
+    if (inbound.kind === 'ACTION') return { channelId: inbound.channelId, userId: inbound.userId, threadTs: inbound.threadTs };
+    return { channelId: inbound.context.channelId, userId: inbound.userId, threadTs: inbound.context.threadTs };
   }
 
   private contextOf(inbound: Submission): ViewContext & { readonly contactName?: string } {
