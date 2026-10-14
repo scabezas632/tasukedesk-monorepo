@@ -2,10 +2,11 @@ import type { SlackNoteEchoes } from '../../src/slack/application/ports/slack-th
 
 /** The in-memory twin of `MongoSlackNoteEchoes`: one organization. */
 export class InMemorySlackNoteEchoes implements SlackNoteEchoes {
-  private readonly marks = new Set<string>();
+  /** `messageId|channelId` → when it was remembered. */
+  readonly marks = new Map<string, Date>();
 
-  remember(messageId: string, channelId: string): Promise<void> {
-    this.marks.add(`${messageId}|${channelId}`);
+  remember(messageId: string, channelId: string, now: Date): Promise<void> {
+    this.marks.set(`${messageId}|${channelId}`, now);
     return Promise.resolve();
   }
 

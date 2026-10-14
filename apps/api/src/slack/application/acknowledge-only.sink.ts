@@ -1,4 +1,4 @@
-import type { SlackEnvelope, SlackEnvelopeSink } from './ports/slack-envelope.js';
+import type { SlackAck, SlackEnvelope, SlackEnvelopeSink } from './ports/slack-envelope.js';
 
 /**
  * SP-18: the connection exists, but nothing comes in through it yet. Every envelope is acknowledged and dropped. SP-19 replaces this sink with the one that
@@ -6,8 +6,8 @@ import type { SlackEnvelope, SlackEnvelopeSink } from './ports/slack-envelope.js
  * actor (ADR-0054 §1 and §5, golden rule 3).
  */
 export class AcknowledgeOnlySink implements SlackEnvelopeSink {
-  accept(envelope: SlackEnvelope): Promise<void> {
+  accept(envelope: SlackEnvelope): Promise<SlackAck | undefined> {
     void envelope;
-    return Promise.resolve();
+    return Promise.resolve(undefined);
   }
 }

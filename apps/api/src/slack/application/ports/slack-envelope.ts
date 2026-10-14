@@ -13,11 +13,14 @@ export interface SlackEnvelope {
   readonly payload: unknown;
 }
 
+/** What the acknowledgement carries back to Slack: for a modal's submission, what the modal does next (`response_action`: show errors, or the next view). */
+export type SlackAck = Readonly<Record<string, unknown>>;
+
 /**
- * Where the connection hands each envelope before acknowledging it (within Slack's 3 seconds). SP-19 records it in the inbox and translates it into a
- * use-case command with an identified actor (golden rule 3); until then envelopes are acknowledged and nothing else happens. Never throws for a payload
- * it does not understand: that is acknowledged and dropped.
+ * Where the connection hands each envelope before acknowledging it (within Slack's 3 seconds). SP-19: the envelope is recorded in the inbox and translated
+ * later, out of the acknowledgement, into a use-case command with an identified actor (golden rule 3). What it answers goes back with the acknowledgement
+ * (`undefined`: a plain one). Never throws for a payload it does not understand: that is acknowledged and dropped.
  */
 export interface SlackEnvelopeSink {
-  accept(envelope: SlackEnvelope): Promise<void>;
+  accept(envelope: SlackEnvelope): Promise<SlackAck | undefined>;
 }

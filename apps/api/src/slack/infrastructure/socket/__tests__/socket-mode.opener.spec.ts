@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
-import type { SlackEnvelope, SlackEnvelopeSink } from '../../../application/ports/slack-envelope.js';
+import type { SlackAck, SlackEnvelope, SlackEnvelopeSink } from '../../../application/ports/slack-envelope.js';
 import { deliverEnvelope } from '../socket-mode.opener.js';
 
 class Sink implements SlackEnvelopeSink {
   readonly accepted: SlackEnvelope[] = [];
   failing = false;
-  accept(envelope: SlackEnvelope): Promise<void> {
+  answer: SlackAck | undefined;
+  accept(envelope: SlackEnvelope): Promise<SlackAck | undefined> {
     if (this.failing) return Promise.reject(new TypeError('down'));
     this.accepted.push(envelope);
-    return Promise.resolve();
+    return Promise.resolve(this.answer);
   }
 }
 
@@ -34,6 +35,16 @@ describe('delivering a Socket Mode envelope', () => {
 
     expect(sink.accepted[0]?.eventId).toBeUndefined();
     expect(acked).toBe(true);
+  });
+
+  it('acknowledges with what the sink answers (a modal that moves on to its next view, SP-19)', async () => {
+    const sink = new Sink();
+    sink.answer = { response_action: 'update', view: { type: 'modal' } };
+    const acks: unknown[] = [];
+
+    await deliverEnvelope({ ack: (response) => Promise.resolve(void acks.push(response)), envelope_id: 'env-4', type: 'interactive', body: { type: 'view_submission' } }, sink, new FakeAppLogger());
+
+    expect(acks).toEqual([{ response_action: 'update', view: { type: 'modal' } }]);
   });
 
   it('does not acknowledge an envelope the sink could not take, so Slack delivers it again, and logs a code without its content', async () => {

@@ -1,0 +1,117 @@
+import type { SlackBlock } from '../../application/ports/slack-threads.js';
+import { escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
+import { actionValueOf, SlackAction, SlackView } from './slack-actions.js';
+import type { ViewContext } from './slack-actions.js';
+import type { SlackInboundCopy } from './slack-inbound-copy.js';
+
+/** An option of a select: an id and the name people read (a team, a status). */
+export interface ModalOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The inputs of the modals (`block_id`), read back from a submission. */
+export const ModalInput = { TEAM: 'team', REASON: 'reason', SUMMARY: 'summary', STATUS: 'status', REPLY_TEXT: 'reply_text', QUESTION: 'question' } as const;
+
+/** The limits of the use cases (ADR-0055 §3, docs/04), told to Slack so it refuses longer text before submitting. */
+const REASON_MAX = 1000;
+const SUMMARY_MAX = 3000;
+/**
+ * A reply from Slack is a quick one: the whole text travels in the confirmation modal's metadata (3000 characters at most, JSON-escaped), so it is kept
+ * well under; a longer reply is written in the panel.
+ */
+export const REPLY_MAX = 1200;
+/** Slack's limits: 75 characters of a select's option, 100 options. */
+const OPTION_TEXT_MAX = 75;
+const OPTIONS_MAX = 100;
+
+const plain = (text: string) => ({ type: 'plain_text', text });
+const cut = (text: string, max: number): string => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text);
+
+const select = (label: string, blockId: string, options: readonly ModalOption[], optional = false, initial?: ModalOption): SlackBlock => {
+  const toOption = (option: ModalOption) => ({ text: plain(cut(option.name, OPTION_TEXT_MAX)), value: option.id });
+  return {
+    type: 'input',
+    block_id: blockId,
+    optional,
+    label: plain(label),
+    element: { type: 'static_select', action_id: blockId, options: options.slice(0, OPTIONS_MAX).map(toOption), ...(initial === undefined ? {} : { initial_option: toOption(initial) }) },
+  };
+};
+
+const text = (label: string, blockId: string, maxLength: number, multiline: boolean, initial?: string): SlackBlock => ({
+  type: 'input',
+  block_id: blockId,
+  label: plain(label),
+  element: { type: 'plain_text_input', action_id: blockId, multiline, min_length: 1, max_length: maxLength, ...(initial === undefined ? {} : { initial_value: cut(initial, maxLength) }) },
+});
+
+const modal = (callbackId: string, title: string, copy: SlackInboundCopy, context: ViewContext & Readonly<Record<string, unknown>>, blocks: readonly SlackBlock[]): SlackBlock => ({
+  type: 'modal',
+  callback_id: callbackId,
+  title: plain(title),
+  submit: plain(copy.modal.submit),
+  close: plain(copy.modal.cancel),
+  private_metadata: JSON.stringify(context),
+  blocks,
+});
+
+/** "Derivar" (ADR-0055 §1): a specialist team of the product, the reason and the summary. */
+export const escalateModal = (copy: SlackInboundCopy, context: ViewContext, teams: readonly ModalOption[]): SlackBlock =>
+  modal(SlackView.ESCALATE, copy.modal.escalate, copy, context, [
+    select(copy.modal.team, ModalInput.TEAM, teams),
+    text(copy.modal.reason, ModalInput.REASON, REASON_MAX, false),
+    text(copy.modal.summary, ModalInput.SUMMARY, SUMMARY_MAX, true),
+  ]);
+
+/** "Cambiar estado": only the statuses the ticket's workflow version reaches from where it is. */
+export const changeStatusModal = (copy: SlackInboundCopy, context: ViewContext, statuses: readonly ModalOption[]): SlackBlock =>
+  modal(SlackView.CHANGE_STATUS, copy.modal.changeStatus, copy, context, [select(copy.modal.status, ModalInput.STATUS, statuses)]);
+
+/** "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. */
+export const replyComposeModal = (copy: SlackInboundCopy, context: ViewContext & { readonly contactName?: string }, statuses: readonly ModalOption[], initialText?: string): SlackBlock =>
+  modal(SlackView.REPLY_COMPOSE, copy.modal.reply, copy, context, [
+    text(copy.modal.replyText, ModalInput.REPLY_TEXT, REPLY_MAX, true, initialText),
+    { type: 'context', elements: [{ type: 'plain_text', text: copy.modal.replyHint }] },
+    ...(statuses.length === 0 ? [] : [select(copy.modal.statusOptional, ModalInput.STATUS, statuses, true)]),
+  ]);
+
+/** The preview of the reply (docs/06): exactly the text that will be sent, and the status it moves to; submitting it sends. */
+export const replyConfirmModal = (
+  copy: SlackInboundCopy,
+  context: ViewContext & { readonly contactName?: string },
+  reply: { readonly text: string; readonly status: ModalOption | undefined },
+): SlackBlock =>
+  modal(SlackView.REPLY_CONFIRM, copy.modal.confirmReply, copy, { ...context, replyText: reply.text, ...(reply.status === undefined ? {} : { statusId: reply.status.id }) }, [
+    { type: 'section', text: { type: 'mrkdwn', text: copy.modal.preview } },
+    { type: 'section', text: { type: 'plain_text', text: reply.text, emoji: false } },
+    ...(reply.status === undefined ? [] : [{ type: 'context', elements: [{ type: 'mrkdwn', text: copy.modal.previewStatus(escapeMrkdwn(reply.status.name)) }] }]),
+  ]);
+
+/** "Solicitar información" (ADR-0055 §4): the question for the help desk. */
+export const requestInformationModal = (copy: SlackInboundCopy, context: ViewContext): SlackBlock =>
+  modal(SlackView.REQUEST_INFORMATION, copy.modal.requestInformation, copy, context, [text(copy.modal.question, ModalInput.QUESTION, SUMMARY_MAX, true)]);
+
+/** "Devolver" (ADR-0055 §2): the reason. */
+export const returnEscalationModal = (copy: SlackInboundCopy, context: ViewContext): SlackBlock =>
+  modal(SlackView.RETURN_ESCALATION, copy.modal.returnEscalation, copy, context, [text(copy.modal.reason, ModalInput.REASON, REASON_MAX, true)]);
+
+/** "Redirigir" (ADR-0055 §3): another specialist team of the product, and the reason. */
+export const redirectEscalationModal = (copy: SlackInboundCopy, context: ViewContext, teams: readonly ModalOption[]): SlackBlock =>
+  modal(SlackView.REDIRECT_ESCALATION, copy.modal.redirectEscalation, copy, context, [select(copy.modal.team, ModalInput.TEAM, teams), text(copy.modal.reason, ModalInput.REASON, REASON_MAX, true)]);
+
+/** The ephemeral message of a scheduled reply (ADR-0008, docs/05): when it leaves, with "Deshacer" and "Enviar ahora" bound to that reply. */
+export const scheduledReplyBlocks = (copy: SlackInboundCopy, notice: string, ids: { readonly ticketId: string; readonly messageId: string }): readonly SlackBlock[] => {
+  const value = actionValueOf(ids);
+  return [
+    { type: 'section', text: { type: 'mrkdwn', text: notice } },
+    {
+      type: 'actions',
+      block_id: 'tasuke_reply_actions',
+      elements: [
+        { type: 'button', action_id: SlackAction.UNDO_REPLY, text: plain(copy.buttons.undo), value, style: 'danger' },
+        { type: 'button', action_id: SlackAction.SEND_REPLY_NOW, text: plain(copy.buttons.sendNow), value },
+      ],
+    },
+  ];
+};

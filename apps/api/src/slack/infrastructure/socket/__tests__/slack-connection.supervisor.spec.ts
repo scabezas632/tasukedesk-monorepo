@@ -67,9 +67,9 @@ class FakeOpener implements SlackSocketOpener {
 
 class RecordingSink implements SlackEnvelopeSink {
   readonly accepted: SlackEnvelope[] = [];
-  accept(envelope: SlackEnvelope): Promise<void> {
+  accept(envelope: SlackEnvelope): Promise<undefined> {
     this.accepted.push(envelope);
-    return Promise.resolve();
+    return Promise.resolve(undefined);
   }
 }
 
