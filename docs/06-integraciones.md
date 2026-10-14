@@ -46,7 +46,11 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
 - **Publicaciones sin respuesta.** Slack no tiene clave de idempotencia. Si `chat.postMessage` no responde a tiempo (o
   responde sin `ts`), el mensaje pudo publicarse igual. El mensaje padre lleva una marca (metadatos del mensaje con el id
   del ticket, que su enlace al panel ya muestra): la reclamación del hilo se conserva con ese instante y el siguiente
-  intento lo busca en el historial del canal (`conversations.history`) antes de publicar otro. Una respuesta del hilo no
+  intento lo busca en el historial del canal (`conversations.history`), desde un tiempo máximo del cliente (más un
+  margen por la diferencia de relojes) antes de esa marca, antes de publicar otro. Si Slack no deja buscar durante 10
+  minutos (sin el permiso de historial, o caído), se publica igual, con un aviso en el log
+  (`slack_parent_search_expired`): a lo sumo un padre repetido es mejor que un hilo que nunca se abre. La marca se
+  conserva aunque otra tarea haya tomado la reclamación mientras se publicaba. Una respuesta del hilo no
   se busca: se descarta con un aviso en el log (como mucho una vez; el panel tiene el ticket completo). Si una tarea
   tarda más que el minuto de su reclamación y otra la toma, su padre queda sin registrar (aviso en el log) y la
   actualización va al hilo registrado. La conexión de Socket Mode tiene un tiempo máximo de apertura (30 s), menor que
@@ -70,8 +74,9 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   `envelope_id` de una interacción; se guarda un día, sin contenido) y se confirma; el trabajo corre después, fuera de
   los 3 segundos. Un envoltorio repetido (reintento de Slack, o dos conexiones durante un relevo) se confirma y no se
   vuelve a procesar. Lo que no es de Tasuke (otros eventos, botones o modales de otra app) se confirma y se descarta. Si
-  el trabajo falla después de confirmar, no se reintenta: se registra en el log con su clase de error y el agente puede
-  repetir la acción.
+  el trabajo falla después de confirmar, se registra en el log con su clase de error, la persona recibe un mensaje
+  efímero («No se pudo completar la acción…») y la clave se borra de `slack_inbox`, así que si Slack lo vuelve a
+  entregar se procesa; el agente también puede repetir la acción.
 - **Quién actúa** (regla de oro 3). Un usuario de Slack sin agente activo recibe un mensaje efímero que lo explica y no
   se ejecuta nada. Ser administrador del workspace no da permisos (regla de oro 9).
 - **Canales compartidos** (regla de oro 2). Nada que llegue desde un canal `external` (Slack Connect, o compartido
@@ -94,7 +99,9 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   muestra la vista previa con el texto exacto que recibirá el cliente, y solo al confirmarla se llama a
   `ReplyToCustomer`. El texto del modal es texto plano: el cliente lo recibe tal cual. El estado cambia solo si la
   respuesta quedó programada. Un mensaje efímero en el hilo dice en cuántos segundos sale, con **Deshacer**
-  (`CancelReplyDelivery`: la respuesta no sale y el modal se abre otra vez con el texto) y **Enviar ahora**
+  (`CancelReplyDelivery`: la respuesta no sale y el modal se abre otra vez con el texto, antes de cualquier otro mensaje
+  porque Slack acepta abrirlo solo unos 3 segundos después del clic; si no se puede abrir, el texto llega en un mensaje
+  efímero para no perderlo) y **Enviar ahora**
   (`SendReplyNow`: termina la ventana; solo el autor). Los efectos (primera respuesta, estado automático, reflejo en
   el hilo) siguen ocurriendo en `ReplyDelivered`. Un especialista que pulsa el botón recibe «Solo la mesa de ayuda
   responde al cliente. Deja una nota para la mesa de ayuda en el ticket.».
