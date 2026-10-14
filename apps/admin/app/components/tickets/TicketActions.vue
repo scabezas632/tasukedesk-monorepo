@@ -25,7 +25,7 @@ const props = defineProps<{
   blocked: Readonly<Record<string, string>>;
   assignTargets: readonly ProductAgent[];
   busy: boolean;
-  /** How many escalations of the ticket are open: a move refused by its validator is then said to be because of them (golden rule 6, ADR-0055 §8). */
+  /** How many escalations of the ticket are open: a move to SOLVED refused by its validator is then said to be because of them (golden rule 6, ADR-0055 §8). */
   openEscalations?: number;
 }>();
 const emit = defineEmits<{
@@ -59,8 +59,11 @@ function cancelDiscard(): void {
   reason.value = '';
 }
 
-const reasonOf = (code: string | undefined): string =>
-  code === 'TRANSITION_VALIDATION_FAILED' && (props.openEscalations ?? 0) > 0 ? t('escalations.panel.solvedBlocked') : t(problemMessageKey(code ?? 'UNKNOWN', (key) => te(key)));
+/** The Problem of a refused move does not name its validator, so only a refused move to SOLVED with open escalations is said to be because of them; any other keeps the general reason. */
+const reasonOf = (move: Move, code: string | undefined): string =>
+  code === 'TRANSITION_VALIDATION_FAILED' && move.category === 'SOLVED' && (props.openEscalations ?? 0) > 0
+    ? t('escalations.panel.solvedBlocked')
+    : t(problemMessageKey(code ?? 'UNKNOWN', (key) => te(key)));
 </script>
 
 <template>
@@ -134,7 +137,7 @@ const reasonOf = (code: string | undefined): string =>
             data-part="move"
             :busy="busy"
             :blocked="blocked[move.statusId] !== undefined"
-            :blocked-reason="blocked[move.statusId] === undefined ? undefined : reasonOf(blocked[move.statusId])"
+            :blocked-reason="blocked[move.statusId] === undefined ? undefined : reasonOf(move, blocked[move.statusId])"
             @click="emit('transition', move.statusId)"
           >
             {{ move.name }}
