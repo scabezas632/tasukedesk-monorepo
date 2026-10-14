@@ -68,6 +68,28 @@ Detalle operativo para el desarrollo: `.claude/skills/tasuke-architecture/SKILL.
 `email-reply-parser`) y el canal de salida. Traduce cada correo a `ReceiveEmail` de `ticketing` y enchufa su canal en el
 `CustomerReplyChannel` de `ticketing` al arrancar: `ticketing` nunca importa al contexto de correo.
 
+**Contexto `escalations` (ADR-0055, Fase 3).** El agregado `Escalation` (colección `escalations`), sus casos de uso
+(`EscalateTicket`, `TakeEscalation`, `RequestEscalationInformation`, `ProvideEscalationInformation`, `ResolveEscalation`,
+`ReturnEscalation`, `RedirectEscalation`, `AddEscalationNote`), sus consultas (una derivación, las de un ticket, la cola de un
+equipo) y su API (`/v1/tickets/{id}/escalations`, `/v1/escalations`). Cómo se relaciona con los demás contextos:
+
+- **Con `ticketing`, en la misma transacción.** El contexto pide a ticketing el ticket que ve el actor y la sincronización del
+  ticket por el puerto `EscalatedTickets`, que implementa `SyncTicketWithEscalations` de ticketing: la primera derivación abierta
+  abre la ventana del ticket (estado con el rol `INTERNAL_REVIEW` y aviso de ADR-0053) y la última que se cierra la cierra
+  (`PENDING_COMMUNICATION` si algo se resolvió en la ventana; si no, `REOPEN`). Cada apertura y cada cierre guardan el ticket
+  aunque no se mueva, así que dos derivaciones del mismo ticket que se abren o cierran a la vez, o un paso a `SOLVED`, chocan en
+  su versión y el perdedor se reintenta (regla de oro 6). Cada derivación guarda, por ticket, la clave de su ventana.
+- **De `ticketing` hacia acá, por puertos de ticketing.** `OpenEscalationsReader` (validador `NO_OPEN_ESCALATIONS` y ventana de
+  ADR-0053) y `EscalatedTeamsReader` (lectura de solo lectura del equipo destino, ADR-0055 §6) los implementa
+  `MongoEscalationTicketReader`. `EscalationStoreModule` es un módulo propio, como `TicketStoreModule`, para que ticketing lo
+  importe sin formar un ciclo con `EscalationsModule`.
+- **Con `products`.** El equipo destino (producto, nivel, miembros; nunca el nombre) por `EscalationTeamDirectory`.
+- **Por eventos.** `escalations.*` (ids, equipo, nivel e instante; nunca el motivo, el resumen, las preguntas, las respuestas ni
+  las notas) van por el outbox: los avisos personales del equipo destino (SP-17) y los hilos de Slack (SP-18, hilo del ticket en
+  el canal del equipo y cada paso en el hilo del ticket, nunca en un canal compartido).
+- Los textos de una derivación viven bajo subdocumentos `pii` (de la derivación, de cada tramo, de cada pregunta, de cada nota y
+  del cierre) para el anonimizador de la Fase 4.
+
 ## Manejo de errores
 
 Los fallos esperados del negocio (regla de dominio violada, acceso denegado, recurso no
