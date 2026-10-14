@@ -12,6 +12,20 @@ const letters = (): string => Array.from({ length: 5 }, () => String.fromCharCod
 const platformLink = (page: Page, entry: string): Locator => page.locator('[data-part="platform-section"]').getByRole('link', { name: message(`shell.platform.${entry}`) });
 const agentRow = (page: Page, name: string): Locator => page.getByRole('row').filter({ hasText: name });
 
+/** The list of agents is paged, newest first: an agent registered long ago (the seeded one, once the suite has registered more than a page) is reached by loading more pages. */
+async function agentRowOnAnyPage(page: Page, name: string): Promise<Locator> {
+  const row = agentRow(page, name);
+  const rows = page.getByRole('row');
+  const more = page.locator('[data-part="load-more"]');
+  await expect(rows.nth(1)).toBeVisible();
+  while ((await row.count()) === 0 && (await more.isVisible())) {
+    const before = await rows.count();
+    await more.click();
+    await expect(rows).not.toHaveCount(before);
+  }
+  return row;
+}
+
 async function newProduct(): Promise<{ id: string; name: string }> {
   const name = `Producto ${letters()}`;
   const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters(), ownerMembership: false });
@@ -35,7 +49,7 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('your own account offers no change but linking an identity, and says why', async () => {
-      const mine = agentRow(page, agent.displayName);
+      const mine = await agentRowOnAnyPage(page, agent.displayName);
       await expect(mine.locator('[data-part="you"]')).toHaveText(message('platform.agents.you'));
       await expect(mine.locator('[data-part="deactivate"]')).toHaveCount(0);
       await expect(mine.locator('[data-part="self-note"]')).toHaveText(message('platform.agents.selfNote'));
