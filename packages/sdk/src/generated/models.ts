@@ -1192,6 +1192,26 @@ export const EscalationState = {
   RETURNED: 'RETURNED',
 } as const;
 
+export type EscalationTicketPriority = typeof EscalationTicketPriority[keyof typeof EscalationTicketPriority];
+
+
+export const EscalationTicketPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export interface EscalationTicket {
+  excerpt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+  priority: EscalationTicketPriority;
+  /** @nullable */
+  subject: string | null;
+}
+
 export interface Escalation {
   /** @nullable */
   closure: EscalationClosure;
@@ -1232,6 +1252,7 @@ export interface Escalation {
   teamId: string;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketIds: string[];
+  tickets: EscalationTicket[];
 }
 
 export interface EscalationChange {
@@ -1306,6 +1327,7 @@ export interface EscalationSummary {
   teamId: string;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketIds: string[];
+  tickets: EscalationTicket[];
 }
 
 export interface EscalationQueue {

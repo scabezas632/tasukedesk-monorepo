@@ -1968,6 +1968,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/EscalationTicket"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1982,6 +1988,7 @@
           "redirectCount",
           "openedAt",
           "legStartedAt",
+          "tickets",
           "reason",
           "summary",
           "openedBy",
@@ -2316,6 +2323,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/EscalationTicket"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2329,7 +2342,45 @@
           "takerId",
           "redirectCount",
           "openedAt",
-          "legStartedAt"
+          "legStartedAt",
+          "tickets"
+        ],
+        "type": "object"
+      },
+      "EscalationTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "LOW",
+              "NORMAL",
+              "HIGH",
+              "URGENT"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "subject",
+          "excerpt",
+          "priority"
         ],
         "type": "object"
       },
