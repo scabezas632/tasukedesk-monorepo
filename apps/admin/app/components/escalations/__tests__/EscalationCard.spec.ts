@@ -92,7 +92,7 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     const waiting = escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] });
     const wrapper = card(waiting, helpDesk);
     expect(wrapper.get('[data-part="pending-question"]').text()).toContain('¿Qué versión usa?');
-    expect(actionsOf(wrapper)).toEqual(['provide-information']);
+    expect(actionsOf(wrapper)).toEqual(['provide-information', 'add-note']); // ADR-0056 §1: the help desk adds notes too
     expect(wrapper.get('[data-part="provide-information"]').text()).toBe('Responder a la derivación');
     await wrapper.get('[data-part="provide-information"]').trigger('click');
     expect(wrapper.emitted('act')).toEqual([['provide-information']]);
@@ -102,7 +102,11 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     expect(actionsOf(asTarget)).toEqual(['add-note']);
   });
 
-  it('offers the help desk nothing of the target team\'s work', () => {
-    expect(card(escalation(), helpDesk).find('[role="group"]').exists()).toBe(false);
+  it('offers the help desk none of the target team\'s work, only a note while it is open (ADR-0056 §1)', async () => {
+    const wrapper = card(escalation(), helpDesk);
+    expect(actionsOf(wrapper)).toEqual(['add-note']);
+    await wrapper.get('[data-part="add-note"]').trigger('click');
+    expect(wrapper.emitted('act')).toEqual([['note']]);
+    expect(card(escalation({ state: 'RESOLVED' }), helpDesk).find('[role="group"]').exists()).toBe(false);
   });
 });

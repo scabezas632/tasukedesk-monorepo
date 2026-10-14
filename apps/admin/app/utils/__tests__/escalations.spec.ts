@@ -114,7 +114,13 @@ describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)
   });
 
   it('lets the help desk that owns the ticket answer a question, and nothing of the target team', () => {
-    expect(escalationCapabilities(desk, escalation({ state: 'AWAITING_INFORMATION' }))).toEqual({ take: false, requestInformation: false, provideInformation: true, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: false });
+    expect(escalationCapabilities(desk, escalation({ state: 'AWAITING_INFORMATION' }))).toEqual({ take: false, requestInformation: false, provideInformation: true, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: true });
+  });
+
+  it('lets the help desk add notes while the escalation is open, and nobody once it is closed (ADR-0056 §1)', () => {
+    expect(escalationCapabilities(desk, escalation({ state: 'PENDING' })).note).toBe(true);
+    expect(escalationCapabilities(desk, escalation({ state: 'RESOLVED' })).note).toBe(false);
+    expect(escalationCapabilities(member, escalation({ state: 'RETURNED' })).note).toBe(false);
     expect(escalationCapabilities(desk, escalation({ state: 'IN_PROGRESS' })).provideInformation).toBe(false);
   });
 

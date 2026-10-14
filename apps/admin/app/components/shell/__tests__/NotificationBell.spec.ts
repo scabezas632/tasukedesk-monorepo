@@ -52,6 +52,17 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  it('words what the help desk hears of its escalations (ADR-0056 §2)', () => {
+    const more: BellItem[] = (['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED'] as const).map((kind, index) => ({ ...items[0], id: `e${String(index)}`, kind, ticketNumber: 'IBU-9' }) as BellItem);
+    const wrapper = mountBell({ open: true, items: more });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'El especialista pidió información en la derivación de IBU-9',
+      'Se resolvió la derivación de IBU-9',
+      'Devolvieron la derivación de IBU-9',
+    ]);
+    wrapper.unmount();
+  });
+
   it('asks to open a notice and to mark all read', async () => {
     const wrapper = mountBell({ open: true });
     await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');

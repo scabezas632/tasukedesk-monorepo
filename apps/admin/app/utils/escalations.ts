@@ -50,8 +50,8 @@ export const REDIRECT_LIMIT = 2;
 type Parties = Pick<Escalation, 'productId' | 'ownerTeamId' | 'teamId' | 'takerId' | 'state' | 'redirectCount'>;
 
 /**
- * What the panel OFFERS on an escalation (ADR-0055 §1): the team it is at takes, asks, redirects, returns and adds notes; only whoever took it, or a supervisor of the product in that
- * team, resolves; the help desk that owns the ticket answers the questions. This only hides what the API would refuse; the API decides, and a refusal is shown as what it is.
+ * What the panel OFFERS on an escalation (ADR-0055 §1): the team it is at takes, asks, redirects and returns; only whoever took it, or a supervisor of the product in that
+ * team, resolves; the help desk that owns the ticket answers the questions; both sides add notes while it is open (ADR-0056 §1). This only hides what the API would refuse; the API decides, and a refusal is shown as what it is.
  */
 export function escalationCapabilities(me: AgentMe, escalation: Parties): EscalationCapabilities {
   const role = me.memberships.some((membership) => membership.productId === escalation.productId);
@@ -68,7 +68,7 @@ export function escalationCapabilities(me: AgentMe, escalation: Parties): Escala
     return: movable,
     redirect: movable && !limit,
     redirectLimitReached: movable && limit,
-    note: target && isOpenEscalation(state),
+    note: (target || helpDesk) && isOpenEscalation(state),
   };
 }
 

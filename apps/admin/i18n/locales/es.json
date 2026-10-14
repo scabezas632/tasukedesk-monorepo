@@ -461,6 +461,9 @@
         "TICKET_ASSIGNED": "Te asignaron {number}",
         "CUSTOMER_MESSAGE": "El cliente escribió en {number}",
         "ESCALATION_OPENED": "Derivaron {number} a tu equipo",
+        "ESCALATION_INFORMATION_REQUESTED": "El especialista pidió información en la derivación de {number}",
+        "ESCALATION_RESOLVED": "Se resolvió la derivación de {number}",
+        "ESCALATION_RETURNED": "Devolvieron la derivación de {number}",
         "other": "Novedad en {number}"
       }
     },

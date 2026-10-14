@@ -461,6 +461,9 @@
         "TICKET_ASSIGNED": "{number} was assigned to you",
         "CUSTOMER_MESSAGE": "The customer wrote on {number}",
         "ESCALATION_OPENED": "{number} was escalated to your team",
+        "ESCALATION_INFORMATION_REQUESTED": "The specialist asked for information on the escalation of {number}",
+        "ESCALATION_RESOLVED": "The escalation of {number} was resolved",
+        "ESCALATION_RETURNED": "The escalation of {number} was returned",
         "other": "News on {number}"
       }
     },
