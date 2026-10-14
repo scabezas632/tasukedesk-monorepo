@@ -80,7 +80,7 @@ equipo) y su API (`/v1/tickets/{id}/escalations`, `/v1/escalations`). Cómo se r
   aunque no se mueva, así que dos derivaciones del mismo ticket que se abren o cierran a la vez, o un paso a `SOLVED`, chocan en
   su versión y el perdedor se reintenta (regla de oro 6). Cada derivación guarda, por ticket, la clave de su ventana.
 - **De `ticketing` hacia acá, por puertos de ticketing.** `OpenEscalationsReader` (validador `NO_OPEN_ESCALATIONS` y ventana de
-  ADR-0053) y `EscalatedTeamsReader` (lectura de solo lectura del equipo destino, ADR-0055 §6) los implementa
+  ADR-0053) y `EscalatedTeamsReader` (lectura de solo lectura de cada equipo por el que pasó la derivación, ADR-0055 §6) los implementa
   `MongoEscalationTicketReader`. `EscalationStoreModule` es un módulo propio, como `TicketStoreModule`, para que ticketing lo
   importe sin formar un ciclo con `EscalationsModule`.
 - **Con `products`.** El equipo destino (producto, nivel, miembros; nunca el nombre) por `EscalationTeamDirectory`.

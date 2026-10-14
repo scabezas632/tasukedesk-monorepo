@@ -383,8 +383,8 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
   las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
   valor por defecto de ADR-0004); al alcanzarlo solo se puede resolver o devolver.
 - El equipo destino ve el ticket y su conversación (mensajes públicos y notas internas) en solo lectura, sin el correo
-  ni el teléfono del cliente, y nunca responde al cliente (ADR-0003). El acceso es del equipo en que está cada derivación
-  del ticket, abierta o cerrada (el equipo del que se redirigió deja de tenerlo). Puede agregar notas a la derivación
+  ni el teléfono del cliente, y nunca responde al cliente (ADR-0003). El acceso es de cada equipo por el que pasó cada
+  derivación del ticket, abierta o cerrada (el equipo del que se redirigió lo conserva como historial). Puede agregar notas a la derivación
   mientras está abierta.
 - El agregado guarda `ticketIds[]` desde el primer día (mismo problema afectando a varios clientes); vincular varios
   tickets queda fuera del piloto.

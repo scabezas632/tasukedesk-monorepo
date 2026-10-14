@@ -148,7 +148,7 @@ export class GetTicket {
     return Ok(viewer.unwrap() === 'SPECIALIST' ? { ...view, escalationAccess: true } : view);
   }
 
-  /** Who reads the ticket: `viewerOf`, and only when it says nobody, a member of a team an escalation of the ticket is at (ADR-0055 §6). */
+  /** Who reads the ticket: `viewerOf`, and only when it says nobody, a member of a team an escalation of the ticket passed through (ADR-0055 §6). */
   private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<'CONTACT' | 'AGENT' | 'SPECIALIST'>> {
     const viewer = this.access.viewerOf(actor, ticket);
     if (viewer.isSome() || actor.type !== 'AGENT' || this.escalatedTeams === undefined) return viewer;

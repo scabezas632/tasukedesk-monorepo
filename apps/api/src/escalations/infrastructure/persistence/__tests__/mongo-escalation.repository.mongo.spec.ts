@@ -120,17 +120,19 @@ describe('MongoEscalationRepository', () => {
         expect(await reader.openWindowOf(TICKET)).toBeNull();
       });
 
-      it('answers the teams the escalations of a ticket are at now, open or closed, and which tickets reach a team', async () => {
+      it('answers every team the escalations of a ticket passed through, open or closed, and which tickets reach a team', async () => {
         const escalation = anEscalation();
         expectOk(escalation.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));
         expectOk(await repository.save(escalation));
         const returned = anEscalation(OTHER_TICKET);
         expectOk(returned.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
         expectOk(await repository.save(returned));
-        expect(await reader.teamsOf(TICKET)).toEqual([BILLING.id]);
+        // Every team the escalation passed through keeps read access as history: the one it was redirected away from too.
+        expect([...(await reader.teamsOf(TICKET))].sort()).toEqual([TECH.id, BILLING.id].sort());
         expect(await reader.teamsOf(OTHER_TICKET)).toEqual([TECH.id]);
         expect(await reader.teamsOf('not-an-id')).toEqual([]);
-        expect([...(await reader.ticketsEscalatedTo([TECH.id], [TICKET, OTHER_TICKET, 'x']))]).toEqual([OTHER_TICKET]);
+        expect([...(await reader.ticketsEscalatedTo([TECH.id], [TICKET, OTHER_TICKET, 'x']))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect([...(await reader.ticketsEscalatedTo([BILLING.id], [TICKET, OTHER_TICKET]))]).toEqual([TICKET]);
         expect([...(await reader.ticketsEscalatedTo([], [TICKET]))]).toEqual([]);
         expect([...(await inTenant(OTHER_TENANT_ID, () => reader.ticketsEscalatedTo([TECH.id], [OTHER_TICKET])))]).toEqual([]);
       });

@@ -36,7 +36,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * ADR-0055 §6 (precising ADR-0017): a member of a team an escalation of the ticket is at (`escalatedTeamIds`, open or closed) reads the ticket and its
+   * ADR-0055 §6 (precising ADR-0017): a member of a team an escalation of the ticket passed through (`escalatedTeamIds`: every leg, open or closed) reads the ticket and its
    * conversation, READ-ONLY, when they hold a role in its product. Only reads ask this: every write keeps `viewerOf`, so a specialist never replies to the
    * customer (golden rule 1), notes, assigns or moves the ticket. Whoever `viewerOf` already lets see the ticket is answered as before.
    */

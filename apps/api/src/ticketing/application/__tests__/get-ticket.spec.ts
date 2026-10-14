@@ -299,7 +299,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
-  // ADR-0055 §6: the team an escalation of the ticket is at reads it, read-only and without the customer's address; nobody else gains anything.
+  // ADR-0055 §6: every team an escalation of the ticket passed through reads it, read-only and without the customer's address; nobody else gains anything.
   describe('a specialist reads the ticket through an escalation of their team', () => {
     const escalatedTo = (teams: readonly string[]) => ({ teamsOf: () => Promise.resolve(teams), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
 

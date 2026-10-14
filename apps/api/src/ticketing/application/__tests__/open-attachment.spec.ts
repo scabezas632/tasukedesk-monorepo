@@ -159,7 +159,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     expectErr(await open(specialist, file), TicketNotFoundError);
   });
 
-  // ADR-0055 §6: the team an escalation of the ticket is at reads its conversation, files included, read-only: never a pending upload of somebody else.
+  // ADR-0055 §6: every team an escalation of the ticket passed through reads its conversation, files included, read-only: never a pending upload of somebody else.
   it('hands a specialist of an escalated team the files of the conversation, and still not a pending upload', async () => {
     const escalatedTeams = { teamsOf: () => Promise.resolve(['00000000-0000-7000-8000-0000000000b2']), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) };
     const openAs = (actor: ActorRef, attachmentId: string) => new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams }).execute({ actor, ticketId, attachmentId });
