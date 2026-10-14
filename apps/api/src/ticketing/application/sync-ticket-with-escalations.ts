@@ -68,13 +68,16 @@ export class SyncTicketWithEscalations {
   async escalationOpened(change: { readonly ticketId: string; readonly windowKey: string; readonly opensWindow: boolean }, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
     return this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       const ticket = await this.load(change.ticketId);
-      if (change.opensWindow && ticket.productId !== null) {
-        const target = await this.deps.statuses.internalReviewStatusOf(ticket.productId);
+      const opens = change.opensWindow && ticket.productId !== null;
+      if (opens) {
+        const target = await this.deps.statuses.internalReviewStatusOf(ticket.productId as string);
         if (target.isNone()) throw new Error(`The product ${ticket.productId} has no internal review status`); // a catalog always has one: a bug of ours
         await this.move(ticket, target.unwrap(), ctx);
-        await this.deps.scheduler.schedule(escalationNoticeTaskOf({ ticketId: ticket.id, windowKey: change.windowKey }, ctx.now));
       }
-      return this.save(ticket);
+      const saved = await this.save(ticket);
+      // Only once the ticket is saved: a conflicting write (the loser of two openings) schedules nothing, whether or not the scheduler joins the transaction.
+      if (saved.isOk() && opens) await this.deps.scheduler.schedule(escalationNoticeTaskOf({ ticketId: ticket.id, windowKey: change.windowKey }, ctx.now));
+      return saved;
     });
   }
 

@@ -10,6 +10,8 @@ import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -112,6 +114,20 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       expect(tickets.outbox.map((event) => [event.type, event.actor, event.payload['toStatusId']])).toEqual([['ticketing.ticket-status-changed', { type: 'SYSTEM', id: 'escalation-sync' }, REVIEW]]);
       expect(scheduler.pending()).toEqual([expect.objectContaining(escalationNoticeTaskOf({ ticketId, windowKey: WINDOW }, clock.now()))]);
       expect(logger.warnings).toEqual([]);
+    });
+
+    it('takes the ticket id in any spelling of its UUID, and schedules the notice under its canonical id', async () => {
+      expectOk(await sync.escalationOpened({ ticketId: ticketId.toUpperCase(), windowKey: WINDOW, opensWindow: true }, helper()));
+
+      expect((await current()).state).toMatchObject({ statusId: REVIEW });
+      expect(scheduler.pending()).toEqual([expect.objectContaining(escalationNoticeTaskOf({ ticketId, windowKey: WINDOW }, clock.now()))]);
+    });
+
+    it('schedules the notice only once the ticket is saved: a conflicting write schedules nothing, whatever the scheduler joins', async () => {
+      tickets.save = () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticketId)));
+
+      expect((await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper())).isErr()).toBe(true);
+      expect(scheduler.tasks).toEqual([]);
     });
 
     it('joins an open window without moving the ticket or scheduling anything, but still writes the ticket (concurrent openings and closings conflict on it)', async () => {
