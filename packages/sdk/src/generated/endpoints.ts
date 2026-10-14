@@ -56,7 +56,16 @@ import type {
   CustomerTopicList,
   DiscardTicketRequest,
   EnableJustInTimeRequest,
+  EscalateTicketRequest,
+  Escalation,
+  EscalationChange,
+  EscalationCreated,
+  EscalationInformationRequested,
+  EscalationNoteCreated,
+  EscalationNoteRequest,
   EscalationNoticeSettings,
+  EscalationQueue,
+  EscalationsListParams,
   ExchangeTokenRequest,
   FirstSteps,
   GmailClient,
@@ -90,9 +99,11 @@ import type {
   ProductCreated,
   ProductList,
   ProductsListParams,
+  ProvideEscalationInformationRequest,
   PublicTenant,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
+  RedirectEscalationRequest,
   RefreshSessionRequest,
   RegisterAgentRequest,
   RegisterMailboxRequest,
@@ -103,6 +114,9 @@ import type {
   ReplyRequest,
   ReplyScheduled,
   ReplySettings,
+  RequestEscalationInformationRequest,
+  ResolveEscalationRequest,
+  ReturnEscalationRequest,
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
   SignInOptions,
@@ -118,6 +132,7 @@ import type {
   TeamsListParams,
   TicketAssignment,
   TicketDiscard,
+  TicketEscalationList,
   TicketList,
   TicketMessageRequest,
   TicketOpened,
@@ -908,6 +923,292 @@ return tasukeFetch<void>(getCompaniesRenameUrl(companyId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(renameCompanyRequest)
+  }
+);}
+
+
+
+export const getEscalationsListUrl = (params: EscalationsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/escalations?${stringifiedParams}` : `/v1/escalations`
+}
+
+export const escalationsList = async (params: EscalationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationQueue> => {
+
+  return tasukeFetch<EscalationQueue>(getEscalationsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getEscalationsGetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}`
+}
+
+export const escalationsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Escalation> => {
+
+  return tasukeFetch<Escalation>(getEscalationsGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getEscalationsNoteUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/notes`
+}
+
+export const escalationsNote = async (id: string,
+    escalationNoteRequest: EscalationNoteRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationNoteCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationNoteCreated>(getEscalationsNoteUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(escalationNoteRequest)
+  }
+);}
+
+
+
+export const getEscalationsProvideUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/provide-information`
+}
+
+export const escalationsProvide = async (id: string,
+    provideEscalationInformationRequest: ProvideEscalationInformationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationChange>(getEscalationsProvideUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(provideEscalationInformationRequest)
+  }
+);}
+
+
+
+export const getEscalationsRedirectUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/redirect`
+}
+
+export const escalationsRedirect = async (id: string,
+    redirectEscalationRequest: RedirectEscalationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationChange>(getEscalationsRedirectUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(redirectEscalationRequest)
+  }
+);}
+
+
+
+export const getEscalationsRequestUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/request-information`
+}
+
+export const escalationsRequest = async (id: string,
+    requestEscalationInformationRequest: RequestEscalationInformationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationInformationRequested> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationInformationRequested>(getEscalationsRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(requestEscalationInformationRequest)
+  }
+);}
+
+
+
+export const getEscalationsResolveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/resolve`
+}
+
+export const escalationsResolve = async (id: string,
+    resolveEscalationRequest: ResolveEscalationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationChange>(getEscalationsResolveUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(resolveEscalationRequest)
+  }
+);}
+
+
+
+export const getEscalationsReturnUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/return`
+}
+
+export const escalationsReturn = async (id: string,
+    returnEscalationRequest: ReturnEscalationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationChange>(getEscalationsReturnUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(returnEscalationRequest)
+  }
+);}
+
+
+
+export const getEscalationsTakeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/take`
+}
+
+export const escalationsTake = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+  return tasukeFetch<EscalationChange>(getEscalationsTakeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 
@@ -3085,6 +3386,63 @@ return tasukeFetch<TicketDiscard>(getTicketsDiscardUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(discardTicketRequest)
+  }
+);}
+
+
+
+export const getTicketEscalationsListUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/escalations`
+}
+
+export const ticketEscalationsList = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketEscalationList> => {
+
+  return tasukeFetch<TicketEscalationList>(getTicketEscalationsListUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketEscalationsEscalateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/escalations`
+}
+
+export const ticketEscalationsEscalate = async (id: string,
+    escalateTicketRequest: EscalateTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationCreated>(getTicketEscalationsEscalateUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(escalateTicketRequest)
   }
 );}
 
