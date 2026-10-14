@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
+import { CreateTeam } from '../src/products/application/create-team.js';
+import { expectOk } from './support/result.js';
+import { adminOf, SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
 
 /**
  * Escalations through the real wiring (ADR-0055, docs/04): the use cases, the Mongo stores, the ticket's synchronization in the same transaction, the validator of
@@ -16,7 +18,8 @@ describe('escalations through the app', () => {
   const statuses = async () => {
     const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
     const role = (syncRole: string) => catalog.statuses.find((s) => s.syncRole === syncRole)?.id as string;
-    return { IN_PROGRESS: role('REOPEN'), REVIEW: role('INTERNAL_REVIEW'), PENDING: role('PENDING_COMMUNICATION'), SOLVED: catalog.statuses.find((s) => s.category === 'SOLVED')?.id as string };
+    const category = (name: string) => catalog.statuses.find((s) => s.category === name)?.id as string;
+    return { IN_PROGRESS: role('REOPEN'), REVIEW: role('INTERNAL_REVIEW'), PENDING: role('PENDING_COMMUNICATION'), SOLVED: category('SOLVED'), WAITING: category('WAITING_CUSTOMER') };
   };
   const specialists = async (): Promise<string> => (await w.teamIdsOf(w.grace))[0] as string;
   /** Escalates the ticket and checks the status of the answer (an async helper cannot hand back an unsent request: awaiting it sends it). */
@@ -50,7 +53,8 @@ describe('escalations through the app', () => {
     // The moves of the ticket are the system's, recorded like any change of status; the escalation's events carry no text (golden rule 7).
     const moves = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-status-changed', aggregateId: toBinary(ticketId) }).toArray();
     expect(moves.map((row) => row['actor'] as unknown)).toEqual([{ type: 'SYSTEM', id: 'escalation-sync' }, { type: 'SYSTEM', id: 'escalation-sync' }]);
-    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }).toArray();
+    // In the order they were written: an aggregate's version orders its events, whatever order the store reads them in.
+    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }, { sort: { aggregateVersion: 1 } }).toArray();
     expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-taken', 'escalations.information-requested', 'escalations.information-provided', 'escalations.note-added', 'escalations.escalation-resolved']);
     expect(JSON.stringify(events)).not.toMatch(/Canary|Duplicated|Which card|Visa|Refund/);
   });
@@ -61,12 +65,30 @@ describe('escalations through the app', () => {
     await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.IN_PROGRESS }).expect(200); // the help desk may work on it meanwhile
     const refused = await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.SOLVED }).expect(409);
     expect(w.problem(refused)).toMatchObject({ code: 'TRANSITION_VALIDATION_FAILED' });
+    // Out of the REOPEN status before the return, so that only the return can bring the ticket back to it.
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.WAITING }).expect(200);
 
     await act(escalationId, 'return', w.agent(w.grace), { reason: 'Not ours' }).expect(200);
     expect(await statusOf(ticketId)).toEqual(toBinary(status.IN_PROGRESS));
+    const moves = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-status-changed', aggregateId: toBinary(ticketId) }, { sort: { aggregateVersion: 1 } }).toArray();
+    expect(moves.at(-1)).toMatchObject({ actor: { type: 'SYSTEM', id: 'escalation-sync' }, payload: { fromStatusId: status.WAITING, toStatusId: status.IN_PROGRESS } });
     await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.SOLVED }).expect(200);
     // A SOLVED ticket takes no escalation: the help desk reopens it first.
     expect(w.problem(await escalate(ticketId, 409))).toMatchObject({ code: 'TICKET_NOT_ESCALATABLE' });
+  });
+
+  it('redirects an escalation to another specialist team of the product: the escalation moves to its queue and the ticket stays in review', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    const technology = expectOk(await w.app.get(CreateTeam).execute({ actor: adminOf(w.productA), productId: w.productA, name: 'Tecnología', level: 3 })).teamId;
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+
+    expect((await act(escalationId, 'redirect', w.agent(w.grace), { teamId: technology, reason: 'A system error' }).expect(200)).body).toEqual({ escalationId, state: 'PENDING' });
+
+    const view = escalationSchema.parse((await w.as(w.http.get(`/v1/escalations/${escalationId}`), w.agent(w.ada)).expect(200)).body);
+    expect(view).toMatchObject({ teamId: technology, level: 3, redirectCount: 1, state: 'PENDING' });
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW));
+    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation', aggregateId: toBinary(escalationId) }, { sort: { aggregateVersion: 1 } }).toArray();
+    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-redirected']);
   });
 
   it('answers every refusal with a problem: 404 to who does not see, 403 to who sees and may not, 422 for a bad target, 409 for the state', async () => {
