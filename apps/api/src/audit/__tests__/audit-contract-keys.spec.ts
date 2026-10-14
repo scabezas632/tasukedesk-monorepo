@@ -21,6 +21,7 @@ const registries: Record<string, z.ZodType> = {
   ...productsWorkflowEventSchemas,
   ...productsTopicEventSchemas,
   ...ticketingEventSchemas,
+  ...escalationsEventSchemas,
 };
 
 interface ObjectSchema {
