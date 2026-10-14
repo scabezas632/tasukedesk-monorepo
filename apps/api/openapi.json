@@ -3314,7 +3314,10 @@
         "enum": [
           "TICKET_ASSIGNED",
           "CUSTOMER_MESSAGE",
-          "ESCALATION_OPENED"
+          "ESCALATION_OPENED",
+          "ESCALATION_INFORMATION_REQUESTED",
+          "ESCALATION_RESOLVED",
+          "ESCALATION_RETURNED"
         ],
         "type": "string"
       },
