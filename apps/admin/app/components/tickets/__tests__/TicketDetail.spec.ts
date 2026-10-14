@@ -398,6 +398,18 @@ describe('a ticket whose fresh copy cannot be read', () => {
   });
 });
 
+describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
+  it('opens the escalate dialog of the escalations panel', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    await wrapper.get('[data-part="escalate"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('dialog[open]').text()).toContain(es.escalations.dialog.escalate.title);
+    wrapper.unmount();
+  });
+});
+
 describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
   it('is read only: it says so, and offers no reply, no note, no move and no edit', async () => {
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });

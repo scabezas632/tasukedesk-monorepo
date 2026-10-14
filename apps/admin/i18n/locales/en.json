@@ -1998,6 +1998,7 @@
     }
   },
   "escalations": {
+    "stale": "We could not refresh the escalations: what you see may be out of date.",
     "state": {
       "PENDING": "Pending",
       "IN_PROGRESS": "In progress",

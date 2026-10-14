@@ -1998,6 +1998,7 @@
     }
   },
   "escalations": {
+    "stale": "No pudimos actualizar las derivaciones: lo que ves puede no estar al día.",
     "state": {
       "PENDING": "Pendiente",
       "IN_PROGRESS": "En curso",

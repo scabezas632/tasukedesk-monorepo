@@ -27,6 +27,8 @@ const id = computed(() => (typeof route.params.id === 'string' ? route.params.id
 const escalation = ref<Escalation>();
 const status = ref<'loading' | 'ready' | 'error'>('loading');
 const error = ref<unknown>();
+/** A quiet read after a change failed: the escalation stays in view with a notice that it may be out of date, never an error in its place (the change was made). */
+const stale = ref(false);
 /** The tickets of the escalation by id: their number, or `null` when the agent cannot read them now. */
 const tickets = ref<Record<string, { number: string; subject: string | null } | null>>({});
 let generation = 0;
@@ -39,6 +41,7 @@ async function load(quietly = false): Promise<void> {
     if (mine !== generation) return;
     escalation.value = found;
     status.value = 'ready';
+    stale.value = false;
     const named = await Promise.all(
       found.ticketIds.map(async (ticketId) => {
         try {
@@ -53,10 +56,18 @@ async function load(quietly = false): Promise<void> {
   } catch (failure) {
     if (mine !== generation) return;
     error.value = failure;
-    status.value = 'error';
+    if (quietly && status.value === 'ready' && escalation.value !== undefined) stale.value = true;
+    else status.value = 'error';
   }
 }
-watch(id, () => void load(), { immediate: true });
+watch(
+  id,
+  () => {
+    stale.value = false;
+    void load();
+  },
+  { immediate: true },
+);
 
 const runner = createEscalationRunner({
   api: (url, options) => api(url, options as never),
@@ -112,6 +123,20 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
       </template>
     </UiState>
     <template v-else>
+      <p
+        v-if="stale"
+        class="escalation-page__stale"
+        role="status"
+        data-part="stale"
+      >
+        {{ t('escalations.stale') }}
+        <UiButton
+          variant="secondary"
+          @click="load(true)"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </p>
       <EscalationCard
         :escalation="escalation"
         :me="agent"
@@ -184,6 +209,16 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+.escalation-page__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
 }
 
 .escalation-page__muted {

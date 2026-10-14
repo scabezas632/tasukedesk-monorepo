@@ -29,15 +29,17 @@ export function createEscalationRunner({ api, notify, onChanged }: { readonly ap
     state.busy = true;
     state.error = undefined;
     const request = escalationRequestOf(escalationId, action);
+    /** Only the dialog that sent the action takes its outcome; another one the agent opened meanwhile stays as it is. */
+    const ownDialog = (): boolean => state.dialog?.escalationId === escalationId && state.dialog.kind === action.kind;
     try {
       await api(request.url, request.body === undefined ? { method: 'POST' } : { method: 'POST', body: request.body });
-      state.dialog = undefined;
+      if (ownDialog()) state.dialog = undefined;
       notify({ kind: 'success', key: request.successKey });
       onChanged();
       return true;
     } catch (error) {
       const code = problemCode(error);
-      if (state.dialog?.escalationId === escalationId && state.dialog.kind === action.kind) state.error = code;
+      if (ownDialog()) state.error = code;
       else notify({ kind: 'error', code });
       if (STALE_CODES.has(code)) onChanged();
       return false;

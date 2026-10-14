@@ -157,6 +157,59 @@ describe('working an escalation from the ticket', () => {
   });
 });
 
+describe('reading the escalations again after a change', () => {
+  it('keeps what it showed when the quiet read after a change fails, and says it may be out of date until a retry reads it', async () => {
+    let failReads = false;
+    const api = vi.fn((url: string, options?: { method?: string }) => {
+      if ((options?.method ?? 'GET') !== 'GET') return Promise.resolve({ escalationId: 'e1', state: 'IN_PROGRESS' });
+      return failReads ? Promise.reject(Object.assign(new Error('down'), { data: { data: { code: 'API_UNAVAILABLE' } } })) : Promise.resolve({ items: [escalation()] });
+    });
+    Object.assign(globalThis, { useApi: () => api });
+    const wrapper = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    failReads = true;
+    await wrapper.get('[data-part="take"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-escalation-id]')).toHaveLength(1);
+    expect(wrapper.find('[data-part="escalations"] [role="alert"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="stale"]').text()).toContain(es.escalations.stale);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+
+    failReads = false;
+    await wrapper.get('[data-part="stale"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="stale"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('still tells the ticket it changed when the agent moved to another ticket while the escalation was on its way', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    const api = vi.fn((url: string, options?: { method?: string }) => {
+      calls.push({ url, method: options?.method ?? 'GET' });
+      if ((options?.method ?? 'GET') === 'GET') return Promise.resolve({ items: [] });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    Object.assign(globalThis, { useApi: () => api });
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    (wrapper.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
+    await wrapper.get('#escalate-team').setValue('tech');
+    const [reason, summary] = wrapper.findAll('dialog input, dialog textarea');
+    await reason!.setValue('Motivo');
+    await summary!.setValue('Resumen');
+    await wrapper.get('dialog form').trigger('submit');
+    await wrapper.setProps({ ticket: deskTicket({ id: 'tk2' }) });
+    finish({ escalationId: 'e1' });
+    await flushPromises();
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+    expect(calls.filter((call) => call.method === 'GET').map((call) => call.url)).toEqual(['/api/tickets/tk1/escalations', '/api/tickets/tk2/escalations']);
+    wrapper.unmount();
+  });
+});
+
 describe('the panel when the agent came for it', () => {
   it('takes the focus once the escalations are there (a notice of a new escalation)', async () => {
     stored = [escalation()];

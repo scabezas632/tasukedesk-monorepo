@@ -159,6 +159,25 @@ describe('the page of one escalation', () => {
     wrapper.unmount();
   });
 
+  it('keeps the escalation in view after a change whose quiet refresh fails, and says it may be out of date until a retry reads it', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['POST /api/escalations/e1/take'] = () => ({ escalationId: 'e1', state: 'IN_PROGRESS' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    answers['GET /api/escalations/e1'] = refusal('API_UNAVAILABLE');
+    await wrapper.get('[data-part="take"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('h2').text()).toBe('Derivación a Tecnología');
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="stale"]').text()).toContain(es.escalations.stale);
+
+    answers['GET /api/escalations/e1'] = () => escalation({ state: 'IN_PROGRESS', takerId: 'tomas' });
+    await wrapper.get('[data-part="stale"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="stale"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('says it cannot be found when the API answers so', async () => {
     answers['GET /api/escalations/e1'] = refusal('ESCALATION_NOT_FOUND');
     const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });

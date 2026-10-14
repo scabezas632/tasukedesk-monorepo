@@ -44,8 +44,10 @@ test.describe('the escalations', () => {
 
     await test.step('the help desk escalates the ticket from the ticket itself', async () => {
       await signIn(page, world.agent);
+      const escalationsRead = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/tickets/${ticket.id}/escalations`);
       await page.goto(`/inbox/${ticket.id}`);
       await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
+      expect((await escalationsRead).ok()).toBe(true); // the panel has its answer: no panel now is the empty state, not a read still on its way
       await expect(panel(page)).toHaveCount(0); // a ticket without escalations shows no panel
       await detail(page).getByRole('button', { name: message('escalations.panel.escalate') }).click();
       const escalate = dialog(page, 'escalations.dialog.escalate.title');

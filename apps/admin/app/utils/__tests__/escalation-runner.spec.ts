@@ -54,6 +54,38 @@ describe('the actions on an escalation', () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  it('announces a refusal in a toast when its dialog was closed while the request was on its way', async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const { notify, actions } = runner(() => new Promise((_resolve, reject) => (refuse = reject)));
+    actions.open('e1', 'resolve');
+    const running = actions.run('e1', { kind: 'resolve', text: 'Corregido' });
+    actions.close();
+    refuse(refusal('INVALID_ESCALATION_TRANSITION'));
+    expect(await running).toBe(false);
+    expect(actions.state.error).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'INVALID_ESCALATION_TRANSITION' });
+  });
+
+  it('never puts a refusal, nor its success, on the dialog of another escalation or action opened meanwhile', async () => {
+    let settle: { resolve: (value: unknown) => void; reject: (error: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
+    const { notify, actions } = runner(() => new Promise((resolve, reject) => (settle = { resolve, reject })));
+    actions.open('e1', 'resolve');
+    const refused = actions.run('e1', { kind: 'resolve', text: 'Corregido' });
+    actions.open('e2', 'note');
+    settle.reject(refusal('ESCALATION_LIMIT_REACHED'));
+    expect(await refused).toBe(false);
+    expect(actions.state.dialog).toEqual({ escalationId: 'e2', kind: 'note' });
+    expect(actions.state.error).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'ESCALATION_LIMIT_REACHED' });
+
+    actions.open('e1', 'resolve');
+    const done = actions.run('e1', { kind: 'resolve', text: 'Corregido' });
+    actions.open('e1', 'return');
+    settle.resolve({});
+    expect(await done).toBe(true);
+    expect(actions.state.dialog).toEqual({ escalationId: 'e1', kind: 'return' });
+  });
+
   it('runs one action at a time', async () => {
     let finish: (value: unknown) => void = () => undefined;
     const { api, actions } = runner(() => new Promise((resolve) => (finish = resolve)));

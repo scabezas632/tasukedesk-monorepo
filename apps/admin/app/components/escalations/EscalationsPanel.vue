@@ -28,6 +28,8 @@ const heading = useTemplateRef<HTMLElement>('heading');
 const items = ref<Escalation[]>([]);
 const status = ref<'loading' | 'ready' | 'error'>('loading');
 const error = ref<unknown>();
+/** A quiet read after a change failed: what is shown stays, with a notice that it may be out of date, instead of an error in its place. */
+const stale = ref(false);
 let generation = 0;
 
 async function load(ticketId: string, quietly = false): Promise<void> {
@@ -38,10 +40,12 @@ async function load(ticketId: string, quietly = false): Promise<void> {
     if (mine !== generation) return;
     items.value = answer?.items ?? [];
     status.value = 'ready';
+    stale.value = false;
   } catch (failure) {
     if (mine !== generation) return;
     error.value = failure;
-    if (!quietly) status.value = 'error';
+    if (quietly && status.value === 'ready') stale.value = true;
+    else status.value = 'error';
   }
 }
 
@@ -73,11 +77,11 @@ async function escalate(request: { teamId: string; reason: string; summary: stri
   escalateError.value = undefined;
   try {
     await api(`/api/tickets/${encodeURIComponent(ticketId)}/escalations`, { method: 'POST', body: request });
+    emit('changed'); // the API may have moved the ticket's status even when the agent is on another ticket by now
     if (ticketId !== props.ticket.id) return;
     escalating.value = false;
     notify({ kind: 'success', key: 'escalations.toast.created' });
     void load(ticketId, true);
-    emit('changed');
   } catch (failure) {
     if (ticketId === props.ticket.id) escalateError.value = problemCode(failure);
   } finally {
@@ -89,6 +93,7 @@ watch(
   () => props.ticket.id,
   (id) => {
     items.value = [];
+    stale.value = false;
     escalating.value = false;
     runner.close();
     void load(id);
@@ -124,7 +129,7 @@ const submitAction = (action: EscalationAction): void => {
 <template>
   <!-- Only a ticket with escalations (or one whose escalations could not be read) shows the panel: the first message of any other stays right under the actions. -->
   <section
-    v-if="status === 'error' || items.length > 0"
+    v-if="status === 'error' || stale || items.length > 0"
     id="escalations"
     class="escalations"
     data-part="escalations"
@@ -152,8 +157,22 @@ const submitAction = (action: EscalationAction): void => {
         </UiButton>
       </template>
     </UiState>
+    <p
+      v-if="status !== 'error' && stale"
+      class="escalations__stale"
+      role="status"
+      data-part="stale"
+    >
+      {{ t('escalations.stale') }}
+      <UiButton
+        variant="secondary"
+        @click="load(ticket.id, true)"
+      >
+        {{ t('common.retry') }}
+      </UiButton>
+    </p>
     <ul
-      v-else
+      v-if="status !== 'error'"
       class="escalations__list"
     >
       <li
@@ -225,6 +244,16 @@ const submitAction = (action: EscalationAction): void => {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.escalations__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
 }
 
 .escalations__open {
