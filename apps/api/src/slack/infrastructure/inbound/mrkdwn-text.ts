@@ -17,8 +17,9 @@ const textOf = (target: string, label: string | undefined): string => {
 const unlabeledSpecial = (command: string): string => {
   const [kind = command, argument] = command.split('^');
   if (kind === 'date') {
-    const seconds = Number(argument);
-    return Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString().replace('.000Z', 'Z') : command;
+    const instant = new Date(Number(argument) * 1000);
+    // A crafted number past what a Date holds (finite, but beyond ±8.64e15 ms) makes an invalid date: its raw command, never a RangeError.
+    return Number.isNaN(instant.getTime()) ? command : instant.toISOString().replace('.000Z', 'Z');
   }
   if (kind === 'subteam' && argument !== undefined && argument !== '') return `@${argument}`;
   return `@${kind}`;

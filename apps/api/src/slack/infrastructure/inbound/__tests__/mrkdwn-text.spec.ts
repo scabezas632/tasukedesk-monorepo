@@ -13,6 +13,9 @@ describe('the plain text of Slack mrkdwn', () => {
     ['broadcasts and groups', '<!here> <!channel> <!subteam^S01|@billing>', '@here @channel @billing'],
     ['dates, by their fallback', 'due <!date^1760000000^{date}|13 Oct>', 'due 13 Oct'],
     ['dates without a fallback, by their instant', 'due <!date^1760000000^{date}>', 'due 2025-10-09T08:53:20Z'],
+    // A crafted instant outside what a Date holds (±8.64e15 ms) keeps the raw command instead of throwing a RangeError.
+    ['a date past the range of an instant, as written', 'due <!date^99999999999999999^{date}>', 'due date^99999999999999999^{date}'],
+    ['a date before the range of an instant, as written', 'due <!date^-9000000000000^{date}>', 'due date^-9000000000000^{date}'],
     ['groups without a name, by their id', 'ask <!subteam^S01>', 'ask @S01'],
     ['the escaped characters, last', 'a &lt; b &amp;&amp; c &gt; d &amp;lt;', 'a < b && c > d &lt;'],
   ])('turns %s into text', (_, mrkdwn, text) => {
