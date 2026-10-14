@@ -4,7 +4,7 @@
 - Fecha: 2026-10-13
 - Modifica a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§6: las acciones de la derivación en
   Slack dentro del piloto)
-- Modificada por: ADR-0056 ([notas desde los dos lados](0056-notas-y-avisos-de-la-derivacion.md), §1 y §6)
+- Modificada por: ADR-0056 ([notas desde los dos lados y acciones de la mesa de ayuda en Slack](0056-notas-y-avisos-de-la-derivacion.md), §1, §6 y §7)
 - Precisa: [ADR-0004](0004-redireccion-de-derivaciones.md) (límite y destino de la redirección),
   [ADR-0017](0017-roles-y-permisos.md) (quién actúa sobre una derivación y qué ve el especialista),
   [ADR-0020](0020-valores-iniciales-de-un-producto.md) (cómo se mueve el ticket con varias derivaciones abiertas)

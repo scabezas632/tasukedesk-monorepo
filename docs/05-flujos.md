@@ -145,6 +145,9 @@ producto y del equipo (nunca en un canal `external`). Una derivación cerrada no
 respuesta formales siguen siendo «Solicitar información» y «Responder a la derivación», que mueven su estado. El agente
 asignado al ticket recibe un aviso en la campana cuando el especialista pide información, y cuando la derivación se
 resuelve o se devuelve (salvo que lo haya hecho él); el aviso abre el panel de derivaciones del ticket.
+En Slack, la mesa de ayuda agrega notas y responde a la derivación con los botones de los pasos de la derivación en el
+hilo del ticket del canal del producto, sin entrar a los canales de los equipos. En el panel, «Mis derivaciones» lista
+las derivaciones abiertas de sus tickets (asignados a ella o de todo su equipo), primero las que esperan información.
 
 **Varias derivaciones abiertas (ADR-0055 §5):** el ticket sigue en el estado con el rol `INTERNAL_REVIEW` mientras
 tenga al menos una abierta (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`); cerrar una que no es la última no lo

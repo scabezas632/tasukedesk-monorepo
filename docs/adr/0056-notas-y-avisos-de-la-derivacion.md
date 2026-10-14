@@ -2,7 +2,8 @@
 
 - Estado: Aceptada (2026-10-14)
 - Fecha: 2026-10-14
-- Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1 y §6: quién agrega notas a una derivación)
+- Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1 y §6: quién agrega notas a una derivación;
+  §7: responder a la derivación y agregarle notas desde Slack)
 - Complementa: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§6: lo escrito en un hilo de Slack) y
   [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§7: la derivación en Slack)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
@@ -20,7 +21,10 @@ de la campana ([03](../03-modelo-de-dominio.md), SP-17) solo cubren al equipo de
 
 En Slack, lo escrito en el hilo del ticket en el canal de un equipo se intenta guardar como nota interna del ticket;
 el especialista no puede (lee el ticket en solo lectura, ADR-0055 §6) y recibe un rechazo. El dueño del producto
-decidió los tres puntos de este ADR de forma explícita (2026-10-14).
+decidió los puntos de este ADR de forma explícita (2026-10-14); los puntos 4 y 5 se sumaron el mismo día.
+
+Para seguir sus derivaciones desde Slack, la mesa de ayuda tendría que entrar a los canales de los equipos
+especialistas, y en el panel no tiene una vista de las derivaciones de sus tickets: las busca ticket por ticket.
 
 ## Decisión
 
@@ -68,6 +72,35 @@ decidió los tres puntos de este ADR de forma explícita (2026-10-14).
   de la nota (una derivación es interna). Una nota escrita desde un hilo de Slack no se repite en ese mismo canal (ya
   está escrita ahí), igual que las notas del ticket.
 
+### 4. Slack: la mesa de ayuda actúa sobre la derivación desde el hilo del ticket
+- En el hilo del ticket en el **canal del producto**, cada paso de una derivación que la deja abierta (derivada,
+  tomada, información pedida, información respondida, redirigida) se publica con botones para la mesa de ayuda:
+  **«Nota a la derivación»** (modal con la derivación y el texto; `AddEscalationNote`) y, cuando el paso es una
+  solicitud de información, **«Responder a la derivación»** (modal con la derivación y la respuesta;
+  `ProvideEscalationInformation`). Así la mesa de ayuda nunca necesita entrar a los canales de los equipos.
+- El modal ofrece las derivaciones **abiertas** del ticket que el agente puede leer, con el equipo y el estado, y
+  preselecciona la del paso; para responder, solo las que están en `AWAITING_INFORMATION`. Si no queda ninguna (se
+  cerraron, o ya se respondió), la persona recibe un mensaje efímero y no se abre el modal. Los botones de un paso viejo
+  siguen en el mensaje: el caso de uso decide igual que desde el panel (mesa de ayuda dueña, derivación abierta o
+  esperando información) y un rechazo se cuenta por su código.
+- **Canales compartidos (`external`):** sin botones y sin ejecutar nada, como siempre (regla de oro 2); un canal
+  `external` tampoco recibe los pasos de una derivación.
+- Modifica ADR-0055 §7, que dejaba «responder a la derivación» solo en el panel.
+
+### 5. Panel: «Mis derivaciones»
+- Una página del panel para la mesa de ayuda lista las derivaciones **abiertas** de los tickets que el agente trabaja
+  como mesa de ayuda: por defecto, las de los tickets **asignados a él**; con un filtro, las de **todos los tickets de
+  sus equipos de mesa de ayuda** (los equipos dueños, `ownerTeamId`, de los que es miembro).
+- Orden: primero las que esperan a la mesa de ayuda (`AWAITING_INFORMATION`), después las demás; dentro de cada grupo,
+  la más vieja primero (la que lleva más tiempo abierta). Columnas: número del ticket, asunto, equipo destino, estado y
+  antigüedad. Cada fila abre el ticket con su panel de derivaciones (`/inbox/<ticket>#escalations`).
+- API: `GET /v1/me/escalations?scope=assigned|team` (`ListMyHelpDeskEscalations`), solo para agentes, con páginas por
+  cursor (25 por defecto, 1 a 100) y filas sin textos (como la cola de un equipo). La autorización está en el caso de
+  uso: solo derivaciones cuyo equipo dueño es un equipo del agente con rol en el producto. «Asignados a mí» se resuelve
+  con los tickets abiertos asignados al agente que informa el contexto de tickets.
+- El panel muestra la entrada «Mis derivaciones» en la navegación a los agentes que son de algún equipo de mesa de
+  ayuda. Cubre el pendiente «Derivadas a mi equipo».
+
 ## Consecuencias
 - La mesa de ayuda puede darle contexto al especialista sin esperar una pregunta, y el especialista puede seguir la
   conversación en notas; la pregunta y la respuesta formales (`RequestInformation` y `ProvideEscalationInformation`)
@@ -79,6 +112,8 @@ decidió los tres puntos de este ADR de forma explícita (2026-10-14).
 - En Slack, el especialista deja de recibir un rechazo al escribir en el hilo de su equipo: lo escrito es una nota de la
   derivación, visible en los dos hilos y en el panel.
 - La regla de visibilidad de los hilos no cambia: lo interno nunca llega a un canal `external`.
+- La mesa de ayuda trabaja sus derivaciones desde el hilo del ticket en Slack (notas y respuestas) y las sigue en el
+  panel desde «Mis derivaciones», sin entrar a los canales de los equipos ni recorrer ticket por ticket.
 
 ## Alternativas consideradas
 - **Avisar a todo el equipo dueño cuando el ticket no tiene asignado:** ruido para una mesa de ayuda grande; se deja

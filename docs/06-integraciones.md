@@ -112,8 +112,15 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
 - **Botones del hilo de la derivación** (canal del equipo): **Tomar derivación** (`TakeEscalation`), **Solicitar
   información** (modal con la pregunta; `RequestEscalationInformation`), **Devolver** (modal con el motivo;
   `ReturnEscalation`) y **Redirigir** (modal con otro equipo especialista del producto y el motivo;
-  `RedirectEscalation`). Actúan sobre la derivación abierta del ticket en el equipo de ese canal. Resolver y responder
-  a la derivación se hacen desde el panel.
+  `RedirectEscalation`). Actúan sobre la derivación abierta del ticket en el equipo de ese canal. Resolver se hace
+  desde el panel.
+- **Botones de la mesa de ayuda en el hilo del ticket** (canal del producto, ADR-0056 §4): cada paso de una derivación
+  que la deja abierta (derivada, tomada, información pedida y respondida, redirigida) se publica con **Nota a la
+  derivación** (modal con la derivación y el texto; `AddEscalationNote`) y, en una solicitud de información, con
+  **Responder a la derivación** (modal con la derivación y la respuesta; `ProvideEscalationInformation`). El modal
+  ofrece las derivaciones abiertas del ticket que el agente puede leer (para responder, solo las que esperan
+  información) y preselecciona la del paso; si no queda ninguna, un mensaje efímero lo dice. Nunca en un canal
+  `external`.
 - **Errores.** Un rechazo del caso de uso se muestra por su código (`errors.<code>` en español o inglés), nunca con el
   mensaje interno; un código sin texto propio muestra un mensaje genérico. El log guarda el código, nunca lo escrito.
 
