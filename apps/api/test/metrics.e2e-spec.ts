@@ -20,6 +20,9 @@ describe('operational metrics (SP-14): an internal port of their own, in the Pro
     // No runner here: a due task stays due, and the backlog gauge has something to report (read before the first scrape: the gauges cache 15 s).
     testApp = await createTestApp({ metrics: { enabled: true, host: '127.0.0.1', port: 0 }, scheduler: { enabled: false } });
     await testApp.get<Scheduler>(SCHEDULER).schedule({ type: 'metrics.probe', payload: {}, runAt: new Date(Date.now() - 60_000) });
+    // The probe of the attachment store runs at boot without holding it: under load the first scrape could come before it ends, and the gauges cache what
+    // that scrape read. The readiness check awaits the probe, so the gauge has its outcome before any scrape.
+    await request(testApp.app.getHttpServer()).get('/v1/health/ready').expect(200);
     const port = testApp.app.get(MetricsLifecycle).port;
     if (port === undefined) throw new Error('The metrics server did not start');
     scrape = async () => {
