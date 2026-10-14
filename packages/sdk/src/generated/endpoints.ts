@@ -87,6 +87,7 @@ import type {
   Me,
   MessageCreated,
   MoveTopicRequest,
+  MyEscalationsListParams,
   MyNotificationsListParams,
   MyTicketsListParams,
   NoteRequest,
@@ -1966,6 +1967,34 @@ export const getMeGetUrl = () => {
 export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<Me> => {
 
   return tasukeFetch<Me>(getMeGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyEscalationsListUrl = (params?: MyEscalationsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/escalations?${stringifiedParams}` : `/v1/me/escalations`
+}
+
+export const myEscalationsList = async (params?: MyEscalationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationQueue> => {
+
+  return tasukeFetch<EscalationQueue>(getMyEscalationsListUrl(params),
   {
     ...options,
     method: 'GET'

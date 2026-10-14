@@ -2947,6 +2947,28 @@ limit?: number;
 cursor?: string;
 };
 
+export type MyEscalationsListParams = {
+scope?: MyEscalationsListScope;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type MyEscalationsListScope = typeof MyEscalationsListScope[keyof typeof MyEscalationsListScope];
+
+
+export const MyEscalationsListScope = {
+  assigned: 'assigned',
+  team: 'team',
+} as const;
+
 export type MyNotificationsListParams = {
 /**
  * @minimum 1
