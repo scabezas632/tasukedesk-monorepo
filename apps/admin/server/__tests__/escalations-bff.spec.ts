@@ -94,6 +94,15 @@ describe('the queue of a team', () => {
     expect(await response.json()).toEqual({ items: [summary(ESCALATION, OTHER_TICKET)], nextCursor: null, tickets: { [OTHER_TICKET]: null } });
   });
 
+  it('fails the page when a ticket cannot be read for any reason but not found, instead of showing it as out of reach', async () => {
+    api.stub('GET', `/v1/escalations?teamId=${TEAM}`, { status: 200, body: { items: [summary(ESCALATION, TICKET), summary(SECOND, OTHER_TICKET)], nextCursor: null } });
+    api.stub('GET', `/v1/tickets/${TICKET}`, { status: 200, body: { viewer: 'AGENT', id: TICKET, number: 'IBU-7', subject: null, priority: 'LOW' } });
+    api.stub('GET', `/v1/tickets/${OTHER_TICKET}`, { status: 503, code: 'API_UNAVAILABLE' });
+    const response = await send(jar, `/api/escalations?teamId=${TEAM}`);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ data: { code: 'API_UNAVAILABLE' } });
+  });
+
   it('refuses a queue without a team, with a state the API does not have, or with a field it does not know, without asking the API', async () => {
     expect((await send(jar, '/api/escalations')).status).toBe(422);
     expect((await send(jar, `/api/escalations?teamId=${TEAM}&state=OPEN`)).status).toBe(422);
