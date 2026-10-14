@@ -55,4 +55,13 @@ describe('the mrkdwn of the threads', () => {
     expect(en.reply({ kind: 'ASSIGNED', assigneeName: 'Ada Lovelace' })).toBe(':bust_in_silhouette: Assigned to Ada Lovelace');
     expect(en.reply({ kind: 'TRIAGED_AWAY', productName: 'Product A' })).toBe(":arrow_right: Classified into Product A: it continues in the product's channel");
   });
+  it('tells each step of an escalation in a line, in both languages, with nothing a person wrote', () => {
+    const en = new MrkdwnThreadComposer('en', 'https://desk.example.com');
+    const events = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;
+    const lines = events.map((event) => es.reply({ kind: 'ESCALATION', event }));
+    expect(lines[0]).toBe(':arrow_heading_up: Ticket derivado a un equipo especialista');
+    expect(en.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Escalation resolved: the help desk has something to tell the customer');
+    expect(new Set(lines).size).toBe(events.length);
+    for (const event of events) expect(en.reply({ kind: 'ESCALATION', event })).not.toBe('');
+  });
 });

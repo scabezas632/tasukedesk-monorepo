@@ -5,6 +5,7 @@ import type { RetryPolicy, ScheduledTaskHandler, ScheduledTaskRun } from '../../
 import { STATUS_CATEGORIES } from '../../../shared/kernel/status-category.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { PostSlackThreadUpdate, SlackThreadUpdate } from '../../application/post-slack-thread-update.js';
+import { ESCALATION_STEPS } from '../../application/ports/slack-threads.js';
 import { POST_SLACK_THREAD_UPDATE_TASK } from './slack-thread-events.handler.js';
 
 const id = z.uuid();
@@ -12,6 +13,8 @@ const updateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['OPENED', 'TRIAGED', 'ASSIGNED', 'REOPENED', 'DISCARDED']), ticketId: id }),
   z.strictObject({ kind: z.literal('STATUS_CHANGED'), ticketId: id, to: z.enum(STATUS_CATEGORIES as [StatusCategory, ...StatusCategory[]]) }),
   z.strictObject({ kind: z.enum(['CUSTOMER_MESSAGE', 'INTERNAL_NOTE', 'REPLY_SENT']), ticketId: id, messageId: id }),
+  z.strictObject({ kind: z.literal('TEAM_THREAD'), ticketId: id, teamId: id }),
+  z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, event: z.enum(ESCALATION_STEPS) }),
 ]);
 
 /** The schema and `SlackThreadUpdate` must say the same: a kind added to one and not the other fails the type check here, not every task at runtime. */

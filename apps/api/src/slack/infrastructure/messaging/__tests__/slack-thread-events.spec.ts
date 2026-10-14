@@ -42,6 +42,25 @@ describe('the Slack thread events', () => {
     expect(scheduler.tasks).toEqual([{ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT }]);
   });
 
+  // SP-18 (docs/06): an escalation opens the thread of the ticket in the channel of the team it reaches, and every step of it is told in the ticket's thread.
+  const TEAM = '00000000-0000-7000-8000-0000000000b2';
+  const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b3';
+  const ESCALATION = { escalationId: '00000000-0000-7000-8000-0000000000e9', productId: PRODUCT, ticketIds: [TICKET] };
+  const escalationEnvelope = (type: string, payload: Record<string, unknown>) => ({ ...envelope(type, payload), aggregateType: 'Escalation', aggregateId: ESCALATION.escalationId });
+  it.each([
+    ['escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' }]],
+    ['escalations.escalation-redirected', { ...ESCALATION, fromTeamId: OTHER_TEAM, teamId: TEAM, level: 3, redirectCount: 1 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, event: 'REDIRECTED' }]],
+    ['escalations.escalation-taken', { ...ESCALATION, teamId: TEAM, level: 2, agentId: AGENT }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'TAKEN' }]],
+    ['escalations.information-requested', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'INFORMATION_REQUESTED' }]],
+    ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'INFORMATION_PROVIDED' }]],
+    ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]],
+    ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RETURNED' }]],
+  ])('schedules the posts of %s, with ids only', async (type, payload, updates) => {
+    const scheduler = new RecordingScheduler();
+    await new SlackThreadEventsHandler(scheduler, () => true).handle(escalationEnvelope(type, payload));
+    expect(scheduler.tasks).toEqual(updates.map((update) => ({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT })));
+  });
+
   it('subscribes to a reply on its delivery, never on its scheduling (golden rule 4)', () => {
     const handler = new SlackThreadEventsHandler(new RecordingScheduler(), () => true);
     expect(handler.eventTypes).toContain('ticketing.reply-delivered');
@@ -70,6 +89,14 @@ describe('the Slack post task', () => {
     const seen: Array<[SlackThreadUpdate, string]> = [];
     expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'OPENED', ticketId: TICKET }))).toEqual({ kind: 'COMPLETED' });
     expect(seen).toEqual([[{ kind: 'OPENED', ticketId: TICKET }, 'task-1']]);
+  });
+
+  it('accepts the escalation updates and refuses one with an event it does not know', async () => {
+    const seen: Array<[SlackThreadUpdate, string]> = [];
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }))).toEqual({ kind: 'COMPLETED' });
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen.map(([update]) => update)).toEqual([{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }, { kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'REOPENED' }))).rejects.toThrow(PermanentHandlerError);
   });
 
   it('pauses without spending an attempt for a wait, and retries a fault', async () => {

@@ -4,7 +4,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** How far before an unanswered parent post its search in the channel starts: the post left at most one client timeout earlier. */
 const UNCERTAIN_LOOKBACK_MS = 60_000;
@@ -19,13 +19,20 @@ export type SlackThreadUpdate =
   | { readonly kind: 'STATUS_CHANGED'; readonly ticketId: string; readonly to: StatusCategory }
   | { readonly kind: 'REOPENED'; readonly ticketId: string }
   | { readonly kind: 'DISCARDED'; readonly ticketId: string }
-  | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly ticketId: string; readonly messageId: string };
+  | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly ticketId: string; readonly messageId: string }
+  /** SP-18: an escalation reached a team (opened or redirected to it): the ticket's thread in that team's channel. */
+  | { readonly kind: 'TEAM_THREAD'; readonly ticketId: string; readonly teamId: string }
+  /** SP-18: a step of an escalation of the ticket, told in the ticket's thread. */
+  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly event: EscalationStep };
 
 /** `DONE`: nothing more to do (posted, or nothing to post). `WAIT`: run again at `until` (the channel's pace, a 429, another run opening the thread). `RETRY`: Slack failed. */
 export type ThreadOutcome = { readonly kind: 'DONE' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'RETRY' };
 
 const DONE: ThreadOutcome = { kind: 'DONE' };
 const RETRY: ThreadOutcome = { kind: 'RETRY' };
+
+/** The outcome of a run, without the ts of a thread it opened (a task needs the outcome only). */
+const outcomeOf = (opened: ThreadOutcome): ThreadOutcome => (opened.kind === 'WAIT' ? { kind: 'WAIT', until: opened.until } : { kind: opened.kind });
 
 export interface PostSlackThreadUpdateDeps {
   /** Whether the installation has a Slack app connected (ADR-0037: without one nothing is posted). */
@@ -61,6 +68,7 @@ export class PostSlackThreadUpdate {
 
   async execute(update: SlackThreadUpdate, claimant: string): Promise<ThreadOutcome> {
     if (!this.deps.connected()) return DONE;
+    if (update.kind === 'TEAM_THREAD') return outcomeOf(await this.openTeamThread(update.teamId, update.ticketId, claimant));
     const ticket = await this.deps.tickets.ticketOf(update.ticketId);
     if (ticket === undefined) return DONE;
     const binding = await this.deps.bindings.find(slackChannelKeyOf(ticket.productId === null ? { kind: 'TRIAGE' } : { kind: 'PRODUCT', productId: ticket.productId }));
@@ -81,8 +89,8 @@ export class PostSlackThreadUpdate {
   }
 
   /**
-   * docs/06: an escalation gets a thread of its own in the target team's channel. Ready for the escalations context (Phase 3, docs/08), which does not exist
-   * yet: no event calls it today. It opens (once) the thread of the ticket in the team's channel, cut to that channel's audience, and answers its ts.
+   * docs/06, SP-18: an escalation gets a thread of its own in the target team's channel, opened when the escalation is opened to the team or redirected to it
+   * (the `TEAM_THREAD` update). It opens (once) the thread of the ticket in the team's channel, cut to that channel's audience, and answers its ts.
    */
   async openTeamThread(teamId: string, ticketId: string, claimant: string): Promise<ThreadOutcome & { readonly threadTs?: string }> {
     if (!this.deps.connected()) return DONE;
@@ -168,8 +176,11 @@ export class PostSlackThreadUpdate {
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */
-  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
+  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' | 'TEAM_THREAD' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
     switch (update.kind) {
+      case 'ESCALATION':
+        // Golden rule 2: an escalation is internal. A shared channel learns of it only through the status of the ticket (internal review reads ON_HOLD).
+        return audience === 'EXTERNAL' ? undefined : { kind: 'ESCALATION', event: update.event };
       case 'ASSIGNED':
         return audience === 'EXTERNAL' ? undefined : { kind: 'ASSIGNED', assigneeName: ticket.assigneeName };
       case 'STATUS_CHANGED':

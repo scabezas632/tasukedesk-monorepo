@@ -126,7 +126,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect(escalation.takerId).toBe(SPECIALIST);
       expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: SPECIALIST, takenAt: clock.now() });
       expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
-        ['escalations.escalation-taken', { escalationId: escalation.id, productId: PRODUCT, teamId: TECH.id, level: 2, agentId: SPECIALIST }],
+        ['escalations.escalation-taken', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST }],
       ]);
     });
 
@@ -156,7 +156,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
         { id: requestId, question: 'Which browser?', askedBy: SPECIALIST, askedAt: new Date('2026-01-01T00:00:00.000Z'), answer: 'Firefox 140', answeredBy: HELPER, answeredAt: clock.now() },
       ]);
       expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
-        ['escalations.information-provided', { escalationId: escalation.id, productId: PRODUCT, teamId: TECH.id, level: 2, requestId }],
+        ['escalations.information-provided', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, requestId }],
       ]);
       expect(JSON.stringify(escalation.peekEvents())).not.toMatch(/browser|Firefox/);
     });

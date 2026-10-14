@@ -12,9 +12,9 @@ const REQUEST = '00000000-0000-7000-8000-0000000000f1';
 
 const valid = {
   'escalations.escalation-opened': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2 },
-  'escalations.escalation-taken': { escalationId: ESCALATION, productId: PRODUCT, teamId: TEAM, level: 2, agentId: AGENT },
+  'escalations.escalation-taken': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT },
   'escalations.information-requested': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2, requestId: REQUEST },
-  'escalations.information-provided': { escalationId: ESCALATION, productId: PRODUCT, teamId: TEAM, level: 2, requestId: REQUEST },
+  'escalations.information-provided': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, requestId: REQUEST },
   'escalations.escalation-redirected': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: TEAM, teamId: OTHER_TEAM, level: 3, redirectCount: 1 },
   'escalations.escalation-resolved': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },

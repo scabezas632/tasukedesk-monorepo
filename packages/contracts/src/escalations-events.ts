@@ -16,11 +16,11 @@ export const escalationsEventSchemas = {
   /** The help desk opened an escalation to a team: its first leg, which starts without a taker (`PENDING`). */
   'escalations.escalation-opened': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level }),
   /** A member of the team of the current leg took it (`PENDING` to `IN_PROGRESS`): the end of the time to take of that leg. */
-  'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, teamId: id, level, agentId: id }),
+  'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
   /** The team asked the help desk for information (`AWAITING_INFORMATION`): the level clock pauses. `requestId` names the question, never its text. */
   'escalations.information-requested': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level, requestId: id }),
   /** The help desk answered the question (`IN_PROGRESS` again): the level clock runs again. */
-  'escalations.information-provided': z.strictObject({ escalationId: id, productId: id, teamId: id, level, requestId: id }),
+  'escalations.information-provided': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, requestId: id }),
   /** The escalation moved to another team of the product (ADR-0004): a new leg, without a taker, with the level of that team. `redirectCount` is 1 or 2 (ADR-0055 §3). */
   'escalations.escalation-redirected': z.strictObject({ escalationId: id, productId: id, ticketIds, fromTeamId: id, teamId: id, level, redirectCount: z.number().int().min(1).max(2) }),
   /** The escalation was resolved (terminal), with a resolution note that stays in it. */

@@ -61,13 +61,19 @@ export type ThreadParentView =
   | { readonly audience: 'EXTERNAL'; readonly ticketId: string; readonly number: string; readonly inTriage: boolean; readonly statusCategory: StatusCategory | null };
 
 /** A reply in a thread, already cut to its audience: an external channel never gets a text, a name, a note or an assignment. */
+/** The steps of an escalation a ticket's thread tells (ADR-0055): a closed set, as the escalations events said them. */
+export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;
+export type EscalationStep = (typeof ESCALATION_STEPS)[number];
+
 export type ThreadReplyView =
   | { readonly kind: 'ASSIGNED'; readonly assigneeName: string | null }
   | { readonly kind: 'STATUS_CHANGED'; readonly to: StatusCategory }
   | { readonly kind: 'REOPENED' }
   | { readonly kind: 'DISCARDED' }
   | { readonly kind: 'TRIAGED_AWAY'; readonly productName: string | null }
-  | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number };
+  | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number }
+  /** A step of an escalation of the ticket (SP-18), as a fact: never its reason, summary, question, answer or notes. Internal channels only. */
+  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep };
 
 /** Application port: writes the text of a parent or a reply (Slack mrkdwn, the installation's language, the panel link). */
 export interface ThreadComposer {

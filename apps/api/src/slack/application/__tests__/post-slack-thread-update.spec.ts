@@ -230,6 +230,13 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(composer.replies).toEqual([{ kind: 'CUSTOMER_MESSAGE' }, { kind: 'REPLY_SENT' }, { kind: 'STATUS_CHANGED', to: 'SOLVED' }]);
       expect(JSON.stringify(poster.posts)).not.toContain('CANARY');
     });
+
+    it('never hears of an escalation: the number, the status and the link are all it gets (golden rule 2, SP-18)', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' });
+      expect(composer.replies).toEqual([]);
+    });
   });
 
   describe('a channel shared with another organization after it was chosen', () => {
@@ -422,7 +429,15 @@ describe('posting a ticket update to its Slack thread', () => {
     });
   });
 
-  describe('the thread of an escalation in the team channel (ready for the escalations context, Phase 3)', () => {
+  // SP-18: every step of an escalation is told in the ticket's thread of an internal channel, as a fact: never its reason, summary or notes.
+  it('tells an internal channel the steps of an escalation of the ticket', async () => {
+    await run({ kind: 'OPENED', ticketId: TICKET });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RETURNED' });
+    expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'OPENED' }, { kind: 'ESCALATION', event: 'RETURNED' }]);
+  });
+
+  describe('the thread of an escalation in the team channel (SP-18)', () => {
     const TEAM = '00000000-0000-7000-8000-0000000000b1';
 
     it('opens the ticket\'s thread in the team\'s channel once, and answers its ts', async () => {
@@ -436,6 +451,12 @@ describe('posting a ticket update to its Slack thread', () => {
     it('posts nothing for a team without a channel', async () => {
       expect(await post.openTeamThread(TEAM, TICKET, 'task-1')).toEqual({ kind: 'DONE' });
       expect(poster.posts).toEqual([]);
+    });
+
+    it('is opened by the TEAM_THREAD update an escalation schedules', async () => {
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+      expect(await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM })).toEqual({ kind: 'DONE' });
+      expect(poster.posts.map((posted) => [posted.channelId, posted.threadTs])).toEqual([['G0TEAM', undefined]]);
     });
   });
 });

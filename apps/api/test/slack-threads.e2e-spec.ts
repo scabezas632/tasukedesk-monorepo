@@ -73,6 +73,26 @@ describe('the Slack thread of a ticket', () => {
     expect(slack.calls.filter((call) => call.method === 'chat.postMessage').every((call) => call.token === BOT)).toBe(true);
   });
 
+  // SP-18: an escalation opens the ticket's thread in the channel of the team it reaches and tells its steps in the ticket's thread, never its texts.
+  it('opens the thread of an escalated ticket in the team channel and tells the escalation in the product thread', async () => {
+    slack.addChannel({ id: 'G0SPECIALISTS', name: 'especialistas' });
+    await chooseProductChannel('C0SUPPORT');
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.http.put(`/v1/teams/${team}/slack-channel`).set(await world.productAdminOf(w.productA)).send({ channelId: 'G0SPECIALISTS' }).expect(200);
+    const ticketId = await openAsCustomer();
+    await deliver();
+    const escalated = await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: 'Canary reason', summary: 'Canary summary' }).expect(201);
+    await w.as(w.http.post(`/v1/escalations/${(escalated.body as { escalationId: string }).escalationId}/take`), w.agent(w.grace)).expect(200);
+    await deliver();
+
+    const teamThread = slack.posts.filter((posted) => posted.channel === 'G0SPECIALISTS');
+    expect(teamThread).toMatchObject([{ threadTs: undefined }]);
+    expect(teamThread[0]?.text).toContain(`<https://desk.example.com/inbox/${ticketId}|Abrir en Tasuke Desk>`);
+    const productReplies = slack.posts.filter((posted) => posted.channel === 'C0SUPPORT' && posted.threadTs !== undefined).map((reply) => reply.text);
+    expect(productReplies).toEqual(expect.arrayContaining([':arrow_heading_up: Ticket derivado a un equipo especialista', ':raising_hand: El equipo especialista tomó la derivación']));
+    expect(JSON.stringify(slack.posts)).not.toMatch(/Canary reason|Canary summary/);
+  });
+
   it('posts once per event: a redelivered outbox event schedules nothing more', async () => {
     await chooseProductChannel('C0SUPPORT');
     await openAsCustomer();

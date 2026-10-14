@@ -26,6 +26,15 @@ const COPY = {
     replySentExternal: ':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'adjunto' : 'adjuntos'} en Tasuke Desk_`,
     cut: '_(continúa en Tasuke Desk)_',
+    escalation: {
+      OPENED: ':arrow_heading_up: Ticket derivado a un equipo especialista',
+      TAKEN: ':raising_hand: El equipo especialista tomó la derivación',
+      INFORMATION_REQUESTED: ':question: El equipo especialista pidió información a la mesa de ayuda',
+      INFORMATION_PROVIDED: ':speech_balloon: La mesa de ayuda respondió a la derivación',
+      REDIRECTED: ':twisted_rightwards_arrows: Derivación redirigida a otro equipo',
+      RESOLVED: ':white_check_mark: Derivación resuelta: la mesa de ayuda tiene algo que contarle al cliente',
+      RETURNED: ':leftwards_arrow_with_hook: Derivación devuelta a la mesa de ayuda',
+    },
   },
   en: {
     category: { NEW: 'New', OPEN: 'Open', WAITING_CUSTOMER: 'Waiting on customer', ON_HOLD: 'On hold', SOLVED: 'Solved', CLOSED: 'Closed' },
@@ -47,6 +56,15 @@ const COPY = {
     replySentExternal: ':outbox_tray: The customer was answered (read it in Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'attachment' : 'attachments'} in Tasuke Desk_`,
     cut: '_(continues in Tasuke Desk)_',
+    escalation: {
+      OPENED: ':arrow_heading_up: Ticket escalated to a specialist team',
+      TAKEN: ':raising_hand: The specialist team took the escalation',
+      INFORMATION_REQUESTED: ':question: The specialist team asked the help desk for information',
+      INFORMATION_PROVIDED: ':speech_balloon: The help desk answered the escalation',
+      REDIRECTED: ':twisted_rightwards_arrows: Escalation redirected to another team',
+      RESOLVED: ':white_check_mark: Escalation resolved: the help desk has something to tell the customer',
+      RETURNED: ':leftwards_arrow_with_hook: Escalation returned to the help desk',
+    },
   },
 } as const;
 
@@ -96,6 +114,8 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       case 'INTERNAL_NOTE':
       case 'REPLY_SENT':
         return this.mirrored(view);
+      case 'ESCALATION':
+        return copy.escalation[view.event];
     }
   }
 

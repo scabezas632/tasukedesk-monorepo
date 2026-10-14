@@ -260,7 +260,7 @@ export class Escalation extends AggregateRoot<string> {
     if (allowed.isErr()) return allowed;
     this.replaceCurrentLeg({ ...this.currentLeg(), takenBy: agentId, takenAt: ctx.now });
     this.data = { ...this.data, state: EscalationState.IN_PROGRESS };
-    this.emit(ESCALATION_TAKEN, { teamId: this.teamId, level: this.level, agentId }, ctx);
+    this.emit(ESCALATION_TAKEN, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, agentId }, ctx);
     return Ok(undefined);
   }
 
@@ -299,7 +299,7 @@ export class Escalation extends AggregateRoot<string> {
     if (open === undefined || open.answer !== null) throw new Error(`The escalation ${this.id} waits for information nobody asked for`); // our own invariant
     requests[requests.length - 1] = { ...open, answer, answeredBy: agentId, answeredAt: ctx.now };
     this.data = { ...this.data, state: EscalationState.IN_PROGRESS, informationRequests: requests };
-    this.emit(INFORMATION_PROVIDED, { teamId: this.teamId, level: this.level, requestId: open.id }, ctx);
+    this.emit(INFORMATION_PROVIDED, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, requestId: open.id }, ctx);
     return Ok(undefined);
   }
 

@@ -1,10 +1,11 @@
-import { ticketingEventSchemas } from '@tasuke/contracts';
+import { escalationsEventSchemas, ticketingEventSchemas } from '@tasuke/contracts';
 import type { z } from 'zod';
 import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { Scheduler } from '../../../shared/application/scheduler.js';
 import type { SlackThreadUpdate } from '../../application/post-slack-thread-update.js';
+import type { EscalationStep } from '../../application/ports/slack-threads.js';
 
 /** The task that posts one update to its thread (ADR-0054 §8: through the scheduler, at each channel's pace, waiting out a 429). */
 export const POST_SLACK_THREAD_UPDATE_TASK = 'slack.post-thread-update';
@@ -21,6 +22,31 @@ const EVENTS = [
   'ticketing.reply-delivered',
 ] as const;
 type ThreadEvent = (typeof EVENTS)[number];
+
+/** SP-18: the escalations events a ticket's thread tells, each as the step it is; opening and redirecting also open the thread in the team's channel. */
+const ESCALATION_EVENTS = {
+  'escalations.escalation-opened': 'OPENED',
+  'escalations.escalation-taken': 'TAKEN',
+  'escalations.information-requested': 'INFORMATION_REQUESTED',
+  'escalations.information-provided': 'INFORMATION_PROVIDED',
+  'escalations.escalation-redirected': 'REDIRECTED',
+  'escalations.escalation-resolved': 'RESOLVED',
+  'escalations.escalation-returned': 'RETURNED',
+} as const satisfies Record<string, EscalationStep>;
+type EscalationEvent = keyof typeof ESCALATION_EVENTS;
+const isEscalationEvent = (type: string): type is EscalationEvent => Object.hasOwn(ESCALATION_EVENTS, type);
+
+/** The updates an escalation event makes: one per linked ticket, and the thread of each ticket in the team's channel when the escalation reached a team. */
+function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThreadUpdate[] {
+  const parsed = (escalationsEventSchemas[type] as z.ZodType).safeParse(payload);
+  if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+  const { ticketIds, teamId } = parsed.data as { ticketIds: string[]; teamId: string };
+  const reachesTeam = type === 'escalations.escalation-opened' || type === 'escalations.escalation-redirected';
+  return ticketIds.flatMap((ticketId): SlackThreadUpdate[] => [
+    ...(reachesTeam ? [{ kind: 'TEAM_THREAD' as const, ticketId, teamId }] : []),
+    { kind: 'ESCALATION', ticketId, event: ESCALATION_EVENTS[type] },
+  ]);
+}
 
 const parse = <T extends ThreadEvent>(type: T, payload: unknown): z.infer<(typeof ticketingEventSchemas)[T]> => {
   const parsed = (ticketingEventSchemas[type] as z.ZodType).safeParse(payload);
@@ -65,13 +91,13 @@ export function threadUpdateOf(event: EventEnvelope): SlackThreadUpdate {
 /**
  * docs/06, ADR-0054 §8: the ticketing events a Slack thread follows, read from the outbox once they happened. Each one schedules one post task, inside this
  * consumer's inbox transaction, so a redelivered event schedules nothing more. A reply to the customer is mirrored on `ReplyDelivered`, never on scheduling
- * (golden rule 4). Without a Slack app nothing is scheduled (ADR-0037). Escalation threads in a team's channel wait for the escalations context (Phase 3):
- * no such event exists yet, so none is subscribed to.
+ * (golden rule 4). Without a Slack app nothing is scheduled (ADR-0037). SP-18: the escalations events open the ticket's thread in the channel of the team an
+ * escalation reaches, and tell each step in the ticket's thread (internal channels only: `PostSlackThreadUpdate` decides).
  */
 export class SlackThreadEventsHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'slack-threads';
-  readonly eventTypes = EVENTS;
+  readonly eventTypes = [...EVENTS, ...(Object.keys(ESCALATION_EVENTS) as EscalationEvent[])];
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -80,6 +106,7 @@ export class SlackThreadEventsHandler implements EventHandler {
 
   async handle(event: EventEnvelope): Promise<void> {
     if (!this.connected()) return;
-    await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...threadUpdateOf(event) }, runAt: event.occurredAt });
+    const updates = isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
+    for (const update of updates) await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...update }, runAt: event.occurredAt });
   }
 }
