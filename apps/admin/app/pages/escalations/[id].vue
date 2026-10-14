@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { Escalation, TicketView } from '@tasuke/sdk';
+import type { Escalation } from '@tasuke/sdk';
 import EscalationActionDialog from '../../components/escalations/EscalationActionDialog.vue';
 import EscalationCard from '../../components/escalations/EscalationCard.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -29,8 +29,13 @@ const status = ref<'loading' | 'ready' | 'error'>('loading');
 const error = ref<unknown>();
 /** A quiet read after a change failed: the escalation stays in view with a notice that it may be out of date, never an error in its place (the change was made). */
 const stale = ref(false);
-/** The tickets of the escalation by id: their number, or `null` when the agent cannot read them now. */
-const tickets = ref<Record<string, { number: string; subject: string | null } | null>>({});
+/** The tickets of the escalation by id, as the escalation names them: their number and what they are about (the subject, or the excerpt), or `null` when it does not name one. */
+const tickets = computed<Record<string, { number: string; subject: string | null } | null>>(() => {
+  const found = escalation.value;
+  if (found === undefined) return {};
+  const named = new Map(found.tickets.map((ticket) => [ticket.id, { number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null) }]));
+  return Object.fromEntries(found.ticketIds.map((ticketId) => [ticketId, named.get(ticketId) ?? null]));
+});
 let generation = 0;
 
 async function load(quietly = false): Promise<void> {
@@ -42,17 +47,6 @@ async function load(quietly = false): Promise<void> {
     escalation.value = found;
     status.value = 'ready';
     stale.value = false;
-    const named = await Promise.all(
-      found.ticketIds.map(async (ticketId) => {
-        try {
-          const ticket = await api<TicketView>(`/api/tickets/${encodeURIComponent(ticketId)}`);
-          return [ticketId, ticket.viewer === 'AGENT' ? { number: ticket.number, subject: ticket.subject } : null] as const;
-        } catch {
-          return [ticketId, null] as const;
-        }
-      }),
-    );
-    if (mine === generation) tickets.value = Object.fromEntries(named);
   } catch (failure) {
     if (mine !== generation) return;
     error.value = failure;

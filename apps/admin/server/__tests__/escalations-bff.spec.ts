@@ -39,7 +39,8 @@ beforeEach(async () => {
 });
 
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
-const summary = (id: string, ticketId: string) => ({ id, ticketIds: [ticketId], state: 'PENDING', teamId: TEAM, level: 2, redirectCount: 0, takerId: null });
+const summary = (id: string, ticketId: string) => ({ id, ticketIds: [ticketId], tickets: [] as unknown[], state: 'PENDING', teamId: TEAM, level: 2, redirectCount: 0, takerId: null });
+const queued = (id: string, ticket: { id: string }) => ({ ...summary(id, ticket.id), tickets: [ticket] });
 const escalation = (id: string) => ({ ...summary(id, TICKET), reason: 'Falla la exportación', summary: 'El cliente no puede exportar', legs: [], notes: [], informationRequests: [], closure: null });
 
 describe('the escalations of a ticket', () => {
@@ -77,30 +78,25 @@ describe('the escalations of a ticket', () => {
 });
 
 describe('the queue of a team', () => {
-  it('reads a page of the queue and names the ticket of each escalation, asking for each ticket once', async () => {
-    api.stub('GET', `/v1/escalations?teamId=${TEAM}&state=PENDING&limit=25`, { status: 200, body: { items: [summary(ESCALATION, TICKET), summary(SECOND, TICKET)], nextCursor: 'c2' } });
-    api.stub('GET', `/v1/tickets/${TICKET}`, { status: 200, body: { viewer: 'AGENT', id: TICKET, number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH', messages: [{ body: 'secret' }], contact: { displayName: 'Jane' } } });
+  it('reads a page of the queue and names the ticket of each escalation from the page itself, without reading any ticket', async () => {
+    const titled = { id: TICKET, number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' };
+    const untitled = { id: OTHER_TICKET, number: 'IBU-8', subject: null, excerpt: 'La factura viene mal', priority: 'LOW' };
+    api.stub('GET', `/v1/escalations?teamId=${TEAM}&state=PENDING&limit=25`, { status: 200, body: { items: [queued(ESCALATION, titled), queued(SECOND, untitled)], nextCursor: 'c2' } });
     const response = await send(jar, `/api/escalations?teamId=${TEAM}&state=PENDING&limit=25`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ items: [summary(ESCALATION, TICKET), summary(SECOND, TICKET)], nextCursor: 'c2', tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
-    expect(api.count(`/v1/tickets/${TICKET}`)).toBe(1);
+    expect(await response.json()).toEqual({
+      items: [queued(ESCALATION, titled), queued(SECOND, untitled)],
+      nextCursor: 'c2',
+      tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' }, [OTHER_TICKET]: { number: 'IBU-8', subject: 'La factura viene mal', priority: 'LOW' } },
+    });
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/tickets/'))).toHaveLength(0);
   });
 
-  it('still lists an escalation whose ticket cannot be read, without its name', async () => {
+  it('still lists an escalation whose ticket the API does not name, without its name', async () => {
     api.stub('GET', `/v1/escalations?teamId=${TEAM}`, { status: 200, body: { items: [summary(ESCALATION, OTHER_TICKET)], nextCursor: null } });
-    api.stub('GET', `/v1/tickets/${OTHER_TICKET}`, { status: 404, code: 'TICKET_NOT_FOUND' });
     const response = await send(jar, `/api/escalations?teamId=${TEAM}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ items: [summary(ESCALATION, OTHER_TICKET)], nextCursor: null, tickets: { [OTHER_TICKET]: null } });
-  });
-
-  it('fails the page when a ticket cannot be read for any reason but not found, instead of showing it as out of reach', async () => {
-    api.stub('GET', `/v1/escalations?teamId=${TEAM}`, { status: 200, body: { items: [summary(ESCALATION, TICKET), summary(SECOND, OTHER_TICKET)], nextCursor: null } });
-    api.stub('GET', `/v1/tickets/${TICKET}`, { status: 200, body: { viewer: 'AGENT', id: TICKET, number: 'IBU-7', subject: null, priority: 'LOW' } });
-    api.stub('GET', `/v1/tickets/${OTHER_TICKET}`, { status: 503, code: 'API_UNAVAILABLE' });
-    const response = await send(jar, `/api/escalations?teamId=${TEAM}`);
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ data: { code: 'API_UNAVAILABLE' } });
   });
 
   it('refuses a queue without a team, with a state the API does not have, or with a field it does not know, without asking the API', async () => {

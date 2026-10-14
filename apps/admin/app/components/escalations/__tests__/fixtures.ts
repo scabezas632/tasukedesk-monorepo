@@ -30,6 +30,7 @@ export const escalation = (overrides: Partial<Escalation> = {}): Escalation => (
   ownerTeamId: 'desk',
   teamId: 'tech',
   ticketIds: ['tk1'],
+  tickets: [{ id: 'tk1', number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar las obras', priority: 'HIGH' }],
   state: 'PENDING',
   level: 2,
   redirectCount: 0,

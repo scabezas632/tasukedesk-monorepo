@@ -20,6 +20,7 @@ const escalation = (overrides: Partial<Escalation> = {}): Escalation => ({
   ownerTeamId: 'desk',
   teamId: 'tech',
   ticketIds: ['tk1'],
+  tickets: [{ id: 'tk1', number: 'IBU-7', subject: null, excerpt: 'No exporta', priority: 'NORMAL' }],
   state: 'PENDING',
   level: 2,
   redirectCount: 0,

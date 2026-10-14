@@ -122,21 +122,29 @@ describe('the page of one escalation', () => {
     route.path = '/escalations/e1';
   });
 
-  it('shows the escalation and opens its ticket read only, with its escalations in view', async () => {
+  it('shows the escalation and opens its ticket read only, with its escalations in view, named by the escalation itself', async () => {
     answers['GET /api/escalations/e1'] = () => escalation();
-    answers['GET /api/tickets/tk1'] = () => ({ viewer: 'AGENT', id: 'tk1', number: 'IBU-7', subject: 'Exportar obras' });
     const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(wrapper.get('h2').text()).toBe('Derivación a Tecnología');
     expect(wrapper.get('[data-part="ticket-link"]').attributes('href')).toBe('/inbox/tk1#escalations');
     expect(wrapper.get('[data-part="ticket-link"]').text()).toBe('Ticket IBU-7');
+    expect(wrapper.text()).toContain('Exportar obras');
+    expect(calls.map((call) => call.url)).toEqual(['/api/escalations/e1']);
     expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/escalations?teamId=tech');
     wrapper.unmount();
   });
 
-  it('says the ticket is not available when it cannot be read, and still shows the escalation', async () => {
-    answers['GET /api/escalations/e1'] = () => escalation();
-    answers['GET /api/tickets/tk1'] = refusal('TICKET_NOT_FOUND');
+  it('names an untitled ticket by its excerpt', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation({ tickets: [{ id: 'tk1', number: 'IBU-7', subject: null, excerpt: 'No puedo exportar las obras', priority: 'HIGH' }] });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('No puedo exportar las obras');
+    wrapper.unmount();
+  });
+
+  it('says the ticket is not available when the escalation does not name it, and still shows the escalation', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation({ tickets: [] });
     const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(wrapper.text()).toContain(es.escalations.detail.ticketUnavailable);
