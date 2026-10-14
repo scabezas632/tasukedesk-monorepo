@@ -43,8 +43,10 @@ describe('escalations through the app', () => {
     expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW)); // ADR-0055 §4: the ticket does not move
     await act(id, 'provide-information', w.agent(w.ada), { answer: 'The Visa' }).expect(200);
     await act(id, 'notes', w.agent(w.grace), { body: 'Refund requested' }).expect(201);
+    await act(id, 'notes', w.agent(w.ada), { body: 'Customer confirmed' }).expect(201); // ADR-0056 §1: the help desk adds notes too
     expect((await act(id, 'resolve', w.agent(w.grace), { resolution: 'Refunded' }).expect(200)).body).toEqual({ escalationId: id, state: 'RESOLVED' });
     expect(await statusOf(ticketId)).toEqual(toBinary(status.PENDING));
+    expect((await act(id, 'notes', w.agent(w.ada), { body: 'Too late' }).expect(409)).body).toMatchObject({ code: 'INVALID_ESCALATION_TRANSITION' }); // closed: no notes
 
     const view = escalationSchema.parse((await w.as(w.http.get(`/v1/escalations/${id}`), w.agent(w.ada)).expect(200)).body);
     expect(view).toMatchObject({ state: 'RESOLVED', ticketIds: [ticketId], reason: 'Duplicated charge', closure: { kind: 'RESOLVED', text: 'Refunded', by: w.grace } });
@@ -55,8 +57,8 @@ describe('escalations through the app', () => {
     expect(moves.map((row) => row['actor'] as unknown)).toEqual([{ type: 'SYSTEM', id: 'escalation-sync' }, { type: 'SYSTEM', id: 'escalation-sync' }]);
     // In the order they were written: an aggregate's version orders its events, whatever order the store reads them in.
     const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }, { sort: { aggregateVersion: 1 } }).toArray();
-    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-taken', 'escalations.information-requested', 'escalations.information-provided', 'escalations.note-added', 'escalations.escalation-resolved']);
-    expect(JSON.stringify(events)).not.toMatch(/Canary|Duplicated|Which card|Visa|Refund/);
+    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-taken', 'escalations.information-requested', 'escalations.information-provided', 'escalations.note-added', 'escalations.note-added', 'escalations.escalation-resolved']);
+    expect(JSON.stringify(events)).not.toMatch(/Canary|Duplicated|Which card|Visa|Refund|confirmed/);
   });
 
   it('refuses SOLVED while an escalation is open (golden rule 6), and puts a returned-only window back in the REOPEN status', async () => {

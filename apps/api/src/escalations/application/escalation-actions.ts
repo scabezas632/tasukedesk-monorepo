@@ -32,7 +32,7 @@ export interface EscalationChange {
 /** The errors every command on an existing escalation can answer. */
 export type EscalationCommandError = EscalationNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError | InvalidEscalationDataError | ConcurrencyError;
 
-type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER';
+type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER' | 'EITHER_SIDE';
 
 const partiesOf = (escalation: Escalation): EscalationParties => ({
   productId: escalation.productId,
@@ -40,6 +40,19 @@ const partiesOf = (escalation: Escalation): EscalationParties => ({
   teamId: escalation.teamId,
   takerId: escalation.takerId,
 });
+
+function allowedBy(policy: EscalationDeps['policy'], rule: Rule, actor: ActorRef, parties: EscalationParties): boolean {
+  switch (rule) {
+    case 'HELP_DESK':
+      return policy.isHelpDesk(actor, parties);
+    case 'TARGET_TEAM':
+      return policy.isTargetMember(actor, parties);
+    case 'RESOLVER':
+      return policy.canResolve(actor, parties);
+    case 'EITHER_SIDE':
+      return policy.canAddNote(actor, parties);
+  }
+}
 
 /**
  * The shape every command on an existing escalation shares (architecture: load, authorize, behave, save), in this order so that nobody learns what they may
@@ -62,7 +75,7 @@ async function runCommand<T, E>(
     const escalation = found.unwrap();
     const parties = partiesOf(escalation);
     if (!policy.canRead(command.actor, parties)) return Err(new EscalationNotFoundError());
-    const allowed = rule === 'HELP_DESK' ? policy.isHelpDesk(command.actor, parties) : rule === 'TARGET_TEAM' ? policy.isTargetMember(command.actor, parties) : policy.canResolve(command.actor, parties);
+    const allowed = allowedBy(policy, rule, command.actor, parties);
     if (!allowed) return Err(new EscalationActionNotAllowedError());
     const wasOpen = escalation.isOpen;
     const acted = await act(escalation, ctx);
@@ -156,11 +169,11 @@ export class RedirectEscalation {
   }
 }
 
-/** "Agregar nota a la derivación" (ADR-0055 §6): the target team, on an open escalation. Answers the id of the note. */
+/** "Agregar nota a la derivación" (ADR-0056 §1): the target team or the help desk that owns the ticket, on an open escalation. Answers the id of the note. */
 export class AddEscalationNote {
   constructor(private readonly deps: EscalationDeps) {}
 
   execute(command: EscalationCommand & { readonly body: string }): Promise<Result<{ readonly escalationId: string; readonly noteId: string }, EscalationCommandError | EscalationLimitReachedError>> {
-    return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.addNote(command.body, ctx).map((noteId) => ({ escalationId: escalation.id, noteId })));
+    return runCommand(this.deps, command, 'EITHER_SIDE', (escalation, ctx) => escalation.addNote(command.body, ctx).map((noteId) => ({ escalationId: escalation.id, noteId })));
   }
 }

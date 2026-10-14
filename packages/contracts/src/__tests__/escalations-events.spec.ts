@@ -18,7 +18,7 @@ const valid = {
   'escalations.escalation-redirected': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: TEAM, teamId: OTHER_TEAM, level: 3, redirectCount: 1 },
   'escalations.escalation-resolved': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
-  'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, noteId: REQUEST },
+  'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, noteId: REQUEST },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 

@@ -276,7 +276,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       const escalation = taken();
       const noteId = expectOk(escalation.addNote(' Checked the logs ', specialist()));
       expect(escalation.toSnapshot().notes).toEqual([{ id: noteId, authorId: SPECIALIST, body: 'Checked the logs', createdAt: clock.now() }]);
-      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([['escalations.note-added', { escalationId: escalation.id, productId: PRODUCT, noteId }]]);
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([['escalations.note-added', { escalationId: escalation.id, productId: PRODUCT, ticketIds: escalation.ticketIds, teamId: escalation.teamId, noteId }]]);
     });
 
     it('refuses an empty note, a note on a closed escalation and more notes than it keeps', () => {

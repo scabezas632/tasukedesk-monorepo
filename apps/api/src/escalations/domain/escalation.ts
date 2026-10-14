@@ -357,7 +357,10 @@ export class Escalation extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** A note on an open escalation (ADR-0055 §6). Answers its id; the text stays here and the event names the id only. */
+  /**
+   * A note on an open escalation (ADR-0056 §1). Answers its id; the text stays here and the event names ids only: the note, the tickets and the team of the
+   * current leg (the threads a mirror goes to).
+   */
   addNote(rawBody: string, ctx: DomainContext): Result<string, InvalidEscalationDataError | EscalationTransitionNotAllowedError | EscalationLimitReachedError> {
     const authorId = agentOf(ctx);
     if (authorId === undefined) return invalid('actor');
@@ -368,7 +371,7 @@ export class Escalation extends AggregateRoot<string> {
     if (this.data.notes.length >= MAX_NOTES) return Err(new EscalationLimitReachedError('notes'));
     const noteId = ctx.nextId();
     this.data = { ...this.data, notes: [...this.data.notes, { id: noteId, authorId, body, createdAt: ctx.now }] };
-    this.emit(ESCALATION_NOTE_ADDED, { noteId }, ctx);
+    this.emit(ESCALATION_NOTE_ADDED, { ticketIds: this.ticketIds, teamId: this.teamId, noteId }, ctx);
     return Ok(noteId);
   }
 

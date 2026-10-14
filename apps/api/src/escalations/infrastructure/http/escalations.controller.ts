@@ -140,7 +140,7 @@ export class EscalationsController {
     return orProblem(await this.redirectEscalation.execute({ actor, escalationId: path.id, teamId: body.teamId, reason: body.reason }));
   }
 
-  /** A note of the team it is at (ADR-0055 §6), on an open escalation. */
+  /** A note of the team it is at or of the help desk that owns the ticket (ADR-0056 §1), on an open escalation. */
   @Post(':id/notes')
   @ApiOk(escalationNoteCreatedSchema, { status: 201 })
   @ApiProblems(401, 403, 404, 409, 422, 500)

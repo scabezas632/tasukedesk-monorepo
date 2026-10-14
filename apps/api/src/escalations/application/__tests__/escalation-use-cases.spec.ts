@@ -263,17 +263,42 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     });
   });
 
-  describe('AddEscalationNote (ADR-0055 §6)', () => {
-    it('lets the target team add a note, and refuses the help desk', async () => {
+  describe('AddEscalationNote (ADR-0056 §1, amending ADR-0055 §6)', () => {
+    it.each<[string, ActorRef]>([
+      ['a member of the target team', SPECIALIST],
+      ['another member of the target team', COLLEAGUE],
+      ['a member of the help desk that owns the ticket', HELPER],
+    ])('lets %s add a note to an open escalation', async (_, actor) => {
       const id = await anEscalation();
-      expect(expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Looking' }))).toEqual({ escalationId: id, noteId: expect.any(String) });
-      expectErr(await new AddEscalationNote(deps).execute({ actor: HELPER, escalationId: id, body: 'Me too' }), EscalationActionNotAllowedError);
+      expect(expectOk(await new AddEscalationNote(deps).execute({ actor, escalationId: id, body: 'Looking' }))).toEqual({ escalationId: id, noteId: expect.any(String) });
+      expect(escalations.snapshots()[0]?.notes).toEqual([expect.objectContaining({ authorId: (actor as { agentId: string }).agentId, body: 'Looking' })]);
     });
 
-    it('refuses a note on a closed escalation', async () => {
+    it.each<[string, ActorRef, new () => Error]>([
+      ['a supervisor of the product in neither team', PRODUCT_SUPERVISOR, EscalationActionNotAllowedError],
+      ['a member of another specialist team', BILLER, EscalationNotFoundError],
+      ['an agent of another product', OUTSIDER, EscalationNotFoundError],
+      ['the customer', CUSTOMER, EscalationNotFoundError],
+    ])('refuses %s', async (_, actor, error) => {
+      const id = await anEscalation();
+      expectErr(await new AddEscalationNote(deps).execute({ actor, escalationId: id, body: 'Me too' }), error as never);
+      expect(escalations.snapshots()[0]?.notes).toEqual([]);
+    });
+
+    it('refuses the team an escalation was redirected away from', async () => {
+      const id = await anEscalation();
+      expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+      expectErr(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Still here' }), EscalationNotFoundError);
+      expectOk(await new AddEscalationNote(deps).execute({ actor: BILLER, escalationId: id, body: 'Ours now' }));
+    });
+
+    it.each<[string, ActorRef]>([
+      ['the target team', SPECIALIST],
+      ['the help desk', HELPER],
+    ])('refuses a note from %s on a closed escalation', async (_, actor) => {
       const id = await anEscalation();
       expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, reason: 'Not ours' }));
-      expectErr(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Late' }), EscalationTransitionNotAllowedError);
+      expectErr(await new AddEscalationNote(deps).execute({ actor, escalationId: id, body: 'Late' }), EscalationTransitionNotAllowedError);
     });
   });
 

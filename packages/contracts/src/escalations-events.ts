@@ -27,8 +27,8 @@ export const escalationsEventSchemas = {
   'escalations.escalation-resolved': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
   /** The escalation went back to the help desk (terminal), with a reason that stays in it. */
   'escalations.escalation-returned': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
-  /** Somebody added a note to the escalation: by id, never its text. */
-  'escalations.note-added': z.strictObject({ escalationId: id, productId: id, noteId: id }),
+  /** Somebody added a note to the escalation (ADR-0056 §1): by id, never its text; with the tickets and the team of the current leg, whose threads mirror it. */
+  'escalations.note-added': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, noteId: id }),
 } as const;
 
 export type EscalationsEventType = keyof typeof escalationsEventSchemas;

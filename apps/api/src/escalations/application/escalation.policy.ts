@@ -23,7 +23,8 @@ const supervises = (actor: ActorRef, productId: string): actor is Agent => isAge
  * The SAME rules whatever the channel (panel, Slack later): authorization lives here and in the use cases, never in an adapter (golden rule 3).
  *
  * - The help desk that owns the ticket (`ownerTeamId`) escalates and answers information requests.
- * - Any active member of the team of the CURRENT leg takes, asks for information, redirects, returns and adds notes.
+ * - Any active member of the team of the CURRENT leg takes, asks for information, redirects and returns.
+ * - Both sides, the help desk that owns the ticket and the team of the current leg, add notes (ADR-0056 §1, amending ADR-0055 §6).
  * - Only the agent who took the current leg, or a member of its team with SUPERVISOR or more in the product, resolves.
  * - Reading an escalation: those two teams and the SUPERVISORs of the product (who see every team of it, ADR-0017). Nobody else learns it exists.
  */
@@ -36,6 +37,11 @@ export class EscalationPolicy {
   /** A member of the team the escalation is at now. A team it was redirected away from is no longer it. */
   isTargetMember(actor: ActorRef, escalation: EscalationParties): boolean {
     return memberOf(actor, escalation.productId, escalation.teamId);
+  }
+
+  /** ADR-0056 §1: the two sides of the conversation, never a supervisor who only reads it. Whether the escalation is open is the aggregate's to say. */
+  canAddNote(actor: ActorRef, escalation: EscalationParties): boolean {
+    return this.isHelpDesk(actor, escalation) || this.isTargetMember(actor, escalation);
   }
 
   canResolve(actor: ActorRef, escalation: EscalationParties): boolean {
