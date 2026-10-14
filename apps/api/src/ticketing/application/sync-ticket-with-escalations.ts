@@ -70,7 +70,7 @@ export class SyncTicketWithEscalations {
       const ticket = await this.load(change.ticketId);
       const opens = change.opensWindow && ticket.productId !== null;
       if (opens) {
-        const target = await this.deps.statuses.internalReviewStatusOf(ticket.productId as string);
+        const target = await this.deps.statuses.internalReviewStatusOf(ticket.productId);
         if (target.isNone()) throw new Error(`The product ${ticket.productId} has no internal review status`); // a catalog always has one: a bug of ours
         await this.move(ticket, target.unwrap(), ctx);
       }
