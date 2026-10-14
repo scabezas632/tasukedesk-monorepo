@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, escalationNoticeBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -140,5 +140,26 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: '\u{1F600}'.repeat(2001) }, { enabled: false, template: 'e\u0301'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
       expect(() => escalationNoticeBody.parse(body)).toThrow(ZodError);
     }
+  });
+});
+
+describe('the escalations (ADR-0055)', () => {
+  it('takes an escalation with its texts trimmed and measured as the API measures them', () => {
+    expect(escalateBody.parse({ teamId: ID, reason: '  Falla la exportación ', summary: 'Resumen' })).toEqual({ teamId: ID, reason: 'Falla la exportación', summary: 'Resumen' });
+    expect(escalateBody.parse({ teamId: ID, reason: 'é'.repeat(1000), summary: 'x'.repeat(5000) }).reason).toBe('é'.repeat(1000));
+    for (const body of [{ teamId: ID, reason: 'x', summary: '  ' }, { teamId: ID, reason: 'x'.repeat(1001), summary: 'y' }, { teamId: 'team', reason: 'x', summary: 'y' }, { teamId: ID, reason: 'x', summary: 'y', ticketIds: [ID] }]) {
+      expect(() => escalateBody.parse(body)).toThrow(ZodError);
+    }
+  });
+
+  it('reads the queue of one team, with or without a state', () => {
+    expect(escalationQueueQuery.parse({ teamId: ID })).toEqual({ teamId: ID });
+    expect(escalationQueueQuery.parse({ teamId: ID, state: 'AWAITING_INFORMATION', limit: '25', cursor: 'c' })).toEqual({ teamId: ID, state: 'AWAITING_INFORMATION', limit: 25, cursor: 'c' });
+    for (const query of [{}, { teamId: ID, state: 'OPEN' }, { teamId: ID, limit: '0' }, { teamId: ID, productId: ID }]) expect(() => escalationQueueQuery.parse(query)).toThrow(ZodError);
+  });
+
+  it('redirects to a team by id, with a reason', () => {
+    expect(escalationRedirectBody.parse({ teamId: ID, reason: ' Es de facturación ' })).toEqual({ teamId: ID, reason: 'Es de facturación' });
+    expect(() => escalationRedirectBody.parse({ teamId: ID })).toThrow(ZodError);
   });
 });

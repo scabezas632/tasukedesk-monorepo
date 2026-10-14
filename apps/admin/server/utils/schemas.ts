@@ -223,3 +223,21 @@ export const connectSlackAppBody = z.object({ botToken: z.string().min(1).max(25
 
 /** `PUT` of a Slack channel (a product's, a team's or the triage one): the id the picker gave, or `null` to stop posting there (docs/06). */
 export const chooseSlackChannelBody = z.object({ channelId: z.string().min(1).max(40).nullable() }).strict();
+
+/**
+ * The escalations (ADR-0055). Shape and bounds of the wire only, as the API declares them: who may act on an escalation, in which state and towards which team is the API's to decide
+ * (golden rule 9). The texts are measured as the API counts them (NFC characters of the trimmed text).
+ */
+export const ESCALATION_STATES = ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'] as const;
+export const escalationParams = z.object({ id: uuid });
+export const escalateBody = z.object({ teamId: uuid, reason: freeText(1000), summary: freeText(5000) }).strict();
+/** `GET /api/escalations`: the queue of one team; without a state, its open escalations. */
+export const escalationQueueQuery = z
+  .object({ teamId: uuid, state: z.enum(ESCALATION_STATES).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .strict();
+export const escalationQuestionBody = z.object({ question: freeText(5000) }).strict();
+export const escalationAnswerBody = z.object({ answer: freeText(5000) }).strict();
+export const escalationResolutionBody = z.object({ resolution: freeText(5000) }).strict();
+export const escalationReturnBody = z.object({ reason: freeText(1000) }).strict();
+export const escalationRedirectBody = z.object({ teamId: uuid, reason: freeText(1000) }).strict();
+export const escalationNoteBody = z.object({ body: freeText(5000) }).strict();
