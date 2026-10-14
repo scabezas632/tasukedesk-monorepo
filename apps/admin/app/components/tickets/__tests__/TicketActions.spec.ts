@@ -62,6 +62,15 @@ describe('the moves from the workflow of the ticket', () => {
     wrapper.unmount();
   });
 
+  it('say a move refused by its validator is because of the open escalations, when the ticket has some (golden rule 6)', () => {
+    const wrapper = actions({}, { blocked: { 's-wait': 'TRANSITION_VALIDATION_FAILED' }, openEscalations: 1 });
+    expect(wrapper.findAll('[data-part="move"]')[1]!.text()).toContain('el ticket tiene derivaciones abiertas');
+    wrapper.unmount();
+    const without = actions({}, { blocked: { 's-wait': 'TRANSITION_VALIDATION_FAILED' }, openEscalations: 0 });
+    expect(without.findAll('[data-part="move"]')[1]!.text()).toContain('no se cumple una condición del flujo');
+    without.unmount();
+  });
+
   it('say so when the status has no way out', () => {
     const wrapper = actions({}, { moves: [] });
     expect(wrapper.find('[data-part="move"]').exists()).toBe(false);

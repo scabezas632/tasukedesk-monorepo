@@ -23,12 +23,13 @@ import { usePolling } from '../../composables/usePolling';
 import TicketActions from './TicketActions.vue';
 import TicketHeader from './TicketHeader.vue';
 import TicketMessages from './TicketMessages.vue';
+import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 
 /**
  * The open ticket: header with its band, the actions, the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
  */
-const props = defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean }>();
+const props = withDefaults(defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean }>(), { focusEscalations: false });
 const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: [] }>();
 const { t, te } = useI18n();
 const api = useApi();
@@ -121,6 +122,13 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
+/** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
+const openEscalations = ref(0);
+/** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
+const escalationChanged = (): void => {
+  void store.refresh();
+  emit('changed');
+};
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
 const moves = computed(() => (ticket.value === undefined ? [] : transitionsFrom(store.state.workflow, ticket.value.statusId, props.lookup)));
 const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(props.me, ticket.value, props.lookup)));
@@ -271,6 +279,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :blocked="store.state.blocked"
         :assign-targets="targets"
         :busy="store.state.busy"
+        :open-escalations="openEscalations"
         @change-priority="store.changePriority"
         @assign="store.assign"
         @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
@@ -286,6 +295,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         {{ t('inbox.stale') }}
       </p>
       <p
+        v-if="ticket.escalationAccess"
+        class="detail__stale"
+        role="status"
+        data-part="escalation-access"
+      >
+        {{ t('escalations.panel.readOnly') }}
+      </p>
+      <p
         v-if="ticket.mailboxReadOnly"
         class="detail__stale"
         role="status"
@@ -297,6 +314,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         v-if="store.state.workflowError"
         kind="error"
         :code="problemCode(store.state.workflowError)"
+      />
+      <EscalationsPanel
+        :ticket="ticket"
+        :me="me"
+        :lookup="lookup"
+        :focus="focusEscalations"
+        @changed="escalationChanged"
+        @open-count="(count) => (openEscalations = count)"
       />
       <div class="detail__body">
         <TicketMessages

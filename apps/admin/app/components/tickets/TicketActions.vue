@@ -24,6 +24,8 @@ const props = defineProps<{
   blocked: Readonly<Record<string, string>>;
   assignTargets: readonly ProductAgent[];
   busy: boolean;
+  /** How many escalations of the ticket are open: a move refused by its validator is then said to be because of them (golden rule 6, ADR-0055 §8). */
+  openEscalations?: number;
 }>();
 const emit = defineEmits<{
   'change-priority': [priority: PriorityName];
@@ -53,7 +55,8 @@ function cancelDiscard(): void {
   reason.value = '';
 }
 
-const reasonOf = (code: string | undefined): string => t(problemMessageKey(code ?? 'UNKNOWN', (key) => te(key)));
+const reasonOf = (code: string | undefined): string =>
+  code === 'TRANSITION_VALIDATION_FAILED' && (props.openEscalations ?? 0) > 0 ? t('escalations.panel.solvedBlocked') : t(problemMessageKey(code ?? 'UNKNOWN', (key) => te(key)));
 </script>
 
 <template>

@@ -33,7 +33,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -394,6 +394,21 @@ describe('a ticket whose fresh copy cannot be read', () => {
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     expect(wrapper.get('[data-part="stale"]').text()).toBe(es.inbox.stale);
+    wrapper.unmount();
+  });
+});
+
+describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
+  it('is read only: it says so, and offers no reply, no note, no move and no edit', async () => {
+    const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
+    await flushPromises();
+    expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-priority').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="escalations"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });
