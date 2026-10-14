@@ -59,13 +59,14 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       const ticketId = anId();
       const first = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId() });
       const second = await log.open({ id: anId(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId() });
-      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, AT)).toBe(false);
       await log.handOver(first.id);
-      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(true);
-      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', first.id)).toBe(false);
-      expect(await log.uncertainOther(ticketId, 'ACKNOWLEDGEMENT', second.id)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, AT)).toBe(true);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', first.id, AT)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ACKNOWLEDGEMENT', second.id, AT)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, new Date(AT.getTime() + 1))).toBe(false);
       await log.settle(first.id, { status: 'SENT', at: AT });
-      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id)).toBe(false);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, AT)).toBe(false);
     });
 
     it('counts the hand-overs, marks the admission and settles once: a settled record never moves again', async () => {

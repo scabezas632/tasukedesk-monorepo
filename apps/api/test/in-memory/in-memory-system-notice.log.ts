@@ -22,8 +22,10 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
     return Promise.resolve(sent.length === 0 ? undefined : new Date(Math.max(...sent)));
   }
 
-  uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string): Promise<boolean> {
-    return Promise.resolve(this.rows.values().some((row) => row.ticketId === ticketId && row.kind === kind && row.id !== exceptId && row.status === 'PENDING' && row.handedOver > 0));
+  uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string, since: Date): Promise<boolean> {
+    return Promise.resolve(
+      this.rows.values().some((row) => row.ticketId === ticketId && row.kind === kind && row.id !== exceptId && row.status === 'PENDING' && row.handedOver > 0 && row.createdAt >= since),
+    );
   }
 
   admit(id: string): Promise<boolean> {

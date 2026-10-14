@@ -35,6 +35,11 @@ export const SEND_SYSTEM_NOTICE_RETRY_POLICY: RetryPolicy = { maxAttempts: NOTIC
 
 /** An acknowledgement that cannot leave within an hour (no mailbox, a disconnected one) is abandoned: one that arrives later than that helps nobody. */
 export const NOTICE_UNAVAILABLE_LIMIT_MS = 3_600_000;
+/**
+ * How long an uncertain escalation notice of another window counts as having left (ADR-0053 §4.4): its last hand-over happens within about two hours of
+ * its opening (the retries and `NOTICE_UNAVAILABLE_LIMIT_MS`), so one opened more than the 24-hour separation and those two hours ago is over either way.
+ */
+const UNCERTAIN_NOTICE_HORIZON_MS = ESCALATION_NOTICE_SEPARATION_MS + 2 * 3_600_000;
 const UNAVAILABLE_WAIT_MS = 60_000;
 
 /** ADR-0050 §4.5: at most three acknowledgements per address and product in 24 hours (the NOT_SUPPORT notice is counted apart, by the same rule). */
@@ -233,13 +238,13 @@ export class SendSystemNotice {
 
   /**
    * ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window. One of another window that may have left without an
-   * answer (handed over, still pending its retry) counts as left now: its retry is then skipped as WINDOW_CLOSED, so it is never known, and two notices to
+   * answer (handed over, still pending its retry), opened within `UNCERTAIN_NOTICE_HORIZON_MS`, counts as left now: its retry is then skipped as WINDOW_CLOSED, so it is never known, and two notices to
    * the customer within 24 hours are worse than one (at most once).
    */
   private async notifiedRecently(ticketId: string, recordId: string, ctx: DomainContext): Promise<boolean> {
     const last = await this.deps.log.lastSentAt(ticketId, SystemNoticeKind.ESCALATION_NOTICE);
     if (last !== undefined && ctx.now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS) return true;
-    return this.deps.log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId);
+    return this.deps.log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId, new Date(ctx.now.getTime() - UNCERTAIN_NOTICE_HORIZON_MS));
   }
 
   private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[]): Promise<OutboundSystemNotice> {

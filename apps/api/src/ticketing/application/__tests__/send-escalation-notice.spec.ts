@@ -224,6 +224,18 @@ describe('SendSystemNotice: the escalation notice (ADR-0053 §4-5)', () => {
     expect(recordsOf(opened.ticketId).at(-1)).toMatchObject({ windowKey: LATER_WINDOW, status: 'SKIPPED', reason: 'NOTIFIED_RECENTLY' });
   });
 
+  it('stops counting an uncertain notice of an earlier window once its attempts are long over: a dead one never silences the ticket for good', async () => {
+    const opened = await escalated();
+    channel.answer({ kind: 'TRANSIENT_FAILURE' });
+    await run(opened.ticketId);
+
+    clock.advance({ minutes: 27 * 60 });
+    escalations.open(opened.ticketId, LATER_WINDOW);
+    await run(opened.ticketId, LATER_WINDOW);
+
+    expect(recordsOf(opened.ticketId).at(-1)).toMatchObject({ windowKey: LATER_WINDOW, status: 'SENT' });
+  });
+
   it('retries its own uncertain notice: a pending one only blocks the other windows', async () => {
     const opened = await escalated();
     channel.answer({ kind: 'TRANSIENT_FAILURE' });
