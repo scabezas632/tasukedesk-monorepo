@@ -1,6 +1,6 @@
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
-import type { RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
+import type { AddEscalationNote, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
 import type { ListTicketEscalations } from '../../../escalations/application/escalation-queries.js';
 import type { GetStatusCatalog } from '../../../products/application/get-status-catalog.js';
 import type { GetWorkflowVersion } from '../../../products/application/get-workflow-version.js';
@@ -16,6 +16,7 @@ import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
 import type { ReplyToCustomer } from '../../../ticketing/application/reply-to-customer.js';
 import type { SendReplyNow } from '../../../ticketing/application/send-reply-now.js';
 import type { TransitionTicket } from '../../../ticketing/application/transition-ticket.js';
+import type { SlackChannelBindings } from '../../application/ports/slack-channels.js';
 import type { SlackAck } from '../../application/ports/slack-envelope.js';
 import type { ChannelAudiences, SlackNoteEchoes, SlackThreads } from '../../application/ports/slack-threads.js';
 import { SlackAction, SlackView } from './slack-actions.js';
@@ -46,6 +47,7 @@ export interface SlackInboundUseCases {
   readonly requestInformation: UseCase<RequestEscalationInformation>;
   readonly returnEscalation: UseCase<ReturnEscalation>;
   readonly redirectEscalation: UseCase<RedirectEscalation>;
+  readonly addEscalationNote: UseCase<AddEscalationNote>;
   readonly listTeams: UseCase<ListTeams>;
   readonly workflowVersion: UseCase<GetWorkflowVersion>;
   readonly statusCatalog: UseCase<GetStatusCatalog>;
@@ -56,6 +58,8 @@ export interface SlackInboundDeps {
   readonly actors: SlackActors;
   readonly audiences: ChannelAudiences;
   readonly threads: Pick<SlackThreads, 'ticketAt'>;
+  /** Which teams a channel is for: a thread there is the escalation's (ADR-0056 §3). */
+  readonly bindings: Pick<SlackChannelBindings, 'teamsAt'>;
   readonly echoes: SlackNoteEchoes;
   readonly responder: SlackResponder;
   readonly copy: SlackInboundCopy;
@@ -133,7 +137,11 @@ export class SlackInboundTranslator {
     }
   }
 
-  /** ADR-0054 §6: what an agent writes in a ticket's thread is an internal note of the ticket. Any other conversation is none of Tasuke's business. */
+  /**
+   * ADR-0054 §6: what an agent writes in a ticket's thread is an internal note of the ticket. ADR-0056 §3: in a team's channel, the ticket's thread is the
+   * escalation's, and what is written there is a note of the ticket's open escalation at that team (the use case decides who may: the team or the help desk).
+   * A channel chosen for a team is the team's, even when it was also chosen for a product. Any other conversation is none of Tasuke's business.
+   */
   private async note(inbound: Extract<InboundEnvelope, { kind: 'THREAD_MESSAGE' }>, answer: { to: EphemeralTarget | undefined }): Promise<void> {
     const ticketId = await this.deps.threads.ticketAt(inbound.channelId, inbound.threadTs);
     if (ticketId === undefined) return;
@@ -145,11 +153,42 @@ export class SlackInboundTranslator {
     const written = plainTextOfMrkdwn(inbound.text);
     if (written !== '') {
       const body = inbound.files > 0 ? `${written}\n\n${copy.attachmentsMark(inbound.files)}` : written;
-      const added = await this.deps.useCases.addNote.execute({ actor, ticketId, body });
-      if (added.isErr()) return this.refuse(to, added.unwrapErr());
-      await this.deps.echoes.remember(added.unwrap().messageId, inbound.channelId, this.deps.clock.now());
+      const teams = await this.deps.bindings.teamsAt(inbound.channelId);
+      const noteId = teams.length > 0 ? await this.escalationNote(to, actor, ticketId, teams, body) : await this.ticketNote(to, actor, ticketId, body);
+      if (noteId === undefined) return;
+      await this.deps.echoes.remember(noteId, inbound.channelId, this.deps.clock.now());
     }
     if (inbound.files > 0) await this.say(to, copy.attachmentsNotImported(inbound.files));
+  }
+
+  /** The id of the internal note of the ticket, or `undefined` once the refusal was told. */
+  private async ticketNote(to: EphemeralTarget, actor: AgentActorRef, ticketId: string, body: string): Promise<string | undefined> {
+    const added = await this.deps.useCases.addNote.execute({ actor, ticketId, body });
+    if (added.isErr()) {
+      await this.refuse(to, added.unwrapErr());
+      return undefined;
+    }
+    return added.unwrap().messageId;
+  }
+
+  /** The id of the note of the ticket's open escalation at one of the channel's teams, or `undefined` once the refusal (or its absence) was told. */
+  private async escalationNote(to: EphemeralTarget, actor: AgentActorRef, ticketId: string, teams: readonly string[], body: string): Promise<string | undefined> {
+    const listed = await this.deps.useCases.listEscalations.execute({ actor, ticketId });
+    if (listed.isErr()) {
+      await this.refuse(to, listed.unwrapErr());
+      return undefined;
+    }
+    const open = listed.unwrap().find((row) => teams.includes(row.teamId) && OPEN_ESCALATION_STATES.has(row.state));
+    if (open === undefined) {
+      await this.say(to, this.deps.copy.noEscalationForNote);
+      return undefined;
+    }
+    const added = await this.deps.useCases.addEscalationNote.execute({ actor, escalationId: open.id, body });
+    if (added.isErr()) {
+      await this.refuse(to, added.unwrapErr());
+      return undefined;
+    }
+    return added.unwrap().noteId;
   }
 
   private async press(inbound: Action): Promise<void> {

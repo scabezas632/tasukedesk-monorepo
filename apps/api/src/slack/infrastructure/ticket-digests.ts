@@ -1,10 +1,11 @@
 import type { CompanyRepository } from '../../contacts/domain/company.repository.js';
+import type { EscalationRepository } from '../../escalations/domain/escalation.repository.js';
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
-import type { MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
+import type { EscalationNoteDigest, MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
 
 export interface TicketDigestSources {
   readonly tickets: TicketRepository;
@@ -12,6 +13,7 @@ export interface TicketDigestSources {
   readonly products: ProductRepository;
   readonly companies: CompanyRepository;
   readonly agents: AgentDirectory;
+  readonly escalations: Pick<EscalationRepository, 'findById'>;
 }
 
 /**
@@ -40,6 +42,16 @@ export class StoreTicketDigests implements TicketDigests {
       assigneeName: assignee?.isSome() === true ? assignee.unwrap() : null,
       statusCategory,
     };
+  }
+
+  async escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined> {
+    const found = await this.sources.escalations.findById(escalationId);
+    if (found.isNone()) return undefined;
+    const escalation = found.unwrap();
+    const note = escalation.toSnapshot().notes.find((candidate) => candidate.id === noteId);
+    if (note === undefined) return undefined;
+    const name = await this.sources.agents.displayNameOf(note.authorId);
+    return { ticketIds: escalation.ticketIds, authorName: name.isSome() ? name.unwrap() : null, body: note.body };
   }
 
   async messageOf(messageId: string): Promise<MessageDigest | undefined> {

@@ -5,7 +5,7 @@ import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memo
 import { InMemorySlackNoteEchoes } from '../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -13,6 +13,8 @@ const NOW = new Date('2026-10-13T12:00:00.000Z');
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+const NOTE = '00000000-0000-7000-8000-0000000000d2';
 const binding = (key: SlackChannelBinding['key'], channelId: string, external = false): SlackChannelBinding => ({ key, channelId, channelName: channelId.toLowerCase(), external, updatedAt: NOW });
 
 const aTicket = (overrides: Partial<TicketDigest> = {}): TicketDigest => ({
@@ -33,6 +35,8 @@ class FakeDigests implements TicketDigests {
   messages = new Map<string, MessageDigest>([[MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'CANARY-BODY: it fails again', attachments: 1 }]]);
   ticketOf = (): Promise<TicketDigest | undefined> => Promise.resolve(this.ticket);
   messageOf = (id: string): Promise<MessageDigest | undefined> => Promise.resolve(this.messages.get(id));
+  escalationNotes = new Map<string, EscalationNoteDigest>([[`${ESCALATION}:${NOTE}`, { ticketIds: [TICKET], authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' }]]);
+  escalationNoteOf = (escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined> => Promise.resolve(this.escalationNotes.get(`${escalationId}:${noteId}`));
 }
 
 /** Records what reaches the composer: what an audience is shown is decided before it, and a test reads it here. */
@@ -535,6 +539,48 @@ describe('posting a ticket update to its Slack thread', () => {
     it('posts nothing for a team without a channel', async () => {
       expect(await post.openTeamThread(TEAM, TICKET, 'task-1')).toEqual({ kind: 'DONE' });
       expect(poster.posts).toEqual([]);
+    });
+
+    // ADR-0056 §3: a note of the escalation reaches both threads, with its author and text, in internal channels only.
+    describe('a note of the escalation', () => {
+      const note = (teamId: string | null) => ({ kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: ESCALATION, noteId: NOTE, teamId }) as const;
+      beforeEach(() => bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM')));
+
+      it('is posted in the ticket\'s thread of the product channel and in the one of the team channel', async () => {
+        expect(await run(note(null))).toEqual({ kind: 'DONE' });
+        expect(await run(note(TEAM))).toEqual({ kind: 'DONE' });
+
+        expect(composer.replies).toEqual([
+          { kind: 'ESCALATION_NOTE', authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' },
+          { kind: 'ESCALATION_NOTE', authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' },
+        ]);
+        expect(poster.posts.filter((posted) => posted.threadTs !== undefined).map((posted) => [posted.channelId, posted.text])).toEqual([['C0PRODUCT', 'reply:ESCALATION_NOTE'], ['G0TEAM', 'reply:ESCALATION_NOTE']]);
+      });
+
+      it('is not posted back into the channel it was written in', async () => {
+        await echoes.remember(NOTE, 'G0TEAM', NOW);
+        await run(note(TEAM));
+        await run(note(null));
+        expect(poster.posts.filter((posted) => posted.threadTs !== undefined).map((posted) => posted.channelId)).toEqual(['C0PRODUCT']);
+      });
+
+      it('never reaches a channel shared with another organization, not even as a fact (golden rule 2)', async () => {
+        audiences.now.set('C0PRODUCT', 'EXTERNAL');
+        await bindings.put(binding(`TEAM:${TEAM}`, 'G0SHARED', true));
+        await run(note(null));
+        await run(note(TEAM));
+        expect(composer.replies).toEqual([]);
+        expect(poster.posts.filter((posted) => posted.threadTs !== undefined)).toEqual([]);
+      });
+
+      it('posts nothing for a note that is not of that ticket, or a team without a channel', async () => {
+        digests.escalationNotes.set(`${ESCALATION}:${NOTE}`, { ticketIds: ['00000000-0000-7000-8000-0000000000c9'], authorName: null, body: 'x' });
+        await run(note(null));
+        await bindings.remove(`TEAM:${TEAM}`);
+        digests.escalationNotes.set(`${ESCALATION}:${NOTE}`, { ticketIds: [TICKET], authorName: null, body: 'x' });
+        await run(note(TEAM));
+        expect(poster.posts.filter((posted) => posted.threadTs !== undefined)).toEqual([]);
+      });
     });
 
     it('is opened by the TEAM_THREAD update an escalation schedules', async () => {

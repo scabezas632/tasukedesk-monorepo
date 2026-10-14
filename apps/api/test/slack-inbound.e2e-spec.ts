@@ -298,6 +298,38 @@ describe('working a ticket from Slack (SP-19)', () => {
       expect(await escalationOf()).toMatchObject({ state: 'RETURNED' });
     });
 
+    // ADR-0056 §3: what is written in the team's thread is a note of the escalation, mirrored into the ticket's thread of the product channel.
+    it('keeps what the specialist writes in the team\'s thread as an escalation note, and mirrors it into the product thread only', async () => {
+      await envelope('events_api', message(GRACE, 'Revisé los logs <https://logs.example/1|aquí>', inTeam));
+      await deliverOutbox();
+
+      expect((await escalationOf())?.['notes']).toEqual([expect.objectContaining({ authorId: toBinary(w.grace), pii: { body: 'Revisé los logs aquí (https://logs.example/1)' } })]);
+      expect(await notes()).toEqual([]);
+      expect(said(GRACE)).toEqual([]);
+      const mirrored = slack.posts.filter((post) => post.text.includes('Revisé los logs'));
+      expect(mirrored.map((post) => [post.channel, post.threadTs])).toEqual([['C0SUPPORT', parentTs]]);
+    });
+
+    it('mirrors a note the help desk adds in the panel into both threads', async () => {
+      const escalationId = String((await escalationOf())?.['_id'] ?? '');
+      const id = ((await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).expect(200)).body as { items: Array<{ id: string }> }).items[0]?.id as string;
+      await w.as(w.http.post(`/v1/escalations/${id}/notes`), w.agent(w.ada)).send({ body: 'El cliente confirmó la tarjeta' }).expect(201);
+      await deliverOutbox();
+
+      expect(escalationId).not.toBe('');
+      const mirrored = slack.posts.filter((post) => post.text.includes('El cliente confirmó la tarjeta'));
+      expect(mirrored.map((post) => [post.channel, post.threadTs]).sort()).toEqual([['C0SUPPORT', parentTs], ['G0SPECIALISTS', teamTs]].sort());
+    });
+
+    it('tells whoever writes in the team\'s thread of a closed escalation that nothing was saved', async () => {
+      await envelope('interactive', press(GRACE, SlackAction.RETURN_ESCALATION, value(), inTeam));
+      await envelope('interactive', submission(GRACE, lastView(), { reason: { value: 'No es de facturación' } }));
+      await envelope('events_api', message(GRACE, 'Una nota tarde', inTeam));
+
+      expect(said(GRACE)).toEqual([copy.escalationReturned, copy.noEscalationForNote]);
+      expect((await escalationOf())?.['notes']).toEqual([]);
+    });
+
     it('redirects the escalation to another specialist team of the product', async () => {
       const created = await w.http.post(`/v1/products/${w.productA}/teams`).set(await world.productAdminOf(w.productA)).send({ name: 'Tecnología', level: 2 }).expect(201);
       const technology = (created.body as { id: string }).id;

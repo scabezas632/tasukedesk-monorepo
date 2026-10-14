@@ -28,7 +28,9 @@ export type SlackThreadUpdate =
   /** SP-18: an escalation reached a team (opened or redirected to it): the ticket's thread in that team's channel. */
   | { readonly kind: 'TEAM_THREAD'; readonly ticketId: string; readonly teamId: string }
   /** SP-18: a step of an escalation of the ticket, told in the ticket's thread. */
-  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly event: EscalationStep };
+  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly event: EscalationStep }
+  /** ADR-0056 §3: a note of an escalation of the ticket, in its thread of the product channel (`teamId` null) or of the team channel. */
+  | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null };
 
 /** `DONE`: nothing more to do (posted, or nothing to post). `WAIT`: run again at `until` (the channel's pace, a 429, another run opening the thread). `RETRY`: Slack failed. */
 export type ThreadOutcome = { readonly kind: 'DONE' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'RETRY' };
@@ -81,6 +83,7 @@ export class PostSlackThreadUpdate {
     if (update.kind === 'TEAM_THREAD') return outcomeOf(await this.openTeamThread(update.teamId, update.ticketId, claimant));
     const ticket = await this.deps.tickets.ticketOf(update.ticketId);
     if (ticket === undefined) return DONE;
+    if (update.kind === 'ESCALATION_NOTE') return this.escalationNote(update, ticket, claimant);
     const binding = await this.deps.bindings.find(slackChannelKeyOf(ticket.productId === null ? { kind: 'TRIAGE' } : { kind: 'PRODUCT', productId: ticket.productId }));
     // A classified ticket opens its product thread (when the product has a channel), then says so in its triage thread.
     if (update.kind === 'TRIAGED') {
@@ -110,6 +113,27 @@ export class PostSlackThreadUpdate {
     if (ticket === undefined || binding === undefined) return DONE;
     const opened = await this.openThread(ticket, binding, claimant);
     return opened.ok ? { kind: 'DONE', threadTs: opened.value.ts } : opened.outcome;
+  }
+
+  /**
+   * ADR-0056 §3: a note of an escalation, posted with its author and text in the ticket's thread of the product channel or of the team channel (opened when
+   * missing). An escalation is internal: a channel shared with another organization gets nothing, not even the fact. The note is not posted back into the
+   * channel it was written in from Slack.
+   */
+  private async escalationNote(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION_NOTE' }>, ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
+    if (ticket.productId === null) return DONE; // an escalation never has a ticket in triage
+    const key = update.teamId === null ? slackChannelKeyOf({ kind: 'PRODUCT', productId: ticket.productId }) : slackChannelKeyOf({ kind: 'TEAM', teamId: update.teamId });
+    const binding = await this.deps.bindings.find(key);
+    if (binding === undefined) return DONE;
+    const audience = await this.audienceOf(binding);
+    if (audience === undefined) return RETRY;
+    if (audience === 'EXTERNAL') return DONE;
+    if (await this.deps.echoes.cameFrom(update.noteId, binding.channelId)) return DONE;
+    const note = await this.deps.tickets.escalationNoteOf(update.escalationId, update.noteId);
+    if (note === undefined || !note.ticketIds.includes(ticket.id)) return DONE;
+    const opened = await this.openThread(ticket, binding, claimant);
+    if (!opened.ok) return opened.outcome;
+    return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply({ kind: 'ESCALATION_NOTE', authorName: note.authorName, body: note.body }), claimant);
   }
 
   /**
@@ -194,7 +218,7 @@ export class PostSlackThreadUpdate {
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */
-  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' | 'TEAM_THREAD' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
+  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' | 'TEAM_THREAD' | 'ESCALATION_NOTE' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
     switch (update.kind) {
       case 'ESCALATION':
         // Golden rule 2: an escalation is internal. A shared channel learns of it only through the status of the ticket (internal review reads ON_HOLD).

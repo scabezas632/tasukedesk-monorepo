@@ -102,6 +102,11 @@ describe('the mrkdwn of the threads', () => {
     expect(en.reply({ kind: 'ASSIGNED', assigneeName: 'Ada Lovelace' })).toBe(':bust_in_silhouette: Assigned to Ada Lovelace');
     expect(en.reply({ kind: 'TRIAGED_AWAY', productName: 'Product A' })).toBe(":arrow_right: Classified into Product A: it continues in the product's channel");
   });
+  it('quotes a note of the escalation with its author, escaped, in both languages (ADR-0056 §3)', () => {
+    expect(es.reply({ kind: 'ESCALATION_NOTE', authorName: 'Grace <Hopper>', body: 'Revisé <!channel>' })).toBe(':pushpin: Nota de la derivación de Grace &lt;Hopper&gt;:\n> Revisé &lt;!channel&gt;');
+    expect(new MrkdwnThreadComposer('en', undefined).reply({ kind: 'ESCALATION_NOTE', authorName: null, body: 'Checked' })).toBe(':pushpin: Escalation note:\n> Checked');
+  });
+
   it('tells each step of an escalation in a line, in both languages, with nothing a person wrote', () => {
     const en = new MrkdwnThreadComposer('en', 'https://desk.example.com');
     const events = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;

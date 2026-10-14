@@ -23,6 +23,7 @@ const COPY = {
     customerWrote: (name: string | null) => `:speech_balloon: ${name ?? 'El cliente'} escribió:`,
     customerWroteExternal: ':speech_balloon: El cliente escribió (léelo en Tasuke Desk)',
     note: (name: string | null) => `:memo: Nota interna${name === null ? '' : ` de ${name}`}:`,
+    escalationNote: (name: string | null) => `:pushpin: Nota de la derivación${name === null ? '' : ` de ${name}`}:`,
     replySent: (name: string | null) => `:outbox_tray: Respuesta enviada al cliente${name === null ? '' : ` por ${name}`}:`,
     replySentExternal: ':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'adjunto' : 'adjuntos'} en Tasuke Desk_`,
@@ -63,6 +64,7 @@ const COPY = {
     customerWrote: (name: string | null) => `:speech_balloon: ${name ?? 'The customer'} wrote:`,
     customerWroteExternal: ':speech_balloon: The customer wrote (read it in Tasuke Desk)',
     note: (name: string | null) => `:memo: Internal note${name === null ? '' : ` by ${name}`}:`,
+    escalationNote: (name: string | null) => `:pushpin: Escalation note${name === null ? '' : ` by ${name}`}:`,
     replySent: (name: string | null) => `:outbox_tray: Reply sent to the customer${name === null ? '' : ` by ${name}`}:`,
     replySentExternal: ':outbox_tray: The customer was answered (read it in Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'attachment' : 'attachments'} in Tasuke Desk_`,
@@ -182,6 +184,8 @@ export class MrkdwnThreadComposer implements ThreadComposer {
         return this.mirrored(view);
       case 'ESCALATION':
         return copy.escalation[view.event];
+      case 'ESCALATION_NOTE':
+        return this.quoted(copy.escalationNote(view.authorName === null ? null : escapeMrkdwn(view.authorName)), view.body, 0);
     }
   }
 
@@ -190,12 +194,17 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     if (view.body === undefined) return view.kind === 'REPLY_SENT' ? copy.replySentExternal : copy.customerWroteExternal; // an external channel: the fact only
     const name = view.authorName === undefined || view.authorName === null ? null : escapeMrkdwn(view.authorName);
     const heading = view.kind === 'CUSTOMER_MESSAGE' ? copy.customerWrote(name) : view.kind === 'INTERNAL_NOTE' ? copy.note(name) : copy.replySent(name);
-    // Cut in characters (code points), never inside a surrogate pair: an emoji is kept whole or left out.
-    const characters = Array.from(view.body);
+    return this.quoted(heading, view.body, view.attachments ?? 0);
+  }
+
+  /** A heading and what a person wrote, quoted and escaped; cut in characters (code points), never inside a surrogate pair: an emoji is kept whole or left out. */
+  private quoted(heading: string, body: string, attachments: number): string {
+    const copy = this.copy;
+    const characters = Array.from(body);
     const cut = characters.length > MAX_MIRRORED_CHARACTERS;
-    const lines = [heading, quote(escapeMrkdwn(cut ? characters.slice(0, MAX_MIRRORED_CHARACTERS).join('') : view.body))];
+    const lines = [heading, quote(escapeMrkdwn(cut ? characters.slice(0, MAX_MIRRORED_CHARACTERS).join('') : body))];
     if (cut) lines.push(copy.cut);
-    if ((view.attachments ?? 0) > 0) lines.push(copy.attachments(view.attachments ?? 0));
+    if (attachments > 0) lines.push(copy.attachments(attachments));
     return lines.join('\n');
   }
 

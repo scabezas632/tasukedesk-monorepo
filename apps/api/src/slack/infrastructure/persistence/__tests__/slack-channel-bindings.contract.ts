@@ -27,6 +27,20 @@ export function slackChannelBindingsContract(make: () => Promise<SlackChannelBin
       expect(await bindings.find('TRIAGE')).toMatchObject({ channelId: 'C0TRIAGE', external: true });
     }));
 
+  it('names the teams a channel was chosen for (ADR-0056 §3), and none for a product or triage channel', () =>
+    run(async () => {
+      const second = '00000000-0000-7000-8000-0000000000b2';
+      await bindings.put(aBinding());
+      await bindings.put(aBinding({ key: `TEAM:${TEAM}`, channelId: 'G0TECH', channelName: 'tecnologia' }));
+      await bindings.put(aBinding({ key: `TEAM:${second}`, channelId: 'G0TECH', channelName: 'tecnologia' }));
+      await bindings.put(aBinding({ key: 'TRIAGE', channelId: 'C0TRIAGE', channelName: 'triage' }));
+
+      expect([...(await bindings.teamsAt('G0TECH'))].sort()).toEqual([TEAM, second]);
+      expect(await bindings.teamsAt('C0SUPPORT')).toEqual([]);
+      expect(await bindings.teamsAt('C0TRIAGE')).toEqual([]);
+      expect(await bindings.teamsAt('C0UNKNOWN')).toEqual([]);
+    }));
+
   it('replaces the channel of a key, and forgets it on removal', () =>
     run(async () => {
       await bindings.put(aBinding());

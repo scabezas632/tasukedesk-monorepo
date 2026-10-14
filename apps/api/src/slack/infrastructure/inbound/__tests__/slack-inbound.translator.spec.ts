@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { InMemorySlackChannelBindings } from '../../../../../test/in-memory/in-memory-slack-channel-bindings.js';
 import { InMemorySlackNoteEchoes } from '../../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../../test/in-memory/in-memory-slack-threads.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -24,6 +25,8 @@ const OTHER_SPECIALISTS = '00000000-0000-7000-8000-0000000000b3';
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 const REPLY = '00000000-0000-7000-8000-0000000000d9';
 const NOTE = '00000000-0000-7000-8000-0000000000d1';
+const ESCALATION_NOTE = '00000000-0000-7000-8000-0000000000d2';
+const TEAM_TS = '1760000000.000002';
 const STATUS_OPEN = '00000000-0000-7000-8000-0000000000f1';
 const STATUS_WAITING = '00000000-0000-7000-8000-0000000000f2';
 const STATUS_SOLVED = '00000000-0000-7000-8000-0000000000f3';
@@ -125,6 +128,7 @@ const useCasesOf = () => ({
   requestInformation: new Recorded({ escalationId: ESCALATION, state: 'AWAITING_INFORMATION', requestId: 'r' }),
   returnEscalation: new Recorded({ escalationId: ESCALATION, state: 'RETURNED' }),
   redirectEscalation: new Recorded({ escalationId: ESCALATION, state: 'PENDING' }),
+  addEscalationNote: new Recorded({ escalationId: ESCALATION, noteId: ESCALATION_NOTE }),
   listTeams: new Recorded<unknown, unknown>({
     items: [
       { id: HELP_DESK, name: 'Mesa de ayuda', level: 1 },
@@ -190,6 +194,7 @@ describe('translating what comes in from Slack', () => {
   let audiences: FakeAudiences;
   let threads: InMemorySlackThreads;
   let echoes: InMemorySlackNoteEchoes;
+  let bindings: InMemorySlackChannelBindings;
   let logger: FakeAppLogger;
   let translator: SlackInboundTranslator;
 
@@ -201,7 +206,10 @@ describe('translating what comes in from Slack', () => {
     threads = new InMemorySlackThreads();
     echoes = new InMemorySlackNoteEchoes();
     logger = new FakeAppLogger();
-    translator = new SlackInboundTranslator({ useCases, actors, audiences, threads, echoes, responder, copy, clock: new FakeClock(NOW), logger });
+    bindings = new InMemorySlackChannelBindings();
+    await bindings.put({ key: `TEAM:${SPECIALISTS}`, channelId: 'G0SPECIALISTS', channelName: 'facturacion', external: false, updatedAt: NOW });
+    await bindings.put({ key: `PRODUCT:${PRODUCT}`, channelId: 'C0SUPPORT', channelName: 'soporte', external: false, updatedAt: NOW });
+    translator = new SlackInboundTranslator({ useCases, actors, audiences, threads, bindings, echoes, responder, copy, clock: new FakeClock(NOW), logger });
     await threads.claim(TICKET, 'C0SUPPORT', 'task', NOW);
     await threads.complete(TICKET, 'C0SUPPORT', 'task', PARENT_TS, NOW);
   });
@@ -258,6 +266,70 @@ describe('translating what comes in from Slack', () => {
       expect(responder.said()).toEqual([copy.errors['NOTE_NOT_ALLOWED']]);
       expect(await echoes.cameFrom(NOTE, 'C0SUPPORT')).toBe(false);
       expect(logger.warnings).toEqual([{ event: 'slack_action_refused', fields: { code: 'NOTE_NOT_ALLOWED' } }]);
+    });
+  });
+
+  // ADR-0056 §3: the ticket's thread in a team's channel is the escalation's: what is written there is a note of the escalation.
+  describe('a message in a team\'s escalation thread', () => {
+    const inTeam = { userId: 'U0GRACE', channelId: 'G0SPECIALISTS', threadTs: TEAM_TS };
+
+    beforeEach(async () => {
+      await threads.claim(TICKET, 'G0SPECIALISTS', 'task', NOW);
+      await threads.complete(TICKET, 'G0SPECIALISTS', 'task', TEAM_TS, NOW);
+      useCases.listEscalations.next = Ok([
+        { id: '00000000-0000-7000-8000-0000000000e0', productId: PRODUCT, teamId: SPECIALISTS, state: 'RESOLVED' },
+        { id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'IN_PROGRESS' },
+      ]);
+    });
+
+    it('becomes a note of the open escalation of the ticket at the team of the channel, and is not mirrored back into it', async () => {
+      await translator.handle(message(inTeam));
+
+      expect(useCases.listEscalations.calls).toEqual([{ actor: GRACE, ticketId: TICKET }]);
+      expect(useCases.addEscalationNote.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION, body: 'Revisé el cobro: factura (https://billing.example/1) & listo' }]);
+      expect(useCases.addNote.calls).toEqual([]);
+      expect(await echoes.cameFrom(ESCALATION_NOTE, 'G0SPECIALISTS')).toBe(true);
+      expect(responder.ephemerals).toEqual([]);
+    });
+
+    it('takes the note of a member of the help desk too: the use case decides who may (ADR-0056 §1)', async () => {
+      await translator.handle(message({ ...inTeam, userId: 'U0ADA' }));
+
+      expect(useCases.addEscalationNote.calls).toEqual([expect.objectContaining({ actor: ADA, escalationId: ESCALATION })]);
+    });
+
+    it('tells the agent when the ticket has no open escalation at that team, and records nothing', async () => {
+      useCases.listEscalations.next = Ok([{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'RETURNED' }]);
+      await translator.handle(message(inTeam));
+
+      expect(useCases.addEscalationNote.calls).toEqual([]);
+      expect(useCases.addNote.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.noEscalationForNote]);
+    });
+
+    it.each([
+      ['the escalations of the ticket cannot be read', 'listEscalations', 'TICKET_NOT_FOUND'],
+      ['the note is refused', 'addEscalationNote', 'ESCALATION_ACTION_NOT_ALLOWED'],
+    ] as const)('answers by its code when %s', async (_, useCase, code) => {
+      useCases[useCase].refuse(code);
+      await translator.handle(message(inTeam));
+
+      expect(responder.said()).toEqual([copy.errors[code]]);
+      expect(await echoes.cameFrom(ESCALATION_NOTE, 'G0SPECIALISTS')).toBe(false);
+    });
+
+    it('keeps the text of a message with files, marks that they were not imported, and tells the agent', async () => {
+      await translator.handle(message({ ...inTeam, text: 'Adjunto el log', files: 1 }));
+
+      expect(useCases.addEscalationNote.calls[0]).toMatchObject({ body: `Adjunto el log\n\n${copy.attachmentsMark(1)}` });
+      expect(responder.said()).toEqual([copy.attachmentsNotImported(1)]);
+    });
+
+    it('stays a ticket note in the product channel', async () => {
+      await translator.handle(message());
+
+      expect(useCases.addNote.calls).toHaveLength(1);
+      expect(useCases.addEscalationNote.calls).toEqual([]);
     });
   });
 

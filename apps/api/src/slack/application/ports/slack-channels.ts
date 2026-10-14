@@ -20,6 +20,8 @@ export interface SlackChannelDirectory {
 /** Application port: the channel chosen for each product, team and the triage queue of the organization (one per key). */
 export interface SlackChannelBindings {
   find(key: SlackChannelKey): Promise<SlackChannelBinding | undefined>;
+  /** The teams whose channel this is (ADR-0056 §3: a thread there is an escalation's); none for a product or triage channel, or one nobody chose. */
+  teamsAt(channelId: string): Promise<readonly string[]>;
   put(binding: SlackChannelBinding): Promise<void>;
   remove(key: SlackChannelKey): Promise<void>;
 }

@@ -89,7 +89,10 @@ import type { AgentRepository } from '../identity/domain/agent.repository.js';
 import { AGENT_REPOSITORY } from '../identity/identity.tokens.js';
 import { EscalationsModule } from '../escalations/escalations.module.js';
 import { EscalateTicket } from '../escalations/application/escalate-ticket.js';
-import { RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../escalations/application/escalation-actions.js';
+import { AddEscalationNote, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../escalations/application/escalation-actions.js';
+import type { EscalationRepository } from '../escalations/domain/escalation.repository.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
 import { ListTicketEscalations } from '../escalations/application/escalation-queries.js';
 import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
 import { GetWorkflowVersion } from '../products/application/get-workflow-version.js';
@@ -138,7 +141,7 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
@@ -171,13 +174,15 @@ class SlackHandlerRegistration implements OnModuleInit {
         addNote: AddInternalNote, assign: AssignTicket, transition: TransitionTicket, reply: ReplyToCustomer, cancelReply: CancelReplyDelivery, sendReplyNow: SendReplyNow, getTicket: GetTicket,
         escalate: EscalateTicket, listEscalations: ListTicketEscalations, takeEscalation: TakeEscalation, requestInformation: RequestEscalationInformation,
         returnEscalation: ReturnEscalation, redirectEscalation: RedirectEscalation, listTeams: ListTeams, workflowVersion: GetWorkflowVersion, statusCatalog: GetStatusCatalog,
+        addEscalationNote: AddEscalationNote,
       ): SlackInboundUseCases => ({
         addNote, assign, transition, reply, cancelReply, sendReplyNow, getTicket, escalate, listEscalations, takeEscalation, requestInformation, returnEscalation, redirectEscalation, listTeams, workflowVersion, statusCatalog,
+        addEscalationNote,
       }),
       inject: [
         AddInternalNote, AssignTicket, TransitionTicket, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, GetTicket,
         EscalateTicket, ListTicketEscalations, TakeEscalation, RequestEscalationInformation, ReturnEscalation, RedirectEscalation,
-        ListTeams, GetWorkflowVersion, GetStatusCatalog,
+        ListTeams, GetWorkflowVersion, GetStatusCatalog, AddEscalationNote,
       ],
     },
     {
@@ -195,6 +200,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         echoes: SlackNoteEchoes,
         config: ConfigType<typeof slackConfig>,
         clock: Clock,
+        bindings: SlackChannelBindings,
       ): SlackEnvelopeSink => {
         const logger = new NestAppLogger('SlackInbound');
         const translator = new SlackInboundTranslator({
@@ -202,6 +208,7 @@ class SlackHandlerRegistration implements OnModuleInit {
           actors: new DirectorySlackActors(users, agents, assembler, () => tenants.current()),
           audiences: new CachedSlackChannelAudiences(channels, clock, () => app.current()?.workspace.teamId),
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
+          bindings,
           echoes,
           responder: new WebApiSlackResponder(clients, app, logger),
           copy: slackInboundCopyOf(config.locale),
@@ -211,7 +218,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         const inbox = new MongoSlackEnvelopeInbox(new TenantScopedCollection(models.model<SlackInboxDoc>('SlackInbox', SlackInboxSchema), tenants));
         return new InboxedEnvelopeSink({ inbox, translator, tenants, tenantId: DEFAULT_TENANT_ID, clock, logger });
       },
-      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK],
+      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK, SLACK_CHANNEL_BINDINGS],
     },
     {
       provide: SLACK_CONNECTION_SUPERVISOR,
@@ -258,9 +265,9 @@ class SlackHandlerRegistration implements OnModuleInit {
     // docs/06, ADR-0054 §8: a thread per ticket, its updates as replies, posted by the scheduler at each channel's pace.
     {
       provide: SLACK_TICKET_DIGESTS,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, products: ProductRepository, companies: CompanyRepository, agents: AgentDirectory): TicketDigests =>
-        new StoreTicketDigests({ tickets, messages, products, companies, agents }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, products: ProductRepository, companies: CompanyRepository, agents: AgentDirectory, escalations: EscalationRepository): TicketDigests =>
+        new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY],
     },
     {
       provide: SLACK_NOTE_ECHOES,

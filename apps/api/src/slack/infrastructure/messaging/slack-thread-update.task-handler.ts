@@ -15,6 +15,7 @@ const updateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['CUSTOMER_MESSAGE', 'INTERNAL_NOTE', 'REPLY_SENT']), ticketId: id, messageId: id }),
   z.strictObject({ kind: z.literal('TEAM_THREAD'), ticketId: id, teamId: id }),
   z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, event: z.enum(ESCALATION_STEPS) }),
+  z.strictObject({ kind: z.literal('ESCALATION_NOTE'), ticketId: id, escalationId: id, noteId: id, teamId: id.nullable() }),
 ]);
 
 /** The schema and `SlackThreadUpdate` must say the same: a kind added to one and not the other fails the type check here, not every task at runtime. */

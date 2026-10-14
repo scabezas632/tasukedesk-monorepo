@@ -29,10 +29,18 @@ export interface MessageDigest {
   readonly attachments: number;
 }
 
+/** A note of an escalation (ADR-0056 §3): the tickets of its escalation, who wrote it and what. Internal channels only, never logged. */
+export interface EscalationNoteDigest {
+  readonly ticketIds: readonly string[];
+  readonly authorName: string | null;
+  readonly body: string;
+}
+
 /** Application port: the ticket and message facts a thread is written from. `undefined` for one the organization does not have. */
 export interface TicketDigests {
   ticketOf(ticketId: string): Promise<TicketDigest | undefined>;
   messageOf(messageId: string): Promise<MessageDigest | undefined>;
+  escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined>;
 }
 
 /** Who reads a channel: the organization (`INTERNAL`) or also another organization (`EXTERNAL`, Slack Connect), which never sees internal content. */
@@ -85,7 +93,9 @@ export type ThreadReplyView =
   | { readonly kind: 'TRIAGED_AWAY'; readonly productName: string | null }
   | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number }
   /** A step of an escalation of the ticket (SP-18), as a fact: never its reason, summary, question, answer or notes. Internal channels only. */
-  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep };
+  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep }
+  /** A note of an escalation of the ticket (ADR-0056 §3), with its author and text. Internal channels only. */
+  | { readonly kind: 'ESCALATION_NOTE'; readonly authorName: string | null; readonly body: string };
 
 /** Application port: writes the text of a parent or a reply (Slack mrkdwn, the installation's language, the panel link). */
 export interface ThreadComposer {

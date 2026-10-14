@@ -35,6 +35,18 @@ const ESCALATION_EVENTS = {
 } as const satisfies Record<string, EscalationStep>;
 type EscalationEvent = keyof typeof ESCALATION_EVENTS;
 const isEscalationEvent = (type: string): type is EscalationEvent => Object.hasOwn(ESCALATION_EVENTS, type);
+const NOTE_ADDED = 'escalations.note-added';
+
+/** ADR-0056 §3: a note of an escalation is mirrored into each linked ticket's thread of the product channel and of the team channel. */
+function noteUpdatesOf(payload: unknown): SlackThreadUpdate[] {
+  const parsed = escalationsEventSchemas[NOTE_ADDED].safeParse(payload);
+  if (!parsed.success) throw new PermanentHandlerError(`The payload of ${NOTE_ADDED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+  const { escalationId, noteId, ticketIds, teamId } = parsed.data;
+  return ticketIds.flatMap((ticketId): SlackThreadUpdate[] => [
+    { kind: 'ESCALATION_NOTE', ticketId, escalationId, noteId, teamId: null },
+    { kind: 'ESCALATION_NOTE', ticketId, escalationId, noteId, teamId },
+  ]);
+}
 
 /** The updates an escalation event makes: one per linked ticket, and the thread of each ticket in the team's channel when the escalation reached a team. */
 function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThreadUpdate[] {
@@ -97,7 +109,7 @@ export function threadUpdateOf(event: EventEnvelope): SlackThreadUpdate {
 export class SlackThreadEventsHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'slack-threads';
-  readonly eventTypes = [...EVENTS, ...(Object.keys(ESCALATION_EVENTS) as EscalationEvent[])];
+  readonly eventTypes = [...EVENTS, ...(Object.keys(ESCALATION_EVENTS) as EscalationEvent[]), NOTE_ADDED];
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -106,7 +118,7 @@ export class SlackThreadEventsHandler implements EventHandler {
 
   async handle(event: EventEnvelope): Promise<void> {
     if (!this.connected()) return;
-    const updates = isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
+    const updates = event.type === NOTE_ADDED ? noteUpdatesOf(event.payload) : isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
     for (const update of updates) await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...update }, runAt: event.occurredAt });
   }
 }

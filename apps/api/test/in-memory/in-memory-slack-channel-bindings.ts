@@ -9,6 +9,10 @@ export class InMemorySlackChannelBindings implements SlackChannelBindings {
     return Promise.resolve(this.bindings.get(key));
   }
 
+  teamsAt(channelId: string): Promise<readonly string[]> {
+    return Promise.resolve([...this.bindings.values()].filter((binding) => binding.channelId === channelId && binding.key.startsWith('TEAM:')).map((binding) => binding.key.slice('TEAM:'.length)));
+  }
+
   put(binding: SlackChannelBinding): Promise<void> {
     this.bindings.set(binding.key, binding);
     return Promise.resolve();

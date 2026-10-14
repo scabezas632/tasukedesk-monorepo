@@ -55,6 +55,15 @@ describe('the Slack thread events', () => {
     ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'INFORMATION_PROVIDED' }]],
     ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]],
     ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RETURNED' }]],
+    // ADR-0056 §3: a note of the escalation is mirrored into the ticket's thread of the product channel and into the one of the team channel.
+    [
+      'escalations.note-added',
+      { escalationId: ESCALATION.escalationId, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, noteId: MESSAGE },
+      [
+        { kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: ESCALATION.escalationId, noteId: MESSAGE, teamId: null },
+        { kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: ESCALATION.escalationId, noteId: MESSAGE, teamId: TEAM },
+      ],
+    ],
   ])('schedules the posts of %s, with ids only', async (type, payload, updates) => {
     const scheduler = new RecordingScheduler();
     await new SlackThreadEventsHandler(scheduler, () => true).handle(escalationEnvelope(type, payload));
@@ -97,6 +106,15 @@ describe('the Slack post task', () => {
     expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }))).toEqual({ kind: 'COMPLETED' });
     expect(seen.map(([update]) => update)).toEqual([{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }, { kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]);
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'REOPENED' }))).rejects.toThrow(PermanentHandlerError);
+  });
+
+  it('accepts a note of an escalation for either thread (ADR-0056 §3)', async () => {
+    const seen: Array<[SlackThreadUpdate, string]> = [];
+    const note = { kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: AGENT, noteId: MESSAGE };
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ ...note, teamId: null }))).toEqual({ kind: 'COMPLETED' });
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ ...note, teamId: PRODUCT }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen.map(([update]) => update)).toEqual([{ ...note, teamId: null }, { ...note, teamId: PRODUCT }]);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ ...note, teamId: null, body: 'text' }))).rejects.toThrow(PermanentHandlerError);
   });
 
   it('pauses without spending an attempt for a wait, and retries a fault', async () => {
