@@ -63,8 +63,18 @@ const escalationLegSchema = z
   .meta({ id: 'EscalationLeg' });
 
 /**
- * A row of a list of escalations: ids and facts of the current leg, never a text (they are read one escalation at a time). `legStartedAt` is when the current
- * leg began: the opening, or the last redirect.
+ * What a list of escalations shows of each of its tickets, so that a queue needs no read per ticket: the number, what it is about (the subject, or the excerpt
+ * of the first customer message when it has none, ADR-0039) and the priority. PERSONAL DATA (the subject and excerpt): read by those who read the escalation,
+ * who read its tickets too (ADR-0055 §6). Never the contact.
+ */
+export const escalationTicketSchema = z
+  .object({ id, number: z.string(), subject: z.string().nullable(), excerpt: z.string(), priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']) })
+  .meta({ id: 'EscalationTicket' });
+export type EscalationTicket = z.infer<typeof escalationTicketSchema>;
+
+/**
+ * A row of a list of escalations: ids and facts of the current leg and what a queue shows of its tickets, never a text of the escalation (they are read one
+ * escalation at a time). `legStartedAt` is when the current leg began: the opening, or the last redirect. `tickets` follows `ticketIds`.
  */
 export const escalationSummarySchema = z
   .object({
@@ -79,6 +89,7 @@ export const escalationSummarySchema = z
     redirectCount: z.number().int().min(0).max(2),
     openedAt: instant,
     legStartedAt: instant,
+    tickets: z.array(escalationTicketSchema),
   })
   .meta({ id: 'EscalationSummary' });
 export type EscalationSummary = z.infer<typeof escalationSummarySchema>;

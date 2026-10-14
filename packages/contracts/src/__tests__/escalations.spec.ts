@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escalateTicketRequestSchema, escalationSummarySchema, listEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+import { escalateTicketRequestSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
 
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
 
@@ -32,7 +32,16 @@ describe('escalation request schemas (ADR-0055)', () => {
   });
 
   it('strips a text from a row of a list (an allowlist: the texts are read one escalation at a time)', () => {
-    const row = { id: TEAM, productId: TEAM, ticketIds: [TEAM], ownerTeamId: TEAM, state: 'PENDING', teamId: TEAM, level: 2, takerId: null, redirectCount: 0, openedAt: '2026-01-01T00:00:00.000Z', legStartedAt: '2026-01-01T00:00:00.000Z' };
+    const row = {
+      id: TEAM, productId: TEAM, ticketIds: [TEAM], ownerTeamId: TEAM, state: 'PENDING', teamId: TEAM, level: 2, takerId: null, redirectCount: 0, openedAt: '2026-01-01T00:00:00.000Z', legStartedAt: '2026-01-01T00:00:00.000Z',
+      tickets: [{ id: TEAM, number: 'IBU-7', subject: null, excerpt: 'It fails', priority: 'HIGH' }],
+    };
     expect(escalationSummarySchema.parse({ ...row, reason: 'Jane cannot log in' })).toEqual(row);
+  });
+
+  it('carries what a queue shows of each ticket: its number, subject (or excerpt) and priority, and nothing of its contact', () => {
+    const ticket = { id: TEAM, number: 'IBU-7', subject: 'Cannot log in', excerpt: 'It fails', priority: 'URGENT' };
+    expect(escalationTicketSchema.parse({ ...ticket, contact: { email: 'jane@acme.example.com' } })).toEqual(ticket);
+    expect(escalationTicketSchema.safeParse({ ...ticket, priority: 'CRITICAL' }).success).toBe(false);
   });
 });

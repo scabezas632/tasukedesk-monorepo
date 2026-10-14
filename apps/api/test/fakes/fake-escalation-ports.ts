@@ -1,4 +1,5 @@
 import type { EscalatedTicket, EscalatedTickets } from '../../src/escalations/application/ports/escalated-tickets.js';
+import type { EscalationTicketDigest, EscalationTicketDigests } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
 import type { EscalationTeam, EscalationTeamDirectory } from '../../src/escalations/application/ports/escalation-team.directory.js';
 import { hasAtLeast, roleIn } from '../../src/shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
@@ -49,5 +50,20 @@ export class FakeEscalationTeamDirectory implements EscalationTeamDirectory {
   find(teamId: string): Promise<Option<EscalationTeam>> {
     const team = this.teams.get(canonicalUuid(teamId) ?? '');
     return Promise.resolve(team === undefined ? None : Some(team));
+  }
+}
+
+/** What a list shows of each ticket, set by the test. Records each batch it was asked for. */
+export class FakeEscalationTicketDigests implements EscalationTicketDigests {
+  private readonly digests = new Map<string, EscalationTicketDigest>();
+  readonly asked: Array<readonly string[]> = [];
+
+  put(digest: EscalationTicketDigest): void {
+    this.digests.set(digest.id, digest);
+  }
+
+  digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>> {
+    this.asked.push([...ticketIds]);
+    return Promise.resolve(new Map(ticketIds.flatMap((id) => { const digest = this.digests.get(id); return digest === undefined ? [] : [[id, digest] as const]; })));
   }
 }

@@ -117,7 +117,11 @@ describe('escalations through the app', () => {
     const team = await specialists();
     const queue = await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.grace)).expect(200);
     expect(escalationQueueSchema.parse(queue.body)).toMatchObject({ items: [{ id: escalationId, teamId: team, level: 2, ticketIds: [ticketId] }], nextCursor: null });
-    expect(JSON.stringify(queue.body)).not.toMatch(/Canary|Duplicated/);
+    // What the queue shows of the ticket, so that the panel reads no ticket per row: never its contact.
+    const stored = await w.stored(ticketId);
+    expect((queue.body as { items: Array<{ tickets: unknown }> }).items[0]?.tickets).toEqual([{ id: ticketId, number: stored?.['number'], subject: null, excerpt: expect.stringContaining('my card') as unknown, priority: 'NORMAL' }]);
+    expect(list.items[0]?.tickets.map((ticket) => ticket.number)).toEqual([stored?.['number']]);
+    expect(JSON.stringify(queue.body)).not.toMatch(/Canary summary|Duplicated|canary@/);
     expect(w.problem(await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_QUEUE_NOT_ALLOWED' });
     await w.as(w.http.get(`/v1/escalations?teamId=${team}&state=OPEN`), w.agent(w.grace)).expect(422);
     expect(w.problem(await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { FakeEscalatedTickets, FakeEscalationTeamDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -60,6 +60,9 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
   let escalations: InMemoryEscalationRepository;
   let tickets: FakeEscalatedTickets;
   let deps: EscalationDeps;
+  let ticketDigests: FakeEscalationTicketDigests;
+  const DIGEST = { id: TICKET, number: 'IBU-7', subject: 'Cannot log in', excerpt: 'It fails since Monday', priority: 'HIGH' } as const;
+  const DIGEST_2 = { id: TICKET_2, number: 'IBU-8', subject: null, excerpt: 'Billing question', priority: 'NORMAL' } as const;
 
   beforeEach(() => {
     escalations = new InMemoryEscalationRepository();
@@ -73,7 +76,10 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     teams.put({ id: OTHER_TEAM, productId: OTHER_PRODUCT, level: 2, memberIds: [] });
     tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
     tickets.put({ id: TICKET_2, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'NEW' });
-    deps = { escalations, queue: escalations, tickets, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
+    ticketDigests = new FakeEscalationTicketDigests();
+    ticketDigests.put(DIGEST);
+    ticketDigests.put(DIGEST_2);
+    deps = { escalations, queue: escalations, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
   });
 
   const escalate = (overrides: Partial<Parameters<EscalateTicket['execute']>[0]> = {}) =>
@@ -284,7 +290,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       const id = await takenBy();
       for (const actor of [HELPER, SPECIALIST, PRODUCT_SUPERVISOR]) {
         const view = expectOk(await new GetEscalation(deps).execute({ actor, escalationId: id }));
-        expect(view).toMatchObject({ id, state: 'IN_PROGRESS', teamId: TECH, level: 2, takerId: SPECIALIST.type === 'AGENT' ? SPECIALIST.agentId : null, reason: 'Login fails', summary: 'Since the update', ticketIds: [TICKET] });
+        expect(view).toMatchObject({ id, state: 'IN_PROGRESS', teamId: TECH, level: 2, takerId: SPECIALIST.type === 'AGENT' ? SPECIALIST.agentId : null, reason: 'Login fails', summary: 'Since the update', ticketIds: [TICKET], tickets: [DIGEST] });
       }
       for (const actor of [BILLER, OUTSIDER, CUSTOMER]) expectErr(await new GetEscalation(deps).execute({ actor, escalationId: id }), EscalationNotFoundError);
     });
@@ -294,6 +300,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expectOk(await escalate({ teamId: BILLING }));
       expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET })).map((row) => row.teamId)).toEqual([TECH, BILLING]);
       expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: SPECIALIST, ticketId: TICKET })).map((row) => row.id)).toEqual([tech]);
+      expect(expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET })).map((row) => row.tickets)).toEqual([[DIGEST], [DIGEST]]);
       expectErr(await new ListTicketEscalations(deps).execute({ actor: OUTSIDER, ticketId: TICKET }), EscalatedTicketNotFoundError);
       expectErr(await new ListTicketEscalations(deps).execute({ actor: DEVELOPER, ticketId: TICKET }), EscalatedTicketNotFoundError);
     });
@@ -305,7 +312,9 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       const page = expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH, limit: 1 }));
       expect(page.items.map((row) => row.id)).toEqual([second]);
       const next = expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH, limit: 1, cursor: page.nextCursor ?? '' }));
-      expect(next).toEqual({ items: [expect.objectContaining({ id: first, state: 'IN_PROGRESS', ticketIds: [TICKET] })], nextCursor: null });
+      expect(next).toEqual({ items: [expect.objectContaining({ id: first, state: 'IN_PROGRESS', ticketIds: [TICKET], tickets: [DIGEST] })], nextCursor: null });
+      expect(page.items[0]?.tickets).toEqual([DIGEST_2]);
+      expect(ticketDigests.asked.at(-1)).toEqual([TICKET]); // one read of the tickets for the whole page
       expect(expectOk(await new ListTeamEscalations(deps).execute({ actor: PRODUCT_SUPERVISOR, teamId: TECH, state: 'PENDING' })).items.map((row) => row.id)).toEqual([second]);
       expectErr(await new ListTeamEscalations(deps).execute({ actor: HELPER, teamId: TECH }), EscalationQueueNotAllowedError);
       expectErr(await new ListTeamEscalations(deps).execute({ actor: OUTSIDER, teamId: TECH }), EscalationQueueNotAllowedError);

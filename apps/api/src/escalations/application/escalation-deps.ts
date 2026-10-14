@@ -4,6 +4,7 @@ import type { EscalationRepository } from '../domain/escalation.repository.js';
 import type { EscalationPolicy } from './escalation.policy.js';
 import type { EscalatedTickets } from './ports/escalated-tickets.js';
 import type { EscalationQueueReader } from './ports/escalation-queue.reader.js';
+import type { EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
 import type { EscalationTeamDirectory } from './ports/escalation-team.directory.js';
 
 /** What every escalation use case and query is built from (the module wires one of each). */
@@ -11,6 +12,8 @@ export interface EscalationDeps {
   readonly escalations: EscalationRepository;
   readonly queue: EscalationQueueReader;
   readonly tickets: EscalatedTickets;
+  /** What a list or a view shows of each ticket of an escalation (its number, subject and priority). */
+  readonly ticketDigests: EscalationTicketDigests;
   readonly teams: EscalationTeamDirectory;
   readonly policy: EscalationPolicy;
   readonly unitOfWork: UnitOfWork;

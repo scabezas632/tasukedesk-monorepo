@@ -1,5 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import type { Model } from 'mongoose';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -8,6 +9,9 @@ import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messa
 import { EscalationNotificationsHandler } from './infrastructure/messaging/escalation-notifications.handler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
@@ -16,7 +20,11 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
 import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
+import { TicketEscalationDigests } from '../ticketing/infrastructure/ticket-escalation-digests.js';
+import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { EscalateTicket } from './application/escalate-ticket.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from './application/escalation-actions.js';
 import type { EscalationDeps } from './application/escalation-deps.js';
@@ -55,22 +63,31 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
  * products for the target team. Ticketing reads the escalations back through `EscalationStoreModule`, which is how the two avoid a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, EscalationStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
+  imports: [MongoModule, EventingModule, SharedModule, EscalationStoreModule, TicketStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
   controllers: [TicketEscalationsController, EscalationsController],
   providers: [
     { provide: ESCALATED_TICKETS, useFactory: (sync: SyncTicketWithEscalations): EscalatedTickets => sync, inject: [SyncTicketWithEscalations] },
     {
       provide: ESCALATION_DEPS,
-      useFactory: (store: MongoEscalationRepository, tickets: EscalatedTickets, teams: EscalationTeamDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): EscalationDeps => ({
+      useFactory: (
+        store: MongoEscalationRepository,
+        tickets: EscalatedTickets,
+        teams: EscalationTeamDirectory,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        ticketModel: Model<TicketDoc>,
+        tenants: TenantContext,
+      ): EscalationDeps => ({
         escalations: store,
         queue: store,
         tickets,
+        ticketDigests: new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants)),
         teams,
         policy: new EscalationPolicy(),
         unitOfWork,
         contexts,
       }),
-      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_MODEL, TENANT_CONTEXT],
     },
     useCase(EscalateTicket),
     useCase(TakeEscalation),
