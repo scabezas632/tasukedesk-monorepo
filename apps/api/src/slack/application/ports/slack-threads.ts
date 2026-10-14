@@ -85,6 +85,13 @@ export type ThreadParentView =
 export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;
 export type EscalationStep = (typeof ESCALATION_STEPS)[number];
 
+/** ADR-0056 §4: the help desk's buttons on a step of an escalation in the ticket's thread: a note, and an answer when the step asked for information. */
+export interface EscalationStepActions {
+  readonly ticketId: string;
+  readonly escalationId: string;
+  readonly answer: boolean;
+}
+
 export type ThreadReplyView =
   | { readonly kind: 'ASSIGNED'; readonly assigneeName: string | null }
   | { readonly kind: 'STATUS_CHANGED'; readonly to: StatusCategory }
@@ -93,7 +100,7 @@ export type ThreadReplyView =
   | { readonly kind: 'TRIAGED_AWAY'; readonly productName: string | null }
   | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number }
   /** A step of an escalation of the ticket (SP-18), as a fact: never its reason, summary, question, answer or notes. Internal channels only. */
-  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep }
+  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep; readonly actions?: EscalationStepActions }
   /** A note of an escalation of the ticket (ADR-0056 §3), with its author and text. Internal channels only. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly authorName: string | null; readonly body: string };
 
@@ -103,6 +110,8 @@ export interface ThreadComposer {
   reply(view: ThreadReplyView): string;
   /** The parent as blocks, with its buttons, when the view has actions; `undefined` posts the text alone. */
   parentBlocks(view: ThreadParentView): readonly SlackBlock[] | undefined;
+  /** A reply as blocks, with its buttons, when the view has actions (an escalation step, ADR-0056 §4); `undefined` posts the text alone. */
+  replyBlocks(view: ThreadReplyView): readonly SlackBlock[] | undefined;
 }
 
 export interface SlackPostRequest {

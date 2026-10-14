@@ -48,13 +48,13 @@ describe('the Slack thread events', () => {
   const ESCALATION = { escalationId: '00000000-0000-7000-8000-0000000000e9', productId: PRODUCT, ticketIds: [TICKET] };
   const escalationEnvelope = (type: string, payload: Record<string, unknown>) => ({ ...envelope(type, payload), aggregateType: 'Escalation', aggregateId: ESCALATION.escalationId });
   it.each([
-    ['escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' }]],
-    ['escalations.escalation-redirected', { ...ESCALATION, fromTeamId: OTHER_TEAM, teamId: TEAM, level: 3, redirectCount: 1 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, event: 'REDIRECTED' }]],
-    ['escalations.escalation-taken', { ...ESCALATION, teamId: TEAM, level: 2, agentId: AGENT }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'TAKEN' }]],
-    ['escalations.information-requested', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'INFORMATION_REQUESTED' }]],
-    ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'INFORMATION_PROVIDED' }]],
-    ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]],
-    ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, event: 'RETURNED' }]],
+    ['escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'OPENED' }]],
+    ['escalations.escalation-redirected', { ...ESCALATION, fromTeamId: OTHER_TEAM, teamId: TEAM, level: 3, redirectCount: 1 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'REDIRECTED' }]],
+    ['escalations.escalation-taken', { ...ESCALATION, teamId: TEAM, level: 2, agentId: AGENT }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'TAKEN' }]],
+    ['escalations.information-requested', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_REQUESTED' }]],
+    ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_PROVIDED' }]],
+    ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RESOLVED' }]],
+    ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RETURNED' }]],
     // ADR-0056 §3: a note of the escalation is mirrored into the ticket's thread of the product channel and into the one of the team channel.
     [
       'escalations.note-added',
@@ -103,9 +103,9 @@ describe('the Slack post task', () => {
   it('accepts the escalation updates and refuses one with an event it does not know', async () => {
     const seen: Array<[SlackThreadUpdate, string]> = [];
     expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }))).toEqual({ kind: 'COMPLETED' });
-    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }))).toEqual({ kind: 'COMPLETED' });
-    expect(seen.map(([update]) => update)).toEqual([{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }, { kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' }]);
-    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'ESCALATION', ticketId: TICKET, event: 'REOPENED' }))).rejects.toThrow(PermanentHandlerError);
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'RESOLVED' }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen.map(([update]) => update)).toEqual([{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'RESOLVED' }]);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'REOPENED' }))).rejects.toThrow(PermanentHandlerError);
   });
 
   it('accepts a note of an escalation for either thread (ADR-0056 §3)', async () => {

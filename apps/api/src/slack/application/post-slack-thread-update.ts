@@ -4,7 +4,10 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf, slackChannelTargetOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+
+/** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
+const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED']);
 
 /** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
 const CLOCK_SKEW_MS = 5_000;
@@ -28,7 +31,7 @@ export type SlackThreadUpdate =
   /** SP-18: an escalation reached a team (opened or redirected to it): the ticket's thread in that team's channel. */
   | { readonly kind: 'TEAM_THREAD'; readonly ticketId: string; readonly teamId: string }
   /** SP-18: a step of an escalation of the ticket, told in the ticket's thread. */
-  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly event: EscalationStep }
+  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly escalationId: string; readonly event: EscalationStep }
   /** ADR-0056 §3: a note of an escalation of the ticket, in its thread of the product channel (`teamId` null) or of the team channel. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null };
 
@@ -99,7 +102,7 @@ export class PostSlackThreadUpdate {
     if (update.kind === 'OPENED') return DONE;
     if (update.kind === 'INTERNAL_NOTE' && (await this.deps.echoes.cameFrom(update.messageId, binding.channelId))) return DONE;
     const view = await this.replyView(update, ticket, opened.value.audience);
-    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
+    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant, this.deps.composer.replyBlocks(view));
   }
 
   /**
@@ -222,7 +225,11 @@ export class PostSlackThreadUpdate {
     switch (update.kind) {
       case 'ESCALATION':
         // Golden rule 2: an escalation is internal. A shared channel learns of it only through the status of the ticket (internal review reads ON_HOLD).
-        return audience === 'EXTERNAL' ? undefined : { kind: 'ESCALATION', event: update.event };
+        // ADR-0056 §4: a step that leaves it open carries the help desk's buttons (a note; an answer to a request for information).
+        if (audience === 'EXTERNAL') return undefined;
+        return OPEN_STEPS.has(update.event)
+          ? { kind: 'ESCALATION', event: update.event, actions: { ticketId: ticket.id, escalationId: update.escalationId, answer: update.event === 'INFORMATION_REQUESTED' } }
+          : { kind: 'ESCALATION', event: update.event };
       case 'ASSIGNED':
         return audience === 'EXTERNAL' ? undefined : { kind: 'ASSIGNED', assigneeName: ticket.assigneeName };
       case 'STATUS_CHANGED':
@@ -247,10 +254,10 @@ export class PostSlackThreadUpdate {
     }
   }
 
-  private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string): Promise<ThreadOutcome> {
+  private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string, blocks?: readonly SlackBlock[]): Promise<ThreadOutcome> {
     const wait = this.deps.pace.reserve(channelId, this.deps.clock.now(), claimant);
     if (wait !== undefined) return { kind: 'WAIT', until: wait };
-    const outcome = await this.deps.poster.post({ ticketId, channelId, threadTs, text });
+    const outcome = await this.deps.poster.post({ ticketId, channelId, threadTs, text, ...(blocks === undefined ? {} : { blocks }) });
     return outcome.kind === 'POSTED' ? DONE : this.failed(outcome, ticketId, channelId);
   }
 

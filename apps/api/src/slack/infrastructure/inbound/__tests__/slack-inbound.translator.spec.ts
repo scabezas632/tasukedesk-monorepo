@@ -129,6 +129,7 @@ const useCasesOf = () => ({
   returnEscalation: new Recorded({ escalationId: ESCALATION, state: 'RETURNED' }),
   redirectEscalation: new Recorded({ escalationId: ESCALATION, state: 'PENDING' }),
   addEscalationNote: new Recorded({ escalationId: ESCALATION, noteId: ESCALATION_NOTE }),
+  provideInformation: new Recorded({ escalationId: ESCALATION, state: 'IN_PROGRESS' }),
   listTeams: new Recorded<unknown, unknown>({
     items: [
       { id: HELP_DESK, name: 'Mesa de ayuda', level: 1 },
@@ -635,6 +636,75 @@ describe('translating what comes in from Slack', () => {
       await translator.handle({ ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'x' }, { channelId: 'G0SPECIALISTS', escalationId: ESCALATION }), userId: 'U0GRACE' });
 
       expect(responder.said()).toEqual([copy.errors['REDIRECT_LIMIT_REACHED']]);
+    });
+  });
+
+  // ADR-0056 §4: the help desk works its escalations from the ticket's thread, never needing the team channels.
+  describe('the help desk buttons of an escalation step in the ticket\'s thread', () => {
+    const OTHER_ESCALATION = '00000000-0000-7000-8000-0000000000e2';
+    const step = { value: { ticketId: TICKET, escalationId: OTHER_ESCALATION } };
+    beforeEach(() => {
+      useCases.listEscalations.next = Ok([
+        { id: '00000000-0000-7000-8000-0000000000e0', productId: PRODUCT, teamId: SPECIALISTS, state: 'RESOLVED' },
+        { id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'AWAITING_INFORMATION' },
+        { id: OTHER_ESCALATION, productId: PRODUCT, teamId: OTHER_SPECIALISTS, state: 'IN_PROGRESS' },
+      ]);
+    });
+    const initialOf = (view: ReturnType<typeof viewOf>) => (view.blocks.find((block) => block['block_id'] === 'escalation')?.['element'] as { initial_option?: { value: string } }).initial_option?.value;
+
+    it('opens the note modal with the open escalations of the ticket, the one of the step chosen, then adds the note', async () => {
+      await translator.handle(press(SlackAction.ADD_ESCALATION_NOTE, step));
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.ADD_ESCALATION_NOTE);
+      expect(optionsOf(view, 'escalation')).toEqual([[ESCALATION, 'Facturación · espera información'], [OTHER_ESCALATION, 'Tecnología · en curso']]);
+      expect(initialOf(view)).toBe(OTHER_ESCALATION);
+      expect(JSON.parse(view.private_metadata)).toEqual({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS });
+
+      await translator.handle(submit(SlackView.ADD_ESCALATION_NOTE, { escalation: OTHER_ESCALATION, note: 'La tarjeta es Visa' }));
+      expect(useCases.addEscalationNote.calls).toEqual([{ actor: ADA, escalationId: OTHER_ESCALATION, body: 'La tarjeta es Visa' }]);
+      expect(responder.said()).toEqual([copy.escalationNoteAdded]);
+    });
+
+    it('opens the answer modal with the escalations waiting for the help desk only, then answers', async () => {
+      await translator.handle(press(SlackAction.PROVIDE_ESCALATION_INFORMATION, { value: { ticketId: TICKET, escalationId: ESCALATION } }));
+      const view = viewOf(responder);
+      expect(view.callback_id).toBe(SlackView.PROVIDE_ESCALATION_INFORMATION);
+      expect(optionsOf(view, 'escalation')).toEqual([[ESCALATION, 'Facturación · espera información']]);
+      expect(initialOf(view)).toBe(ESCALATION);
+
+      await translator.handle(submit(SlackView.PROVIDE_ESCALATION_INFORMATION, { escalation: ESCALATION, answer: 'Es la Visa terminada en 42' }));
+      expect(useCases.provideInformation.calls).toEqual([{ actor: ADA, escalationId: ESCALATION, answer: 'Es la Visa terminada en 42' }]);
+      expect(responder.said()).toEqual([copy.informationProvided]);
+    });
+
+    it('chooses the first one when the escalation of the step is no longer open', async () => {
+      await translator.handle(press(SlackAction.ADD_ESCALATION_NOTE, { value: { ticketId: TICKET, escalationId: '00000000-0000-7000-8000-0000000000e0' } }));
+      expect(initialOf(viewOf(responder))).toBe(ESCALATION);
+    });
+
+    it.each([
+      [SlackAction.ADD_ESCALATION_NOTE, [{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'RETURNED' }], 'noOpenEscalation'],
+      [SlackAction.PROVIDE_ESCALATION_INFORMATION, [{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'IN_PROGRESS' }], 'noPendingQuestion'],
+    ] as const)('says so and opens nothing for %s when nothing is left to act on', async (action, rows, said) => {
+      useCases.listEscalations.next = Ok(rows);
+      await translator.handle(press(action, step));
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy[said]]);
+    });
+
+    it('answers a refusal by its code (a specialist cannot answer for the help desk)', async () => {
+      useCases.provideInformation.refuse('ESCALATION_ACTION_NOT_ALLOWED');
+      await translator.handle({ ...submit(SlackView.PROVIDE_ESCALATION_INFORMATION, { escalation: ESCALATION, answer: 'x' }), userId: 'U0GRACE' });
+      expect(responder.said()).toEqual([copy.errors['ESCALATION_ACTION_NOT_ALLOWED']]);
+    });
+
+    it('executes nothing in a channel shared with another organization (golden rule 2)', async () => {
+      audiences.external.add('C0SUPPORT');
+      await translator.handle(press(SlackAction.ADD_ESCALATION_NOTE, step));
+      await translator.handle(submit(SlackView.ADD_ESCALATION_NOTE, { escalation: ESCALATION, note: 'x' }));
+      expect(useCases.listEscalations.calls).toEqual([]);
+      expect(useCases.addEscalationNote.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.external, copy.external]);
     });
   });
 

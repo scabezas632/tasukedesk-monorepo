@@ -330,6 +330,28 @@ describe('working a ticket from Slack (SP-19)', () => {
       expect((await escalationOf())?.['notes']).toEqual([]);
     });
 
+    // ADR-0056 §4: the help desk answers and adds notes from the ticket's thread of the product channel, never joining the team's channel.
+    it('lets the help desk answer the escalation and add a note from the buttons of the steps in the ticket\'s thread', async () => {
+      await envelope('interactive', press(GRACE, SlackAction.TAKE_ESCALATION, value(), inTeam));
+      await envelope('interactive', press(GRACE, SlackAction.REQUEST_INFORMATION, value(), inTeam));
+      await envelope('interactive', submission(GRACE, lastView(), { question: { value: '¿Qué tarjeta usó?' } }));
+      await deliverOutbox();
+      const step = slack.posts.find((post) => post.channel === 'C0SUPPORT' && post.threadTs === parentTs && post.text.includes('pidió información'));
+      const buttons = (step?.blocks as Array<{ type: string; elements?: Array<{ action_id: string; value: string }> }>).find((block) => block.type === 'actions')?.elements ?? [];
+      expect(buttons.map((button) => button.action_id)).toEqual([SlackAction.PROVIDE_ESCALATION_INFORMATION, SlackAction.ADD_ESCALATION_NOTE]);
+      const stepValue = JSON.parse(buttons[0]?.value ?? '{}') as Record<string, unknown>;
+
+      await envelope('interactive', press(ADA, SlackAction.PROVIDE_ESCALATION_INFORMATION, stepValue));
+      await envelope('interactive', submission(ADA, lastView(), { escalation: { selected: String(stepValue['escalationId']) }, answer: { value: 'La Visa' } }));
+      await envelope('interactive', press(ADA, SlackAction.ADD_ESCALATION_NOTE, stepValue));
+      await envelope('interactive', submission(ADA, lastView(), { escalation: { selected: String(stepValue['escalationId']) }, note: { value: 'El cliente espera' } }));
+      await deliverOutbox();
+
+      expect(said(ADA)).toEqual([copy.informationProvided, copy.escalationNoteAdded]);
+      expect(await escalationOf()).toMatchObject({ state: 'IN_PROGRESS', notes: [expect.objectContaining({ authorId: toBinary(w.ada), pii: { body: 'El cliente espera' } })] });
+      expect(slack.posts.filter((post) => post.text.includes('El cliente espera')).map((post) => post.channel).sort()).toEqual(['C0SUPPORT', 'G0SPECIALISTS']);
+    });
+
     it('redirects the escalation to another specialist team of the product', async () => {
       const created = await w.http.post(`/v1/products/${w.productA}/teams`).set(await world.productAdminOf(w.productA)).send({ name: 'Tecnología', level: 2 }).expect(201);
       const technology = (created.body as { id: string }).id;

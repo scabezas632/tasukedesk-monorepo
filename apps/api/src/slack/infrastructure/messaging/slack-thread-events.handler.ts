@@ -52,11 +52,11 @@ function noteUpdatesOf(payload: unknown): SlackThreadUpdate[] {
 function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThreadUpdate[] {
   const parsed = (escalationsEventSchemas[type] as z.ZodType).safeParse(payload);
   if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
-  const { ticketIds, teamId } = parsed.data as { ticketIds: string[]; teamId: string };
+  const { escalationId, ticketIds, teamId } = parsed.data as { escalationId: string; ticketIds: string[]; teamId: string };
   const reachesTeam = type === 'escalations.escalation-opened' || type === 'escalations.escalation-redirected';
   return ticketIds.flatMap((ticketId): SlackThreadUpdate[] => [
     ...(reachesTeam ? [{ kind: 'TEAM_THREAD' as const, ticketId, teamId }] : []),
-    { kind: 'ESCALATION', ticketId, event: ESCALATION_EVENTS[type] },
+    { kind: 'ESCALATION', ticketId, escalationId, event: ESCALATION_EVENTS[type] },
   ]);
 }
 

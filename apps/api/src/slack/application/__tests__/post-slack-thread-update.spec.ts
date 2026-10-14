@@ -54,6 +54,9 @@ class SpyComposer implements ThreadComposer {
   parentBlocks(view: ThreadParentView): readonly SlackBlock[] | undefined {
     return view.audience === 'INTERNAL' && view.actions !== undefined ? [{ actions: view.actions }] : undefined;
   }
+  replyBlocks(view: ThreadReplyView): readonly SlackBlock[] | undefined {
+    return view.kind === 'ESCALATION' && view.actions !== undefined ? [{ actions: view.actions }] : undefined;
+  }
 }
 
 /** `LANDED`: Slack posted it but the answer never came (a timeout), so the poster says `UNCERTAIN`. */
@@ -272,8 +275,8 @@ describe('posting a ticket update to its Slack thread', () => {
 
     it('never hears of an escalation: the number, the status and the link are all it gets (golden rule 2, SP-18)', async () => {
       await run({ kind: 'OPENED', ticketId: TICKET });
-      await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' });
-      await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RESOLVED' });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'OPENED' });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'RESOLVED' });
       expect(composer.replies).toEqual([]);
     });
   });
@@ -509,9 +512,34 @@ describe('posting a ticket update to its Slack thread', () => {
   // SP-18: every step of an escalation is told in the ticket's thread of an internal channel, as a fact: never its reason, summary or notes.
   it('tells an internal channel the steps of an escalation of the ticket', async () => {
     await run({ kind: 'OPENED', ticketId: TICKET });
-    await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'OPENED' });
-    await run({ kind: 'ESCALATION', ticketId: TICKET, event: 'RETURNED' });
-    expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'OPENED' }, { kind: 'ESCALATION', event: 'RETURNED' }]);
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'OPENED' });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'RETURNED' });
+    expect(composer.replies).toEqual([
+      { kind: 'ESCALATION', event: 'OPENED', actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } },
+      { kind: 'ESCALATION', event: 'RETURNED' },
+    ]);
+  });
+
+  // ADR-0056 §4: the steps that leave the escalation open carry the help desk's buttons, so it never needs the team channels.
+  it('gives the steps that leave an escalation open the help desk buttons, «Responder» only to a request for information', async () => {
+    await run({ kind: 'OPENED', ticketId: TICKET });
+    for (const event of ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const) await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event });
+
+    const replies = poster.posts.filter((posted) => posted.threadTs !== undefined);
+    expect(replies.map((posted) => posted.blocks)).toEqual([
+      ...['OPENED', 'TAKEN'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]),
+      [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: true } }],
+      ...['INFORMATION_PROVIDED', 'REDIRECTED'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]),
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('tells a channel shared with another organization nothing of an escalation, and offers no button there (golden rule 2)', async () => {
+    await run({ kind: 'OPENED', ticketId: TICKET });
+    audiences.now.set('C0PRODUCT', 'EXTERNAL');
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'INFORMATION_REQUESTED' });
+    expect(poster.posts.filter((posted) => posted.threadTs !== undefined)).toEqual([]);
   });
 
   describe('the thread of an escalation in the team channel (SP-18)', () => {

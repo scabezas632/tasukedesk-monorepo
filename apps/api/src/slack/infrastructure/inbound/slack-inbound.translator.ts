@@ -1,6 +1,6 @@
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
-import type { AddEscalationNote, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
+import type { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
 import type { ListTicketEscalations } from '../../../escalations/application/escalation-queries.js';
 import type { GetStatusCatalog } from '../../../products/application/get-status-catalog.js';
 import type { GetWorkflowVersion } from '../../../products/application/get-workflow-version.js';
@@ -27,7 +27,7 @@ import type { InboundEnvelope } from './slack-inbound-payloads.js';
 import type { EphemeralTarget, SlackActors, SlackResponder } from './slack-inbound-ports.js';
 import { escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
 import { plainTextOfMrkdwn } from './mrkdwn-text.js';
-import { changeStatusModal, escalateModal, fitsMetadata, ModalInput, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
+import { changeStatusModal, escalateModal, fitsMetadata, helpDeskNoteModal, ModalInput, provideInformationModal, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
 import type { ModalOption } from './slack-modals.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
@@ -48,6 +48,7 @@ export interface SlackInboundUseCases {
   readonly returnEscalation: UseCase<ReturnEscalation>;
   readonly redirectEscalation: UseCase<RedirectEscalation>;
   readonly addEscalationNote: UseCase<AddEscalationNote>;
+  readonly provideInformation: UseCase<ProvideEscalationInformation>;
   readonly listTeams: UseCase<ListTeams>;
   readonly workflowVersion: UseCase<GetWorkflowVersion>;
   readonly statusCatalog: UseCase<GetStatusCatalog>;
@@ -233,6 +234,9 @@ export class SlackInboundTranslator {
       case SlackAction.RETURN_ESCALATION:
       case SlackAction.REDIRECT_ESCALATION:
         return this.openEscalationModal(inbound, to, actor, context);
+      case SlackAction.ADD_ESCALATION_NOTE:
+      case SlackAction.PROVIDE_ESCALATION_INFORMATION:
+        return this.openHelpDeskModal(inbound, to, actor, context);
     }
   }
 
@@ -259,6 +263,10 @@ export class SlackInboundTranslator {
         return this.outcome(to, await useCases.returnEscalation.execute({ actor, escalationId, reason: value(ModalInput.REASON) }), copy.escalationReturned);
       case SlackView.REDIRECT_ESCALATION:
         return this.outcome(to, await useCases.redirectEscalation.execute({ actor, escalationId, teamId: value(ModalInput.TEAM), reason: value(ModalInput.REASON) }), copy.escalationRedirected);
+      case SlackView.ADD_ESCALATION_NOTE:
+        return this.outcome(to, await useCases.addEscalationNote.execute({ actor, escalationId: value(ModalInput.ESCALATION), body: value(ModalInput.NOTE) }), copy.escalationNoteAdded);
+      case SlackView.PROVIDE_ESCALATION_INFORMATION:
+        return this.outcome(to, await useCases.provideInformation.execute({ actor, escalationId: value(ModalInput.ESCALATION), answer: value(ModalInput.ANSWER) }), copy.informationProvided);
     }
   }
 
@@ -329,6 +337,28 @@ export class SlackInboundTranslator {
     }
     const teams = await this.specialistTeams(to, actor, escalation.productId, escalation.teamId);
     if (teams !== undefined) await responder.openView(inbound.triggerId, redirectEscalationModal(copy, withEscalation, teams));
+  }
+
+  /**
+   * ADR-0056 §4: the help desk's buttons on an escalation step in the ticket's thread. The modal offers the escalations of the ticket the agent reads that are
+   * still open (to answer: those waiting for the help desk), each with its team and state, and chooses the one of the step while it is still offered. Whether
+   * the agent may is the use case's to decide when the modal is submitted.
+   */
+  private async openHelpDeskModal(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
+    const { useCases, copy, responder } = this.deps;
+    const answer = inbound.action === SlackAction.PROVIDE_ESCALATION_INFORMATION;
+    const listed = await useCases.listEscalations.execute({ actor, ticketId: inbound.value.ticketId });
+    if (listed.isErr()) return this.refuse(to, listed.unwrapErr());
+    const eligible = listed.unwrap().filter((row) => (answer ? row.state === 'AWAITING_INFORMATION' : OPEN_ESCALATION_STATES.has(row.state)));
+    const first = eligible[0];
+    if (first === undefined) return this.say(to, answer ? copy.noPendingQuestion : copy.noOpenEscalation);
+    const teams = await useCases.listTeams.execute({ actor, productId: first.productId, limit: TEAMS_PAGE });
+    const names = new Map(teams.isOk() ? teams.unwrap().items.map((team) => [team.id, team.name]) : []);
+    const optionOf = (row: typeof first): ModalOption => ({ id: row.id, name: `${names.get(row.teamId) ?? '—'} · ${copy.escalationState[row.state] ?? row.state}` });
+    const options = eligible.map(optionOf);
+    const initial = optionOf(eligible.find((row) => row.id === inbound.value.escalationId) ?? first);
+    const where: ViewContext = { ticketId: context.ticketId, channelId: context.channelId, ...(context.threadTs === undefined ? {} : { threadTs: context.threadTs }) };
+    await responder.openView(inbound.triggerId, answer ? provideInformationModal(copy, where, options, initial) : helpDeskNoteModal(copy, where, options, initial));
   }
 
   /** The open escalation of the ticket at the team whose channel the button is in (its value names the team). */

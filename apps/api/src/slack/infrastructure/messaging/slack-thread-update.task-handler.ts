@@ -14,7 +14,7 @@ const updateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('STATUS_CHANGED'), ticketId: id, to: z.enum(STATUS_CATEGORIES as [StatusCategory, ...StatusCategory[]]) }),
   z.strictObject({ kind: z.enum(['CUSTOMER_MESSAGE', 'INTERNAL_NOTE', 'REPLY_SENT']), ticketId: id, messageId: id }),
   z.strictObject({ kind: z.literal('TEAM_THREAD'), ticketId: id, teamId: id }),
-  z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, event: z.enum(ESCALATION_STEPS) }),
+  z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, escalationId: id, event: z.enum(ESCALATION_STEPS) }),
   z.strictObject({ kind: z.literal('ESCALATION_NOTE'), ticketId: id, escalationId: id, noteId: id, teamId: id.nullable() }),
 ]);
 

@@ -102,6 +102,20 @@ describe('the mrkdwn of the threads', () => {
     expect(en.reply({ kind: 'ASSIGNED', assigneeName: 'Ada Lovelace' })).toBe(':bust_in_silhouette: Assigned to Ada Lovelace');
     expect(en.reply({ kind: 'TRIAGED_AWAY', productName: 'Product A' })).toBe(":arrow_right: Classified into Product A: it continues in the product's channel");
   });
+  it('gives an escalation step the help desk buttons it carries, naming the ticket and the escalation only (ADR-0056 §4)', () => {
+    const value = JSON.stringify({ ticketId: 't1', escalationId: 'e1' });
+    const blocks = es.replyBlocks({ kind: 'ESCALATION', event: 'INFORMATION_REQUESTED', actions: { ticketId: 't1', escalationId: 'e1', answer: true } }) as Array<Record<string, unknown>>;
+    expect(blocks[0]).toEqual({ type: 'section', text: { type: 'mrkdwn', text: es.reply({ kind: 'ESCALATION', event: 'INFORMATION_REQUESTED' }) } });
+    expect((blocks[1]?.['elements'] as Array<Record<string, unknown>>).map((button) => [button['action_id'], (button['text'] as { text: string }).text, button['value']])).toEqual([
+      ['tasuke_provide_escalation_information', 'Responder a la derivación', value],
+      ['tasuke_add_escalation_note', 'Nota a la derivación', value],
+    ]);
+    const noteOnly = es.replyBlocks({ kind: 'ESCALATION', event: 'TAKEN', actions: { ticketId: 't1', escalationId: 'e1', answer: false } }) as Array<Record<string, unknown>>;
+    expect((noteOnly[1]?.['elements'] as Array<Record<string, unknown>>).map((button) => button['action_id'])).toEqual(['tasuke_add_escalation_note']);
+    expect(es.replyBlocks({ kind: 'ESCALATION', event: 'RESOLVED' })).toBeUndefined();
+    expect(es.replyBlocks({ kind: 'REOPENED' })).toBeUndefined();
+  });
+
   it('quotes a note of the escalation with its author, escaped, in both languages (ADR-0056 §3)', () => {
     expect(es.reply({ kind: 'ESCALATION_NOTE', authorName: 'Grace <Hopper>', body: 'Revisé <!channel>' })).toBe(':pushpin: Nota de la derivación de Grace &lt;Hopper&gt;:\n> Revisé &lt;!channel&gt;');
     expect(new MrkdwnThreadComposer('en', undefined).reply({ kind: 'ESCALATION_NOTE', authorName: null, body: 'Checked' })).toBe(':pushpin: Escalation note:\n> Checked');

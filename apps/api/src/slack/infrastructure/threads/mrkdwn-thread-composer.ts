@@ -37,6 +37,8 @@ const COPY = {
       [SlackAction.REQUEST_INFORMATION]: 'Solicitar información',
       [SlackAction.RETURN_ESCALATION]: 'Devolver',
       [SlackAction.REDIRECT_ESCALATION]: 'Redirigir',
+      [SlackAction.ADD_ESCALATION_NOTE]: 'Nota a la derivación',
+      [SlackAction.PROVIDE_ESCALATION_INFORMATION]: 'Responder a la derivación',
     },
     escalation: {
       OPENED: ':arrow_heading_up: Ticket derivado a un equipo especialista',
@@ -78,6 +80,8 @@ const COPY = {
       [SlackAction.REQUEST_INFORMATION]: 'Request information',
       [SlackAction.RETURN_ESCALATION]: 'Return',
       [SlackAction.REDIRECT_ESCALATION]: 'Redirect',
+      [SlackAction.ADD_ESCALATION_NOTE]: 'Note to the escalation',
+      [SlackAction.PROVIDE_ESCALATION_INFORMATION]: 'Answer the escalation',
     },
     escalation: {
       OPENED: ':arrow_heading_up: Ticket escalated to a specialist team',
@@ -161,6 +165,21 @@ export class MrkdwnThreadComposer implements ThreadComposer {
         type: 'actions',
         block_id: actions.kind === 'TICKET' ? 'tasuke_ticket_actions' : 'tasuke_escalation_actions',
         elements: ids.map((id) => ({ type: 'button', action_id: id, text: { type: 'plain_text', text: this.copy.buttons[id] }, value, ...(id === SlackAction.REPLY ? { style: 'primary' } : {}) })),
+      },
+    ];
+  }
+
+  /** ADR-0056 §4: an escalation step with the help desk's buttons; the value names the ticket and the escalation, never more. */
+  replyBlocks(view: ThreadReplyView): readonly SlackBlock[] | undefined {
+    if (view.kind !== 'ESCALATION' || view.actions === undefined) return undefined;
+    const value = actionValueOf({ ticketId: view.actions.ticketId, escalationId: view.actions.escalationId });
+    const ids = view.actions.answer ? [SlackAction.PROVIDE_ESCALATION_INFORMATION, SlackAction.ADD_ESCALATION_NOTE] : [SlackAction.ADD_ESCALATION_NOTE];
+    return [
+      { type: 'section', text: { type: 'mrkdwn', text: this.reply(view) } },
+      {
+        type: 'actions',
+        block_id: 'tasuke_help_desk_escalation_actions',
+        elements: ids.map((id) => ({ type: 'button', action_id: id, text: { type: 'plain_text', text: this.copy.buttons[id] }, value, ...(id === SlackAction.PROVIDE_ESCALATION_INFORMATION ? { style: 'primary' } : {}) })),
       },
     ];
   }

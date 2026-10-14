@@ -11,7 +11,7 @@ export interface ModalOption {
 }
 
 /** The inputs of the modals (`block_id`), read back from a submission. */
-export const ModalInput = { TEAM: 'team', REASON: 'reason', SUMMARY: 'summary', STATUS: 'status', REPLY_TEXT: 'reply_text', QUESTION: 'question' } as const;
+export const ModalInput = { TEAM: 'team', REASON: 'reason', SUMMARY: 'summary', STATUS: 'status', REPLY_TEXT: 'reply_text', QUESTION: 'question', ESCALATION: 'escalation', NOTE: 'note', ANSWER: 'answer' } as const;
 
 /** The limits of the use cases (ADR-0055 §3, docs/04), told to Slack so it refuses longer text before submitting. */
 const REASON_MAX = 1000;
@@ -109,6 +109,17 @@ export const returnEscalationModal = (copy: SlackInboundCopy, context: ViewConte
 /** "Redirigir" (ADR-0055 §3): another specialist team of the product, and the reason. */
 export const redirectEscalationModal = (copy: SlackInboundCopy, context: ViewContext, teams: readonly ModalOption[]): SlackBlock =>
   modal(SlackView.REDIRECT_ESCALATION, copy.modal.redirectEscalation, copy, context, [select(copy.modal.team, ModalInput.TEAM, teams), text(copy.modal.reason, ModalInput.REASON, REASON_MAX, true)]);
+
+/** ADR-0056 §4: "Nota a la derivación" from the ticket's thread: one of the open escalations of the ticket (the one of the step chosen), and the note. */
+export const helpDeskNoteModal = (copy: SlackInboundCopy, context: ViewContext, escalations: readonly ModalOption[], initial: ModalOption): SlackBlock =>
+  modal(SlackView.ADD_ESCALATION_NOTE, copy.modal.escalationNote, copy, context, [select(copy.modal.escalation, ModalInput.ESCALATION, escalations, false, initial), text(copy.modal.note, ModalInput.NOTE, SUMMARY_MAX, true)]);
+
+/** ADR-0056 §4: "Responder a la derivación" from the ticket's thread: one of the escalations waiting for the help desk, and the answer. */
+export const provideInformationModal = (copy: SlackInboundCopy, context: ViewContext, escalations: readonly ModalOption[], initial: ModalOption): SlackBlock =>
+  modal(SlackView.PROVIDE_ESCALATION_INFORMATION, copy.modal.provideInformation, copy, context, [
+    select(copy.modal.escalation, ModalInput.ESCALATION, escalations, false, initial),
+    text(copy.modal.answer, ModalInput.ANSWER, SUMMARY_MAX, true),
+  ]);
 
 /** The ephemeral message of a scheduled reply (ADR-0008, docs/05): when it leaves, with "Deshacer" and "Enviar ahora" bound to that reply. */
 export const scheduledReplyBlocks = (copy: SlackInboundCopy, notice: string, ids: { readonly ticketId: string; readonly messageId: string }): readonly SlackBlock[] => {

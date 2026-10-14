@@ -89,7 +89,7 @@ import type { AgentRepository } from '../identity/domain/agent.repository.js';
 import { AGENT_REPOSITORY } from '../identity/identity.tokens.js';
 import { EscalationsModule } from '../escalations/escalations.module.js';
 import { EscalateTicket } from '../escalations/application/escalate-ticket.js';
-import { AddEscalationNote, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../escalations/application/escalation-actions.js';
+import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../escalations/application/escalation-actions.js';
 import type { EscalationRepository } from '../escalations/domain/escalation.repository.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
@@ -174,15 +174,15 @@ class SlackHandlerRegistration implements OnModuleInit {
         addNote: AddInternalNote, assign: AssignTicket, transition: TransitionTicket, reply: ReplyToCustomer, cancelReply: CancelReplyDelivery, sendReplyNow: SendReplyNow, getTicket: GetTicket,
         escalate: EscalateTicket, listEscalations: ListTicketEscalations, takeEscalation: TakeEscalation, requestInformation: RequestEscalationInformation,
         returnEscalation: ReturnEscalation, redirectEscalation: RedirectEscalation, listTeams: ListTeams, workflowVersion: GetWorkflowVersion, statusCatalog: GetStatusCatalog,
-        addEscalationNote: AddEscalationNote,
+        addEscalationNote: AddEscalationNote, provideInformation: ProvideEscalationInformation,
       ): SlackInboundUseCases => ({
         addNote, assign, transition, reply, cancelReply, sendReplyNow, getTicket, escalate, listEscalations, takeEscalation, requestInformation, returnEscalation, redirectEscalation, listTeams, workflowVersion, statusCatalog,
-        addEscalationNote,
+        addEscalationNote, provideInformation,
       }),
       inject: [
         AddInternalNote, AssignTicket, TransitionTicket, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, GetTicket,
         EscalateTicket, ListTicketEscalations, TakeEscalation, RequestEscalationInformation, ReturnEscalation, RedirectEscalation,
-        ListTeams, GetWorkflowVersion, GetStatusCatalog, AddEscalationNote,
+        ListTeams, GetWorkflowVersion, GetStatusCatalog, AddEscalationNote, ProvideEscalationInformation,
       ],
     },
     {

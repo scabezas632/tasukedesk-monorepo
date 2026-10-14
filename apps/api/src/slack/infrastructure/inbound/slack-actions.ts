@@ -15,6 +15,8 @@ export const SlackAction = {
   REDIRECT_ESCALATION: 'tasuke_redirect_escalation',
   UNDO_REPLY: 'tasuke_undo_reply',
   SEND_REPLY_NOW: 'tasuke_send_reply_now',
+  ADD_ESCALATION_NOTE: 'tasuke_add_escalation_note',
+  PROVIDE_ESCALATION_INFORMATION: 'tasuke_provide_escalation_information',
 } as const;
 export type SlackAction = (typeof SlackAction)[keyof typeof SlackAction];
 
@@ -29,6 +31,8 @@ export const SlackView = {
   REQUEST_INFORMATION: 'tasuke_request_information_view',
   RETURN_ESCALATION: 'tasuke_return_escalation_view',
   REDIRECT_ESCALATION: 'tasuke_redirect_escalation_view',
+  ADD_ESCALATION_NOTE: 'tasuke_add_escalation_note_view',
+  PROVIDE_ESCALATION_INFORMATION: 'tasuke_provide_escalation_information_view',
 } as const;
 export type SlackView = (typeof SlackView)[keyof typeof SlackView];
 
@@ -36,8 +40,11 @@ export const isSlackView = (value: string): value is SlackView => (Object.values
 
 const slackId = z.string().min(1).max(64);
 
-/** What a button names: the ticket, and the team of the channel for the escalation buttons, or the reply for its undo and "send now". */
-export const actionValueSchema = z.object({ ticketId: slackId, teamId: slackId.optional(), messageId: slackId.optional() });
+/**
+ * What a button names: the ticket, and the team of the channel for the escalation buttons, the reply for its undo and "send now", or the escalation of a step
+ * for the help desk's buttons in the ticket's thread (ADR-0056 §4).
+ */
+export const actionValueSchema = z.object({ ticketId: slackId, teamId: slackId.optional(), messageId: slackId.optional(), escalationId: slackId.optional() });
 export type ActionValue = z.infer<typeof actionValueSchema>;
 
 export const actionValueOf = (value: ActionValue): string => JSON.stringify(value);
