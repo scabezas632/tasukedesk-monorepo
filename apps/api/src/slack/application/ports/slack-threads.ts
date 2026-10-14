@@ -150,7 +150,10 @@ export interface SlackThreads {
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
   /** Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. */
   complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean>;
-  /** Keeps the claim, noting that its parent post may have reached Slack without an answer at `now`. */
+  /**
+   * Keeps the claim, noting that a parent post may have reached Slack without an answer at `now`: whoever holds the claim now (it may have been taken over
+   * while the post was in flight) looks for it first. An earlier mark is kept.
+   */
   uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void>;
   abandon(ticketId: string, channelId: string, claimant: string): Promise<void>;
 }

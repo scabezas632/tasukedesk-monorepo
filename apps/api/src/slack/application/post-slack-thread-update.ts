@@ -6,8 +6,13 @@ import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
 import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
-/** How far before an unanswered parent post its search in the channel starts: the post left at most one client timeout earlier. */
-const UNCERTAIN_LOOKBACK_MS = 60_000;
+/** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
+const CLOCK_SKEW_MS = 5_000;
+/**
+ * How long the search of an unanswered parent is waited for while Slack cannot be read (a missing history scope, an outage). Past it the parent is posted:
+ * at worst a duplicate parent, which is better than a ticket whose thread in that channel never opens.
+ */
+export const UNCERTAIN_SEARCH_EXPIRY_MS = 10 * 60_000;
 /** How long a run waits for another run that is opening the same thread. */
 const BUSY_WAIT_MS = 2_000;
 
@@ -48,6 +53,8 @@ export interface PostSlackThreadUpdateDeps {
   readonly echoes: SlackNoteEchoes;
   readonly clock: Clock;
   readonly logger: AppLogger;
+  /** The Web API client's timeout: an unanswered post left at most this long before it was found unanswered. */
+  readonly postTimeoutMs: number;
 }
 
 type Step<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly outcome: ThreadOutcome };
@@ -61,7 +68,8 @@ type Step<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; 
  * external is asked of Slack before each post (`ChannelAudiences`), never only taken from when it was chosen: it may have been shared since. Posts go at the
  * channel's pace and a 429 is waited out. Slack has no idempotency key, so a post that may have reached Slack without an answer (`UNCERTAIN`: a timeout)
  * is never repeated blindly. A parent carries a mark (the ticket id) and its claim is kept with the instant: the next run that claims it looks for the mark
- * in the channel first and records the parent it finds instead of posting another. A reply is not looked for: it is dropped with a warning (at most once:
+ * in the channel first and records the parent it finds instead of posting another (a search Slack cannot answer for `UNCERTAIN_SEARCH_EXPIRY_MS` is given up,
+ * with a warning, and the parent posted). A reply is not looked for: it is dropped with a warning (at most once:
  * a missing mirror is better than a repeated one; the panel keeps the whole ticket). A parent whose claim was taken over while it was posted (a run slower
  * than the claim's minute) is left unrecorded with a warning, and the update goes to the thread that was recorded.
  */
@@ -142,9 +150,13 @@ export class PostSlackThreadUpdate {
     if (claim.kind === 'READY') return { ok: true, value: claim.ts };
     if (claim.kind === 'BUSY') return { ok: false, outcome: this.busy(now) };
     if (claim.uncertainSince !== undefined) {
-      const search = await this.deps.poster.findParent(channelId, ticket.id, new Date(claim.uncertainSince.getTime() - UNCERTAIN_LOOKBACK_MS));
-      if (search.kind === 'UNAVAILABLE') return { ok: false, outcome: RETRY }; // the claim and its instant stay for the next run
+      const search = await this.deps.poster.findParent(channelId, ticket.id, new Date(claim.uncertainSince.getTime() - this.deps.postTimeoutMs - CLOCK_SKEW_MS));
       if (search.kind === 'FOUND') return this.record(ticket.id, channelId, claimant, search.ts);
+      if (search.kind === 'UNAVAILABLE') {
+        // The claim and its instant stay for the next run, until the search has been waited for long enough.
+        if (now.getTime() - claim.uncertainSince.getTime() < UNCERTAIN_SEARCH_EXPIRY_MS) return { ok: false, outcome: RETRY };
+        this.deps.logger.warn('slack_parent_search_expired', { ticketId: ticket.id, channelId });
+      }
     }
     const wait = this.deps.pace.reserve(channelId, now, claimant);
     if (wait !== undefined) {

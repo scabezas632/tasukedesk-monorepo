@@ -57,6 +57,8 @@ class FakePoster implements SlackPoster {
   readonly posts: Array<SlackPostRequest & { readonly ts: string }> = [];
   next: Array<SlackPostOutcome | 'LANDED'> = [];
   searchFails = false;
+  /** Where each search of an unanswered parent started reading the channel. */
+  readonly searchedSince: Date[] = [];
   /** Runs while a post is in flight (another run acting meanwhile). */
   during: (() => Promise<unknown>) | undefined;
   private sequence = 0;
@@ -69,7 +71,8 @@ class FakePoster implements SlackPoster {
     this.posts.push({ ...request, ts });
     return outcome === 'LANDED' ? { kind: 'UNCERTAIN' } : { kind: 'POSTED', ts };
   }
-  findParent(channelId: string, ticketId: string): Promise<ParentSearch> {
+  findParent(channelId: string, ticketId: string, since: Date): Promise<ParentSearch> {
+    this.searchedSince.push(since);
     if (this.searchFails) return Promise.resolve({ kind: 'UNAVAILABLE' });
     const found = this.posts.find((posted) => posted.channelId === channelId && posted.ticketId === ticketId && posted.threadTs === undefined);
     return Promise.resolve(found === undefined ? { kind: 'ABSENT' } : { kind: 'FOUND', ts: found.ts });
@@ -123,7 +126,7 @@ describe('posting a ticket update to its Slack thread', () => {
     connected = true;
     logger = new FakeAppLogger();
     echoes = new InMemorySlackNoteEchoes();
-    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, echoes, clock, logger });
+    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, echoes, clock, logger, postTimeoutMs: 10_000 });
     await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT'));
     await bindings.put(binding('TRIAGE', 'C0TRIAGE'));
   });
@@ -405,6 +408,44 @@ describe('posting a ticket update to its Slack thread', () => {
       poster.searchFails = false;
       expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
       expect(poster.posts).toHaveLength(1);
+    });
+
+    it('looks for the unanswered parent from one client timeout (and a margin for the clocks) before the post was found unanswered', async () => {
+      poster.next = [{ kind: 'UNCERTAIN' }];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      expect(poster.searchedSince).toEqual([new Date(NOW.getTime() - 15_000)]);
+    });
+
+    it('gives up looking after ten minutes it could not look, and posts the parent: one duplicate is better than a thread that never opens', async () => {
+      poster.next = [{ kind: 'UNCERTAIN' }];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      poster.searchFails = true;
+
+      clock.advance({ minutes: 9 });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      clock.advance({ minutes: 1 });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(poster.posts).toHaveLength(1);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'slack_parent_search_expired', fields: { ticketId: TICKET, channelId: 'C0PRODUCT' } });
+    });
+
+    it('keeps the mark of an unanswered parent posted after another run took its claim over: that run looks for it before posting', async () => {
+      poster.next = ['LANDED'];
+      poster.during = async () => {
+        poster.during = undefined;
+        await threads.claim(TICKET, 'C0PRODUCT', 'task-2', new Date(NOW.getTime() + 61_000));
+      };
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+
+      clock.advance({ seconds: 62 });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET }, 'task-2')).toEqual({ kind: 'DONE' });
+
+      expect(poster.posts).toHaveLength(1);
+      expect(await threads.find(TICKET, 'C0PRODUCT')).toBe('1760000000.000001');
     });
 
     it('never repeats a reply Slack may have taken without answering: it is dropped, with a warning', async () => {

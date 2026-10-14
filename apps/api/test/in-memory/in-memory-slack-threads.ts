@@ -44,9 +44,9 @@ export class InMemorySlackThreads implements SlackThreads {
     return Promise.resolve(true);
   }
 
-  uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void> {
+  uncertain(ticketId: string, channelId: string, _claimant: string, now: Date): Promise<void> {
     const row = this.rows.get(`${ticketId}|${channelId}`);
-    if (row !== undefined && row.claimant === claimant && row.ts === null) row.uncertainAt = now;
+    if (row !== undefined && row.ts === null && (row.uncertainAt === null || row.uncertainAt > now)) row.uncertainAt = now;
     return Promise.resolve();
   }
 

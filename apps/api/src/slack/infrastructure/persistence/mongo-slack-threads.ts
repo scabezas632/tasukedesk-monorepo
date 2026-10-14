@@ -80,8 +80,9 @@ export class MongoSlackThreads implements SlackThreads {
     return done.matchedCount === 1;
   }
 
-  async uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void> {
-    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId, claimant, ts: null }, { $set: { uncertainAt: now } });
+  async uncertain(ticketId: string, channelId: string, _claimant: string, now: Date): Promise<void> {
+    // Not by claimant: a run whose claim was taken over while it posted must still leave the mark for the run holding it now.
+    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId, ts: null, $or: [{ uncertainAt: null }, { uncertainAt: { $gt: now } }] }, { $set: { uncertainAt: now } });
   }
 
   async abandon(ticketId: string, channelId: string, claimant: string): Promise<void> {

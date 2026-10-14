@@ -53,6 +53,16 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       expect(await threads.find(TICKET, 'C1')).toBe('1.0003');
     }));
 
+  it('keeps the mark of a parent posted unanswered by a run whose claim was taken over, the earliest one first', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      expect(await threads.claim(TICKET, 'C1', 'b', at(61))).toEqual({ kind: 'CLAIMED' });
+      await threads.uncertain(TICKET, 'C1', 'a', at(62));
+      await threads.uncertain(TICKET, 'C1', 'b', at(70));
+
+      expect(await threads.claim(TICKET, 'C1', 'b', at(71))).toEqual({ kind: 'CLAIMED', uncertainSince: at(62) });
+    }));
+
   it('frees an abandoned claim, never a thread already open', () =>
     run(async () => {
       await threads.claim(TICKET, 'C1', 'a', T0);
