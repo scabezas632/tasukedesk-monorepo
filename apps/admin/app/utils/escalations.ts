@@ -84,6 +84,15 @@ export type EscalationAction =
   | { readonly kind: 'redirect'; readonly text: string; readonly teamId: string };
 
 export type EscalationActionKind = EscalationAction['kind'];
+/** The actions that carry words, asked for in a dialog. */
+export type TextActionKind = Exclude<EscalationActionKind, 'take'>;
+
+/** What the queue shows of the ticket of an escalation (the BFF names it): never the customer nor the conversation. `null` when it cannot be read. */
+export interface QueueTicket {
+  readonly number: string;
+  readonly subject: string | null;
+  readonly priority: string;
+}
 
 export interface EscalationRequest {
   readonly url: string;

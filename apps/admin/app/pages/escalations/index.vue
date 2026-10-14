@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { computed, reactive, shallowRef, watch } from 'vue';
+import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
+import EscalationQueueList from '../../components/escalations/EscalationQueueList.vue';
+import UiButton from '../../components/ui/UiButton.vue';
+import UiSelect from '../../components/ui/UiSelect.vue';
+import UiState from '../../components/ui/UiState.vue';
+import { ESCALATION_STATES, queueTeams } from '../../utils/escalations';
+import type { QueueTicket } from '../../utils/escalations';
+import { problemCode } from '../../utils/problem';
+import { createTicketListStore } from '../../utils/ticket-list-store';
+
+/**
+ * The escalations of the agent's teams (ADR-0055 §1): one team at a time (the API reads one queue per request), its open escalations by default or those of one state, a page at a time.
+ * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue.
+ */
+const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
+const api = useApi();
+const { agent, productId } = useWorkspace();
+const { directory, lookup, ready } = useDirectory();
+useHead({ title: () => t('escalations.queue.title') });
+
+const teams = computed(() => (agent.value === undefined ? [] : queueTeams(agent.value, productId.value, directory.value.teams)));
+const queryText = (value: unknown): string => (typeof value === 'string' ? value : '');
+const teamId = computed(() => {
+  const asked = queryText(route.query.teamId);
+  return teams.value.some((team) => team.id === asked) ? asked : (teams.value[0]?.id ?? '');
+});
+const state = computed(() => {
+  const asked = queryText(route.query.state);
+  return (ESCALATION_STATES as readonly string[]).includes(asked) ? asked : '';
+});
+
+/** The tickets of the rows, named by the BFF, page after page. */
+const tickets = reactive<Record<string, QueueTicket | null>>({});
+type Store = ReturnType<typeof createTicketListStore<EscalationSummary>>;
+const store = shallowRef<Store>();
+watch(
+  () => JSON.stringify([teamId.value, state.value]),
+  () => {
+    const team = teamId.value;
+    const chosen = state.value;
+    if (team === '') {
+      store.value = undefined;
+      return;
+    }
+    store.value = createTicketListStore<EscalationSummary>(async (cursor) => {
+      const page = await api<EscalationQueue & { tickets?: Record<string, QueueTicket | null> }>('/api/escalations', {
+        query: { teamId: team, ...(chosen === '' ? {} : { state: chosen }), ...(cursor === undefined ? {} : { cursor }) },
+      });
+      Object.assign(tickets, page.tickets ?? {});
+      return page;
+    });
+    void store.value.load();
+  },
+  { immediate: true },
+);
+usePolling(() => void store.value?.refresh(), 30_000);
+
+const teamOptions = computed(() => teams.value.map((team) => ({ value: team.id, label: team.name })));
+const stateOptions = computed(() => ESCALATION_STATES.map((value) => ({ value, label: t(`escalations.state.${value}`) })));
+const choose = (next: { teamId?: string; state?: string }): Promise<unknown> => {
+  const query = { teamId: next.teamId ?? teamId.value, state: next.state ?? state.value };
+  return router.replace({ path: route.path, query: query.state === '' ? { teamId: query.teamId } : query });
+};
+const code = computed(() => (store.value?.state.status === 'error' ? problemCode(store.value.state.error) : undefined));
+</script>
+
+<template>
+  <section class="escalation-queue">
+    <header class="escalation-queue__head">
+      <h1>{{ t('escalations.queue.title') }}</h1>
+      <p class="escalation-queue__description">
+        {{ t('escalations.queue.description') }}
+      </p>
+    </header>
+    <UiState
+      v-if="!ready || agent === undefined"
+      kind="loading"
+      :title="t('common.loading')"
+    />
+    <UiState
+      v-else-if="teams.length === 0"
+      kind="empty"
+      pose="at-work"
+      :title="t('escalations.queue.noTeams.title')"
+      :description="t('escalations.queue.noTeams.text')"
+    />
+    <template v-else>
+      <div
+        class="escalation-queue__filters"
+        data-part="queue-filters"
+      >
+        <UiSelect
+          id="queue-team"
+          :label="t('escalations.queue.team')"
+          :model-value="teamId"
+          :options="teamOptions"
+          compact
+          @update:model-value="choose({ teamId: $event })"
+        />
+        <UiSelect
+          id="queue-state"
+          :label="t('escalations.queue.state')"
+          :model-value="state"
+          :options="stateOptions"
+          :placeholder="t('escalations.queue.open')"
+          compact
+          @update:model-value="choose({ state: $event })"
+        />
+      </div>
+      <UiState
+        v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+        kind="loading"
+        :title="t('escalations.queue.loading')"
+      />
+      <UiState
+        v-else-if="code !== undefined"
+        kind="error"
+        :code="code"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="store.load()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <UiState
+        v-else-if="store.state.items.length === 0"
+        kind="empty"
+        pose="inbox-zero"
+        :title="t('escalations.queue.empty.title')"
+        :description="t('escalations.queue.empty.text')"
+      />
+      <template v-else>
+        <p
+          v-if="store.state.refreshFailed"
+          class="escalation-queue__stale"
+          role="status"
+        >
+          {{ t('inbox.stale') }}
+        </p>
+        <EscalationQueueList
+          :items="store.state.items"
+          :tickets="tickets"
+          :lookup="lookup"
+          :has-more="store.state.hasMore"
+          :loading-more="store.state.loadingMore"
+          @load-more="store.loadMore()"
+        />
+        <UiState
+          v-if="store.state.loadMoreError"
+          kind="error"
+          :code="problemCode(store.state.loadMoreError)"
+        />
+      </template>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.escalation-queue {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+}
+
+.escalation-queue__head,
+.escalation-queue__filters,
+.escalation-queue__stale {
+  margin-inline: var(--space-4);
+}
+
+.escalation-queue__description {
+  color: var(--color-ink-muted);
+}
+
+.escalation-queue__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.escalation-queue__stale {
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.escalation-queue :deep(.state) {
+  margin: var(--space-4);
+}
+</style>

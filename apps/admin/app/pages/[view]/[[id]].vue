@@ -323,6 +323,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :can-go-previous="canGoPrevious"
       :can-go-next="canGoNext"
       :show-back="!wide"
+      :focus-escalations="route.hash === '#escalations'"
       @changed="store?.refresh()"
       @navigate="go"
       @back="closeTicket"

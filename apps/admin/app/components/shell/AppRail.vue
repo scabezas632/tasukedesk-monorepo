@@ -11,12 +11,18 @@ import ProductSwitcher from './ProductSwitcher.vue';
 /**
  * The indigo rail: the torii mark, the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
  * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
- * who work it (any agent with a team), with the number of tickets waiting that the API gives them.
+ * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
+ * of the product, or its supervisors.
  */
-const props = withDefaults(defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation; triage?: TriageSummary | null; triageActive?: boolean }>(), {
-  triage: null,
-  triageActive: false,
-});
+const props = withDefaults(
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean }>(),
+  {
+    triage: null,
+    triageActive: false,
+    escalations: false,
+    escalationsActive: false,
+  },
+);
 defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string] }>();
 const { t, locale, locales } = useI18n();
 
@@ -86,6 +92,17 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
               data-part="triage-badge"
               :aria-label="t('shell.triage.pending', { count: triage.pending })"
             >{{ triage.pending }}</span>
+          </NuxtLink>
+        </li>
+        <li v-if="escalations">
+          <NuxtLink
+            class="rail__link"
+            to="/escalations"
+            data-part="escalations-link"
+            :aria-current="escalationsActive ? 'page' : undefined"
+          >
+            <UiIcon name="swap" />
+            <span>{{ t('shell.escalations.link') }}</span>
           </NuxtLink>
         </li>
       </ul>

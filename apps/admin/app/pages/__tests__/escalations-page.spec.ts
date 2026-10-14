@@ -1,0 +1,169 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactive, ref } from 'vue';
+import type { AgentMe, Escalation } from '@tasuke/sdk';
+import es from '../../../i18n/locales/es.json';
+import { createLookup } from '../../utils/directory';
+import type { Directory } from '../../utils/directory';
+import { escalation, helpDesk, specialist } from '../../components/escalations/__tests__/fixtures';
+import QueuePage from '../escalations/index.vue';
+import EscalationPage from '../escalations/[id].vue';
+
+/**
+ * The escalation screens (ADR-0055), mounted outside Nuxt: the auto-imported composables are globals the test arranges. The queue reads one team at a time; the escalation page
+ * shows one escalation, links its ticket and goes back to the queue after a redirect.
+ */
+const directory: Directory = {
+  defaultNewStatusId: '',
+  statuses: [],
+  topics: [],
+  teams: [
+    { id: 'desk', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [], productId: 'p' },
+    { id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: [], productId: 'p' },
+    { id: 'billing', name: 'Facturación', level: 3, helpDesk: false, memberIds: [], productId: 'p' },
+  ],
+  agents: [{ id: 'tomas', displayName: 'Tomás Técnico', active: true }],
+  companies: [],
+};
+
+const summary = (id: string, overrides: Partial<Escalation> = {}) => ({ id, ticketIds: ['tk1'], state: 'PENDING', teamId: 'tech', level: 2, redirectCount: 0, takerId: null, productId: 'p', ownerTeamId: 'desk', openedAt: '2026-10-13T10:00:00.000Z', legStartedAt: '2026-10-13T10:00:00.000Z', ...overrides });
+
+let route: { params: Record<string, string>; query: Record<string, string>; path: string; hash: string };
+let me: ReturnType<typeof ref<AgentMe | undefined>>;
+let calls: Array<{ url: string; query?: unknown; method: string; body?: unknown }>;
+let answers: Record<string, () => unknown>;
+let replace: ReturnType<typeof vi.fn>;
+let navigate: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  route = reactive({ params: {}, query: {}, path: '/escalations', hash: '' });
+  me = ref<AgentMe | undefined>(specialist);
+  calls = [];
+  answers = {};
+  replace = vi.fn((to: { query: Record<string, string> }) => {
+    route.query = to.query;
+    return Promise.resolve();
+  });
+  navigate = vi.fn(() => Promise.resolve());
+  const api = vi.fn((url: string, options?: { query?: unknown; method?: string; body?: unknown }) => {
+    calls.push({ url, method: options?.method ?? 'GET', ...(options?.query === undefined ? {} : { query: options.query }), ...(options?.body === undefined ? {} : { body: options.body }) });
+    const answer = answers[`${options?.method ?? 'GET'} ${url}`];
+    return Promise.resolve().then(() => (answer === undefined ? undefined : answer()));
+  });
+  Object.assign(globalThis, {
+    useRoute: () => route,
+    useRouter: () => ({ replace }),
+    useApi: () => api,
+    useHead: () => undefined,
+    usePolling: () => undefined,
+    navigateTo: navigate,
+    useWorkspace: () => ({ agent: me, productId: ref('p') }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true) }),
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } };
+const refusal = (code: string) => () => Promise.reject(Object.assign(new Error(code), { data: { data: { code } } }));
+
+describe('the queue of escalations', () => {
+  it('reads the open escalations of the first team of the agent, and names their tickets', async () => {
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { teamId: 'tech' } }]);
+    const row = wrapper.get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="number"]').text()).toBe('IBU-7');
+    expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');
+    expect(row.text()).toContain('Exportar obras');
+    expect(row.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
+    wrapper.unmount();
+  });
+
+  it('filters by team and state through the address, which a reload keeps', async () => {
+    me.value = { ...specialist, memberships: [{ productId: 'p', role: 'SUPERVISOR' }] };
+    route.query = { teamId: 'billing', state: 'RESOLVED' };
+    answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing', state: 'RESOLVED' });
+    expect(wrapper.text()).toContain(es.escalations.queue.empty.title);
+    await wrapper.get('#queue-state').setValue('');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing' } });
+    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing' });
+    wrapper.unmount();
+  });
+
+  it('asks for nothing and says why when the agent has no queue of escalations', async () => {
+    me.value = helpDesk;
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(calls).toEqual([]);
+    expect(wrapper.text()).toContain(es.escalations.queue.noTeams.title);
+    wrapper.unmount();
+  });
+
+  it('says why the API refused the queue', async () => {
+    answers['GET /api/escalations'] = refusal('ESCALATION_QUEUE_NOT_ALLOWED');
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ESCALATION_QUEUE_NOT_ALLOWED);
+    wrapper.unmount();
+  });
+});
+
+describe('the page of one escalation', () => {
+  beforeEach(() => {
+    route.params = { id: 'e1' };
+    route.path = '/escalations/e1';
+  });
+
+  it('shows the escalation and opens its ticket read only, with its escalations in view', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['GET /api/tickets/tk1'] = () => ({ viewer: 'AGENT', id: 'tk1', number: 'IBU-7', subject: 'Exportar obras' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.get('h2').text()).toBe('Derivación a Tecnología');
+    expect(wrapper.get('[data-part="ticket-link"]').attributes('href')).toBe('/inbox/tk1#escalations');
+    expect(wrapper.get('[data-part="ticket-link"]').text()).toBe('Ticket IBU-7');
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/escalations?teamId=tech');
+    wrapper.unmount();
+  });
+
+  it('says the ticket is not available when it cannot be read, and still shows the escalation', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['GET /api/tickets/tk1'] = refusal('TICKET_NOT_FOUND');
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.escalations.detail.ticketUnavailable);
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('goes back to the queue after a redirect: the escalation is no longer the team\'s', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['POST /api/escalations/e1/redirect'] = () => ({ escalationId: 'e1', state: 'PENDING' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await wrapper.get('[data-part="redirect"]').trigger('click');
+    await wrapper.get('#redirect-team').setValue('billing');
+    await wrapper.get('dialog textarea').setValue('Es de facturación');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({ url: '/api/escalations/e1/redirect', body: { teamId: 'billing', reason: 'Es de facturación' } });
+    expect(navigate).toHaveBeenCalledWith('/escalations?teamId=tech');
+    wrapper.unmount();
+  });
+
+  it('says it cannot be found when the API answers so', async () => {
+    answers['GET /api/escalations/e1'] = refusal('ESCALATION_NOT_FOUND');
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ESCALATION_NOT_FOUND);
+    wrapper.unmount();
+  });
+});

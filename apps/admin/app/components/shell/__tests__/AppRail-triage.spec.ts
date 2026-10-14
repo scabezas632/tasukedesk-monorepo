@@ -24,3 +24,17 @@ describe('the triage queue in the rail', () => {
     expect(mountRail({}).find('[data-part="triage-link"]').exists()).toBe(false);
   });
 });
+
+/** ADR-0055: the escalation queue in the rail, for the agents who have one (the layout decides it from the teams of the product). */
+describe('the escalation queue in the rail', () => {
+  it('links the queue for an agent who has one, and marks it while it is open', () => {
+    const link = mountRail({ escalations: true, escalationsActive: true }).get('[data-part="escalations-link"]');
+    expect(link.attributes('href')).toBe('/escalations');
+    expect(link.attributes('aria-current')).toBe('page');
+    expect(link.text()).toBe('Derivaciones');
+  });
+
+  it('shows no link to an agent without a queue', () => {
+    expect(mountRail({}).find('[data-part="escalations-link"]').exists()).toBe(false);
+  });
+});

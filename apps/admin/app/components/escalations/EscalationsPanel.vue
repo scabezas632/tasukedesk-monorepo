@@ -125,6 +125,7 @@ const submitAction = (action: EscalationAction): void => {
 
 <template>
   <section
+    id="escalations"
     class="escalations"
     data-part="escalations"
     :aria-labelledby="headingId"

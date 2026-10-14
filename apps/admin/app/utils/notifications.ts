@@ -31,8 +31,8 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
   }));
 }
 
-/** Where a notice takes the agent: its ticket in the inbox. */
-export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId'>): string => `/inbox/${notice.ticketId}`;
+/** Where a notice takes the agent: its ticket in the inbox; a new escalation, the ticket with its escalations in view (ADR-0055). */
+export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string => `/inbox/${notice.ticketId}${notice.kind === 'ESCALATION_OPENED' ? '#escalations' : ''}`;
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;

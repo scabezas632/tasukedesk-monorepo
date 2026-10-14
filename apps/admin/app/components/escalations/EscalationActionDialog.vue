@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Team } from '@tasuke/sdk';
-import type { EscalationAction } from '../../utils/escalations';
+import type { EscalationAction, TextActionKind } from '../../utils/escalations';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
-
-/** The actions on an escalation that carry a text (ADR-0055): each asks for its text, and the redirect for the team too. */
-export type TextActionKind = Exclude<EscalationAction['kind'], 'take'>;
 
 const KEYS: Record<TextActionKind, string> = {
   'request-information': 'requestInformation',

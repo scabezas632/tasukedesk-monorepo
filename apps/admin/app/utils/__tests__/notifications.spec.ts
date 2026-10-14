@@ -36,6 +36,10 @@ describe('the bell', () => {
     expect(ticketPathOf(notice())).toBe('/inbox/t1');
   });
 
+  it('opens the ticket of a new escalation with its escalations in view (ADR-0055)', () => {
+    expect(ticketPathOf(notice({ kind: 'ESCALATION_OPENED' }))).toBe('/inbox/t1#escalations');
+  });
+
   it.each([
     [null, 2, false],
     [2, 2, false],

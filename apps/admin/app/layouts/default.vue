@@ -4,6 +4,7 @@ import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
 import { trackAgent } from '../utils/agent-data';
+import { queueTeams } from '../utils/escalations';
 import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
@@ -15,6 +16,9 @@ const api = useApi();
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 const triage = useTriageSummary();
+const { directory } = useDirectory();
+/** ADR-0055: the escalation queue is in the rail of whoever has one in the product in use (a specialist team, or a supervisor of the product). */
+const hasEscalationQueue = computed(() => agent.value !== undefined && queueTeams(agent.value, productId.value, directory.value.teams).length > 0);
 // SP-13d: the first steps of a claimed self-hosted installation, for its administrator, everywhere but on their own page.
 const { steps: firstSteps } = useFirstSteps();
 
@@ -91,6 +95,8 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         :navigation="navigation"
         :triage="triage.data.value ?? null"
         :triage-active="route.path.startsWith('/triage')"
+        :escalations="hasEscalationQueue"
+        :escalations-active="route.path.startsWith('/escalations')"
         @select-product="selectProduct"
         @locale="(code: string) => setLocale(code as 'es' | 'en')"
         @logout="logout"

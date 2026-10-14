@@ -4,7 +4,7 @@ import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
 import { REDIRECT_LIMIT, escalationCapabilities, pendingQuestion } from '../../utils/escalations';
-import type { TextActionKind } from './EscalationActionDialog.vue';
+import type { TextActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
 
