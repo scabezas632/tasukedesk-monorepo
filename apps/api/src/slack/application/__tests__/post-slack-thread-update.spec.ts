@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memory-slack-channel-bindings.js';
+import { InMemorySlackNoteEchoes } from '../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, MessageDigest, ParentSearch, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -45,6 +46,9 @@ class SpyComposer implements ThreadComposer {
   reply(view: ThreadReplyView): string {
     this.replies.push(view);
     return `reply:${view.kind}`;
+  }
+  parentBlocks(view: ThreadParentView): readonly SlackBlock[] | undefined {
+    return view.audience === 'INTERNAL' && view.actions !== undefined ? [{ actions: view.actions }] : undefined;
   }
 }
 
@@ -103,6 +107,7 @@ describe('posting a ticket update to its Slack thread', () => {
   let audiences: FakeAudiences;
   let connected: boolean;
   let logger: FakeAppLogger;
+  let echoes: InMemorySlackNoteEchoes;
   let post: PostSlackThreadUpdate;
   const run = (update: SlackThreadUpdate, claimant = 'task-1') => post.execute(update, claimant);
 
@@ -117,7 +122,8 @@ describe('posting a ticket update to its Slack thread', () => {
     audiences = new FakeAudiences();
     connected = true;
     logger = new FakeAppLogger();
-    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, clock, logger });
+    echoes = new InMemorySlackNoteEchoes();
+    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, echoes, clock, logger });
     await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT'));
     await bindings.put(binding('TRIAGE', 'C0TRIAGE'));
   });
@@ -127,7 +133,10 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
 
       expect(sent(poster)).toEqual([{ ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: undefined, text: 'parent:AAA-7' }]);
-      expect(composer.parents).toEqual([{ audience: 'INTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN', subject: 'Cannot sign in', contactName: 'Jane Customer', companyName: 'Acme' }]);
+      expect(composer.parents).toEqual([
+        { audience: 'INTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN', subject: 'Cannot sign in', contactName: 'Jane Customer', companyName: 'Acme', actions: { kind: 'TICKET' } },
+      ]);
+      expect(poster.posts[0]?.blocks).toEqual([{ actions: { kind: 'TICKET' } }]);
       expect(await threads.find(TICKET, 'C0PRODUCT')).toBe('1760000000.000001');
     });
 
@@ -138,6 +147,9 @@ describe('posting a ticket update to its Slack thread', () => {
 
       expect(poster.posts.map((posted) => posted.channelId)).toEqual(['C0TRIAGE']);
       expect(composer.parents[0]).toMatchObject({ inTriage: true, number: 'TRI-3' });
+      // SP-19: a ticket in triage takes no action from Slack (no product, no help desk yet): its parent has no buttons.
+      expect(composer.parents[0]).not.toHaveProperty('actions');
+      expect(poster.posts[0]?.blocks).toBeUndefined();
     });
 
     it('opens only one thread when the same update runs twice', async () => {
@@ -192,6 +204,16 @@ describe('posting a ticket update to its Slack thread', () => {
         { kind: 'INTERNAL_NOTE', authorName: 'Ada Lovelace', body: 'CANARY-NOTE', attachments: 0 },
         { kind: 'REPLY_SENT', authorName: 'Ada Lovelace', body: 'CANARY-REPLY', attachments: 0 },
       ]);
+    });
+
+    it('does not mirror a note back into the channel it was written in from Slack (SP-19), only into the others', async () => {
+      digests.messages.set('note', { ticketId: TICKET, visibility: 'INTERNAL', author: 'AGENT', authorName: 'Ada Lovelace', body: 'CANARY-NOTE', attachments: 0 });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await echoes.remember('note', 'C0PRODUCT', NOW);
+
+      expect(await run({ kind: 'INTERNAL_NOTE', ticketId: TICKET, messageId: 'note' })).toEqual({ kind: 'DONE' });
+      expect(poster.posts).toHaveLength(1);
+      expect(composer.replies).toEqual([]);
     });
 
     it('never mirrors a message of another ticket, nor a note announced as a customer message', async () => {
@@ -446,6 +468,17 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(await post.openTeamThread(TEAM, TICKET, 'task-1')).toEqual({ kind: 'DONE', threadTs: '1760000000.000001' });
       expect(await post.openTeamThread(TEAM, TICKET, 'task-2')).toEqual({ kind: 'DONE', threadTs: '1760000000.000001' });
       expect(poster.posts.map((posted) => posted.channelId)).toEqual(['G0TEAM']);
+    });
+
+    it('gives the team\'s parent the escalation buttons of that team (SP-19), and an external team channel none', async () => {
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+      await post.openTeamThread(TEAM, TICKET, 'task-1');
+      expect(composer.parents[0]).toMatchObject({ audience: 'INTERNAL', actions: { kind: 'ESCALATION', teamId: TEAM } });
+
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0SHARED', true));
+      await post.openTeamThread(TEAM, TICKET, 'task-2');
+      expect(composer.parents[1]).toEqual({ audience: 'EXTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN' });
+      expect(poster.posts[1]?.blocks).toBeUndefined();
     });
 
     it('posts nothing for a team without a channel', async () => {

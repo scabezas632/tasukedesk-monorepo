@@ -74,4 +74,16 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       expect(await threads.find(TICKET, 'CPRODUCT')).toBe('1.0002');
       expect(await threads.find('00000000-0000-7000-8000-0000000000c9', 'CPRODUCT')).toBeUndefined();
     }));
+
+  it('finds the ticket a thread is of by its channel and ts (an agent writing in it, SP-19), never by a claim still open', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      expect(await threads.ticketAt('C1', '1.0001')).toBeUndefined();
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(1));
+      await threads.claim(TICKET, 'C2', 'a', at(2));
+
+      expect(await threads.ticketAt('C1', '1.0001')).toBe(TICKET);
+      expect(await threads.ticketAt('C2', '1.0001')).toBeUndefined();
+      expect(await threads.ticketAt('C1', '1.0002')).toBeUndefined();
+    }));
 }

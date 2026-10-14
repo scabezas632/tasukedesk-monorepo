@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { CLAIM_STALE_MS } from '../../application/ports/slack-threads.js';
 import type { SlackThreads, ThreadClaim } from '../../application/ports/slack-threads.js';
@@ -38,6 +38,8 @@ export const SlackThreadSchema = new Schema<SlackThreadDoc>(
 );
 // One thread per ticket and channel in an organization: the unique key is what makes two concurrent openings impossible.
 SlackThreadSchema.index({ tenantId: 1, ticketId: 1, channelId: 1 }, { unique: true });
+// SP-19: a message in a thread names its channel and parent ts; this finds the ticket. Only open threads have a ts.
+SlackThreadSchema.index({ tenantId: 1, channelId: 1, ts: 1 }, { partialFilterExpression: { ts: { $type: 'string' } } });
 
 /** `SlackThreads` behind the tenant chokepoint. A claim is an upsert that only inserts, or a conditional take-over of a stale claim; no unit of work. */
 export class MongoSlackThreads implements SlackThreads {
@@ -45,6 +47,11 @@ export class MongoSlackThreads implements SlackThreads {
 
   async find(ticketId: string, channelId: string): Promise<string | undefined> {
     return (await this.threads.findOne({ ticketId: toBinary(ticketId), channelId }))?.ts ?? undefined;
+  }
+
+  async ticketAt(channelId: string, ts: string): Promise<string | undefined> {
+    const doc = await this.threads.findOne({ channelId, ts });
+    return doc === null ? undefined : fromBinary(doc.ticketId);
   }
 
   async claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {

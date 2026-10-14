@@ -46,7 +46,17 @@ export interface ChannelAudiences {
   audienceOf(channelId: string): Promise<SlackAudience | undefined>;
 }
 
-/** The parent message of a ticket's thread, already cut to its audience: an external channel gets no subject, contact or company. */
+/**
+ * The buttons a thread's parent carries (SP-19, ADR-0054 §6, ADR-0055 §7), in internal channels only: the ticket's own in its product channel (take, escalate,
+ * change status, reply to the customer) or those of its escalation in the channel of the team the escalation reached (take, request information, return,
+ * redirect). A button only names what to act on: who may do it is decided by the use case it leads to.
+ */
+export type ThreadActions = { readonly kind: 'TICKET' } | { readonly kind: 'ESCALATION'; readonly teamId: string };
+
+/** One Block Kit block, as Slack's JSON (built by the composer, posted as it is). */
+export type SlackBlock = Readonly<Record<string, unknown>>;
+
+/** The parent message of a ticket's thread, already cut to its audience: an external channel gets no subject, contact or company, and no buttons. */
 export type ThreadParentView =
   | {
       readonly audience: 'INTERNAL';
@@ -57,6 +67,8 @@ export type ThreadParentView =
       readonly subject: string | null;
       readonly contactName: string;
       readonly companyName: string | null;
+      /** Absent in the triage channel: a ticket without a product takes no action from Slack. */
+      readonly actions?: ThreadActions;
     }
   | { readonly audience: 'EXTERNAL'; readonly ticketId: string; readonly number: string; readonly inTriage: boolean; readonly statusCategory: StatusCategory | null };
 
@@ -79,6 +91,8 @@ export type ThreadReplyView =
 export interface ThreadComposer {
   parent(view: ThreadParentView): string;
   reply(view: ThreadReplyView): string;
+  /** The parent as blocks, with its buttons, when the view has actions; `undefined` posts the text alone. */
+  parentBlocks(view: ThreadParentView): readonly SlackBlock[] | undefined;
 }
 
 export interface SlackPostRequest {
@@ -88,6 +102,8 @@ export interface SlackPostRequest {
   /** The parent's ts for a reply; `undefined` for a parent. */
   readonly threadTs: string | undefined;
   readonly text: string;
+  /** The parent's blocks (its buttons); the text stays as the notification's fallback. */
+  readonly blocks?: readonly SlackBlock[];
 }
 
 export type SlackPostOutcome =
@@ -129,10 +145,22 @@ export type ThreadClaim = { readonly kind: 'CLAIMED'; readonly uncertainSince?: 
  */
 export interface SlackThreads {
   find(ticketId: string, channelId: string): Promise<string | undefined>;
+  /** The ticket whose thread in `channelId` has the parent `ts` (what an agent writes in it, SP-19); `undefined` for any other conversation. */
+  ticketAt(channelId: string, ts: string): Promise<string | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
   /** Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. */
   complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean>;
   /** Keeps the claim, noting that its parent post may have reached Slack without an answer at `now`. */
   uncertain(ticketId: string, channelId: string, claimant: string, now: Date): Promise<void>;
   abandon(ticketId: string, channelId: string, claimant: string): Promise<void>;
+}
+
+/**
+ * Application port: the internal notes an agent wrote in a Slack thread (SP-19), each with the channel it came from. The thread already shows what the agent
+ * wrote, so the mirror of that note is not posted back into that channel (it still reaches the ticket's other threads). Kept a day: the mirror follows within
+ * seconds.
+ */
+export interface SlackNoteEchoes {
+  remember(messageId: string, channelId: string, now: Date): Promise<void>;
+  cameFrom(messageId: string, channelId: string): Promise<boolean>;
 }

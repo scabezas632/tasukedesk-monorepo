@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SlackAction } from '../../inbound/slack-actions.js';
 import { MAX_MIRRORED_CHARACTERS, MrkdwnThreadComposer } from '../mrkdwn-thread-composer.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
@@ -21,6 +22,40 @@ describe('the mrkdwn of the threads', () => {
   it('links a ticket in triage to the triage page, and goes without a link when the panel address is unknown', () => {
     expect(es.parent({ ...internalParent, inTriage: true, statusCategory: null })).toContain(`<https://desk.example.com/triage/${TICKET}|`);
     expect(new MrkdwnThreadComposer('es', undefined).parent(internalParent)).not.toContain('<');
+  });
+
+  // SP-19 (ADR-0054 §6, ADR-0055 §7): the parent carries the buttons of its channel; each names the ticket (and the team) only.
+  it('gives a product thread\'s parent the ticket buttons, with the text as its first block', () => {
+    const blocks = es.parentBlocks({ ...internalParent, actions: { kind: 'TICKET' } });
+
+    expect(blocks?.[0]).toEqual({ type: 'section', text: { type: 'mrkdwn', text: es.parent(internalParent) } });
+    const buttons = (blocks?.[1] as { elements: Array<{ action_id: string; value: string; text: { text: string } }> }).elements;
+    expect(buttons.map((button) => [button.action_id, button.text.text])).toEqual([
+      [SlackAction.TAKE_TICKET, 'Tomar'],
+      [SlackAction.ESCALATE, 'Derivar'],
+      [SlackAction.CHANGE_STATUS, 'Cambiar estado'],
+      [SlackAction.REPLY, 'Responder al cliente'],
+    ]);
+    expect(buttons.map((button) => JSON.parse(button.value) as unknown)).toEqual(buttons.map(() => ({ ticketId: TICKET })));
+  });
+
+  it('gives a team thread\'s parent the escalation buttons of that team', () => {
+    const TEAM = '00000000-0000-7000-8000-0000000000b1';
+    const blocks = new MrkdwnThreadComposer('en', undefined).parentBlocks({ ...internalParent, actions: { kind: 'ESCALATION', teamId: TEAM } });
+
+    const buttons = (blocks?.[1] as { elements: Array<{ action_id: string; value: string; text: { text: string } }> }).elements;
+    expect(buttons.map((button) => [button.action_id, button.text.text])).toEqual([
+      [SlackAction.TAKE_ESCALATION, 'Take escalation'],
+      [SlackAction.REQUEST_INFORMATION, 'Request information'],
+      [SlackAction.RETURN_ESCALATION, 'Return'],
+      [SlackAction.REDIRECT_ESCALATION, 'Redirect'],
+    ]);
+    expect(JSON.parse(buttons[0]?.value ?? '')).toEqual({ ticketId: TICKET, teamId: TEAM });
+  });
+
+  it('gives no blocks to a parent without actions or of an external channel', () => {
+    expect(es.parentBlocks(internalParent)).toBeUndefined();
+    expect(es.parentBlocks({ audience: 'EXTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN' })).toBeUndefined();
   });
 
   it('quotes a mirrored message, escaped so that it cannot mention a channel or forge a link', () => {

@@ -38,6 +38,7 @@ export class WebApiSlackPoster implements SlackPoster {
         channel: request.channelId,
         text: request.text,
         mrkdwn: true,
+        ...(request.blocks === undefined ? {} : { blocks: [...request.blocks] }),
         unfurl_links: false,
         unfurl_media: false,
         ...(request.threadTs === undefined

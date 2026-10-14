@@ -17,6 +17,14 @@ export class InMemorySlackThreads implements SlackThreads {
     return Promise.resolve(this.rows.get(`${ticketId}|${channelId}`)?.ts ?? undefined);
   }
 
+  ticketAt(channelId: string, ts: string): Promise<string | undefined> {
+    for (const [key, row] of this.rows) {
+      const [ticketId, channel] = key.split('|');
+      if (channel === channelId && row.ts === ts) return Promise.resolve(ticketId);
+    }
+    return Promise.resolve(undefined);
+  }
+
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {
     const key = `${ticketId}|${channelId}`;
     const row = this.rows.get(key);

@@ -4,7 +4,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackPoster, SlackPostOutcome, SlackThreads, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** How far before an unanswered parent post its search in the channel starts: the post left at most one client timeout earlier. */
 const UNCERTAIN_LOOKBACK_MS = 60_000;
@@ -44,6 +44,8 @@ export interface PostSlackThreadUpdateDeps {
   readonly pace: ChannelPace;
   readonly audiences: ChannelAudiences;
   readonly composer: ThreadComposer;
+  /** The notes written from a Slack thread (SP-19): not mirrored back into the channel they came from. */
+  readonly echoes: SlackNoteEchoes;
   readonly clock: Clock;
   readonly logger: AppLogger;
 }
@@ -84,6 +86,7 @@ export class PostSlackThreadUpdate {
     const opened = await this.openThread(ticket, binding, claimant);
     if (!opened.ok) return opened.outcome;
     if (update.kind === 'OPENED') return DONE;
+    if (update.kind === 'INTERNAL_NOTE' && (await this.deps.echoes.cameFrom(update.messageId, binding.channelId))) return DONE;
     const view = await this.replyView(update, ticket, opened.value.audience);
     return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
   }
@@ -126,11 +129,12 @@ export class PostSlackThreadUpdate {
   private async openThread(ticket: TicketDigest, binding: SlackChannelBinding, claimant: string): Promise<Step<{ readonly ts: string; readonly audience: SlackAudience }>> {
     const audience = await this.audienceOf(binding);
     if (audience === undefined) return { ok: false, outcome: RETRY };
-    const parent = await this.ensureParent(ticket, binding.channelId, audience, claimant);
+    const parent = await this.ensureParent(ticket, binding, audience, claimant);
     return parent.ok ? { ok: true, value: { ts: parent.value, audience } } : parent;
   }
 
-  private async ensureParent(ticket: TicketDigest, channelId: string, audience: SlackAudience, claimant: string): Promise<Step<string>> {
+  private async ensureParent(ticket: TicketDigest, binding: SlackChannelBinding, audience: SlackAudience, claimant: string): Promise<Step<string>> {
+    const channelId = binding.channelId;
     const existing = await this.deps.threads.find(ticket.id, channelId);
     if (existing !== undefined) return { ok: true, value: existing };
     const now = this.deps.clock.now();
@@ -147,7 +151,9 @@ export class PostSlackThreadUpdate {
       if (claim.uncertainSince === undefined) await this.deps.threads.abandon(ticket.id, channelId, claimant);
       return { ok: false, outcome: { kind: 'WAIT', until: wait } };
     }
-    const outcome = await this.deps.poster.post({ ticketId: ticket.id, channelId, threadTs: undefined, text: this.deps.composer.parent(this.parentView(ticket, audience)) });
+    const view = this.parentView(ticket, audience, actionsOf(binding, ticket));
+    const blocks = this.deps.composer.parentBlocks(view);
+    const outcome = await this.deps.poster.post({ ticketId: ticket.id, channelId, threadTs: undefined, text: this.deps.composer.parent(view), ...(blocks === undefined ? {} : { blocks }) });
     if (outcome.kind === 'POSTED') return this.record(ticket.id, channelId, claimant, outcome.ts);
     if (outcome.kind === 'UNCERTAIN') {
       await this.deps.threads.uncertain(ticket.id, channelId, claimant, this.deps.clock.now());
@@ -169,10 +175,10 @@ export class PostSlackThreadUpdate {
     return { kind: 'WAIT', until: new Date(now.getTime() + BUSY_WAIT_MS) };
   }
 
-  private parentView(ticket: TicketDigest, audience: SlackAudience): ThreadParentView {
+  private parentView(ticket: TicketDigest, audience: SlackAudience, actions: ThreadActions | undefined): ThreadParentView {
     const common = { ticketId: ticket.id, number: ticket.number, inTriage: ticket.productId === null, statusCategory: ticket.statusCategory };
     if (audience === 'EXTERNAL') return { audience, ...common };
-    return { audience, ...common, subject: ticket.subject, contactName: ticket.contactName, companyName: ticket.companyName };
+    return { audience, ...common, subject: ticket.subject, contactName: ticket.contactName, companyName: ticket.companyName, ...(actions === undefined ? {} : { actions }) };
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */
@@ -226,4 +232,11 @@ export class PostSlackThreadUpdate {
         return DONE;
     }
   }
+}
+
+/** SP-19: the buttons of a parent by the channel it opens in: the ticket's in its product channel, the escalation's in a team's; none in triage. */
+function actionsOf(binding: SlackChannelBinding, ticket: TicketDigest): ThreadActions | undefined {
+  if (binding.key.startsWith('TEAM:')) return { kind: 'ESCALATION', teamId: binding.key.slice('TEAM:'.length) };
+  if (binding.key.startsWith('PRODUCT:') && ticket.productId !== null) return { kind: 'TICKET' };
+  return undefined;
 }

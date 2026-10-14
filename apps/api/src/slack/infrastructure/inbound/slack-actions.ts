@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+/**
+ * The ids of the buttons and modals Tasuke posts in Slack (SP-19, ADR-0054 §6, ADR-0055 §7): what an interaction names, and nothing else. A button's value
+ * carries ids only, and an id never authorizes anything: the use case it leads to decides with the actor Slack's user maps to (golden rules 3 and 9).
+ */
+export const SlackAction = {
+  TAKE_TICKET: 'tasuke_take_ticket',
+  ESCALATE: 'tasuke_escalate',
+  CHANGE_STATUS: 'tasuke_change_status',
+  REPLY: 'tasuke_reply',
+  TAKE_ESCALATION: 'tasuke_take_escalation',
+  REQUEST_INFORMATION: 'tasuke_request_information',
+  RETURN_ESCALATION: 'tasuke_return_escalation',
+  REDIRECT_ESCALATION: 'tasuke_redirect_escalation',
+  UNDO_REPLY: 'tasuke_undo_reply',
+  SEND_REPLY_NOW: 'tasuke_send_reply_now',
+} as const;
+export type SlackAction = (typeof SlackAction)[keyof typeof SlackAction];
+
+export const isSlackAction = (value: string): value is SlackAction => (Object.values(SlackAction) as string[]).includes(value);
+
+/** The modals (`callback_id`), each submitted to one use case. */
+export const SlackView = {
+  ESCALATE: 'tasuke_escalate_view',
+  CHANGE_STATUS: 'tasuke_change_status_view',
+  REPLY_COMPOSE: 'tasuke_reply_compose_view',
+  REPLY_CONFIRM: 'tasuke_reply_confirm_view',
+  REQUEST_INFORMATION: 'tasuke_request_information_view',
+  RETURN_ESCALATION: 'tasuke_return_escalation_view',
+  REDIRECT_ESCALATION: 'tasuke_redirect_escalation_view',
+} as const;
+export type SlackView = (typeof SlackView)[keyof typeof SlackView];
+
+export const isSlackView = (value: string): value is SlackView => (Object.values(SlackView) as string[]).includes(value);
+
+const slackId = z.string().min(1).max(64);
+
+/** What a button names: the ticket, and the team of the channel for the escalation buttons, or the reply for its undo and "send now". */
+export const actionValueSchema = z.object({ ticketId: slackId, teamId: slackId.optional(), messageId: slackId.optional() });
+export type ActionValue = z.infer<typeof actionValueSchema>;
+
+export const actionValueOf = (value: ActionValue): string => JSON.stringify(value);
+
+/**
+ * What a modal keeps between its opening and its submission (`private_metadata`, at most 3000 characters): where it was opened (the channel and the thread, to
+ * answer there) and the ids it acts on. Never a text a person wrote.
+ */
+export const viewContextSchema = z.object({
+  ticketId: slackId,
+  channelId: slackId,
+  threadTs: slackId.optional(),
+  escalationId: slackId.optional(),
+});
+export type ViewContext = z.infer<typeof viewContextSchema>;

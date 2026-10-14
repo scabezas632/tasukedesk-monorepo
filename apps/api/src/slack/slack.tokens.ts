@@ -21,3 +21,5 @@ export const SLACK_TICKET_DIGESTS = Symbol('SlackTicketDigests');
 export const SLACK_THREAD_EVENTS = Symbol('SlackThreadEvents');
 /** `SlackThreadUpdateTaskHandler`: the scheduler's handler of `slack.post-thread-update`. */
 export const SLACK_THREAD_UPDATE_TASKS = Symbol('SlackThreadUpdateTasks');
+/** `SlackNoteEchoes`: the notes written from a Slack thread, not mirrored back into their channel (SP-19). */
+export const SLACK_NOTE_ECHOES = Symbol('SlackNoteEchoes');

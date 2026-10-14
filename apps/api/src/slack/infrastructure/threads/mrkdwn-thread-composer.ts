@@ -1,5 +1,6 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
+import type { SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
+import { actionValueOf, SlackAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 
 /** Slack's limit for the text of one message is 40,000 characters; a mirrored message is cut well before, with a mark. */
@@ -26,6 +27,16 @@ const COPY = {
     replySentExternal: ':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'adjunto' : 'adjuntos'} en Tasuke Desk_`,
     cut: '_(continúa en Tasuke Desk)_',
+    buttons: {
+      [SlackAction.TAKE_TICKET]: 'Tomar',
+      [SlackAction.ESCALATE]: 'Derivar',
+      [SlackAction.CHANGE_STATUS]: 'Cambiar estado',
+      [SlackAction.REPLY]: 'Responder al cliente',
+      [SlackAction.TAKE_ESCALATION]: 'Tomar derivación',
+      [SlackAction.REQUEST_INFORMATION]: 'Solicitar información',
+      [SlackAction.RETURN_ESCALATION]: 'Devolver',
+      [SlackAction.REDIRECT_ESCALATION]: 'Redirigir',
+    },
     escalation: {
       OPENED: ':arrow_heading_up: Ticket derivado a un equipo especialista',
       TAKEN: ':raising_hand: El equipo especialista tomó la derivación',
@@ -56,6 +67,16 @@ const COPY = {
     replySentExternal: ':outbox_tray: The customer was answered (read it in Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'attachment' : 'attachments'} in Tasuke Desk_`,
     cut: '_(continues in Tasuke Desk)_',
+    buttons: {
+      [SlackAction.TAKE_TICKET]: 'Take',
+      [SlackAction.ESCALATE]: 'Escalate',
+      [SlackAction.CHANGE_STATUS]: 'Change status',
+      [SlackAction.REPLY]: 'Reply to customer',
+      [SlackAction.TAKE_ESCALATION]: 'Take escalation',
+      [SlackAction.REQUEST_INFORMATION]: 'Request information',
+      [SlackAction.RETURN_ESCALATION]: 'Return',
+      [SlackAction.REDIRECT_ESCALATION]: 'Redirect',
+    },
     escalation: {
       OPENED: ':arrow_heading_up: Ticket escalated to a specialist team',
       TAKEN: ':raising_hand: The specialist team took the escalation',
@@ -70,6 +91,10 @@ const COPY = {
 
 /** Text a person wrote, made inert for mrkdwn: no link, mention (`<!channel>`) or user tag can be forged through it. */
 export const escapeMrkdwn = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/** SP-19: the buttons of each kind of thread, in order (ADR-0054 §6, ADR-0055 §7). */
+const TICKET_BUTTONS = [SlackAction.TAKE_TICKET, SlackAction.ESCALATE, SlackAction.CHANGE_STATUS, SlackAction.REPLY] as const;
+const ESCALATION_BUTTONS = [SlackAction.TAKE_ESCALATION, SlackAction.REQUEST_INFORMATION, SlackAction.RETURN_ESCALATION, SlackAction.REDIRECT_ESCALATION] as const;
 
 const quote = (text: string): string => text.split('\n').map((line) => `> ${line}`).join('\n');
 
@@ -95,6 +120,22 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     const link = this.linkTo(view.ticketId, view.inTriage);
     if (link !== undefined) lines.push(link);
     return lines.join('\n');
+  }
+
+  /** The parent with its buttons (SP-19), for an internal parent with actions only: a button names the ticket (and the team), never more. */
+  parentBlocks(view: ThreadParentView): readonly SlackBlock[] | undefined {
+    if (view.audience !== 'INTERNAL' || view.actions === undefined) return undefined;
+    const actions: ThreadActions = view.actions;
+    const ids = actions.kind === 'TICKET' ? TICKET_BUTTONS : ESCALATION_BUTTONS;
+    const value = actionValueOf(actions.kind === 'TICKET' ? { ticketId: view.ticketId } : { ticketId: view.ticketId, teamId: actions.teamId });
+    return [
+      { type: 'section', text: { type: 'mrkdwn', text: this.parent(view) } },
+      {
+        type: 'actions',
+        block_id: actions.kind === 'TICKET' ? 'tasuke_ticket_actions' : 'tasuke_escalation_actions',
+        elements: ids.map((id) => ({ type: 'button', action_id: id, text: { type: 'plain_text', text: this.copy.buttons[id] }, value, ...(id === SlackAction.REPLY ? { style: 'primary' } : {}) })),
+      },
+    ];
   }
 
   reply(view: ThreadReplyView): string {
