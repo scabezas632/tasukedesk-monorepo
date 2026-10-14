@@ -11,6 +11,8 @@ export interface TicketFacts {
   readonly discard: unknown;
   /** Present (true) when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer. */
   readonly mailboxReadOnly?: true;
+  /** Present (true) when the agent sees the ticket only through an escalation of their team (ADR-0055 §6): they read it and change nothing. */
+  readonly escalationAccess?: true;
 }
 
 /**
@@ -20,7 +22,9 @@ export interface TicketFacts {
  */
 export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   const discarded = ticket.discard !== null;
-  const modifiable = !discarded && ticket.statusCategory !== 'CLOSED';
+  // ADR-0055 §6: the target team of an escalation reads the ticket and its conversation, and works on the escalation, never on the ticket.
+  const readOnly = ticket.escalationAccess === true;
+  const modifiable = !readOnly && !discarded && ticket.statusCategory !== 'CLOSED';
   const ownerTeam = me.teamIds.includes(ticket.ownerTeamId);
   return {
     edit: modifiable && ownerTeam,
@@ -32,9 +36,9 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
     split: modifiable,
     transition: modifiable,
     discard: modifiable && ownerTeam && ticket.statusCategory === 'NEW',
-    restore: discarded && ownerTeam,
+    restore: !readOnly && discarded && ownerTeam,
     // The customer belongs to the product, not to this ticket: the administrator of the product links them whatever the state of the ticket.
-    linkCompany: administersProduct(me, ticket.productId),
+    linkCompany: !readOnly && administersProduct(me, ticket.productId),
   };
 }
 

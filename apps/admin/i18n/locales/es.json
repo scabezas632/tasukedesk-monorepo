@@ -172,7 +172,16 @@
     "SLACK_UNAVAILABLE": "Slack no respondió. Vuelve a intentarlo en un momento.",
     "SLACK_NOT_CONNECTED": "Slack no está conectado en esta instalación.",
     "SLACK_CHANNEL_NOT_AVAILABLE": "El bot no está en ese canal, o el canal ya no existe. Invítalo en Slack y vuelve a intentarlo.",
-    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o de un producto elige canales de Slack."
+    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o de un producto elige canales de Slack.",
+    "ESCALATION_NOT_FOUND": "La derivación no existe o no tienes acceso a ella.",
+    "ESCALATION_ACTION_NOT_ALLOWED": "No puedes hacer esto con esta derivación.",
+    "INVALID_ESCALATION_TRANSITION": "La derivación ya no está en un estado que lo permita. Recarga para ver cómo está.",
+    "REDIRECT_LIMIT_REACHED": "Esta derivación ya se redirigió todas las veces posibles: solo se puede resolver o devolver.",
+    "INVALID_ESCALATION_TARGET": "Ese equipo no puede recibir la derivación: elige otro de nivel 2 o superior del producto.",
+    "TICKET_NOT_ESCALATABLE": "Este ticket no se puede derivar: está en triage, descartado, resuelto o cerrado.",
+    "ESCALATION_LIMIT_REACHED": "La derivación ya tiene todas las notas o solicitudes que puede guardar.",
+    "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
+    "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido."
   },
   "tickets": {
     "priority": {
@@ -467,7 +476,10 @@
     "skip": "Saltar al contenido",
     "menu": "Menú",
     "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo.",
-    "brand": "Tasuke Desk, ir a la bandeja"
+    "brand": "Tasuke Desk, ir a la bandeja",
+    "escalations": {
+      "link": "Derivaciones"
+    }
   },
   "inbox": {
     "row": {
@@ -1983,6 +1995,150 @@
       "externalNote": "Canal compartido con otra organización (Slack Connect): recibe solo el número, el estado y el enlace al panel, y el aviso de que el cliente escribió o recibió respuesta. Nunca notas internas, asignaciones, asuntos ni textos.",
       "notConnected": "Slack no está conectado en esta instalación: lo conecta el administrador en la página «Instalación».",
       "unavailable": "No pudimos leer los canales de Slack."
+    }
+  },
+  "escalations": {
+    "state": {
+      "PENDING": "Pendiente",
+      "IN_PROGRESS": "En curso",
+      "AWAITING_INFORMATION": "Esperando información",
+      "RESOLVED": "Resuelta",
+      "RETURNED": "Devuelta"
+    },
+    "panel": {
+      "title": "Derivaciones",
+      "empty": "Este ticket no tiene derivaciones.",
+      "loading": "Cargando las derivaciones…",
+      "escalate": "Derivar",
+      "notEscalatable": {
+        "DISCARDED": "Un ticket descartado no se puede derivar.",
+        "SOLVED": "Un ticket resuelto no se puede derivar: reábrelo antes.",
+        "CLOSED": "Un ticket cerrado no se puede derivar."
+      },
+      "readOnly": "Ves este ticket por una derivación de tu equipo: solo lectura. Lo que hagas va en la derivación.",
+      "solvedBlocked": "No se puede resolver: el ticket tiene derivaciones abiertas. Deben resolverse o devolverse antes."
+    },
+    "card": {
+      "label": "Derivación a {team}",
+      "level": "Nivel {level}",
+      "opened": "Abierta el {date} por {agent}",
+      "reason": "Motivo",
+      "summary": "Resumen",
+      "takenBy": "Tomada por {agent}",
+      "notTaken": "Sin tomar",
+      "redirects": "Redirecciones: {count} de {max}",
+      "legs": "Recorrido",
+      "leg": "{team} · nivel {level} · desde el {date}",
+      "legReason": "Redirigida: {reason}",
+      "questions": "Solicitudes de información",
+      "asked": "{agent} preguntó el {date}",
+      "answered": "{agent} respondió el {date}",
+      "waiting": "Esperando la respuesta de la mesa de ayuda",
+      "notes": "Notas",
+      "noteBy": "{agent} · {date}",
+      "closure": {
+        "RESOLVED": "Resuelta por {agent} el {date}",
+        "RETURNED": "Devuelta por {agent} el {date}"
+      },
+      "actions": "Acciones de la derivación",
+      "open": "Abrir la derivación"
+    },
+    "actions": {
+      "take": "Tomar",
+      "requestInformation": "Solicitar información",
+      "provideInformation": "Responder a la derivación",
+      "resolve": "Resolver",
+      "return": "Devolver",
+      "redirect": "Redirigir",
+      "note": "Agregar nota",
+      "redirectLimit": "Ya se redirigió dos veces: ahora solo se puede resolver o devolver."
+    },
+    "dialog": {
+      "escalate": {
+        "title": "Derivar el ticket",
+        "team": "Equipo destino",
+        "choose": "Elige un equipo",
+        "noTeams": "El producto no tiene equipos de nivel 2 o superior a los que derivar.",
+        "reason": "Motivo",
+        "summary": "Resumen para el equipo",
+        "hint": "El equipo lo lee junto con la conversación; el cliente no lo ve.",
+        "submit": "Derivar"
+      },
+      "requestInformation": {
+        "title": "Solicitar información",
+        "label": "Pregunta para la mesa de ayuda",
+        "hint": "La recibe la mesa de ayuda, nunca el cliente.",
+        "submit": "Enviar la pregunta"
+      },
+      "provideInformation": {
+        "title": "Responder a la derivación",
+        "label": "Respuesta",
+        "hint": "La recibe el equipo de la derivación; el cliente no la ve.",
+        "submit": "Responder",
+        "question": "Pregunta"
+      },
+      "resolve": {
+        "title": "Resolver la derivación",
+        "label": "Nota de resolución",
+        "hint": "La mesa de ayuda la usa para contarle al cliente lo que pasó.",
+        "submit": "Resolver"
+      },
+      "return": {
+        "title": "Devolver a la mesa de ayuda",
+        "label": "Motivo",
+        "hint": "La derivación se cierra; si hace falta, la mesa de ayuda abre otra.",
+        "submit": "Devolver"
+      },
+      "redirect": {
+        "title": "Redirigir la derivación",
+        "label": "Motivo",
+        "hint": "La derivación pasa al otro equipo con todo su historial.",
+        "submit": "Redirigir",
+        "team": "Equipo destino",
+        "choose": "Elige un equipo",
+        "noTeams": "No hay otro equipo de nivel 2 o superior al que redirigirla."
+      },
+      "note": {
+        "title": "Agregar nota",
+        "label": "Nota",
+        "hint": "La ven la mesa de ayuda y el equipo de la derivación; nunca el cliente.",
+        "submit": "Agregar"
+      }
+    },
+    "toast": {
+      "created": "Ticket derivado",
+      "taken": "Derivación tomada",
+      "informationRequested": "Pregunta enviada a la mesa de ayuda",
+      "informationProvided": "Respuesta enviada",
+      "resolved": "Derivación resuelta",
+      "returned": "Derivación devuelta",
+      "redirected": "Derivación redirigida",
+      "noteAdded": "Nota agregada"
+    },
+    "queue": {
+      "title": "Derivaciones",
+      "description": "Las derivaciones que llegaron a tu equipo. Ábrelas para tomarlas, pedir información, resolverlas, devolverlas o redirigirlas.",
+      "team": "Equipo",
+      "state": "Estado",
+      "open": "Abiertas",
+      "loading": "Cargando las derivaciones…",
+      "loadMore": "Cargar más",
+      "unknownTicket": "Ticket no disponible",
+      "opened": "Abierta el {date}",
+      "empty": {
+        "title": "Nada derivado",
+        "text": "No hay derivaciones con este filtro."
+      },
+      "noTeams": {
+        "title": "No recibes derivaciones",
+        "text": "Solo los equipos de nivel 2 o superior de este producto tienen una cola de derivaciones."
+      }
+    },
+    "detail": {
+      "back": "Volver a las derivaciones",
+      "loading": "Cargando la derivación…",
+      "ticket": "Ticket {number}",
+      "ticketUnavailable": "El ticket no está disponible."
     }
   }
 }

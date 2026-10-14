@@ -172,7 +172,16 @@
     "SLACK_UNAVAILABLE": "Slack did not answer. Try again in a moment.",
     "SLACK_NOT_CONNECTED": "Slack is not connected in this installation.",
     "SLACK_CHANNEL_NOT_AVAILABLE": "The bot is not in that channel, or the channel no longer exists. Invite it in Slack and try again.",
-    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Only the organization's or a product's administrator chooses Slack channels."
+    "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Only the organization's or a product's administrator chooses Slack channels.",
+    "ESCALATION_NOT_FOUND": "The escalation does not exist or you have no access to it.",
+    "ESCALATION_ACTION_NOT_ALLOWED": "You cannot do this with this escalation.",
+    "INVALID_ESCALATION_TRANSITION": "The escalation is no longer in a state that allows it. Reload to see where it stands.",
+    "REDIRECT_LIMIT_REACHED": "This escalation was already redirected as many times as allowed: it can only be resolved or returned.",
+    "INVALID_ESCALATION_TARGET": "That team cannot receive the escalation: choose another team of level 2 or higher of the product.",
+    "TICKET_NOT_ESCALATABLE": "This ticket cannot be escalated: it is in triage, discarded, solved or closed.",
+    "ESCALATION_LIMIT_REACHED": "The escalation already holds as many notes or requests as it can.",
+    "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
+    "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid."
   },
   "tickets": {
     "priority": {
@@ -467,7 +476,10 @@
     "skip": "Skip to content",
     "menu": "Menu",
     "logoutFailed": "Signing out failed. You are still signed in; try again.",
-    "brand": "Tasuke Desk, go to the inbox"
+    "brand": "Tasuke Desk, go to the inbox",
+    "escalations": {
+      "link": "Escalations"
+    }
   },
   "inbox": {
     "row": {
@@ -1983,6 +1995,150 @@
       "externalNote": "A channel shared with another organization (Slack Connect): it only receives the number, the status and the panel link, and the fact that the customer wrote or was answered. Never internal notes, assignments, subjects or texts.",
       "notConnected": "Slack is not connected in this installation: the administrator connects it on the «Installation» page.",
       "unavailable": "We could not read the Slack channels."
+    }
+  },
+  "escalations": {
+    "state": {
+      "PENDING": "Pending",
+      "IN_PROGRESS": "In progress",
+      "AWAITING_INFORMATION": "Awaiting information",
+      "RESOLVED": "Resolved",
+      "RETURNED": "Returned"
+    },
+    "panel": {
+      "title": "Escalations",
+      "empty": "This ticket has no escalations.",
+      "loading": "Loading the escalations…",
+      "escalate": "Escalate",
+      "notEscalatable": {
+        "DISCARDED": "A discarded ticket cannot be escalated.",
+        "SOLVED": "A solved ticket cannot be escalated: reopen it first.",
+        "CLOSED": "A closed ticket cannot be escalated."
+      },
+      "readOnly": "You see this ticket through an escalation of your team: read only. Your work goes on the escalation.",
+      "solvedBlocked": "It cannot be solved: the ticket has open escalations. They must be resolved or returned first."
+    },
+    "card": {
+      "label": "Escalation to {team}",
+      "level": "Level {level}",
+      "opened": "Opened on {date} by {agent}",
+      "reason": "Reason",
+      "summary": "Summary",
+      "takenBy": "Taken by {agent}",
+      "notTaken": "Not taken",
+      "redirects": "Redirects: {count} of {max}",
+      "legs": "Route",
+      "leg": "{team} · level {level} · since {date}",
+      "legReason": "Redirected: {reason}",
+      "questions": "Information requests",
+      "asked": "{agent} asked on {date}",
+      "answered": "{agent} answered on {date}",
+      "waiting": "Waiting for the help desk to answer",
+      "notes": "Notes",
+      "noteBy": "{agent} · {date}",
+      "closure": {
+        "RESOLVED": "Resolved by {agent} on {date}",
+        "RETURNED": "Returned by {agent} on {date}"
+      },
+      "actions": "Escalation actions",
+      "open": "Open the escalation"
+    },
+    "actions": {
+      "take": "Take",
+      "requestInformation": "Request information",
+      "provideInformation": "Answer the escalation",
+      "resolve": "Resolve",
+      "return": "Return",
+      "redirect": "Redirect",
+      "note": "Add note",
+      "redirectLimit": "It was already redirected twice: now it can only be resolved or returned."
+    },
+    "dialog": {
+      "escalate": {
+        "title": "Escalate the ticket",
+        "team": "Target team",
+        "choose": "Choose a team",
+        "noTeams": "The product has no team of level 2 or higher to escalate to.",
+        "reason": "Reason",
+        "summary": "Summary for the team",
+        "hint": "The team reads it with the conversation; the customer never sees it.",
+        "submit": "Escalate"
+      },
+      "requestInformation": {
+        "title": "Request information",
+        "label": "Question for the help desk",
+        "hint": "The help desk receives it, never the customer.",
+        "submit": "Send the question"
+      },
+      "provideInformation": {
+        "title": "Answer the escalation",
+        "label": "Answer",
+        "hint": "The team of the escalation receives it; the customer does not see it.",
+        "submit": "Answer",
+        "question": "Question"
+      },
+      "resolve": {
+        "title": "Resolve the escalation",
+        "label": "Resolution note",
+        "hint": "The help desk uses it to tell the customer what happened.",
+        "submit": "Resolve"
+      },
+      "return": {
+        "title": "Return to the help desk",
+        "label": "Reason",
+        "hint": "The escalation closes; if needed, the help desk opens another one.",
+        "submit": "Return"
+      },
+      "redirect": {
+        "title": "Redirect the escalation",
+        "label": "Reason",
+        "hint": "The escalation moves to the other team with all its history.",
+        "submit": "Redirect",
+        "team": "Target team",
+        "choose": "Choose a team",
+        "noTeams": "There is no other team of level 2 or higher to redirect it to."
+      },
+      "note": {
+        "title": "Add note",
+        "label": "Note",
+        "hint": "The help desk and the team of the escalation see it; never the customer.",
+        "submit": "Add"
+      }
+    },
+    "toast": {
+      "created": "Ticket escalated",
+      "taken": "Escalation taken",
+      "informationRequested": "Question sent to the help desk",
+      "informationProvided": "Answer sent",
+      "resolved": "Escalation resolved",
+      "returned": "Escalation returned",
+      "redirected": "Escalation redirected",
+      "noteAdded": "Note added"
+    },
+    "queue": {
+      "title": "Escalations",
+      "description": "The escalations that reached your team. Open them to take them, ask for information, resolve, return or redirect them.",
+      "team": "Team",
+      "state": "State",
+      "open": "Open",
+      "loading": "Loading the escalations…",
+      "loadMore": "Load more",
+      "unknownTicket": "Ticket not available",
+      "opened": "Opened on {date}",
+      "empty": {
+        "title": "Nothing escalated",
+        "text": "There are no escalations with this filter."
+      },
+      "noTeams": {
+        "title": "You receive no escalations",
+        "text": "Only the teams of level 2 or higher of this product have an escalation queue."
+      }
+    },
+    "detail": {
+      "back": "Back to the escalations",
+      "loading": "Loading the escalation…",
+      "ticket": "Ticket {number}",
+      "ticketUnavailable": "The ticket is not available."
     }
   }
 }

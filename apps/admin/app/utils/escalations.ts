@@ -1,0 +1,113 @@
+import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, Team } from '@tasuke/sdk';
+
+/** ADR-0055 §5: an escalation is open while it is pending, in progress or waiting for information; resolved and returned are terminal. */
+const OPEN_STATES: ReadonlySet<string> = new Set<EscalationState>(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
+export const isOpenEscalation = (state: string): boolean => OPEN_STATES.has(state);
+
+/** The states of the queue's filter, in the order of the work; no state is the API's default, the open ones. */
+export const ESCALATION_STATES: readonly EscalationState[] = ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'];
+
+/** Why the panel does not offer to escalate a ticket (ADR-0055 §8; a SOLVED one would break golden rule 6, a CLOSED one is immutable). The API refuses with `TICKET_NOT_ESCALATABLE` anyway. */
+export type NotEscalatableReason = 'DISCARDED' | 'SOLVED' | 'CLOSED';
+
+export function notEscalatableReason(ticket: { readonly discard: unknown; readonly statusCategory: string }): NotEscalatableReason | undefined {
+  if (ticket.discard !== null && ticket.discard !== undefined) return 'DISCARDED';
+  if (ticket.statusCategory === 'SOLVED' || ticket.statusCategory === 'CLOSED') return ticket.statusCategory;
+  return undefined;
+}
+
+const byName = (teams: readonly Team[]): Team[] => [...teams].sort((a, b) => a.name.localeCompare(b.name));
+
+/** The teams an escalation can go to (ADR-0004, ADR-0055 §3): level 2 or more, of the same product, never the one it is at. The API decides; this only fills the choice. */
+export function escalationTargets(teams: readonly Team[], productId: string, exceptTeamId?: string): Team[] {
+  return byName(teams.filter((team) => team.productId === productId && team.level >= 2 && team.id !== exceptTeamId));
+}
+
+const supervises = (me: AgentMe, productId: string): boolean => me.memberships.some((membership) => membership.productId === productId && (membership.role === 'SUPERVISOR' || membership.role === 'PRODUCT_ADMIN'));
+
+/** The queues an agent can read (ADR-0055 §1, ADR-0017): the specialist teams they belong to, or every one of the product for its supervisors. */
+export function queueTeams(me: AgentMe, productId: string | undefined, teams: readonly Team[]): Team[] {
+  if (productId === undefined) return [];
+  const all = supervises(me, productId);
+  return byName(teams.filter((team) => team.productId === productId && team.level >= 2 && (all || me.teamIds.includes(team.id))));
+}
+
+export interface EscalationCapabilities {
+  readonly take: boolean;
+  readonly requestInformation: boolean;
+  readonly provideInformation: boolean;
+  readonly resolve: boolean;
+  readonly return: boolean;
+  readonly redirect: boolean;
+  /** The target team would redirect, but the escalation was already redirected as many times as allowed: shown disabled, with why. */
+  readonly redirectLimitReached: boolean;
+  readonly note: boolean;
+}
+
+/** ADR-0055 §3: an escalation is redirected twice at most. */
+export const REDIRECT_LIMIT = 2;
+
+type Parties = Pick<Escalation, 'productId' | 'ownerTeamId' | 'teamId' | 'takerId' | 'state' | 'redirectCount'>;
+
+/**
+ * What the panel OFFERS on an escalation (ADR-0055 §1): the team it is at takes, asks, redirects, returns and adds notes; only whoever took it, or a supervisor of the product in that
+ * team, resolves; the help desk that owns the ticket answers the questions. This only hides what the API would refuse; the API decides, and a refusal is shown as what it is.
+ */
+export function escalationCapabilities(me: AgentMe, escalation: Parties): EscalationCapabilities {
+  const role = me.memberships.some((membership) => membership.productId === escalation.productId);
+  const target = role && me.teamIds.includes(escalation.teamId);
+  const helpDesk = role && me.teamIds.includes(escalation.ownerTeamId);
+  const { state } = escalation;
+  const movable = target && (state === 'PENDING' || state === 'IN_PROGRESS');
+  const limit = escalation.redirectCount >= REDIRECT_LIMIT;
+  return {
+    take: target && state === 'PENDING',
+    requestInformation: target && state === 'IN_PROGRESS',
+    provideInformation: helpDesk && state === 'AWAITING_INFORMATION',
+    resolve: target && state === 'IN_PROGRESS' && (escalation.takerId === me.id || supervises(me, escalation.productId)),
+    return: movable,
+    redirect: movable && !limit,
+    redirectLimitReached: movable && limit,
+    note: target && isOpenEscalation(state),
+  };
+}
+
+/** The question the help desk has to answer: the last one asked that has no answer yet. */
+export function pendingQuestion(escalation: Pick<Escalation, 'informationRequests'>): EscalationInformationRequest | undefined {
+  return [...escalation.informationRequests].reverse().find((request) => request.answer === null);
+}
+
+/** Everything an agent does to an escalation. The text is the question, the answer, the resolution note, the reason or the note, as the action needs. */
+export type EscalationAction =
+  | { readonly kind: 'take' }
+  | { readonly kind: 'request-information' | 'provide-information' | 'resolve' | 'return' | 'note'; readonly text: string }
+  | { readonly kind: 'redirect'; readonly text: string; readonly teamId: string };
+
+export type EscalationActionKind = EscalationAction['kind'];
+
+export interface EscalationRequest {
+  readonly url: string;
+  readonly body?: Record<string, string>;
+  readonly successKey: string;
+}
+
+/** The BFF request of an action and the sentence that says it worked. */
+export function escalationRequestOf(escalationId: string, action: EscalationAction): EscalationRequest {
+  const base = `/api/escalations/${encodeURIComponent(escalationId)}`;
+  switch (action.kind) {
+    case 'take':
+      return { url: `${base}/take`, successKey: 'escalations.toast.taken' };
+    case 'request-information':
+      return { url: `${base}/request-information`, body: { question: action.text }, successKey: 'escalations.toast.informationRequested' };
+    case 'provide-information':
+      return { url: `${base}/provide-information`, body: { answer: action.text }, successKey: 'escalations.toast.informationProvided' };
+    case 'resolve':
+      return { url: `${base}/resolve`, body: { resolution: action.text }, successKey: 'escalations.toast.resolved' };
+    case 'return':
+      return { url: `${base}/return`, body: { reason: action.text }, successKey: 'escalations.toast.returned' };
+    case 'redirect':
+      return { url: `${base}/redirect`, body: { teamId: action.teamId, reason: action.text }, successKey: 'escalations.toast.redirected' };
+    case 'note':
+      return { url: `${base}/notes`, body: { body: action.text }, successKey: 'escalations.toast.noteAdded' };
+  }
+}

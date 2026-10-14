@@ -64,6 +64,23 @@ describe('what the panel offers on a ticket', () => {
   });
 });
 
+describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
+  const specialist = me({ teamIds: [OTHER_TEAM] });
+  const escalated = ticket({ escalationAccess: true as const });
+
+  it('is only read: no reply, no note, no move, no edit, no split', () => {
+    expect(Object.values(capabilitiesOf(specialist, escalated))).not.toContain(true);
+  });
+
+  it('is only read even by an administrator of the product, who sees it through the escalation', () => {
+    expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), escalated).linkCompany).toBe(false);
+  });
+
+  it('gives it to nobody', () => {
+    expect(assignTargets(specialist, escalated, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents: [], companies: [] }))).toEqual([]);
+  });
+});
+
 describe('who a ticket can be given to', () => {
   const lookup = createLookup({
     defaultNewStatusId: 's',
