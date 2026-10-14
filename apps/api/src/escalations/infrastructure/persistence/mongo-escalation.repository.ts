@@ -5,8 +5,8 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow } from '../../application/ports/escalation-queue.reader.js';
-import { isEscalationState } from '../../domain/escalation.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage } from '../../application/ports/escalation-queue.reader.js';
+import { EscalationState, isEscalationState } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { toAggregate, toDocument } from './escalation.mapper.js';
@@ -71,5 +71,24 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     };
     const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: -1 }, limit: query.limit + 1 });
     return docs.map(queueRowOf);
+  }
+
+  /** ADR-0056 §5: the waiting group first, then the others, each oldest first; the second group is read only when the first does not fill the page. */
+  async helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]> {
+    if (query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0) return [];
+    const base = {
+      ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) },
+      ...(query.ticketIds === undefined ? {} : { ticketIds: { $in: query.ticketIds.map(toBinary) } }),
+    };
+    const want = query.limit + 1;
+    const group = async (states: readonly EscalationState[], after: string | undefined, limit: number): Promise<EscalationQueueRow[]> => {
+      const filter = { ...base, state: { $in: [...states] }, ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
+      return (await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: 1 }, limit })).map(queueRowOf);
+    };
+    const { after } = query;
+    const waiting = after === undefined || after.awaiting ? await group([EscalationState.AWAITING_INFORMATION], after?.id, want) : [];
+    if (waiting.length >= want) return waiting;
+    const rest = await group([EscalationState.PENDING, EscalationState.IN_PROGRESS], after !== undefined && !after.awaiting ? after.id : undefined, want - waiting.length);
+    return [...waiting, ...rest];
   }
 }

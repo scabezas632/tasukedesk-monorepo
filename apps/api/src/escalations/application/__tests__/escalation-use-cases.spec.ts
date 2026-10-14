@@ -24,7 +24,8 @@ import { EscalationPolicy } from '../escalation.policy.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
-import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
+import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
+import type { HelpDeskTickets } from '../ports/help-desk-tickets.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -299,6 +300,49 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       const id = await anEscalation();
       expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, reason: 'Not ours' }));
       expectErr(await new AddEscalationNote(deps).execute({ actor, escalationId: id, body: 'Late' }), EscalationTransitionNotAllowedError);
+    });
+  });
+
+  // ADR-0056 §5: «Mis derivaciones», the open escalations of the tickets an agent works as help desk.
+  describe('ListMyHelpDeskEscalations', () => {
+    const assigned: Record<string, string[]> = {};
+    const helpDeskTickets: HelpDeskTickets = { openAssignedTo: (actor) => Promise.resolve(assigned[actor.agentId] ?? []) };
+    const list = (query: Omit<Parameters<ListMyHelpDeskEscalations['execute']>[0], 'actor'> & { readonly actor?: ActorRef }) =>
+      new ListMyHelpDeskEscalations(deps, helpDeskTickets).execute({ actor: HELPER, ...query });
+
+    it('lists the open escalations of the tickets assigned to the agent by default, those waiting for the help desk first, then the oldest', async () => {
+      assigned[(HELPER as { agentId: string }).agentId] = [TICKET];
+      const first = await anEscalation();
+      const second = await anEscalation();
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: second }));
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: second, question: 'Which card?' }));
+      const other = await anEscalation(TICKET_2);
+      const returned = await anEscalation();
+      expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: returned, reason: 'Not ours' }));
+
+      expect(expectOk(await list({})).items.map((row) => row.id)).toEqual([second, first]);
+      expect(expectOk(await list({ scope: 'team' })).items.map((row) => row.id)).toEqual([second, first, other]);
+    });
+
+    it('pages with an opaque cursor that crosses from the waiting group to the others', async () => {
+      const first = await anEscalation();
+      const second = await anEscalation(TICKET_2);
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: second }));
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: second, question: 'Which card?' }));
+      const page = expectOk(await list({ scope: 'team', limit: 1 }));
+      expect(page.items.map((row) => row.id)).toEqual([second]);
+      const next = expectOk(await list({ scope: 'team', limit: 1, cursor: page.nextCursor ?? '' }));
+      expect([next.items.map((row) => row.id), next.nextCursor]).toEqual([[first], null]);
+      expect(expectErr(await list({ scope: 'team', cursor: 'not-a-cursor' }), InvalidListQueryError).field).toBe('cursor');
+      expect(expectErr(await list({ scope: 'team', limit: 0 }), InvalidListQueryError).field).toBe('limit');
+    });
+
+    it('answers nothing to an agent who is in no help desk team (a specialist, a supervisor of the product only), and refuses a customer', async () => {
+      await anEscalation();
+      expect(expectOk(await list({ actor: SPECIALIST, scope: 'team' }))).toEqual({ items: [], nextCursor: null });
+      expect(expectOk(await list({ actor: PRODUCT_SUPERVISOR, scope: 'team' }))).toEqual({ items: [], nextCursor: null });
+      expect(expectOk(await list({ actor: OUTSIDER, scope: 'team' }))).toEqual({ items: [], nextCursor: null });
+      expectErr(await list({ actor: CUSTOMER }), EscalationQueueNotAllowedError);
     });
   });
 

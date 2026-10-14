@@ -140,6 +140,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
   'POST /v1/me/notifications/{id}/read': () => [probe('attacker', 'POST', `/v1/me/notifications/${B_NOTICE_ID}/read`, NOT_FOUND)],
   'POST /v1/me/notifications/read-all': () => [probe('attacker', 'POST', '/v1/me/notifications/read-all', 204)],
+  // ADR-0056 §5: «Mis derivaciones» lists the attacker's own help desk escalations; B's teams are never theirs.
+  'GET /v1/me/escalations': () => [probe('attacker', 'GET', '/v1/me/escalations?scope=team', 200)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
   'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO' })],

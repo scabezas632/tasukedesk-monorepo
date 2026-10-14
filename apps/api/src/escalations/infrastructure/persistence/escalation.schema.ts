@@ -106,3 +106,5 @@ export const EscalationSchema = new Schema<EscalationDoc>(
 EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 // The queue of a team: the escalations whose current leg is at it, by state, newest first (keyset on the id), so a page reads in order and stops at the limit.
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, _id: -1 });
+// ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group oldest first.
+EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, _id: 1 });

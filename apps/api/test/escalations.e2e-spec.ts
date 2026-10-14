@@ -146,6 +146,28 @@ describe('escalations through the app', () => {
     expect(((await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]); // not to whoever escalated
   });
 
+  // ADR-0056 §5: «Mis derivaciones», the open escalations of the agent's help desk tickets, those waiting for information first.
+  it('lists the help desk its open escalations, assigned ones by default, waiting ones first, and nothing to a specialist', async () => {
+    const [mine, theirs] = [await openTicket(), await openTicket()];
+    await w.as(w.http.put(`/v1/tickets/${mine}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    const first = ((await escalate(mine, 201)).body as { escalationId: string }).escalationId;
+    const waiting = ((await escalate(theirs, 201)).body as { escalationId: string }).escalationId;
+    await act(waiting, 'take', w.agent(w.grace)).expect(200);
+    await act(waiting, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200);
+
+    const assigned = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations'), w.agent(w.ada)).expect(200)).body);
+    expect(assigned.items.map((row) => row.id)).toEqual([first]);
+    const team = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=team&limit=1'), w.agent(w.ada)).expect(200)).body);
+    expect(team.items.map((row) => [row.id, row.state])).toEqual([[waiting, 'AWAITING_INFORMATION']]);
+    const next = escalationQueueSchema.parse((await w.as(w.http.get(`/v1/me/escalations?scope=team&limit=1&cursor=${team.nextCursor ?? ''}`), w.agent(w.ada)).expect(200)).body);
+    expect(next.items.map((row) => row.id)).toEqual([first]);
+    expect(JSON.stringify([assigned, team, next])).not.toMatch(/Canary summary|Duplicated|Which card/); // no text of the escalation; the ticket digest is the help desk's own
+
+    expect((await w.as(w.http.get('/v1/me/escalations?scope=team'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    expect(w.problem(await w.as(w.http.get('/v1/me/escalations?scope=everyone'), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    await w.as(w.http.get('/v1/me/escalations'), await w.customer()).expect(401);
+  });
+
   // ADR-0056 §2: the agent the ticket is assigned to hears of the question and of the end of the escalation; a ticket nobody has tells nobody.
   it('tells the assignee of the ticket when information is requested and when the escalation is returned', async () => {
     const ticketId = await openTicket();

@@ -118,5 +118,25 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(await world.queue.page({ teamId: 'not-a-uuid', states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).toEqual([]);
       expect(await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: 'not-a-uuid' })).toEqual([]);
     });
+
+    // ADR-0056 §5: the open escalations of a help desk's tickets, those waiting for it first, then the others, the oldest first in each group.
+    it('pages the open escalations of help desk tickets, awaiting information first, oldest first, after a cursor of either group', async () => {
+      const [a, b, c, closed] = [anEscalation(), anEscalation(OTHER_TICKET), anEscalation(TICKET), anEscalation(OTHER_TICKET)];
+      expectOk(b.take(ctxOf(SPECIALIST)));
+      expectOk(b.requestInformation('Which card?', ctxOf(SPECIALIST)));
+      expectOk(closed.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      for (const escalation of [a, b, c, closed]) await saved(escalation);
+      const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
+      const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, limit: 5, after: undefined, ...query });
+
+      expect(ids(await page({}))).toEqual([b.id, a.id, c.id]);
+      expect(ids(await page({ limit: 1 }))).toEqual([b.id, a.id]);
+      expect(ids(await page({ after: { awaiting: true, id: b.id } }))).toEqual([a.id, c.id]);
+      expect(ids(await page({ after: { awaiting: false, id: a.id } }))).toEqual([c.id]);
+      expect(ids(await page({ ticketIds: [TICKET] }))).toEqual([a.id, c.id]);
+      expect(await page({ ticketIds: [] })).toEqual([]);
+      expect(await page({ ownerTeamIds: [TECH.id] })).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => page({}))).toEqual([]);
+    });
   });
 }

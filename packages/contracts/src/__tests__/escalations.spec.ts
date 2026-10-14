@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escalateTicketRequestSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+import { escalateTicketRequestSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
 
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
 
@@ -29,6 +29,13 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'OPEN' }).success).toBe(false);
     expect(listEscalationsQuerySchema.safeParse({ state: 'PENDING' }).success).toBe(false);
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, productId: TEAM }).success).toBe(false);
+  });
+
+  it('reads «Mis derivaciones» strictly: an optional scope and a page (ADR-0056 §5)', () => {
+    expect(listMyEscalationsQuerySchema.parse({})).toEqual({});
+    expect(listMyEscalationsQuerySchema.parse({ scope: 'team', limit: '5' })).toEqual({ scope: 'team', limit: 5 });
+    expect(listMyEscalationsQuerySchema.safeParse({ scope: 'everyone' }).success).toBe(false);
+    expect(listMyEscalationsQuerySchema.safeParse({ teamId: TEAM }).success).toBe(false);
   });
 
   it('strips a text from a row of a list (an allowlist: the texts are read one escalation at a time)', () => {

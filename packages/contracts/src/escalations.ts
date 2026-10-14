@@ -101,6 +101,9 @@ export type TicketEscalationList = z.infer<typeof ticketEscalationListSchema>;
 /** `GET /v1/escalations?teamId=` (the queue of a team): the open ones by default, or one state; newest first, keyset pages (STRICT: a key it does not know is a 422). */
 export const listEscalationsQuerySchema = z.strictObject({ teamId: id, state: escalationStateSchema.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;
+/** `GET /v1/me/escalations` («Mis derivaciones», ADR-0056 §5): `assigned` (the default) or `team`, and a page (STRICT: a key it does not know is a 422). */
+export const listMyEscalationsQuerySchema = z.strictObject({ scope: z.enum(['assigned', 'team']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListMyEscalationsQuery = z.infer<typeof listMyEscalationsQuerySchema>;
 export const escalationQueueSchema = z.object({ items: z.array(escalationSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'EscalationQueue' });
 export type EscalationQueue = z.infer<typeof escalationQueueSchema>;
 

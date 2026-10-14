@@ -1,7 +1,7 @@
 import { Escalation } from '../../src/escalations/domain/escalation.js';
 import type { EscalationSnapshot } from '../../src/escalations/domain/escalation.js';
 import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow } from '../../src/escalations/application/ports/escalation-queue.reader.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -61,6 +61,19 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
       .map(queueRowOf)
       .filter((row) => row.teamId === teamId && query.states.includes(row.state) && (after === undefined || row.id < after))
       .sort((a, b) => b.id.localeCompare(a.id));
+    return Promise.resolve(rows.slice(0, query.limit + 1));
+  }
+
+  helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]> {
+    const rank = (row: EscalationQueueRow): number => (row.state === 'AWAITING_INFORMATION' ? 0 : 1);
+    const afterRank = query.after === undefined ? -1 : query.after.awaiting ? 0 : 1;
+    const rows = this.rows
+      .values()
+      .map(queueRowOf)
+      .filter((row) => query.ownerTeamIds.includes(row.ownerTeamId) && ['AWAITING_INFORMATION', 'PENDING', 'IN_PROGRESS'].includes(row.state))
+      .filter((row) => query.ticketIds === undefined || row.ticketIds.some((id) => query.ticketIds?.includes(id)))
+      .filter((row) => query.after === undefined || rank(row) > afterRank || (rank(row) === afterRank && row.id > query.after.id))
+      .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 

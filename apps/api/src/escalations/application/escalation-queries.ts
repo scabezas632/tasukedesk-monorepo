@@ -1,4 +1,4 @@
-import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import { decodeIdCursor, encodeIdCursor, pageBounds, pageOf } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -8,8 +8,9 @@ import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.
 import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
-import type { EscalationQueueRow } from './ports/escalation-queue.reader.js';
+import type { EscalationQueueRow, HelpDeskPagePosition } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest, EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
+import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
 
 /** A row of a list of escalations with what it shows of each of its tickets, in the order of `ticketIds` (a ticket ticketing does not answer is left out). */
 export type EscalationSummaryRow = EscalationQueueRow & { readonly tickets: readonly EscalationTicketDigest[] };
@@ -145,5 +146,60 @@ export class ListTeamEscalations {
     const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: bounds.after });
     const page = pageOf(rows, bounds.limit);
     return Ok({ items: await withTickets(this.deps.ticketDigests, page.items), nextCursor: page.nextCursor });
+  }
+}
+
+export interface ListMyHelpDeskEscalationsQuery {
+  readonly actor: ActorRef;
+  /** `assigned` (the default): the tickets assigned to the agent; `team`: every ticket of the agent's help desk teams. */
+  readonly scope?: 'assigned' | 'team' | undefined;
+  readonly limit?: number | undefined;
+  readonly cursor?: string | undefined;
+}
+
+/** The cursor of «Mis derivaciones»: the group of the last row (`w`aiting for information, or `o`ther) and its id. Opaque and unsigned, like every cursor here. */
+const encodeHelpDeskCursor = (position: HelpDeskPagePosition): string => `${position.awaiting ? 'w' : 'o'}${encodeIdCursor(position.id)}`;
+const decodeHelpDeskCursor = (text: string): HelpDeskPagePosition | undefined => {
+  const group = text.charAt(0);
+  if (group !== 'w' && group !== 'o') return undefined;
+  const id = decodeIdCursor(text.slice(1));
+  return id.isSome() ? { awaiting: group === 'w', id: id.unwrap() } : undefined;
+};
+
+/**
+ * «Mis derivaciones» (ADR-0056 §5): the OPEN escalations of the tickets an agent works as help desk, those waiting for the help desk first, then the others, the
+ * oldest first in each group, a page at a time. The help desk teams are the agent's teams of level 1 in a product where they hold a role (`EscalationPolicy.
+ * isHelpDesk`), so the scope is in the query and never applied after reading a page. By default only the tickets assigned to the agent (asked of ticketing);
+ * `team` lists every ticket of those teams. An agent in no help desk team gets an empty page; anyone but an agent is refused.
+ */
+export class ListMyHelpDeskEscalations {
+  constructor(
+    private readonly deps: EscalationDeps,
+    private readonly tickets: HelpDeskTickets,
+  ) {}
+
+  async execute(query: ListMyHelpDeskEscalationsQuery): Promise<Result<{ readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null }, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+    const { actor } = query;
+    if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
+    const bounds = pageBounds({ limit: query.limit });
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const after = query.cursor === undefined ? undefined : decodeHelpDeskCursor(query.cursor);
+    if (query.cursor !== undefined && after === undefined) return Err(new InvalidListQueryError('cursor'));
+    const empty = { items: [], nextCursor: null };
+
+    const ownerTeamIds: string[] = [];
+    for (const teamId of actor.teamIds) {
+      const team = await this.deps.teams.find(teamId);
+      if (team.isSome() && team.unwrap().level === 1 && this.deps.policy.isHelpDesk(actor, { productId: team.unwrap().productId, ownerTeamId: teamId })) ownerTeamIds.push(teamId);
+    }
+    if (ownerTeamIds.length === 0) return Ok(empty);
+    const ticketIds = (query.scope ?? 'assigned') === 'assigned' ? await this.tickets.openAssignedTo(actor) : undefined;
+    if (ticketIds?.length === 0) return Ok(empty);
+
+    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, limit: bounds.limit, after });
+    const items = rows.slice(0, bounds.limit);
+    const last = items.at(-1);
+    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeHelpDeskCursor({ awaiting: last.state === 'AWAITING_INFORMATION', id: last.id }) : null;
+    return Ok({ items: await withTickets(this.deps.ticketDigests, items), nextCursor });
   }
 }

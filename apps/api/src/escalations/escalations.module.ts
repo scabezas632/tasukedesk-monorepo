@@ -29,7 +29,10 @@ import { EscalateTicket } from './application/escalate-ticket.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from './application/escalation-actions.js';
 import type { EscalationDeps } from './application/escalation-deps.js';
 import { EscalationPolicy } from './application/escalation.policy.js';
-import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
+import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
+import { ListTickets } from '../ticketing/application/list-tickets.js';
+import { MyEscalationsController } from './infrastructure/http/my-escalations.controller.js';
+import { ListTicketsHelpDeskTickets } from './infrastructure/list-tickets-help-desk-tickets.js';
 import type { EscalatedTickets } from './application/ports/escalated-tickets.js';
 import type { EscalationTeamDirectory } from './application/ports/escalation-team.directory.js';
 import { EscalationStoreModule } from './escalation-store.module.js';
@@ -64,7 +67,7 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, EscalationStoreModule, TicketStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
-  controllers: [TicketEscalationsController, EscalationsController],
+  controllers: [TicketEscalationsController, EscalationsController, MyEscalationsController],
   providers: [
     { provide: ESCALATED_TICKETS, useFactory: (sync: SyncTicketWithEscalations): EscalatedTickets => sync, inject: [SyncTicketWithEscalations] },
     {
@@ -100,6 +103,11 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     useCase(GetEscalation),
     useCase(ListTicketEscalations),
     useCase(ListTeamEscalations),
+    {
+      provide: ListMyHelpDeskEscalations,
+      useFactory: (deps: EscalationDeps, tickets: ListTickets) => new ListMyHelpDeskEscalations(deps, new ListTicketsHelpDeskTickets(tickets)),
+      inject: [ESCALATION_DEPS, ListTickets],
+    },
     EscalationHandlerRegistration,
   ],
   exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, GetEscalation, ListTicketEscalations],

@@ -24,7 +24,27 @@ export interface EscalationQueuePage {
   readonly after: string | undefined;
 }
 
+/** Where a page of a help desk's escalations ended: the group (waiting for information or not) and the id of its last row. */
+export interface HelpDeskPagePosition {
+  readonly awaiting: boolean;
+  readonly id: string;
+}
+
+export interface HelpDeskEscalationPage {
+  /** The help desk teams (`ownerTeamId`) whose escalations are listed. */
+  readonly ownerTeamIds: readonly string[];
+  /** Only the escalations linked to one of these tickets; `undefined` for every ticket of those teams. */
+  readonly ticketIds: readonly string[] | undefined;
+  readonly limit: number;
+  readonly after: HelpDeskPagePosition | undefined;
+}
+
 /** The escalations whose CURRENT leg is at a team (its queue), newest first. The store is asked for `limit + 1` rows so that one more means a next page. */
 export interface EscalationQueueReader {
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]>;
+  /**
+   * ADR-0056 §5: the OPEN escalations of the tickets of some help desk teams, those waiting for information first, then the pending and in progress ones, the
+   * oldest first in each group (by id: UUIDv7 is the order of opening). `limit + 1` rows, like `page`.
+   */
+  helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]>;
 }
