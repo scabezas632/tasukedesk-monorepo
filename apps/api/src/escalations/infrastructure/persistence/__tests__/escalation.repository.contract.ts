@@ -112,6 +112,11 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);
       expect((await world.queue.page({ teamId: DEV.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).map((row) => [row.id, row.level, row.redirectCount])).toEqual([[c.id, 3, 1]]);
       expect(await inTenant(OTHER_TENANT_ID, () => world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined }))).toEqual([]);
+
+      // Ids in any spelling of the same UUID read the same page; text that is no UUID reads nothing (never a fault).
+      expect((await world.queue.page({ teamId: TECH.id.toUpperCase(), states: OPEN_ESCALATION_STATES, limit: 5, after: b.id.toUpperCase() })).map((row) => row.id)).toEqual([a.id]);
+      expect(await world.queue.page({ teamId: 'not-a-uuid', states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).toEqual([]);
+      expect(await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: 'not-a-uuid' })).toEqual([]);
     });
   });
 }

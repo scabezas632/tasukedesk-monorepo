@@ -60,10 +60,14 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
 
   /** Through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`. */
   async page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
+    // Any spelling of a UUID reads the same page; text that is none reads nothing (BSON UUIDs would throw on it).
+    const teamId = canonicalUuid(query.teamId);
+    const after = query.after === undefined ? undefined : canonicalUuid(query.after);
+    if (teamId === undefined || (query.after !== undefined && after === undefined)) return [];
     const filter = {
-      teamId: toBinary(query.teamId),
+      teamId: toBinary(teamId),
       state: { $in: [...query.states] },
-      ...(query.after === undefined ? {} : { _id: { $lt: toBinary(query.after) } }),
+      ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }),
     };
     const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: -1 }, limit: query.limit + 1 });
     return docs.map(queueRowOf);

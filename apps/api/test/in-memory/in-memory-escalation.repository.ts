@@ -53,10 +53,13 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
   }
 
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
+    const teamId = canonicalUuid(query.teamId);
+    const after = query.after === undefined ? undefined : canonicalUuid(query.after);
+    if (teamId === undefined || (query.after !== undefined && after === undefined)) return Promise.resolve([]);
     const rows = this.rows
       .values()
       .map(queueRowOf)
-      .filter((row) => row.teamId === query.teamId && query.states.includes(row.state) && (query.after === undefined || row.id < query.after))
+      .filter((row) => row.teamId === teamId && query.states.includes(row.state) && (after === undefined || row.id < after))
       .sort((a, b) => b.id.localeCompare(a.id));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
