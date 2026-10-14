@@ -50,7 +50,7 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Redirigir derivación (`RedirectEscalation`, `POST /v1/escalations/:id/redirect`) | Cualquier miembro activo del equipo destino. Mismo producto, nivel 2 o superior; motivo; tramo nuevo con la instantánea del nivel; máximo 2 redirecciones por derivación, y al alcanzarlo solo se resuelve o se devuelve; mismo nivel reinicia el reloj del nivel, otro nivel aplica sus metas (ADR-0019) |
 | Devolver a mesa de ayuda (`ReturnEscalation`, `POST /v1/escalations/:id/return`) | Cualquier miembro activo del equipo destino. Motivo obligatorio; queda `RETURNED` (terminal). Si no quedan otras abiertas, el ticket vuelve al estado con el rol `REOPEN`; el cliente sigue viendo «En curso» |
 | Ver el ticket derivado | Cada equipo por el que pasó una derivación del ticket (abierta o cerrada; el equipo del que se redirigió conserva el acceso como historial), con rol en el producto, ve el ticket, su conversación (públicos y notas internas) y sus adjuntos en solo lectura, sin el correo ni el teléfono del cliente: `GET /v1/tickets/:id` lo marca con `escalationAccess`. Cualquier escritura en el ticket le responde 404 y nunca responde al cliente (ADR-0003) |
-| Agregar nota a la derivación (`AddEscalationNote`, `POST /v1/escalations/:id/notes`) | Miembros del equipo destino, solo mientras está abierta (ADR-0055 §6). La nota queda en la derivación; el evento lleva su id, nunca el texto |
+| Agregar nota a la derivación (`AddEscalationNote`, `POST /v1/escalations/:id/notes`) | Miembros del equipo destino actual o de la mesa de ayuda dueña del ticket, solo mientras está abierta (ADR-0056 §1, que modifica ADR-0055 §6); una cerrada responde 409. La nota queda en la derivación; el evento lleva su id, los tickets y el equipo, nunca el texto. Desde Slack, lo escrito en el hilo del canal del equipo (ADR-0056 §3) |
 | Cola del equipo (`GET /v1/escalations?teamId=`) | Miembros del equipo y supervisores del producto (si no, 403 `ESCALATION_QUEUE_NOT_ALLOWED`). Las derivaciones en que está el equipo ahora, abiertas por defecto o de un `state`, de la más nueva a la más vieja, por páginas; sin textos. El detalle (`GET /v1/escalations/:id`) lo leen la mesa de ayuda dueña, el equipo destino y los supervisores del producto; para el resto no existe (404) |
 
 Roles y membresías salen siempre de Tasuke Desk (regla de oro 9); las reglas del piloto, incluido cómo se mueve el
@@ -249,6 +249,9 @@ rutas del cliente (ADR-0044).
   agente, de un ticket que ya no ve o inexistente es 404 `NOTIFICATION_NOT_FOUND`.
 - **Marcar todos leídos** (`MarkAllNotificationsRead`, `POST /v1/me/notifications/read-all`, 204, idempotente).
 - **Registrar avisos** (`NotifyAgents`, el sistema): lo llama el manejador de eventos; `NotificationPolicy` decide los destinatarios.
+  Tipos: `TICKET_ASSIGNED`, `CUSTOMER_MESSAGE`, `ESCALATION_OPENED` (al equipo destino) y, para el agente asignado al ticket
+  (ADR-0056 §2; sin asignado no hay aviso, y nunca a quien hizo la acción), `ESCALATION_INFORMATION_REQUESTED`,
+  `ESCALATION_RESOLVED` y `ESCALATION_RETURNED`.
 
 ## Estadísticas
 

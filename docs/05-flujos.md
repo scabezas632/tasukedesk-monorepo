@@ -130,11 +130,21 @@ devuelve; resolver solo puede quien la tomó o un miembro del equipo destino con
 responder a la derivación son de la mesa de ayuda dueña del ticket. El especialista ve el ticket y su conversación en
 solo lectura, sin el correo ni el teléfono del cliente, y nunca le responde.
 
-**Solicitar información:** la derivación pasa a `AWAITING_INFORMATION` y la mesa de ayuda recibe una alerta. Si hace
+**Solicitar información:** la derivación pasa a `AWAITING_INFORMATION` y el agente asignado al ticket recibe un aviso en la
+campana (`ESCALATION_INFORMATION_REQUESTED`; sin asignado no hay aviso, ADR-0056 §2). Si hace
 falta, la mesa de ayuda pregunta al cliente con `ReplyToCustomer`, como siempre; después contesta con «Responder a la
 derivación» (`ProvideEscalationInformation`) y la derivación vuelve a `IN_PROGRESS`. El estado del ticket no cambia.
 
 **Devolver:** con motivo; la derivación queda `RETURNED`, que es terminal, y si hace falta la mesa de ayuda crea otra.
+
+**Conversación entre la mesa de ayuda y el especialista ([ADR-0056](adr/0056-notas-y-avisos-de-la-derivacion.md)):**
+mientras la derivación está abierta, los dos lados (la mesa de ayuda dueña del ticket y el equipo destino actual) le
+agregan notas: desde la tarjeta de la derivación en el panel del ticket, desde la página de la derivación o escribiendo
+en el hilo del ticket en el canal del equipo en Slack. Cada nota se refleja en los hilos del ticket en el canal del
+producto y del equipo (nunca en un canal `external`). Una derivación cerrada no admite notas. La pregunta y la
+respuesta formales siguen siendo «Solicitar información» y «Responder a la derivación», que mueven su estado. El agente
+asignado al ticket recibe un aviso en la campana cuando el especialista pide información, y cuando la derivación se
+resuelve o se devuelve (salvo que lo haya hecho él); el aviso abre el panel de derivaciones del ticket.
 
 **Varias derivaciones abiertas (ADR-0055 §5):** el ticket sigue en el estado con el rol `INTERNAL_REVIEW` mientras
 tenga al menos una abierta (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`); cerrar una que no es la última no lo
@@ -185,8 +195,10 @@ recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sis
    pestaña está visible, y la lista al abrirse. Un aumento se anuncia con `aria-live`.
 5. Al abrir un aviso se marca leído y se abre el ticket en la bandeja de su producto. «Marcar todos como leídos» limpia el contador.
 
-Las derivaciones (Fase 3) avisarán a los miembros activos del equipo destino llamando a `NotifyAgents` con el disparador
-`ESCALATION_OPENED`; hoy ningún evento lo produce.
+Las derivaciones avisan a los miembros activos del equipo destino cuando se les deriva o redirige (`ESCALATION_OPENED`), y
+al agente asignado al ticket cuando el especialista pide información o la derivación se resuelve o se devuelve
+(`ESCALATION_INFORMATION_REQUESTED`, `ESCALATION_RESOLVED`, `ESCALATION_RETURNED`, ADR-0056 §2). Esos avisos abren el
+panel de derivaciones del ticket.
 
 ## Envío diferido con deshacer
 

@@ -57,7 +57,9 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   el lease.
 - **Derivaciones.** Al abrirse o redirigirse una derivación se abre el hilo del ticket en el canal del equipo destino, y
   cada paso (derivada, tomada, información pedida y respondida, redirigida, resuelta, devuelta) se cuenta en el hilo
-  del ticket, como hecho y sin textos (motivo, resumen, pregunta ni respuesta); nunca en un canal `external`.
+  del ticket, como hecho y sin textos (motivo, resumen, pregunta ni respuesta); nunca en un canal `external`. Cada nota
+  de la derivación (ADR-0056 §3) se publica con su autor y su texto en el hilo del ticket del canal del producto y en el
+  del canal del equipo destino actual; nunca en un canal `external`, y no se repite en el canal desde el que se escribió.
 - **Usuarios.** `SlackUserDirectory` mapea un usuario de Slack a un agente activo por el correo de `users.info`, con
   caché de 10 minutos por organización; sin agente, o con más de uno con ese correo, no hay actor. Los roles y equipos
   del agente se leen de Tasuke Desk en cada acción, así que un agente desactivado deja de actuar aunque el mapeo siga en
@@ -87,9 +89,11 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   convertido a texto plano (enlaces con su dirección, menciones con su nombre). Los mensajes de bots y las ediciones o
   borrados posteriores se ignoran. No se repite en el mismo hilo (ya está escrita ahí), pero sí se refleja en los demás
   hilos del ticket. Los adjuntos no se importan (el manifiesto no pide `files:read`): la nota dice cuántos quedaron en
-  Slack y el agente recibe el aviso «adjunto no soportado aún; súbelo desde el panel». Lo escrito en el hilo de un
-  equipo también va al ticket: un especialista no puede dejar notas en el ticket (solo lectura, ADR-0055 §6) y recibe
-  el motivo; las notas de la derivación se dejan desde el panel.
+  Slack y el agente recibe el aviso «adjunto no soportado aún; súbelo desde el panel». Lo escrito en el hilo del ticket
+  en el **canal de un equipo** es una nota de la derivación (`AddEscalationNote`, ADR-0056 §3) de la derivación abierta
+  del ticket en ese equipo, con la misma autorización que el panel (equipo destino actual o mesa de ayuda dueña); si no
+  hay derivación abierta del ticket en ese equipo o el agente no puede, recibe un mensaje efímero y no se guarda nada.
+  Un canal elegido para un equipo es siempre el de ese equipo, aunque también esté elegido para un producto.
 - **Botones del hilo del ticket** (canal del producto): **Tomar** (`AssignTicket` a quien lo pulsa), **Derivar** (modal
   con un equipo especialista del producto, motivo y resumen; `EscalateTicket`), **Cambiar estado** (modal con los
   estados a los que llega la versión del flujo del ticket desde su estado, sin archivados; `TransitionTicket`, que

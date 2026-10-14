@@ -25,7 +25,10 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 |---|---|---|
 | `TICKET_ASSIGNED` | el agente asignado, salvo que se haya asignado él mismo | `ticketing.ticket-assigned` |
 | `CUSTOMER_MESSAGE` | el agente asignado al ticket, si hay uno | `ticketing.customer-message-added` (solo mensajes públicos) |
-| `ESCALATION_OPENED` | cada miembro activo del equipo destino | una derivación abierta (Fase 3: la regla y el tipo existen, ningún evento lo produce todavía) |
+| `ESCALATION_OPENED` | cada miembro activo del equipo destino, salvo quien derivó o redirigió | `escalations.escalation-opened` y `escalations.escalation-redirected` |
+| `ESCALATION_INFORMATION_REQUESTED` | el agente asignado al ticket, si hay uno, salvo que sea quien preguntó | `escalations.information-requested` (ADR-0056 §2) |
+| `ESCALATION_RESOLVED` | el agente asignado al ticket, si hay uno, salvo que sea quien la resolvió | `escalations.escalation-resolved` (ADR-0056 §2) |
+| `ESCALATION_RETURNED` | el agente asignado al ticket, si hay uno, salvo que sea quien la devolvió | `escalations.escalation-returned` (ADR-0056 §2) |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
@@ -385,7 +388,7 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - El equipo destino ve el ticket y su conversación (mensajes públicos y notas internas) en solo lectura, sin el correo
   ni el teléfono del cliente, y nunca responde al cliente (ADR-0003). El acceso es de cada equipo por el que pasó cada
   derivación del ticket, abierta o cerrada (el equipo del que se redirigió lo conserva como historial). Puede agregar notas a la derivación
-  mientras está abierta.
+  mientras está abierta, igual que la mesa de ayuda dueña del ticket (ADR-0056 §1); una derivación cerrada no admite notas.
 - El agregado guarda `ticketIds[]` desde el primer día (mismo problema afectando a varios clientes); vincular varios
   tickets queda fuera del piloto.
 - Los eventos llevan ids solamente, más lo que necesitan las metas por nivel de la Fase 4: el momento de cada hecho, el
