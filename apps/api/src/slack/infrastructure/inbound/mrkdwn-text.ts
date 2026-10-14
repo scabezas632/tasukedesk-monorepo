@@ -7,10 +7,21 @@ const textOf = (target: string, label: string | undefined): string => {
   if (target.startsWith('!')) {
     const command = target.slice(1);
     if (label !== undefined) return label.startsWith('@') || command.startsWith('date^') ? label : `@${label}`;
-    return `@${command.split('^')[0] ?? command}`;
+    return unlabeledSpecial(command);
   }
   if (target.startsWith('mailto:')) return label ?? target.slice('mailto:'.length);
   return label === undefined || label === '' || label === target ? target : `${label} (${target})`;
+};
+
+/** A special entity without a label: a broadcast by its name, a group by its id, a date by its instant (UTC); never a bare `@date`. */
+const unlabeledSpecial = (command: string): string => {
+  const [kind = command, argument] = command.split('^');
+  if (kind === 'date') {
+    const seconds = Number(argument);
+    return Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString().replace('.000Z', 'Z') : command;
+  }
+  if (kind === 'subteam' && argument !== undefined && argument !== '') return `@${argument}`;
+  return `@${kind}`;
 };
 
 /**

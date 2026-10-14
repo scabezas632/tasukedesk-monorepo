@@ -12,6 +12,8 @@ describe('the plain text of Slack mrkdwn', () => {
     ['channels', 'see <#C0SUPPORT|soporte>', 'see #soporte'],
     ['broadcasts and groups', '<!here> <!channel> <!subteam^S01|@billing>', '@here @channel @billing'],
     ['dates, by their fallback', 'due <!date^1760000000^{date}|13 Oct>', 'due 13 Oct'],
+    ['dates without a fallback, by their instant', 'due <!date^1760000000^{date}>', 'due 2025-10-09T08:53:20Z'],
+    ['groups without a name, by their id', 'ask <!subteam^S01>', 'ask @S01'],
     ['the escaped characters, last', 'a &lt; b &amp;&amp; c &gt; d &amp;lt;', 'a < b && c > d &lt;'],
   ])('turns %s into text', (_, mrkdwn, text) => {
     expect(plainTextOfMrkdwn(mrkdwn)).toBe(text);
