@@ -25,9 +25,7 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   producto y el de cada equipo, en **Producto › Slack**, entre los canales públicos y privados donde está el bot
   (`conversations.list`). Un canal compartido con otra organización (`is_ext_shared`) se marca `external`.
 - **Una conexión.** Solo la réplica que tiene el lease de MongoDB (60 s, renovado cada 20 s) mantiene la conexión de
-  Socket Mode. En SP-18 cada envoltorio se confirma y se descarta: lo que entra por Slack (notas desde el hilo,
-  botones, modales, responder al cliente) llega en SP-19, por un traductor a los mismos casos de uso con un actor
-  identificado.
+  Socket Mode. Lo que entra por ella se describe en «Lo construido (SP-19)».
 - **Hilos.** Se siguen los eventos del outbox: ticket abierto (abre el hilo en el canal del producto, o en el de
   triage sin producto), clasificado (abre el hilo en el canal del producto y lo avisa en el de triage), asignado,
   cambio de estado (por categoría), reabierto, descartado, mensaje del cliente, nota interna y respuesta entregada
@@ -53,10 +51,60 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   tarda más que el minuto de su reclamación y otra la toma, su padre queda sin registrar (aviso en el log) y la
   actualización va al hilo registrado. La conexión de Socket Mode tiene un tiempo máximo de apertura (30 s), menor que
   el lease.
-- **Derivaciones.** El canal de cada equipo ya se configura y el adaptador sabe abrir el hilo de un ticket en él, pero
-  todavía no se publica nada: el contexto de derivaciones llega en la Fase 3 ([08](08-roadmap.md)).
+- **Derivaciones.** Al abrirse o redirigirse una derivación se abre el hilo del ticket en el canal del equipo destino, y
+  cada paso (derivada, tomada, información pedida y respondida, redirigida, resuelta, devuelta) se cuenta en el hilo
+  del ticket, como hecho y sin textos (motivo, resumen, pregunta ni respuesta); nunca en un canal `external`.
 - **Usuarios.** `SlackUserDirectory` mapea un usuario de Slack a un agente activo por el correo de `users.info`, con
-  caché de 10 minutos por organización; sin agente, o con más de uno con ese correo, no hay actor. Lo usa SP-19.
+  caché de 10 minutos por organización; sin agente, o con más de uno con ese correo, no hay actor. Los roles y equipos
+  del agente se leen de Tasuke Desk en cada acción, así que un agente desactivado deja de actuar aunque el mapeo siga en
+  caché.
+
+### Lo construido (SP-19: trabajo desde Slack)
+
+Lo que un agente hace en Slack se traduce al mismo caso de uso que el panel, con las mismas políticas
+([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md) §5 y §6,
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md) §7). Las respuestas de Tasuke a quien actuó son mensajes
+efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
+
+- **Envoltorios.** Cada envoltorio se interpreta, su clave se registra en `slack_inbox` (el `event_id` de un evento, el
+  `envelope_id` de una interacción; se guarda un día, sin contenido) y se confirma; el trabajo corre después, fuera de
+  los 3 segundos. Un envoltorio repetido (reintento de Slack, o dos conexiones durante un relevo) se confirma y no se
+  vuelve a procesar. Lo que no es de Tasuke (otros eventos, botones o modales de otra app) se confirma y se descarta. Si
+  el trabajo falla después de confirmar, no se reintenta: se registra en el log con su clase de error y el agente puede
+  repetir la acción.
+- **Quién actúa** (regla de oro 3). Un usuario de Slack sin agente activo recibe un mensaje efímero que lo explica y no
+  se ejecuta nada. Ser administrador del workspace no da permisos (regla de oro 9).
+- **Canales compartidos** (regla de oro 2). Nada que llegue desde un canal `external` (Slack Connect, o compartido
+  después de elegirlo: se pregunta a Slack, como al publicar) se convierte en nada: ni nota ni respuesta al cliente. La
+  persona recibe un mensaje efímero que explica por qué. Si Slack no puede decir quién lee el canal, tampoco se hace
+  nada. Los mensajes padre en esos canales no llevan botones.
+- **Lo escrito en el hilo** de un ticket es una nota interna del ticket (`AddInternalNote`), con el texto de Slack
+  convertido a texto plano (enlaces con su dirección, menciones con su nombre). Los mensajes de bots y las ediciones o
+  borrados posteriores se ignoran. No se repite en el mismo hilo (ya está escrita ahí), pero sí se refleja en los demás
+  hilos del ticket. Los adjuntos no se importan (el manifiesto no pide `files:read`): la nota dice cuántos quedaron en
+  Slack y el agente recibe el aviso «adjunto no soportado aún; súbelo desde el panel». Lo escrito en el hilo de un
+  equipo también va al ticket: un especialista no puede dejar notas en el ticket (solo lectura, ADR-0055 §6) y recibe
+  el motivo; las notas de la derivación se dejan desde el panel.
+- **Botones del hilo del ticket** (canal del producto): **Tomar** (`AssignTicket` a quien lo pulsa), **Derivar** (modal
+  con un equipo especialista del producto, motivo y resumen; `EscalateTicket`), **Cambiar estado** (modal con los
+  estados a los que llega la versión del flujo del ticket desde su estado, sin archivados; `TransitionTicket`, que
+  vuelve a validar condiciones y validadores) y **Responder al cliente**. Un ticket en triage no tiene botones.
+- **Responder al cliente** (reglas de oro 1 y 4, [ADR-0008](adr/0008-envio-diferido.md)). El modal pide el texto
+  (hasta 1200 caracteres; una respuesta más larga se escribe en el panel) y un cambio de estado opcional; al enviarlo
+  muestra la vista previa con el texto exacto que recibirá el cliente, y solo al confirmarla se llama a
+  `ReplyToCustomer`. El texto del modal es texto plano: el cliente lo recibe tal cual. El estado cambia solo si la
+  respuesta quedó programada. Un mensaje efímero en el hilo dice en cuántos segundos sale, con **Deshacer**
+  (`CancelReplyDelivery`: la respuesta no sale y el modal se abre otra vez con el texto) y **Enviar ahora**
+  (`SendReplyNow`: termina la ventana; solo el autor). Los efectos (primera respuesta, estado automático, reflejo en
+  el hilo) siguen ocurriendo en `ReplyDelivered`. Un especialista que pulsa el botón recibe «Solo la mesa de ayuda
+  responde al cliente. Deja una nota para la mesa de ayuda en el ticket.».
+- **Botones del hilo de la derivación** (canal del equipo): **Tomar derivación** (`TakeEscalation`), **Solicitar
+  información** (modal con la pregunta; `RequestEscalationInformation`), **Devolver** (modal con el motivo;
+  `ReturnEscalation`) y **Redirigir** (modal con otro equipo especialista del producto y el motivo;
+  `RedirectEscalation`). Actúan sobre la derivación abierta del ticket en el equipo de ese canal. Resolver y responder
+  a la derivación se hacen desde el panel.
+- **Errores.** Un rechazo del caso de uso se muestra por su código (`errors.<code>` en español o inglés), nunca con el
+  mensaje interno; un código sin texto propio muestra un mensaje genérico. El log guarda el código, nunca lo escrito.
 
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo

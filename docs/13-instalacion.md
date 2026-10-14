@@ -560,7 +560,19 @@ clave de sellado (`SECRET_SEALING_KEYS`): sin ella el panel no ofrece guardar lo
    marca como externo y solo recibe el número, el estado, el enlace y el aviso de que el cliente escribió o recibió
    respuesta, nunca textos ni notas internas.
 
-Variables opcionales de la API: `SLACK_LOCALE` (`es` o `en`, el idioma de lo que se publica) y
+Desde los hilos los agentes trabajan los tickets: lo que escriben queda como nota interna y los botones toman, derivan,
+cambian el estado y responden al cliente con la ventana para deshacer ([06](06-integraciones.md)). Para eso:
+
+- La **interactividad** (botones y modales) ya viene activada por el manifiesto y llega por Socket Mode: no hay
+  *Request URL* que configurar.
+- Los **eventos** a los que se suscribe el bot son `message.channels` y `message.groups` (mensajes de los canales
+  públicos y privados donde está el bot); el manifiesto los trae.
+- Cada agente debe tener en Tasuke Desk el **mismo correo** que en Slack: un usuario de Slack sin agente activo con ese
+  correo recibe un aviso y no puede hacer nada.
+- No se pide ningún alcance nuevo: los mensajes efímeros usan `chat:write` y los modales no necesitan alcance. Los
+  adjuntos escritos en Slack no se importan (no se pide `files:read`).
+
+Variables opcionales de la API: `SLACK_LOCALE` (`es` o `en`, el idioma de lo que se publica y de las respuestas) y
 `SLACK_SOCKET_MODE_ENABLED=false` para un proceso que no deba mantener la conexión. Los enlaces de los hilos usan
 `PUBLIC_URL`. Con varias réplicas, una sola mantiene la conexión (un lease en MongoDB).
 
