@@ -5,7 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { MessageVisibility } from './ticket-vocabulary.js';
-import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError } from './ticketing.errors.js';
+import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplySendNowNotAllowedError } from './ticketing.errors.js';
 
 export interface MessageAuthor {
   /** Customers write public messages; agents write internal notes and, through `ReplyToCustomer` only, replies (golden rules 1 and 2). */
@@ -287,6 +287,19 @@ export class Message extends AggregateRoot<string> {
     if (this.state.author.id !== agentId) return Err(new ReplyCancelNotAllowedError());
     this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.CANCELLED });
     this.recordReply(REPLY_CANCELLED, undefined, {}, ctx);
+    return Ok(undefined);
+  }
+
+  /**
+   * "Enviar ahora" (ADR-0008): the author ends the undo window, so the reply is due now; never later than it already was. No event: the delivery that follows
+   * is the fact (golden rule 4), and the scheduler's claim still races the undo on the same conditional update.
+   */
+  sendNow(agentId: string, ctx: DomainContext): Result<void, ReplySendNowNotAllowedError | ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SCHEDULED);
+    if (reply.isErr()) return reply;
+    if (this.state.author.id !== agentId) return Err(new ReplySendNowNotAllowedError());
+    const details = reply.unwrap();
+    if (details.sendAt.getTime() > ctx.now.getTime()) this.moveTo({ ...details, sendAt: new Date(ctx.now) });
     return Ok(undefined);
   }
 

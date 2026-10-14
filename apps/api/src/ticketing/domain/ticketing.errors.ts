@@ -317,6 +317,14 @@ export class ReplyCancelNotAllowedError extends DomainError {
   }
 }
 
+/** Only the author of a reply ends its undo window early ("Enviar ahora", ADR-0008), as only the author undoes it. */
+export class ReplySendNowNotAllowedError extends DomainError {
+  readonly code = 'REPLY_SEND_NOW_NOT_ALLOWED';
+  constructor() {
+    super('Only the author of a reply can send it now');
+  }
+}
+
 /**
  * The delivery state of the reply does not allow the move (ADR-0008, ADR-0048 §9): a reply is cancelled only while SCHEDULED, resent only when FAILED, and
  * a message that is not a reply has no delivery. `status` is the state it is in, `undefined` for a message that is not a reply.

@@ -43,6 +43,7 @@ import type { AttachmentRepository } from './domain/attachment.repository.js';
 import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
 import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
+import { SendReplyNow } from './application/send-reply-now.js';
 import { DeliverReply } from './application/deliver-reply.js';
 import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { ResendReply } from './application/resend-reply.js';
@@ -441,6 +442,12 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: SendReplyNow,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new SendReplyNow({ tickets, messages, access, scheduler, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: ResendReply,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory, channelCheck: CustomerChannelCheck) =>
         new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork, contexts, channelCheck }),
@@ -513,6 +520,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ...TRIAGE_PROVIDERS,
     ...SYSTEM_NOTICE_PROVIDERS,
   ],
-  exports: [SyncTicketWithEscalations, ReceiveEmail, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [SyncTicketWithEscalations, ReceiveEmail, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

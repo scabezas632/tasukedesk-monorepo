@@ -23,6 +23,7 @@ import {
   ReplyDeliveryStateError,
   MailboxReadOnlyError,
   ReplyNotAllowedError,
+  ReplySendNowNotAllowedError,
   ReplySettingsUnavailableError,
   TicketNotFoundError,
   TicketNotModifiableError,
@@ -34,6 +35,7 @@ import { CustomerChannelCheck } from '../customer-channel-check.js';
 import { DELIVER_REPLY_TASK, deliveryKeyOf } from '../reply-delivery-task.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { ResendReply } from '../resend-reply.js';
+import { SendReplyNow } from '../send-reply-now.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -70,6 +72,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
   let reply: ReplyToCustomer;
   let cancel: CancelReplyDelivery;
   let resend: ResendReply;
+  let sendNow: SendReplyNow;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -95,6 +98,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
     reply = new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: uow, contexts });
     cancel = new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork: uow, contexts });
     resend = new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork: uow, contexts });
+    sendNow = new SendReplyNow({ tickets, messages, access, scheduler, unitOfWork: uow, contexts });
     const opened = expectOk(
       Ticket.open(
         {
@@ -245,6 +249,40 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       const note = expectOk(Message.internalNote({ ticketId: '00000000-0000-7000-8000-0000000000f9', productId: PRODUCT, agentId: ADA, body: 'x' }, contexts.create({ actor: ada })));
       expectOk(await messages.save(note));
       expectErr(await cancel.execute({ actor: ada, ticketId, messageId: note.id }), MessageNotFoundError);
+    });
+  });
+
+  describe('SendReplyNow ("Enviar ahora": the author ends the undo window, while SCHEDULED)', () => {
+    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ actor, ticketId, body: SECRET_BODY })).messageId;
+
+    it('makes the reply due now and moves its one delivery task to now', async () => {
+      const messageId = await scheduledBy();
+      expect(scheduler.pending().map((task) => task.runAt)).toEqual([inSeconds(10)]);
+
+      expect(expectOk(await sendNow.execute({ actor: ada, ticketId, messageId }))).toEqual({ messageId, sendAt: clock.now() });
+      expect((await stored(messageId)).toSnapshot().reply?.sendAt).toEqual(clock.now());
+      expect(scheduler.pending()).toEqual([expect.objectContaining({ type: DELIVER_REPLY_TASK, dedupeKey: deliveryKeyOf(messageId), runAt: clock.now() })]);
+      expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
+    });
+
+    it('refuses another member of the team: only the author ends the window', async () => {
+      const messageId = await scheduledBy();
+      expectErr(await sendNow.execute({ actor: grace, ticketId, messageId }), ReplySendNowNotAllowedError);
+      expect(scheduler.pending().map((task) => task.runAt)).toEqual([inSeconds(10)]);
+    });
+
+    it('refuses a reply that already left or was undone, and schedules nothing', async () => {
+      const messageId = await scheduledBy();
+      expectOk(await cancel.execute({ actor: ada, ticketId, messageId }));
+
+      expect(expectErr(await sendNow.execute({ actor: ada, ticketId, messageId }), ReplyDeliveryStateError).status).toBe('CANCELLED');
+      expect(scheduler.pending()).toEqual([]);
+    });
+
+    it('answers "not found" to whoever does not see the ticket, and refuses the customer', async () => {
+      const messageId = await scheduledBy();
+      expectErr(await sendNow.execute({ actor: agent(ADA, 'AGENT', [SPECIALISTS]), ticketId, messageId }), TicketNotFoundError);
+      expectErr(await sendNow.execute({ actor: customer, ticketId, messageId }), TicketNotFoundError);
     });
   });
 

@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { DeliveryStatus, Message } from '../message.js';
 import type { ScheduleReplyInput } from '../message.js';
-import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError } from '../ticketing.errors.js';
+import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplySendNowNotAllowedError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -115,6 +115,34 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
     it('refuses a message that is not a reply', () => {
       const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: ADA, body: 'x' }, asAgent()));
       expectErr(note.cancelDelivery(ADA, asAgent()), ReplyDeliveryStateError);
+    });
+  });
+
+  describe('sending now (only the author, only while SCHEDULED: the undo window ends at once)', () => {
+    it('makes a scheduled reply due now, silently: the delivery is still the fact', () => {
+      const message = scheduled();
+      expectOk(message.sendNow(ADA, asAgent()));
+
+      expect(message.deliveryStatus).toBe('SCHEDULED');
+      expect(message.toSnapshot().reply?.sendAt).toEqual(clock.now());
+      expect(message.peekEvents()).toEqual([]);
+    });
+
+    it('refuses anybody but the author', () => {
+      const message = scheduled();
+      expectErr(message.sendNow(GRACE, asAgent(GRACE)), ReplySendNowNotAllowedError);
+      expect(message.toSnapshot().reply?.sendAt).toEqual(inSeconds(10));
+    });
+
+    it.each(['SENDING', 'SENT', 'FAILED', 'CANCELLED'] as const)('refuses a reply that is %s', (status) => {
+      const refused = expectErr(inStatus(status).sendNow(ADA, asAgent()), ReplyDeliveryStateError);
+      expect(refused.status).toBe(status);
+    });
+
+    it('never moves a reply later than it was due', () => {
+      const message = scheduled({ sendAt: inSeconds(-5) });
+      expectOk(message.sendNow(ADA, asAgent()));
+      expect(message.toSnapshot().reply?.sendAt).toEqual(inSeconds(-5));
     });
   });
 
