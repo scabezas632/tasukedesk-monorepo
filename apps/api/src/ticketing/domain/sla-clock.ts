@@ -117,13 +117,25 @@ export function rebaseClock(clock: SlaClockSnapshot, at: Date, calendar: ClockCa
 }
 
 /**
- * The target (the one in force now, by default the clock's) is met at `metAt`: the clock counts up to then and stops. A `metAt` before the clock last started
- * counts nothing more (the effects of a delivery run after it, and the clock may have restarted in between).
+ * The target (the one in force now, by default the clock's) is met at `metAt`: the clock counts up to then, never past it, and stops. The effects of a delivery
+ * run after it, so the clock may have changed in between (its `since` is later than `metAt`):
+ * - it RUNS again since then: it was paused across the delivery, so it counted nothing after it and keeps what it had;
+ * - it is PAUSED or STOPPED since then: it ran from the delivery until that change, so that stretch is taken back out (a breach that only happened after the
+ *   delivery never happened).
+ * One change between a delivery and its effects is assumed: they run within seconds of each other.
  */
 export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: ClockCalendar, targetMinutes: number = clock.targetMinutes): SlaClockSnapshot {
-  const end = clock.state === SlaClockState.RUNNING && metAt < clock.since ? clock.since : metAt;
-  const used = elapsedAt(clock, end, calendar);
-  const breachedAt = used >= targetMinutes ? (clock.breachedAt ?? breachInstant(clock, end)) : null;
+  const late = metAt < clock.since;
+  let used: number;
+  let end: Date;
+  if (clock.state === SlaClockState.RUNNING) {
+    end = late ? clock.since : metAt;
+    used = elapsedAt(clock, end, calendar);
+  } else {
+    end = metAt;
+    used = late ? Math.max(0, clock.elapsedMinutes - calendar.businessMinutesBetween(metAt, clock.since)) : clock.elapsedMinutes;
+  }
+  const breachedAt = used >= targetMinutes ? (clock.breachedAt !== null && clock.breachedAt <= end ? clock.breachedAt : breachInstant(clock, end)) : null;
   return { targetMinutes, elapsedMinutes: used, state: SlaClockState.STOPPED, since: new Date(end), dueAt: null, breachedAt, metAt: new Date(metAt) };
 }
 

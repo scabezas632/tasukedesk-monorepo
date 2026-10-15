@@ -163,3 +163,18 @@ describe('calendarAcross and rebaseClock: a calendar change applies to the time 
     expect(rebaseClock(paused, at('2026-10-15T13:00:00Z'), across)).toBe(paused);
   });
 });
+
+describe('meetClock when the met instant is earlier than the last change of the clock (the effects of a delivery run after it)', () => {
+  it('a clock paused after the delivery counts only up to the delivery: no time after it, no breach that never happened', () => {
+    const running = startedClock(at('2026-10-15T09:00:00Z'), 90, office);
+    const paused = steerClock(running, 'PAUSE', 90, at('2026-10-15T11:00:00Z'), office); // breached at 10:30 by then
+    expect(paused.breachedAt).toEqual(at('2026-10-15T10:30:00Z'));
+    expect(meetClock(paused, at('2026-10-15T10:00:00Z'), office)).toMatchObject({ elapsedMinutes: 60, state: 'STOPPED', metAt: at('2026-10-15T10:00:00Z'), breachedAt: null });
+    expect(standingOf(meetClock(paused, at('2026-10-15T10:00:00Z'), office), at('2026-10-15T12:00:00Z'), office)).toBe(SlaStanding.MET);
+  });
+
+  it('a clock stopped after the delivery counts only up to the delivery too', () => {
+    const stopped = steerClock(startedClock(at('2026-10-15T09:00:00Z'), 480, office), 'STOP', 480, at('2026-10-15T12:00:00Z'), office);
+    expect(meetClock(stopped, at('2026-10-15T09:45:00Z'), office)).toMatchObject({ elapsedMinutes: 45, metAt: at('2026-10-15T09:45:00Z') });
+  });
+});
