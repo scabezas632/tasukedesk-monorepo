@@ -1,6 +1,7 @@
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { RecomputeSlaDueInstants } from '../../application/recompute-sla-due-instants.js';
 import { RECOMPUTE_SLA_DUE_TASK } from '../../application/sla-recompute-task.js';
@@ -13,12 +14,16 @@ import { RECOMPUTE_SLA_DUE_TASK } from '../../application/sla-recompute-task.js'
 export class RecomputeSlaDueTaskHandler implements ScheduledTaskHandler {
   readonly type = RECOMPUTE_SLA_DUE_TASK;
 
-  constructor(private readonly recompute: RecomputeSlaDueInstants) {}
+  constructor(
+    private readonly recompute: RecomputeSlaDueInstants,
+    private readonly clock: Clock,
+  ) {}
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
     const productId = typeof run.payload['productId'] === 'string' ? canonicalUuid(run.payload['productId']) : undefined;
     if (Object.keys(run.payload).length !== 1 || productId === undefined) throw new PermanentHandlerError('An SLA recompute task without a product id', 'INVALID_PAYLOAD');
-    await this.recompute.execute({ tenantId: run.tenantId, productId });
-    return TaskOutcome.completed();
+    const { complete } = await this.recompute.execute({ tenantId: run.tenantId, productId });
+    // The calendar kept changing while it ran: run again at once, as the same task (its per-product key stays), instead of reporting it done.
+    return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(this.clock.now());
   }
 }

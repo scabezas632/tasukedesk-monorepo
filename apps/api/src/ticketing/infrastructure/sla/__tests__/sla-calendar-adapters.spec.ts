@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -50,13 +51,19 @@ describe('RecomputeSlaDueTaskHandler', () => {
 
   it('runs the recompute for the product of the task, in its tenant, and completes', async () => {
     const calls: unknown[] = [];
-    const handler = new RecomputeSlaDueTaskHandler({ execute: (command: unknown) => (calls.push(command), Promise.resolve({ rescheduled: 2 })) } as unknown as RecomputeSlaDueInstants);
+    const handler = new RecomputeSlaDueTaskHandler({ execute: (command: unknown) => (calls.push(command), Promise.resolve({ rescheduled: 2, complete: true })) } as unknown as RecomputeSlaDueInstants, new FakeClock());
     expect(await handler.handle(run({ productId: PRODUCT.toUpperCase() }))).toEqual({ kind: 'COMPLETED' });
     expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, productId: PRODUCT }]);
   });
 
+  it('runs again at once, keeping its per-product key, when the recompute did not finish (the calendar kept changing)', async () => {
+    const clock = new FakeClock(new Date('2026-10-15T12:00:00.000Z'));
+    const handler = new RecomputeSlaDueTaskHandler({ execute: () => Promise.resolve({ rescheduled: 0, complete: false }) } as unknown as RecomputeSlaDueInstants, clock);
+    expect(await handler.handle(run({ productId: PRODUCT }))).toEqual({ kind: 'RESCHEDULED', runAt: clock.now() });
+  });
+
   it('fails for good on a payload it never schedules', async () => {
-    const handler = new RecomputeSlaDueTaskHandler({ execute: () => Promise.resolve({ rescheduled: 0 }) } as unknown as RecomputeSlaDueInstants);
+    const handler = new RecomputeSlaDueTaskHandler({ execute: () => Promise.resolve({ rescheduled: 0, complete: true }) } as unknown as RecomputeSlaDueInstants, new FakeClock());
     for (const payload of [{}, { productId: 'nope' }, { productId: PRODUCT, extra: 1 }]) await expect(handler.handle(run(payload))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });

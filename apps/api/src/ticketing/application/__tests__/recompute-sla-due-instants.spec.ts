@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -9,6 +10,7 @@ import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { None, Some } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
@@ -30,6 +32,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
   let tickets: InMemoryTicketRepository;
   let terms: FakeSlaTermsDirectory;
   let recompute: RecomputeSlaDueInstants;
+  let logger: FakeAppLogger;
   let sequence = 0;
 
   const aTicketWithClocks = async (productId = PRODUCT): Promise<string> => {
@@ -63,7 +66,8 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     tickets = new InMemoryTicketRepository();
     terms = new FakeSlaTermsDirectory();
     terms.configure(PRODUCT, slaOn());
-    recompute = new RecomputeSlaDueInstants({ tickets, terms, unitOfWork: new InMemoryUnitOfWork(), contexts, pageSize: 2 });
+    logger = new FakeAppLogger();
+    recompute = new RecomputeSlaDueInstants({ tickets, terms, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, pageSize: 2 });
   });
 
   it('moves the due instant of every running clock of the product with the new calendar from now, page after page, keeping the time counted', async () => {
@@ -71,7 +75,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     clock.advance({ minutes: 180 }); // 12:00
     changeAt('2026-10-15T12:00:00Z');
     clock.advance({ minutes: 60 }); // 13:00: the task runs a little after the change
-    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 3 });
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 3, complete: true });
     for (const ticketId of running) {
       // 180 minutes on the old calendar (09-12), 60 on the new one (12-13); 1380 left of 1620: 13-18 today, 9 h on Friday, 9 h on Monday.
       expect((await clocksOf(ticketId))?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 240, since: at('2026-10-15T13:00:00Z'), dueAt: at('2026-10-19T18:00:00Z') });
@@ -85,7 +89,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
     const version = (await tickets.findById(ticketId)).unwrap().version;
     clock.advance({ minutes: 30 });
-    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0 });
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0, complete: true });
     expect((await tickets.findById(ticketId)).unwrap().version).toBe(version);
   });
 
@@ -97,10 +101,47 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     expectOk(await tickets.save(ticket));
     const other = await aTicketWithClocks('00000000-0000-7000-8000-0000000000bb');
     const before = [await clocksOf(paused), await clocksOf(other)];
-    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0 }); // no change yet
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0, complete: true }); // no change yet
     clock.advance({ minutes: 60 });
     changeAt('2026-10-15T09:30:00Z');
-    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0 });
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 0, complete: true });
     expect([await clocksOf(paused), await clocksOf(other)]).toEqual(before);
+  });
+
+  it('skips a ticket it cannot rebase (gone from the store) and finishes the product, warning with ids only', async () => {
+    const ids = [await aTicketWithClocks(), await aTicketWithClocks(), await aTicketWithClocks()].sort();
+    clock.advance({ minutes: 180 });
+    changeAt('2026-10-15T12:00:00Z');
+    const gone = ids[0] as string;
+    const findById = tickets.findById.bind(tickets);
+    tickets.findById = (id: string) => (id === gone ? Promise.resolve(None) : findById(id));
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 2, complete: true });
+    expect(logger.warnings).toEqual([{ event: 'sla_recompute_ticket_skipped', fields: { ticketId: gone, productId: PRODUCT } }]);
+  });
+
+  it('starts over when the calendar changed again while it ran, and says it did not finish after its rounds when it keeps changing', async () => {
+    const ticketId = await aTicketWithClocks();
+    clock.advance({ minutes: 240 }); // 13:00: every change it is told of happened just after 12:00
+    let changes = 0;
+    const moving = {
+      termsOf: () => {
+        changes += 1; // every question sees a newer change: a calendar edited while the task runs
+        return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: new Date(at('2026-10-15T12:00:00Z').getTime() + changes) }] })));
+      },
+    };
+    const restless = new RecomputeSlaDueInstants({ tickets, terms: moving, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, pageSize: 2 });
+    expect(await restless.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 1, complete: false });
+    expect(changes).toBeGreaterThan(2); // it started over
+    expect((await clocksOf(ticketId))?.resolution.since).toEqual(clock.now());
+
+    let asked = 0;
+    const settling = {
+      termsOf: () => {
+        asked += 1; // a newer change the first time it checks, then none
+        return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: at(asked <= 2 ? '2026-10-15T12:00:00Z' : '2026-10-15T12:00:01Z') }] })));
+      },
+    };
+    const settled = new RecomputeSlaDueInstants({ tickets, terms: settling, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, pageSize: 2 });
+    expect((await settled.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).complete).toBe(true);
   });
 });

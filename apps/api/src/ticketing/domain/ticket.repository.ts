@@ -31,9 +31,10 @@ export interface TicketRepository {
   findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>>;
   /**
    * ADR-0059 §3: up to `limit` ids of the product's tickets with a clock that has been RUNNING since before `before` (a calendar change), in id order: the
-   * tickets whose due instants a change of the calendar moves. Ids only; each one is loaded and saved in its own unit of work.
+   * tickets whose due instants a change of the calendar moves. With `afterId`, only ids after it (a cursor: a ticket that cannot be rebased is passed by,
+   * never read again). Ids only; each one is loaded and saved in its own unit of work.
    */
-  findIdsWithSlaRunningSince(productId: string, before: Date, limit: number): Promise<readonly string[]>;
+  findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
    * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split

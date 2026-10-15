@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -18,6 +19,7 @@ export interface RecomputeSlaDueInstantsDeps {
   readonly terms: SlaTermsDirectory;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
   /** How many tickets are read at a time; 100 by default. */
   readonly pageSize?: number;
 }
@@ -40,16 +42,20 @@ const MAX_ROUNDS = 3;
 export class RecomputeSlaDueInstants {
   constructor(private readonly deps: RecomputeSlaDueInstantsDeps) {}
 
-  async execute(command: RecomputeSlaDueInstantsCommand): Promise<{ rescheduled: number }> {
+  /**
+   * `complete` is false when the calendar was still changing after the last round: the task runs again (`RESCHEDULED`, keeping its per-product key) rather than
+   * report a success it did not reach.
+   */
+  async execute(command: RecomputeSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
     let rescheduled = 0;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
-      if (terms === undefined) return { rescheduled };
+      if (terms === undefined) return { rescheduled, complete: true };
       rescheduled += await this.rescheduleAll(command, terms);
       const now = await this.termsWithChange(command.productId);
-      if (now !== undefined && lastCalendarChangeOf(now)?.getTime() === lastCalendarChangeOf(terms)?.getTime()) return { rescheduled };
+      if (now !== undefined && lastCalendarChangeOf(now)?.getTime() === lastCalendarChangeOf(terms)?.getTime()) return { rescheduled, complete: true };
     }
-    return { rescheduled };
+    return { rescheduled, complete: false };
   }
 
   private async termsWithChange(productId: string): Promise<ProductSlaTerms | undefined> {
@@ -57,17 +63,19 @@ export class RecomputeSlaDueInstants {
     return found.isSome() && lastCalendarChangeOf(found.unwrap()) !== null ? found.unwrap() : undefined;
   }
 
+  /** One pass in id order, with a cursor: a ticket that cannot be rebased (gone, or not matching any more) is passed by and reported, never read again. */
   private async rescheduleAll(command: RecomputeSlaDueInstantsCommand, terms: ProductSlaTerms): Promise<number> {
     const changedAt = lastCalendarChangeOf(terms) as Date; // termsWithChange answers only terms with one
     let rescheduled = 0;
-    let previous: readonly string[] = [];
+    let after: string | undefined;
     for (;;) {
-      const ids = await this.deps.tickets.findIdsWithSlaRunningSince(command.productId, changedAt, this.deps.pageSize ?? PAGE_SIZE);
+      const ids = await this.deps.tickets.findIdsWithSlaRunningSince(command.productId, changedAt, this.deps.pageSize ?? PAGE_SIZE, after);
       if (ids.length === 0) return rescheduled;
-      // A page answered twice made no progress: a bug of ours (a clock the domain does not rebase), never a loop without an end.
-      if (ids.join() === previous.join()) throw new Error(`The SLA clocks of the product ${command.productId} could not be rescheduled`);
-      for (const id of ids) if (await this.rescheduleOne(command.tenantId, id, terms)) rescheduled += 1;
-      previous = ids;
+      for (const id of ids) {
+        if (await this.rescheduleOne(command.tenantId, id, terms)) rescheduled += 1;
+        else this.deps.logger.warn('sla_recompute_ticket_skipped', { ticketId: id, productId: command.productId });
+      }
+      after = ids.at(-1);
     }
   }
 

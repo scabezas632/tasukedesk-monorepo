@@ -184,12 +184,15 @@ export class MongoTicketRepository implements TicketRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
-  async findIdsWithSlaRunningSince(productId: string, before: Date, limit: number): Promise<readonly string[]> {
+  async findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(productId);
-    if (id === undefined) return [];
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
     const runningBefore = (clock: 'firstResponse' | 'resolution') => ({ [`sla.${clock}.state`]: 'RUNNING', [`sla.${clock}.since`]: { $lt: before } });
     // The product leads every index of the tickets: the planner reads the product's tickets and checks the clocks of each (a calendar change is rare).
-    const docs = await this.tickets.find({ productId: toBinary(id), $or: [runningBefore('firstResponse'), runningBefore('resolution')] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
+    // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
+    const docs = await this.tickets.driver.find({ productId: toBinary(id), ...cursor, $or: [runningBefore('firstResponse'), runningBefore('resolution')] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
   }
 

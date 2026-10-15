@@ -163,6 +163,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       const ids = running.map((ticket) => ticket.id).sort();
       expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, later, 10)).toEqual(ids);
       expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, later, 2)).toEqual(ids.slice(0, 2));
+      expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, later, 10, ids[0])).toEqual(ids.slice(1)); // after a cursor
       expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, ctx.now, 10)).toEqual([]); // running since exactly then: not before it
       expect(await world.repository.findIdsWithSlaRunningSince('not-an-id', later, 10)).toEqual([]);
     });

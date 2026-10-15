@@ -163,7 +163,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
-    @Inject(CLOCK) clock: Clock,
+    @Inject(CLOCK) private readonly clock: Clock,
     @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
@@ -179,7 +179,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
     // ADR-0059 §3: a change of a product's calendar moves the due instants of its running SLA clocks, in the background.
     this.events.register(new SlaConfiguredHandler(this.scheduler));
-    this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute));
+    this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute, this.clock));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -257,7 +257,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     { provide: TicketSlaKeeper, useFactory: (terms: SlaTermsDirectory) => new TicketSlaKeeper(terms, new NestAppLogger(TicketSlaKeeper.name)), inject: [TICKET_SLA_TERMS_DIRECTORY] },
     {
       provide: RecomputeSlaDueInstants,
-      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts }),
+      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
       inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
