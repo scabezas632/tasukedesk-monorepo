@@ -63,7 +63,8 @@ export class MongoContactRepository implements ContactRepository {
 
   /**
    * The products of the identities are products that know the contact (ADR-0057): a new contact is written with them; a contact that already exists ADDS them (`$addToSet`,
-   * after the versioned write, in the same unit of work when there is one), because the column also holds the products its tickets added and a `$set` would erase them.
+   * after the versioned write and in the SAME unit of work, `AggregateWriter.atomically`), because the column also holds the products its tickets added and a `$set`
+   * would erase them.
    */
   async save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>> {
     const s = contact.toSnapshot();
@@ -77,9 +78,12 @@ export class MongoContactRepository implements ContactRepository {
       ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };
     try {
-      const saved = await this.writer.saveAggregate(this.contacts, contact, { aggregateType: 'Contact', document });
-      if (saved.isOk() && !isNew && identityProducts.length > 0) await this.contacts.updateOne({ _id: document._id }, { $addToSet: { knownInProductIds: { $each: identityProducts } } });
-      return saved;
+      // One unit of work (joining the caller's, if any): the versioned write, its outbox rows and the products added commit together or not at all.
+      return await this.writer.atomically(async () => {
+        const saved = await this.writer.saveAggregate(this.contacts, contact, { aggregateType: 'Contact', document });
+        if (saved.isOk() && !isNew && identityProducts.length > 0) await this.contacts.updateOne({ _id: document._id }, { $addToSet: { knownInProductIds: { $each: identityProducts } } });
+        return saved;
+      });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the address and identity indexes mean.
       const keyPattern = (error as { keyPattern?: unknown }).keyPattern;

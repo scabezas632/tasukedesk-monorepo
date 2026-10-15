@@ -34,6 +34,7 @@ describe('MongoContactRepository', () => {
   let outbox: Model<OutboxDoc>;
   let repository: MongoContactRepository;
   let known: MongoContactKnownProducts;
+  let writer: AggregateWriter;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -42,7 +43,8 @@ describe('MongoContactRepository', () => {
     await Promise.all([contacts.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoContactRepository(scoped(contacts), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    writer = new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas));
+    repository = new MongoContactRepository(scoped(contacts), writer);
     known = new MongoContactKnownProducts(scoped(contacts));
   });
   afterAll(async () => {
@@ -91,6 +93,26 @@ describe('MongoContactRepository', () => {
     const ids = (await contacts.collection.findOne({}))?.['knownInProductIds'] as Binary[];
     expect(ids.map((id) => id.sub_type)).toEqual([4, 4, 4]); // BSON UUIDs, never text
     expect((await knownIn()).sort()).toEqual([PRODUCT, COMPANY, OTHER_PRODUCT].sort());
+  });
+
+  // The products of a new identity are added to the column in the SAME unit of work as the versioned write: if adding them fails, nothing of the save stays
+  // (neither the aggregate nor its outbox rows), even when the caller runs no unit of work of its own.
+  it('adds the products of a linked identity atomically with the aggregate and its events: a failure leaves nothing behind', async () => {
+    await reset();
+    const contact = aContact('jane@acme.example.com', 'u-1');
+    expectOk(await repository.save(contact));
+    const failing = scoped(contacts);
+    const plain = failing.updateOne.bind(failing);
+    failing.updateOne = (filter, update, options) => ('$addToSet' in update ? Promise.reject(new Error('store unavailable')) : plain(filter, update, options));
+    const fragile = new MongoContactRepository(failing, writer);
+    const loaded = (await fragile.findById(contact.id)).unwrap();
+    expectOk(loaded.linkIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-9' }, system()));
+    const outboxBefore = await outbox.countDocuments({});
+    await expect(fragile.save(loaded)).rejects.toThrow('store unavailable');
+    const raw = await contacts.collection.findOne({});
+    expect(raw?.['version']).toBe(1);
+    expect(raw?.['identities']).toHaveLength(1);
+    expect(await outbox.countDocuments({})).toBe(outboxBefore);
   });
 
   it('marks a contact known in a product idempotently, and only in its own tenant', async () => {
