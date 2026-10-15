@@ -18,7 +18,11 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
+import { ESCALATION_TEAM_DIRECTORY, PRODUCT_SLA_READER } from '../products/products.tokens.js';
+import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
+import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
 import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
 import { TicketEscalationDigests } from '../ticketing/infrastructure/ticket-escalation-digests.js';
 import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
@@ -80,17 +84,13 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
         contexts: DomainContextFactory,
         ticketModel: Model<TicketDoc>,
         tenants: TenantContext,
-      ): EscalationDeps => ({
-        escalations: store,
-        queue: store,
-        tickets,
-        ticketDigests: new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants)),
-        teams,
-        policy: new EscalationPolicy(),
-        unitOfWork,
-        contexts,
-      }),
-      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_MODEL, TENANT_CONTEXT],
+        slas: ProductSlaReader,
+      ): EscalationDeps => {
+        const ticketDigests = new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants));
+        const levelSla = new EscalationSlaKeeper({ terms: new ProductLevelSlaTermsDirectory(slas), tickets: ticketDigests, logger: new NestAppLogger(EscalationSlaKeeper.name) });
+        return { escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla };
+      },
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_MODEL, TENANT_CONTEXT, PRODUCT_SLA_READER],
     },
     useCase(EscalateTicket),
     useCase(TakeEscalation),

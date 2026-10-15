@@ -388,6 +388,15 @@ export class Escalation extends AggregateRoot<string> {
     return copyLegSla(this.currentLeg().sla);
   }
 
+  get openedAt(): Date {
+    return new Date(this.data.openedAt);
+  }
+
+  /** Whether any leg has level clocks (ADR-0058 §6). */
+  get hasLevelSla(): boolean {
+    return this.data.legs.some((leg) => leg.sla !== null);
+  }
+
   /** The position of the current leg among the legs (0 for the first): its clocks are told apart from those of another leg by it. */
   get legIndex(): number {
     return this.data.legs.length - 1;

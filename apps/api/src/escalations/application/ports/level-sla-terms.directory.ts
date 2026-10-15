@@ -1,0 +1,25 @@
+import type { Option } from '../../../shared/kernel/result.js';
+import type { ClockCalendar } from '../../../shared/kernel/sla-clock.js';
+import type { CalendarPeriod, LevelSlaPriority, LevelSlaTargets } from '../../domain/level-sla.js';
+
+/** A product's SLA as the level clocks of its escalations read it (ADR-0058 §6), as configured NOW. */
+export interface LevelSlaTerms {
+  /** Whether the product's clocks run; an escalation of a product with the SLA off gets no level clock. */
+  readonly enabled: boolean;
+  /** ADR-0059 §1: the instant of the last activation (`null` while off or unknown): only escalations opened since then get level clocks. */
+  readonly enabledAt: Date | null;
+  /** The product's business calendar now (ADR-0058 §2). */
+  readonly calendar: ClockCalendar;
+  /** ADR-0059 §3: the calendars the last changes replaced, oldest first, each with the instant it stopped being in force. */
+  readonly calendarHistory: readonly CalendarPeriod[];
+  /** The level targets in force now for `level` and `priority`; `undefined` for level 1, the help desk, which has the customer's targets. */
+  targetsFor(level: number, priority: LevelSlaPriority): LevelSlaTargets | undefined;
+}
+
+/**
+ * What the escalations context asks of the products context for its level clocks (ADR-0058 §6): the SLA of a product as configured now. `None` for a product
+ * that does not exist. Read in the unit of work of every change that moves a clock.
+ */
+export interface LevelSlaTermsDirectory {
+  termsOf(productId: string): Promise<Option<LevelSlaTerms>>;
+}

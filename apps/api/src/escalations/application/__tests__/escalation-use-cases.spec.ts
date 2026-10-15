@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -21,6 +22,7 @@ import {
   TicketNotEscalatableError,
 } from '../../domain/escalation.errors.js';
 import { EscalationPolicy } from '../escalation.policy.js';
+import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
@@ -80,7 +82,9 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     ticketDigests = new FakeEscalationTicketDigests();
     ticketDigests.put(DIGEST);
     ticketDigests.put(DIGEST_2);
-    deps = { escalations, queue: escalations, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
+    deps = { escalations, queue: escalations, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()),
+      levelSla: new EscalationSlaKeeper({ terms: new FakeLevelSlaTermsDirectory(), tickets: ticketDigests, logger: new FakeAppLogger() }),
+    };
   });
 
   const escalate = (overrides: Partial<Parameters<EscalateTicket['execute']>[0]> = {}) =>

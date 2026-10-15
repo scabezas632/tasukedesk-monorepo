@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import {
+  FakeEscalatedTickets,
+  FakeEscalationTeamDirectory,
+  FakeEscalationTicketDigests,
+  FakeLevelSlaTermsDirectory,
+  levelSlaOn,
+} from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { LegSlaSnapshot } from '../../domain/level-sla.js';
+import { EscalationPolicy } from '../escalation.policy.js';
+import type { EscalationDeps } from '../escalation-deps.js';
+import { EscalateTicket } from '../escalate-ticket.js';
+import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
+import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH = '00000000-0000-7000-8000-0000000000c2';
+const BILLING = '00000000-0000-7000-8000-0000000000c3';
+const DEV = '00000000-0000-7000-8000-0000000000c4';
+
+const agent = (agentId: string, teamIds: string[], role: ProductRole = 'AGENT'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds });
+const HELPER = agent('00000000-0000-7000-8000-00000000a001', [HELP_DESK]);
+const SPECIALIST = agent('00000000-0000-7000-8000-00000000a002', [TECH]);
+const BILLER = agent('00000000-0000-7000-8000-00000000a006', [BILLING]);
+
+const T0 = new Date('2026-03-02T10:00:00.000Z');
+const at = (minutes: number): Date => new Date(T0.getTime() + minutes * 60_000);
+
+describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-0059)', () => {
+  let clock: FakeClock;
+  let escalations: InMemoryEscalationRepository;
+  let terms: FakeLevelSlaTermsDirectory;
+  let digests: FakeEscalationTicketDigests;
+  let logger: FakeAppLogger;
+  let deps: EscalationDeps;
+
+  beforeEach(() => {
+    clock = new FakeClock(T0);
+    escalations = new InMemoryEscalationRepository();
+    const tickets = new FakeEscalatedTickets();
+    tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
+    const teams = new FakeEscalationTeamDirectory();
+    teams.put({ id: HELP_DESK, productId: PRODUCT, level: 1, memberIds: [] });
+    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: BILLING, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [] });
+    digests = new FakeEscalationTicketDigests();
+    digests.put({ id: TICKET, number: 'IBU-7', subject: 'Cannot log in', excerpt: 'It fails', priority: 'URGENT' });
+    terms = new FakeLevelSlaTermsDirectory();
+    terms.configure(PRODUCT, levelSlaOn());
+    logger = new FakeAppLogger();
+    deps = {
+      escalations,
+      queue: escalations,
+      tickets,
+      ticketDigests: digests,
+      teams,
+      policy: new EscalationPolicy(),
+      unitOfWork: new InMemoryUnitOfWork(),
+      contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
+      levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }),
+    };
+  });
+
+  const advance = (minutes: number): void => clock.advance({ minutes });
+  const escalate = async (): Promise<string> => expectOk(await new EscalateTicket(deps).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since Monday' })).escalationId;
+  const legs = (id: string): Array<LegSlaSnapshot | null> => escalations.snapshots().find((s) => s.id === id)?.legs.map((leg) => leg.sla) ?? [];
+  const current = (id: string): LegSlaSnapshot | null | undefined => legs(id).at(-1);
+
+  it('starts both clocks of the first leg when the escalation is opened, with the targets of its level and its ticket priority', async () => {
+    const id = await escalate();
+    expect(current(id)).toMatchObject({ priority: 'URGENT', take: { state: 'RUNNING', targetMinutes: 30, dueAt: at(30) }, resolve: { state: 'RUNNING', targetMinutes: 240, dueAt: at(240) } });
+  });
+
+  it('gives no clock when the product SLA is off, or when the product is unknown', async () => {
+    terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+    expect(current(await escalate())).toBeNull();
+    terms = new FakeLevelSlaTermsDirectory();
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    expect(current(await escalate())).toBeNull();
+  });
+
+  it('gives no clock to an escalation opened before the SLA was turned on, not even on a later redirect (ADR-0059 §1)', async () => {
+    terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+    const id = await escalate();
+    advance(5);
+    terms.configure(PRODUCT, levelSlaOn({ enabledAt: clock.now() }));
+    expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+    expect(legs(id)).toEqual([null, null]);
+  });
+
+  it('gives clocks to an escalation opened at the instant the SLA was turned on', async () => {
+    terms.configure(PRODUCT, levelSlaOn({ enabledAt: clock.now() }));
+    expect(current(await escalate())).not.toBeNull();
+  });
+
+  it('meets the time to take when a member takes it', async () => {
+    const id = await escalate();
+    advance(20);
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(20), breachedAt: null });
+  });
+
+  it('pauses the time to resolve while it waits for information and resumes it when answered', async () => {
+    const id = await escalate();
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    advance(30);
+    expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which account?' }));
+    expect(current(id)?.resolve).toMatchObject({ state: 'PAUSED', elapsedMinutes: 30 });
+    advance(60);
+    expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'ACME' }));
+    expect(current(id)?.resolve).toMatchObject({ state: 'RUNNING', elapsedMinutes: 30, dueAt: at(90 + 210) });
+  });
+
+  it('meets the time to resolve when resolved, and stops both clocks unmet when returned', async () => {
+    const resolved = await escalate();
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: resolved }));
+    advance(100);
+    expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: resolved, resolution: 'Fixed' }));
+    expect(current(resolved)?.resolve).toMatchObject({ state: 'STOPPED', metAt: at(100) });
+
+    const returned = await escalate();
+    advance(10);
+    expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: returned, reason: 'Not ours' }));
+    expect(current(returned)).toMatchObject({ take: { state: 'STOPPED', metAt: null }, resolve: { state: 'STOPPED', metAt: null } });
+  });
+
+  it('restarts the clocks on a redirect to a team of the same level, with the targets in force at the redirect', async () => {
+    const id = await escalate();
+    advance(25);
+    terms.configure(PRODUCT, levelSlaOn({ targets: { URGENT: { takeMinutes: 45, resolveMinutes: 300 }, HIGH: { takeMinutes: 1, resolveMinutes: 1 }, NORMAL: { takeMinutes: 1, resolveMinutes: 1 }, LOW: { takeMinutes: 1, resolveMinutes: 1 } } }));
+    expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+    const [left, now] = legs(id);
+    expect(left).toMatchObject({ take: { state: 'STOPPED', targetMinutes: 30, elapsedMinutes: 25, metAt: null }, resolve: { state: 'STOPPED', targetMinutes: 240 } });
+    expect(now).toMatchObject({ take: { state: 'RUNNING', targetMinutes: 45, elapsedMinutes: 0, dueAt: at(70) }, resolve: { targetMinutes: 300, dueAt: at(325) } });
+  });
+
+  it('applies the targets of the new level on a redirect to a team of another level', async () => {
+    terms.configure(PRODUCT, levelSlaOn({ byLevel: { 3: { URGENT: { takeMinutes: 120, resolveMinutes: 960 }, HIGH: { takeMinutes: 1, resolveMinutes: 1 }, NORMAL: { takeMinutes: 1, resolveMinutes: 1 }, LOW: { takeMinutes: 1, resolveMinutes: 1 } } } }));
+    const id = await escalate();
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    advance(10);
+    expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: DEV, reason: 'Needs a fix' }));
+    expect(current(id)).toMatchObject({ take: { targetMinutes: 120, dueAt: at(130) }, resolve: { targetMinutes: 960, dueAt: at(970) } });
+    expect(legs(id)[0]?.take.metAt).toEqual(at(0));
+  });
+
+  it('keeps the escalation going when the product SLA cannot be read: its clocks stay as they are', async () => {
+    const id = await escalate();
+    terms = new FakeLevelSlaTermsDirectory();
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    advance(5);
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    expect(current(id)?.take.state).toBe('RUNNING');
+    expect(logger.warnings.map((line) => line.event)).toContain('escalation_sla_terms_missing');
+  });
+
+  it('gives no clock when the ticket priority cannot be read', async () => {
+    digests = new FakeEscalationTicketDigests();
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    expect(current(await escalate())).toBeNull();
+  });
+
+  it('starts the clocks of a redirect by a member of the other team too (any command of the current leg keeps them)', async () => {
+    const id = await escalate();
+    expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+    advance(15);
+    expectOk(await new TakeEscalation(deps).execute({ actor: BILLER, escalationId: id }));
+    expect(current(id)?.take).toMatchObject({ metAt: at(15) });
+  });
+});

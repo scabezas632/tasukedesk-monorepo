@@ -77,6 +77,7 @@ export class EscalateTicket {
       const opened = Escalation.open({ productId, ownerTeamId, ticketId: ticket.id, windowKey, target: team.unwrap(), reason: command.reason, summary: command.summary }, ctx);
       if (opened.isErr()) return opened;
       const escalation = opened.unwrap();
+      await this.deps.levelSla.follow(escalation, ctx);
       const saved = await escalations.save(escalation);
       if (saved.isErr()) return saved;
       const synced = await tickets.escalationOpened({ ticketId: ticket.id, windowKey: windowKey ?? escalation.id, opensWindow: windowKey === null }, ctx);

@@ -80,6 +80,7 @@ async function runCommand<T, E>(
     const wasOpen = escalation.isOpen;
     const acted = await act(escalation, ctx);
     if (acted.isErr()) return acted;
+    await deps.levelSla.follow(escalation, ctx);
     const saved = await escalations.save(escalation);
     if (saved.isErr()) return saved;
     if (wasOpen && !escalation.isOpen) {
