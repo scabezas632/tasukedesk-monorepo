@@ -264,8 +264,11 @@ Reglas de los relojes del cliente (N1), como están construidas (detalle en [04]
 
 - Cada ticket guarda sus dos relojes; cambian en la misma transacción que el cambio del ticket que los mueve, así que dos
   cambios simultáneos no se pisan (decide la versión del ticket).
-- El reloj arranca cuando el ticket entra en un producto con el SLA encendido y cuenta desde la creación del ticket. Por eso un
-  ticket que ya estaba en el producto cuando se encendió el SLA no recibe reloj: no hace falta guardar cuándo se encendió.
+- El reloj arranca cuando el ticket entra en un producto, solo si el SLA de ese producto ya estaba encendido cuando se creó el
+  ticket (`enabledAt`, el instante del último encendido; ADR-0059 §1), y cuenta desde la creación del ticket.
+- Cada reloj conserva la meta con la que empezó; solo el cambio de prioridad toma las metas vigentes (ADR-0059 §2). Un cambio de
+  calendario vale para el tiempo que falta; lo ya contado no se recalcula, y un proceso en segundo plano mueve los vencimientos
+  guardados (ADR-0059 §3). Un ticket descartado pausa sus relojes (ADR-0059 §4).
 - La primera respuesta cumplida es definitiva. La resolución se cumple al entrar en `SOLVED` y vuelve a correr si se reabre.
 - El vencimiento se guarda solo mientras el reloj corre (para ordenar y filtrar), redondeado al minuto hábil siguiente.
 - El tiempo hábil es tiempo real transcurrido dentro del horario. Un horario que cae en el salto del cambio de hora de
