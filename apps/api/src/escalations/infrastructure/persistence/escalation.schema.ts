@@ -147,3 +147,5 @@ EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, _id: -1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, _id: 1 });
+// ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
+EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });

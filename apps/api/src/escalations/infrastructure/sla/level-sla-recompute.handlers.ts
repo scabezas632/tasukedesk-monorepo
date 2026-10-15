@@ -1,0 +1,71 @@
+import { productsEventSchemas, ticketingEventSchemas } from '@tasuke/contracts';
+import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
+import type { EventHandler } from '../../../shared/application/event-handler.js';
+import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
+import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
+import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
+import type { Scheduler } from '../../../shared/application/scheduler.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { RECOMPUTE_LEVEL_SLA_DUE_TASK, recomputeLevelSlaDueTaskOf } from '../../application/level-sla-tasks.js';
+import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../../application/recompute-level-sla.js';
+
+const SLA_CONFIGURED = 'products.sla-configured';
+const PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
+
+/**
+ * ADR-0059 §3 for the level clocks: `products.sla-configured` schedules the recompute of the product's running level clocks, the escalations' own task (ticketing
+ * schedules its own for the ticket clocks). The task does nothing when the calendar did not change. Scheduling joins the inbox transaction of this consumer.
+ */
+export class LevelSlaCalendarHandler implements EventHandler {
+  /** Part of the inbox key. Never rename it. */
+  readonly consumer = 'escalations-sla-calendar';
+  readonly eventTypes = [SLA_CONFIGURED] as const;
+
+  constructor(private readonly scheduler: Scheduler) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    const parsed = productsEventSchemas[SLA_CONFIGURED].safeParse(event.payload);
+    if (!parsed.success) throw new PermanentHandlerError(`The payload of ${SLA_CONFIGURED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+    await this.scheduler.schedule(recomputeLevelSlaDueTaskOf(parsed.data.productId, event.occurredAt));
+  }
+}
+
+/**
+ * ADR-0059 §2 (exception), ADR-0058 §8: `ticketing.ticket-priority-changed`, read from the outbox once the change committed, recalculates the level clocks of the
+ * ticket's open escalations with the targets in force now for the new priority. A conflict with another change of an escalation is retried by the dispatcher.
+ */
+export class LevelSlaPriorityHandler implements EventHandler {
+  /** Part of the inbox key. Never rename it. */
+  readonly consumer = 'escalations-level-sla-priority';
+  readonly eventTypes = [PRIORITY_CHANGED] as const;
+
+  constructor(private readonly recalculate: RecalculateEscalationLevelSla) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    const parsed = ticketingEventSchemas[PRIORITY_CHANGED].safeParse(event.payload);
+    if (!parsed.success) throw new PermanentHandlerError(`The payload of ${PRIORITY_CHANGED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+    await this.recalculate.execute({ tenantId: event.tenantId, ticketId: parsed.data.ticketId, priority: parsed.data.to });
+  }
+}
+
+/**
+ * The scheduler's handler of `escalations.recompute-level-sla-due` (ADR-0059 §3): it runs `RecomputeLevelSlaDueInstants` for the product of the task, in the
+ * task's tenant. A failed run is retried with the default policy (idempotent); a run that did not finish (the calendar kept changing) runs again at once as the
+ * same task. A payload that is not exactly `{ productId }` fails for good and is never echoed.
+ */
+export class RecomputeLevelSlaDueTaskHandler implements ScheduledTaskHandler {
+  readonly type = RECOMPUTE_LEVEL_SLA_DUE_TASK;
+
+  constructor(
+    private readonly recompute: RecomputeLevelSlaDueInstants,
+    private readonly clock: Clock,
+  ) {}
+
+  async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
+    const productId = typeof run.payload['productId'] === 'string' ? canonicalUuid(run.payload['productId']) : undefined;
+    if (Object.keys(run.payload).length !== 1 || productId === undefined) throw new PermanentHandlerError('A level SLA recompute task without a product id', 'INVALID_PAYLOAD');
+    const { complete } = await this.recompute.execute({ tenantId: run.tenantId, productId });
+    return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(this.clock.now());
+  }
+}

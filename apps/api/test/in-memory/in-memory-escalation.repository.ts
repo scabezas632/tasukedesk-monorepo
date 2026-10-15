@@ -52,6 +52,20 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     return Promise.resolve(Ok(undefined));
   }
 
+  findIdsWithLevelSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
+    const runs = (row: EscalationSnapshot): boolean =>
+      row.legs.some((leg) => leg.sla !== null && [leg.sla.take, leg.sla.resolve].some((clock) => clock.state === 'RUNNING' && clock.since < before));
+    const ids = this.rows
+      .values()
+      .filter((row) => row.productId === id && (after === undefined || row.id > after) && runs(row))
+      .map((row) => row.id)
+      .sort();
+    return Promise.resolve(ids.slice(0, limit));
+  }
+
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
     const teamId = canonicalUuid(query.teamId);
     const after = query.after === undefined ? undefined : canonicalUuid(query.after);

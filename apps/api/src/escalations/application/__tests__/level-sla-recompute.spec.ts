@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { Some } from '../../../shared/kernel/result.js';
+import { Escalation } from '../../domain/escalation.js';
+import type { LegSlaSnapshot } from '../../domain/level-sla.js';
+import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../recompute-level-sla.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000b2';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
+const HELPER = '00000000-0000-7000-8000-00000000a001';
+const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+
+const at = (iso: string): Date => new Date(iso);
+
+describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
+  let clock: FakeClock;
+  let contexts: DefaultDomainContextFactory;
+  let escalations: InMemoryEscalationRepository;
+  let terms: FakeLevelSlaTermsDirectory;
+  let digests: FakeEscalationTicketDigests;
+  let logger: FakeAppLogger;
+  let keeper: EscalationSlaKeeper;
+
+  const agentCtx = (agentId: string, productId = PRODUCT): DomainContext =>
+    contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: [] } });
+
+  beforeEach(() => {
+    clock = new FakeClock(at('2026-10-15T09:00:00Z')); // a Thursday
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    escalations = new InMemoryEscalationRepository();
+    terms = new FakeLevelSlaTermsDirectory();
+    terms.configure(PRODUCT, levelSlaOn());
+    digests = new FakeEscalationTicketDigests();
+    digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'NORMAL' });
+    digests.put({ id: OTHER_TICKET, number: 'IBU-8', subject: null, excerpt: 'y', priority: 'NORMAL' });
+    logger = new FakeAppLogger();
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger });
+  });
+
+  /** An escalation of the ticket with its level clocks (NORMAL: 240 min to take, 1080 to resolve, every minute counts). */
+  const anEscalation = async (ticketId = TICKET, productId = PRODUCT, act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
+    const target = { ...TECH, productId };
+    const escalation = expectOk(Escalation.open({ productId, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target, reason: 'Login fails', summary: 'Since Monday' }, agentCtx(HELPER, productId)));
+    await keeper.follow(escalation, agentCtx(HELPER, productId));
+    act(escalation);
+    await keeper.follow(escalation, agentCtx(HELPER, productId));
+    expectOk(await escalations.save(escalation));
+    return escalation.id;
+  };
+  const slaOf = async (id: string): Promise<LegSlaSnapshot | null> => (await escalations.findById(id)).unwrap().levelSla;
+
+  describe('RecalculateEscalationLevelSla (a priority change of the ticket)', () => {
+    const recalculate = (priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', ticketId = TICKET) =>
+      new RecalculateEscalationLevelSla({ escalations, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({ tenantId: TEST_TENANT_ID, ticketId, priority });
+
+    it('retargets the open escalations of the ticket with the targets in force now for the new priority, keeping the elapsed time', async () => {
+      const id = await anEscalation();
+      const other = await anEscalation(OTHER_TICKET);
+      clock.advance({ minutes: 20 });
+      expect(await recalculate('URGENT')).toEqual({ recalculated: 1 });
+      expect(await slaOf(id)).toMatchObject({ priority: 'URGENT', take: { targetMinutes: 30, elapsedMinutes: 20, dueAt: at('2026-10-15T09:30:00Z') }, resolve: { targetMinutes: 240 } });
+      expect((await slaOf(other))?.priority).toBe('NORMAL');
+    });
+
+    it('changes nothing for a closed escalation, one without clocks, or the same priority', async () => {
+      const returned = await anEscalation(TICKET, PRODUCT, (escalation) => expectOk(escalation.returnToHelpDesk('Not ours', agentCtx(SPECIALIST))));
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      const without = await anEscalation();
+      terms.configure(PRODUCT, levelSlaOn());
+      expect(await recalculate('URGENT')).toEqual({ recalculated: 0 });
+      expect((await slaOf(returned))?.priority).toBe('NORMAL');
+      expect(await slaOf(without)).toBeNull();
+      expect(await recalculate('NORMAL')).toEqual({ recalculated: 0 });
+    });
+  });
+
+  describe('RecomputeLevelSlaDueInstants (a calendar change)', () => {
+    const office = BusinessCalendar.defaultIn('UTC').unwrap(); // weekdays 09:00-18:00
+    const changeAt = (iso: string) => terms.configure(PRODUCT, levelSlaOn({ calendar: office, calendarHistory: [{ calendar: levelSlaOn().calendar, until: at(iso) }] }));
+    const recompute = (pageSize = 2) =>
+      new RecomputeLevelSlaDueInstants({ escalations, terms, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, pageSize }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+
+    it('rebases every running level clock of the product from now with the new calendar, page after page, keeping the time counted', async () => {
+      terms.configure(OTHER_PRODUCT, levelSlaOn());
+      const ids = [await anEscalation(), await anEscalation(), await anEscalation()];
+      const elsewhere = await anEscalation(TICKET, OTHER_PRODUCT);
+      clock.advance({ minutes: 60 }); // 10:00
+      changeAt('2026-10-15T10:00:00Z');
+      clock.advance({ minutes: 60 }); // 11:00
+      expect(await recompute()).toEqual({ rescheduled: 3, complete: true });
+      for (const id of ids) {
+        // 60 minutes every minute (09-10), 60 of office hours (10-11): 120 of 240 left to take, from 11:00 → 13:00.
+        expect((await slaOf(id))?.take).toMatchObject({ elapsedMinutes: 120, since: at('2026-10-15T11:00:00Z'), dueAt: at('2026-10-15T13:00:00Z') });
+      }
+      expect((await slaOf(elsewhere))?.take.since).toEqual(at('2026-10-15T09:00:00Z'));
+      expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent
+    });
+
+    it('does nothing when the calendar never changed', async () => {
+      await anEscalation();
+      expect(await recompute()).toEqual({ rescheduled: 0, complete: true });
+    });
+
+    it('starts over with the newest change when the calendar changes while it runs, and says it did not finish after its last round', async () => {
+      await anEscalation();
+      clock.advance({ minutes: 60 });
+      changeAt('2026-10-15T10:00:00Z');
+      let reads = 0;
+      const moving = new FakeLevelSlaTermsDirectory();
+      const base = levelSlaOn({ calendar: office });
+      moving.termsOf = () => {
+        reads += 1;
+        return Promise.resolve(Some({ ...base, calendarHistory: [{ calendar: levelSlaOn().calendar, until: new Date(at('2026-10-15T10:00:00Z').getTime() + reads) }] }));
+      };
+      const result = await new RecomputeLevelSlaDueInstants({ escalations, terms: moving, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts, logger }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+      expect(result.complete).toBe(false);
+    });
+  });
+});

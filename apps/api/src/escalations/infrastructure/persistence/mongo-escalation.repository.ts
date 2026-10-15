@@ -6,7 +6,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage } from '../../application/ports/escalation-queue.reader.js';
-import { EscalationState, isEscalationState } from '../../domain/escalation.js';
+import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { toAggregate, toDocument } from './escalation.mapper.js';
@@ -56,6 +56,22 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
 
   save(escalation: Escalation): Promise<Result<void, ConcurrencyError>> {
     return this.writer.saveAggregate(this.escalations, escalation, { aggregateType: 'Escalation', document: toDocument(escalation.toSnapshot()) });
+  }
+
+  async findIdsWithLevelSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const runningBefore = (clock: 'take' | 'resolve') => ({ [`sla.${clock}.state`]: 'RUNNING', [`sla.${clock}.since`]: { $lt: before } });
+    // Only an open escalation has a running clock (on its current leg); the product's open escalations are read in id order (a calendar change is rare).
+    const filter = {
+      productId: toBinary(id),
+      state: { $in: [...OPEN_ESCALATION_STATES] },
+      legs: { $elemMatch: { $or: [runningBefore('take'), runningBefore('resolve')] } },
+      ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }),
+    };
+    const docs = await this.escalations.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
   }
 
   /** Through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`. */

@@ -12,4 +12,9 @@ export interface EscalationRepository {
   findByTicket(ticketId: string): Promise<Escalation[]>;
   /** Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id. */
   save(escalation: Escalation): Promise<Result<void, ConcurrencyError>>;
+  /**
+   * ADR-0059 §3: the ids of the escalations of the product with a level clock RUNNING since before `before` (the clocks a change of the calendar at `before`
+   * must rebase), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id answers nothing.
+   */
+  findIdsWithLevelSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]>;
 }

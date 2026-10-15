@@ -22,7 +22,18 @@ import { ESCALATION_TEAM_DIRECTORY, PRODUCT_SLA_READER } from '../products/produ
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
+import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from './application/recompute-level-sla.js';
+import type { LevelSlaTermsDirectory } from './application/ports/level-sla-terms.directory.js';
 import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
+import { LevelSlaCalendarHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from './infrastructure/sla/level-sla-recompute.handlers.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { CLOCK } from '../shared/shared.tokens.js';
+import type { EscalationRepository } from './domain/escalation.repository.js';
+import type { EscalationTicketDigests } from './application/ports/escalation-ticket-digests.js';
 import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
 import { TicketEscalationDigests } from '../ticketing/infrastructure/ticket-escalation-digests.js';
 import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
@@ -46,6 +57,8 @@ import { TicketEscalationsController } from './infrastructure/http/ticket-escala
 import type { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
 
 const ESCALATION_DEPS = Symbol('EscalationDeps');
+const LEVEL_SLA_TERMS = Symbol('LevelSlaTermsDirectory');
+const ESCALATION_TICKET_DIGESTS = Symbol('EscalationTicketDigests');
 
 /** Registers the consumers of the escalations' events before the dispatcher starts: the personal notices of the team an escalation reaches (SP-17). */
 @Injectable()
@@ -54,10 +67,19 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
     @Inject(ESCALATION_TEAM_DIRECTORY) private readonly teams: EscalationTeamDirectory,
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(SCHEDULER) private readonly scheduler: Scheduler,
+    @Inject(RecalculateEscalationLevelSla) private readonly recalculate: RecalculateEscalationLevelSla,
+    @Inject(RecomputeLevelSlaDueInstants) private readonly recompute: RecomputeLevelSlaDueInstants,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new EscalationNotificationsHandler(this.notify, this.teams));
+    // ADR-0059 §2, §3: a priority change of a ticket and a change of a product's calendar reach the level clocks of the escalations (ADR-0058 §6).
+    this.registry.register(new LevelSlaPriorityHandler(this.recalculate));
+    this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
+    this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
   }
 }
 
@@ -70,10 +92,21 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
  * products for the target team. Ticketing reads the escalations back through `EscalationStoreModule`, which is how the two avoid a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, EscalationStoreModule, TicketStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, EscalationStoreModule, TicketStoreModule, TicketingModule, ProductsModule, NotificationsModule, IdentityModule], // IdentityModule: the agent guard
   controllers: [TicketEscalationsController, EscalationsController, MyEscalationsController],
   providers: [
     { provide: ESCALATED_TICKETS, useFactory: (sync: SyncTicketWithEscalations): EscalatedTickets => sync, inject: [SyncTicketWithEscalations] },
+    {
+      provide: ESCALATION_TICKET_DIGESTS,
+      useFactory: (ticketModel: Model<TicketDoc>, tenants: TenantContext): EscalationTicketDigests => new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
+    { provide: LEVEL_SLA_TERMS, useFactory: (slas: ProductSlaReader): LevelSlaTermsDirectory => new ProductLevelSlaTermsDirectory(slas), inject: [PRODUCT_SLA_READER] },
+    {
+      provide: EscalationSlaKeeper,
+      useFactory: (terms: LevelSlaTermsDirectory, tickets: EscalationTicketDigests) => new EscalationSlaKeeper({ terms, tickets, logger: new NestAppLogger(EscalationSlaKeeper.name) }),
+      inject: [LEVEL_SLA_TERMS, ESCALATION_TICKET_DIGESTS],
+    },
     {
       provide: ESCALATION_DEPS,
       useFactory: (
@@ -82,15 +115,21 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
         teams: EscalationTeamDirectory,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-        ticketModel: Model<TicketDoc>,
-        tenants: TenantContext,
-        slas: ProductSlaReader,
-      ): EscalationDeps => {
-        const ticketDigests = new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants));
-        const levelSla = new EscalationSlaKeeper({ terms: new ProductLevelSlaTermsDirectory(slas), tickets: ticketDigests, logger: new NestAppLogger(EscalationSlaKeeper.name) });
-        return { escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla };
-      },
-      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_MODEL, TENANT_CONTEXT, PRODUCT_SLA_READER],
+        ticketDigests: EscalationTicketDigests,
+        levelSla: EscalationSlaKeeper,
+      ): EscalationDeps => ({ escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla }),
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATION_TICKET_DIGESTS, EscalationSlaKeeper],
+    },
+    {
+      provide: RecalculateEscalationLevelSla,
+      useFactory: (escalations: EscalationRepository, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecalculateEscalationLevelSla({ escalations, keeper, unitOfWork, contexts }),
+      inject: [ESCALATION_REPOSITORY, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RecomputeLevelSlaDueInstants,
+      useFactory: (escalations: EscalationRepository, terms: LevelSlaTermsDirectory, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new RecomputeLevelSlaDueInstants({ escalations, terms, keeper, unitOfWork, contexts, logger: new NestAppLogger(RecomputeLevelSlaDueInstants.name) }),
+      inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     useCase(EscalateTicket),
     useCase(TakeEscalation),

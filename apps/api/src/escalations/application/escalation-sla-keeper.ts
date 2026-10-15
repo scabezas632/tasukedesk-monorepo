@@ -2,7 +2,7 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 import type { Escalation } from '../domain/escalation.js';
-import { calendarWithHistory } from '../domain/level-sla.js';
+import { calendarWithHistory, lastCalendarChangeOf } from '../domain/level-sla.js';
 import type { LevelSlaPriority } from '../domain/level-sla.js';
 import type { EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
@@ -46,6 +46,12 @@ export class EscalationSlaKeeper {
     const targets = terms?.targetsFor(escalation.level, priority);
     if (terms === undefined || targets === undefined) return false;
     return escalation.recalculateLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
+  }
+
+  /** ADR-0059 §3: the product's calendar changed: the running clocks of the current leg count the time still to run with `terms`. `false` when none did. */
+  reschedule(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<boolean> {
+    const changedAt = lastCalendarChangeOf(terms.calendarHistory);
+    return Promise.resolve(changedAt !== null && escalation.rescheduleLevelSla(clockCalendarOf(terms), changedAt, ctx));
   }
 
   private async start(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<void> {

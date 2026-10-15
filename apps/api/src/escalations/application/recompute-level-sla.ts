@@ -1,0 +1,144 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { Escalation } from '../domain/escalation.js';
+import type { EscalationRepository } from '../domain/escalation.repository.js';
+import { lastCalendarChangeOf } from '../domain/level-sla.js';
+import type { LevelSlaPriority } from '../domain/level-sla.js';
+import type { EscalationSlaKeeper } from './escalation-sla-keeper.js';
+import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
+
+/** Attempts per escalation when another write of it wins in between (an agent moved it): each attempt loads it again. */
+const MAX_ATTEMPTS = 3;
+
+/**
+ * One system change of one escalation in its own unit of work, loaded again on a conflict; a conflict past the last attempt is thrown, so the caller's task or
+ * event runs again (what is done stays done). `change` answers whether it changed the escalation; nothing is saved when it did not.
+ */
+async function changeEscalation(
+  deps: { readonly escalations: EscalationRepository; readonly unitOfWork: UnitOfWork; readonly contexts: DomainContextFactory },
+  tenantId: TenantId,
+  reason: string,
+  escalationId: string,
+  change: (escalation: Escalation, ctx: DomainContext) => Promise<boolean>,
+): Promise<boolean> {
+  for (let attempt = 1; ; attempt += 1) {
+    const ctx = deps.contexts.create({ actor: { type: 'SYSTEM', tenantId, reason } });
+    const outcome = await deps.unitOfWork.run(async (): Promise<Result<boolean, ConcurrencyError>> => {
+      const found = await deps.escalations.findById(escalationId);
+      if (found.isNone()) return Ok(false);
+      const escalation = found.unwrap();
+      if (!(await change(escalation, ctx))) return Ok(false);
+      const saved = await deps.escalations.save(escalation);
+      return saved.isOk() ? Ok(true) : Err(saved.unwrapErr());
+    });
+    if (outcome.isOk()) return outcome.unwrap();
+    if (attempt >= MAX_ATTEMPTS) throw outcome.unwrapErr();
+  }
+}
+
+export interface RecalculateEscalationLevelSlaCommand {
+  readonly tenantId: TenantId;
+  readonly ticketId: string;
+  /** The ticket's priority now. */
+  readonly priority: LevelSlaPriority;
+}
+
+export interface RecalculateEscalationLevelSlaDeps {
+  readonly escalations: EscalationRepository;
+  readonly keeper: EscalationSlaKeeper;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+}
+
+/**
+ * ADR-0059 §2 (exception) and ADR-0058 §8: the priority of a ticket changed, so the level clocks of its OPEN escalations take the targets in force now for the
+ * new priority, keeping the time they counted. Run by the consumer of `ticketing.ticket-priority-changed`, after the change committed. Each escalation is its own
+ * unit of work. Idempotent: clocks that already have the priority do not change.
+ */
+export class RecalculateEscalationLevelSla {
+  constructor(private readonly deps: RecalculateEscalationLevelSlaDeps) {}
+
+  async execute(command: RecalculateEscalationLevelSlaCommand): Promise<{ recalculated: number }> {
+    const ticketId = canonicalUuid(command.ticketId);
+    if (ticketId === undefined) return { recalculated: 0 };
+    const open = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => escalation.isOpen && escalation.levelSla !== null);
+    let recalculated = 0;
+    for (const { id } of open) {
+      const changed = await changeEscalation(this.deps, command.tenantId, 'escalation-sla-priority', id, (escalation, ctx) => this.deps.keeper.recalculate(escalation, command.priority, ctx));
+      if (changed) recalculated += 1;
+    }
+    return { recalculated };
+  }
+}
+
+export interface RecomputeLevelSlaDueInstantsCommand {
+  readonly tenantId: TenantId;
+  readonly productId: string;
+}
+
+export interface RecomputeLevelSlaDueInstantsDeps {
+  readonly escalations: EscalationRepository;
+  readonly terms: LevelSlaTermsDirectory;
+  readonly keeper: EscalationSlaKeeper;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
+  /** How many escalations are read at a time; 100 by default. */
+  readonly pageSize?: number;
+}
+
+const PAGE_SIZE = 100;
+/** A calendar changed again while this ran: it starts over with the newest change, a few times at most (the next task covers the rest). */
+const MAX_ROUNDS = 3;
+
+/**
+ * ADR-0059 §3 for the level clocks (ADR-0058 §6): after a change of a product's calendar, every level clock of its open escalations that has been running since
+ * before the change counts the time still to run with the new calendar from now; the time it counted is kept. Run by the scheduler task
+ * `escalations.recompute-level-sla-due` (one per product at a time), which `products.sla-configured` schedules, the same way ticketing recomputes its clocks.
+ *
+ * Idempotent: a rebased clock runs since after the change, so the store no longer answers its escalation. Each escalation is its own unit of work; one that
+ * cannot be rebased (gone, closed, or not matching any more) is passed by and logged, never read again in the pass. When the calendar changed again while it
+ * ran, it starts over with the newest change; `complete` is false when it was still changing after the last round.
+ */
+export class RecomputeLevelSlaDueInstants {
+  constructor(private readonly deps: RecomputeLevelSlaDueInstantsDeps) {}
+
+  async execute(command: RecomputeLevelSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
+    let rescheduled = 0;
+    for (let round = 0; round < MAX_ROUNDS; round += 1) {
+      const terms = await this.termsWithChange(command.productId);
+      if (terms === undefined) return { rescheduled, complete: true };
+      rescheduled += await this.rescheduleAll(command, terms);
+      const now = await this.termsWithChange(command.productId);
+      if (now !== undefined && lastCalendarChangeOf(now.calendarHistory)?.getTime() === lastCalendarChangeOf(terms.calendarHistory)?.getTime()) return { rescheduled, complete: true };
+    }
+    return { rescheduled, complete: false };
+  }
+
+  private async termsWithChange(productId: string): Promise<LevelSlaTerms | undefined> {
+    const found = await this.deps.terms.termsOf(productId);
+    return found.isSome() && lastCalendarChangeOf(found.unwrap().calendarHistory) !== null ? found.unwrap() : undefined;
+  }
+
+  private async rescheduleAll(command: RecomputeLevelSlaDueInstantsCommand, terms: LevelSlaTerms): Promise<number> {
+    const changedAt = lastCalendarChangeOf(terms.calendarHistory) as Date; // termsWithChange answers only terms with one
+    let rescheduled = 0;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.escalations.findIdsWithLevelSlaRunningSince(command.productId, changedAt, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return rescheduled;
+      for (const id of ids) {
+        const changed = await changeEscalation(this.deps, command.tenantId, 'sla-calendar-change', id, (escalation, ctx) => this.deps.keeper.reschedule(escalation, terms, ctx));
+        if (changed) rescheduled += 1;
+        else this.deps.logger.warn('level_sla_recompute_escalation_skipped', { escalationId: id, productId: command.productId });
+      }
+      after = ids.at(-1);
+    }
+  }
+}

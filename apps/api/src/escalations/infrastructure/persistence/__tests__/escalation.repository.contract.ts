@@ -72,6 +72,38 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(reloaded.legs[1]?.sla?.resolve).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
     });
 
+    it('finds the ids of the escalations of a product whose level clocks run since before an instant, in id order after a cursor (ADR-0059 §3)', async () => {
+      const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
+      const legTerms = { priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar };
+      const withClocks = async (act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
+        const escalation = anEscalation();
+        escalation.startLevelSla(legTerms, ctxOf(HELPER));
+        act(escalation);
+        escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
+        expectOk(await world.repository.save(escalation));
+        return escalation.id;
+      };
+      const pending = await withClocks();
+      const taken = await withClocks((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
+      await withClocks((escalation) => {
+        expectOk(escalation.take(ctxOf(SPECIALIST)));
+        expectOk(escalation.requestInformation('Which browser?', ctxOf(SPECIALIST)));
+      }); // its time to take is met and its time to resolve paused: none runs
+      await withClocks((escalation) => expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST))));
+      expectOk(await world.repository.save(anEscalation())); // no clocks
+      const since = (await world.repository.findById(pending)).unwrap().levelSla?.take.since as Date;
+      const later = new Date(since.getTime() + 60_000);
+      const ids = [pending, taken].sort();
+
+      expect(await world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, later, 10)).toEqual(ids);
+      expect(await world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, since, 10)).toEqual([]);
+      expect(await world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, later, 1)).toEqual([ids[0]]);
+      expect(await world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, later, 10, ids[0])).toEqual([ids[1]]);
+      expect(await world.repository.findIdsWithLevelSlaRunningSince('00000000-0000-7000-8000-0000000000ab', later, 10)).toEqual([]);
+      expect(await world.repository.findIdsWithLevelSlaRunningSince('not-an-id', later, 10)).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, later, 10))).toEqual([]);
+    });
+
     it('returns None for an unknown id and for a value that is not an id, and finds any spelling of an id', async () => {
       const escalation = await saved(anEscalation());
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
