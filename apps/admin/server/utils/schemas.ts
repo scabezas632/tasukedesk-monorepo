@@ -131,6 +131,20 @@ export const companyParams = z.object({ companyId: uuid });
 export const companyDomainParams = z.object({ companyId: uuid, domain: z.string().min(1).max(512) });
 
 /**
+ * The contacts directory (ADR-0057). A list asks with ids and paging only; the text of a search is personal data and travels in the body of a POST, never in an address (docs/04), so `q` in
+ * the query of the list is refused. The text is measured as the API counts it (NFC characters of the trimmed text). Which contacts, and whether with their e-mail, is the API's.
+ */
+const contactFilters = {
+  productId: uuid.optional(),
+  companyId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z.string().min(1).max(200).optional(),
+};
+export const contactListQuery = z.object(contactFilters).strict();
+export const contactSearchBody = z.object({ q: freeText(100), ...contactFilters, limit: z.number().int().min(1).max(100).optional() }).strict();
+export const contactParams = z.object({ contactId: uuid });
+
+/**
  * The administration of the platform (docs/04, ADR-0017): agents and API keys. Shape and bounds of the wire only; who may do it, never on oneself, the last platform admin and a taken identity are
  * the API's. The e-mail is optional (it lets messaging services recognise the person) and is never returned: an agent is shown and chosen by name (ADR-0036).
  */
