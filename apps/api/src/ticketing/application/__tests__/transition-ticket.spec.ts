@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeOpenEscalationsReader, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeOpenEscalationsReader, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -18,6 +18,7 @@ import type { TransitionConditions } from '../ports/workflow.directory.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TransitionTicket } from '../transition-ticket.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -93,7 +94,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     tickets = new InMemoryTicketRepository();
     workflows = new FakeWorkflowDirectory();
     escalations = new FakeOpenEscalationsReader();
-    transition = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    transition = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper());
     workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: anyone });
     workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyone, validators: ['NO_OPEN_ESCALATIONS'] });
     workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: ARCHIVED, toCategory: StatusCategory.OPEN, conditions: anyone, toArchived: true });
@@ -276,6 +277,19 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
       expectErr(await move(ada), ConcurrencyError);
       expect(tickets.outbox).toEqual([]);
+    });
+  });
+
+  describe('SLA clocks (ADR-0058 §8, golden rule 5)', () => {
+    it('stops the resolution clock when the ticket enters a SOLVED category status, counting the time until then, in the unit of work of the move', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: ada }));
+      const withSla = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(terms));
+      expectOk(await withSla.execute({ actor: ada, ticketId, toStatusId: IN_PROGRESS }));
+      clock.advance({ minutes: 45 });
+      expectOk(await withSla.execute({ actor: ada, ticketId, toStatusId: SOLVED }));
+      expect((await tickets.findById(ticketId)).unwrap().slaClocks?.resolution).toMatchObject({ state: 'STOPPED', elapsedMinutes: 45, metAt: clock.now(), dueAt: null });
     });
   });
 });

@@ -16,6 +16,7 @@ import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import { escalationNoticeTaskOf } from './system-notice-task.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 /** What an escalation needs of a ticket: its product and owner team (null in triage) and where it is, a system state or the category of its status. */
 export interface TicketEscalationFacts {
@@ -33,6 +34,8 @@ export interface SyncTicketWithEscalationsDeps {
   readonly access: TicketAccessPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly logger: AppLogger;
+  /** The customer's SLA clocks (ADR-0058), which follow the moves of the escalation window. */
+  readonly sla: TicketSlaKeeper;
 }
 
 /** The actor of the moves the escalations cause (ADR-0055 §5): the system, in the tenant of the escalation, never the agent who escalated. */
@@ -74,6 +77,7 @@ export class SyncTicketWithEscalations {
         if (target.isNone()) throw new Error(`The product ${ticket.productId} has no internal review status`); // a catalog always has one: a bug of ours
         await this.move(ticket, target.unwrap(), ctx);
       }
+      await this.deps.sla.keep(ticket, ctx);
       const saved = await this.save(ticket);
       // Only once the ticket is saved: a conflicting write (the loser of two openings) schedules nothing, whether or not the scheduler joins the transaction.
       if (saved.isOk() && opens) await this.deps.scheduler.schedule(escalationNoticeTaskOf({ ticketId: ticket.id, windowKey: change.windowKey }, ctx.now));
@@ -88,7 +92,9 @@ export class SyncTicketWithEscalations {
         const target = change.anyResolved ? await this.deps.statuses.pendingCommunicationStatusOf(ticket.productId) : await this.deps.statuses.reopenStatusOf(ticket.productId);
         if (target.isNone()) throw new Error(`The product ${ticket.productId} has no status for the end of an escalation window`); // a catalog always has both
         await this.move(ticket, target.unwrap(), ctx);
+        ticket.endCustomerReplyPause(); // ADR-0058 §3: the ticket left the escalated state
       }
+      await this.deps.sla.keep(ticket, ctx);
       return this.save(ticket);
     });
   }

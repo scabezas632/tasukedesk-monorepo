@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -20,6 +20,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { escalationNoticeTaskOf } from '../system-notice-task.js';
 import { SyncTicketWithEscalations } from '../sync-ticket-with-escalations.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
@@ -74,7 +75,7 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
     }
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
     logger = new FakeAppLogger();
-    sync = new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger });
+    sync = new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper() });
     const opened = expectOk(
       Ticket.open(
         {
@@ -177,6 +178,49 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       await putIn(SOLVED, StatusCategory.SOLVED);
       expectOk(await sync.escalationClosed({ ticketId, closesWindow: true, anyResolved: true }, helper()));
       expect((await current()).state).toMatchObject({ statusId: SOLVED });
+    });
+  });
+
+  describe('SLA clocks (ADR-0058 §3: the customer still waits while the ticket is escalated)', () => {
+    const syncWith = (pauseOnHold: boolean) => {
+      const statuses = new FakeStatusDirectory();
+      statuses.set(PRODUCT, NEW, StatusCategory.NEW);
+      statuses.setReopen(PRODUCT, IN_PROGRESS);
+      statuses.setEscalationSync(PRODUCT, REVIEW, PENDING);
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn({ pauseOnHold }));
+      return new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper(terms) });
+    };
+    const clocks = async () => (await tickets.findById(ticketId)).unwrap().slaClocks;
+
+    it('keeps the clocks running when the window opens (ON_HOLD does not pause by default), and pauses them when the product says so', async () => {
+      await startClocksOf(tickets, ticketId, helper());
+      expectOk(await syncWith(false).escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
+      expect((await clocks())?.resolution.state).toBe('RUNNING');
+      await putIn(NEW, StatusCategory.NEW);
+      expectOk(await syncWith(true).escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
+      expect((await clocks())?.resolution.state).toBe('PAUSED');
+    });
+
+    it('ends the pause of a marked reply when the window closes, in the unit of work of the move', async () => {
+      await startClocksOf(tickets, ticketId, helper());
+      expectOk(await syncWith(false).escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
+      const marked = (await tickets.findById(ticketId)).unwrap();
+      marked.pauseSlaUntilCustomerWrites();
+      marked.keepSlaClocks(slaOn(), helper());
+      expectOk(await tickets.save(marked));
+      clock.advance({ minutes: 60 });
+      expectOk(await syncWith(false).escalationClosed({ ticketId, closesWindow: true, anyResolved: true }, helper()));
+      expect(await clocks()).toMatchObject({ pausedForCustomerReply: false, resolution: { state: 'RUNNING', since: clock.now(), elapsedMinutes: 0 } });
+    });
+
+    it('keeps the pause of a marked reply while another escalation of the window stays open', async () => {
+      await startClocksOf(tickets, ticketId, helper());
+      const marked = (await tickets.findById(ticketId)).unwrap();
+      marked.pauseSlaUntilCustomerWrites();
+      expectOk(await tickets.save(marked));
+      expectOk(await syncWith(false).escalationClosed({ ticketId, closesWindow: false, anyResolved: true }, helper()));
+      expect(await clocks()).toMatchObject({ pausedForCustomerReply: true, resolution: { state: 'PAUSED' } });
     });
   });
 });

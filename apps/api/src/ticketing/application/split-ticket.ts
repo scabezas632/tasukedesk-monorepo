@@ -27,6 +27,7 @@ import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface SplitTicketCommand {
   /** An agent who may add an internal note to the ticket (ADR-0034 section 7), authenticated with a Tasuke access token. */
@@ -89,6 +90,8 @@ export class SplitTicket {
     private readonly contacts: ContactDirectory,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: SplitTicketCommand): Promise<Result<SplitTicketResult, SplitTicketError>> {
@@ -145,6 +148,7 @@ export class SplitTicket {
     );
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
+    await this.sla.start(ticket, ctx); // its own clocks, from its own creation (ADR-0058 §8)
     const copy = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: author.id, body }, ctx);
     if (copy.isErr()) return copy;
     const savedTicket = await this.tickets.save(ticket);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -14,6 +14,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { ApplyReplyDeliveredEffects } from '../apply-reply-delivered-effects.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -44,7 +45,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     workflows = new FakeWorkflowDirectory();
     workflows.reference(PRODUCT, 1, WAITING);
     messages = new InMemoryMessageRepository();
-    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts });
+    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper() });
     const opened = expectOk(
       Ticket.open(
         {
@@ -194,7 +195,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     it('leaves the ticket where it is when its workflow version does not reference the waiting status', async () => {
       await placeIn(StatusCategory.OPEN);
       workflows = new FakeWorkflowDirectory();
-      apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts });
+      apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper() });
       expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
       expect(await stateOf()).toMatchObject({ statusId: STATUS, statusCategory: 'OPEN' });
       expect(statusChanges()).toEqual([]);
@@ -203,5 +204,19 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
 
   it('answers "not found" for a ticket that does not exist', async () => {
     expectErr(await apply.execute(command({ ticketId: '00000000-0000-7000-8000-000000000999' })), TicketNotFoundError);
+  });
+
+  describe('SLA clocks (ADR-0058 §7-8, golden rule 4)', () => {
+    it('meets the first response at the delivery of the reply, and the move to WAITING_CUSTOMER pauses the resolution', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      clock.advance({ minutes: 10 }); // the effects run after the delivery (12:05), at 12:10
+      const withSla = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(terms) });
+      expect(expectOk(await withSla.execute(command()))).toEqual({ applied: true });
+      const clocks = (await tickets.findById(ticketId)).unwrap().slaClocks;
+      expect(clocks?.firstResponse).toMatchObject({ state: 'STOPPED', elapsedMinutes: 5, metAt: deliveredAt });
+      expect(clocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 10, dueAt: null });
+    });
   });
 });

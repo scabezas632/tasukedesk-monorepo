@@ -3,7 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
@@ -82,7 +82,7 @@ describe('a split that loses the race for the same message (real replica set)', 
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 });
     const contacts = new FakeContactDirectory(ids);
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
-    split = new SplitTicket(repository, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, unitOfWork, contexts);
+    split = new SplitTicket(repository, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, unitOfWork, contexts, slaKeeper());
 
     const ctx = contexts.create({ actor: customer });
     const firstMessageId = ctx.nextId();

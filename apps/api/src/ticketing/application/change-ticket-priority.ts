@@ -10,6 +10,7 @@ import type { InvalidTicketDataError, TicketAlreadyExistsError, TicketNotModifia
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface ChangeTicketPriorityCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -35,6 +36,8 @@ export class ChangeTicketPriority {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: ChangeTicketPriorityCommand): Promise<Result<void, ChangeTicketPriorityError>> {
@@ -49,6 +52,7 @@ export class ChangeTicketPriority {
       const changed = ticket.changePriority(command.priority, await categoryOfTicket(this.statuses, ticket), ctx);
       if (changed.isErr()) return changed;
       if (ticket.peekEvents().length === 0) return Ok(undefined); // the priority it already has: nothing to write
+      await this.sla.keep(ticket, ctx); // ADR-0058 §8: the targets of the new priority, from the start of the clocks
       return this.tickets.save(ticket);
     });
   }

@@ -7,7 +7,7 @@ const encodeExtended = (value: string): string => encodeURIComponent(value).repl
  * reach the header.
  */
 export function contentDisposition(kind: 'attachment' | 'inline', filename: string): string {
-  // eslint-disable-next-line no-control-regex -- control characters are what is replaced
+   
   const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeExtended(filename)}`;
 }

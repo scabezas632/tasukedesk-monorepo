@@ -22,6 +22,7 @@ import type { TicketRepository } from './domain/ticket.repository.js';
 import { MongoTriageQueueReader } from './infrastructure/persistence/mongo-triage-queue.reader.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { MESSAGE_REPOSITORY, TICKET_MODEL, TICKET_REPOSITORY, TRIAGE_QUEUE_READER } from './ticketing.tokens.js';
+import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 
 /**
  * The triage queue of the organization (ADR-0018, ADR-0051), in the ticketing context: its read side, the reads of `/v1/triage` and `TriageTicket`. Who works it is
@@ -40,7 +41,8 @@ export const TRIAGE_PROVIDERS: Provider[] = [
   { provide: ListTriageProducts, useFactory: (directory: TriageDirectory, access: TicketAccessPolicy) => new ListTriageProducts(directory, access), inject: [TICKET_TRIAGE_DIRECTORY, TicketAccessPolicy] },
   {
     provide: TriageTicket,
-    useFactory: (tickets: TicketRepository, intake: ProductIntakeDirectory, access: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new TriageTicket(tickets, intake, access, uow, contexts),
-    inject: [TICKET_REPOSITORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    useFactory: (tickets: TicketRepository, intake: ProductIntakeDirectory, access: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+      new TriageTicket(tickets, intake, access, uow, contexts, sla),
+    inject: [TICKET_REPOSITORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
   },
 ];

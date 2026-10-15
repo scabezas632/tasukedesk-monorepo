@@ -14,6 +14,7 @@ import { loadTicket } from './load-ticket.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { TransitionValidatorName, WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface TransitionTicketCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -63,6 +64,8 @@ export class TransitionTicket {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: TransitionTicketCommand): Promise<Result<TransitionTicketResult, TransitionTicketError>> {
@@ -90,6 +93,7 @@ export class TransitionTicket {
 
       const moved = ticket.transitionTo({ statusId: rule.toStatusId, statusCategory: rule.toCategory }, ctx);
       if (moved.isErr()) return moved;
+      await this.sla.keep(ticket, ctx);
       const saved = await this.tickets.save(ticket);
       if (saved.isErr()) return saved;
       return Ok({ statusId: rule.toStatusId, statusCategory: rule.toCategory });

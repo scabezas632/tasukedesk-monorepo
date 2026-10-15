@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -68,7 +68,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     workflows.reference(PRODUCT, 1, REOPEN);
     logger = new FakeAppLogger();
     const uow = new InMemoryUnitOfWork();
-    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, workflows, logger, followUpPorts(ids));
+    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, workflows, logger, followUpPorts(ids), slaKeeper());
     addInternalNote = new AddInternalNote(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts);
     const opened = expectOk(
       Ticket.open(
@@ -182,7 +182,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         await solve();
         const unaware = new FakeWorkflowDirectory(); // knows no edge: version 1 does not reference the status
         const uow = new InMemoryUnitOfWork();
-        const withoutRule = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, unaware, logger, followUpPorts(ids));
+        const withoutRule = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, unaware, logger, followUpPorts(ids), slaKeeper());
         expectOk(await withoutRule.execute({ actor: customer(), ticketId, body: SECRET_BODY }));
         expect((await snapshot()).state).toMatchObject({ statusId: REOPEN, statusCategory: 'OPEN' });
         expect(logger.warnings).toEqual([{ event: 'ticket_reopened_outside_its_workflow', fields: { ticketId, productId: PRODUCT, workflowVersion: 1 } }]);
@@ -200,7 +200,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       // whatever the use case does, and an `afterCommit` that ran at once would pass unnoticed.
       it('writes nothing when the ticket cannot be saved (a concurrent modification): it stays SOLVED, with no message, no event and no report of a reopening that did not happen', async () => {
         await solve();
-        const unaware = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, new FakeWorkflowDirectory(), logger, followUpPorts(ids));
+        const unaware = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, new FakeWorkflowDirectory(), logger, followUpPorts(ids), slaKeeper());
         const save = vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
         expectErr(await unaware.execute({ actor: customer(), ticketId, body: 'hola' }), ConcurrencyError);
         expect((await snapshot()).state).toMatchObject({ statusId: STATUS, statusCategory: 'SOLVED' });
@@ -215,7 +215,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         await solve();
         const bare = new FakeStatusDirectory();
         bare.set(PRODUCT, STATUS, StatusCategory.SOLVED);
-        const broken = new AddCustomerMessage(tickets, messages, bare, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger, followUpPorts(ids));
+        const broken = new AddCustomerMessage(tickets, messages, bare, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger, followUpPorts(ids), slaKeeper());
         await expect(broken.execute({ actor: customer(), ticketId, body: 'hola' })).rejects.toThrow(/reopen status/);
       });
 

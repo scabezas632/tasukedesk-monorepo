@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -15,6 +15,7 @@ import { InvalidTicketDataError, PriorityChangeNotAllowedError, TicketNotFoundEr
 import { ChangeTicketPriority } from '../change-ticket-priority.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -71,7 +72,7 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
     tickets = new InMemoryTicketRepository();
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
-    change = new ChangeTicketPriority(tickets, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), ids));
+    change = new ChangeTicketPriority(tickets, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), ids), slaKeeper());
     ticketId = await store();
   });
 
@@ -127,5 +128,21 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     const discarded = await store({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
     expect(expectErr(await change.execute({ actor: ada, ticketId: discarded, priority: 'HIGH' }), TicketNotModifiableError).reason).toBe('DISCARDED');
+  });
+
+  it('recalculates the SLA targets from the start of the clocks with the new priority; the elapsed time stays (ADR-0058 §8)', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn());
+    const clock = new FakeClock();
+    const contexts = new DefaultDomainContextFactory(clock, ids);
+    await startClocksOf(tickets, ticketId, contexts.create({ actor: ada }));
+    clock.advance({ minutes: 30 });
+    const withSla = new ChangeTicketPriority(tickets, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: ada, ticketId, priority: 'URGENT' }));
+    const created = (await stored()).createdAt.getTime();
+    expect((await tickets.findById(ticketId)).unwrap().slaClocks).toMatchObject({
+      firstResponse: { targetMinutes: 60, elapsedMinutes: 30, dueAt: new Date(created + 60 * 60_000) },
+      resolution: { targetMinutes: 480, elapsedMinutes: 30, dueAt: new Date(created + 480 * 60_000) },
+    });
   });
 });

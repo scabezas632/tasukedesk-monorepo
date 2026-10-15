@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeProductIntakeDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeProductIntakeDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -41,7 +41,7 @@ describe('TriageTicket', () => {
     tickets = new InMemoryTicketRepository();
     intake = new FakeProductIntakeDirectory();
     intake.offer({ productId: TARGET, prefix: 'OPS', ownerTeamId: TARGET_DESK, statusId: TARGET_NEW, workflowVersion: 5 });
-    triage = new TriageTicket(tickets, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()));
+    triage = new TriageTicket(tickets, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()), slaKeeper());
     stored = aTriageTicket();
     expectOk(await tickets.save(Ticket.fromSnapshot(stored)));
     tickets.outbox.length = 0;
@@ -122,8 +122,17 @@ describe('TriageTicket', () => {
       expectOk(await tickets.save(rival));
       return tickets.save(ticket); // stale now: a ConcurrencyError
     };
-    const racer = new TriageTicket(racing, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    const racer = new TriageTicket(racing, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper());
     expect(expectOk(await racer.execute({ actor: member, ticketId: stored.id, productId: TARGET }))).toMatchObject({ productId: TARGET, ownerTeamId: TARGET_DESK, statusId: TARGET_NEW });
     expect(tickets.outbox.map((e) => e.type)).toEqual(['ticketing.ticket-triaged']);
+  });
+
+  it('starts the SLA clocks of the product it goes to, counting from the creation of the ticket: the time in triage counts (ADR-0058 §8, ADR-0018)', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(TARGET, slaOn());
+    const clock = new FakeClock(new Date(stored.createdAt.getTime() + 30 * 60_000));
+    const withSla = new TriageTicket(tickets, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()), slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: member, ticketId: stored.id, productId: TARGET }));
+    expect((await tickets.findById(stored.id)).unwrap().slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', since: stored.createdAt, dueAt: new Date(stored.createdAt.getTime() + 480 * 60_000) });
   });
 });

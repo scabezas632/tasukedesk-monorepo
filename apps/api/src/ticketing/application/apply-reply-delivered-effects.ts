@@ -12,6 +12,7 @@ import type { TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ti
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface ApplyReplyDeliveredEffectsCommand {
   readonly tenantId: TenantId;
@@ -28,6 +29,8 @@ export interface ApplyReplyDeliveredEffectsDeps {
   readonly workflows: WorkflowDirectory;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  /** The customer's SLA clocks (ADR-0058): the first response is met here, and the pause of the move to WAITING_CUSTOMER starts here. */
+  readonly sla: TicketSlaKeeper;
 }
 
 export type ApplyReplyDeliveredEffectsError = TicketNotFoundError | TicketAlreadyExistsError | ConcurrencyError;
@@ -60,6 +63,7 @@ export class ApplyReplyDeliveredEffects {
       if (savedReply.isErr()) return savedReply;
       if (!ticket.replyDelivered(command.deliveredAt, await categoryOfTicket(statuses, ticket))) return Ok({ applied: false });
       await this.awaitCustomer(ticket, command.deliveredAt, ctx);
+      await this.deps.sla.keep(ticket, ctx); // the first response is met at the delivery; the move to WAITING_CUSTOMER pauses the clocks
       const saved = await tickets.save(ticket);
       return saved.isErr() ? saved : Ok({ applied: true });
     });

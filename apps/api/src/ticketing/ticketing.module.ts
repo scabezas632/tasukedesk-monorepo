@@ -65,7 +65,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
-import { TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { PRODUCT_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -81,6 +81,10 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
+import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
+import type { SlaTermsDirectory } from './application/ports/sla-terms.directory.js';
+import { ProductSlaTermsDirectory } from './infrastructure/product-sla-terms.directory.js';
+import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import { CustomerChannelCheck } from './application/customer-channel-check.js';
 import type { MailboxModeGate } from './application/ports/mailbox-mode.gate.js';
 import { ReceiveEmail } from './application/receive-email.js';
@@ -134,7 +138,7 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -242,6 +246,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_COUNTER_MODEL, TENANT_CONTEXT],
     },
     { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
+    { provide: TICKET_SLA_TERMS_DIRECTORY, useFactory: (reader: ProductSlaReader) => new ProductSlaTermsDirectory(reader), inject: [PRODUCT_SLA_READER] },
+    { provide: TicketSlaKeeper, useFactory: (terms: SlaTermsDirectory) => new TicketSlaKeeper(terms), inject: [TICKET_SLA_TERMS_DIRECTORY] },
     {
       provide: OpenTicket,
       useFactory: (
@@ -253,8 +259,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         contacts: ContactDirectory,
         uow: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+        sla: TicketSlaKeeper,
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: AddInternalNote,
@@ -284,7 +291,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         numbers: TicketNumberSequence,
         contacts: ContactDirectory,
         scheduler: Scheduler,
-      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }),
+        sla: TicketSlaKeeper,
+      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }, sla),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -297,6 +305,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         TICKET_NUMBER_SEQUENCE,
         TICKET_CONTACT_DIRECTORY,
         SCHEDULER,
+        TicketSlaKeeper,
       ],
     },
     {
@@ -310,8 +319,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         contacts: ContactDirectory,
         uow: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+        sla: TicketSlaKeeper,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: AssignTicket,
@@ -327,9 +337,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ChangeTicketPriority,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new ChangeTicketPriority(tickets, statuses, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new ChangeTicketPriority(tickets, statuses, policy, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: ChangeTicketTopic,
@@ -365,15 +375,15 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
     {
       provide: SyncTicketWithEscalations,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, scheduler: Scheduler, access: TicketAccessPolicy, unitOfWork: UnitOfWork) =>
-        new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name) }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, SCHEDULER, TicketAccessPolicy, UNIT_OF_WORK],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, scheduler: Scheduler, access: TicketAccessPolicy, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
+        new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name), sla }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, SCHEDULER, TicketAccessPolicy, UNIT_OF_WORK, TicketSlaKeeper],
     },
     {
       provide: TransitionTicket,
-      useFactory: (tickets: TicketRepository, workflows: WorkflowDirectory, escalations: OpenEscalationsReader, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, workflows: WorkflowDirectory, escalations: OpenEscalationsReader, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: DiscardTicket,
@@ -473,9 +483,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ApplyReplyDeliveredEffects,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     // The e-mail channel's way in (ADR-0048 §3-7): the e-mail context reads and decides, this use case writes.
     {
@@ -501,14 +511,15 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         store: AttachmentStore,
         scanner: MalwareScanner,
         config: AttachmentsConfig,
+        sla: TicketSlaKeeper,
       ) =>
         new ReceiveEmail({
-          tickets, messages, conversations, intake, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name),
+          tickets, messages, conversations, intake, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
           files: { attachments, store, scanner, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
-        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY,
+        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper,
       ],
     },
     TicketingHandlerRegistration,

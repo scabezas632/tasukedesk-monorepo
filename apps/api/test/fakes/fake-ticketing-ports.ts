@@ -8,13 +8,16 @@ import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.j
 import type { ReplySettings } from '../../src/shared/kernel/reply-settings.js';
 import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
+import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
+import { BusinessCalendar } from '../../src/shared/kernel/business-calendar.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
@@ -311,3 +314,44 @@ export class FakeContactDirectory implements ContactDirectory {
     return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
   }
 }
+
+/**
+ * The SLA of each product (ADR-0058), set by the test. A product that was never configured answers `None`, so a ticket gets no clock and the use cases that
+ * keep clocks behave as before them. `slaOn` builds the terms the products context would answer for the default calendar and targets of ADR-0058 §8.
+ */
+export class FakeSlaTermsDirectory implements SlaTermsDirectory {
+  private readonly terms = new Map<string, ProductSlaTerms>();
+
+  configure(productId: string, terms: ProductSlaTerms): void {
+    this.terms.set(productId, terms);
+  }
+
+  termsOf(productId: string): Promise<Option<ProductSlaTerms>> {
+    const terms = this.terms.get(productId);
+    return Promise.resolve(terms === undefined ? None : Some(terms));
+  }
+}
+
+const ALL_DAY = [{ start: '00:00', end: '24:00' }];
+
+/**
+ * Terms of a product with its SLA on: by default every minute of every day counts in UTC (so the arithmetic of a test is plain), with the default targets
+ * of ADR-0058 §8, and ON_HOLD does not pause.
+ */
+export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms {
+  return {
+    enabled: true,
+    pauseOnHold: false,
+    calendar: BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY } }).unwrap(),
+    targets: {
+      URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
+      HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
+      NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 },
+      LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 },
+    },
+    ...override,
+  };
+}
+
+/** A `TicketSlaKeeper` over `terms`; by default over a directory that knows no product, so no ticket gets a clock. */
+export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory()): TicketSlaKeeper => new TicketSlaKeeper(terms);

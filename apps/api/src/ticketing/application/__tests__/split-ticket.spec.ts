@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -61,6 +61,7 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
   let numbers: InMemoryTicketNumberSequence;
   let contacts: FakeContactDirectory;
   let split: SplitTicket;
+  let slaTerms: FakeSlaTermsDirectory;
   let clock: FakeClock;
   let ids: FakeIdGenerator;
   let contexts: DefaultDomainContextFactory;
@@ -80,7 +81,8 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
     numbers = new InMemoryTicketNumberSequence();
     contacts = new FakeContactDirectory(ids);
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
-    split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, numbers, contacts, new InMemoryUnitOfWork(), contexts);
+    slaTerms = new FakeSlaTermsDirectory();
+    split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, numbers, contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(slaTerms));
 
     const ctx = contexts.create({ actor: customer });
     const firstMessageId = ids.next();
@@ -306,7 +308,7 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
     });
 
     it('is refused when the contacts context does not know the contact, before a number is spent', async () => {
-      const lonely = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, numbers, new FakeContactDirectory(ids), new InMemoryUnitOfWork(), contexts);
+      const lonely = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, numbers, new FakeContactDirectory(ids), new InMemoryUnitOfWork(), contexts, slaKeeper());
       expect(expectErr(await lonely.execute({ actor: ada, ticketId, messageId: second.id }), InvalidTicketDataError).field).toBe('contactId');
       nothingWritten();
       expect(await numbers.next('IBU')).toBe(1);
@@ -359,5 +361,11 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       const text = JSON.stringify([tickets.outbox, messages.outbox, refused.message]);
       for (const secret of ['4242', '8765', 'jane@', SECRET_BODY, 'Jane Doe', 'Jane Old Name']) expect(text).not.toContain(secret);
     });
+  });
+
+  it('gives the new ticket its own SLA clocks, from its own creation, when the product has its SLA on (ADR-0058 §8)', async () => {
+    slaTerms.configure(PRODUCT, slaOn());
+    const { ticketId: created } = expectOk(await run(ada));
+    expect((await tickets.findById(created)).unwrap().slaClocks?.resolution).toMatchObject({ state: 'RUNNING', since: clock.now(), elapsedMinutes: 0 });
   });
 });

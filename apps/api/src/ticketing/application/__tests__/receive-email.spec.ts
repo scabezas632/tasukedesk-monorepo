@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
@@ -68,6 +68,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let ids: FakeIdGenerator;
   let clock: FakeClock;
   let scheduler: InMemoryScheduler;
+  let slaTerms: FakeSlaTermsDirectory;
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
@@ -93,11 +94,13 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const numbers = new InMemoryTicketNumberSequence();
     const access = new TicketAccessPolicy();
     scheduler = new InMemoryScheduler(ids);
-    const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler });
+    slaTerms = new FakeSlaTermsDirectory();
+    const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler }, slaKeeper(slaTerms));
     const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
       files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES },
+      sla: slaKeeper(slaTerms),
     });
   });
 
@@ -334,5 +337,11 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
 
   it('builds the number sequence of triage tickets apart from the product\'s', () => {
     expect(expectOk(TicketNumber.of('TRI', 1)).isTriage()).toBe(true);
+  });
+
+  it('gives a ticket opened in a product whose SLA is on its clocks; one in triage gets none until it is classified (ADR-0058 §8)', async () => {
+    slaTerms.configure(PRODUCT, slaOn());
+    const { ticketId } = await opened();
+    expect((await tickets.findById(ticketId)).unwrap().slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', since: clock.now() });
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -68,7 +68,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
     contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
-    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
   });
 
   const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
@@ -291,7 +291,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       topics.allow(PRODUCT, TOPIC);
       const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
-      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
     });
 
@@ -358,5 +358,27 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     ];
     const text = JSON.stringify([tickets.outbox, messages.outbox, failures.map((f) => [f.message, f.code])]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, 'Jane', SECRET_BODY, 'call me', SECRET_EXTERNAL, 'canary']) expect(text).not.toContain(secret);
+  });
+
+  describe('SLA clocks (ADR-0058 §8: a ticket gets them when it enters a product whose SLA is on)', () => {
+    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms));
+
+    it('starts both clocks from the creation, with the targets of the priority of the ticket', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      const { ticketId } = expectOk(await openWith(terms).execute(command({ priority: 'URGENT' })));
+      expect((await ticketOf(ticketId)).slaClocks).toMatchObject({
+        pausedForCustomerReply: false,
+        firstResponse: { state: 'RUNNING', targetMinutes: 60, since: clock.now(), dueAt: new Date(clock.now().getTime() + 60 * 60_000) },
+        resolution: { state: 'RUNNING', targetMinutes: 480, since: clock.now(), dueAt: new Date(clock.now().getTime() + 480 * 60_000) },
+      });
+    });
+
+    it('starts none in a product whose SLA is off', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn({ enabled: false }));
+      const { ticketId } = expectOk(await openWith(terms).execute(command()));
+      expect((await ticketOf(ticketId)).slaClocks).toBeNull();
+    });
   });
 });

@@ -16,6 +16,7 @@ import { loadTicket } from './load-ticket.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface TriageTicketCommand {
   /** An agent with a team (ADR-0051), authenticated with a Tasuke access token. */
@@ -63,6 +64,8 @@ export class TriageTicket {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: TriageTicketCommand): Promise<Result<TriageTicketResult, TriageTicketError>> {
@@ -90,6 +93,7 @@ export class TriageTicket {
       const { ownerTeamId, statusId, workflowVersion } = intake.unwrap();
       const triaged = ticket.triage({ productId: intake.unwrap().productId, ownerTeamId, statusId, workflowVersion }, ctx);
       if (triaged.isErr()) return triaged;
+      await this.sla.start(ticket, ctx); // the product's clocks, counting from the creation: the time in triage counts (ADR-0058 §8)
       const saved = await this.tickets.save(ticket);
       if (saved.isErr()) return saved;
       return Ok(resultOf(ticket));

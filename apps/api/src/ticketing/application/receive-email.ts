@@ -29,6 +29,7 @@ import type { MalwareScanner } from './ports/malware.scanner.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import { sniffAttachment } from './sniff-attachment.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 /** A file of an inbound e-mail, as the e-mail adapter read it: its bytes, its name, and whether Tasuke made it from the e-mail (agents only). */
 export interface InboundFile {
@@ -98,6 +99,8 @@ export interface ReceiveEmailDeps {
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
   readonly files: InboundFileHandling;
+  /** The customer's SLA clocks (ADR-0058): a ticket opened in a product gets them when its SLA is on. */
+  readonly sla: TicketSlaKeeper;
 }
 
 /** The prefix of the tickets that have no product yet (ADR-0018). */
@@ -250,6 +253,7 @@ export class ReceiveEmail {
           : Ticket.open({ ...common, productId: product.productId, ownerTeamId: product.ownerTeamId, statusId: product.statusId, workflowVersion: product.workflowVersion }, ctx);
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
+      await this.deps.sla.start(ticket, ctx); // none for a ticket in triage: it gets them when it is classified (ADR-0058 §8)
       const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body, email, attachmentIds: links.attachmentIds }, ctx);
       if (first.isErr()) return first;
       const savedTicket = await this.deps.tickets.save(ticket);

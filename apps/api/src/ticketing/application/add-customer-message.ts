@@ -34,6 +34,7 @@ import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface AddCustomerMessageCommand {
   /** The contact who owns the ticket, authenticated with the token their product signed. */
@@ -154,6 +155,8 @@ export class AddCustomerMessage {
     private readonly workflows: WorkflowDirectory,
     private readonly logger: AppLogger,
     private readonly followUp: FollowUpDependencies,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: AddCustomerMessageCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
@@ -258,6 +261,9 @@ export class AddCustomerMessage {
       if (reopened.isErr()) return reopened;
     }
     if (category === StatusCategory.WAITING_CUSTOMER) await this.resume(ticket, ctx);
+    // ADR-0058 §3: the customer wrote, so the pause of a reply marked «Esperar respuesta del cliente» ends; the clocks follow the moves above.
+    ticket.endCustomerReplyPause();
+    await this.sla.keep(ticket, ctx);
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket;
     const savedMessage = extras === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
@@ -316,6 +322,7 @@ export class AddCustomerMessage {
     );
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
+    await this.sla.start(ticket, ctx); // its own clocks, from its own creation (ADR-0058 §8)
     const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) }, ctx);
     if (first.isErr()) return first;
     const savedTicket = await this.tickets.save(ticket);

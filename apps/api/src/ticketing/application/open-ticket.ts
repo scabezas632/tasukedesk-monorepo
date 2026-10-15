@@ -26,6 +26,7 @@ import type { ContactDirectory, RequesterClaims } from './ports/contact.director
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface OpenTicketCommand {
   /** Who runs it: a customer of the product (the widget) or its backend with an API key that holds `tickets:create`. The product comes from here, never from the body. */
@@ -99,6 +100,8 @@ export class OpenTicket {
     private readonly contacts: ContactDirectory,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: OpenTicketCommand): Promise<Result<OpenTicketResult, OpenTicketError>> {
@@ -167,6 +170,7 @@ export class OpenTicket {
       );
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
+      await this.sla.start(ticket, ctx);
       const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body }, ctx);
       if (first.isErr()) return first;
       const savedTicket = await this.tickets.save(ticket);
