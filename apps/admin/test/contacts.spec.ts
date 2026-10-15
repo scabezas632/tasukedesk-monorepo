@@ -2,26 +2,12 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
-import { agent } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
-import type { Workspace } from './support/seed';
+import { specialistOf } from './support/specialist';
 
 const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const row = (page: Page, text: string): Locator => page.getByRole('row').filter({ hasText: text });
 const search = (page: Page): Locator => page.getByLabel(message('contacts.search'));
-
-/** A specialist team of level 2 in the world's product and one agent who works it (ADR-0055): a member of the product who is not in its help desk. */
-async function specialistOf(world: Workspace): Promise<{ subject: string; email: string; teamId: string }> {
-  const admin = await platformAdminClient();
-  const subject = `e2e-tech-${tag()}`;
-  const person = { subject, email: `${subject}@example.test` };
-  const { id } = await admin.agentsRegister({ displayName: 'Tomás Técnico', email: person.email });
-  await admin.agentsLinkIdentity(id, { provider: agent.provider, subject });
-  await admin.agentsGrantRole(id, world.productId, { role: 'AGENT' });
-  const { id: teamId } = await world.asAgent.teamsCreate(world.productId, { name: 'Tecnología', level: 2 });
-  await world.asAgent.teamsAddMember(teamId, { agentId: id });
-  return { ...person, teamId };
-}
 
 /** Every address the browser asks for, so a test can prove that the text of a search never travels in one (ADR-0057: no personal data in a URL). */
 function requestedUrls(page: Page): string[] {
