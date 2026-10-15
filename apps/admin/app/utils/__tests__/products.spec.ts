@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { browserTimeZone, cleanPrefix, cleanProductName, createProduct, productFieldOf, timeZoneChoices } from '../products';
 
-const refusal = (code: string) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code } } });
+const refusal = (code: string, detail?: string) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code, ...(detail === undefined ? {} : { detail }) } } });
 
 describe('the name of a new product', () => {
   it('is kept trimmed and in NFC, as the API keeps it', () => {
@@ -60,6 +60,20 @@ describe('creating a product', () => {
     expect(await createProduct(vi.fn().mockRejectedValue(refusal('PRODUCT_PREFIX_TAKEN')), input)).toEqual({ ok: false, code: 'PRODUCT_PREFIX_TAKEN' });
   });
 
+  // The API names the field of INVALID_PRODUCT_DATA only in its detail (`Invalid product data: <field>`, a fixed sentence per field); the BFF forwards it as it is.
+  it.each(['name', 'prefix', 'timeZone'] as const)('says which field the API refused as product data: %s', async (field) => {
+    expect(await createProduct(vi.fn().mockRejectedValue(refusal('INVALID_PRODUCT_DATA', `Invalid product data: ${field}`)), input)).toEqual({ ok: false, code: 'INVALID_PRODUCT_DATA', field });
+  });
+
+  it.each([
+    ['a field the form does not have', refusal('INVALID_PRODUCT_DATA', 'Invalid product data: color')],
+    ['no detail', refusal('INVALID_PRODUCT_DATA')],
+    ['a sentence that only contains a field', refusal('INVALID_PRODUCT_DATA', 'Something about timeZone')],
+    ['the sentence under another code', refusal('PRODUCT_OWNER_UNAVAILABLE', 'Invalid product data: name')],
+  ])('names no field for %s', async (_, error) => {
+    expect(await createProduct(vi.fn().mockRejectedValue(error), input)).not.toHaveProperty('field');
+  });
+
   it('says it could not tell when the answer has no id: there is no product to go to', async () => {
     expect(await createProduct(vi.fn().mockResolvedValue({}), input)).toEqual({ ok: false, code: 'UNKNOWN' });
   });
@@ -70,13 +84,11 @@ describe('which field a refusal belongs to', () => {
     expect(productFieldOf('PRODUCT_PREFIX_TAKEN')).toBe('prefix');
   });
 
-  // The form checks the name and the prefix (the reserved one included) before asking, so the product data the API can still refuse is the zone: one the browser
-  // offers that the API does not know, or a fixed offset (ADR-0058 §2).
-  it('puts INVALID_PRODUCT_DATA next to the time zone', () => {
-    expect(productFieldOf('INVALID_PRODUCT_DATA')).toBe('timeZone');
+  it.each(['name', 'prefix', 'timeZone'] as const)('puts INVALID_PRODUCT_DATA next to the field the API named: %s', (field) => {
+    expect(productFieldOf('INVALID_PRODUCT_DATA', field)).toBe(field);
   });
 
-  it.each(['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 'PRODUCT_OWNER_UNAVAILABLE', 'UNKNOWN'])('leaves %s to the form as a whole', (code) => {
+  it.each(['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 'PRODUCT_OWNER_UNAVAILABLE', 'UNKNOWN', 'INVALID_PRODUCT_DATA'])('leaves %s without a named field to the form as a whole', (code) => {
     expect(productFieldOf(code)).toBeUndefined();
   });
 });

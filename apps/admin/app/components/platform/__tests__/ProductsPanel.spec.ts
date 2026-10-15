@@ -201,7 +201,7 @@ describe('the time zone of a new product (ADR-0058 §8)', () => {
 
 describe('a time zone the API does not take (ADR-0058 §2)', () => {
   it('is said next to the time zone, keeping what was typed and chosen (422 INVALID_PRODUCT_DATA)', async () => {
-    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA' }) });
+    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA', field: 'timeZone' }) });
     await openForm(wrapper);
     await fill(wrapper, 'Facturación', 'FAC');
     await zoneSelect(wrapper).setValue('Europe/Madrid');
@@ -211,6 +211,57 @@ describe('a time zone the API does not take (ADR-0058 §2)', () => {
     expect((zoneSelect(wrapper).element as HTMLSelectElement).value).toBe('Europe/Madrid');
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Facturación');
     expect(wrapper.emitted('created')).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe('product data the API refuses (422 INVALID_PRODUCT_DATA)', () => {
+  it('is said next to the name when the API names the name', async () => {
+    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA', field: 'name' }) });
+    await openForm(wrapper);
+    await fill(wrapper, 'Facturación', 'FAC');
+    await submit(wrapper);
+    expect(field(wrapper, es.platform.products.nameLabel).get('.field__error').text()).toBe(es.platform.products.nameInvalid);
+    expect(dialog(wrapper).find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is said next to the prefix when the API names the prefix', async () => {
+    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA', field: 'prefix' }) });
+    await openForm(wrapper);
+    await fill(wrapper, 'Facturación', 'FAC');
+    await submit(wrapper);
+    expect(field(wrapper, es.platform.products.prefixLabel).get('.field__error').text()).toBe(es.platform.products.prefixFormat);
+    expect(dialog(wrapper).find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is said for the whole form when the API names no field the form has', async () => {
+    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA' }) });
+    await openForm(wrapper);
+    await fill(wrapper, 'Facturación', 'FAC');
+    await submit(wrapper);
+    expect(dialog(wrapper).get('[role="alert"]').text()).toBe(es.errors.INVALID_PRODUCT_DATA);
+    expect(dialog(wrapper).find('[data-part="zone-error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('a browser that does not say its time zone', () => {
+  it('starts on no zone and asks for one before creating', async () => {
+    const real = Intl.DateTimeFormat;
+    const silent = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation((...args: ConstructorParameters<typeof Intl.DateTimeFormat>) => {
+      const format = new real(...args);
+      return Object.assign(Object.create(format) as Intl.DateTimeFormat, { resolvedOptions: () => ({ ...format.resolvedOptions(), timeZone: '' }) });
+    });
+    const { wrapper, createProduct } = make();
+    await openForm(wrapper);
+    expect((zoneSelect(wrapper).element as HTMLSelectElement).value).toBe('');
+    await fill(wrapper, 'Facturación', 'FAC');
+    await submit(wrapper);
+    expect(dialog(wrapper).get('[data-part="zone-error"]').text()).toBe(es.platform.products.timeZoneEmpty);
+    expect(createProduct).not.toHaveBeenCalled();
+    silent.mockRestore();
     wrapper.unmount();
   });
 });

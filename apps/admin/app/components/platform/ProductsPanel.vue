@@ -68,8 +68,10 @@ async function create(): Promise<void> {
       return;
     }
     // A refusal that belongs to a field is said next to it; any other one for the form as a whole.
-    const fieldOf = productFieldOf(outcome.code);
-    if (fieldOf === 'prefix') prefixError.value = t(te(`errors.${outcome.code}`) ? `errors.${outcome.code}` : 'errors.UNKNOWN');
+    const fieldOf = productFieldOf(outcome.code, outcome.field);
+    const invalid = outcome.code === 'INVALID_PRODUCT_DATA';
+    if (fieldOf === 'name') nameError.value = t('platform.products.nameInvalid');
+    else if (fieldOf === 'prefix') prefixError.value = invalid ? t('platform.products.prefixFormat') : t(te(`errors.${outcome.code}`) ? `errors.${outcome.code}` : 'errors.UNKNOWN');
     else if (fieldOf === 'timeZone') zoneError.value = t('platform.products.timeZoneUnknown');
     else formError.value = outcome.code;
   } finally {

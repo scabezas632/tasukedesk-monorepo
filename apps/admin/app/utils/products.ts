@@ -54,7 +54,22 @@ export interface NewProduct {
   readonly ownerMembership: boolean;
 }
 
-export type CreatedProduct = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly code: string };
+/** The fields of the form that the API can name in an INVALID_PRODUCT_DATA refusal. */
+export type ProductField = 'name' | 'prefix' | 'timeZone';
+
+export type CreatedProduct = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly code: string; readonly field?: ProductField };
+
+/**
+ * The field an INVALID_PRODUCT_DATA refusal names. The API carries it only in the problem's `detail`, a fixed sentence per field (`Invalid product data: timeZone`)
+ * that the BFF forwards as it is; it has no structured member for it. Only that exact sentence with a field of this form counts; anything else names no field.
+ */
+const INVALID_FIELD = /^Invalid product data: (name|prefix|timeZone)$/;
+function invalidFieldOf(error: unknown): ProductField | undefined {
+  const body = (error as { data?: { data?: { detail?: unknown }; detail?: unknown } } | undefined)?.data;
+  const detail = body?.data?.detail ?? body?.detail;
+  const match = typeof detail === 'string' ? INVALID_FIELD.exec(detail) : null;
+  return (match?.[1] as ProductField | undefined) ?? undefined;
+}
 
 /** Creates a product through the BFF. An answer without an id is not a success the panel can act on (there is nowhere to go), so it is reported as a failure to tell. */
 export async function createProduct(api: (url: string, options: { method: string; body: unknown }) => Promise<unknown>, input: NewProduct): Promise<CreatedProduct> {
@@ -62,15 +77,17 @@ export async function createProduct(api: (url: string, options: { method: string
     const created = (await api('/api/products', { method: 'POST', body: input })) as { id?: unknown } | undefined;
     return typeof created?.id === 'string' ? { ok: true, id: created.id } : { ok: false, code: 'UNKNOWN' };
   } catch (error) {
-    return { ok: false, code: problemCode(error) };
+    const code = problemCode(error);
+    const field = code === 'INVALID_PRODUCT_DATA' ? invalidFieldOf(error) : undefined;
+    return field === undefined ? { ok: false, code } : { ok: false, code, field };
   }
 }
 
 /**
- * The field of the form a refusal of the API belongs to, so it is said next to it; any other refusal is said for the form as a whole. The form checks the name and the
- * prefix before asking, so the product data the API can still refuse is the time zone (one the browser offers that the API does not know, or a fixed offset, ADR-0058 §2).
+ * The field of the form a refusal of the API belongs to, so it is said next to it: a taken prefix, or the field an INVALID_PRODUCT_DATA refusal named. Any other
+ * refusal, and one that names no field of this form, is said for the form as a whole.
  */
-export const productFieldOf = (code: string): 'prefix' | 'timeZone' | undefined => {
+export const productFieldOf = (code: string, field?: ProductField): ProductField | undefined => {
   if (code === 'PRODUCT_PREFIX_TAKEN') return 'prefix';
-  return code === 'INVALID_PRODUCT_DATA' ? 'timeZone' : undefined;
+  return code === 'INVALID_PRODUCT_DATA' ? field : undefined;
 };
