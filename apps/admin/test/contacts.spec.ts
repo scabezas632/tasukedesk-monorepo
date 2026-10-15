@@ -3,11 +3,25 @@ import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
 
 const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const row = (page: Page, text: string): Locator => page.getByRole('row').filter({ hasText: text });
 const search = (page: Page): Locator => page.getByLabel(message('contacts.search'));
+
+/**
+ * The directory learns which products know a contact when the event of the ticket is processed (docs/04: `knownInProductIds`, through the outbox), a moment after the ticket opens. The test
+ * waits for the API to list them, polling with a bound, before the browser looks; no fixed sleep.
+ */
+async function untilListed(world: Workspace, names: readonly string[]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const listed = (await world.asAgent.contactDirectoryList({ productId: world.productId, limit: 100 })).items.map((contact) => contact.displayName);
+      return names.every((name) => listed.includes(name));
+    }, { timeout: 20_000 })
+    .toBe(true);
+}
 
 /** Every address the browser asks for, so a test can prove that the text of a search never travels in one (ADR-0057: no personal data in a URL). */
 function requestedUrls(page: Page): string[] {
@@ -32,6 +46,7 @@ test.describe('the contacts directory', () => {
     const email = `vrios-${tag()}@${registered.domains[0] ?? ''}`; // an address of the company's domain: the contact joins it
     const ticket = await world.openTicket({ body: 'No puedo exportar', subject: 'Exportar obras', requester: email, requesterName: name });
     await world.openTicket({ body: 'Otra consulta', subject: 'Otra persona', requester: `ana-${tag()}@customers.example.test`, requesterName: 'Ana Otra' });
+    await untilListed(world, [name, 'Ana Otra']);
     const urls = requestedUrls(page);
     await signIn(page, world.agent);
 
@@ -96,6 +111,7 @@ test.describe('the contacts directory', () => {
     const escalated = await world.openTicket({ body: 'Falla la exportación', subject: 'Exportar obras', requester: email, requesterName: name });
     const other = await world.openTicket({ body: 'Otra consulta suya', subject: 'Sin derivar', requester: email, requesterName: name });
     await world.asAgent.ticketEscalationsEscalate(escalated.id, { teamId: tomas.teamId, reason: 'Exportación', summary: 'No exporta desde ayer' });
+    await untilListed(world, [name]);
     const urls = requestedUrls(page);
     await signIn(page, tomas);
 
@@ -133,6 +149,7 @@ test.describe('the contacts directory', () => {
     const world = await seedWorkspace({ companyName: `Acme Construcciones y Servicios Integrales ${tag()}` });
     const name = `Maximiliano Bartolomé de las Casas Fernández ${tag()}`;
     const ticket = await world.openTicket({ body: 'Consulta', subject: 'Una consulta con un asunto bastante largo para comprobar que el texto se reparte en varias líneas', requesterName: name });
+    await untilListed(world, [name]);
     await page.setViewportSize({ width: 320, height: 700 });
     await signIn(page, world.agent);
     const fits = (): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
