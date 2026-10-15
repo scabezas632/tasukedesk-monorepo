@@ -7,6 +7,7 @@ import { customerSubjectOf } from '../../domain/ticket.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSort } from '../../application/ticket-cursor.js';
+import { slaOf } from './mongo-ticket.repository.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** The order of the list: newest first, the id breaking a tie of instants. Both never change, so a page is the same page whatever happens to the tickets. */
@@ -20,7 +21,7 @@ export const TICKET_LIST_SORTS = {
   newest: TICKET_LIST_SORT,
   oldest: { createdAt: 1, _id: 1 },
   priority: { priorityRank: 1, createdAt: -1, _id: -1 },
-  triage: { priorityRank: 1, lastMessageAt: 1, _id: 1 },
+  triage: { priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
 } as const;
 
 /** What the store reads of a ticket for a list: everything but the address of the requester (golden rule 7: the list does not need it, so it is not even read). */
@@ -86,6 +87,8 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     if (contactId === undefined) return undefined;
     clauses.push({ contactId: toBinary(contactId) });
   }
+  // ADR-0058 §4, «Vencidos»: breached by now. The partial indexes on `slaBreachAt` hold only dates, and `$lte` a date never matches `null`.
+  if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
   if (criteria.assignee === 'UNASSIGNED') clauses.push({ assigneeId: null });
   else if (criteria.assignee !== undefined) {
     const assignee = canonicalUuid(criteria.assignee.agentId);
@@ -102,8 +105,9 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
 
 /**
  * The tickets that come AFTER the cursor in the order of the sort. `newest` is `(createdAt, _id)` descending, `oldest` the same ascending, and `priority` is `(priorityRank)` ascending then
- * the newest first: the tickets of a worse (higher) rank, or of the same rank and older. `triage` is `(priorityRank, lastMessageAt, _id)` all ascending, and its cursor's instant is the
- * last activity: the tickets of a higher rank, or of the same rank that have waited less (a later last activity), or the same instant and a greater id. `undefined` for a cursor whose id is not an id, like a filter that is not one.
+ * the newest first: the tickets of a worse (higher) rank, or of the same rank and older. `triage` is `(priorityRank, slaDueKey, lastMessageAt, _id)` all ascending, and its cursor's instant
+ * is the last activity: the tickets of a higher rank, or of the same rank and a later due key, or the same due key and a later last activity (they waited less), or the same instant
+ * and a greater id. `undefined` for a cursor whose id is not an id, like a filter that is not one.
  */
 function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['after']>): Clause | undefined {
   const { createdAt } = after;
@@ -114,7 +118,12 @@ function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['af
   if (sort === 'oldest') return { $or: [{ createdAt: { $gt: createdAt } }, { createdAt, _id: { $gt: toBinary(id) } }] };
   const rank = after.priorityRank;
   if (rank === undefined) return undefined; // a cursor of this sort always has one: without it there is no place to start
-  if (sort === 'triage') return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, $or: [{ lastMessageAt: { $gt: createdAt } }, { lastMessageAt: createdAt, _id: { $gt: toBinary(id) } }] }] };
+  if (sort === 'triage') {
+    const due = after.slaDueKey;
+    if (due === undefined) return undefined; // the due key is part of the order: without it there is no place to start
+    const waitedLess: Clause = { $or: [{ lastMessageAt: { $gt: createdAt } }, { lastMessageAt: createdAt, _id: { $gt: toBinary(id) } }] };
+    return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, slaDueKey: { $gt: due } }, { priorityRank: rank, slaDueKey: due, ...waitedLess }] };
+  }
   return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, ...older }] }; // `older` is an $or: spread keeps its key next to the rank
 }
 
@@ -143,6 +152,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
     excerpt: doc.pii?.excerpt ?? '',
     discard: discard === null ? null : { reason: discard.reason as DiscardReason, discardedAt: discard.discardedAt },
+    sla: slaOf(doc),
   };
 };
 

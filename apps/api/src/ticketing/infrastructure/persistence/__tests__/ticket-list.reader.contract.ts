@@ -10,6 +10,9 @@ import { Ticket } from '../../../domain/ticket.js';
 import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { PRIORITY_RANK } from '../../../domain/ticket-vocabulary.js';
+import type { SlaClockSnapshot, SlaClockState } from '../../../domain/sla-clock.js';
+import { NO_SLA_DUE, slaDueKeyOf } from '../../../domain/ticket-sla.js';
+import type { TicketSlaSnapshot } from '../../../domain/ticket-sla.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
@@ -103,6 +106,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         subject: 'Factura duplicada', // ADR-0039: what the ticket is about, for the inbox
         excerpt: 'My invoice is wrong',
         discard: null,
+        sla: null,
       });
       expect(rows[0]).toMatchObject({ id: second, subject: null, excerpt: 'My invoice is wrong' });
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
@@ -209,7 +213,12 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           seen.push(...rows.map((r) => r.id));
           const last = rows[rows.length - 1];
           if (rows.length < size || last === undefined) return seen;
-          after = { createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt, id: last.id, ...(sort === 'priority' || sort === 'triage' ? { priorityRank: { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }[last.priority] } : {}) };
+          after = {
+            createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt,
+            id: last.id,
+            ...(sort === 'priority' || sort === 'triage' ? { priorityRank: { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }[last.priority] } : {}),
+            ...(sort === 'triage' ? { slaDueKey: slaDueKeyOf(last.sla) } : {}),
+          };
         }
         throw new Error('the list never ends');
       };
@@ -262,7 +271,12 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       // The keys of `priority` and `triage` can change while somebody pages (a message moves the last activity, a change of priority moves the rank), unlike the creation of the other
       // sorts. A ticket then moves ahead of where the cursor is and can come again: pages are not a snapshot. This pins that behavior, so that a client dedupes by id and nobody counts on more.
       // Where a page ended, as the list use case writes it into the cursor: the instant the sort orders by (the last activity, for triage), the id and the rank.
-      const cursorOf = (row: TicketListRow, sort: 'priority' | 'triage'): NonNullable<TicketListCriteria['after']> => ({ createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt, id: row.id, priorityRank: PRIORITY_RANK[row.priority] });
+      const cursorOf = (row: TicketListRow, sort: 'priority' | 'triage'): NonNullable<TicketListCriteria['after']> => ({
+        createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt,
+        id: row.id,
+        priorityRank: PRIORITY_RANK[row.priority],
+        ...(sort === 'triage' ? { slaDueKey: slaDueKeyOf(row.sla) } : {}),
+      });
 
       // ...and the other way: a ticket whose priority is raised after the page it would have been in is skipped, because it now sorts before the cursor.
       it('skips a ticket whose priority is raised while paging, because it now sorts before where the first page ended', async () => {
@@ -297,14 +311,81 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seedMixed();
         const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
         for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) {
-          const rows = await world.reader.page({ scope: scopeOf(onlyA), sort, limit: 50, after: { createdAt: new Date(T0 + 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff', ...(sort === 'priority' || sort === 'triage' ? { priorityRank: 0 } : {}) } });
+          const rows = await world.reader.page({ scope: scopeOf(onlyA), sort, limit: 50, after: { createdAt: new Date(T0 + 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff', ...(sort === 'priority' || sort === 'triage' ? { priorityRank: 0, slaDueKey: new Date(T0) } : {}) } });
           expect(rows.every((r) => r.productId === PRODUCT_A)).toBe(true);
         }
       });
 
       it('answers nothing for a cursor whose id is not an id, under any sort', async () => {
         await seed();
-        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) expect(await world.reader.page({ scope: scopeOf(everyone), sort, limit: 5, after: { createdAt: new Date(T0), id: 'nope', priorityRank: 1 } })).toEqual([]);
+        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) expect(await world.reader.page({ scope: scopeOf(everyone), sort, limit: 5, after: { createdAt: new Date(T0), id: 'nope', priorityRank: 1, slaDueKey: NO_SLA_DUE } })).toEqual([]);
+      });
+    });
+
+    // ADR-0058 §4: the inbox orders by priority and then the nearest due instant of a running clock; the tickets without one come after, by the longest wait.
+    describe('the SLA in the list (ADR-0058 §4)', () => {
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const NOW = new Date(T0 + 600 * 60_000);
+      const clockOf = (state: SlaClockState, at: { dueAt?: Date | null; breachedAt?: Date | null; metAt?: Date | null } = {}): SlaClockSnapshot => ({
+        targetMinutes: 480,
+        elapsedMinutes: 10,
+        state,
+        since: new Date(T0),
+        dueAt: at.dueAt ?? null,
+        breachedAt: at.breachedAt ?? null,
+        metAt: at.metAt ?? null,
+      });
+      const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [] });
+      const running = (minutes: number) => clockOf('RUNNING', { dueAt: new Date(T0 + minutes * 60_000) });
+      const met = clockOf('STOPPED', { metAt: new Date(T0 + 60_000) });
+      const paused = clockOf('PAUSED');
+      const triageOf = async (extra: Partial<TicketListCriteria> = {}) => (await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 50, ...extra })).map((r) => r.id);
+
+      const seedClocks = async (): Promise<Record<string, string>> => ({
+        noClockWaiting: await seed({ minutes: 1, lastMessageAt: new Date(T0 + 5 * 60_000) }),
+        dueLate: await seed({ minutes: 2, sla: slaOf(met, running(900)) }),
+        dueSoon: await seed({ minutes: 3, sla: slaOf(running(700), running(900)) }), // the nearest of its two running clocks
+        breached: await seed({ minutes: 4, sla: slaOf(met, running(300)) }), // past due: the most urgent of all
+        pausedOnly: await seed({ minutes: 5, lastMessageAt: new Date(T0 + 2 * 60_000), sla: slaOf(met, paused) }), // no running clock: with the ones without a clock, by its wait
+        urgentNoClock: await seed({ minutes: 6, priority: 'URGENT' }), // the priority still leads
+      });
+
+      it('lists by priority, then the nearest due instant of a running clock, then the tickets without one by the longest wait', async () => {
+        const t = await seedClocks();
+        expect(await triageOf()).toEqual([t['urgentNoClock'], t['breached'], t['dueSoon'], t['dueLate'], t['pausedOnly'], t['noClockWaiting']]);
+      });
+
+      it('walks that order a page at a time, every ticket once, whatever the size of the page', async () => {
+        await seedClocks();
+        const all = await triageOf();
+        for (const size of [1, 2, 4]) {
+          const seen: string[] = [];
+          let after: TicketListCriteria['after'];
+          for (;;) {
+            const rows = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: size, ...(after === undefined ? {} : { after }) });
+            seen.push(...rows.map((r) => r.id));
+            const last = rows.at(-1);
+            if (rows.length < size || last === undefined) break;
+            after = { createdAt: last.lastMessageAt, id: last.id, priorityRank: PRIORITY_RANK[last.priority], slaDueKey: slaDueKeyOf(last.sla) };
+          }
+          expect(seen, `pages of ${String(size)}`).toEqual(all);
+        }
+      });
+
+      it('carries the stored clocks of each row, for the use case to read their standing', async () => {
+        const t = await seedClocks();
+        const rows = await world.reader.page({ scope: scopeOf(everyone), limit: 50 });
+        expect(rows.find((r) => r.id === t['dueSoon'])?.sla).toEqual(slaOf(running(700), running(900)));
+        expect(rows.find((r) => r.id === t['noClockWaiting'])?.sla).toBeNull();
+      });
+
+      it('filters the breached tickets: a running clock past its due instant or a paused clock that breached, never a met one or one still on time', async () => {
+        const t = await seedClocks();
+        const pausedBreached = await seed({ minutes: 7, sla: slaOf(met, clockOf('PAUSED', { breachedAt: new Date(T0 + 100 * 60_000) })) });
+        await seed({ minutes: 8, sla: slaOf(clockOf('STOPPED', { metAt: new Date(T0), breachedAt: new Date(T0) }), clockOf('STOPPED', { metAt: new Date(T0) })) }); // breached once, met since
+        expect((await page({ breachedAsOf: NOW, actor: everyone })).sort()).toEqual([t['breached'], pausedBreached].sort());
+        expect(await page({ breachedAsOf: new Date(T0 + 299 * 60_000), actor: everyone })).toEqual([pausedBreached]); // the running one breaches at T0 + 300 min
+        expect(await triageOf({ breachedAsOf: NOW })).toEqual([t['breached'], pausedBreached]); // the filter keeps the order of the sort
       });
     });
 

@@ -4,6 +4,7 @@ import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
+import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
 const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
@@ -29,6 +30,7 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     subject: snapshot.subject,
     excerpt: snapshot.excerpt,
     discard: state.type === 'DISCARDED' ? { reason: state.reason, discardedAt: state.discardedAt } : null,
+    sla: copyTicketSla(snapshot.sla ?? null),
   };
 };
 
@@ -75,8 +77,11 @@ export class InMemoryTicketListReader implements TicketListReader {
       if (after === undefined) return true;
       const [at, id] = [time(after), after.id];
       if (sort === 'triage') {
+        if (after.slaDueKey === undefined) return false; // no place to start without it, like the store
         const [rank, last, active] = [PRIORITY_RANK[s.priority], after.priorityRank ?? -1, s.lastMessageAt.getTime()];
-        return rank > last || (rank === last && (active > at || (active === at && s.id > id))); // the cursor's instant is the last activity of its ticket
+        const [due, lastDue] = [slaDueKeyOf(s.sla ?? null).getTime(), after.slaDueKey.getTime()];
+        // the cursor's instant is the last activity of its ticket
+        return rank > last || (rank === last && (due > lastDue || (due === lastDue && (active > at || (active === at && s.id > id)))));
       }
       if (sort === 'oldest') return time(s) > at || (time(s) === at && s.id > id);
       const newer = time(s) < at || (time(s) === at && s.id < id);
@@ -87,7 +92,10 @@ export class InMemoryTicketListReader implements TicketListReader {
     const order = (a: TicketSnapshot, b: TicketSnapshot): number => {
       if (sort === 'oldest') return time(a) - time(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       if (sort === 'priority') return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || newestFirst(a, b);
-      if (sort === 'triage') return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.lastMessageAt.getTime() - b.lastMessageAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      if (sort === 'triage') {
+        const due = (t: TicketSnapshot): number => slaDueKeyOf(t.sla ?? null).getTime();
+        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || due(a) - due(b) || a.lastMessageAt.getTime() - b.lastMessageAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      }
       return newestFirst(a, b);
     };
     const rows = this.tickets
@@ -102,6 +110,11 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
       .filter((s) => company === undefined || s.contact.companyId === company)
       .filter((s) => contact === undefined || s.contactId === contact)
+      .filter((s) => {
+        if (criteria.breachedAsOf === undefined) return true;
+        const breachAt = slaBreachAtOf(s.sla ?? null);
+        return breachAt !== null && breachAt <= criteria.breachedAsOf;
+      })
       .filter(afterCursor)
       .sort(order)
       .slice(0, criteria.limit);

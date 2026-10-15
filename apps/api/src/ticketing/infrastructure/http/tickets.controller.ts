@@ -23,6 +23,7 @@ import { ChangeTicketSubject } from '../../application/change-ticket-subject.js'
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
+import type { SlaClockView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
@@ -38,6 +39,10 @@ const messagePath = z.object({ id: z.string().min(1).max(100), messageId: z.stri
 type MessagePath = z.infer<typeof messagePath>;
 
 const iso = (date: Date): string => date.toISOString();
+const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
+const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
+/** ADR-0058 §4: the SLA of a row or of the detail, with its instants as ISO text; absent stays absent. */
+const slaToWire = (sla: TicketSlaView | undefined) => (sla === undefined ? {} : { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution) } });
 
 /**
  * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
@@ -47,8 +52,10 @@ function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
     return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: [...m.attachments] })) };
   }
+  const { sla, ...rest } = view;
   return {
-    ...view,
+    ...rest,
+    ...slaToWire(sla),
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
@@ -127,8 +134,8 @@ export class TicketsController {
 
   /**
    * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category, by priority or by topic, the
-   * exact number, and (`discarded=true`) the discarded tickets. The order is `sort`: `newest` (the default), `oldest` or `priority` (URGENT first), each with cursors of its own: a
-   * cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
+   * exact number, (`discarded=true`) the discarded tickets and (`breached=true`, ADR-0058 §4) the breached ones. The order is `sort`: `newest` (the default), `oldest`, `priority`
+   * (URGENT first) or `triage` (priority, then the nearest SLA due instant, then the longest wait), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
   @Get()
   @UseGuards(AgentAuthGuard)
@@ -150,12 +157,19 @@ export class TicketsController {
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
+        ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
     return {
-      items: page.items.map((row) => ({ ...row, createdAt: iso(row.createdAt), lastMessageAt: iso(row.lastMessageAt), discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) } })),
+      items: page.items.map(({ sla, ...row }) => ({
+        ...row,
+        ...slaToWire(sla),
+        createdAt: iso(row.createdAt),
+        lastMessageAt: iso(row.lastMessageAt),
+        discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
+      })),
       nextCursor: page.nextCursor,
     };
   }

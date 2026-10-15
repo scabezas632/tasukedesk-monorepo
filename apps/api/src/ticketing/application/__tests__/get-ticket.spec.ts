@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -19,6 +19,8 @@ import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { GetTicket } from '../get-ticket.js';
+import { TicketSlaReadout } from '../ticket-sla-readout.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -326,5 +328,30 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     expectOk(await get.execute({ actor: customer(), ticketId }));
     expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
     expect([tickets.outbox.length, messages.outbox.length, (await tickets.findById(ticketId)).unwrap().toSnapshot().version]).toEqual(before);
+  });
+
+  // ADR-0058 §4: the detail shows the SLA badge of each clock, read at the instant of the request; the customer never sees it.
+  describe('the SLA of the ticket (ADR-0058 §4)', () => {
+    const readerWith = (terms: FakeSlaTermsDirectory) => new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, undefined, new TicketSlaReadout(terms, clock));
+
+    it('shows an agent each clock with its state, standing and instants', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn()); // every minute counts: HIGH first response in 240 minutes, from the creation
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      clock.advance({ minutes: 200 }); // 210 of 240 minutes: less than a quarter left
+      const view = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.sla?.firstResponse).toEqual({ state: 'RUNNING', standing: 'AT_RISK', dueAt: new Date('2026-06-01T16:00:00.000Z'), breachedAt: null, metAt: null });
+      expect(view.viewer === 'AGENT' && view.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'ON_TIME' });
+    });
+
+    it('shows none to the customer, for a ticket without clocks, or while the product has its SLA off', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      expect(expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('sla');
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      expect(expectOk(await readerWith(terms).execute({ actor: customer(), ticketId }))).not.toHaveProperty('sla');
+      terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+      expect(expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('sla');
+    });
   });
 });

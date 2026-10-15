@@ -11,7 +11,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { SLA_CLOCK_STATES } from '../../domain/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js';
 import { Ticket } from '../../domain/ticket.js';
-import { SLA_NOTICES, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
+import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
@@ -58,8 +58,8 @@ function clockOf(doc: TicketDoc, clock: SlaClockDoc): SlaClockSnapshot {
 
 const SLA_NOTICE_KEYS: ReadonlySet<string> = new Set(SLA_NOTICES.map(slaNoticeKeyOf));
 
-/** A ticket stored before ADR-0058 has no `sla` field: that is no clock. */
-function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
+/** A ticket stored before ADR-0058 has no `sla` field: that is no clock. The list reader reads the clocks of its rows with it too. */
+export function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   const sla = doc.sla ?? null;
   if (sla === null) return null;
   // A ticket stored before the notices of ADR-0058 §5 has handled none.
@@ -140,6 +140,9 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
       s.sla === null
         ? null
         : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent] },
+    // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
+    slaDueKey: slaDueKeyOf(s.sla),
+    slaBreachAt: slaBreachAtOf(s.sla),
   };
 }
 

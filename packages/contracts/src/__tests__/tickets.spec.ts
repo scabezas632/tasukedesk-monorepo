@@ -419,6 +419,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       });
 
       // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each.
+      // ADR-0058 §4: «Vencidos». Optional, so a client that does not know it keeps compiling and asking as before.
+      it.each([['true'], ['false']])('takes the breached flag %s', (breached) => {
+        expect(listTicketsQuerySchema.parse({ breached }).breached).toBe(breached);
+      });
+
       it('takes the company and the customer of the history', () => {
         expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
       });
@@ -443,6 +448,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a customer that is not an id', { contactId: 'jane@acme.example.com' }],
         ['a discarded flag that is not true or false', { discarded: 'yes' }],
         ['a discarded flag as a number', { discarded: 1 }],
+        ['a breached flag that is not true or false', { breached: 'yes' }],
       ])('refuses %s', (_, query) => {
         expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
       });
@@ -496,6 +502,29 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       excerpt: 'My invoice is wrong',
       discard: null,
     };
+
+    // ADR-0058 §4: the SLA badge of a row and of the detail, read at the instant of the request. Optional: absent without clocks or while the product's SLA is off.
+    const sla = {
+      firstResponse: { state: 'MET', standing: 'MET', dueAt: null, breachedAt: null, metAt: WHEN },
+      resolution: { state: 'RUNNING', standing: 'AT_RISK', dueAt: WHEN, breachedAt: null, metAt: null },
+    };
+
+    it('carries the SLA of a row when it has one, and refuses a state or a standing it does not know', () => {
+      expect(ticketListSchema.parse({ items: [{ ...item, sla }], nextCursor: null }).items[0]?.sla).toEqual(sla);
+      expect(ticketListSchema.parse({ items: [item], nextCursor: null }).items[0]).not.toHaveProperty('sla');
+      for (const standing of ['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) {
+        expect(ticketListSchema.safeParse({ items: [{ ...item, sla: { ...sla, resolution: { ...sla.resolution, standing } } }], nextCursor: null }).success).toBe(true);
+      }
+      expect(ticketListSchema.safeParse({ items: [{ ...item, sla: { ...sla, resolution: { ...sla.resolution, standing: 'LATE' } } }], nextCursor: null }).success).toBe(false);
+      expect(ticketListSchema.safeParse({ items: [{ ...item, sla: { ...sla, resolution: { ...sla.resolution, state: 'SLEEPING' } } }], nextCursor: null }).success).toBe(false);
+      // an allowlist: what the clock stores to count (its target, the minutes it counted) never leaves
+      expect(JSON.stringify(ticketListSchema.parse({ items: [{ ...item, sla: { ...sla, resolution: { ...sla.resolution, targetMinutes: 480, elapsedMinutes: 30 } } }], nextCursor: null }))).not.toMatch(/targetMinutes|elapsedMinutes/);
+    });
+
+    it('carries the SLA in the agent view of the ticket too', () => {
+      expect(agentTicketViewSchema.parse({ ...agentView, sla }).sla).toEqual(sla);
+      expect(agentTicketViewSchema.parse(agentView)).not.toHaveProperty('sla');
+    });
 
     it('lists tickets as the facts of each ticket and where the next page begins, null on the last', () => {
       expect(ticketListSchema.parse({ items: [item], nextCursor: 'abc' })).toEqual({ items: [item], nextCursor: 'abc' });

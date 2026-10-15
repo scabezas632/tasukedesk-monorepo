@@ -11,21 +11,24 @@ import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
 import type { TicketCursor, TicketSort } from './ticket-cursor.js';
+import { slaDueKeyOf } from '../domain/ticket-sla.js';
+import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
 
 /** A ticket number as people write it: the prefix in capitals, a dash, the sequence without zeros in front. */
 const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
-type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number };
+type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
 
 /** How many tickets of a customer the history walks per question to the escalations (ADR-0057 §4): the bound of each read and of each question. */
 export const HISTORY_CHUNK = 100;
 
-/** Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the last activity. */
-const positionOf = (sort: TicketSort, row: TicketListRow): TicketCursor & { readonly priorityRank?: number } => ({
+/** Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the nearest due instant and the last activity. */
+const positionOf = (sort: TicketSort, row: TicketListRow): ListCursorWithRank => ({
   createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt,
   id: row.id,
   ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[row.priority] } : {}),
+  ...(sort === 'triage' ? { slaDueKey: slaDueKeyOf(row.sla) } : {}),
 });
 
 export const DEFAULT_PAGE_SIZE = 25;
@@ -54,14 +57,19 @@ export interface ListTicketsQuery {
   readonly contactId?: string;
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. */
   readonly discarded?: boolean;
+  /** ADR-0058 §4, «Vencidos»: only the tickets with a customer clock breached at the instant of the request. `false` is no filter. */
+  readonly breached?: boolean;
   /** Tickets per page, from 1 to 100; 25 when it is not given. */
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
   readonly cursor?: string;
 }
 
+/** A row of the list as the agent gets it: the ticket, and its SLA read at the instant of the request (ADR-0058 §4) when it shows one. */
+export type TicketListItem = Omit<TicketListRow, 'sla'> & { readonly sla?: TicketSlaView };
+
 export interface TicketPage {
-  readonly items: readonly TicketListRow[];
+  readonly items: readonly TicketListItem[];
   /** Where the next page begins, or `null` when this one was the last. */
   readonly nextCursor: string | null;
 }
@@ -84,8 +92,10 @@ export function pageOf(query: { readonly limit?: number; readonly cursor?: strin
  * pages on `(createdAt, id)`, which no write changes, so a ticket that is assigned or answered between two pages does not move them. A page is
  * at most 100 tickets and it asks the store for one more than it shows, to know whether there is a next page. It writes nothing.
  *
- * The order is `sort` (A5): `newest` by default, `oldest`, or `priority`; each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
+ * The order is `sort` (A5): `newest` by default, `oldest`, `priority`, or `triage` (priority, then the nearest due instant of a running SLA clock, then the longest wait,
+ * ADR-0058 §4); each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
  * exact `number`, the `priority` and the `topic` (alone, or with its subtopics: `topicScope=subtree`, ADR-0042) only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
+ * `breached` keeps the tickets breached at the instant of the request, and every row carries its SLA read at that instant (ADR-0058 §4), unless the product's SLA is off now.
  */
 export class ListTickets {
   constructor(
@@ -94,6 +104,8 @@ export class ListTickets {
     private readonly access: TicketAccessPolicy,
     /** ADR-0055 §6: which tickets an escalation took to the agent's teams, for the history of a customer or a company (ADR-0057 §4). */
     private readonly escalations: EscalatedTeamsReader,
+    /** ADR-0058 §4: the SLA of each row and the instant «Vencidos» compares with. */
+    private readonly sla: TicketSlaReadout,
   ) {}
 
   async execute(query: ListTicketsQuery): Promise<Result<TicketPage, ListTicketsError>> {
@@ -107,10 +119,15 @@ export class ListTickets {
     const topicIds = await this.topicIdsOf(rest.topicIds, query.topicScope);
     const filters = { ...rest, ...(topicIds === undefined ? {} : { topicIds }) };
     const scope = await this.historyScopeOf(listScope, filters, limit + 1);
-    const rows = await this.reader.page({ ...filters, scope, limit: limit + 1 });
-    const items = rows.slice(0, limit);
-    const last = items[items.length - 1];
+    const rows = await this.reader.page({ ...filters, ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}), scope, limit: limit + 1 });
+    const shown = rows.slice(0, limit);
+    const last = shown[shown.length - 1];
     const sort = rest.sort ?? 'newest';
+    const slaOf = await this.sla.viewerFor(shown.flatMap((row) => (row.sla === null ? [] : [row.productId])));
+    const items = shown.map(({ sla, ...row }): TicketListItem => {
+      const view = slaOf(row.productId, sla);
+      return view === undefined ? row : { ...row, sla: view };
+    });
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
   }
 
@@ -156,8 +173,8 @@ export class ListTickets {
     if (query.cursor !== undefined) {
       const cursor = decodeListCursor(query.cursor);
       if (cursor.isNone() || cursor.unwrap().sort !== sort) return Err(new InvalidTicketQueryError('cursor')); // a cursor of another sort is not this list's
-      const { createdAt, id, priorityRank } = cursor.unwrap();
-      after = { createdAt, id, ...(priorityRank === undefined ? {} : { priorityRank }) };
+      const { createdAt, id, priorityRank, slaDueKey } = cursor.unwrap();
+      after = { createdAt, id, ...(priorityRank === undefined ? {} : { priorityRank }), ...(slaDueKey === undefined ? {} : { slaDueKey }) };
     }
     const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidTicketQueryError('productId'));

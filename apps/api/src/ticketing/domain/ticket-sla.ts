@@ -121,6 +121,33 @@ function copyClock(clock: SlaClockSnapshot): SlaClockSnapshot {
   return { ...clock, since: new Date(clock.since), dueAt: date(clock.dueAt), breachedAt: date(clock.breachedAt), metAt: date(clock.metAt) };
 }
 
+/**
+ * ADR-0058 §4: the latest instant a `Date` holds, the due key of a ticket without a running clock, so that it sorts after every due instant (the tickets
+ * without a clock come after the ones with one, in the order of their wait).
+ */
+export const NO_SLA_DUE = new Date(8.64e15);
+
+const runningDueAts = (sla: TicketSlaSnapshot): Date[] =>
+  [sla.firstResponse, sla.resolution].flatMap((clock) => (clock.state === SlaClockState.RUNNING && clock.dueAt !== null ? [clock.dueAt] : []));
+
+const earliest = (instants: readonly Date[]): Date | null => instants.reduce<Date | null>((min, at) => (min === null || at < min ? at : min), null);
+
+/** ADR-0058 §4: the nearest due instant of a running clock of the ticket (in the past once it breached), or `NO_SLA_DUE`. What the `triage` order reads. */
+export function slaDueKeyOf(sla: TicketSlaSnapshot | null): Date {
+  return (sla === null ? null : earliest(runningDueAts(sla))) ?? NO_SLA_DUE;
+}
+
+/**
+ * ADR-0058 §4, the «Vencidos» filter: the instant the ticket is breached, or will be if nothing changes: the nearest due instant of a running clock, or the
+ * breach of a paused one (a breached clock stays breached while paused). `null` when no clock runs or waits: a met or stopped clock is never breached now.
+ * A ticket is breached at `now` when this is at or before `now`.
+ */
+export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
+  if (sla === null) return null;
+  const pausedBreaches = [sla.firstResponse, sla.resolution].flatMap((clock) => (clock.state === SlaClockState.PAUSED && clock.breachedAt !== null ? [clock.breachedAt] : []));
+  return earliest([...runningDueAts(sla), ...pausedBreaches]);
+}
+
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
   return sla === null
     ? null

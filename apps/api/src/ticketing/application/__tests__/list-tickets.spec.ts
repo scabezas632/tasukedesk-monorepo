@@ -15,6 +15,11 @@ import { ListTickets } from '../list-tickets.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { decodeListCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
+import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import type { SlaClockSnapshot } from '../../domain/sla-clock.js';
+import { NO_SLA_DUE } from '../../domain/ticket-sla.js';
+import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
+import { TicketSlaReadout } from '../ticket-sla-readout.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -80,7 +85,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     escalatedTo = new Map();
     escalations.asked = 0;
     escalations.sizes = [];
-    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations);
+    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock()));
   });
 
   /** The teams each ticket's escalations passed through (ADR-0055 §6), as the escalations context would answer. */
@@ -255,12 +260,12 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(await idsOf({})).toEqual([urgentWaiting, normalNew, normalOld, urgentRecent]); // the default stays what it was: newest first
     });
 
-    it('names where a triage page ends by the instant of the last activity, the rank and the id', async () => {
+    it('names where a triage page ends by the instant of the last activity, the rank, the nearest due instant and the id', async () => {
       const first = await seed({ minutes: 1, priority: 'HIGH', lastMessageAt: new Date(T0 + 7 * 60_000) });
       await seed({ minutes: 2, priority: 'LOW' });
       const page = expectOk(await run(everyone, { sort: 'triage', limit: 1 }));
       expect(page.items.map((i) => i.id)).toEqual([first]);
-      expect(decodeListCursor(page.nextCursor as string).unwrap()).toEqual({ sort: 'triage', createdAt: new Date(T0 + 7 * 60_000), id: first, priorityRank: 1 });
+      expect(decodeListCursor(page.nextCursor as string).unwrap()).toEqual({ sort: 'triage', createdAt: new Date(T0 + 7 * 60_000), id: first, priorityRank: 1, slaDueKey: NO_SLA_DUE });
     });
 
     it.each(['newest', 'oldest', 'priority', 'triage'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once', async (sort) => {
@@ -453,6 +458,81 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       const page = expectOk(await run(ada, { discarded: true, limit: 2 }));
       expect(page.items.map((i) => i.id)).toEqual([third, second]);
       expect(expectOk(await run(ada, { discarded: true, limit: 2, cursor: page.nextCursor as string })).items.map((i) => i.id)).toEqual([first]);
+    });
+  });
+
+  // ADR-0058 §4: the SLA of each row, read at the instant of the request; the «Vencidos» filter; the inbox order by the nearest due instant.
+  describe('the SLA in the list (ADR-0058 §4)', () => {
+    const NOW = new Date(T0 + 600 * 60_000);
+    let terms: FakeSlaTermsDirectory;
+    const clockAt = (state: SlaClockSnapshot['state'], over: Partial<SlaClockSnapshot> = {}): SlaClockSnapshot => ({ targetMinutes: 480, elapsedMinutes: 0, state, since: new Date(T0), dueAt: null, breachedAt: null, metAt: null, ...over });
+    const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [] });
+    const met = clockAt('STOPPED', { metAt: new Date(T0 + 30 * 60_000), elapsedMinutes: 30 });
+    const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => expectOk(await run(supervisor, query)).items.map((i) => i.id);
+    const walk = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < 20; pages += 1) {
+        const page = expectOk(await run(supervisor, { ...query, limit: 1, ...(cursor === undefined ? {} : { cursor }) }));
+        seen.push(...page.items.map((i) => i.id));
+        if (page.nextCursor === null) return seen;
+        cursor = page.nextCursor;
+      }
+      throw new Error('the list never ends');
+    };
+    beforeEach(() => {
+      terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn()); // every minute counts
+      list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(terms, new FakeClock(NOW)));
+    });
+
+    it('reads each clock\'s standing at the instant of the request: on time, at risk, breached, paused, met', async () => {
+      const id = await seed({ sla: slaOf(met, clockAt('RUNNING', { targetMinutes: 700, dueAt: new Date(T0 + 700 * 60_000) })) }); // 600 of 700 minutes: at risk
+      const [late, paused] = [
+        await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 480 * 60_000) })) }),
+        await seed({ sla: slaOf(met, clockAt('PAUSED', { elapsedMinutes: 100, since: new Date(T0 + 100 * 60_000) })) }),
+      ];
+      const items = expectOk(await run(supervisor, { limit: 50 })).items;
+      expect(items.find((i) => i.id === id)?.sla).toEqual({
+        firstResponse: { state: 'MET', standing: 'MET', dueAt: null, breachedAt: null, metAt: new Date(T0 + 30 * 60_000) },
+        resolution: { state: 'RUNNING', standing: 'AT_RISK', dueAt: new Date(T0 + 700 * 60_000), breachedAt: null, metAt: null },
+      });
+      expect(items.find((i) => i.id === late)?.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'BREACHED', dueAt: new Date(T0 + 480 * 60_000) });
+      expect(items.find((i) => i.id === paused)?.sla?.resolution).toEqual({ state: 'PAUSED', standing: 'PAUSED', dueAt: null, breachedAt: null, metAt: null });
+    });
+
+    it('shows no SLA for a ticket without clocks, nor for one of a product whose SLA is off now (ADR-0058 §8: no badge)', async () => {
+      const without = await seed();
+      const off = await seed({ productId: OTHER_PRODUCT, sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 480 * 60_000) })) });
+      terms.configure(OTHER_PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+      const both: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }, { productId: OTHER_PRODUCT, role: 'SUPERVISOR' }], teamIds: [] };
+      const items = expectOk(await list.execute({ actor: both, limit: 50 })).items;
+      expect(items.find((i) => i.id === without)).not.toHaveProperty('sla');
+      expect(items.find((i) => i.id === off)).not.toHaveProperty('sla');
+    });
+
+    it('lists only the breached tickets with `breached`, at the instant of the request, keeping the sort', async () => {
+      const breached = await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 480 * 60_000) })) });
+      const pausedLate = await seed({ sla: slaOf(met, clockAt('PAUSED', { breachedAt: new Date(T0 + 500 * 60_000) })) });
+      await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 900 * 60_000) })) }); // still on time
+      await seed();
+      expect((await idsOf({ breached: true })).sort()).toEqual([breached, pausedLate].sort());
+      expect(await idsOf({ breached: true, sort: 'triage' })).toEqual([breached, pausedLate]); // the running one's due instant first, then the paused one
+      expect(await idsOf({ breached: false })).toHaveLength(4); // false asks for no filter
+    });
+
+    it('orders the triage list by the nearest due instant within each priority and pages it with that key in the cursor', async () => {
+      const [later, sooner, none] = [
+        await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 900 * 60_000) })) }),
+        await seed({ sla: slaOf(clockAt('RUNNING', { dueAt: new Date(T0 + 700 * 60_000) }), clockAt('RUNNING', { dueAt: new Date(T0 + 1000 * 60_000) })) }),
+        await seed(),
+      ];
+      expect(await idsOf({ sort: 'triage' })).toEqual([sooner, later, none]);
+      const first = expectOk(await run(supervisor, { sort: 'triage', limit: 1 }));
+      expect(decodeListCursor(first.nextCursor as string).unwrap()).toMatchObject({ sort: 'triage', id: sooner, slaDueKey: new Date(T0 + 700 * 60_000) });
+      expect(await walk({ sort: 'triage' })).toEqual([sooner, later, none]);
+      expect(decodeListCursor(expectOk(await run(supervisor, { sort: 'triage', limit: 2 })).nextCursor as string).unwrap()).toMatchObject({ id: later });
+      expect(NO_SLA_DUE.getTime()).toBe(8.64e15);
     });
   });
 

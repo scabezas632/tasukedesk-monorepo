@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import { SECRET_BODY, START, ticketingWorld } from './support/ticketing-world.js';
+
+interface Row {
+  readonly id: string;
+  readonly sla?: { readonly firstResponse: { readonly state: string; readonly standing: string; readonly dueAt: string | null }; readonly resolution: { readonly standing: string } };
+}
+
+/**
+ * ADR-0058 §4 through the real app: the inbox (`sort=triage`) orders by priority and then the nearest SLA due instant, «Vencidos» (`breached=true`) keeps the
+ * breached tickets, and a row and the agent's detail carry each clock's standing, read at the instant of the request. The customer never sees it.
+ */
+describe('the SLA in the inbox (ADR-0058 §4)', () => {
+  const w = ticketingWorld();
+  const agent = async (agentId: string): Promise<Record<string, string>> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
+  const to = (iso: string) => w.clock.advance({ milliseconds: Date.parse(iso) - w.clock.now().getTime() });
+  const open = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+  const list = async (query: string): Promise<Row[]> => ((await w.as(w.http.get(`/v1/tickets?${query}`), await agent(w.sam)).expect(200)).body as { items: Row[] }).items;
+
+  it('orders by the nearest due instant, filters the breached tickets and shows the standing of each clock', async () => {
+    to('2036-06-02T14:00:00.000Z'); // Monday 10:00 in Santiago: first response (8 business hours) due 18:00 (22:00Z)
+    const first = await open();
+    to('2036-06-02T15:00:00.000Z'); // 11:00: due Tuesday 10:00 (14:00Z)
+    const second = await open();
+    to('2036-06-02T15:30:00.000Z');
+    await w.as(w.http.post(`/v1/tickets/${first}/messages`), await w.customer()).send({ body: 'Any news?' }).expect(201); // the first one waited less now
+    // The wait alone would put `second` first; the nearest due instant puts `first` first.
+    expect((await list('sort=triage')).map((r) => r.id)).toEqual([first, second]);
+
+    to('2036-06-02T22:30:00.000Z'); // 18:30: the first response of `first` breached
+    const breached = await list('breached=true&sort=triage');
+    expect(breached.map((r) => r.id)).toEqual([first]);
+    expect(breached[0]?.sla).toEqual({
+      firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2036-06-02T22:00:00.000Z', breachedAt: null, metAt: null },
+      resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: expect.any(String), breachedAt: null, metAt: null },
+    });
+    expect((await list('breached=false')).map((r) => r.id).sort()).toEqual([first, second].sort());
+    expect((await list('sort=triage')).find((r) => r.id === second)?.sla?.firstResponse.standing).toBe('AT_RISK'); // 7 of 8 hours by 18:30
+
+    const detail = (await w.as(w.http.get(`/v1/tickets/${first}`), await agent(w.sam)).expect(200)).body as Row;
+    expect(detail.sla?.firstResponse.standing).toBe('BREACHED');
+    const customerView = (await w.as(w.http.get(`/v1/tickets/${first}`), await w.customer()).expect(200)).body as Record<string, unknown>;
+    expect(customerView).not.toHaveProperty('sla');
+  });
+
+  it('refuses a breached flag that is not true or false, and an old triage cursor without its due key', async () => {
+    await w.as(w.http.get('/v1/tickets?breached=yes'), await agent(w.sam)).expect(422);
+    const old = Buffer.from(JSON.stringify(['t', START.getTime(), '00000000-0000-7000-8000-000000000001', 2])).toString('base64url');
+    await w.as(w.http.get(`/v1/tickets?sort=triage&cursor=${old}`), await agent(w.sam)).expect(422);
+  });
+});

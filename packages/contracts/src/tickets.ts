@@ -215,6 +215,27 @@ export type CustomerTicketView = z.infer<typeof customerTicketViewSchema>;
  * every message with its visibility and author. Messages are the text people wrote: they are personal data, and only agents of the
  * product that sees the ticket get them.
  */
+/**
+ * ADR-0058 §4: one customer clock of a ticket, read at the instant of the request (a standing changes with time alone, so it is never stored). `state`: RUNNING,
+ * PAUSED, MET, or STOPPED without being met (a ticket solved before its first response). `standing`: what the badge shows: ON_TIME, AT_RISK (a quarter or less of
+ * the target left), BREACHED (also while paused), PAUSED, MET or STOPPED. `dueAt` only while it runs (in the past once breached); `breachedAt` once it breached;
+ * `metAt` once met. Never the target or the minutes counted: an allowlist.
+ */
+export const ticketSlaClockSchema = z
+  .object({
+    state: z.enum(['RUNNING', 'PAUSED', 'MET', 'STOPPED']),
+    standing: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']),
+    dueAt: instant.nullable(),
+    breachedAt: instant.nullable(),
+    metAt: instant.nullable(),
+  })
+  .meta({ id: 'TicketSlaClock' });
+export type TicketSlaClock = z.infer<typeof ticketSlaClockSchema>;
+
+/** ADR-0058 §4: the two customer clocks of a ticket, the first response and the resolution. A ticket without clocks, or of a product whose SLA is off now, has none. */
+export const ticketSlaSchema = z.object({ firstResponse: ticketSlaClockSchema, resolution: ticketSlaClockSchema }).meta({ id: 'TicketSla' });
+export type TicketSla = z.infer<typeof ticketSlaSchema>;
+
 export const agentTicketViewSchema = z
   .object({
     viewer: z.literal('AGENT'),
@@ -251,6 +272,8 @@ export const agentTicketViewSchema = z
      * included: golden rule 1), and without the customer's address, like every agent view.
      */
     escalationAccess: z.literal(true).optional(),
+    /** ADR-0058 §4: the SLA badge of the detail; absent without clocks or while the product's SLA is off. */
+    sla: ticketSlaSchema.optional(),
     messages: z.array(
       z.object({
         id,
@@ -358,9 +381,10 @@ export const listTicketsQuerySchema = z.strictObject({
   assignee: z.union([id, z.literal('me'), z.literal('unassigned')]).optional(),
   /**
    * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each; `triage` is the order of
-   * the inbox of the panel: URGENT to LOW and, within each priority, the ticket that has WAITED LONGEST first (the oldest last activity, the same time since the last activity that a
-   * row shows), the id breaking a tie. A message sends a ticket behind the ones that keep waiting, so the position of a ticket under `triage` can change between two pages. Each
-   * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). `priority` and `triage` follow values that change (a change of priority; a message moves the last activity), so a ticket that changes while somebody pages can come again in a later page or be skipped: the pages of those sorts are not a snapshot, and a client shows a ticket once by its id. `newest` and `oldest` follow the creation, which never changes. SLA is not a sort yet (Phase 4: it will replace the wait).
+   * the inbox of the panel: URGENT to LOW and, within each priority, the nearest due instant of a running SLA clock first (a breached one is due in the past, so it comes first;
+   * ADR-0058 §4), then the tickets without a running clock with the one that has WAITED LONGEST first (the oldest last activity), the id breaking a tie. A message or a change of
+   * the clocks moves a ticket, so the position of a ticket under `triage` can change between two pages. Each
+   * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). `priority` and `triage` follow values that change (a change of priority; a message moves the last activity), so a ticket that changes while somebody pages can come again in a later page or be skipped: the pages of those sorts are not a snapshot, and a client shows a ticket once by its id. `newest` and `oldest` follow the creation, which never changes.
    */
   sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
@@ -383,6 +407,11 @@ export const listTicketsQuerySchema = z.strictObject({
    * when it was discarded (`discard`). `false` is the normal list. A query string is text, so it is the word.
    */
   discarded: z.enum(['true', 'false']).optional(),
+  /**
+   * ADR-0058 §4, «Vencidos»: `true` lists only the tickets with a customer clock breached at the instant of the request (a running clock past its due instant, or a paused one
+   * that breached; never a met one). `false` is no filter. Optional: a client that does not send it lists as before.
+   */
+  breached: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().min(1).max(200).optional(),
 }); // no component of its own: the document expands the properties of a query schema into the parameters of the operation
@@ -417,6 +446,8 @@ export const ticketListItemSchema = z
      * the ones the ticket had when it was discarded, as in the agent view.
      */
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
+    /** ADR-0058 §4: the SLA badge of the row; absent without clocks or while the product's SLA is off. */
+    sla: ticketSlaSchema.optional(),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

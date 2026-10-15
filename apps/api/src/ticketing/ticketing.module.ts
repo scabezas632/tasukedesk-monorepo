@@ -84,6 +84,7 @@ import { AddCustomerMessage } from './application/add-customer-message.js';
 import { NoteSlaNotice } from './application/note-sla-notice.js';
 import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
+import { TicketSlaReadout } from './application/ticket-sla-readout.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
 import { RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
@@ -394,9 +395,10 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTeamsReader) => new ListTickets(reader, topics, policy, escalations),
-      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER],
+      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTeamsReader, sla: TicketSlaReadout) => new ListTickets(reader, topics, policy, escalations, sla),
+      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TicketSlaReadout],
     },
+    { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
     // Golden rule 6 and ADR-0053 §4: the real reader of the escalations context; ADR-0055 §6: the teams that read a ticket through an escalation.
     { provide: OPEN_ESCALATIONS_READER, useExisting: ESCALATION_TICKET_READER },
@@ -435,9 +437,17 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: GetTicket,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository, channelCheck: CustomerChannelCheck, escalatedTeams: EscalatedTeamsReader) =>
-        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER],
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        statuses: StatusDirectory,
+        policy: TicketAccessPolicy,
+        attachments: AttachmentRepository,
+        channelCheck: CustomerChannelCheck,
+        escalatedTeams: EscalatedTeamsReader,
+        sla: TicketSlaReadout,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_SLA_DUE } from '../../domain/ticket-sla.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
@@ -40,7 +41,9 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
     ['newest', { sort: 'newest', createdAt: AT, id: ID }],
     ['oldest', { sort: 'oldest', createdAt: AT, id: ID }],
     ['priority', { sort: 'priority', createdAt: AT, id: ID, priorityRank: 2 }],
-    ['triage', { sort: 'triage', createdAt: AT, id: ID, priorityRank: 1 }], // `createdAt` is the instant the sort orders by: the last activity, for triage
+    // `createdAt` is the instant the sort orders by: the last activity, for triage; and the nearest due instant of a running SLA clock (ADR-0058 §4)
+    ['triage', { sort: 'triage', createdAt: AT, id: ID, priorityRank: 1, slaDueKey: new Date('2026-06-02T09:00:00.000Z') }],
+    ['triage, a ticket without a running clock', { sort: 'triage', createdAt: AT, id: ID, priorityRank: 3, slaDueKey: NO_SLA_DUE }],
   ] as const)('comes back as the sort, the instant, the id and (by priority) the rank it was made from: %s', (_, cursor) => {
     const text = encodeListCursor(cursor);
     expect(text).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -48,7 +51,7 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
   });
 
   it('is a different cursor for each sort, even over the same ticket', () => {
-    const texts = [encodeListCursor({ sort: 'newest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'oldest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'priority', createdAt: AT, id: ID, priorityRank: 0 }), encodeListCursor({ sort: 'triage', createdAt: AT, id: ID, priorityRank: 0 })];
+    const texts = [encodeListCursor({ sort: 'newest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'oldest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'priority', createdAt: AT, id: ID, priorityRank: 0 }), encodeListCursor({ sort: 'triage', createdAt: AT, id: ID, priorityRank: 0, slaDueKey: AT })];
     expect(new Set(texts).size).toBe(4);
   });
 
@@ -64,7 +67,10 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
     ['a rank on a sort that has none', raw(['newest', AT.getTime(), ID, 1])],
     ['a triage cursor without its rank', raw(['t', AT.getTime(), ID])],
     ['a triage rank outside the four', raw(['t', AT.getTime(), ID, 4])],
-    ['a triage cursor with a keyset of another sort in it', raw(['t', AT.getTime(), ID, 1, 2])],
+    ['a triage cursor without its due key (made before ADR-0058 §4)', raw(['t', AT.getTime(), ID, 1])],
+    ['a triage due key that is not an instant', raw(['t', AT.getTime(), ID, 1, 'soon'])],
+    ['a triage due key past the last instant', raw(['t', AT.getTime(), ID, 1, 8.64e15 + 1])],
+    ['a triage cursor with a key too many', raw(['t', AT.getTime(), ID, 1, AT.getTime(), 2])],
     ['an id that is not a UUID', raw(['oldest', AT.getTime(), 'IBU-1'])],
     ['an instant that is negative', raw(['newest', -1, ID])],
     ['an object', raw({ s: 'newest' })],

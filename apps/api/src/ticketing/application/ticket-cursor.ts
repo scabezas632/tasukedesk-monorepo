@@ -37,15 +37,15 @@ export function decodeTicketCursor(text: string): Option<TicketCursor> {
   return canonical === undefined ? None : Some({ createdAt: new Date(instant), id: canonical });
 }
 
-/** The orders of the agents' list. SLA is not one yet (Phase 4). */
+/** The orders of the agents' list. `triage` orders by the SLA too (ADR-0058 §4). */
 export type TicketSort = 'newest' | 'oldest' | 'priority' | 'triage';
 export const TICKET_SORTS: readonly TicketSort[] = Object.freeze(['newest', 'oldest', 'priority', 'triage']);
 export const isTicketSort = (value: string): value is TicketSort => (TICKET_SORTS as readonly string[]).includes(value);
 
 /**
- * Where a page of the agents' list ended, for the sort it was asked in. Every sort is a keyset on values that no write changes: `newest` and `oldest` on `(createdAt, id)` (in
- * opposite directions), `priority` on `(priorityRank, createdAt, id)` (the rank ascending, the rest newest first) and `triage` on `(priorityRank, lastMessageAt, id)` (all ascending: the
- * ticket that has waited longest first). The cursor carries its sort, so one from another sort
+ * Where a page of the agents' list ended, for the sort it was asked in. `newest` and `oldest` are keysets on `(createdAt, id)` (in opposite directions), `priority` on
+ * `(priorityRank, createdAt, id)` (the rank ascending, the rest newest first) and `triage` on `(priorityRank, slaDueKey, lastMessageAt, id)` (all ascending: the nearest due instant of a
+ * running SLA clock first, ADR-0058 §4, then the ticket that has waited longest). The cursor carries its sort, so one from another sort
  * is refused instead of being read as something it is not. Unsigned on purpose, as `TicketCursor`: it only chooses where to start.
  */
 export interface ListCursor {
@@ -55,6 +55,8 @@ export interface ListCursor {
   readonly id: string;
   /** Only for `priority` and `triage`: the rank (`PRIORITY_RANK`) of its last ticket. */
   readonly priorityRank?: number;
+  /** Only for `triage`: the due key of its last ticket (`slaDueKeyOf`: the nearest due instant of a running clock, or `NO_SLA_DUE`). */
+  readonly slaDueKey?: Date;
 }
 
 const SORT_CODE: Readonly<Record<TicketSort, string>> = { newest: 'n', oldest: 'o', priority: 'p', triage: 't' };
@@ -64,6 +66,7 @@ const MAX_RANK = Math.max(...Object.values(PRIORITY_RANK));
 export function encodeListCursor(cursor: ListCursor): string {
   const keys: unknown[] = [SORT_CODE[cursor.sort], cursor.createdAt.getTime(), cursor.id];
   if (HAS_RANK.includes(cursor.sort)) keys.push(cursor.priorityRank);
+  if (cursor.sort === 'triage') keys.push(cursor.slaDueKey?.getTime());
   return Buffer.from(JSON.stringify(keys)).toString('base64url');
 }
 
@@ -79,13 +82,17 @@ export function decodeListCursor(text: string): Option<ListCursor> {
     return None;
   }
   if (!Array.isArray(parsed)) return None;
-  const [code, instant, id, rank, ...extra] = parsed as unknown[];
+  const [code, instant, id, rank, ...rest] = parsed as unknown[];
   const sort = (Object.keys(SORT_CODE) as TicketSort[]).find((candidate) => SORT_CODE[candidate] === code);
+  // ADR-0058 §4: a triage cursor ends with the due key of its last ticket; a cursor of before it has none and has no place in the order any more.
+  const [due, ...extra] = sort === 'triage' ? rest : [undefined, ...rest];
   if (sort === undefined || extra.length > 0) return None;
   if (typeof instant !== 'number' || !Number.isInteger(instant) || instant < 0 || instant > MAX_INSTANT) return None;
   const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
   if (canonical === undefined) return None;
   if (!HAS_RANK.includes(sort)) return rank === undefined ? Some({ sort, createdAt: new Date(instant), id: canonical }) : None;
   if (typeof rank !== 'number' || !Number.isInteger(rank) || rank < 0 || rank > MAX_RANK) return None;
-  return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank });
+  if (sort !== 'triage') return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank });
+  if (typeof due !== 'number' || !Number.isInteger(due) || due < 0 || due > MAX_INSTANT) return None;
+  return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank, slaDueKey: new Date(due) });
 }

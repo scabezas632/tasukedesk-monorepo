@@ -19,6 +19,7 @@ import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
 
 /** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
 export interface AttachmentView {
@@ -87,6 +88,8 @@ export interface AgentTicketView {
   readonly mailboxReadOnly?: true;
   /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
   readonly escalationAccess?: true;
+  /** ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. */
+  readonly sla?: TicketSlaView;
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -132,6 +135,8 @@ export class GetTicket {
     private readonly logger?: AppLogger,
     /** The teams the escalations of a ticket are at (ADR-0055 §6); without it, nobody reads a ticket through an escalation. */
     private readonly escalatedTeams?: EscalatedTeamsReader,
+    /** ADR-0058 §4: the SLA badge of the detail, for agents; without it, no view shows one. */
+    private readonly sla?: TicketSlaReadout,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -188,6 +193,7 @@ export class GetTicket {
     }
     const files = await this.filesOf(thread, 'AGENT');
     const readOnly = await this.readOnly(snapshot);
+    const sla = snapshot.sla === null || this.sla === undefined ? undefined : (await this.sla.viewerFor([snapshot.productId]))(snapshot.productId, snapshot.sla);
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -210,6 +216,7 @@ export class GetTicket {
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
+      ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
         const { id, visibility, author, body, createdAt, reply, email } = message.toSnapshot();
         return {

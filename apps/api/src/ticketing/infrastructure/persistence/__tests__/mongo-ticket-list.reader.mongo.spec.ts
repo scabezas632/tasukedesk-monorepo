@@ -7,6 +7,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { NO_SLA_DUE } from '../../../domain/ticket-sla.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -107,6 +108,8 @@ describe('MongoTicketListReader', () => {
         ...(i % 10 === 3 ? { contact: { ...(base['contact'] as object), companyId: toBinary(PLAN_COMPANY) } } : {}),
         createdAt: at,
         lastMessageAt: at,
+        // ADR-0058 §4: one ticket in eight has a running clock, due an hour and a half after it opened; the plans of «Vencidos» run at PLAN_NOW.
+        ...(i % 8 === 0 ? { slaDueKey: new Date(at.getTime() + 90 * 60_000), slaBreachAt: new Date(at.getTime() + 90 * 60_000) } : {}),
       });
     }
     for (let i = 0; i < 2; i += 1) docs.push({ ...base, _id: toBinary(ids.next()), number: `IBU-${2000 + i}`, productId: toBinary(PRODUCT_B), contactId: toBinary(PLAN_CONTACT), createdAt: new Date(PLAN_BASE + i * 60_000), lastMessageAt: new Date(PLAN_BASE + i * 60_000) });
@@ -201,6 +204,7 @@ describe('MongoTicketListReader', () => {
     const asAgent: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_1, TEAM_2] };
     const mixed: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3] };
     const after = { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' };
+    const PLAN_NOW = new Date(PLAN_BASE + 120 * 60_000); // the clocks of the first half-hour of tickets breached: a handful among the 122
 
     const plan = async (criteria: Omit<TicketListCriteria, 'limit'>): Promise<string> => {
       const filter = ticketListFilter({ ...criteria, limit: 25 });
@@ -236,8 +240,13 @@ describe('MongoTicketListReader', () => {
       ['by triage, as an agent of their teams', { scope: asAgent, sort: 'triage' }],
       ['by triage, the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }],
       ['by triage, one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }],
-      ['the second page by triage', { scope: everything, sort: 'triage', after: { ...after, priorityRank: 1 } }],
-      ['the second page by triage, as an agent of their teams', { scope: asAgent, sort: 'triage', after: { ...after, priorityRank: 2 } }],
+      ['the second page by triage', { scope: everything, sort: 'triage', after: { ...after, priorityRank: 1, slaDueKey: NO_SLA_DUE } }],
+      ['the second page by triage, as an agent of their teams', { scope: asAgent, sort: 'triage', after: { ...after, priorityRank: 2, slaDueKey: new Date(PLAN_BASE) } }],
+      // ADR-0058 §4, «Vencidos»: a range on when each ticket breaches, through the partial indexes of its scope.
+      ['the breached tickets, as a supervisor', { scope: everything, breachedAsOf: PLAN_NOW }],
+      ['the breached tickets, as an agent of their teams', { scope: asAgent, breachedAsOf: PLAN_NOW }],
+      ['the breached tickets of one product, by triage', { scope: everything, productId: PRODUCT_A, sort: 'triage', breachedAsOf: PLAN_NOW }],
+      ['the breached tickets of the personal inbox, by triage', { scope: asAgent, assignee: { agentId: ADA }, sort: 'triage', breachedAsOf: PLAN_NOW }],
       ['the discarded tickets by triage', { scope: everything, discarded: true, sort: 'triage' }],
       ['the filter by priority', { scope: everything, priority: 'URGENT' }],
       ['the filter by topic, in one product', { scope: everything, productId: PRODUCT_A, topicIds: ['00000000-0000-7000-8000-0000000000f1'] }],
@@ -254,9 +263,9 @@ describe('MongoTicketListReader', () => {
 
     // The triage sort reads in order through the index of its scope, with no sort stage and, for one product, the one that leads with the product.
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
-      ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'tenantId_1_productId_1_priorityRank_1_lastMessageAt_1__id_1'],
-      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'tenantId_1_assigneeId_1_priorityRank_1_lastMessageAt_1__id_1'],
-      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'tenantId_1_ownerTeamId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'tenantId_1_productId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'tenantId_1_assigneeId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'tenantId_1_ownerTeamId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
     ])('by triage, %s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -300,6 +309,22 @@ describe('MongoTicketListReader', () => {
       expect(text).not.toContain('COLLSCAN');
     });
 
+    // «Vencidos» reads the breached tickets through the index on when they breach, not the product's tickets one by one.
+    it.each<[string, TicketVisibilityScope]>([
+      ['a supervisor', everything],
+      ['an agent of their teams', asAgent],
+    ])('reads only a few more documents than the breached tickets it answers, for %s', async (_, scope) => {
+      await seedForPlans();
+      const filter = ticketListFilter({ scope, breachedAsOf: PLAN_NOW, limit: 25 });
+      const explained = (await tickets.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS.newest, limit: 26 }).explain('executionStats')) as {
+        queryPlanner: { winningPlan: unknown };
+        executionStats: { totalDocsExamined: number; nReturned: number };
+      };
+      expect(JSON.stringify(explained.queryPlanner.winningPlan)).toContain('slaBreachAt');
+      expect(explained.executionStats.nReturned).toBeGreaterThan(0);
+      expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(explained.executionStats.nReturned * 3);
+    });
+
     it('answers the history of a customer without a product through an index too, never a scan', async () => {
       await seedForPlans();
       const text = await plan({ scope: everything, contactId: PLAN_CONTACT });
@@ -317,9 +342,11 @@ describe('MongoTicketListReader', () => {
         { tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
         { tenantId: 1, ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
         { tenantId: 1, assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
-        { tenantId: 1, productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, then the longest wait
-        { tenantId: 1, ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
-        { tenantId: 1, assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, productId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, the nearest due, the longest wait
+        { tenantId: 1, ownerTeamId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, assigneeId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, productId: 1, slaBreachAt: 1 }, // ADR-0058 §4: «Vencidos»
+        { tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 },
         { tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
         { tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
         { tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company

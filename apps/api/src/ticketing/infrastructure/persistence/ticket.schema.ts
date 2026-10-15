@@ -67,6 +67,10 @@ export interface TicketDoc extends VersionedDoc {
    */
   /** `noticesSent` is absent on a ticket stored before the SLA notices (ADR-0058 §5): none handled. */
   sla?: { pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc; noticesSent?: string[] } | null;
+  /** ADR-0058 §4: the nearest due instant of a running clock, or `NO_SLA_DUE` (the `triage` order). Derived from `sla` on every save. */
+  slaDueKey?: Date;
+  /** ADR-0058 §4: when the ticket is or will be breached (`slaBreachAtOf`), `null` when no clock runs or waits (the «Vencidos» filter). Derived from `sla`. */
+  slaBreachAt?: Date | null;
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -190,6 +194,8 @@ export const TicketSchema = new Schema<TicketDoc>(
     origin: { type: OriginSchema, required: false, default: null },
     pii: { type: TicketPiiSchema, required: false },
     sla: { type: SlaSchema, required: false, default: null },
+    slaDueKey: { type: Date, required: false },
+    slaBreachAt: { type: Date, required: false, default: null },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -226,12 +232,16 @@ TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, 
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 });
-// The sort by triage (the inbox of the panel): URGENT first and, within each priority, the ticket that has waited longest, which is the oldest last activity. The same three scopes
-// as the sort by priority, with the rank and then the last activity ascending (and the id, which makes the order total). Unlike the creation, the last activity changes with every
-// message, so each message also moves the ticket in these three indexes: the price of an inbox that is in the order people work it. SLA ordering (Phase 4) will replace the wait.
-TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
-TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
-TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+// The sort by triage (the inbox of the panel, ADR-0058 §4): URGENT first and, within each priority, the nearest due instant of a running SLA clock (`slaDueKey`, the latest instant
+// when none runs), then the ticket that has waited longest (the oldest last activity), and the id, which makes the order total. The same three scopes as the sort by priority.
+// Unlike the creation, the due key and the last activity change with the clocks and with every message, so those writes also move the ticket in these three indexes: the price
+// of an inbox in the order people work it.
+TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
+// «Vencidos» (ADR-0058 §4): the tickets breached by now are a range on `slaBreachAt` after the scope's equality. PARTIAL: only tickets with a clock that runs or waits are in it.
+TicketSchema.index({ tenantId: 1, productId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
 // The triage queue (ADR-0018): a ticket in triage has no product, owner team or assignee, so no index above serves it. A PARTIAL index of its own holds only
 // the tickets in PENDING_TRIAGE (a handful at any time), in the `triage` order of the inbox (URGENT first, then the oldest last activity), so a page reads in order.
 TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, { partialFilterExpression: { state: 'PENDING_TRIAGE' } });

@@ -7,6 +7,7 @@ import { TriageNotAllowedError } from '../domain/triage.errors.js';
 import { pageOf } from './list-tickets.js';
 import type { TriageQueueReader, TriageTicketRow } from './ports/triage-queue.reader.js';
 import { decodeListCursor, encodeListCursor } from './ticket-cursor.js';
+import { NO_SLA_DUE } from '../domain/ticket-sla.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
 export interface ListTriageTicketsQuery {
@@ -50,7 +51,9 @@ export class ListTriageTickets {
     const last = items[items.length - 1];
     return Ok({
       items,
-      nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort: 'triage', createdAt: last.lastMessageAt, id: last.id, priorityRank: PRIORITY_RANK[last.priority] }) : null,
+      // A ticket in triage has no product and so no SLA clock: its due key is the one of a ticket without a running clock (ADR-0058 §4).
+      nextCursor:
+        rows.length > limit && last !== undefined ? encodeListCursor({ sort: 'triage', createdAt: last.lastMessageAt, id: last.id, priorityRank: PRIORITY_RANK[last.priority], slaDueKey: NO_SLA_DUE }) : null,
     });
   }
 }

@@ -1,5 +1,6 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
@@ -32,7 +33,7 @@ export interface TicketListCriteria {
   readonly ownerTeamId?: string;
   readonly statusCategory?: StatusCategory;
   readonly assignee?: AssigneeFilter;
-  /** The order: `newest` when it is not given. SLA is not one yet (Phase 4). */
+  /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4). */
   readonly sort?: TicketSort;
   readonly priority?: TicketPriority;
   /** The tickets whose topic is one of these (ADR-0042: a topic alone, or a topic with its subtopics). Empty: none. */
@@ -45,8 +46,16 @@ export interface TicketListCriteria {
   readonly number?: string;
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. The scope and the filters are the same; the status filters read the place the ticket had. */
   readonly discarded?: boolean;
-  /** Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is only for `priority`. */
-  readonly after?: TicketCursor & { readonly priorityRank?: number };
+  /**
+   * ADR-0058 §4, «Vencidos»: only the tickets breached at this instant (`slaBreachAtOf` at or before it): a running clock past its due instant, or a paused
+   * clock that breached.
+   */
+  readonly breachedAsOf?: Date;
+  /**
+   * Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is for `priority` and `triage`; `slaDueKey` (`slaDueKeyOf`)
+   * is for `triage`, which has no place to start without it.
+   */
+  readonly after?: TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
   /** The most rows to answer, in the order of `sort`. */
   readonly limit: number;
 }
@@ -77,6 +86,8 @@ export interface TicketListRow {
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024); `null` for a ticket in a workflow. Of a discarded ticket `statusId` and `statusCategory` are the ones it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  /** The customer SLA clocks as stored (ADR-0058), `null` without them: the use case reads their standing at the instant of the request, never the store. */
+  readonly sla: TicketSlaSnapshot | null;
 }
 
 /**
