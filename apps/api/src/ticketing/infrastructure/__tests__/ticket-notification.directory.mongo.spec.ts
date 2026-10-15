@@ -90,10 +90,10 @@ describe('TicketNotificationDirectory', () => {
     return ticket;
   };
 
-  it('finds a ticket by any spelling of its id with its number, product and assignee, and nothing else', async () => {
+  it('finds a ticket by any spelling of its id with its number, product, owner team and assignee, and nothing else', async () => {
     const ticket = await open(PRODUCT, HELP_DESK);
     const found = await directory.find(ticket.id.toUpperCase());
-    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, assigneeId: null });
+    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null });
     expect((await directory.find('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
     expect((await directory.find('not-an-id')).isNone()).toBe(true);
   });

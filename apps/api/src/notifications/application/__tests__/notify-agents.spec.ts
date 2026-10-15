@@ -8,6 +8,20 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { NotificationsNotAllowedError } from '../../domain/notification.errors.js';
 import { NotificationPolicy } from '../notification.policy.js';
 import { NotifyAgents } from '../notify-agents.js';
+import type { HelpDeskSupervisorDirectory } from '../ports/help-desk-supervisor.directory.js';
+
+/** The SUPERVISORs and above of each team in its product, as the test sets them; it remembers what it was asked. */
+class FakeHelpDeskSupervisors implements HelpDeskSupervisorDirectory {
+  readonly asked: Array<[string, string]> = [];
+  private readonly byTeam = new Map<string, readonly string[]>();
+  set(teamId: string, agentIds: readonly string[]): void {
+    this.byTeam.set(teamId, agentIds);
+  }
+  supervisorsOf(teamId: string, productId: string): Promise<readonly string[]> {
+    this.asked.push([teamId, productId]);
+    return Promise.resolve(this.byTeam.get(teamId) ?? []);
+  }
+}
 
 const ADA = '00000000-0000-7000-8000-0000000000a1';
 const SAM = '00000000-0000-7000-8000-0000000000a2';
@@ -22,13 +36,15 @@ describe('NotifyAgents', () => {
   let store: InMemoryAgentNotifications;
   let tickets: FakeNotifiedTickets;
   let notify: NotifyAgents;
+  let supervisors: FakeHelpDeskSupervisors;
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-13T10:00:00.000Z'));
     store = new InMemoryAgentNotifications();
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: ADA });
-    notify = new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() });
+    supervisors = new FakeHelpDeskSupervisors();
+    notify = new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator(), supervisors });
   });
 
   it('tells the assignee that a supervisor gave them the ticket: one unread notice with the ticket number and product', async () => {
@@ -84,5 +100,31 @@ describe('NotifyAgents', () => {
     const agent = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: SAM, tenantAdmin: true, memberships: [], teamIds: [] } as const;
     expectErr(await notify.execute({ actor: agent, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }), NotificationsNotAllowedError);
     expect(store.all()).toEqual([]);
+  });
+
+  describe('SLA notices (ADR-0058 §5)', () => {
+    const UNASSIGNED = '00000000-0000-7000-8000-0000000000f4';
+    const GRACE = '00000000-0000-7000-8000-0000000000a3';
+
+    it('tells the assignee which clock is at risk, with the ticket number and product only, without asking for supervisors', async () => {
+      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'SLA_AT_RISK', ticketId: TICKET, clock: 'FIRST_RESPONSE' } }))).toEqual({ recipients: 1 });
+      expect(store.all()).toEqual([
+        expect.objectContaining({ recipientId: ADA, kind: 'SLA_AT_RISK', slaClock: 'FIRST_RESPONSE', ticketId: TICKET, ticketNumber: 'IBU-7', productId: PRODUCT, sourceEventId: EVENT }),
+      ]);
+      expect(supervisors.asked).toEqual([]);
+    });
+
+    it('tells the supervisors of the help desk that owns a ticket nobody has that a clock breached', async () => {
+      tickets.add({ id: UNASSIGNED, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null });
+      supervisors.set(TEAM, [SAM, GRACE]);
+      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'SLA_BREACHED', ticketId: UNASSIGNED, clock: 'RESOLUTION' } }))).toEqual({ recipients: 2 });
+      expect(supervisors.asked).toEqual([[TEAM, PRODUCT]]);
+      expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock]).sort()).toEqual([[GRACE, 'SLA_BREACHED', 'RESOLUTION'], [SAM, 'SLA_BREACHED', 'RESOLUTION']].sort());
+    });
+
+    it('other kinds carry no clock', async () => {
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }));
+      expect(store.all()[0]?.slaClock).toBeNull();
+    });
   });
 });

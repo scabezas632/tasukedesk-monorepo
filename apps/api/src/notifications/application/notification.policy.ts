@@ -1,4 +1,5 @@
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
+import type { NotificationSlaClock } from '../domain/agent-notification.js';
 import type { NotifiedTicket } from './ports/notified-ticket.directory.js';
 
 /**
@@ -13,7 +14,15 @@ export type NotificationFact =
   /** An escalation was opened, or redirected, to a team (`escalations.escalation-opened` / `-redirected`). The caller reads the active members of the TARGET team. */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
   /** A step of an escalation of the ticket the help desk must hear of (ADR-0056 §2): information requested, resolved, returned. `by` is the actor of the event. */
-  | { readonly kind: EscalationStepKind; readonly ticket: NotifiedTicket; readonly by: ActorSummary };
+  | { readonly kind: EscalationStepKind; readonly ticket: NotifiedTicket; readonly by: ActorSummary }
+  /**
+   * A customer clock of the ticket is at risk or breached (`ticketing.sla-at-risk` / `-breached`, ADR-0058 §5). The caller reads the SUPERVISORs and above of
+   * the help desk that owns the ticket when nobody has it (empty otherwise: they are not asked).
+   */
+  | { readonly kind: SlaNoticeKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly supervisorIds: readonly string[] };
+
+/** The SLA notices (ADR-0058 §5). */
+export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
 
 /** The escalation steps told to the agent the ticket is assigned to (ADR-0056 §2). */
 export type EscalationStepKind = 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED';
@@ -28,6 +37,8 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - A public customer message: the agent the ticket is assigned to, if any.
  * - An escalation opened (or redirected) to a team: every active member of that team, except whoever did it.
  * - An escalation of the ticket asks for information, is resolved or is returned: the agent the ticket is assigned to, if any, unless they did it (ADR-0056 §2).
+ * - A customer clock of the ticket is at risk or breached: the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help
+ *   desk (ADR-0058 §5, ADR-0025).
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -46,6 +57,9 @@ export class NotificationPolicy {
         const { assigneeId } = fact.ticket;
         return assigneeId === null || isActor(fact.by, assigneeId) ? [] : [assigneeId];
       }
+      case 'SLA_AT_RISK':
+      case 'SLA_BREACHED':
+        return fact.ticket.assigneeId === null ? [...new Set(fact.supervisorIds)] : [fact.ticket.assigneeId];
     }
   }
 }

@@ -7,6 +7,8 @@ export interface NotifiedTicket {
   readonly number: string;
   /** `null` for a ticket in triage (ADR-0018): it has no product yet. */
   readonly productId: string | null;
+  /** The help desk that owns it (ADR-0025); `null` in triage. Whose supervisors hear of its SLA when nobody has it (ADR-0058 §5). */
+  readonly ownerTeamId: string | null;
   readonly assigneeId: string | null;
 }
 

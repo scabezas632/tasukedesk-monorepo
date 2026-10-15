@@ -21,6 +21,13 @@ describe('agentNotificationSchema', () => {
     for (const kind of ['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0056 §2
   });
 
+  it('carries the clock of an SLA notice (ADR-0058 §5), null for the other kinds, and refuses a clock it does not know', () => {
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'SLA_AT_RISK', slaClock: 'FIRST_RESPONSE' })).toMatchObject({ kind: 'SLA_AT_RISK', slaClock: 'FIRST_RESPONSE' });
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' }).slaClock).toBe('RESOLUTION');
+    expect(agentNotificationSchema.parse({ ...aNotice, slaClock: null }).slaClock).toBeNull();
+    expect(agentNotificationSchema.safeParse({ ...aNotice, kind: 'SLA_BREACHED', slaClock: 'TAKE' }).success).toBe(false);
+  });
+
   // A response schema is an allowlist: whatever a use case hands over by mistake (a body, an address, the recipient) never leaves.
   it('strips what it does not declare', () => {
     expect(JSON.stringify(agentNotificationSchema.parse({ ...aNotice, recipientId: ID, body: 'secret', email: 'jane@acme.test' }))).not.toMatch(/recipientId|secret|jane/);

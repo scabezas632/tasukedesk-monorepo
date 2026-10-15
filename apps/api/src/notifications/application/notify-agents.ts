@@ -6,7 +6,9 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
-import type { EscalationStepKind, NotificationFact, NotificationPolicy } from './notification.policy.js';
+import type { NotificationSlaClock } from '../domain/agent-notification.js';
+import type { EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
+import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
 
 /** The event that may deserve notices, as its handler reads it: ids and facts only. */
@@ -19,7 +21,9 @@ export type NotificationTrigger =
    */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
   /** A step of an escalation of the ticket that its assignee hears of (ADR-0056 §2); the ticket says who that is. */
-  | { readonly kind: EscalationStepKind; readonly ticketId: string; readonly by: ActorSummary };
+  | { readonly kind: EscalationStepKind; readonly ticketId: string; readonly by: ActorSummary }
+  /** A customer clock of the ticket is at risk or breached (ADR-0058 §5). */
+  | { readonly kind: SlaNoticeKind; readonly ticketId: string; readonly clock: NotificationSlaClock };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -37,9 +41,11 @@ export interface NotifyAgentsDeps {
   readonly policy: NotificationPolicy;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /** Who supervises the help desk of a ticket nobody has (ADR-0058 §5). Without it, an SLA notice of such a ticket reaches nobody. */
+  readonly supervisors?: HelpDeskSupervisorDirectory;
 }
 
-function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket): NotificationFact {
+function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisorIds: readonly string[]): NotificationFact {
   switch (trigger.kind) {
     case 'TICKET_ASSIGNED':
       return { kind: 'TICKET_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by };
@@ -51,11 +57,15 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket): Notificat
     case 'ESCALATION_RESOLVED':
     case 'ESCALATION_RETURNED':
       return { kind: trigger.kind, ticket, by: trigger.by };
+    case 'SLA_AT_RISK':
+    case 'SLA_BREACHED':
+      return { kind: trigger.kind, ticket, clock: trigger.clock, supervisorIds };
   }
 }
 
 /**
- * Records the personal notices an event deserves (SP-17): the policy says who, this stores one unread notice per recipient. Idempotent per recipient and event, so a
+ * Records the personal notices an event deserves (SP-17): the policy says who, this stores one unread notice per recipient. For an SLA notice of a ticket nobody
+ * has, it reads the supervisors of the ticket's help desk first (ADR-0058 §5). Idempotent per recipient and event, so a
  * redelivered event changes nothing. A ticket in triage gets none: it has no product, and nobody could open it from the bell (its own queue shows it).
  */
 export class NotifyAgents {
@@ -68,15 +78,23 @@ export class NotifyAgents {
     const ticket = found.unwrap();
     const { productId } = ticket;
     if (productId === null) return Ok({ recipients: 0 });
-    const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket));
+    const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
+    const slaClock = command.trigger.kind === 'SLA_AT_RISK' || command.trigger.kind === 'SLA_BREACHED' ? command.trigger.clock : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
-        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, sourceEventId: command.sourceEventId },
+        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, sourceEventId: command.sourceEventId },
         now,
       );
       await this.deps.notifications.add(notice);
     }
     return Ok({ recipients: recipients.length });
+  }
+
+  /** ADR-0058 §5: the SUPERVISORs and above of the help desk that owns a ticket nobody has, for an SLA notice only; asked of nobody otherwise. */
+  private async supervisorsFor(trigger: NotificationTrigger, ticket: NotifiedTicket, productId: string): Promise<readonly string[]> {
+    if (trigger.kind !== 'SLA_AT_RISK' && trigger.kind !== 'SLA_BREACHED') return [];
+    if (ticket.assigneeId !== null || ticket.ownerTeamId === null || this.deps.supervisors === undefined) return [];
+    return this.deps.supervisors.supervisorsOf(ticket.ownerTeamId, productId);
   }
 }

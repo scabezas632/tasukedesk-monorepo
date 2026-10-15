@@ -9,6 +9,7 @@ const input = {
   ticketId: '00000000-0000-7000-8000-0000000000f1',
   ticketNumber: 'IBU-1042',
   productId: '00000000-0000-7000-8000-0000000000e2',
+  slaClock: null,
   sourceEventId: '00000000-0000-7000-8000-0000000000e1',
 } as const;
 
@@ -23,7 +24,7 @@ describe('AgentNotification', () => {
 
   it('keeps only ids, the number of the ticket and the kind: nothing a person wrote', () => {
     const notice = AgentNotification.create(input, AT);
-    expect(Object.keys(notice).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'sourceEventId', 'ticketId', 'ticketNumber']);
+    expect(Object.keys(notice).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'slaClock', 'sourceEventId', 'ticketId', 'ticketNumber']);
   });
 
   it('is read once: reading it again keeps the first instant', () => {

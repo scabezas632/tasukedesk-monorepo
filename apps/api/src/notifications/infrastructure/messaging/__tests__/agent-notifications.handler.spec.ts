@@ -43,9 +43,9 @@ describe('AgentNotificationsHandler', () => {
     handler = new AgentNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }));
   });
 
-  it('has a stable inbox name and listens to assignments and public customer messages only', () => {
+  it('has a stable inbox name and listens to assignments, public customer messages and SLA notices only', () => {
     expect(handler.consumer).toBe('notifications-agent');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added', 'ticketing.sla-at-risk', 'ticketing.sla-breached']);
   });
 
   it('turns ticket-assigned into a notice for the assignee, with the actor of the event as who assigned it', async () => {
@@ -61,6 +61,14 @@ describe('AgentNotificationsHandler', () => {
   it('turns customer-message-added into a notice for the assignee of the ticket', async () => {
     await handler.handle(envelope('ticketing.customer-message-added', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' }, { type: 'CONTACT', id: 'c' } as never));
     expect(store.all().map((n) => [n.recipientId, n.kind])).toEqual([[ADA, 'CUSTOMER_MESSAGE']]);
+  });
+
+  it.each([
+    ['ticketing.sla-at-risk', 'SLA_AT_RISK'],
+    ['ticketing.sla-breached', 'SLA_BREACHED'],
+  ])('turns %s into a notice of %s for the assignee, naming the clock (ADR-0058 §5)', async (type, kind) => {
+    await handler.handle(envelope(type, { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, { type: 'SYSTEM', id: 'sla-notice' } as never));
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock])).toEqual([[ADA, kind, 'RESOLUTION']]);
   });
 
   it('fails for good on a payload that breaks its contract, without echoing it', async () => {

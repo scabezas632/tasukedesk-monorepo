@@ -11,6 +11,7 @@ const rowOf = (notice: AgentNotification): AgentNotificationRow => ({
   ticketId: notice.ticketId,
   ticketNumber: notice.ticketNumber,
   productId: notice.productId,
+  slaClock: notice.slaClock,
   createdAt: notice.createdAt,
   readAt: notice.readAt,
 });

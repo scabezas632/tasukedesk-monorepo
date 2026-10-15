@@ -4,9 +4,7 @@ import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
 
-interface StoredTicket extends NotifiedTicket {
-  readonly ownerTeamId: string | null;
-}
+type StoredTicket = NotifiedTicket;
 
 /**
  * What the notifications context asks of ticketing, in memory: a ticket by id, and which tickets an agent may still see, by the rule of `TicketAccessPolicy.viewerOf`
@@ -22,7 +20,7 @@ export class FakeNotifiedTickets implements NotifiedTicketDirectory {
   find(ticketId: string): Promise<Option<NotifiedTicket>> {
     const ticket = this.tickets.get(ticketId);
     if (ticket === undefined) return Promise.resolve(None);
-    return Promise.resolve(Some({ id: ticket.id, number: ticket.number, productId: ticket.productId, assigneeId: ticket.assigneeId }));
+    return Promise.resolve(Some({ id: ticket.id, number: ticket.number, productId: ticket.productId, ownerTeamId: ticket.ownerTeamId, assigneeId: ticket.assigneeId }));
   }
 
   visibleTo(actor: Extract<ActorRef, { type: 'AGENT' }>, ticketIds: readonly string[]): Promise<ReadonlySet<string>> {

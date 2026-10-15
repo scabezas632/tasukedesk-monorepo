@@ -9,8 +9,18 @@ export const NotificationKind = {
   ESCALATION_INFORMATION_REQUESTED: 'ESCALATION_INFORMATION_REQUESTED',
   ESCALATION_RESOLVED: 'ESCALATION_RESOLVED',
   ESCALATION_RETURNED: 'ESCALATION_RETURNED',
+  /** ADR-0058 §5: a customer clock of the ticket entered its last quarter, or reached its target. `slaClock` says which. */
+  SLA_AT_RISK: 'SLA_AT_RISK',
+  SLA_BREACHED: 'SLA_BREACHED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
+
+/** The customer clock an SLA notice is about (ADR-0058 §1): a closed set, as the bell words it. */
+export const NotificationSlaClock = {
+  FIRST_RESPONSE: 'FIRST_RESPONSE',
+  RESOLUTION: 'RESOLUTION',
+} as const;
+export type NotificationSlaClock = (typeof NotificationSlaClock)[keyof typeof NotificationSlaClock];
 
 /** How long a notice is kept: a TTL index on `expiresAt` purges it (read or not). */
 export const NOTIFICATION_RETENTION_DAYS = 90;
@@ -24,6 +34,8 @@ export interface NewAgentNotification {
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string;
   readonly productId: string;
+  /** The clock of an SLA notice (`SLA_AT_RISK`, `SLA_BREACHED`); `null` for every other kind. */
+  readonly slaClock: NotificationSlaClock | null;
   /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
   readonly sourceEventId: string;
 }

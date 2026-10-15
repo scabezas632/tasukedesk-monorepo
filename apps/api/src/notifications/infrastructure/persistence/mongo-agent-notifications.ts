@@ -18,6 +18,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ticketId: fromBinary(doc.ticketId),
   ticketNumber: doc.ticketNumber,
   productId: fromBinary(doc.productId),
+  slaClock: doc.slaClock === 'FIRST_RESPONSE' || doc.slaClock === 'RESOLUTION' ? doc.slaClock : null,
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -25,8 +26,8 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
-  const { id, kind, ticketId, ticketNumber, productId, createdAt, readAt } = toDomain(doc);
-  return { id, kind, ticketId, ticketNumber, productId, createdAt, readAt };
+  const { id, kind, ticketId, ticketNumber, productId, slaClock, createdAt, readAt } = toDomain(doc);
+  return { id, kind, ticketId, ticketNumber, productId, slaClock, createdAt, readAt };
 };
 
 /** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
@@ -54,6 +55,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           ticketId: toBinary(notice.ticketId),
           ticketNumber: notice.ticketNumber,
           productId: toBinary(notice.productId),
+          slaClock: notice.slaClock,
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

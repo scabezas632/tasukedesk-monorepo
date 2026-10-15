@@ -5,7 +5,7 @@ import type { NotificationFact } from '../notification.policy.js';
 const ADA = '00000000-0000-7000-8000-0000000000a1';
 const SAM = '00000000-0000-7000-8000-0000000000a2';
 const GRACE = '00000000-0000-7000-8000-0000000000a3';
-const ticket = { id: '00000000-0000-7000-8000-0000000000f1', number: 'IBU-1', productId: '00000000-0000-7000-8000-0000000000e1', assigneeId: ADA };
+const ticket = { id: '00000000-0000-7000-8000-0000000000f1', number: 'IBU-1', productId: '00000000-0000-7000-8000-0000000000e1', ownerTeamId: '00000000-0000-7000-8000-0000000000b1', assigneeId: ADA };
 
 const policy = new NotificationPolicy();
 
@@ -27,6 +27,11 @@ describe('NotificationPolicy', () => {
     ['an escalation of a ticket nobody has was resolved', { kind: 'ESCALATION_RESOLVED', ticket: { ...ticket, assigneeId: null }, by: { type: 'AGENT', id: GRACE } }, []],
     ['an escalation resolved by the assignee themselves', { kind: 'ESCALATION_RESOLVED', ticket, by: { type: 'AGENT', id: ADA } }, []],
     ['information asked by the assignee themselves', { kind: 'ESCALATION_INFORMATION_REQUESTED', ticket, by: { type: 'AGENT', id: ADA } }, []],
+    // ADR-0058 §5: an SLA notice goes to the assignee, or to the help desk's SUPERVISORs and above when nobody has the ticket.
+    ['a clock of an assigned ticket at risk', { kind: 'SLA_AT_RISK', ticket, clock: 'FIRST_RESPONSE', supervisorIds: [SAM] }, [ADA]],
+    ['a clock of an assigned ticket breached', { kind: 'SLA_BREACHED', ticket, clock: 'RESOLUTION', supervisorIds: [SAM] }, [ADA]],
+    ['a clock of a ticket nobody has at risk: its help desk supervisors, once each', { kind: 'SLA_AT_RISK', ticket: { ...ticket, assigneeId: null }, clock: 'RESOLUTION', supervisorIds: [SAM, GRACE, SAM] }, [SAM, GRACE]],
+    ['a clock of a ticket nobody has breached, and no supervisor', { kind: 'SLA_BREACHED', ticket: { ...ticket, assigneeId: null }, clock: 'RESOLUTION', supervisorIds: [] }, []],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

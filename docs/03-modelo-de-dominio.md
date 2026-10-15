@@ -29,11 +29,23 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `ESCALATION_INFORMATION_REQUESTED` | el agente asignado al ticket, si hay uno, salvo que sea quien preguntó | `escalations.information-requested` (ADR-0056 §2) |
 | `ESCALATION_RESOLVED` | el agente asignado al ticket, si hay uno, salvo que sea quien la resolvió | `escalations.escalation-resolved` (ADR-0056 §2) |
 | `ESCALATION_RETURNED` | el agente asignado al ticket, si hay uno, salvo que sea quien la devolvió | `escalations.escalation-returned` (ADR-0056 §2) |
+| `SLA_AT_RISK` | el agente asignado al ticket o, si no tiene, los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.sla-at-risk` (ADR-0058 §5): a un reloj del cliente le queda menos del 25 % |
+| `SLA_BREACHED` | los mismos que `SLA_AT_RISK` | `ticketing.sla-breached` (ADR-0058 §5): un reloj del cliente alcanzó su meta |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
-Un aviso guarda ids, el número del ticket, el producto, el tipo y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
+Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
+`RESOLUTION`) y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
 datos del cliente (reglas de oro 2 y 7). Un aviso por destinatario y evento de origen. Se conserva 90 días (índice TTL). Si el agente
 pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta al leer, con la misma regla que la bandeja.
+
+**Avisos de SLA (ADR-0058 §5).** Cada reloj del cliente que corre tiene dos tareas agendadas (`ticketing.sla-notice`, clave
+`ticketing.sla-notice:<ticket>:<reloj>:<tipo>`): en riesgo (`atRiskFrom`, queda un cuarto de la meta) y vencido (`dueAt`). Se
+reagendan en la misma transacción de todo cambio que mueve los relojes (estado, prioridad, descarte, respuesta entregada, recálculo por
+cambio de calendario) y se cancelan si el reloj se pausa, se cumple o se detiene. Al vencer la tarea, el ticket vuelve a decidir con su
+reloj de ese momento: una tarea vieja no hace nada. **Cada aviso sale una sola vez en la vida del ticket** por reloj y tipo
+(`sla.noticesSent`): ni una pausa y reanudación, ni un cambio de prioridad, ni una reapertura lo repiten. Un aviso de riesgo de un reloj
+que ya venció no sale (lo cubre el de vencido). Un producto con el SLA apagado no avisa. Destinatarios con roles y membresías de Tasuke
+Desk (regla de oro 9); solo campana, sin Slack ni correo en el piloto.
 
 ## Ticket
 

@@ -7,9 +7,13 @@ const instant = z.iso.datetime();
 /**
  * What an agent is told about (SP-17): a ticket assigned to them by somebody else, a public customer message on a ticket they have, or an escalation opened to one of
  * their teams (declared now; produced once the escalations context exists, Phase 3). Clients must tolerate kinds they do not know (ADR-0016: `/v1` only grows) and
- * word each kind themselves: a notice carries no text.
+ * word each kind themselves: a notice carries no text. `SLA_AT_RISK` and `SLA_BREACHED` (ADR-0058 §5): a customer clock of the ticket entered its last quarter or
+ * reached its target, told to the assignee or, when nobody has the ticket, to its help desk's supervisors.
  */
-export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']).meta({ id: 'NotificationKind' });
+export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED']).meta({ id: 'NotificationKind' });
+
+/** The customer clock an SLA notice is about (ADR-0058 §5): the first response or the resolution. */
+export const notificationSlaClockSchema = z.enum(['FIRST_RESPONSE', 'RESOLUTION']).meta({ id: 'NotificationSlaClock' });
 
 /**
  * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's
@@ -22,6 +26,8 @@ export const agentNotificationSchema = z
     ticketId: id,
     ticketNumber: z.string().min(1),
     productId: id,
+    /** Which customer clock an SLA notice is about; `null` (or absent) for every other kind. */
+    slaClock: notificationSlaClockSchema.nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

@@ -22,6 +22,12 @@ import { EscalationStoreModule } from '../escalations/escalation-store.module.js
 import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { AgentStoreModule } from '../identity/agent-store.module.js';
+import type { EscalationTeamDirectory } from '../escalations/application/ports/escalation-team.directory.js';
+import type { AgentProductAccessQuery } from '../products/application/ports/agent-product-access.query.js';
+import { ProductsModule } from '../products/products.module.js';
+import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
+import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
@@ -52,7 +58,8 @@ class NotificationHandlerRegistration implements OnModuleInit {
  * `GET /v1/me/notifications` and its marks are the panel's bell.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule], // IdentityModule: the agent guard of the controller
+  // IdentityModule: the agent guard of the controller. ProductsModule and AgentStoreModule: the supervisors of a help desk (ADR-0058 §5).
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule],
   controllers: [MyNotificationsController],
   providers: [
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
@@ -69,9 +76,9 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     {
       provide: NotifyAgents,
-      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator) =>
-        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids }),
-      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR],
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator, teams: EscalationTeamDirectory, access: AgentProductAccessQuery) =>
+        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access) }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
     },
     {
       provide: ListMyNotifications,
