@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProductSla } from '@tasuke/sdk';
+import { SLA_VALIDATION_PROBLEM_BODY } from '../../../server/__tests__/support/sla-validation-problem';
 import { addHoliday, durationOf, minutesOf, nextInterval, nextLevel, saveSla, slaForm, slaRefusal, slaRequest } from '../sla';
 
 const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: 422, data: { data: { code, ...extra } } });
@@ -205,6 +206,11 @@ describe('a refusal of the SLA settings', () => {
     expect(slaRefusal(refusal('VALIDATION_FAILED', { errors: [{ pointer: '/calendar/weeklySchedule/MONDAY/0/start', detail: 'Invalid value' }] }))).toEqual({ code: 'VALIDATION_FAILED', section: 'weeklySchedule' });
     expect(slaRefusal(refusal('VALIDATION_FAILED', { errors: [{ pointer: '/levelTargets/0/level', detail: 'Invalid value' }] }))).toEqual({ code: 'VALIDATION_FAILED', section: 'levelTargets' });
     expect(slaRefusal(refusal('VALIDATION_FAILED', { errors: [{ pointer: '/surprise', detail: 'Unknown field' }] }))).toEqual({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('places the VALIDATION_FAILED the BFF really sends on the section of its first pointer', () => {
+    const fetchError = Object.assign(new Error('[PUT] "/api/products/p1/sla": 422'), { statusCode: 422, data: SLA_VALIDATION_PROBLEM_BODY });
+    expect(slaRefusal(fetchError)).toEqual({ code: 'VALIDATION_FAILED', section: 'weeklySchedule' });
   });
 
   it('says any other refusal by its code', () => {

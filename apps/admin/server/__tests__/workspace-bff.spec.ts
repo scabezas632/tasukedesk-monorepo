@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { login, mutate, panelOrigin, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
+import { SLA_VALIDATION_PROBLEM_BODY } from './support/sla-validation-problem';
 import { panelTestEnv } from './support/panel-env';
 
 /**
@@ -852,6 +853,15 @@ describe('the SLA of a product (ADR-0058, ADR-0059)', () => {
     const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, body);
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('names each malformed value with a JSON Pointer to it, the shape the panel maps to a section', async () => {
+    const body = { ...sla, calendar: { ...sla.calendar, weeklySchedule: { ...sla.calendar.weeklySchedule, MONDAY: [{ start: '9am', end: '18:00' }] } }, customerTargets: { ...sla.customerTargets, URGENT: targets(0, 480) } };
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, body);
+    expect(response.status).toBe(422);
+    const answer = (await response.json()) as { data: { errors: unknown[] } };
+    expect(answer.data).toEqual(SLA_VALIDATION_PROBLEM_BODY.data);
     expect(api.calls).toHaveLength(0);
   });
 
