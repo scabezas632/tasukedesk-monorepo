@@ -28,7 +28,7 @@ test.describe('the configuration of a product', () => {
 
     await test.step('the Product section is in the rail, with the screens that exist', async () => {
       const section = page.locator('[data-part="product-section"]');
-      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
     });
 
     await test.step('creates a team of level 2', async () => {
