@@ -77,8 +77,21 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
     topics = new FakeTopicDirectory();
-    list = new ListTickets(reader, topics, new TicketAccessPolicy());
+    escalatedTo = new Map();
+    escalations.asked = 0;
+    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations);
   });
+
+  /** The teams each ticket's escalations passed through (ADR-0055 §6), as the escalations context would answer. */
+  let escalatedTo: Map<string, string[]>;
+  const escalations = {
+    asked: 0,
+    teamsOf: (ticketId: string) => Promise.resolve(escalatedTo.get(ticketId) ?? []),
+    ticketsEscalatedTo(teamIds: readonly string[], ticketIds: readonly string[]): Promise<ReadonlySet<string>> {
+      this.asked += 1;
+      return Promise.resolve(new Set(ticketIds.filter((id) => (escalatedTo.get(id) ?? []).some((team) => teamIds.includes(team)))));
+    },
+  };
 
   describe('what the agent gets', () => {
     it('their tickets newest first, each with the facts of the ticket and the requester without an address', async () => {
@@ -449,6 +462,60 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       const asked = vi.spyOn(reader, 'page');
       expectErr(await run(actor), TicketListNotAllowedError);
       expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  // ADR-0057 §4 with ADR-0055 §6: the history of a customer (or of a company) shows a specialist the tickets they may READ, the ones an escalation took to one of their
+  // teams, in a product where they hold a role. The inbox and the queues are not history: they keep the scope of `viewerOf`.
+  describe('the history of a customer for a specialist (ADR-0057 §4)', () => {
+    const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
+    const specialist = agent(GRACE, 'AGENT', [SPECIALISTS]);
+
+    it('lists the tickets of the customer escalated to one of their teams, and not the others', async () => {
+      const [escalated, plain] = [await seed({ minutes: 1 }), await seed({ minutes: 2 })];
+      escalatedTo.set(escalated, [SPECIALISTS]);
+      expect(expectOk(await run(specialist, { contactId: JANE })).items.map((i) => i.id)).toEqual([escalated]);
+      expect(plain).not.toBe(escalated);
+    });
+
+    it('keeps the inbox and every list without a customer or a company to the tickets they see, as before', async () => {
+      const escalated = await seed();
+      escalatedTo.set(escalated, [SPECIALISTS]);
+      expect(expectOk(await run(specialist)).items).toEqual([]);
+      expect(expectOk(await run(specialist, { productId: PRODUCT })).items).toEqual([]);
+    });
+
+    it('lists the escalated tickets of a company too, through the same rule', async () => {
+      const ACME = '00000000-0000-7000-8000-0000000000f1';
+      const escalated = await seed({ contact: { companyId: ACME, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
+      await seed({ contact: { companyId: ACME, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
+      escalatedTo.set(escalated, [SPECIALISTS]);
+      expect(expectOk(await run(specialist, { companyId: ACME })).items.map((i) => i.id)).toEqual([escalated]);
+    });
+
+    it('needs a role in the product of the ticket: a member of the escalated team without one reads nothing', async () => {
+      const escalated = await seed();
+      escalatedTo.set(escalated, [SPECIALISTS]);
+      expect(expectOk(await run(agent(GRACE, 'AGENT', [SPECIALISTS], OTHER_PRODUCT), { contactId: JANE })).items).toEqual([]);
+      expect(expectOk(await run(agent(GRACE, null, [SPECIALISTS]), { contactId: JANE })).items).toEqual([]);
+    });
+
+    it('pages the history with the same cursor, escalated and owned tickets together', async () => {
+      const both = agent(GRACE, 'AGENT', [SPECIALISTS, TEAM]);
+      const [first, second, third] = [await seed({ minutes: 1 }), await seed({ minutes: 2, ownerTeamId: OTHER_TEAM }), await seed({ minutes: 3, ownerTeamId: OTHER_TEAM })];
+      escalatedTo.set(third, [SPECIALISTS]);
+      const page1 = expectOk(await run(both, { contactId: JANE, limit: 1 }));
+      expect(page1.items.map((i) => i.id)).toEqual([third]);
+      const page2 = expectOk(await run(both, { contactId: JANE, limit: 1, cursor: page1.nextCursor as string }));
+      expect(page2.items.map((i) => i.id)).toEqual([first]);
+      expect(page2.nextCursor).toBeNull();
+      expect(second).toBeDefined();
+    });
+
+    it('does not ask the escalations for a supervisor, who already sees every ticket of the product', async () => {
+      await seed();
+      await run(supervisor, { contactId: JANE });
+      expect(escalations.asked).toBe(0);
     });
   });
 });

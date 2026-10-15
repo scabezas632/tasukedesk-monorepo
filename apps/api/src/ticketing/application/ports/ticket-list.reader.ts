@@ -15,6 +15,18 @@ export interface TicketVisibilityScope {
   readonly memberProductIds: readonly string[];
   /** The teams the agent belongs to. */
   readonly teamIds: readonly string[];
+  /**
+   * ADR-0057 §4 with ADR-0055 §6: tickets the agent READS through an escalation to one of their teams, let through in the products of `memberProductIds` only. Only the
+   * history of a customer or of a company fills it (`ListTickets`): the inbox and the queues never do.
+   */
+  readonly readableTicketIds?: readonly string[];
+}
+
+/** Whose tickets a history asks about (ADR-0057 §4): a customer or a company, in some products. */
+export interface CustomerTicketsCriteria {
+  readonly contactId?: string;
+  readonly companyId?: string;
+  readonly productIds: readonly string[];
 }
 
 /** One agent, or nobody. */
@@ -140,4 +152,9 @@ export interface TicketListReader {
   countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number>;
   /** Their ids in ascending order, at most `limit`, after `afterId` when it is given: a stable walk that a write to those tickets does not move (the order is by id alone). */
   openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]>;
+  /**
+   * ADR-0057 §4: the ids of the tickets of a customer (or of a company) in the products named, in a workflow or discarded, ids only. What a specialist's history asks the
+   * escalations about. Exactly one of `contactId` and `companyId` is expected; a value that is not an id, or no product, names none.
+   */
+  customerTicketIds(criteria: CustomerTicketsCriteria): Promise<readonly string[]>;
 }

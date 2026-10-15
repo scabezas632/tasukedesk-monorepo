@@ -5,7 +5,8 @@ import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PRIORITY_RANK, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
-import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
+import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
+import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
@@ -81,16 +82,19 @@ export class ListTickets {
     private readonly reader: TicketListReader,
     private readonly topics: TopicDirectory,
     private readonly access: TicketAccessPolicy,
+    /** ADR-0055 §6: which tickets an escalation took to the agent's teams, for the history of a customer or a company (ADR-0057 §4). */
+    private readonly escalations: EscalatedTeamsReader,
   ) {}
 
   async execute(query: ListTicketsQuery): Promise<Result<TicketPage, ListTicketsError>> {
-    const scope = this.access.listScopeOf(query.actor);
-    if (scope === undefined || query.actor.type !== 'AGENT') return Err(new TicketListNotAllowedError());
+    const listScope = this.access.listScopeOf(query.actor);
+    if (listScope === undefined || query.actor.type !== 'AGENT') return Err(new TicketListNotAllowedError());
     const criteria = this.criteriaOf(query, query.actor.agentId);
     if (criteria.isErr()) return criteria;
-    if (scope.memberProductIds.length === 0) return Ok({ items: [], nextCursor: null }); // no role in any product: nothing to read
+    if (listScope.memberProductIds.length === 0) return Ok({ items: [], nextCursor: null }); // no role in any product: nothing to read
 
     const { limit, ...rest } = criteria.unwrap();
+    const scope = await this.historyScopeOf(listScope, rest);
     const topicIds = await this.topicIdsOf(rest.topicIds, query.topicScope);
     const rows = await this.reader.page({ ...rest, ...(topicIds === undefined ? {} : { topicIds }), scope, limit: limit + 1 });
     const items = rows.slice(0, limit);
@@ -103,6 +107,25 @@ export class ListTickets {
           ? encodeListCursor({ sort, createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt, id: last.id, ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[last.priority] } : {}) })
           : null,
     });
+  }
+
+  /**
+   * ADR-0057 §4 with ADR-0055 §6: the history of a customer or of a company is the list with a filter, and it shows a specialist what they may READ: besides what the scope
+   * lets them see, the tickets an escalation took to one of their teams, in a product where they hold a role (the rule of `TicketAccessPolicy.readerOf`). Only a history
+   * widens it: the inbox and the queues keep the scope of `viewerOf`. The products the agent supervises need nothing (they see every ticket of them), so they are not asked.
+   */
+  private async historyScopeOf(scope: TicketVisibilityScope, criteria: Pick<TicketListCriteria, 'contactId' | 'companyId'>): Promise<TicketVisibilityScope> {
+    if ((criteria.contactId === undefined && criteria.companyId === undefined) || scope.teamIds.length === 0) return scope;
+    const productIds = scope.memberProductIds.filter((productId) => !scope.supervisedProductIds.includes(productId));
+    if (productIds.length === 0) return scope;
+    const ticketIds = await this.reader.customerTicketIds({
+      productIds,
+      ...(criteria.contactId === undefined ? {} : { contactId: criteria.contactId }),
+      ...(criteria.companyId === undefined ? {} : { companyId: criteria.companyId }),
+    });
+    if (ticketIds.length === 0) return scope;
+    const readable = await this.escalations.ticketsEscalatedTo(scope.teamIds, ticketIds);
+    return readable.size === 0 ? scope : { ...scope, readableTicketIds: [...readable] };
   }
 
   private criteriaOf(query: ListTicketsQuery, agentId: string): Result<Omit<TicketListCriteria, 'scope'>, InvalidTicketQueryError> {

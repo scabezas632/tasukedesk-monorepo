@@ -355,8 +355,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy) => new ListTickets(reader, topics, policy),
-      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy],
+      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTeamsReader) => new ListTickets(reader, topics, policy, escalations),
+      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER],
     },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
     // Golden rule 6 and ADR-0053 §4: the real reader of the escalations context; ADR-0055 §6: the teams that read a ticket through an escalation.
