@@ -10,6 +10,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -31,6 +32,8 @@ export interface ApplyReplyDeliveredEffectsDeps {
   readonly contexts: DomainContextFactory;
   /** The customer's SLA clocks (ADR-0058): the first response is met here, and the pause of the move to WAITING_CUSTOMER starts here. */
   readonly sla: TicketSlaKeeper;
+  /** Whether the ticket is still escalated when a reply marked «Esperar respuesta del cliente» is delivered (ADR-0058 §3). */
+  readonly escalations: OpenEscalationsReader;
 }
 
 export type ApplyReplyDeliveredEffectsError = TicketNotFoundError | TicketAlreadyExistsError | ConcurrencyError;
@@ -62,8 +65,11 @@ export class ApplyReplyDeliveredEffects {
       const savedReply = await messages.save(reply);
       if (savedReply.isErr()) return savedReply;
       if (!ticket.replyDelivered(command.deliveredAt, await categoryOfTicket(statuses, ticket))) return Ok({ applied: false });
-      await this.awaitCustomer(ticket, command.deliveredAt, ctx);
-      await this.deps.sla.keep(ticket, ctx); // the first response is met at the delivery; the move to WAITING_CUSTOMER pauses the clocks
+      let wrote: boolean | undefined;
+      const customerWroteSince = async (): Promise<boolean> => (wrote ??= await this.customerWroteSince(ticket, command.deliveredAt));
+      await this.awaitCustomer(ticket, command.deliveredAt, customerWroteSince, ctx);
+      if (reply.awaitsCustomerReply && !(await customerWroteSince()) && (await this.deps.escalations.hasOpenEscalations(ticket.id))) ticket.pauseSlaUntilCustomerWrites();
+      await this.deps.sla.keep(ticket, ctx); // the first response is met at the delivery; the move to WAITING_CUSTOMER, or the marked reply, pauses the clocks
       const saved = await tickets.save(ticket);
       return saved.isErr() ? saved : Ok({ applied: true });
     });
@@ -73,14 +79,18 @@ export class ApplyReplyDeliveredEffects {
    * P18: the move to the product's waiting status, when the ticket is where the help desk works it, its workflow version knows that status and the reply is
    * still the last word: the customer has not written since it was delivered (asked of the PUBLIC messages, which the store narrows at the query).
    */
-  private async awaitCustomer(ticket: Ticket, deliveredAt: Date, ctx: DomainContext): Promise<void> {
+  private async awaitCustomer(ticket: Ticket, deliveredAt: Date, customerWroteSince: () => Promise<boolean>, ctx: DomainContext): Promise<void> {
     const { productId, ticketState: state } = ticket;
     if (productId === null || state.type !== TicketStateType.PRODUCT) return;
     const target = await this.deps.statuses.waitingCustomerStatusOf(productId);
     if (target.isNone() || !(await this.deps.workflows.referencesStatus(productId, state.workflowVersion, target.unwrap().statusId))) return;
-    const thread = await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC });
-    const customerWroteSince = thread.some((message) => message.writtenByCustomerSince(deliveredAt));
     // The products context answers an active status of category WAITING_CUSTOMER: a refusal is a bug of ours, never an outcome.
-    ticket.awaitCustomer(target.unwrap(), { deliveredAt, customerWroteSince }, ctx).unwrap();
+    ticket.awaitCustomer(target.unwrap(), { deliveredAt, customerWroteSince: await customerWroteSince() }, ctx).unwrap();
+  }
+
+  /** Whether the customer wrote after the delivery (asked of the PUBLIC messages, which the store narrows at the query): then the reply is not the last word. */
+  private async customerWroteSince(ticket: Ticket, deliveredAt: Date): Promise<boolean> {
+    const thread = await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC });
+    return thread.some((message) => message.writtenByCustomerSince(deliveredAt));
   }
 }

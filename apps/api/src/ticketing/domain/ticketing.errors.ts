@@ -348,6 +348,18 @@ export class MailboxReadOnlyError extends DomainError {
   }
 }
 
+/**
+ * ADR-0058 §3 (D11): the mark «Esperar respuesta del cliente» on a reply only means something while the ticket has open escalations (elsewhere the delivered
+ * reply moves the ticket to WAITING_CUSTOMER, which pauses its SLA). On a ticket without one it is refused, never dropped silently: the agent asked for a
+ * pause that would not happen. 409, like the other refusals that depend on the state of the ticket.
+ */
+export class ReplyMarkNotApplicableError extends DomainError {
+  readonly code = 'REPLY_MARK_NOT_APPLICABLE';
+  constructor() {
+    super('The ticket has no open escalation: a reply cannot be marked to wait for the customer');
+  }
+}
+
 export class ReplySettingsUnavailableError extends DomainError {
   readonly code = 'REPLY_SETTINGS_UNAVAILABLE';
   constructor() {

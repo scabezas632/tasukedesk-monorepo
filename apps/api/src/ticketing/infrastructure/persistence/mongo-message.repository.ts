@@ -37,6 +37,7 @@ const toAggregate = (doc: MessageDoc): Message =>
             channelWarnedAt: doc.reply.channelWarnedAt ?? null,
             signature: doc.pii.signature ?? null,
             senderName: doc.pii.senderName ?? '',
+            awaitCustomerReply: doc.reply.awaitCustomerReply === true,
           },
     attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
     ...(doc.email === undefined || doc.email === null
@@ -69,7 +70,7 @@ export class MongoMessageRepository implements MessageRepository {
       reply:
         s.reply === null
           ? null
-          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt },
+          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply },
       ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       ...(s.email === undefined ? {} : { email: { messageId: s.email.messageId, senderAuthenticated: s.email.senderAuthenticated, quoteStart: s.email.quoteStart, truncated: s.email.truncated } }),
       pii: {

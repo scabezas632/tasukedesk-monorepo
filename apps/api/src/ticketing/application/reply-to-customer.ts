@@ -11,7 +11,7 @@ import { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
@@ -20,6 +20,7 @@ import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { AgentDirectory } from './ports/agent.directory.js';
+import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TeamDirectory } from './ports/team.directory.js';
@@ -34,6 +35,8 @@ export interface ReplyToCustomerCommand {
   readonly body: string;
   /** Pending uploads of this agent on this ticket that the reply sends (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
+  /** ADR-0058 §3 (D11): «Esperar respuesta del cliente», only while the ticket has open escalations (`ReplyMarkNotApplicableError` otherwise). */
+  readonly awaitCustomerReply?: boolean;
   readonly correlationId?: string;
 }
 
@@ -53,12 +56,15 @@ export interface ReplyToCustomerDeps {
   readonly limits?: AttachmentLimitsConfig;
   /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
   readonly channelCheck?: CustomerChannelCheck;
+  /** Whether the ticket has open escalations, for the mark «Esperar respuesta del cliente» (ADR-0058 §3); without it, a marked reply is a wiring fault. */
+  readonly escalations?: OpenEscalationsReader;
 }
 
 export type ReplyToCustomerError =
   | TicketNotFoundError
   | ReplyNotAllowedError
   | MailboxReadOnlyError
+  | ReplyMarkNotApplicableError
   | TicketNotModifiableError
   | InvalidMessageDataError
   | ReplySettingsUnavailableError
@@ -87,6 +93,8 @@ export class ReplyToCustomer {
     const repliable = ticket.ensureRepliable(await categoryOfTicket(statuses, ticket));
     if (repliable.isErr()) return repliable;
     if (await this.deps.channelCheck?.isReadOnly(ticket.toSnapshot())) return Err(new MailboxReadOnlyError()); // a shadow mailbox: nothing reaches the customer
+    const awaitCustomerReply = command.awaitCustomerReply === true;
+    if (awaitCustomerReply && !(await this.isEscalated(ticket))) return Err(new ReplyMarkNotApplicableError());
 
     const productId = ticket.productId as string; // a ticket the policy lets an agent reply on is a product ticket
     const found = await settings.replySettingsFor(productId);
@@ -97,7 +105,7 @@ export class ReplyToCustomer {
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds }, ctx);
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds, awaitCustomerReply }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
     const agentId = command.actor.agentId;
@@ -113,6 +121,12 @@ export class ReplyToCustomer {
       await scheduler.schedule(deliveryTaskOf(message.id, sendAt));
       return Ok({ messageId: message.id, sendAt });
     });
+  }
+
+  /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is for a ticket that has open escalations (asked of the escalations context). */
+  private async isEscalated(ticket: Ticket): Promise<boolean> {
+    if (this.deps.escalations === undefined) throw new Error('ReplyToCustomer was wired without escalations');
+    return this.deps.escalations.hasOpenEscalations(ticket.id);
   }
 
   /** The signature and the sender name the reply leaves with (ADR-0048 §8), from the smart fields only: never the agent's e-mail. */

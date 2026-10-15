@@ -605,6 +605,14 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     expect(replyRequestSchema.safeParse({ body: 'x', signature: 'Ada' }).success).toBe(false);
   });
 
+  it('takes the optional mark «Esperar respuesta del cliente» on a reply only (ADR-0058 §3), as a boolean', async () => {
+    const { noteRequestSchema, replyRequestSchema } = await import('../index.js');
+    expect(replyRequestSchema.parse({ body: 'We asked the team', awaitCustomerReply: true })).toEqual({ body: 'We asked the team', awaitCustomerReply: true });
+    expect(replyRequestSchema.safeParse({ body: 'x', awaitCustomerReply: 'yes' }).success).toBe(false);
+    expect(replyRequestSchema.safeParse({ body: '', awaitCustomerReply: true }).success).toBe(false);
+    expect(noteRequestSchema.safeParse({ body: 'x', awaitCustomerReply: true }).success).toBe(false);
+  });
+
   it('describes the delivery of a reply with closed sets', async () => {
     const { replyDeliverySchema } = await import('../index.js');
     const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme', waitingForChannelSince: null };

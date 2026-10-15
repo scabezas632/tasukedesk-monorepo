@@ -173,6 +173,13 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect((await world.repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
       });
 
+      it('persists the mark «Esperar respuesta del cliente» of a reply (ADR-0058 §3)', async () => {
+        const marked = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'We asked the team', signature: null, senderName: 'Ada · Acme', sendAt: clock.now(), awaitCustomerReply: true }, ctx()));
+        expectOk(await world.repository.save(marked));
+        expect((await world.repository.findById(marked.id)).unwrap().awaitsCustomerReply).toBe(true);
+        expect((await world.repository.findById(marked.id)).unwrap().toSnapshot()).toEqual({ ...marked.toSnapshot(), version: 1 });
+      });
+
       it('keeps every move of the delivery, each on the version it was loaded with', async () => {
         const sent = await savedThrough(
           reply('x'),

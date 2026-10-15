@@ -428,7 +428,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
         channelCheck: CustomerChannelCheck,
-      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck }),
+        escalations: OpenEscalationsReader,
+      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck, escalations }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -443,6 +444,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         ATTACHMENT_REPOSITORY,
         attachmentsConfig.KEY,
         CustomerChannelCheck,
+        OPEN_ESCALATIONS_READER,
       ],
     },
     {
@@ -483,9 +485,17 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ApplyReplyDeliveredEffects,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
-        new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        statuses: StatusDirectory,
+        workflows: WorkflowDirectory,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        sla: TicketSlaKeeper,
+        escalations: OpenEscalationsReader,
+      ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER],
     },
     // The e-mail channel's way in (ADR-0048 §3-7): the e-mail context reads and decides, this use case writes.
     {

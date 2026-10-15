@@ -124,6 +124,11 @@ export interface ReplyDetails {
   signature: string | null;
   /** PERSONAL DATA, like the signature: the display name the reply leaves with (ADR-0048 §8, `AGENT_AND_PRODUCT` or `PRODUCT_ONLY`). */
   senderName: string;
+  /**
+   * ADR-0058 §3 (D11): the agent marked it «Esperar respuesta del cliente» while the ticket was escalated. It travels with the reply and only acts on its
+   * delivery (golden rule 4): the customer's SLA clocks pause until the customer writes or the escalation window closes. `false` for a reply stored before.
+   */
+  awaitCustomerReply: boolean;
 }
 
 export interface ScheduleReplyInput {
@@ -136,6 +141,8 @@ export interface ScheduleReplyInput {
   readonly sendAt: Date;
   /** The pending uploads the reply sends (ADR-0049); the use case links them in the same unit of work. */
   readonly attachmentIds?: readonly string[];
+  /** ADR-0058 §3: «Esperar respuesta del cliente»; whether the ticket is escalated is the use case's to check. */
+  readonly awaitCustomerReply?: boolean;
 }
 
 export const CUSTOMER_MESSAGE_ADDED = 'ticketing.customer-message-added';
@@ -239,7 +246,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -278,6 +285,11 @@ export class Message extends AggregateRoot<string> {
   /** The delivery state of a reply; `undefined` for a message that is not one. */
   get deliveryStatus(): DeliveryStatus | undefined {
     return this.state.reply?.status;
+  }
+
+  /** Whether this reply was marked «Esperar respuesta del cliente» (ADR-0058 §3); `false` for any other message. */
+  get awaitsCustomerReply(): boolean {
+    return this.state.reply?.awaitCustomerReply === true;
   }
 
   /** The undo: only the author, only while `SCHEDULED` (ADR-0008). The text stays on the message, for the author to write again. */
@@ -430,6 +442,7 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
             effectsAppliedAt: reply.effectsAppliedAt === null || reply.effectsAppliedAt === undefined ? null : new Date(reply.effectsAppliedAt),
             channelWaitSince: reply.channelWaitSince === null || reply.channelWaitSince === undefined ? null : new Date(reply.channelWaitSince),
             channelWarnedAt: reply.channelWarnedAt === null || reply.channelWarnedAt === undefined ? null : new Date(reply.channelWarnedAt),
+            awaitCustomerReply: reply.awaitCustomerReply === true, // a reply stored before ADR-0058 has none
           },
   };
 }

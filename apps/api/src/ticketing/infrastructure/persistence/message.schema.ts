@@ -43,6 +43,8 @@ export interface ReplyDoc {
   /** Since when the reply waits for its channel, and when that was last warned of (ADR-0048 §9). */
   channelWaitSince?: Date | null;
   channelWarnedAt?: Date | null;
+  /** ADR-0058 §3: «Esperar respuesta del cliente»; absent on a reply stored before, which is `false`. */
+  awaitCustomerReply?: boolean;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -88,6 +90,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     effectsAppliedAt: { type: Date, required: false, default: null },
     channelWaitSince: { type: Date, required: false, default: null },
     channelWarnedAt: { type: Date, required: false, default: null },
+    awaitCustomerReply: { type: Boolean, required: false, default: false },
   },
   { _id: false },
 );

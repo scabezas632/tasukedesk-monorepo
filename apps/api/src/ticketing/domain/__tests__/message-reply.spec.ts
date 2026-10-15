@@ -56,10 +56,21 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       author: { type: 'AGENT', id: ADA },
       body: SECRET_BODY,
       createdAt: clock.now(),
-      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme' },
+      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme', awaitCustomerReply: false },
       attachmentIds: [],
     });
     expect(message.deliveryStatus).toBe(DeliveryStatus.SCHEDULED);
+  });
+
+  // ADR-0058 §3: «Esperar respuesta del cliente» travels with the scheduled reply and only acts when it is delivered; a resend keeps it.
+  it('carries the mark «Esperar respuesta del cliente» when the agent set it, through a failure and a resend, and nothing in its events', () => {
+    const message = expectOk(Message.scheduleReply(input({ awaitCustomerReply: true }), asAgent()));
+    expect([message.awaitsCustomerReply, scheduled().awaitsCustomerReply]).toEqual([true, false]);
+    expect(message.peekEvents().map((event) => event.payload)).not.toContainEqual(expect.objectContaining({ awaitCustomerReply: expect.anything() }));
+    expectOk(message.startSending());
+    expectOk(message.markFailed('RETRIES_EXHAUSTED', asSystem()));
+    expectOk(message.resend(asAgent()));
+    expect(message.awaitsCustomerReply).toBe(true);
   });
 
   it('announces itself with ids only: never the body, the signature or the sender name (golden rule 7)', () => {

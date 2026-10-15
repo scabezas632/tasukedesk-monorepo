@@ -78,10 +78,9 @@ const attachmentIds = z.array(id).max(100);
  * A body that may be empty when files go with it (ADR-0049 §7, modifies ADR-0034 §4). Text and files both missing are refused here as they are by the domain
  * (422 naming `body`); the length is the same limit as any message.
  */
-const withFiles = () =>
-  z
-    .strictObject({ body: z.string().max(MAX_BODY), attachmentIds: attachmentIds.optional() })
-    .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'], error: 'validation.required' });
+const textOrFiles = { body: z.string().max(MAX_BODY), attachmentIds: attachmentIds.optional() };
+const hasTextOrFiles = (value: { readonly body: string; readonly attachmentIds?: readonly string[] | undefined }): boolean => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0;
+const withFiles = () => z.strictObject(textOrFiles).refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' });
 
 /** The body of `POST /v1/tickets/:id/notes`: the text of an INTERNAL note and the files it carries (ADR-0049). The visibility is the route's. */
 export const noteRequestSchema = withFiles().meta({ id: 'NoteRequest' });
@@ -150,7 +149,15 @@ export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
  * The body of `POST /v1/tickets/:id/replies`: the text of a reply to the customer and the files it sends (ADR-0049, at most 18 MB together by default). The
  * signature is the product's, added by the API (ADR-0048 §8).
  */
-export const replyRequestSchema = withFiles().meta({ id: 'ReplyRequest' });
+/**
+ * The body of `POST /v1/tickets/:id/replies`. `awaitCustomerReply` is «Esperar respuesta del cliente» (ADR-0058 §3): only while the ticket has open escalations
+ * (409 `REPLY_MARK_NOT_APPLICABLE` otherwise), it pauses the customer's SLA clocks when the reply is delivered, until the customer writes or the escalation
+ * window closes. Absent is `false`.
+ */
+export const replyRequestSchema = z
+  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional() })
+  .refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' })
+  .meta({ id: 'ReplyRequest' });
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
 
 /** What `POST /v1/tickets/:id/replies` and `…/resend` answer: the reply and when it leaves (the end of the undo window, or now). */

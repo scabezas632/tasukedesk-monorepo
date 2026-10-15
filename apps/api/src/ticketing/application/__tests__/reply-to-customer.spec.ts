@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAgentDirectory, FakeOpenEscalationsReader, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -16,6 +16,7 @@ import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import {
+  ReplyMarkNotApplicableError,
   InvalidMessageDataError,
   MessageNotFoundError,
   ReplyCancelNotAllowedError,
@@ -378,6 +379,34 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       const messageId = await failedReply();
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
       expectErr(await resend.execute({ actor: ada, ticketId, messageId }), TicketNotModifiableError);
+    });
+  });
+
+  // ADR-0058 §3 (D11): «Esperar respuesta del cliente» only means something while the ticket has open escalations; elsewhere the delivered reply already
+  // moves the ticket to WAITING_CUSTOMER. A mark without one is refused, never dropped silently: the agent asked for a pause that would not happen.
+  describe('the mark «Esperar respuesta del cliente» (ADR-0058 §3)', () => {
+    const withEscalations = (escalations: FakeOpenEscalationsReader) =>
+      new ReplyToCustomer({ tickets, messages, statuses, access: new TicketAccessPolicy(), settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, escalations });
+
+    it('keeps the mark with the scheduled reply while the ticket has an open escalation; it changes nothing else now (golden rule 4)', async () => {
+      const escalations = new FakeOpenEscalationsReader();
+      escalations.open(ticketId);
+      const { messageId } = expectOk(await withEscalations(escalations).execute({ actor: ada, ticketId, body: 'We asked the team: can you send the invoice?', awaitCustomerReply: true }));
+      expect((await messages.findById(messageId)).unwrap().awaitsCustomerReply).toBe(true);
+      expect((await tickets.findById(ticketId)).unwrap().version).toBe(1);
+    });
+
+    it('refuses the mark on a ticket without open escalations with 409 REPLY_MARK_NOT_APPLICABLE, writing nothing', async () => {
+      const before = [messages.outbox.length, scheduler.pending().length];
+      const refused = expectErr(await withEscalations(new FakeOpenEscalationsReader()).execute({ actor: ada, ticketId, body: 'hi', awaitCustomerReply: true }), ReplyMarkNotApplicableError);
+      expect(refused.code).toBe('REPLY_MARK_NOT_APPLICABLE');
+      expect([messages.outbox.length, scheduler.pending().length]).toEqual(before);
+    });
+
+    it('asks nothing of the escalations for a reply without the mark, and keeps none', async () => {
+      const escalations = new FakeOpenEscalationsReader();
+      const { messageId } = expectOk(await withEscalations(escalations).execute({ actor: ada, ticketId, body: 'hi', awaitCustomerReply: false }));
+      expect([escalations.asked, (await messages.findById(messageId)).unwrap().awaitsCustomerReply]).toEqual([[], false]);
     });
   });
 });

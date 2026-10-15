@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeOpenEscalationsReader, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -45,7 +45,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     workflows = new FakeWorkflowDirectory();
     workflows.reference(PRODUCT, 1, WAITING);
     messages = new InMemoryMessageRepository();
-    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper() });
+    apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(), escalations: new FakeOpenEscalationsReader() });
     const opened = expectOk(
       Ticket.open(
         {
@@ -70,9 +70,9 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
   });
 
   /** A reply of the ticket that reached the customer (SENT), saved: the one whose ReplyDelivered the effects follow. */
-  const deliveredReply = async (): Promise<string> => {
+  const deliveredReply = async (awaitCustomerReply = false): Promise<string> => {
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
-    const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', signature: null, senderName: 'Ada · Acme', sendAt: clock.now() }, ctx));
+    const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', signature: null, senderName: 'Ada · Acme', sendAt: clock.now(), awaitCustomerReply }, ctx));
     expectOk(reply.startSending());
     expectOk(reply.markDelivered(ctx));
     expectOk(await messages.save(reply));
@@ -195,7 +195,7 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
     it('leaves the ticket where it is when its workflow version does not reference the waiting status', async () => {
       await placeIn(StatusCategory.OPEN);
       workflows = new FakeWorkflowDirectory();
-      apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper() });
+      apply = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(), escalations: new FakeOpenEscalationsReader() });
       expect(expectOk(await apply.execute(command()))).toEqual({ applied: true });
       expect(await stateOf()).toMatchObject({ statusId: STATUS, statusCategory: 'OPEN' });
       expect(statusChanges()).toEqual([]);
@@ -212,11 +212,64 @@ describe('ApplyReplyDeliveredEffects (golden rule 4: what a delivered reply chan
       terms.configure(PRODUCT, slaOn());
       await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       clock.advance({ minutes: 10 }); // the effects run after the delivery (12:05), at 12:10
-      const withSla = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(terms) });
+      const withSla = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(terms), escalations: new FakeOpenEscalationsReader() });
       expect(expectOk(await withSla.execute(command()))).toEqual({ applied: true });
       const clocks = (await tickets.findById(ticketId)).unwrap().slaClocks;
       expect(clocks?.firstResponse).toMatchObject({ state: 'STOPPED', elapsedMinutes: 5, metAt: deliveredAt });
       expect(clocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 10, dueAt: null });
+    });
+  });
+
+  // ADR-0058 §3 (D11): while the ticket is escalated a delivered reply does not move it to WAITING_CUSTOMER, so the agent marks the reply that waits for the
+  // customer; the pause starts with its delivery, never when it was scheduled, and the status does not change.
+  describe('a reply marked «Esperar respuesta del cliente» (ADR-0058 §3)', () => {
+    const HOLD = '00000000-0000-7000-8000-0000000000c5';
+    let escalations: FakeOpenEscalationsReader;
+    let withSla: ApplyReplyDeliveredEffects;
+
+    beforeEach(async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      escalations = new FakeOpenEscalationsReader();
+      withSla = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork: new InMemoryUnitOfWork(), contexts, sla: slaKeeper(terms), escalations });
+      const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      await startClocksOf(tickets, ticketId, ctx);
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.transitionTo({ statusId: HOLD, statusCategory: StatusCategory.ON_HOLD }, ctx)); // the escalation window put it in INTERNAL_REVIEW
+      expectOk(await tickets.save(ticket));
+      statuses.set(PRODUCT, HOLD, StatusCategory.ON_HOLD);
+      clock.advance({ minutes: 10 });
+    });
+    const ticketNow = async () => (await tickets.findById(ticketId)).unwrap();
+
+    it('pauses both clocks on the delivery of the marked reply while the ticket has open escalations; the status stays', async () => {
+      escalations.open(ticketId);
+      expectOk(await withSla.execute(command({ messageId: await deliveredReply(true) })));
+      const ticket = await ticketNow();
+      expect(ticket.slaClocks).toMatchObject({ pausedForCustomerReply: true, resolution: { state: 'PAUSED', elapsedMinutes: 10 } });
+      expect(ticket.ticketState).toMatchObject({ statusId: HOLD, statusCategory: 'ON_HOLD' });
+    });
+
+    it('pauses nothing for a reply without the mark: an update such as «we are still looking» leaves the clocks running', async () => {
+      escalations.open(ticketId);
+      expectOk(await withSla.execute(command()));
+      expect((await ticketNow()).slaClocks).toMatchObject({ pausedForCustomerReply: false, resolution: { state: 'RUNNING' } });
+    });
+
+    it('pauses nothing when the escalations closed before the reply was delivered: the ticket is no longer escalated', async () => {
+      expectOk(await withSla.execute(command({ messageId: await deliveredReply(true) })));
+      expect((await ticketNow()).slaClocks).toMatchObject({ pausedForCustomerReply: false, resolution: { state: 'RUNNING' } });
+    });
+
+    it('pauses nothing when the customer already wrote after the delivery: they answered', async () => {
+      escalations.open(ticketId);
+      const messageId = await deliveredReply(true);
+      const deliveredAtNow = clock.now();
+      clock.advance({ minutes: 1 });
+      const asJane = contexts.create({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false } });
+      expectOk(await messages.save(expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'Here it is' }, asJane))));
+      expectOk(await withSla.execute(command({ messageId, deliveredAt: deliveredAtNow })));
+      expect((await ticketNow()).slaClocks).toMatchObject({ pausedForCustomerReply: false, resolution: { state: 'RUNNING' } });
     });
   });
 });
