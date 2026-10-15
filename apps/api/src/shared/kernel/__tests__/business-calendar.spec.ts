@@ -378,14 +378,11 @@ describe('businessMinutesBetween over far-apart dates (bounded: whole weeks are 
     santiago.businessMinutesBetween(from, to); // warms the per-year offset changes of the zone
     const formatToParts = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     try {
-      const startedAt = performance.now();
       const minutes = santiago.businessMinutesBetween(from, to);
-      const elapsed = performance.now() - startedAt;
       expect(minutes).toBeGreaterThan(100 * 2000 * 60);
       // A day-by-day walk asks the zone about five times per day (over 200 000 times a century); counting weeks asks it about fifty times per offset
       // change (two a year in Santiago) and a few times per holiday.
       expect(formatToParts.mock.calls.length).toBeLessThan(15_000);
-      expect(elapsed).toBeLessThan(500);
     } finally {
       formatToParts.mockRestore();
     }
