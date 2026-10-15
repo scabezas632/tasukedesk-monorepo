@@ -2,7 +2,26 @@ import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/ten
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { Escalation, isEscalationState } from '../../domain/escalation.js';
 import type { EscalationSnapshot } from '../../domain/escalation.js';
-import type { EscalationDoc } from './escalation.schema.js';
+import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
+import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
+import type { SlaClockSnapshot, SlaClockState } from '../../../shared/kernel/sla-clock.js';
+import type { LegSlaSnapshot, LevelSlaPriority } from '../../domain/level-sla.js';
+
+const PRIORITIES: readonly string[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
+
+function clockOf(id: string, clock: LevelClockDoc): SlaClockSnapshot {
+  if (!SLA_CLOCK_STATES.includes(clock.state as SlaClockState)) throw new Error(`The escalation ${id} has a level clock in a state that is not one of the model's: ${clock.state}`);
+  return { targetMinutes: clock.targetMinutes, elapsedMinutes: clock.elapsedMinutes, state: clock.state as SlaClockState, since: clock.since, dueAt: clock.dueAt ?? null, breachedAt: clock.breachedAt ?? null, metAt: clock.metAt ?? null };
+}
+
+/** A leg stored before the level clocks (ADR-0058 §6) has no `sla` field: that is no clock. */
+function legSlaOf(id: string, sla: LegSlaDoc | null | undefined): LegSlaSnapshot | null {
+  if (sla === null || sla === undefined) return null;
+  if (!PRIORITIES.includes(sla.priority)) throw new Error(`The escalation ${id} has level clocks of a priority that is not one of the model's`);
+  return { priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve) };
+}
+
+const legSlaDocOf = (sla: LegSlaSnapshot | null): LegSlaDoc | null => (sla === null ? null : { priority: sla.priority, take: { ...sla.take }, resolve: { ...sla.resolve } });
 
 const optionalId = (binary: EscalationDoc['openedBy'] | null | undefined): string | null => (binary === null || binary === undefined ? null : fromBinary(binary));
 
@@ -22,7 +41,15 @@ export function toAggregate(doc: EscalationDoc): Escalation {
     summary: doc.pii.summary,
     openedBy: fromBinary(doc.openedBy),
     openedAt: doc.openedAt,
-    legs: doc.legs.map((leg) => ({ teamId: fromBinary(leg.teamId), level: leg.level, startedAt: leg.startedAt, reason: leg.pii.reason ?? null, takenBy: optionalId(leg.takenBy), takenAt: leg.takenAt ?? null })),
+    legs: doc.legs.map((leg) => ({
+      teamId: fromBinary(leg.teamId),
+      level: leg.level,
+      startedAt: leg.startedAt,
+      reason: leg.pii.reason ?? null,
+      takenBy: optionalId(leg.takenBy),
+      takenAt: leg.takenAt ?? null,
+      sla: legSlaOf(fromBinary(doc._id), leg.sla),
+    })),
     informationRequests: (doc.informationRequests ?? []).map((request) => ({
       id: fromBinary(request.id),
       question: request.pii.question,
@@ -54,7 +81,15 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     teamId: toBinary(current.teamId),
     openedBy: toBinary(s.openedBy),
     openedAt: s.openedAt,
-    legs: s.legs.map((leg) => ({ teamId: toBinary(leg.teamId), level: leg.level, startedAt: leg.startedAt, takenBy: optionalBinary(leg.takenBy), takenAt: leg.takenAt, pii: { reason: leg.reason } })),
+    legs: s.legs.map((leg) => ({
+      teamId: toBinary(leg.teamId),
+      level: leg.level,
+      startedAt: leg.startedAt,
+      takenBy: optionalBinary(leg.takenBy),
+      takenAt: leg.takenAt,
+      sla: legSlaDocOf(leg.sla),
+      pii: { reason: leg.reason },
+    })),
     informationRequests: s.informationRequests.map((request) => ({
       id: toBinary(request.id),
       askedBy: toBinary(request.askedBy),

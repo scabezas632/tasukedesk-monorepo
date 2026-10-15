@@ -1,0 +1,263 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { SlaClockState } from '../../../shared/kernel/sla-clock.js';
+import { Escalation } from '../escalation.js';
+import type { EscalationTarget } from '../escalation.js';
+import { calendarWithHistory, lastCalendarChangeOf } from '../level-sla.js';
+import type { LegSlaTerms } from '../level-sla.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
+const BILLING: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 };
+const DEV: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c4', productId: PRODUCT, level: 3 };
+const HELPER = '00000000-0000-7000-8000-00000000a001';
+const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+
+const ALL_DAY = [{ start: '00:00', end: '24:00' }];
+const EVERY_MINUTE = BusinessCalendar.create({
+  timeZone: 'UTC',
+  weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY },
+}).unwrap();
+/** 2026-01-01 is a Thursday: weekdays 09:00 to 18:00 in UTC. */
+const OFFICE_HOURS = BusinessCalendar.create({
+  timeZone: 'UTC',
+  weeklySchedule: { MONDAY: [{ start: '09:00', end: '18:00' }], TUESDAY: [{ start: '09:00', end: '18:00' }], WEDNESDAY: [{ start: '09:00', end: '18:00' }], THURSDAY: [{ start: '09:00', end: '18:00' }], FRIDAY: [{ start: '09:00', end: '18:00' }], SATURDAY: [], SUNDAY: [] },
+}).unwrap();
+
+const at = (minutes: number): Date => new Date(new Date('2026-01-01T00:00:00.000Z').getTime() + minutes * 60_000);
+
+describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
+  let clock: FakeClock;
+  let ids: FakeIdGenerator;
+  const ctxOf = (agentId: string): DomainContext =>
+    new DefaultDomainContextFactory(clock, ids).create({
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] },
+    });
+  const helpDesk = (): DomainContext => ctxOf(HELPER);
+  const specialist = (): DomainContext => ctxOf(SPECIALIST);
+  const terms = (takeMinutes = 30, resolveMinutes = 240, priority: LegSlaTerms['priority'] = 'URGENT'): LegSlaTerms => ({ priority, targets: { takeMinutes, resolveMinutes }, calendar: EVERY_MINUTE });
+
+  beforeEach(() => {
+    clock = new FakeClock(at(0));
+    ids = new FakeIdGenerator();
+  });
+
+  const opened = (target: EscalationTarget = TECH): Escalation =>
+    expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target, reason: 'Login fails', summary: 'Since Monday' }, helpDesk()));
+  const withClocks = (legTerms: LegSlaTerms = terms()): Escalation => {
+    const escalation = opened();
+    expect(escalation.startLevelSla(legTerms, helpDesk())).toBe(true);
+    return escalation;
+  };
+  const advance = (minutes: number): void => clock.advance({ minutes });
+
+  it('has no clocks until they are started', () => {
+    expect(opened().levelSla).toBeNull();
+  });
+
+  it('starts both clocks of the current leg when it reached its level, with the targets of its level and the ticket priority', () => {
+    const escalation = withClocks();
+    expect(escalation.levelSla).toEqual({
+      priority: 'URGENT',
+      take: { targetMinutes: 30, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(30), breachedAt: null, metAt: null },
+      resolve: { targetMinutes: 240, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(240), breachedAt: null, metAt: null },
+    });
+  });
+
+  it('counts from the start of the leg, not from when the clocks are started', () => {
+    const escalation = opened();
+    advance(10);
+    escalation.startLevelSla(terms(), helpDesk());
+    expect(escalation.levelSla?.take.dueAt).toEqual(at(30));
+  });
+
+  it('never starts the clocks twice, nor on a closed escalation', () => {
+    const escalation = withClocks();
+    expect(escalation.startLevelSla(terms(60), helpDesk())).toBe(false);
+    expect(escalation.levelSla?.take.targetMinutes).toBe(30);
+    const returned = opened();
+    expectOk(returned.returnToHelpDesk('Not ours', specialist()));
+    expect(returned.startLevelSla(terms(), helpDesk())).toBe(false);
+    expect(returned.levelSla).toBeNull();
+  });
+
+  it('meets the time to take when a member takes it, and the time to resolve keeps running', () => {
+    const escalation = withClocks();
+    advance(20);
+    expectOk(escalation.take(specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    const sla = escalation.levelSla;
+    expect(sla?.take).toMatchObject({ state: SlaClockState.STOPPED, elapsedMinutes: 20, metAt: at(20), breachedAt: null });
+    expect(sla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, dueAt: at(240) });
+  });
+
+  it('records a late take as met after its breach', () => {
+    const escalation = withClocks();
+    advance(45);
+    expectOk(escalation.take(specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    expect(escalation.levelSla?.take).toMatchObject({ metAt: at(45), breachedAt: at(30) });
+  });
+
+  it('pauses the time to resolve while it waits for information, and resumes it with the time it had when answered', () => {
+    const escalation = withClocks();
+    advance(10);
+    expectOk(escalation.take(specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    advance(50);
+    expectOk(escalation.requestInformation('Which account?', specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, elapsedMinutes: 60, dueAt: null });
+    advance(120);
+    expectOk(escalation.provideInformation('ACME', helpDesk()));
+    escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
+    expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(360) });
+  });
+
+  it('meets the time to resolve when it is resolved', () => {
+    const escalation = withClocks();
+    expectOk(escalation.take(specialist()));
+    advance(100);
+    expectOk(escalation.resolve('Fixed', specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.STOPPED, elapsedMinutes: 100, metAt: at(100) });
+  });
+
+  it('stops both clocks, unmet, when it is returned', () => {
+    const escalation = withClocks();
+    advance(15);
+    expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
+    escalation.keepLevelSla(EVERY_MINUTE, specialist());
+    expect(escalation.levelSla?.take).toMatchObject({ state: SlaClockState.STOPPED, elapsedMinutes: 15, metAt: null });
+    expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.STOPPED, elapsedMinutes: 15, metAt: null });
+  });
+
+  describe('redirect (ADR-0019, ADR-0058 §6, ADR-0059 §2)', () => {
+    it('stops the clocks of the leg it leaves at the redirect, and keeps them on that leg for the reports', () => {
+      const escalation = withClocks();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      advance(20);
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      const [first, second] = escalation.toSnapshot().legs;
+      expect(first?.sla?.take).toMatchObject({ state: SlaClockState.STOPPED, metAt: at(10) });
+      expect(first?.sla?.resolve).toMatchObject({ state: SlaClockState.STOPPED, elapsedMinutes: 30, metAt: null });
+      expect(second?.sla).toBeNull();
+      expect(escalation.levelSla).toBeNull();
+    });
+
+    it('restarts the clocks at a team of the same level: new clocks from the redirect, with the targets in force now', () => {
+      const escalation = withClocks();
+      advance(25);
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.startLevelSla(terms(45, 300), specialist())).toBe(true);
+      expect(escalation.levelSla?.take).toMatchObject({ targetMinutes: 45, elapsedMinutes: 0, since: at(25), dueAt: at(70) });
+      expect(escalation.levelSla?.resolve).toMatchObject({ targetMinutes: 300, dueAt: at(325) });
+    });
+
+    it('applies the targets of the new level from the redirect at a team of another level', () => {
+      const escalation = withClocks();
+      advance(5);
+      expectOk(escalation.redirect(DEV, 'Needs a fix', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      escalation.startLevelSla(terms(120, 960), specialist());
+      expect(escalation.level).toBe(3);
+      expect(escalation.levelSla).toMatchObject({ take: { targetMinutes: 120, dueAt: at(125) }, resolve: { targetMinutes: 960, dueAt: at(965) } });
+    });
+
+    it('keeps the instants of every leg, so the total time of the escalation is never lost', () => {
+      const escalation = withClocks();
+      advance(5);
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      expect(escalation.toSnapshot().legs.map((leg) => leg.startedAt)).toEqual([at(0), at(5)]);
+      expect(escalation.toSnapshot().openedAt).toEqual(at(0));
+    });
+  });
+
+  describe('a priority change of the ticket (ADR-0059 §2 exception)', () => {
+    it('retargets the open clocks of the current leg with the targets in force now, keeping the elapsed time', () => {
+      const escalation = withClocks();
+      advance(20);
+      expect(escalation.recalculateLevelSla({ ...terms(120, 960), priority: 'HIGH' }, helpDesk())).toBe(true);
+      expect(escalation.levelSla).toMatchObject({ priority: 'HIGH', take: { targetMinutes: 120, elapsedMinutes: 20, dueAt: at(120) }, resolve: { targetMinutes: 960, dueAt: at(960) } });
+    });
+
+    it('leaves a met clock alone', () => {
+      const escalation = withClocks();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      escalation.recalculateLevelSla({ ...terms(5, 960), priority: 'HIGH' }, helpDesk());
+      expect(escalation.levelSla?.take).toMatchObject({ targetMinutes: 30, metAt: at(10), breachedAt: null });
+      expect(escalation.levelSla?.resolve.targetMinutes).toBe(960);
+    });
+
+    it('keeps a paused clock paused under its new target', () => {
+      const escalation = withClocks();
+      expectOk(escalation.take(specialist()));
+      advance(10);
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      escalation.recalculateLevelSla({ ...terms(120, 960), priority: 'HIGH' }, helpDesk());
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, targetMinutes: 960, elapsedMinutes: 10 });
+    });
+
+    it('changes nothing for the same priority (the targets stay fixed), without clocks or once closed', () => {
+      const escalation = withClocks();
+      expect(escalation.recalculateLevelSla(terms(1, 1), helpDesk())).toBe(false);
+      expect(escalation.levelSla?.take.targetMinutes).toBe(30);
+      expect(opened().recalculateLevelSla({ ...terms(), priority: 'LOW' }, helpDesk())).toBe(false);
+      expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.recalculateLevelSla({ ...terms(), priority: 'LOW' }, helpDesk())).toBe(false);
+    });
+  });
+
+  describe('a calendar change (ADR-0059 §3)', () => {
+    it('counts the time still to run of a clock running since before the change with the new calendar, once', () => {
+      const escalation = withClocks({ ...terms(), calendar: EVERY_MINUTE });
+      advance(60); // 01:00 on a Thursday: 60 minutes counted
+      const changedAt = clock.now();
+      const calendar = calendarWithHistory(OFFICE_HOURS, [{ calendar: EVERY_MINUTE, until: changedAt }]);
+      expect(escalation.rescheduleLevelSla(calendar, changedAt, helpDesk())).toBe(true);
+      // 240 - 60 = 180 minutes left, from 09:00 of office hours: 12:00
+      expect(escalation.levelSla?.resolve).toMatchObject({ elapsedMinutes: 60, since: changedAt, dueAt: new Date('2026-01-01T12:00:00.000Z') });
+      expect(escalation.rescheduleLevelSla(calendar, changedAt, helpDesk())).toBe(false);
+    });
+
+    it('leaves alone a clock that is not running', () => {
+      const escalation = withClocks();
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      advance(5);
+      expect(escalation.rescheduleLevelSla(OFFICE_HOURS, clock.now(), helpDesk())).toBe(false);
+    });
+
+    it('reads the time before each change with the calendar in force then', () => {
+      const changedAt = at(60);
+      const calendar = calendarWithHistory(OFFICE_HOURS, [{ calendar: EVERY_MINUTE, until: changedAt }]);
+      expect(calendar.businessMinutesBetween(at(0), at(600))).toBe(60 + 60); // 00:00-01:00 every minute, then 09:00-10:00 of office hours
+      expect(lastCalendarChangeOf([{ calendar: EVERY_MINUTE, until: changedAt }])).toEqual(changedAt);
+      expect(lastCalendarChangeOf([])).toBeNull();
+    });
+  });
+
+  it('keeps its clocks across a snapshot', () => {
+    const escalation = withClocks();
+    const copy = Escalation.fromSnapshot(escalation.toSnapshot());
+    expect(copy.levelSla).toEqual(escalation.levelSla);
+    expect(copy.toSnapshot()).toEqual(escalation.toSnapshot());
+  });
+});

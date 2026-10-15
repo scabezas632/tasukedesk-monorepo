@@ -58,6 +58,20 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect((await saved(escalation)).toSnapshot()).toEqual(expected);
     });
 
+    it('persists and reloads the level clocks of every leg (ADR-0058 §6)', async () => {
+      const escalation = anEscalation();
+      const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
+      escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
+      expectOk(escalation.take(ctxOf(SPECIALIST)));
+      expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
+      escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
+      escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 60, resolveMinutes: 480 }, calendar }, ctxOf(SPECIALIST));
+      const reloaded = (await saved(escalation)).toSnapshot();
+      expect(reloaded.legs.map((leg) => leg.sla)).toEqual(escalation.toSnapshot().legs.map((leg) => leg.sla));
+      expect(reloaded.legs[0]?.sla?.take.metAt).not.toBeNull();
+      expect(reloaded.legs[1]?.sla?.resolve).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
+    });
+
     it('returns None for an unknown id and for a value that is not an id, and finds any spelling of an id', async () => {
       const escalation = await saved(anEscalation());
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);

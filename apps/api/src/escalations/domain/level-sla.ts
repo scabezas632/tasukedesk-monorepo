@@ -1,0 +1,138 @@
+import { calendarAcross, meetClock, rebaseClock, SlaClockState, startedClock, steerClock } from '../../shared/kernel/sla-clock.js';
+import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from '../../shared/kernel/sla-clock.js';
+
+/** The fixed priorities of a ticket (ADR-0020): an escalation counts with the priority of its ticket (ADR-0058 §8). */
+export type LevelSlaPriority = 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
+
+/** The two level targets of an escalation (ADR-0019, ADR-0058 §6): the time to take it (`PENDING → IN_PROGRESS`) and the time to resolve it (`→ RESOLVED`). */
+export const LevelClock = {
+  TAKE: 'TAKE',
+  RESOLVE: 'RESOLVE',
+} as const;
+export type LevelClock = (typeof LevelClock)[keyof typeof LevelClock];
+export const LEVEL_CLOCKS: readonly LevelClock[] = Object.freeze(Object.values(LevelClock));
+
+/** The level targets of a product for one level and one priority, in business minutes. */
+export interface LevelSlaTargets {
+  readonly takeMinutes: number;
+  readonly resolveMinutes: number;
+}
+
+/** What the clocks of a leg start with: the priority of the ticket, the targets in force now for the level of the leg and that priority, the product's calendar. */
+export interface LegSlaTerms {
+  readonly priority: LevelSlaPriority;
+  readonly targets: LevelSlaTargets;
+  readonly calendar: ClockCalendar;
+}
+
+/**
+ * The level clocks of one leg (ADR-0058 §6): they start when the escalation reaches the level of the leg (its opening, or a redirect) and each keeps the
+ * target it started with (ADR-0059 §2), so the clocks of every leg stay on it for the reports by level, stopped once the leg ends.
+ */
+export interface LegSlaSnapshot {
+  /** The priority of the ticket the targets were taken for. */
+  readonly priority: LevelSlaPriority;
+  readonly take: SlaClockSnapshot;
+  readonly resolve: SlaClockSnapshot;
+}
+
+/** ADR-0059 §3: a change of the product's calendar replaced `calendar`, which was in force until `until`. */
+export interface CalendarPeriod {
+  readonly calendar: ClockCalendar;
+  readonly until: Date;
+}
+
+/** The calendar the clocks count with: `current` now, and before each change the one that was in force then (ADR-0059 §3; history oldest first). */
+export function calendarWithHistory(current: ClockCalendar, history: readonly CalendarPeriod[]): ClockCalendar {
+  return [...history].reverse().reduce<ClockCalendar>((later, period) => calendarAcross(period.calendar, period.until, later), current);
+}
+
+/** The instant of the last change of the product's calendar, or `null` when it never changed. */
+export function lastCalendarChangeOf(history: readonly CalendarPeriod[]): Date | null {
+  return history.at(-1)?.until ?? null;
+}
+
+/** Both clocks of a leg that reached its level at `from`, with nothing elapsed yet. */
+export function startedLegSla(from: Date, terms: LegSlaTerms): LegSlaSnapshot {
+  return { priority: terms.priority, take: startedClock(from, terms.targets.takeMinutes, terms.calendar), resolve: startedClock(from, terms.targets.resolveMinutes, terms.calendar) };
+}
+
+/** Where a leg is, as its clocks follow it. */
+export interface LegPlace {
+  /** When the leg was taken, `null` while nobody did. */
+  readonly takenAt: Date | null;
+  /** The end of the leg: a redirect (`REDIRECTED`), the end of the escalation, or none while it is the current leg of an open escalation. */
+  readonly end: { readonly kind: 'REDIRECTED' | 'RETURNED' | 'RESOLVED'; readonly at: Date } | null;
+  /** The current leg of an open escalation that waits for information (ADR-0055 §4). */
+  readonly awaitingInformation: boolean;
+}
+
+/**
+ * The clocks of a leg brought in line with it at `now` (ADR-0058 §6), each with the target it started with:
+ * - the time to take is met when the leg is taken; stopped unmet when the leg ends without being taken; running otherwise;
+ * - the time to resolve is met when the escalation is resolved; stopped unmet when the leg ends otherwise (a redirect, a return); paused while the escalation
+ *   waits for information; running otherwise.
+ * A met clock never changes again. The same object when nothing changes.
+ */
+export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, calendar: ClockCalendar): LegSlaSnapshot {
+  const { take: takeClock, resolve: resolveClock } = sla;
+  let take = takeClock;
+  if (take.metAt === null) {
+    if (place.takenAt !== null) take = meetClock(take, place.takenAt, calendar);
+    else if (place.end !== null) take = stopAt(take, place.end.at, calendar);
+    else take = steerClock(take, 'RUN', take.targetMinutes, now, calendar);
+  }
+  let resolve = resolveClock;
+  if (resolve.metAt === null) {
+    if (place.end?.kind === 'RESOLVED') resolve = meetClock(resolve, place.end.at, calendar);
+    else if (place.end !== null) resolve = stopAt(resolve, place.end.at, calendar);
+    else resolve = steerClock(resolve, place.awaitingInformation ? 'PAUSE' : 'RUN', resolve.targetMinutes, now, calendar);
+  }
+  return take === takeClock && resolve === resolveClock ? sla : { ...sla, take, resolve };
+}
+
+/**
+ * ADR-0059 §2: the priority of the ticket changed, so the clocks of the current leg take `terms` (the targets in force now for the new priority), counted from
+ * their start: the elapsed time does not change, and each stays running, paused or stopped. A met clock keeps its target.
+ */
+export function retargetedLegSla(sla: LegSlaSnapshot, terms: LegSlaTerms, now: Date): LegSlaSnapshot {
+  const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
+    clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, now, terms.calendar);
+  return { priority: terms.priority, take: retarget(sla.take, terms.targets.takeMinutes), resolve: retarget(sla.resolve, terms.targets.resolveMinutes) };
+}
+
+/**
+ * ADR-0059 §3: every clock of the leg running since before `changedAt` counts the time still to run with `calendar` from `now` (its elapsed time is kept). The
+ * same object when none does: a rebased clock runs since after the change, so a second pass changes nothing.
+ */
+export function rebasedLegSla(sla: LegSlaSnapshot, calendar: ClockCalendar, changedAt: Date, now: Date): LegSlaSnapshot {
+  const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === SlaClockState.RUNNING && clock.since < changedAt ? rebaseClock(clock, now, calendar) : clock);
+  const take = rebase(sla.take);
+  const resolve = rebase(sla.resolve);
+  return take === sla.take && resolve === sla.resolve ? sla : { ...sla, take, resolve };
+}
+
+/** The clock of `kind` of the leg. */
+export const clockOf = (sla: LegSlaSnapshot, kind: LevelClock): SlaClockSnapshot => (kind === LevelClock.TAKE ? sla.take : sla.resolve);
+
+function stopAt(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaClockSnapshot {
+  return steerClock(clock, 'STOP', clock.targetMinutes, at < clock.since ? clock.since : at, calendar);
+}
+
+function goalOfState(state: SlaClockState): SlaClockGoal {
+  switch (state) {
+    case SlaClockState.RUNNING:
+      return 'RUN';
+    case SlaClockState.PAUSED:
+      return 'PAUSE';
+    case SlaClockState.STOPPED:
+      return 'STOP';
+  }
+}
+
+export function copyLegSla(sla: LegSlaSnapshot | null): LegSlaSnapshot | null {
+  if (sla === null) return null;
+  const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
+  const clock = (c: SlaClockSnapshot): SlaClockSnapshot => ({ ...c, since: new Date(c.since), dueAt: date(c.dueAt), breachedAt: date(c.breachedAt), metAt: date(c.metAt) });
+  return { priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve) };
+}

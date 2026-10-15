@@ -13,6 +13,9 @@ import {
   RedirectLimitReachedError,
 } from './escalation.errors.js';
 import type { EscalationField } from './escalation.errors.js';
+import { copyLegSla, keptLegSla, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
+import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from './level-sla.js';
+import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 
 /** The states of an escalation (docs/03). Open while `PENDING`, `IN_PROGRESS` or `AWAITING_INFORMATION`; `RESOLVED` and `RETURNED` are terminal (ADR-0055 §5). */
 export const EscalationState = {
@@ -66,6 +69,11 @@ export interface EscalationLeg {
   readonly reason: string | null;
   readonly takenBy: string | null;
   readonly takenAt: Date | null;
+  /**
+   * The level clocks of the leg (ADR-0058 §6), `null` when it has none: its product's SLA was off, or the escalation was opened before it was turned on
+   * (ADR-0059 §1). A leg that ended keeps its stopped clocks, for the reports by level.
+   */
+  readonly sla: LegSlaSnapshot | null;
 }
 
 /** A question of the target team to the help desk and its answer (ADR-0055 §4). Never sent to the customer. */
@@ -195,7 +203,7 @@ export class Escalation extends AggregateRoot<string> {
       summary,
       openedBy,
       openedAt: ctx.now,
-      legs: [{ teamId: input.target.id, level: input.target.level, startedAt: ctx.now, reason: null, takenBy: null, takenAt: null }],
+      legs: [{ teamId: input.target.id, level: input.target.level, startedAt: ctx.now, reason: null, takenBy: null, takenAt: null, sla: null }],
       informationRequests: [],
       notes: [],
       closure: null,
@@ -351,7 +359,7 @@ export class Escalation extends AggregateRoot<string> {
     this.data = {
       ...this.data,
       state: EscalationState.PENDING,
-      legs: [...this.data.legs, { teamId: target.id, level: target.level, startedAt: ctx.now, reason, takenBy: null, takenAt: null }],
+      legs: [...this.data.legs, { teamId: target.id, level: target.level, startedAt: ctx.now, reason, takenBy: null, takenAt: null, sla: null }],
     };
     this.emit(ESCALATION_REDIRECTED, { ticketIds: this.ticketIds, fromTeamId, teamId: target.id, level: target.level, redirectCount: this.redirectCount }, ctx);
     return Ok(undefined);
@@ -375,8 +383,77 @@ export class Escalation extends AggregateRoot<string> {
     return Ok(noteId);
   }
 
+  /** The level clocks of the current leg (ADR-0058 §6), as a copy; `null` when it has none. */
+  get levelSla(): LegSlaSnapshot | null {
+    return copyLegSla(this.currentLeg().sla);
+  }
+
+  /** The position of the current leg among the legs (0 for the first): its clocks are told apart from those of another leg by it. */
+  get legIndex(): number {
+    return this.data.legs.length - 1;
+  }
+
+  /**
+   * The escalation reached the level of its current leg (its opening, or a redirect) while the product's SLA is on: both level clocks of the leg start,
+   * counting from the start of the leg with `terms` (the targets in force now for its level and the ticket's priority, ADR-0059 §2), and are brought in line
+   * with where it is. Whether the clocks are due (the SLA on, and on when the escalation was opened: ADR-0059 §1) is the caller's to know. A leg that has clocks
+   * already, or a closed escalation, gets none (`false`).
+   */
+  startLevelSla(terms: LegSlaTerms, ctx: DomainContext): boolean {
+    const leg = this.currentLeg();
+    if (!this.isOpen || leg.sla !== null) return false;
+    this.replaceCurrentLeg({ ...leg, sla: startedLegSla(leg.startedAt, terms) });
+    this.keepLevelSla(terms.calendar, ctx);
+    return true;
+  }
+
+  /**
+   * Brings the level clocks of every leg in line with the escalation at `ctx.now` (ADR-0058 §6, `keptLegSla`): the time to take is met when the leg is
+   * taken, the time to resolve when the escalation is resolved; a leg that ended (a redirect, a return) stops its clocks at its end; the time to resolve pauses
+   * while the escalation waits for information. Each clock keeps its target (ADR-0059 §2). Every use case that changes the escalation calls it before it saves.
+   */
+  keepLevelSla(calendar: ClockCalendar, ctx: DomainContext): void {
+    const legs = this.data.legs.map((leg, index) => (leg.sla === null ? leg : { ...leg, sla: keptLegSla(leg.sla, this.placeOf(index), ctx.now, calendar) }));
+    if (legs.some((leg, index) => leg.sla !== this.data.legs[index]?.sla)) this.data = { ...this.data, legs };
+  }
+
+  /**
+   * ADR-0059 §2: the priority of the ticket changed, an explicit act of an agent: the clocks of the current leg of an open escalation take `terms` (the targets
+   * in force now for the new priority), keeping their elapsed time. `false`, and nothing changes, without clocks, once closed, or for the priority they have.
+   */
+  recalculateLevelSla(terms: LegSlaTerms, ctx: DomainContext): boolean {
+    const leg = this.currentLeg();
+    if (!this.isOpen || leg.sla === null || leg.sla.priority === terms.priority) return false;
+    this.replaceCurrentLeg({ ...leg, sla: retargetedLegSla(leg.sla, terms, ctx.now) });
+    this.keepLevelSla(terms.calendar, ctx);
+    return true;
+  }
+
+  /**
+   * ADR-0059 §3: the product's calendar changed at `changedAt`: each clock of the current leg running since before the change counts the time still to run
+   * with `calendar` from `ctx.now`. `false` when none does (idempotent: a rebased clock runs since after the change).
+   */
+  rescheduleLevelSla(calendar: ClockCalendar, changedAt: Date, ctx: DomainContext): boolean {
+    const leg = this.currentLeg();
+    if (!this.isOpen || leg.sla === null) return false;
+    const sla = rebasedLegSla(leg.sla, calendar, changedAt, ctx.now);
+    if (sla === leg.sla) return false;
+    this.replaceCurrentLeg({ ...leg, sla });
+    return true;
+  }
+
   toSnapshot(): EscalationSnapshot {
     return copy({ ...this.data, version: this.version });
+  }
+
+  /** Where the leg at `index` is, as its clocks follow it: taken or not, ended by a redirect or with the escalation, waiting for information. */
+  private placeOf(index: number): LegPlace {
+    const leg = this.data.legs[index];
+    if (leg === undefined) throw new Error(`The escalation ${this.id} has no leg ${index}`); // our own index
+    const next = this.data.legs[index + 1];
+    const { closure } = this.data;
+    const end = next !== undefined ? { kind: 'REDIRECTED' as const, at: next.startedAt } : closure === null ? null : { kind: closure.kind, at: closure.at };
+    return { takenAt: leg.takenAt, end, awaitingInformation: next === undefined && this.data.state === EscalationState.AWAITING_INFORMATION };
   }
 
   private allowedFrom(states: readonly EscalationState[]): Result<void, EscalationTransitionNotAllowedError> {
@@ -415,7 +492,7 @@ function copy(snapshot: EscalationSnapshot): EscalationSnapshot {
     ...snapshot,
     tickets: snapshot.tickets.map((link) => ({ ...link })),
     openedAt: new Date(snapshot.openedAt),
-    legs: snapshot.legs.map((leg) => ({ ...leg, startedAt: new Date(leg.startedAt), takenAt: copyDate(leg.takenAt) })),
+    legs: snapshot.legs.map((leg) => ({ ...leg, startedAt: new Date(leg.startedAt), takenAt: copyDate(leg.takenAt), sla: copyLegSla(leg.sla) })),
     informationRequests: snapshot.informationRequests.map((request) => ({ ...request, askedAt: new Date(request.askedAt), answeredAt: copyDate(request.answeredAt) })),
     notes: snapshot.notes.map((note) => ({ ...note, createdAt: new Date(note.createdAt) })),
     closure: snapshot.closure === null ? null : { ...snapshot.closure, at: new Date(snapshot.closure.at) },

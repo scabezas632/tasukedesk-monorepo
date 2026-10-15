@@ -23,7 +23,8 @@ export interface EscalationDoc extends VersionedDoc {
   teamId: Binary;
   openedBy: Binary;
   openedAt: Date;
-  legs: Array<{ teamId: Binary; level: number; startedAt: Date; takenBy: Binary | null; takenAt: Date | null; pii: { reason: string | null } }>;
+  /** `sla`: the level clocks of the leg (ADR-0058 §6); absent on a leg stored before them, `null` when it has none. Minutes, instants and closed words only. */
+  legs: Array<{ teamId: Binary; level: number; startedAt: Date; takenBy: Binary | null; takenAt: Date | null; sla?: LegSlaDoc | null; pii: { reason: string | null } }>;
   informationRequests: Array<{ id: Binary; askedBy: Binary; askedAt: Date; answeredBy: Binary | null; answeredAt: Date | null; pii: { question: string; answer: string | null } }>;
   notes: Array<{ id: Binary; authorId: Binary; createdAt: Date; pii: { body: string } }>;
   /** `null`, never absent, while the escalation is open. */
@@ -31,9 +32,46 @@ export interface EscalationDoc extends VersionedDoc {
   pii: { reason: string; summary: string };
 }
 
+/** One level clock of a leg, as `SlaClockSnapshot` (ADR-0058 §6). */
+export interface LevelClockDoc {
+  targetMinutes: number;
+  elapsedMinutes: number;
+  /** `RUNNING`, `PAUSED` or `STOPPED` (SlaClockState). */
+  state: string;
+  since: Date;
+  dueAt: Date | null;
+  breachedAt: Date | null;
+  metAt: Date | null;
+}
+
+/** The level clocks of a leg, as `LegSlaSnapshot`: the ticket priority their targets were taken for, the time to take and the time to resolve. */
+export interface LegSlaDoc {
+  priority: string;
+  take: LevelClockDoc;
+  resolve: LevelClockDoc;
+}
+
 const uuid = { type: Schema.Types.UUID, required: true } as const;
 const optionalUuid = { type: Schema.Types.UUID, required: false, default: null } as const;
 const optionalDate = { type: Date, required: false, default: null } as const;
+
+const LevelClockSchema = new Schema<LevelClockDoc>(
+  {
+    targetMinutes: { type: Number, required: true },
+    elapsedMinutes: { type: Number, required: true },
+    state: { type: String, required: true },
+    since: { type: Date, required: true },
+    dueAt: optionalDate,
+    breachedAt: optionalDate,
+    metAt: optionalDate,
+  },
+  { _id: false },
+);
+
+const LegSlaSchema = new Schema<LegSlaDoc>(
+  { priority: { type: String, required: true }, take: { type: LevelClockSchema, required: true }, resolve: { type: LevelClockSchema, required: true } },
+  { _id: false },
+);
 
 const LegSchema = new Schema<EscalationDoc['legs'][number]>(
   {
@@ -42,6 +80,7 @@ const LegSchema = new Schema<EscalationDoc['legs'][number]>(
     startedAt: { type: Date, required: true },
     takenBy: optionalUuid,
     takenAt: optionalDate,
+    sla: { type: LegSlaSchema, required: false, default: null },
     pii: { type: new Schema({ reason: { type: String, required: false, default: null } }, { _id: false }), required: true },
   },
   { _id: false },

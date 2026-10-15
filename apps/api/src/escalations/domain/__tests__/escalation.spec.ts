@@ -73,7 +73,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       const snapshot = escalation.toSnapshot();
       expect(escalation.state).toBe(EscalationState.PENDING);
       expect(escalation.isOpen).toBe(true);
-      expect(snapshot.legs).toEqual([{ teamId: TECH.id, level: 2, startedAt: clock.now(), reason: null, takenBy: null, takenAt: null }]);
+      expect(snapshot.legs).toEqual([{ teamId: TECH.id, level: 2, startedAt: clock.now(), reason: null, takenBy: null, takenAt: null, sla: null }]);
       expect(snapshot).toMatchObject({ version: 0, productId: PRODUCT, ownerTeamId: HELP_DESK, reason: 'Login fails for the whole company', summary: SECRET, openedBy: HELPER, openedAt: clock.now(), closure: null });
       expect(escalation.ticketIds).toEqual([TICKET]);
       expect(escalation.redirectCount).toBe(0);
@@ -234,8 +234,8 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect(escalation.takerId).toBeNull();
       expect(escalation.redirectCount).toBe(1);
       expect(escalation.toSnapshot().legs).toEqual([
-        { teamId: TECH.id, level: 2, startedAt: new Date('2026-01-01T00:00:00.000Z'), reason: null, takenBy: SPECIALIST, takenAt: new Date('2026-01-01T00:00:00.000Z') },
-        { teamId: DEV.id, level: 3, startedAt: clock.now(), reason: 'Needs a code change', takenBy: null, takenAt: null },
+        { teamId: TECH.id, level: 2, startedAt: new Date('2026-01-01T00:00:00.000Z'), reason: null, takenBy: SPECIALIST, takenAt: new Date('2026-01-01T00:00:00.000Z'), sla: null },
+        { teamId: DEV.id, level: 3, startedAt: clock.now(), reason: 'Needs a code change', takenBy: null, takenAt: null, sla: null },
       ]);
       expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
         ['escalations.escalation-redirected', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: TECH.id, teamId: DEV.id, level: 3, redirectCount: 1 }],
