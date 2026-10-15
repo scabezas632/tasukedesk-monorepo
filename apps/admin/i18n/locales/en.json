@@ -1248,7 +1248,15 @@
         "TOO_MANY_LEVELS": "There are too many levels with targets of their own.",
         "INVALID_VALUE": "Some data in this section is not valid."
       },
-      "save": "Save the SLA"
+      "save": "Save the SLA",
+      "summary": {
+        "readOnly": "Only the product administrator can change the SLA. This is the configuration in force.",
+        "on": "On",
+        "off": "Off",
+        "hours": "{hours} h",
+        "minutes": "{minutes} min",
+        "hoursMinutes": "{hours} h {minutes} min"
+      }
     }
   },
   "platform": {

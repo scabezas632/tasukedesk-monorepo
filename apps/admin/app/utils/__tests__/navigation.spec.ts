@@ -13,9 +13,9 @@ describe('the views of the queue', () => {
 });
 
 describe('the entries a role is entitled to', () => {
-  it('give every agent with a role the queue and the directory of companies and contacts, nothing else', () => {
+  it('give every agent with a role the queue, the SLA of their product to read, and the directory of companies and contacts, nothing else', () => {
     expect(entitledEntries(me(), P1)).toEqual({
-      product: [],
+      product: [{ id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' }],
       platform: [],
       directory: [
         { id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' },
@@ -24,9 +24,10 @@ describe('the entries a role is entitled to', () => {
     });
   });
 
-  it('give the product entries to the admin of THIS product only', () => {
+  it('give the product entries to the admin of THIS product only, and its SLA to read to any member of it', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
-    expect(entitledEntries(admin, P1).product).toEqual([]);
+    expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla']);
+    expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
     expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack']);
   });
 
@@ -60,7 +61,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('do not mistake a supervisor for an admin', () => {
-    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toEqual([]);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla']); // to read, not to configure
   });
 });
 
@@ -76,8 +77,8 @@ describe('the navigation by role', () => {
     expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
   });
 
-  it('shows no Product section to an agent who does not administer the product, whatever is built', () => {
-    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toBeNull();
+  it('shows a member who does not administer the product only its SLA, and no Product section to who is not a member', () => {
+    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product?.map((item) => item.id)).toEqual(['sla']);
     expect(navigation(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
   });
 

@@ -26,10 +26,12 @@ const SLA = {
 };
 let api: ReturnType<typeof vi.fn>;
 let failRead: boolean;
+let role: 'PRODUCT_ADMIN' | 'AGENT' | 'NONE';
 let refusePut: Error | undefined;
 
 beforeEach(() => {
   failRead = false;
+  role = 'PRODUCT_ADMIN';
   refusePut = undefined;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string }) => {
@@ -40,7 +42,9 @@ beforeEach(() => {
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Product A'), state: ref('ready'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    // The configuration screens are the product administrator's: anyone else gets `forbidden` from the shared composable.
+    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Product A'), state: ref(role === 'PRODUCT_ADMIN' ? 'ready' : 'forbidden'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    useWorkspace: () => ({ agent: ref({ kind: 'AGENT', id: 'a', memberships: role === 'NONE' ? [] : [{ productId: PRODUCT, role }] }), productId: ref(PRODUCT) }),
     useAsyncData: (key: unknown, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       void key;
       const data = ref<unknown>(null);
@@ -93,6 +97,25 @@ describe('the «SLA» page of a product', () => {
     expect(wrapper.get('[data-part="sla-error"]').text()).toBe(es.errors.INVALID_SLA_SETTINGS);
     expect(wrapper.get('[data-part="sla-schedule"]').text()).toContain(es.config.sla.problem.NO_OPENING_HOURS);
     expect(toasts.value).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('shows a member who does not administer the product the SLA to read, with no form', async () => {
+    role = 'AGENT';
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-part="sla-summary"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="sla-form"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(es.config.forbidden.title);
+    wrapper.unmount();
+  });
+
+  it('tells an agent with no role in the product that the screen is for administrators', async () => {
+    role = 'NONE';
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-part="sla-summary"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(es.config.forbidden.title);
     wrapper.unmount();
   });
 

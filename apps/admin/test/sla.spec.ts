@@ -79,13 +79,20 @@ test.describe('the SLA of a product', () => {
     await expect(schedule).toContainText(message('config.sla.problem.OVERLAPPING_INTERVALS'));
   });
 
-  test('a member who does not administer the product has no entry, and the screen is for administrators', async ({ page }) => {
+  test('a member who does not administer the product reads the SLA from the rail, with nothing to change', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     await signIn(page, tomas);
-    await expect(page.locator('[data-part="product-section"]')).toHaveCount(0);
-    await page.goto('/product/sla');
-    await expect(page.getByText(message('config.forbidden.title'))).toBeVisible();
+    const section = page.locator('[data-part="product-section"]');
+    await expect(section.getByRole('link')).toHaveText([message('shell.product.sla')]);
+    await section.getByRole('link', { name: message('shell.product.sla'), exact: true }).click();
+    const summary = page.locator('[data-part="sla-summary"]');
+    await expect(summary.locator('[data-part="sla-read-only"]')).toHaveText(message('config.sla.summary.readOnly'));
+    await expect(summary.locator('[data-part="sla-summary-enabled"]')).toContainText(message('config.sla.summary.on'));
+    await expect(summary).toContainText('America/Santiago');
+    await expect(summary.locator('[data-part="sla-summary-day-MONDAY"]')).toContainText('09:00–18:00');
+    await expect(summary.locator('[data-part="sla-summary-customer"] [data-priority="URGENT"]')).toContainText(message('config.sla.summary.hours', { hours: 1 }));
+    await expect(summary.locator('input, select, textarea, button')).toHaveCount(0);
     await expect(page.getByRole('button', { name: message('config.sla.save') })).toHaveCount(0);
   });
 

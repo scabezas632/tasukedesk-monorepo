@@ -25,6 +25,9 @@ const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem
 export const administersProduct = (me: AgentMe, productId: string | undefined): boolean =>
   productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
 
+/** Whether the agent has a role in this product, whichever. */
+export const memberOfProduct = (me: AgentMe, productId: string | undefined): boolean => productId !== undefined && me.memberships.some((membership) => membership.productId === productId);
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
@@ -32,7 +35,12 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   // Contacts are seen only through a role in a product that knows them (ADR-0057 §2): the platform mark alone gives none. The API decides which contacts, and whether with their e-mail.
   const readsContacts = me.memberships.length > 0;
   return {
-    product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack']) : [],
+    // The product administrator configures the product; any other member reads its SLA (ADR-0038: the configuration is readable by every member of the product).
+    product: administersProduct(me, productId)
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack'])
+      : memberOfProduct(me, productId)
+        ? items('product', ['sla'])
+        : [],
     platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : [],
     directory: [
       ...(readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : []),

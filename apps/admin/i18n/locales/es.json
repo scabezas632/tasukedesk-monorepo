@@ -1248,7 +1248,15 @@
         "TOO_MANY_LEVELS": "Hay demasiados niveles con metas propias.",
         "INVALID_VALUE": "Algún dato de esta sección no es válido."
       },
-      "save": "Guardar el SLA"
+      "save": "Guardar el SLA",
+      "summary": {
+        "readOnly": "Solo el administrador del producto puede cambiar el SLA. Esta es la configuración vigente.",
+        "on": "Activado",
+        "off": "Desactivado",
+        "hours": "{hours} h",
+        "minutes": "{minutes} min",
+        "hoursMinutes": "{hours} h {minutes} min"
+      }
     }
   },
   "platform": {

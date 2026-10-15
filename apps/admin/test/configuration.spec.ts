@@ -222,22 +222,22 @@ test.describe('the configuration of a product', () => {
   });
 
   test.describe('who sees it', () => {
-    test('a plain agent has no Product section and is told the screen is for administrators', async ({ page }) => {
+    test('a plain agent only reads the SLA in the Product section and is told the other screens are for administrators', async ({ page }) => {
       const world = await seedWorkspace();
       const plain = await addAgent(world.productId, 'AGENT', 'Linus Agente');
       await signIn(page, plain);
       await expect(page.getByTestId('agent-name')).toHaveText('Linus Agente');
-      await expect(page.locator('[data-part="product-section"]')).toHaveCount(0);
+      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText([message('shell.product.sla')]);
       await page.goto('/product/teams');
       await expect(page.getByText(message('config.forbidden.title'))).toBeVisible();
       await expect(page.getByRole('button', { name: message('config.teams.add') })).toHaveCount(0);
     });
 
-    test('a supervisor does not get it either', async ({ page }) => {
+    test('a supervisor does not get it either: only the SLA, to read', async ({ page }) => {
       const world = await seedWorkspace();
       const supervisor = await addAgent(world.productId, 'SUPERVISOR', 'Sara Supervisora');
       await signIn(page, supervisor);
-      await expect(page.locator('[data-part="product-section"]')).toHaveCount(0);
+      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText([message('shell.product.sla')]);
     });
   });
 

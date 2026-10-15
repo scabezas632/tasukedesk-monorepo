@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import type { ProductSla, UpdateProductSlaRequest } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import SlaPanel from '../../components/config/SlaPanel.vue';
+import SlaSummary from '../../components/config/sla/SlaSummary.vue';
+import { administersProduct, memberOfProduct } from '../../utils/navigation';
 import { problemCode } from '../../utils/problem';
 import { saveSla } from '../../utils/sla';
 import type { SlaSaveOutcome } from '../../utils/sla';
@@ -10,8 +12,11 @@ import { pushToast } from '../../utils/toasts';
 
 const { t } = useI18n();
 const api = useApi();
-// The screen is the product administrator's, like every product configuration screen (ADR-0017): who is not one sees why, not the form.
-const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
+// The product administrator edits the SLA (ADR-0017); any other member of the product reads it (ADR-0038). Who has no role in it is told the screen is not theirs.
+const { productId, productName, state: configState, code: baseCode, retry } = useConfigScreen();
+const { agent } = useWorkspace();
+const readOnly = computed(() => agent.value !== undefined && !administersProduct(agent.value, productId.value) && memberOfProduct(agent.value, productId.value));
+const baseState = computed(() => (configState.value === 'forbidden' && readOnly.value ? 'ready' : configState.value));
 
 // The SLA of the product (ADR-0058): read once the product is known, saved whole, read again after a save.
 const { data: sla, error: slaError, refresh } = useAsyncData(
@@ -49,8 +54,12 @@ useHead({ title: () => t('config.sla.title') });
     :code="code"
     @retry="retry().then(() => refresh())"
   >
+    <SlaSummary
+      v-if="productId && sla && readOnly"
+      :settings="sla"
+    />
     <SlaPanel
-      v-if="productId && sla"
+      v-else-if="productId && sla"
       :product-id="productId"
       :product-name="productName"
       :settings="sla"
