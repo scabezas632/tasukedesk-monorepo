@@ -439,7 +439,8 @@
     },
     "directory": {
       "title": "Directory",
-      "companies": "Companies"
+      "companies": "Companies",
+      "contacts": "Contacts"
     },
     "triage": {
       "link": "Triage",
@@ -613,6 +614,55 @@
       "empty": {
         "title": "This company has no tickets",
         "text": "No ticket of {product} has this company. They appear when a customer of the company writes in, or when an administrator links a customer from their ticket."
+      }
+    }
+  },
+  "contacts": {
+    "title": "Contacts",
+    "description": "The customers of the products you work in, with their company and their tickets.",
+    "back": "Contacts",
+    "search": "Search contacts",
+    "searchHint": "By name or company. The help desk also searches by e-mail.",
+    "filters": {
+      "product": "Product",
+      "allProducts": "All your products",
+      "company": "Company",
+      "allCompanies": "All companies"
+    },
+    "table": "Contacts",
+    "columns": {
+      "contact": "Contact",
+      "company": "Company"
+    },
+    "noCompany": "No company",
+    "loadMore": "Load more",
+    "end": "No more contacts.",
+    "empty": {
+      "title": "No contacts yet",
+      "text": "They appear when a customer writes to one of your products."
+    },
+    "noMatch": {
+      "title": "No contact matches",
+      "text": "Try other words or clear the filters."
+    },
+    "detail": {
+      "label": "Contact details",
+      "email": "E-mail",
+      "company": "Company"
+    },
+    "history": {
+      "title": "Tickets of the contact",
+      "table": "Tickets of the contact",
+      "columns": {
+        "ticket": "Ticket",
+        "subject": "Subject",
+        "status": "Status",
+        "product": "Product",
+        "updated": "Last activity"
+      },
+      "empty": {
+        "title": "No tickets you can see",
+        "text": "The tickets of this contact that you can read appear here."
       }
     }
   },

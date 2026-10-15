@@ -439,7 +439,8 @@
     },
     "directory": {
       "title": "Directorio",
-      "companies": "Empresas"
+      "companies": "Empresas",
+      "contacts": "Contactos"
     },
     "triage": {
       "link": "Triage",
@@ -613,6 +614,55 @@
       "empty": {
         "title": "Esta empresa no tiene tickets",
         "text": "Ningún ticket de {product} tiene a esta empresa. Aparecen cuando un cliente de la empresa escribe, o cuando un administrador vincula a un cliente desde su ticket."
+      }
+    }
+  },
+  "contacts": {
+    "title": "Contactos",
+    "description": "Los clientes de los productos en los que trabajas, con su empresa y sus tickets.",
+    "back": "Contactos",
+    "search": "Buscar contacto",
+    "searchHint": "Por nombre o empresa. La mesa de ayuda busca también por correo.",
+    "filters": {
+      "product": "Producto",
+      "allProducts": "Todos tus productos",
+      "company": "Empresa",
+      "allCompanies": "Todas las empresas"
+    },
+    "table": "Contactos",
+    "columns": {
+      "contact": "Contacto",
+      "company": "Empresa"
+    },
+    "noCompany": "Sin empresa",
+    "loadMore": "Cargar más",
+    "end": "No hay más contactos.",
+    "empty": {
+      "title": "Todavía no hay contactos",
+      "text": "Aparecen cuando un cliente escribe a uno de tus productos."
+    },
+    "noMatch": {
+      "title": "Ningún contacto coincide",
+      "text": "Prueba con otro texto o quita los filtros."
+    },
+    "detail": {
+      "label": "Datos del contacto",
+      "email": "Correo",
+      "company": "Empresa"
+    },
+    "history": {
+      "title": "Tickets del contacto",
+      "table": "Tickets del contacto",
+      "columns": {
+        "ticket": "Ticket",
+        "subject": "Asunto",
+        "status": "Estado",
+        "product": "Producto",
+        "updated": "Última actividad"
+      },
+      "empty": {
+        "title": "No hay tickets que puedas ver",
+        "text": "Aquí aparecen los tickets de este contacto que puedes leer."
       }
     }
   },

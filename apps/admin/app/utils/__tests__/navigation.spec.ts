@@ -13,8 +13,15 @@ describe('the views of the queue', () => {
 });
 
 describe('the entries a role is entitled to', () => {
-  it('give every agent with a role the queue and the directory of companies, nothing else', () => {
-    expect(entitledEntries(me(), P1)).toEqual({ product: [], platform: [], directory: [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] });
+  it('give every agent with a role the queue and the directory of companies and contacts, nothing else', () => {
+    expect(entitledEntries(me(), P1)).toEqual({
+      product: [],
+      platform: [],
+      directory: [
+        { id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' },
+        { id: 'contacts', labelKey: 'shell.directory.contacts', to: '/contacts' },
+      ],
+    });
   });
 
   it('give the product entries to the admin of THIS product only', () => {
@@ -34,9 +41,15 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
-    expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
+    expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).directory.map((item) => item.id)).toEqual(['companies', 'contacts']);
     expect(entitledEntries(me({ platformAdmin: true, memberships: [] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
     expect(entitledEntries(me({ memberships: [] }), P1).directory).toEqual([]);
+  });
+
+  // ADR-0057 §2: contacts are seen only through a role in a product that knows them; the platform mark alone gives none, so its admin without a role has no entry for them.
+  it('give the contacts to anyone with a role in some product, whatever the product in use, and not to the platform admin without one', () => {
+    expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).directory.at(-1)).toEqual({ id: 'contacts', labelKey: 'shell.directory.contacts', to: '/contacts' });
+    expect(entitledEntries(me({ platformAdmin: true, memberships: [] }), P1).directory.map((item) => item.id)).not.toContain('contacts');
   });
 
   it('give the «Instalación» page to the organization admin of a self-hosted installation only (ADR-0052 §5)', () => {
@@ -57,7 +70,7 @@ describe('the navigation by role', () => {
   it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity', 'replies', 'mailbox', 'slack']);
-    expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
+    expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
     expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
     expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
     expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
