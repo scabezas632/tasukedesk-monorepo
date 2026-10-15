@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seededRandom } from '../random.js';
 import { runSeed } from '../seed.js';
+import { SEED_TIME_ZONE } from '../seed-config.js';
 import type { SeedResult } from '../seed.js';
 import { Sessions } from '../session.js';
 import { startStack } from './stack.js';
@@ -44,6 +45,8 @@ describe('the dev seed against a real stack', () => {
     for (const subtopic of topics.filter((topic) => topic.depth === 2)) expect(topics.find((topic) => topic.id === subtopic.parentTopicId)?.depth).toBe(1);
     const workflows = await productAdmin.workflowsList(world.productId);
     expect(workflows.items.map((v) => v.number).sort()).toEqual([1, 2]);
+    // ADR-0058 §8: the product is born with its SLA on, the defaults in the zone the seed chose.
+    expect(await productAdmin.productsSla(world.productId)).toMatchObject({ enabled: true, calendar: { timeZone: SEED_TIME_ZONE } });
     const keys = await (await sessions.signIn({ subject: stack.adminSubject, email: stack.adminEmail })).apiKeysList({ productId: world.productId });
     expect(keys.items).toHaveLength(2);
     expect(tally.skipped, 'steps the API refused').toEqual([]);

@@ -43,6 +43,8 @@ export interface ConfigContext {
 }
 
 const HELP_DESK = 'Mesa de ayuda';
+/** ADR-0058 §8: the zone of the SLA calendar of every seeded product (required by the API); the products are born with the default SLA in it. */
+export const SEED_TIME_ZONE = 'America/Santiago';
 
 /** A status the seed needs is not in the catalog the API returned. Names a role or category and a product id, nothing else. */
 export class StatusNotFoundError extends Error {}
@@ -105,7 +107,7 @@ export function nextWorkflow(current: readonly WorkflowVersionTransitionsItem[],
 export async function seedProduct(context: ConfigContext, blueprint: ProductBlueprint, taken: TakenProducts): Promise<ProductWorld> {
   const { admin, tally, random, tag } = context;
   const identity = chooseProductIdentity(blueprint, taken, random, tag);
-  const { id: productId } = await admin.productsCreate(identity);
+  const { id: productId } = await admin.productsCreate({ ...identity, timeZone: SEED_TIME_ZONE });
   tally.add('products');
 
   const [a, b, c, d] = fullNames(random, 4) as [string, string, string, string];
