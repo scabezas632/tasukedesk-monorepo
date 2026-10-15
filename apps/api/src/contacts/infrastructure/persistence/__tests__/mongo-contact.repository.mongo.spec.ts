@@ -18,9 +18,11 @@ import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
 import { emailFilter, identityFilter, MongoContactRepository } from '../mongo-contact.repository.js';
+import { MongoContactKnownProducts } from '../mongo-contact-known-products.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
-import { scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
-import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 
 const CANARY_EMAIL = 'canary-1@example.test';
 const CANARY_NAME = 'Canary Person';
@@ -31,6 +33,7 @@ describe('MongoContactRepository', () => {
   let contacts: Model<ContactDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoContactRepository;
+  let known: MongoContactKnownProducts;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -40,6 +43,7 @@ describe('MongoContactRepository', () => {
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoContactRepository(scoped(contacts), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    known = new MongoContactKnownProducts(scoped(contacts));
   });
   afterAll(async () => {
     await db.close();
@@ -52,6 +56,7 @@ describe('MongoContactRepository', () => {
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two contacts never share an id
   const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+  const knownIn = async (): Promise<string[]> => ((await contacts.collection.findOne({}))?.['knownInProductIds'] as Binary[]).map(fromBinary);
   const aContact = (email: string, externalUserId?: string, displayName = 'Jane Doe'): Contact =>
     expectOk(Contact.create({ email, displayName, ...(externalUserId === undefined ? {} : { identity: { productId: PRODUCT, externalUserId } }) }, system()));
 
@@ -62,12 +67,55 @@ describe('MongoContactRepository', () => {
     expectOk(contact.changeCompany(COMPANY, system()));
     expectOk(await repository.save(contact));
     const raw = await contacts.collection.findOne({});
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'companyId', 'identities', 'pii', 'tenantId', 'version']);
-    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME });
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'companyId', 'identities', 'knownInProductIds', 'pii', 'tenantId', 'version']);
+    // The search keys of the name (ADR-0057) are derived from it, so they live with it: the tombstone of `pii` clears them too.
+    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME, nameTokens: ['canary', 'person'] });
     const outsidePii = JSON.stringify({ ...raw, pii: undefined, identities: undefined });
     expect(outsidePii).not.toContain(CANARY_EMAIL);
     expect(outsidePii).not.toContain(CANARY_NAME);
     expect(raw?.['identities']).toHaveLength(1); // the only other place: the external user id, cleared with the array
+  });
+
+  // ADR-0057: the directory lists the contacts a product knows through an index, so the products that know a contact are kept on it. An identity of a
+  // product is one way (written with the aggregate); a ticket is the other (`markKnownIn`, by the handler of the ticket events). Neither erases the other.
+  it('records the products of its identities as products that know the contact, and keeps a product a ticket added when an identity is linked later', async () => {
+    await reset();
+    const contact = aContact('jane@acme.example.com', 'u-1');
+    expectOk(await repository.save(contact));
+    expect(await knownIn()).toEqual([PRODUCT]);
+
+    await known.markKnownIn(contact.id, COMPANY); // any product id: a ticket of it
+    const loaded = (await repository.findById(contact.id)).unwrap();
+    expectOk(loaded.linkIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-9' }, system()));
+    expectOk(await repository.save(loaded));
+    const ids = (await contacts.collection.findOne({}))?.['knownInProductIds'] as Binary[];
+    expect(ids.map((id) => id.sub_type)).toEqual([4, 4, 4]); // BSON UUIDs, never text
+    expect((await knownIn()).sort()).toEqual([PRODUCT, COMPANY, OTHER_PRODUCT].sort());
+  });
+
+  it('marks a contact known in a product idempotently, and only in its own tenant', async () => {
+    await reset();
+    const contact = aContact('jane@acme.example.com');
+    expectOk(await repository.save(contact));
+    expect((await contacts.collection.findOne({}))?.['knownInProductIds']).toEqual([]);
+    await known.markKnownIn(contact.id, PRODUCT);
+    await known.markKnownIn(contact.id.toUpperCase(), PRODUCT);
+    await inTenant(OTHER_TENANT_ID, () => known.markKnownIn(contact.id, OTHER_PRODUCT));
+    await known.markKnownIn('jane', PRODUCT); // not an id: nothing, and no throw
+    await known.markKnownIn(contact.id, 'product');
+    expect(await knownIn()).toEqual([PRODUCT]);
+    expect((await contacts.collection.findOne({}))?.['version']).toBe(1); // a read-side column: the aggregate's version does not move
+  });
+
+  it('keeps the name tokens without accents or capitals, and recomputes them when the name changes', async () => {
+    await reset();
+    const contact = aContact('jose@acme.example.com', undefined, 'José  PÉREZ-Ñuñez');
+    expectOk(await repository.save(contact));
+    expect((await contacts.collection.findOne({}))?.['pii'].nameTokens).toEqual(['jose', 'perez', 'nunez']);
+    const loaded = (await repository.findById(contact.id)).unwrap();
+    expectOk(loaded.changeDetails({ displayName: 'Ana María' }, system()));
+    expectOk(await repository.save(loaded));
+    expect((await contacts.collection.findOne({}))?.['pii'].nameTokens).toEqual(['ana', 'maria']);
   });
 
   it('writes the events with the aggregate, validated against the contacts contracts, without any personal data', async () => {

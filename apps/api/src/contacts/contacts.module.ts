@@ -4,7 +4,8 @@ import { contactsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -42,6 +43,7 @@ import {
   COMPANY_MODEL,
   COMPANY_READER,
   COMPANY_REPOSITORY,
+  CONTACT_KNOWN_PRODUCTS,
   CONTACT_MODEL,
   CONTACT_PROFILE_DIRECTORY,
   CONTACT_REPOSITORY,
@@ -62,6 +64,9 @@ import { MongoCompanyReader } from './infrastructure/persistence/mongo-company.r
 import { MongoCompanyRepository } from './infrastructure/persistence/mongo-company.repository.js';
 import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.verifier.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
+import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
+import { ContactKnownProductsHandler } from './infrastructure/messaging/contact-known-products.handler.js';
+import type { ContactKnownProducts } from './application/ports/contact-known-products.js';
 
 /** Registers the payload contract of every contacts event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -70,6 +75,23 @@ class ContactsEventRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(contactsEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/**
+ * Registers the contacts consumers of other contexts' events before the dispatcher starts (a late registration fails the boot, see `EventHandlerRegistry`): a ticket in a
+ * product makes the product know its contact (ADR-0057), which the directory reads from the contact.
+ */
+@Injectable()
+class ContactsHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(CONTACT_KNOWN_PRODUCTS) private readonly known: ContactKnownProducts,
+    @Inject(TICKET_CONTACT_PRESENCE_READER) private readonly presence: ContactTicketPresenceReader,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new ContactKnownProductsHandler(this.known, this.presence));
   }
 }
 
@@ -153,7 +175,9 @@ class ContactsEventRegistration implements OnModuleInit {
     // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
     { provide: CUSTOMER_IDENTITY_LOOKUP, useExisting: CUSTOMER_IDENTITY_DIRECTORY },
     { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
+    { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     ContactsEventRegistration,
+    ContactsHandlerRegistration,
   ],
   exports: [
     ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,

@@ -53,7 +53,7 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
   });
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const openFor = async (contactId: string, productId: string, sequence: number): Promise<void> => {
+  const openFor = async (contactId: string, productId: string, sequence: number): Promise<string> => {
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const ticket = expectOk(
       Ticket.open(
@@ -73,6 +73,7 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
       ),
     );
     expectOk(await repository.save(ticket));
+    return ticket.id;
   };
 
   it('says whether a contact has a ticket in a product: yes for that pair only, no for another contact, another product or an id that is not one', async () => {
@@ -105,6 +106,17 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     expect(winning).toContain('IXSCAN');
     expect(winning).not.toContain('COLLSCAN');
     expect(winning).toContain('"indexName":"tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1"'); // the index of the tenant, the contact and the product, by name
+  });
+
+  // ADR-0057: a ticket classified out of triage tells contacts its product; the event names the ticket, so contacts asks whose ticket it is.
+  it('names the contact of a ticket by the id of the ticket: None for a ticket that does not exist, a value that is not an id or another tenant', async () => {
+    await tickets.deleteMany({});
+    const ticketId = await openFor(CONTACT, PRODUCT, 1);
+    expect((await reader.contactOfTicket(ticketId)).unwrap()).toBe(CONTACT);
+    expect((await reader.contactOfTicket(ticketId.toUpperCase())).unwrap()).toBe(CONTACT);
+    expect((await reader.contactOfTicket(OTHER_CONTACT)).isNone()).toBe(true);
+    expect((await reader.contactOfTicket('ticket')).isNone()).toBe(true);
+    expect((await inTenant(OTHER_TENANT_ID, () => reader.contactOfTicket(ticketId))).isNone()).toBe(true);
   });
 
   it('never answers for the tickets of another tenant (ADR-0030)', async () => {

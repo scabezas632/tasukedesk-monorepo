@@ -11,6 +11,7 @@ import type { ExternalIdentity } from '../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
 import type { ContactRepository } from '../../domain/contact.repository.js';
 import { normalizeEmail } from '../../domain/email.js';
+import { searchTokens } from '../../application/contact-search.js';
 import { CONTACT_EMAIL_INDEX_KEY, CONTACT_IDENTITY_INDEX_KEY } from './contact.schema.js';
 import type { ContactDoc } from './contact.schema.js';
 
@@ -60,16 +61,25 @@ export class MongoContactRepository implements ContactRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  /**
+   * The products of the identities are products that know the contact (ADR-0057): a new contact is written with them; a contact that already exists ADDS them (`$addToSet`,
+   * after the versioned write, in the same unit of work when there is one), because the column also holds the products its tickets added and a `$set` would erase them.
+   */
   async save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>> {
     const s = contact.toSnapshot();
+    const identityProducts = [...new Set(s.identities.map((i) => i.productId))].map(toBinary);
+    const isNew = contact.version === 0;
     const document = {
       _id: toBinary(s.id),
       companyId: s.companyId === null ? null : toBinary(s.companyId),
       identities: s.identities.map((i) => ({ productId: toBinary(i.productId), externalUserId: i.externalUserId })),
-      pii: { email: s.email, displayName: s.displayName },
+      pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName) },
+      ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };
     try {
-      return await this.writer.saveAggregate(this.contacts, contact, { aggregateType: 'Contact', document });
+      const saved = await this.writer.saveAggregate(this.contacts, contact, { aggregateType: 'Contact', document });
+      if (saved.isOk() && !isNew && identityProducts.length > 0) await this.contacts.updateOne({ _id: document._id }, { $addToSet: { knownInProductIds: { $each: identityProducts } } });
+      return saved;
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the address and identity indexes mean.
       const keyPattern = (error as { keyPattern?: unknown }).keyPattern;

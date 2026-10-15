@@ -15,17 +15,26 @@ export interface IdentityDoc {
  * one place. That is the `pii` subdocument (address and display name) and the external user ids inside `identities`:
  * an update that sets `pii` to a tombstone and empties `identities` anonymizes a contact. Nothing personal lives anywhere
  * else in this document, and nothing personal ever reaches an event, a log line, a span or the audit trail. The company
- * link is an id and stays. The anonymizer itself is not built yet; this layout is what it relies on (see its test).
+ * link is an id and stays, and so do the products that know the contact (ids). The search keys of the name (ADR-0057) are derived from it and live
+ * in `pii` with it, so the tombstone clears them too. The anonymizer itself is not built yet; this layout is what it relies on (see its test).
  */
 export interface ContactDoc extends VersionedDoc {
   /** ADR-0030 §6: the tenant the contact belongs to, stamped by the TenantScopedCollection. A contact is shared by the products of its tenant, never across tenants. */
   tenantId: Binary;
   companyId: Binary | null;
   identities: IdentityDoc[];
+  /**
+   * ADR-0057: the products that KNOW the contact (ADR-0032): those of its identities, written with the aggregate, and those where it has a ticket, added by the handler of the
+   * ticket events (`MongoContactKnownProducts`). A read-side column of the directory: a set that only grows (`$addToSet`), never part of the aggregate nor of its version.
+   * Optional in the type because the versioned `$set` of the repository never carries it (it would erase what the tickets added); every stored contact has it.
+   */
+  knownInProductIds?: Binary[];
   pii: {
     /** Normalized (`normalizeEmail`): lower case, so the unique index below is case-insensitive by construction. */
     email: string;
     displayName: string;
+    /** `searchTokens(displayName)`: the words of the name without accents or capitals, what the directory searches by prefix (ADR-0057). Derived on every save. */
+    nameTokens: string[];
   };
 }
 
@@ -41,6 +50,7 @@ const PiiSchema = new Schema<ContactDoc['pii']>(
   {
     email: { type: String, required: true },
     displayName: { type: String, required: true },
+    nameTokens: { type: [String], default: [] },
   },
   { _id: false },
 );
@@ -52,6 +62,7 @@ export const ContactSchema = new Schema<ContactDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     companyId: { type: Schema.Types.UUID, required: false, default: null },
     identities: { type: [IdentitySchema], default: [] },
+    knownInProductIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     pii: { type: PiiSchema, required: true },
   },
   { collection: CONTACTS_COLLECTION, versionKey: false, timestamps: false },
@@ -65,3 +76,14 @@ export const CONTACT_EMAIL_INDEX_KEY = { tenantId: 1, 'pii.email': 1 } as const;
 export const CONTACT_IDENTITY_INDEX_KEY = { tenantId: 1, 'identities.productId': 1, 'identities.externalUserId': 1 } as const;
 ContactSchema.index(CONTACT_EMAIL_INDEX_KEY, { unique: true, partialFilterExpression: { 'pii.email': { $type: 'string' } } });
 ContactSchema.index(CONTACT_IDENTITY_INDEX_KEY, { unique: true, partialFilterExpression: { 'identities.externalUserId': { $exists: true } } });
+
+// The directory (ADR-0057), tenant first like every index. A page is a keyset on `_id` descending (UUIDv7: the order of creation): the contacts a product knows end in that
+// order, and so do the contacts of a company. A search by name compares the beginning of the words of the name (`^word` on `pii.nameTokens`, an anchored regular expression the
+// index serves as a range); an array cannot share a compound index with another array, so it does not carry the products: those are checked on the documents it finds.
+// A search by address uses the unique index of the address above (its partial filter repeated in the query).
+export const CONTACT_KNOWN_IN_INDEX_KEY = { tenantId: 1, knownInProductIds: 1, _id: -1 } as const;
+export const CONTACT_NAME_TOKENS_INDEX_KEY = { tenantId: 1, 'pii.nameTokens': 1 } as const;
+export const CONTACT_COMPANY_INDEX_KEY = { tenantId: 1, companyId: 1, _id: -1 } as const;
+ContactSchema.index(CONTACT_KNOWN_IN_INDEX_KEY);
+ContactSchema.index(CONTACT_NAME_TOKENS_INDEX_KEY);
+ContactSchema.index(CONTACT_COMPANY_INDEX_KEY);
