@@ -4504,6 +4504,9 @@
             "maxItems": 100,
             "type": "array"
           },
+          "awaitCustomerReply": {
+            "type": "boolean"
+          },
           "body": {
             "maxLength": 20000,
             "type": "string"
