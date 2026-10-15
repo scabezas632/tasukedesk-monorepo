@@ -29,7 +29,7 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `ESCALATION_INFORMATION_REQUESTED` | el agente asignado al ticket, si hay uno, salvo que sea quien preguntó | `escalations.information-requested` (ADR-0056 §2) |
 | `ESCALATION_RESOLVED` | el agente asignado al ticket, si hay uno, salvo que sea quien la resolvió | `escalations.escalation-resolved` (ADR-0056 §2) |
 | `ESCALATION_RETURNED` | el agente asignado al ticket, si hay uno, salvo que sea quien la devolvió | `escalations.escalation-returned` (ADR-0056 §2) |
-| `SLA_AT_RISK` | el agente asignado al ticket o, si no tiene, los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.sla-at-risk` (ADR-0058 §5): a un reloj del cliente le queda menos del 25 % |
+| `SLA_AT_RISK` | el agente asignado al ticket o, si no tiene, los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.sla-at-risk` (ADR-0058 §5): a un reloj del cliente le queda el 25 % de la meta o menos |
 | `SLA_BREACHED` | los mismos que `SLA_AT_RISK` | `ticketing.sla-breached` (ADR-0058 §5): un reloj del cliente alcanzó su meta |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.

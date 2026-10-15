@@ -63,7 +63,7 @@ export interface SlaClockSnapshot {
   readonly metAt: Date | null;
 }
 
-/** ADR-0058 §4: a target is at risk when less than a quarter of it is left. */
+/** ADR-0058 §4: a target is at risk when a quarter of it or less is left (`standingOf` and `atRiskFrom` share the boundary). */
 export const AT_RISK_SHARE = 0.25;
 
 /** How a clock stands at an instant, for the badge and the notices (§4, §5). A breached clock stays breached while paused: the delay is already there. */
@@ -139,14 +139,14 @@ export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: ClockC
   return { targetMinutes, elapsedMinutes: used, state: SlaClockState.STOPPED, since: new Date(end), dueAt: null, breachedAt, metAt: new Date(metAt) };
 }
 
-/** How the clock stands at `at` (§4): met, stopped, breached (paused or not), paused, at risk (less than 25 % left) or on time. */
+/** How the clock stands at `at` (§4): met, stopped, breached (paused or not), paused, at risk (25 % or less left) or on time. */
 export function standingOf(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaStanding {
   if (clock.metAt !== null) return SlaStanding.MET;
   if (clock.state === SlaClockState.STOPPED) return SlaStanding.STOPPED;
   const left = clock.targetMinutes - elapsedAt(clock, at, calendar);
   if (left <= 0) return SlaStanding.BREACHED;
   if (clock.state === SlaClockState.PAUSED) return SlaStanding.PAUSED;
-  return left < clock.targetMinutes * AT_RISK_SHARE ? SlaStanding.AT_RISK : SlaStanding.ON_TIME;
+  return left <= clock.targetMinutes * AT_RISK_SHARE ? SlaStanding.AT_RISK : SlaStanding.ON_TIME; // a quarter left is at risk: the instant `atRiskFrom` names
 }
 
 /**

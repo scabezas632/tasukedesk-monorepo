@@ -105,12 +105,13 @@ describe('meetClock: the target is met (first response on ReplyDelivered, resolu
   });
 });
 
-describe('standingOf and atRiskFrom (ADR-0058 §4: at risk with less than 25 % of the target left)', () => {
+describe('standingOf and atRiskFrom (ADR-0058 §4: at risk with a quarter of the target or less left)', () => {
   const clock = startedClock(at('2026-10-15T09:00:00Z'), 100, always);
 
   it.each([
     ['on time with more than a quarter left', '2026-10-15T10:00:00Z', SlaStanding.ON_TIME],
-    ['on time with exactly a quarter left', '2026-10-15T10:15:00Z', SlaStanding.ON_TIME],
+    ['on time a minute before a quarter is left', '2026-10-15T10:14:00Z', SlaStanding.ON_TIME],
+    ['at risk with exactly a quarter left: the instant atRiskFrom names', '2026-10-15T10:15:00Z', SlaStanding.AT_RISK],
     ['at risk with less than a quarter left', '2026-10-15T10:16:00Z', SlaStanding.AT_RISK],
     ['breached at its due instant', '2026-10-15T10:40:00Z', SlaStanding.BREACHED],
   ])('%s', (_, instant, standing) => {
@@ -126,6 +127,7 @@ describe('standingOf and atRiskFrom (ADR-0058 §4: at risk with less than 25 % o
 
   it('atRiskFrom: the instant a running clock has a quarter of its target left; none for a clock that is not running', () => {
     expect(atRiskFrom(clock, always)).toEqual(at('2026-10-15T10:15:00Z'));
+    expect(standingOf(clock, atRiskFrom(clock, always) as Date, always)).toBe(SlaStanding.AT_RISK); // the two agree at the boundary
     const late = steerClock(steerClock(clock, 'PAUSE', 100, at('2026-10-15T10:30:00Z'), always), 'RUN', 100, at('2026-10-15T12:00:00Z'), always);
     expect(atRiskFrom(late, always)).toEqual(at('2026-10-15T12:00:00Z'));
     expect(atRiskFrom(steerClock(clock, 'PAUSE', 100, at('2026-10-15T09:10:00Z'), always), always)).toBeNull();
