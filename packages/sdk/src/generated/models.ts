@@ -429,6 +429,53 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export type TicketSlaClockStanding = typeof TicketSlaClockStanding[keyof typeof TicketSlaClockStanding];
+
+
+export const TicketSlaClockStanding = {
+  ON_TIME: 'ON_TIME',
+  AT_RISK: 'AT_RISK',
+  BREACHED: 'BREACHED',
+  PAUSED: 'PAUSED',
+  MET: 'MET',
+  STOPPED: 'STOPPED',
+} as const;
+
+export type TicketSlaClockState = typeof TicketSlaClockState[keyof typeof TicketSlaClockState];
+
+
+export const TicketSlaClockState = {
+  RUNNING: 'RUNNING',
+  PAUSED: 'PAUSED',
+  MET: 'MET',
+  STOPPED: 'STOPPED',
+} as const;
+
+export interface TicketSlaClock {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  breachedAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  dueAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  metAt: string | null;
+  standing: TicketSlaClockStanding;
+  state: TicketSlaClockState;
+}
+
+export interface TicketSla {
+  firstResponse: TicketSlaClock;
+  resolution: TicketSlaClock;
+}
+
 export interface AgentTicketView {
   /**
      * @nullable
@@ -466,6 +513,7 @@ export interface AgentTicketView {
   priority: AgentTicketViewPriority;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  sla?: TicketSla;
   source: AgentTicketViewSource;
   statusCategory: AgentTicketViewStatusCategory;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -2696,6 +2744,7 @@ export interface TicketListItem {
   priority: TicketListItemPriority;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  sla?: TicketSla;
   source: TicketListItemSource;
   statusCategory: TicketListItemStatusCategory;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -3732,6 +3781,7 @@ companyId?: string;
  */
 contactId?: string;
 discarded?: TicketsListDiscarded;
+breached?: TicketsListBreached;
 /**
  * @minimum 1
  * @maximum 100
@@ -3788,6 +3838,14 @@ export type TicketsListDiscarded = typeof TicketsListDiscarded[keyof typeof Tick
 
 
 export const TicketsListDiscarded = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type TicketsListBreached = typeof TicketsListBreached[keyof typeof TicketsListBreached];
+
+
+export const TicketsListBreached = {
   true: 'true',
   false: 'false',
 } as const;

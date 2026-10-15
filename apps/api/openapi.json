@@ -620,6 +620,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "sla": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketSla"
+              }
+            ]
+          },
           "source": {
             "enum": [
               "WEB",
@@ -5209,6 +5216,13 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "sla": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketSla"
+              }
+            ]
+          },
           "source": {
             "enum": [
               "WEB",
@@ -5296,6 +5310,73 @@
         "required": [
           "id",
           "number"
+        ],
+        "type": "object"
+      },
+      "TicketSla": {
+        "additionalProperties": false,
+        "properties": {
+          "firstResponse": {
+            "$ref": "#/components/schemas/TicketSlaClock"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/TicketSlaClock"
+          }
+        },
+        "required": [
+          "firstResponse",
+          "resolution"
+        ],
+        "type": "object"
+      },
+      "TicketSlaClock": {
+        "additionalProperties": false,
+        "properties": {
+          "breachedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "dueAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "metAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "standing": {
+            "enum": [
+              "ON_TIME",
+              "AT_RISK",
+              "BREACHED",
+              "PAUSED",
+              "MET",
+              "STOPPED"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "RUNNING",
+              "PAUSED",
+              "MET",
+              "STOPPED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "standing",
+          "dueAt",
+          "breachedAt",
+          "metAt"
         ],
         "type": "object"
       },
@@ -16075,6 +16156,18 @@
           {
             "in": "query",
             "name": "discarded",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "breached",
             "required": false,
             "schema": {
               "enum": [
