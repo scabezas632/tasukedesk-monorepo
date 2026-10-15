@@ -78,6 +78,45 @@ export function firstInstantAtOrAfter(timeZone: string, wall: number): number {
   return high;
 }
 
+const offsetChangesByZoneYear = new Map<string, readonly number[]>();
+/** Entries kept before the cache starts again; a key is one zone and one year, so this is far above any real use. */
+const OFFSET_CHANGES_CACHE_LIMIT = 10_000;
+
+/**
+ * The starts of the UTC days, within `[from, to]`, across which the zone's offset changes: the offset at `t` differs from the one at `t + 1 day`, so every
+ * offset change of the zone in that range lies inside one of the days returned (no zone changes twice within a day). Each UTC year is sampled once per
+ * zone (367 lookups) and cached, so asking again over a long range costs one lookup per year, not one per day.
+ */
+export function offsetChangeDaysBetween(timeZone: string, from: number, to: number): readonly number[] {
+  const changes: number[] = [];
+  const lastYear = new Date(to).getUTCFullYear();
+  for (let year = new Date(from).getUTCFullYear(); year <= lastYear; year += 1) {
+    for (const day of offsetChangeDaysOfYear(timeZone, year)) {
+      if (day >= from - MS_PER_DAY && day <= to) changes.push(day);
+    }
+  }
+  return changes;
+}
+
+function offsetChangeDaysOfYear(timeZone: string, year: number): readonly number[] {
+  const key = `${timeZone}|${year}`;
+  const cached = offsetChangesByZoneYear.get(key);
+  if (cached !== undefined) return cached;
+  const first = Date.UTC(year, 0, 1);
+  const days = Math.round((Date.UTC(year + 1, 0, 1) - first) / MS_PER_DAY);
+  const changes: number[] = [];
+  let previous = offsetAt(timeZone, first);
+  for (let index = 1; index <= days; index += 1) {
+    const offset = offsetAt(timeZone, first + index * MS_PER_DAY);
+    if (offset !== previous) changes.push(first + (index - 1) * MS_PER_DAY);
+    previous = offset;
+  }
+  if (offsetChangesByZoneYear.size >= OFFSET_CHANGES_CACHE_LIMIT) offsetChangesByZoneYear.clear();
+  const frozen = Object.freeze(changes);
+  offsetChangesByZoneYear.set(key, frozen);
+  return frozen;
+}
+
 /** The local calendar day of a wall value, as a day number since 1970-01-01 (negative before it). */
 export function dayOfWall(wall: number): number {
   return Math.floor(wall / MS_PER_DAY);

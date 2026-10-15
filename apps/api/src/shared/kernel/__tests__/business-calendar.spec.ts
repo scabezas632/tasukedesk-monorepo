@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BusinessCalendar, WEEKDAYS } from '../business-calendar.js';
 import type { BusinessCalendarProps, LocalInterval } from '../business-calendar.js';
 
@@ -330,6 +330,64 @@ describe('consistency: businessMinutesBetween(from, addBusinessMinutes(from, m))
         previous = due.getTime();
         if (m > 0) expect(subject.isOpenAt(new Date(due.getTime() - 1)), `just before ${due.toISOString()}`).toBe(true);
       }
+    }
+  });
+});
+
+describe('businessMinutesBetween over far-apart dates (bounded: whole weeks are counted, not walked)', () => {
+  const calendars: readonly [string, BusinessCalendar][] = [
+    ['Santiago default with holidays', defaultIn('America/Santiago', ['2026-04-03', '2026-09-18', '2026-09-19', '2031-12-25', '2040-01-01'])],
+    ['New York default', defaultIn('America/New_York')],
+    [
+      'New York nights and weekends touching the changes',
+      calendar({
+        timeZone: 'America/New_York',
+        weeklySchedule: { SATURDAY: allDay, SUNDAY: [{ start: '00:30', end: '02:15' }, { start: '02:45', end: '03:30' }], WEDNESDAY: [{ start: '22:00', end: '24:00' }] },
+      }),
+    ],
+    ['Santiago weekends at the midnight changes', calendar({ timeZone: 'America/Santiago', weeklySchedule: { SATURDAY: allDay, SUNDAY: [{ start: '00:00', end: '02:00' }] } })],
+    ['Kolkata default', defaultIn('Asia/Kolkata')],
+  ];
+
+  // A chunk of 9 days or less is always walked day by day, so the sum of chunks is a reference the long path must match to the millisecond.
+  function byShortChunks(subject: BusinessCalendar, from: Date, to: Date): number {
+    const chunk = 9 * 86_400_000 + 7 * 60_000;
+    let total = 0;
+    for (let start = from.getTime(); start < to.getTime(); start += chunk) {
+      total += subject.businessMinutesBetween(new Date(start), new Date(Math.min(start + chunk, to.getTime())));
+    }
+    return total;
+  }
+
+  it.each(calendars)('%s: a long span equals the sum of its short chunks, across years of offset changes and holidays', (_, subject) => {
+    const starts = ['2025-12-29T13:17:00Z', '2026-03-07T05:31:00Z', '2026-09-05T23:59:00Z', '2026-11-01T06:00:00Z'];
+    const lengths = [23, 61, 400, 2200];
+    for (const start of starts) {
+      for (const days of lengths) {
+        const from = at(start);
+        const to = new Date(from.getTime() + days * 86_400_000 + 3 * 60_000);
+        expect(subject.businessMinutesBetween(from, to), `${start} + ${days} days`).toBe(byShortChunks(subject, from, to));
+      }
+    }
+  });
+
+  it('a century apart costs a bounded number of zone lookups, not one walk per day', () => {
+    const santiago = defaultIn('America/Santiago', ['2030-09-18']);
+    const from = at('2026-10-15T13:00:00Z');
+    const to = at('2126-10-15T13:00:00Z');
+    santiago.businessMinutesBetween(from, to); // warms the per-year offset changes of the zone
+    const formatToParts = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      const startedAt = performance.now();
+      const minutes = santiago.businessMinutesBetween(from, to);
+      const elapsed = performance.now() - startedAt;
+      expect(minutes).toBeGreaterThan(100 * 2000 * 60);
+      // A day-by-day walk asks the zone about five times per day (over 200 000 times a century); counting weeks asks it about fifty times per offset
+      // change (two a year in Santiago) and a few times per holiday.
+      expect(formatToParts.mock.calls.length).toBeLessThan(15_000);
+      expect(elapsed).toBeLessThan(500);
+    } finally {
+      formatToParts.mockRestore();
     }
   });
 });

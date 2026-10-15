@@ -1,6 +1,6 @@
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
-import { dayOfWall, firstInstantAtOrAfter, isKnownTimeZone, isoWeekdayOfDay, MS_PER_DAY, MS_PER_MINUTE, wallOf } from './zoned-time.js';
+import { dayOfWall, firstInstantAtOrAfter, isKnownTimeZone, isoWeekdayOfDay, MS_PER_DAY, MS_PER_MINUTE, offsetChangeDaysBetween, wallOf } from './zoned-time.js';
 
 /** ISO order: index 0 is Monday, so `WEEKDAYS[isoWeekday - 1]`. */
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
@@ -140,22 +140,70 @@ export class BusinessCalendar {
     throw new Error(`Business calendar found no end within ${lastDay - firstDay} days`);
   }
 
-  /** Business minutes in `[from, to)`; 0 when `to` is not after `from`. Exact, so it can be fractional when the instants are not whole minutes apart. */
+  /**
+   * Business minutes in `[from, to)`; 0 when `to` is not after `from`. Exact, so it can be fractional when the instants are not whole minutes apart.
+   *
+   * The local dates at both ends are walked; the dates between them, whose openings lie wholly inside the range, are counted by whole weeks and then
+   * corrected only on the dates where that count can be wrong: holidays and the dates around an offset change of the zone. So the cost grows with the
+   * holidays and offset changes in the range, not with its length (a century apart is about two hundred corrections, not 36 500 days).
+   */
   businessMinutesBetween(from: Date, to: Date): number {
     const start = millisecondsOf(from);
     const end = millisecondsOf(to);
     if (end <= start) return 0;
-    let total = 0;
     const firstDay = dayOfWall(wallOf(this.timeZone, start));
+    const endDay = dayOfWall(wallOf(this.timeZone, end));
     // One more day than `to`'s date for the same reason as `isOpenAt`.
-    const lastDay = dayOfWall(wallOf(this.timeZone, end)) + 1;
+    const lastDay = endDay + 1;
+    // Openings of the dates in `[innerFirst, innerEnd)` start after `from` and end before `to`: the wall time runs back by less than a day at a fall-back
+    // and skips less than a day at a gap, so two dates of margin on each side are enough.
+    const innerFirst = firstDay + 2;
+    const innerEnd = endDay - 2;
+    if (innerEnd - innerFirst < 7) return this.openTimeWithin(firstDay, lastDay, start, end) / MS_PER_MINUTE;
+    const edges = this.openTimeWithin(firstDay, innerFirst - 1, start, end) + this.openTimeWithin(innerEnd, lastDay, start, end);
+    return (edges + this.openTimeOfWholeDays(innerFirst, innerEnd)) / MS_PER_MINUTE;
+  }
+
+  /** Milliseconds open in `[start, end)` on the local dates `firstDay` to `lastDay` (both included), walked date by date. */
+  private openTimeWithin(firstDay: number, lastDay: number, start: number, end: number): number {
+    let total = 0;
     for (let day = firstDay; day <= lastDay; day += 1) {
       for (const span of this.openSpansOf(day)) {
         const overlap = Math.min(span.end, end) - Math.max(span.start, start);
         if (overlap > 0) total += overlap;
       }
     }
-    return total / MS_PER_MINUTE;
+    return total;
+  }
+
+  /**
+   * Milliseconds open on the whole local dates `[firstDay, endDay)`. Every run of seven dates holds each weekday once, so the nominal hours are whole weeks
+   * plus the remaining dates; a date gets its real openings instead (`openSpansOf`) only when it is a holiday or near an offset change, the only dates
+   * whose real time differs from the nominal hours of their weekday. Near means three dates either way of the UTC day of the change, which covers the
+   * widest offset (14 h) and the day either side that `firstInstantAtOrAfter` looks at.
+   */
+  private openTimeOfWholeDays(firstDay: number, endDay: number): number {
+    const days = endDay - firstDay;
+    let total = Math.floor(days / 7) * this.weeklyOpenMinutes * MS_PER_MINUTE;
+    for (let day = firstDay + days - (days % 7); day < endDay; day += 1) total += this.nominalOpenTimeOf(day);
+
+    const corrected = new Set<number>();
+    for (const holiday of this.holidayDays) if (holiday >= firstDay && holiday < endDay) corrected.add(holiday);
+    for (const change of offsetChangeDaysBetween(this.timeZone, (firstDay - 4) * MS_PER_DAY, (endDay + 4) * MS_PER_DAY)) {
+      const changeDay = Math.floor(change / MS_PER_DAY);
+      for (let day = Math.max(firstDay, changeDay - 3); day <= Math.min(endDay - 1, changeDay + 4); day += 1) corrected.add(day);
+    }
+    for (const day of corrected) {
+      const real = this.openSpansOf(day).reduce((sum, span) => sum + span.end - span.start, 0);
+      total += real - this.nominalOpenTimeOf(day);
+    }
+    return total;
+  }
+
+  /** Milliseconds of the opening hours of the weekday of a local date, as written (no holiday, no offset change). */
+  private nominalOpenTimeOf(day: number): number {
+    const intervals = this.minutesByWeekday[isoWeekdayOfDay(day) - 1] ?? [];
+    return intervals.reduce((sum, interval) => sum + interval.end - interval.start, 0) * MS_PER_MINUTE;
   }
 
   /** The openings of one local date as instants, in order; none on a holiday, and none for an interval that a spring-forward gap swallows whole. */
