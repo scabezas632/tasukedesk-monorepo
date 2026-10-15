@@ -1503,11 +1503,18 @@
           "prefix": {
             "pattern": "^[A-Z]{2,5}$",
             "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA time zone of the SLA calendar of the product, e.g. America/Santiago.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
           "name",
-          "prefix"
+          "prefix",
+          "timeZone"
         ],
         "type": "object"
       },
@@ -3643,6 +3650,515 @@
         ],
         "type": "object"
       },
+      "ProductSla": {
+        "additionalProperties": false,
+        "properties": {
+          "calendar": {
+            "additionalProperties": false,
+            "properties": {
+              "holidays": {
+                "items": {
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "maxItems": 400,
+                "type": "array"
+              },
+              "timeZone": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "weeklySchedule": {
+                "additionalProperties": false,
+                "properties": {
+                  "FRIDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "MONDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "SATURDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "SUNDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "THURSDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "TUESDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "WEDNESDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "timeZone",
+              "weeklySchedule",
+              "holidays"
+            ],
+            "type": "object"
+          },
+          "customerTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "defaultLevelTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "levelTargets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "maximum": 9007199254740991,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "targets": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "HIGH": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "LOW": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "NORMAL": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "URGENT": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "URGENT",
+                    "HIGH",
+                    "NORMAL",
+                    "LOW"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "level",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "pauseOnHold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "pauseOnHold",
+          "calendar",
+          "customerTargets",
+          "defaultLevelTargets",
+          "levelTargets"
+        ],
+        "type": "object"
+      },
       "ProvideEscalationInformationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5421,6 +5937,506 @@
         "required": [
           "aliases",
           "plusAddressing"
+        ],
+        "type": "object"
+      },
+      "UpdateProductSlaRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "calendar": {
+            "additionalProperties": false,
+            "properties": {
+              "holidays": {
+                "items": {
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "maxItems": 400,
+                "type": "array"
+              },
+              "timeZone": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "weeklySchedule": {
+                "additionalProperties": false,
+                "properties": {
+                  "FRIDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "MONDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "SATURDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "SUNDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "THURSDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "TUESDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "WEDNESDAY": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        },
+                        "start": {
+                          "pattern": "^\\d{2}:\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "timeZone",
+              "weeklySchedule",
+              "holidays"
+            ],
+            "type": "object"
+          },
+          "customerTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "defaultLevelTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "levelTargets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "maximum": 9007199254740991,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "targets": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "HIGH": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "LOW": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "NORMAL": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "URGENT": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "URGENT",
+                    "HIGH",
+                    "NORMAL",
+                    "LOW"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "level",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "pauseOnHold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "pauseOnHold",
+          "calendar",
+          "customerTargets",
+          "defaultLevelTargets",
+          "levelTargets"
         ],
         "type": "object"
       },
@@ -12776,6 +13792,171 @@
         "responses": {
           "204": {
             "description": "The replies of the product leave as configured"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla": {
+      "get": {
+        "operationId": "productsSla",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductSla"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      },
+      "put": {
+        "operationId": "productsConfigureSla",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductSlaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The SLA of the product is as configured"
           },
           "401": {
             "content": {

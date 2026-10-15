@@ -102,6 +102,7 @@ import type {
   ProductAgentsListParams,
   ProductCreated,
   ProductList,
+  ProductSla,
   ProductsListParams,
   ProvideEscalationInformationRequest,
   PublicTenant,
@@ -158,6 +159,7 @@ import type {
   UnreadNotificationCount,
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
+  UpdateProductSlaRequest,
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
@@ -2623,6 +2625,63 @@ return tasukeFetch<void>(getProductsConfigureRepliesUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureReplySettingsRequest)
+  }
+);}
+
+
+
+export const getProductsSlaUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla`
+}
+
+export const productsSla = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductSla> => {
+
+  return tasukeFetch<ProductSla>(getProductsSlaUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureSlaUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla`
+}
+
+export const productsConfigureSla = async (productId: string,
+    updateProductSlaRequest: UpdateProductSlaRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureSlaUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateProductSlaRequest)
   }
 );}
 

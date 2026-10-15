@@ -944,6 +944,12 @@ export interface CreateProductRequest {
   ownerMembership?: boolean;
   /** @pattern ^[A-Z]{2,5}$ */
   prefix: string;
+  /**
+     * IANA time zone of the SLA calendar of the product, e.g. America/Santiago.
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone: string;
 }
 
 export interface CreateTeamRequest {
@@ -1895,6 +1901,282 @@ export interface ProductList {
   nextCursor: string | null;
 }
 
+export type ProductSlaCalendarWeeklyScheduleFRIDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleMONDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleSATURDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleSUNDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleTHURSDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleTUESDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklyScheduleWEDNESDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type ProductSlaCalendarWeeklySchedule = {
+  /** @maxItems 12 */
+  FRIDAY: ProductSlaCalendarWeeklyScheduleFRIDAYItem[];
+  /** @maxItems 12 */
+  MONDAY: ProductSlaCalendarWeeklyScheduleMONDAYItem[];
+  /** @maxItems 12 */
+  SATURDAY: ProductSlaCalendarWeeklyScheduleSATURDAYItem[];
+  /** @maxItems 12 */
+  SUNDAY: ProductSlaCalendarWeeklyScheduleSUNDAYItem[];
+  /** @maxItems 12 */
+  THURSDAY: ProductSlaCalendarWeeklyScheduleTHURSDAYItem[];
+  /** @maxItems 12 */
+  TUESDAY: ProductSlaCalendarWeeklyScheduleTUESDAYItem[];
+  /** @maxItems 12 */
+  WEDNESDAY: ProductSlaCalendarWeeklyScheduleWEDNESDAYItem[];
+};
+
+export type ProductSlaCalendar = {
+  /**
+     * @maxItems 400
+     * @items.pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+     */
+  holidays: string[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone: string;
+  weeklySchedule: ProductSlaCalendarWeeklySchedule;
+};
+
+export type ProductSlaCustomerTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type ProductSlaCustomerTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type ProductSlaCustomerTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type ProductSlaCustomerTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type ProductSlaCustomerTargets = {
+  HIGH: ProductSlaCustomerTargetsHIGH;
+  LOW: ProductSlaCustomerTargetsLOW;
+  NORMAL: ProductSlaCustomerTargetsNORMAL;
+  URGENT: ProductSlaCustomerTargetsURGENT;
+};
+
+export type ProductSlaDefaultLevelTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaDefaultLevelTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaDefaultLevelTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaDefaultLevelTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaDefaultLevelTargets = {
+  HIGH: ProductSlaDefaultLevelTargetsHIGH;
+  LOW: ProductSlaDefaultLevelTargetsLOW;
+  NORMAL: ProductSlaDefaultLevelTargetsNORMAL;
+  URGENT: ProductSlaDefaultLevelTargetsURGENT;
+};
+
+export type ProductSlaLevelTargetsItemTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaLevelTargetsItemTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaLevelTargetsItemTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaLevelTargetsItemTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type ProductSlaLevelTargetsItemTargets = {
+  HIGH: ProductSlaLevelTargetsItemTargetsHIGH;
+  LOW: ProductSlaLevelTargetsItemTargetsLOW;
+  NORMAL: ProductSlaLevelTargetsItemTargetsNORMAL;
+  URGENT: ProductSlaLevelTargetsItemTargetsURGENT;
+};
+
+export type ProductSlaLevelTargetsItem = {
+  /**
+     * @minimum 2
+     * @maximum 9007199254740991
+     */
+  level: number;
+  targets: ProductSlaLevelTargetsItemTargets;
+};
+
+export interface ProductSla {
+  calendar: ProductSlaCalendar;
+  customerTargets: ProductSlaCustomerTargets;
+  defaultLevelTargets: ProductSlaDefaultLevelTargets;
+  enabled: boolean;
+  /** @maxItems 20 */
+  levelTargets: ProductSlaLevelTargetsItem[];
+  pauseOnHold: boolean;
+}
+
 export interface ProvideEscalationInformationRequest {
   /**
      * @minLength 1
@@ -2806,6 +3088,282 @@ export interface UpdateMailboxRequest {
   /** Unchanged when absent. */
   mode?: MailboxMode;
   plusAddressing: boolean;
+}
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleFRIDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleMONDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleSATURDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleSUNDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleTHURSDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleTUESDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklyScheduleWEDNESDAYItem = {
+  /** @pattern ^\d{2}:\d{2}$ */
+  end: string;
+  /** @pattern ^\d{2}:\d{2}$ */
+  start: string;
+};
+
+export type UpdateProductSlaRequestCalendarWeeklySchedule = {
+  /** @maxItems 12 */
+  FRIDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleFRIDAYItem[];
+  /** @maxItems 12 */
+  MONDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleMONDAYItem[];
+  /** @maxItems 12 */
+  SATURDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleSATURDAYItem[];
+  /** @maxItems 12 */
+  SUNDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleSUNDAYItem[];
+  /** @maxItems 12 */
+  THURSDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleTHURSDAYItem[];
+  /** @maxItems 12 */
+  TUESDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleTUESDAYItem[];
+  /** @maxItems 12 */
+  WEDNESDAY?: UpdateProductSlaRequestCalendarWeeklyScheduleWEDNESDAYItem[];
+};
+
+export type UpdateProductSlaRequestCalendar = {
+  /**
+     * @maxItems 400
+     * @items.pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+     */
+  holidays: string[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone: string;
+  weeklySchedule: UpdateProductSlaRequestCalendarWeeklySchedule;
+};
+
+export type UpdateProductSlaRequestCustomerTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateProductSlaRequestCustomerTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateProductSlaRequestCustomerTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateProductSlaRequestCustomerTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateProductSlaRequestCustomerTargets = {
+  HIGH: UpdateProductSlaRequestCustomerTargetsHIGH;
+  LOW: UpdateProductSlaRequestCustomerTargetsLOW;
+  NORMAL: UpdateProductSlaRequestCustomerTargetsNORMAL;
+  URGENT: UpdateProductSlaRequestCustomerTargetsURGENT;
+};
+
+export type UpdateProductSlaRequestDefaultLevelTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestDefaultLevelTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestDefaultLevelTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestDefaultLevelTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestDefaultLevelTargets = {
+  HIGH: UpdateProductSlaRequestDefaultLevelTargetsHIGH;
+  LOW: UpdateProductSlaRequestDefaultLevelTargetsLOW;
+  NORMAL: UpdateProductSlaRequestDefaultLevelTargetsNORMAL;
+  URGENT: UpdateProductSlaRequestDefaultLevelTargetsURGENT;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItemTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItemTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItemTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItemTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItemTargets = {
+  HIGH: UpdateProductSlaRequestLevelTargetsItemTargetsHIGH;
+  LOW: UpdateProductSlaRequestLevelTargetsItemTargetsLOW;
+  NORMAL: UpdateProductSlaRequestLevelTargetsItemTargetsNORMAL;
+  URGENT: UpdateProductSlaRequestLevelTargetsItemTargetsURGENT;
+};
+
+export type UpdateProductSlaRequestLevelTargetsItem = {
+  /**
+     * @minimum 2
+     * @maximum 9007199254740991
+     */
+  level: number;
+  targets: UpdateProductSlaRequestLevelTargetsItemTargets;
+};
+
+export interface UpdateProductSlaRequest {
+  calendar: UpdateProductSlaRequestCalendar;
+  customerTargets: UpdateProductSlaRequestCustomerTargets;
+  defaultLevelTargets: UpdateProductSlaRequestDefaultLevelTargets;
+  enabled: boolean;
+  /** @maxItems 20 */
+  levelTargets: UpdateProductSlaRequestLevelTargetsItem[];
+  pauseOnHold: boolean;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
