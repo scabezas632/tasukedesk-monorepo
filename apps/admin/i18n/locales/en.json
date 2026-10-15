@@ -1256,6 +1256,12 @@
         "hours": "{hours} h",
         "minutes": "{minutes} min",
         "hoursMinutes": "{hours} h {minutes} min"
+      },
+      "disable": {
+        "title": "Turn the SLA off?",
+        "stops": "Due dates and SLA notices stop showing for this product.",
+        "notRetroactive": "If you turn it on again later, tickets created while it was off will not get an SLA.",
+        "confirm": "Turn the SLA off"
       }
     }
   },

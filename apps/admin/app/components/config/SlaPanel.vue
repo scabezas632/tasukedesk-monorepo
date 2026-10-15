@@ -8,6 +8,7 @@ import type { DurationInput, IntervalInput, SlaErrors, SlaForm, SlaPriority, Sla
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import ConfigDialog from './ConfigDialog.vue';
 import SlaHolidays from './sla/SlaHolidays.vue';
 import SlaSchedule from './sla/SlaSchedule.vue';
 import SlaTargets from './sla/SlaTargets.vue';
@@ -31,6 +32,7 @@ watch(
     form.value = slaForm(settings);
     localErrors.value = {};
     refusal.value = undefined;
+    pendingOff.value = undefined;
   },
 );
 
@@ -63,6 +65,9 @@ function setLevel(index: number, priority: SlaPriority, target: string, value: D
 const addLevel = (): void => void form.value.levelTargets.push(levelRowOf(nextLevel(form.value.levelTargets), form.value.defaultLevelTargets));
 const removeLevel = (index: number): void => void form.value.levelTargets.splice(index, 1);
 
+/** The request waiting for the administrator to confirm that the SLA is turned off (ADR-0059: tickets created while it is off never get a clock). */
+const pendingOff = ref<UpdateProductSlaRequest>();
+
 async function submit(): Promise<void> {
   if (busy.value) return;
   refusal.value = undefined;
@@ -72,9 +77,25 @@ async function submit(): Promise<void> {
     return;
   }
   localErrors.value = {};
+  if (props.settings.enabled && !result.request.enabled) {
+    pendingOff.value = result.request;
+    return;
+  }
+  await send(result.request);
+}
+
+/** A cancel keeps the form as it is and saves nothing. */
+const cancelOff = (): void => void (pendingOff.value = undefined);
+async function confirmOff(): Promise<void> {
+  const request = pendingOff.value;
+  pendingOff.value = undefined;
+  if (request !== undefined) await send(request);
+}
+
+async function send(request: UpdateProductSlaRequest): Promise<void> {
   busy.value = true;
   try {
-    const outcome = await props.save(result.request);
+    const outcome = await props.save(request);
     if (!outcome.ok) refusal.value = outcome;
   } catch (failure) {
     refusal.value = slaRefusal(failure);
@@ -351,6 +372,24 @@ async function submit(): Promise<void> {
         </UiButton>
       </div>
     </form>
+
+    <ConfigDialog
+      :open="pendingOff !== undefined"
+      :title="t('config.sla.disable.title')"
+      :submit-label="t('config.sla.disable.confirm')"
+      :busy="busy"
+      @submit="confirmOff"
+      @close="cancelOff"
+    >
+      <div
+        v-if="pendingOff !== undefined"
+        class="sla__disable"
+        data-part="sla-disable-dialog"
+      >
+        <p>{{ t('config.sla.disable.stops') }}</p>
+        <p>{{ t('config.sla.disable.notRetroactive') }}</p>
+      </div>
+    </ConfigDialog>
   </section>
 </template>
 
@@ -467,6 +506,10 @@ async function submit(): Promise<void> {
 
 .sla__level-number {
   width: 8rem;
+}
+
+.sla__disable p {
+  margin: 0 0 var(--space-2);
 }
 
 .sla__actions {

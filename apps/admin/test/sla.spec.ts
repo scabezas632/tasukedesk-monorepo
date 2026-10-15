@@ -96,6 +96,34 @@ test.describe('the SLA of a product', () => {
     await expect(page.getByRole('button', { name: message('config.sla.save') })).toHaveCount(0);
   });
 
+  test('turning it off asks first: a cancel saves nothing, a confirm turns it off', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/sla');
+    const enabled = panel(page).getByRole('checkbox', { name: message('config.sla.enabled') });
+    await expect(enabled).toBeChecked();
+    await enabled.uncheck();
+    await panel(page).getByRole('button', { name: message('config.sla.save') }).click();
+    const dialog = page.getByRole('dialog', { name: message('config.sla.disable.title') });
+    await expect(dialog).toContainText(message('config.sla.disable.stops'));
+    await expect(dialog).toContainText(message('config.sla.disable.notRetroactive'));
+
+    await test.step('a cancel saves nothing', async () => {
+      await dialog.getByRole('button', { name: message('common.cancel') }).click();
+      await expect(dialog).toBeHidden();
+      expect((await world.asAgent.productsSla(world.productId)).enabled).toBe(true);
+    });
+
+    await test.step('a confirm turns it off', async () => {
+      await panel(page).getByRole('button', { name: message('config.sla.save') }).click();
+      await dialog.getByRole('button', { name: message('config.sla.disable.confirm') }).click();
+      await expect(page.getByRole('status').filter({ hasText: message('config.toast.slaConfigured') })).toBeVisible();
+      await expect.poll(async () => (await world.asAgent.productsSla(world.productId)).enabled).toBe(false);
+      await page.reload();
+      await expect(panel(page).getByRole('checkbox', { name: message('config.sla.enabled') })).not.toBeChecked();
+    });
+  });
+
   test('reflows at 320 px without scrolling sideways', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);

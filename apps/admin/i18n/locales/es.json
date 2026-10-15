@@ -1256,6 +1256,12 @@
         "hours": "{hours} h",
         "minutes": "{minutes} min",
         "hoursMinutes": "{hours} h {minutes} min"
+      },
+      "disable": {
+        "title": "¿Desactivar el SLA?",
+        "stops": "Los vencimientos y los avisos de SLA dejan de mostrarse en este producto.",
+        "notRetroactive": "Si lo vuelves a activar más adelante, los tickets creados mientras estuvo desactivado no tendrán SLA.",
+        "confirm": "Desactivar el SLA"
       }
     }
   },

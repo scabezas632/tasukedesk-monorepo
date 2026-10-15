@@ -173,6 +173,45 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     wrapper.unmount();
   });
 
+  it('asks before turning the SLA off, and a cancel keeps the form and saves nothing', async () => {
+    const { wrapper, save } = make({ ...SLA, enabled: true });
+    await wrapper.get('[data-part="sla-enabled"] input').setValue(false);
+    await submit(wrapper);
+    expect(save).not.toHaveBeenCalled();
+    const dialog = wrapper.get('[data-part="sla-disable-dialog"]');
+    expect(dialog.text()).toContain(sla.disable.stops);
+    expect(dialog.text()).toContain(sla.disable.notRetroactive);
+    await wrapper.get('[data-part="cancel"]').trigger('click');
+    await flushPromises();
+    expect(save).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-part="sla-disable-dialog"]').exists()).toBe(false);
+    expect((wrapper.get('[data-part="sla-enabled"] input').element as HTMLInputElement).checked).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('turns the SLA off once the administrator confirms', async () => {
+    const { wrapper, save } = make({ ...SLA, enabled: true });
+    await wrapper.get('[data-part="sla-enabled"] input').setValue(false);
+    await submit(wrapper);
+    // The confirm button submits the dialog's form (it sits in the footer, tied to the form by its id).
+    wrapper.get('[data-part="sla-disable-dialog"]').element.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(lastRequest(save).enabled).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does not ask when the SLA stays on or stays off', async () => {
+    const on = make({ ...SLA, enabled: true });
+    await submit(on.wrapper);
+    expect(on.save).toHaveBeenCalledTimes(1);
+    expect(on.wrapper.find('[data-part="sla-disable-dialog"]').exists()).toBe(false);
+    on.wrapper.unmount();
+    const off = make();
+    await submit(off.wrapper);
+    expect(off.save).toHaveBeenCalledTimes(1);
+    off.wrapper.unmount();
+  });
+
   it('groups each weekday and each priority under its own name', () => {
     const { wrapper } = make();
     expect(wrapper.findAll('[data-part="sla-schedule"] fieldset legend').map((legend) => legend.text())).toEqual(Object.values(sla.weekday));
