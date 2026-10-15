@@ -60,6 +60,9 @@ describe('the Slack thread of a ticket', () => {
     await deliver();
 
     await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    // Two updates in the same instant are due together and may post in either order (parallel lanes, one slot per second
+    // of the channel): a second between them fixes the order the assertions below read.
+    w.clock.advance({ seconds: 1 });
     await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: SECRET_NOTE }).expect(201);
     await deliver();
 
