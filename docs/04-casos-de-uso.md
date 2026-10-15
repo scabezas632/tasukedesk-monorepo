@@ -89,7 +89,8 @@ lee los agentes de su producto y las empresas (ADR-0036).
 Contactos (ADR-0032): `ResolveContact` (interno, la cadena de resolución de docs/03) y
 `LinkContactToCompany`, que vincula o desvincula un contacto de una empresa y exige `PRODUCT_ADMIN` de un
 producto que conoce al contacto. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
-clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023).
+clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023). Los agentes leen el directorio de contactos de sus
+productos (`ListContacts`, `GetContact`; el correo solo la mesa de ayuda, ADR-0057).
 
 ### Administración de identidad por la API (slice 8a)
 
@@ -178,13 +179,18 @@ El registro de empresas es compartido por todos los productos, así que lo **lle
 |---|---|---|---|
 | `PUT /v1/products/:productId/contacts/:contactId/company` | `LinkContactToCompany` | 204 | `PRODUCT_ADMIN` de un producto que **conoce** al contacto (un token del producto lo identificó, o tiene al menos un ticket en él, sea cual sea el canal por el que llegó: Actualización de ADR-0032); el administrador de plataforma sin membresía, no (403 `CONTACT_ADMINISTRATION_NOT_ALLOWED`, que responde antes de leer nada). `{ companyId }` con el id de una empresa, o `null` para desvincular; la misma empresa no escribe nada. 404 `CONTACT_NOT_FOUND` para un contacto que no existe, que el producto no conoce (el de otro producto, o uno sin token del producto y sin tickets en él) o un valor que no es un id, sin repetirlo; 404 `COMPANY_NOT_FOUND`. El cambio se audita con los ids de las dos empresas, nunca con el correo ni el nombre |
 
-No hay rutas para **leer ni listar contactos**: su correo y su nombre son datos personales y ningún documento dice que un administrador pueda verlos (ADR-0032 deja la lectura fuera). Quien vincula necesita el id del contacto y el de la empresa; el registro de empresas lo lee el administrador de plataforma y cualquier `PRODUCT_ADMIN` (arriba).
-[ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md) levanta esta regla con las dos rutas siguientes, pendientes de implementar.
+La lectura y el listado de contactos ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)) levantan la regla anterior de ADR-0032
+(«no hay rutas para leer ni listar contactos»). Solo agentes; el guard solo autentica y la política `ContactReadPolicy` del caso de uso
+decide qué contactos ve cada uno y si llevan el correo (regla de oro 9).
 
-| Ruta | Caso de uso | Estado | Reglas clave |
+| Ruta | Caso de uso | Respuesta | Reglas clave |
 |---|---|---|---|
-| `GET /v1/contacts` | `ListContacts` | Pendiente (ADR-0057) | Solo agentes. Los contactos que conoce algún producto del agente (identidad o ticket en él); el administrador de la organización, igual, solo por sus membresías. La mesa de ayuda busca por nombre y correo; un especialista, por nombre y empresa, y nunca recibe el correo. La política decide la proyección; por páginas con cursor |
-| `GET /v1/contacts/:contactId` | `GetContact` | Pendiente (ADR-0057) | Mismas reglas de acceso y proyección; 404 `CONTACT_NOT_FOUND` para uno que el agente no puede ver. El historial es `GET /v1/tickets?contactId=...`: un especialista solo ve los tickets que puede leer (ADR-0055 §6) |
+| `GET /v1/contacts` | `ListContacts` | 200, página de `Contact` | Los contactos que **conoce** algún producto donde el agente tiene un rol (identidad o ticket en él); el administrador de la organización, igual, solo por sus membresías (sin membresías, página vacía sin leer nada). El más nuevo primero, mismo cursor que las otras listas. `q` busca el comienzo de las palabras del nombre (sin mayúsculas ni acentos) y el comienzo del nombre de una empresa; para la **mesa de ayuda** de un producto, también el comienzo del correo, solo entre los contactos de ese producto. Un texto con forma de correo (`@`) de quien no es mesa de ayuda no se compara con nada: responde una página vacía, exista o no la dirección (no es oráculo). `companyId` deja los de una empresa (lo que no es un id no encuentra nada). El correo viaja solo si el contacto es conocido en un producto de cuya mesa de ayuda el agente es miembro; para especialistas y para `SUPERVISOR` o `PRODUCT_ADMIN` fuera de ese equipo, el campo **no está** en la respuesta. 422 `INVALID_LIST_QUERY` (cursor) y `VALIDATION_FAILED` (parámetros), sin repetir lo escrito |
+| `GET /v1/contacts/:contactId` | `GetContact` | 200 `Contact` | Mismas reglas de acceso y proyección. 404 `CONTACT_NOT_FOUND` para un contacto que ningún producto del agente conoce, igual que para uno que no existe o un valor que no es un id, sin repetirlo. El historial es `GET /v1/tickets?contactId=...`, que muestra a cada agente solo los tickets que puede leer |
+
+Qué productos conocen a un contacto se guarda en el contacto (`knownInProductIds`, ids): los de sus identidades al guardarlo y los de sus
+tickets cuando se procesa el evento de apertura o de clasificación del ticket, así que el listado puede tardar unos segundos en mostrar a un
+contacto recién llegado; `GetContact` además pregunta a los tickets y lo ve de inmediato. Leer no emite eventos ni audita.
 
 Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d).
 
