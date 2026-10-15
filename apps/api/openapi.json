@@ -1277,6 +1277,10 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "companyName": {
+            "nullable": true,
+            "type": "string"
+          },
           "displayName": {
             "type": "string"
           },
@@ -1292,7 +1296,8 @@
         "required": [
           "id",
           "displayName",
-          "companyId"
+          "companyId",
+          "companyName"
         ],
         "type": "object"
       },
@@ -4092,6 +4097,40 @@
         },
         "required": [
           "refreshToken"
+        ],
+        "type": "object"
+      },
+      "SearchContactsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "companyId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "cursor": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "productId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
         ],
         "type": "object"
       },
@@ -7914,7 +7953,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "q",
+            "name": "productId",
             "required": false,
             "schema": {
               "maxLength": 100,
@@ -7963,6 +8002,67 @@
               }
             },
             "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ContactDirectory"
+        ]
+      }
+    },
+    "/v1/contacts/search": {
+      "post": {
+        "operationId": "contactDirectorySearch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchContactsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactList"
+                }
+              }
+            },
+            "description": "A page of the contacts that match (a read: nothing is written)"
           },
           "401": {
             "content": {

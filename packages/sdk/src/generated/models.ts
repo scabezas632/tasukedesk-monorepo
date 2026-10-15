@@ -792,6 +792,8 @@ export interface Contact {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   companyId: string | null;
+  /** @nullable */
+  companyName: string | null;
   displayName: string;
   email?: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -2116,6 +2118,34 @@ export interface RevokeSessionRequest {
   refreshToken: string;
 }
 
+export interface SearchContactsRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  companyId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  cursor?: string;
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  limit?: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  productId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  q: string;
+}
+
 export interface SetDefaultNewStatusRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
@@ -2952,7 +2982,7 @@ export type ContactDirectoryListParams = {
  * @minLength 1
  * @maxLength 100
  */
-q?: string;
+productId?: string;
 /**
  * @minLength 1
  * @maxLength 100
