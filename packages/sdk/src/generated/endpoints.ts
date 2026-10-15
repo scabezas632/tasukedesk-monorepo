@@ -45,6 +45,9 @@ import type {
   ConfigureGmailClientRequest,
   ConfigureReplySettingsRequest,
   ConnectSlackAppRequest,
+  Contact,
+  ContactDirectoryListParams,
+  ContactList,
   CreateApiKeyRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
@@ -924,6 +927,55 @@ return tasukeFetch<void>(getCompaniesRenameUrl(companyId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(renameCompanyRequest)
+  }
+);}
+
+
+
+export const getContactDirectoryListUrl = (params?: ContactDirectoryListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/contacts?${stringifiedParams}` : `/v1/contacts`
+}
+
+export const contactDirectoryList = async (params?: ContactDirectoryListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ContactList> => {
+
+  return tasukeFetch<ContactList>(getContactDirectoryListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getContactDirectoryReadUrl = (contactId: string,) => {
+
+
+
+
+  return `/v1/contacts/${encodeURIComponent(String(contactId))}`
+}
+
+export const contactDirectoryRead = async (contactId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Contact> => {
+
+  return tasukeFetch<Contact>(getContactDirectoryReadUrl(contactId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

@@ -786,6 +786,24 @@ export interface ConnectSlackAppRequest {
   botToken: string;
 }
 
+export interface Contact {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  displayName: string;
+  email?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ContactList {
+  items: Contact[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export type ContactMeKind = typeof ContactMeKind[keyof typeof ContactMeKind];
 
 
@@ -2917,6 +2935,29 @@ tenant?: string;
 };
 
 export type CompaniesListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ContactDirectoryListParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+q?: string;
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+companyId?: string;
 /**
  * @minimum 1
  * @maximum 100
