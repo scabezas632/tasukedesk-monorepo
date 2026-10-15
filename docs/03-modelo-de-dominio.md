@@ -218,8 +218,10 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
   `PENDING_TRIAGE` (cualquier agente con equipo, ADR-0051) o a un ticket de producto en categoría `NEW` sin respuesta
   pública de agente alguna (equipo dueño `ownerTeamId`, rol `AGENT` o superior).
 - El ticket nunca se borra y el cliente no recibe aviso. Se emite `TicketDiscarded` (auditado, con el motivo y el estado anterior).
-- `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. El SLA
-  sigue contando desde la creación. La purga del contenido sigue la retención de la Fase 4.
+- `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. Mientras
+  está descartado, sus relojes del SLA están en pausa y se reanudan con el tiempo acumulado
+  ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)). La purga del contenido sigue
+  la retención de la Fase 4.
 
 ## Equipo y nivel (ADR-0019)
 
@@ -250,6 +252,9 @@ de la derivación existen desde antes.
 | N2 o superior | Meta interna (`LevelTarget`) por producto × nivel × prioridad: tiempo para tomar la derivación y para resolverla | Llegada de la derivación a ese nivel | `AWAITING_INFORMATION` |
 
 - Todos los relojes usan el horario laboral y los feriados del producto.
+- Un ticket recibe reloj solo si el SLA de su producto ya estaba activado en su creación, también si llega por triage;
+  cada reloj conserva las metas con las que empezó (salvo un cambio de prioridad) y un cambio de calendario aplica al
+  tiempo que falta ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)).
 - Redirigir a un equipo del mismo nivel reinicia el reloj de ese nivel; a un equipo de otro nivel
   aplican las metas del nuevo nivel desde ese momento. El tiempo total se conserva siempre.
 - No hay metas por equipo. Posible mejora futura: un ajuste opcional por equipo que sobrescriba

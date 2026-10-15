@@ -1,6 +1,8 @@
 # ADR-0024: Filtro de correo automático y descarte de tickets
 
 - Estado: Aceptada
+- Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§3: los relojes
+  del SLA se pausan mientras el ticket está descartado)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -56,6 +58,8 @@ Mismos roles que el descarte, dentro de los 30 días posteriores. Devuelve el ti
 anterior: `PENDING_TRIAGE`, o el estado `NEW` que tenía (si fue archivado, el `NEW` por defecto
 del producto). Emite `TicketRestored`. El SLA sigue contando desde la creación del ticket: el
 caso es raro y se acepta. Pasados los 30 días la restauración se rechaza.
+> Modificado por [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md): mientras el ticket
+> está descartado sus relojes del SLA están en pausa; al restaurarlo se reanudan con el tiempo acumulado.
 
 ### 4. Retención y alcance
 La purga del contenido de los tickets descartados sigue la política de retención de la Fase 4
@@ -71,6 +75,8 @@ La purga del contenido de los tickets descartados sigue la política de retenci�
 - Un ticket mal descartado se recupera por 30 días sin perder su número ni su historial.
 - El descarte no consume SLA ni ensucia las métricas, pero el SLA de un ticket restaurado incluye
   el tiempo descartado.
+  > Modificado por [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md): el tiempo
+  > descartado ya no cuenta.
 - Qué hace un mensaje entrante hilado a un ticket `DISCARDED` lo define
   [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §3.
 

@@ -2,6 +2,9 @@
 
 - Estado: Aceptada (2026-10-15)
 - Fecha: 2026-10-14
+- Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§8: un ticket
+  recibe reloj solo si se creó con el SLA ya activado, también al llegar por triage; las metas quedan fijas en cada reloj
+  y el calendario aplica al tiempo que falta)
 - Implementa y modifica a: [ADR-0019](0019-sla-por-nivel.md) (el calendario y los relojes dejan de ser de la Fase 4; la
   pausa en `ON_HOLD` queda desactivada por defecto)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la primera respuesta se mide al envío real),
@@ -131,6 +134,10 @@ las reglas de detalle del punto 8 al aceptar este ADR (2026-10-15).
   reloj cuenta desde la creación del ticket (ADR-0018), con el calendario de ese producto.
 - **Cambios de configuración:** un reloj en curso usa las metas vigentes al recalcular (cambio de prioridad o de metas);
   el calendario vale para el tiempo que todavía no transcurrió.
+> Modificado por [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md): un ticket recibe
+> reloj solo si el SLA del producto ya estaba activado en su creación, también al llegar por triage; cada reloj conserva
+> sus metas y solo un cambio de prioridad las recalcula; un cambio de calendario aplica al tiempo que falta de los relojes
+> en curso.
 
 ## Consecuencias
 - [ADR-0019](0019-sla-por-nivel.md) queda modificado: el calendario y los relojes dejan de ser de la Fase 4, y la pausa
