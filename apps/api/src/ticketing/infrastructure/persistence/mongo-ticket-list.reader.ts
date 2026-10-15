@@ -1,7 +1,7 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketListRow, CustomerTicketsCriteria, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { customerSubjectOf } from '../../domain/ticket.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
@@ -227,19 +227,6 @@ export class MongoTicketListReader implements TicketListReader {
     if (criteria.afterId !== undefined && after === undefined) return [];
     const walk = after === undefined ? filter : { $and: [filter, { _id: { $gt: toBinary(after) } }] };
     const docs = await this.tickets.driver.find(walk, { projection: { _id: 1 }, sort: { _id: 1 }, limit: criteria.limit });
-    return docs.map((doc) => fromBinary(doc._id));
-  }
-
-  /** ADR-0057 §4: ids only, through the `contactId, productId` index (or the company of the snapshot), whatever state the tickets are in. */
-  async customerTicketIds(criteria: CustomerTicketsCriteria): Promise<readonly string[]> {
-    const products = criteria.productIds.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined);
-    const contactId = criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId);
-    const companyId = criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId);
-    if (products.length === 0 || (contactId === undefined && companyId === undefined) || (criteria.contactId !== undefined && contactId === undefined) || (criteria.companyId !== undefined && companyId === undefined)) return [];
-    const filter: Clause = { productId: { $in: products.map(toBinary) } };
-    if (contactId !== undefined) filter['contactId'] = toBinary(contactId);
-    if (companyId !== undefined) filter['contact.companyId'] = toBinary(companyId);
-    const docs = await this.tickets.driver.find(filter, { projection: { _id: 1 } });
     return docs.map((doc) => fromBinary(doc._id));
   }
 

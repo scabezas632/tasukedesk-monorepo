@@ -79,6 +79,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     topics = new FakeTopicDirectory();
     escalatedTo = new Map();
     escalations.asked = 0;
+    escalations.sizes = [];
     list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations);
   });
 
@@ -86,9 +87,12 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
   let escalatedTo: Map<string, string[]>;
   const escalations = {
     asked: 0,
+    /** How many ticket ids each question carried. */
+    sizes: [] as number[],
     teamsOf: (ticketId: string) => Promise.resolve(escalatedTo.get(ticketId) ?? []),
     ticketsEscalatedTo(teamIds: readonly string[], ticketIds: readonly string[]): Promise<ReadonlySet<string>> {
       this.asked += 1;
+      this.sizes.push(ticketIds.length);
       return Promise.resolve(new Set(ticketIds.filter((id) => (escalatedTo.get(id) ?? []).some((team) => teamIds.includes(team)))));
     },
   };
@@ -510,6 +514,48 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(page2.items.map((i) => i.id)).toEqual([first]);
       expect(page2.nextCursor).toBeNull();
       expect(second).toBeDefined();
+    });
+
+    // R3 review: the history never ships every ticket id of a customer to the escalations. It walks the customer's tickets in the order of the list, a bounded
+    // chunk at a time, and stops as soon as the page has as many readable tickets as it can show: the page stays exact, the work stays bounded.
+    it('asks the escalations a bounded chunk at a time and stops once the page has its readable tickets, however many tickets the customer has', async () => {
+      const all: string[] = [];
+      for (let i = 1; i <= 250; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
+      escalatedTo.set(all[249] as string, [SPECIALISTS]);
+      escalatedTo.set(all[248] as string, [SPECIALISTS]);
+      const page = expectOk(await run(specialist, { contactId: JANE, limit: 1 }));
+      expect(page.items.map((i) => i.id)).toEqual([all[249]]);
+      expect(page.nextCursor).not.toBeNull();
+      expect(escalations.asked).toBe(1);
+      expect(Math.max(...escalations.sizes)).toBeLessThanOrEqual(100);
+    });
+
+    it('stays exact across chunks: every readable ticket comes once, in order, page after page', async () => {
+      const all: string[] = [];
+      for (let i = 1; i <= 230; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
+      const readable = [all[229], all[120], all[5]] as string[];
+      for (const id of readable) escalatedTo.set(id, [SPECIALISTS]);
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let round = 0; round < 5; round += 1) {
+        const page = expectOk(await run(specialist, { contactId: JANE, limit: 1, ...(cursor === undefined ? {} : { cursor }) }));
+        seen.push(...page.items.map((i) => i.id));
+        if (page.nextCursor === null) break;
+        cursor = page.nextCursor;
+      }
+      expect(seen).toEqual(readable);
+      expect(Math.max(...escalations.sizes)).toBeLessThanOrEqual(100);
+    });
+
+    it('leaves a discarded escalated ticket out unless the discarded ones are asked for, and never asks about tickets the agent already sees', async () => {
+      const gone = await seed({ ownerTeamId: OTHER_TEAM, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
+      escalatedTo.set(gone, [SPECIALISTS]);
+      expect(expectOk(await run(specialist, { contactId: JANE })).items).toEqual([]);
+      expect(expectOk(await run(specialist, { contactId: JANE, discarded: true })).items.map((i) => i.id)).toEqual([gone]);
+      escalations.sizes = [];
+      await seed({ ownerTeamId: SPECIALISTS }); // owned by their team: visible already, never asked about
+      await run(agent(GRACE, 'AGENT', [SPECIALISTS]), { contactId: JANE });
+      expect(escalations.sizes).toEqual([]);
     });
 
     it('does not ask the escalations for a supervisor, who already sees every ticket of the product', async () => {

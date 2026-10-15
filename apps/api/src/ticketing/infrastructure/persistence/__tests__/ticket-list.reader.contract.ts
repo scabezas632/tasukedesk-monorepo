@@ -396,16 +396,6 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await listed(specialist, ['not-an-id', escalated])).toEqual([escalated]); // a value that is not an id names nothing, and never fails the page
       });
 
-      it('names the ids of the tickets of a customer or of a company in the products asked, discarded ones included', async () => {
-        const [a, b] = [await seed({ ...company(ACME), minutes: 1 }), await seed({ ...company(null), minutes: 2, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } })];
-        await seed({ ...company(ACME), productId: PRODUCT_B });
-        await seed({ contactId: JOHN });
-        expect([...(await world.reader.customerTicketIds({ contactId: CONTACT, productIds: [PRODUCT_A] }))].sort()).toEqual([a, b].sort());
-        expect(await world.reader.customerTicketIds({ companyId: ACME, productIds: [PRODUCT_A] })).toEqual([a]);
-        expect(await world.reader.customerTicketIds({ contactId: CONTACT, productIds: [] })).toEqual([]);
-        expect(await world.reader.customerTicketIds({ contactId: 'jane', productIds: [PRODUCT_A] })).toEqual([]);
-      });
-
       it('lists discarded tickets of a company only when asked, as everywhere else', async () => {
         const gone = await seed({ ...company(ACME), state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
         const open = await seed(company(ACME));

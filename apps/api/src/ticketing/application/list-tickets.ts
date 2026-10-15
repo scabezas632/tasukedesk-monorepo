@@ -18,6 +18,16 @@ type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number };
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
 
+/** How many tickets of a customer the history walks per question to the escalations (ADR-0057 §4): the bound of each read and of each question. */
+export const HISTORY_CHUNK = 100;
+
+/** Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the last activity. */
+const positionOf = (sort: TicketSort, row: TicketListRow): TicketCursor & { readonly priorityRank?: number } => ({
+  createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt,
+  id: row.id,
+  ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[row.priority] } : {}),
+});
+
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
 
@@ -94,38 +104,46 @@ export class ListTickets {
     if (listScope.memberProductIds.length === 0) return Ok({ items: [], nextCursor: null }); // no role in any product: nothing to read
 
     const { limit, ...rest } = criteria.unwrap();
-    const scope = await this.historyScopeOf(listScope, rest);
     const topicIds = await this.topicIdsOf(rest.topicIds, query.topicScope);
-    const rows = await this.reader.page({ ...rest, ...(topicIds === undefined ? {} : { topicIds }), scope, limit: limit + 1 });
+    const filters = { ...rest, ...(topicIds === undefined ? {} : { topicIds }) };
+    const scope = await this.historyScopeOf(listScope, filters, limit + 1);
+    const rows = await this.reader.page({ ...filters, scope, limit: limit + 1 });
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     const sort = rest.sort ?? 'newest';
-    return Ok({
-      items,
-      nextCursor:
-        rows.length > limit && last !== undefined
-          ? encodeListCursor({ sort, createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt, id: last.id, ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[last.priority] } : {}) })
-          : null,
-    });
+    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
   }
 
   /**
    * ADR-0057 §4 with ADR-0055 §6: the history of a customer or of a company is the list with a filter, and it shows a specialist what they may READ: besides what the scope
    * lets them see, the tickets an escalation took to one of their teams, in a product where they hold a role (the rule of `TicketAccessPolicy.readerOf`). Only a history
    * widens it: the inbox and the queues keep the scope of `viewerOf`. The products the agent supervises need nothing (they see every ticket of them), so they are not asked.
+   *
+   * Bounded and exact: the tickets of the customer the agent does NOT already see (another team's, in a product where they are no supervisor) are walked in the order of
+   * the list, after the cursor and with every filter of the query (so a discarded one only when the discarded ones are asked for), `HISTORY_CHUNK` at a time, and the
+   * escalations are asked about each chunk. The walk stops as soon as it has `wanted` readable tickets (the page shows at most that many rows, so no readable ticket further
+   * on can be in it) or when the tickets run out. A customer with many tickets costs chunks only while their readable ones are sparse.
    */
-  private async historyScopeOf(scope: TicketVisibilityScope, criteria: Pick<TicketListCriteria, 'contactId' | 'companyId'>): Promise<TicketVisibilityScope> {
-    if ((criteria.contactId === undefined && criteria.companyId === undefined) || scope.teamIds.length === 0) return scope;
+  private async historyScopeOf(scope: TicketVisibilityScope, filters: Omit<TicketListCriteria, 'scope' | 'limit'>, wanted: number): Promise<TicketVisibilityScope> {
+    if ((filters.contactId === undefined && filters.companyId === undefined) || scope.teamIds.length === 0) return scope;
     const productIds = scope.memberProductIds.filter((productId) => !scope.supervisedProductIds.includes(productId));
     if (productIds.length === 0) return scope;
-    const ticketIds = await this.reader.customerTicketIds({
-      productIds,
-      ...(criteria.contactId === undefined ? {} : { contactId: criteria.contactId }),
-      ...(criteria.companyId === undefined ? {} : { companyId: criteria.companyId }),
-    });
-    if (ticketIds.length === 0) return scope;
-    const readable = await this.escalations.ticketsEscalatedTo(scope.teamIds, ticketIds);
-    return readable.size === 0 ? scope : { ...scope, readableTicketIds: [...readable] };
+    const sort = filters.sort ?? 'newest';
+    const everyTicketOf: TicketVisibilityScope = { supervisedProductIds: productIds, memberProductIds: [], teamIds: [] }; // the products' tickets, whatever team owns them
+    const readable: string[] = [];
+    let after = filters.after;
+    for (;;) {
+      const chunk = await this.reader.page({ ...filters, scope: everyTicketOf, limit: HISTORY_CHUNK, ...(after === undefined ? {} : { after }) });
+      const unseen = chunk.filter((row) => !scope.teamIds.includes(row.ownerTeamId)).map((row) => row.id);
+      if (unseen.length > 0) {
+        const escalated = await this.escalations.ticketsEscalatedTo(scope.teamIds, unseen);
+        readable.push(...unseen.filter((id) => escalated.has(id))); // in the order of the list
+      }
+      const last = chunk[chunk.length - 1];
+      if (readable.length >= wanted || chunk.length < HISTORY_CHUNK || last === undefined) break;
+      after = positionOf(sort, last);
+    }
+    return readable.length === 0 ? scope : { ...scope, readableTicketIds: readable.slice(0, wanted) };
   }
 
   private criteriaOf(query: ListTicketsQuery, agentId: string): Result<Omit<TicketListCriteria, 'scope'>, InvalidTicketQueryError> {

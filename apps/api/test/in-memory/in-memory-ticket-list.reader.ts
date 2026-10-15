@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketListRow, CustomerTicketsCriteria, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
@@ -121,20 +121,6 @@ export class InMemoryTicketListReader implements TicketListReader {
 
   countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number> {
     return Promise.resolve(this.openOfContact(criteria).length);
-  }
-
-  customerTicketIds(criteria: CustomerTicketsCriteria): Promise<readonly string[]> {
-    const products = criteria.productIds.map((id) => canonicalUuid(id));
-    const contact = criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId);
-    const company = criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId);
-    if ((contact === undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined) || (criteria.companyId !== undefined && company === undefined)) return Promise.resolve([]);
-    return Promise.resolve(
-      this.tickets
-        .snapshots()
-        .filter((s) => s.productId !== null && products.includes(s.productId))
-        .filter((s) => (contact === undefined || s.contactId === contact) && (company === undefined || s.contact.companyId === company))
-        .map((s) => s.id),
-    );
   }
 
   openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]> {
