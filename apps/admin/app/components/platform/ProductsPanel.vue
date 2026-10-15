@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { ProductChoice } from '../../utils/platform-admin';
-import { cleanPrefix, cleanProductName, productFieldOf } from '../../utils/products';
+import { browserTimeZone, cleanPrefix, cleanProductName, productFieldOf, timeZoneChoices } from '../../utils/products';
 import type { CreatedProduct, NewProduct } from '../../utils/products';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 
 /**
  * The products of the organization, for its administrator (ADR-0017), who creates them here: a name, the prefix of its ticket numbers (2 to 5 letters, unique in the organization and never
- * changed, ADR-0018) and whether the creator becomes its initial owner (ADR-0030 §4, ticked by default). The form checks what it can before asking (the same rules as the API); a prefix another
+ * changed, ADR-0018), the time zone of its SLA calendar (ADR-0058 §8, the browser's zone to start with) and whether the creator becomes its initial owner (ADR-0030 §4,
+ * ticked by default). The form checks what it can before asking (the same rules as the API); a prefix another
  * product already has is said next to the prefix. The API decides who may create one.
  */
 const props = defineProps<{ products: readonly ProductChoice[]; createProduct: (input: NewProduct) => Promise<CreatedProduct> }>();
@@ -25,6 +27,9 @@ const busy = ref(false);
 const name = ref('');
 const prefix = ref('');
 const owner = ref(true);
+const timeZone = ref('');
+const zoneError = ref<string>();
+const zones = computed(() => timeZoneChoices(timeZone.value).map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })));
 const nameError = ref<string>();
 const prefixError = ref<string>();
 const formError = ref<string>();
@@ -33,6 +38,8 @@ function openCreate(): void {
   name.value = '';
   prefix.value = '';
   owner.value = true;
+  timeZone.value = browserTimeZone();
+  zoneError.value = undefined;
   nameError.value = undefined;
   prefixError.value = undefined;
   formError.value = undefined;
@@ -48,12 +55,13 @@ async function create(): Promise<void> {
   const cleanedPrefix = cleanPrefix(prefix.value);
   nameError.value = cleanName.ok ? undefined : t(NAME_REASON[cleanName.reason]);
   prefixError.value = cleanedPrefix.ok ? undefined : t(PREFIX_REASON[cleanedPrefix.reason]);
+  zoneError.value = timeZone.value === '' ? t('platform.products.timeZoneEmpty') : undefined;
   formError.value = undefined;
-  if (!cleanName.ok || !cleanedPrefix.ok) return;
+  if (!cleanName.ok || !cleanedPrefix.ok || timeZone.value === '') return;
   busy.value = true;
   try {
     const ownerMembership = owner.value;
-    const outcome = await props.createProduct({ name: cleanName.value, prefix: cleanedPrefix.value, ownerMembership });
+    const outcome = await props.createProduct({ name: cleanName.value, prefix: cleanedPrefix.value, timeZone: timeZone.value, ownerMembership });
     if (outcome.ok) {
       creating.value = false;
       emit('created', { id: outcome.id, ownerMembership });
@@ -175,6 +183,27 @@ async function create(): Promise<void> {
         required
         :error="prefixError"
       />
+      <div class="zone">
+        <UiSelect
+          v-model="timeZone"
+          :label="t('platform.products.timeZoneLabel')"
+          :options="zones"
+          :placeholder="timeZone === '' ? t('platform.products.timeZonePlaceholder') : undefined"
+        />
+        <p
+          class="zone__help"
+          data-part="time-zone-help"
+        >
+          {{ t('platform.products.timeZoneHint') }}
+        </p>
+        <p
+          v-if="zoneError !== undefined"
+          class="zone__error"
+          role="alert"
+        >
+          {{ zoneError }}
+        </p>
+      </div>
       <div class="owner">
         <UiCheckbox
           v-model="owner"
@@ -212,14 +241,22 @@ async function create(): Promise<void> {
   text-transform: uppercase;
 }
 
+.zone,
 .owner {
   display: grid;
   gap: var(--space-1);
 }
 
+.zone__help,
 .owner__help {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+/* As every field's error: a sentence, not a color. */
+.zone__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 </style>

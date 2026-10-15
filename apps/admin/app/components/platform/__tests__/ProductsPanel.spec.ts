@@ -30,6 +30,9 @@ const field = (wrapper: W, label: string) => dialog(wrapper).findAll('.field').f
 const nameInput = (wrapper: W) => field(wrapper, es.platform.products.nameLabel).get('input');
 const prefixInput = (wrapper: W) => field(wrapper, es.platform.products.prefixLabel).get('input');
 const ownerBox = (wrapper: W) => dialog(wrapper).get('input[type="checkbox"]');
+const zoneSelect = (wrapper: W) => field(wrapper, es.platform.products.timeZoneLabel).get('select');
+/** The browser's zone, which the form starts on (ADR-0058 §8). */
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 async function openForm(wrapper: W): Promise<void> {
   await wrapper.get('[data-part="new-product"]').trigger('click');
@@ -84,7 +87,7 @@ describe('a new product', () => {
     await openForm(wrapper);
     await fill(wrapper, '  Facturación ', 'fac');
     await submit(wrapper);
-    expect(createProduct).toHaveBeenCalledWith({ name: 'Facturación', prefix: 'FAC', ownerMembership: true });
+    expect(createProduct).toHaveBeenCalledWith({ name: 'Facturación', prefix: 'FAC', timeZone: ZONE, ownerMembership: true });
     expect(wrapper.emitted('created')).toEqual([[{ id: 'p9', ownerMembership: true }]]);
     expect((dialog(wrapper).element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
@@ -96,7 +99,7 @@ describe('a new product', () => {
     await fill(wrapper, 'Facturación', 'FAC');
     await ownerBox(wrapper).setValue(false);
     await submit(wrapper);
-    expect(createProduct).toHaveBeenCalledWith({ name: 'Facturación', prefix: 'FAC', ownerMembership: false });
+    expect(createProduct).toHaveBeenCalledWith({ name: 'Facturación', prefix: 'FAC', timeZone: ZONE, ownerMembership: false });
     expect(wrapper.emitted('created')).toEqual([[{ id: 'p9', ownerMembership: false }]]);
     wrapper.unmount();
   });
@@ -133,7 +136,7 @@ describe('a new product', () => {
 
     await prefixInput(wrapper).setValue('FAC');
     await submit(wrapper);
-    expect(createProduct).toHaveBeenLastCalledWith({ name: 'Facturación', prefix: 'FAC', ownerMembership: true });
+    expect(createProduct).toHaveBeenLastCalledWith({ name: 'Facturación', prefix: 'FAC', timeZone: ZONE, ownerMembership: true });
     expect(wrapper.emitted('created')).toEqual([[{ id: 'p9', ownerMembership: true }]]);
     wrapper.unmount();
   });
@@ -171,6 +174,27 @@ describe('a new product', () => {
     expect(createProduct).toHaveBeenCalledTimes(1);
     answer({ ok: true, id: 'p9' });
     await flushPromises();
+    wrapper.unmount();
+  });
+});
+
+describe('the time zone of a new product (ADR-0058 §8)', () => {
+  it('starts on the zone of the browser, chosen among the IANA zones, and says what it is for', async () => {
+    const { wrapper } = make();
+    await openForm(wrapper);
+    expect((zoneSelect(wrapper).element as HTMLSelectElement).value).toBe(ZONE);
+    expect(zoneSelect(wrapper).findAll('option').map((o) => o.attributes('value'))).toContain('America/Santiago');
+    expect(dialog(wrapper).text()).toContain(es.platform.products.timeZoneHint);
+    wrapper.unmount();
+  });
+
+  it('sends the zone the administrator chose', async () => {
+    const { wrapper, createProduct } = make();
+    await openForm(wrapper);
+    await fill(wrapper, 'Facturación', 'FAC');
+    await zoneSelect(wrapper).setValue('Europe/Madrid');
+    await submit(wrapper);
+    expect(createProduct).toHaveBeenCalledWith({ name: 'Facturación', prefix: 'FAC', timeZone: 'Europe/Madrid', ownerMembership: true });
     wrapper.unmount();
   });
 });

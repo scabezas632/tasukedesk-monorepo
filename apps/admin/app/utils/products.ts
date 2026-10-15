@@ -27,9 +27,29 @@ export function cleanPrefix(text: string): CleanedPrefix {
   return value === RESERVED_PREFIX ? { ok: false, reason: 'RESERVED' } : { ok: true, value };
 }
 
+/**
+ * ADR-0058 §8: the zone the form starts on, the browser's own (an IANA zone such as `America/Santiago`); empty when the browser does not say, so the administrator
+ * chooses one.
+ */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** The IANA zones the browser knows, in its order, with `current` first when the list does not have it (the form never starts on a zone it cannot show). */
+export function timeZoneChoices(current: string): string[] {
+  const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  return current === '' || known.includes(current) ? [...known] : [current, ...known];
+}
+
 export interface NewProduct {
   readonly name: string;
   readonly prefix: string;
+  /** ADR-0058 §8: the IANA zone of the product's SLA calendar. Whether it is a zone the API knows is the API's to say. */
+  readonly timeZone: string;
   /** ADR-0030 §4: whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. */
   readonly ownerMembership: boolean;
 }

@@ -28,7 +28,7 @@ async function agentRowOnAnyPage(page: Page, name: string): Promise<Locator> {
 
 async function newProduct(): Promise<{ id: string; name: string }> {
   const name = `Producto ${letters()}`;
-  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters(), ownerMembership: false });
+  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters(), timeZone: 'America/Santiago', ownerMembership: false });
   return { id, name };
 }
 

@@ -84,7 +84,8 @@ export const CUSTOMER_ALGORITHMS = ['RS256', 'ES256', 'EdDSA'] as const;
 /** The configuration of a product (docs/04, slice 8b). Shape only: the product administrator's rights and every invariant (one help desk, a unique name, a status the workflow uses) are the API's. */
 export const createTeamBody = z.object({ name: configName, level: teamLevel }).strict();
 /** `POST /api/products` (ADR-0017, ADR-0018, ADR-0030 §4): the panel always says whether its creator becomes the owner, so the choice is never left to a default. */
-export const createProductBody = z.object({ name: configName, prefix: z.string().regex(/^[A-Z]{2,5}$/), ownerMembership: z.boolean() }).strict();
+// ADR-0058 §8: the IANA zone of the product's SLA calendar is required; whether the zone exists is the API's to say (INVALID_PRODUCT_DATA).
+export const createProductBody = z.object({ name: configName, prefix: z.string().regex(/^[A-Z]{2,5}$/), timeZone: z.string().min(1).max(64), ownerMembership: z.boolean() }).strict();
 export const teamLevelBody = z.object({ level: teamLevel }).strict();
 export const teamMemberBody = z.object({ agentId: uuid }).strict();
 export const addStatusBody = z.object({ name: configName, category: z.enum(STATUS_CATEGORIES) }).strict();

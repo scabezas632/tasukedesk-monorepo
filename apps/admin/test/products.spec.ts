@@ -11,6 +11,9 @@ const letters = (length: number): string => Array.from(randomBytes(length), (byt
 const suffix = (): string => randomBytes(4).toString('hex');
 
 test.describe('the products of the organization', () => {
+  // ADR-0058 §8: the form starts on the browser's zone, which this test fixes so it can tell it from the server's.
+  test.use({ timezoneId: 'America/Bogota' });
+
   test('an organization administrator creates a product from the panel, lands on its configuration and finds it in the product switcher @critical', async ({ page }) => {
     // An administrator of the organization of its own (ADR-0017): the products it creates make it their owner (ADR-0030 §4), which must not change what the other tests' agents see.
     const admin = await platformAdminClient();
@@ -20,7 +23,7 @@ test.describe('the products of the organization', () => {
     await admin.agentsMarkPlatformAdmin(ownerId);
     // A product it already runs, so the switcher is a menu to choose from.
     const taken = letters(5);
-    await (await agentClient(person.subject, person.email)).productsCreate({ name: `Primero ${taken}`, prefix: taken });
+    await (await agentClient(person.subject, person.email)).productsCreate({ name: `Primero ${taken}`, prefix: taken, timeZone: 'America/Santiago' });
     const prefix = letters(5);
     const name = `Facturación ${prefix}`;
     await signIn(page, person);
@@ -35,6 +38,8 @@ test.describe('the products of the organization', () => {
       await page.getByRole('button', { name: message('platform.products.create') }).click();
       await expect(dialog(page).getByRole('checkbox', { name: message('platform.products.ownerLabel') })).toBeChecked();
       await expect(dialog(page)).toContainText(message('platform.products.ownerHelp'));
+      await expect(dialog(page).getByLabel(message('platform.products.timeZoneLabel'))).toHaveValue('America/Bogota');
+      await expect(dialog(page)).toContainText(message('platform.products.timeZoneHint'));
       await dialog(page).getByLabel(message('platform.products.nameLabel')).fill(name);
       await dialog(page).getByLabel(message('platform.products.prefixLabel')).fill(taken.toLowerCase());
       await dialog(page).getByRole('button', { name: message('platform.products.createSubmit') }).click();
@@ -51,6 +56,12 @@ test.describe('the products of the organization', () => {
       await expect(page.getByRole('heading', { name: message('config.teams.title'), level: 1 })).toBeVisible();
       await expect(page.locator('.cfg__product')).toHaveText(name);
       await expect(page.getByRole('main')).toContainText('Mesa de ayuda');
+    });
+
+    await test.step('its SLA runs in the zone the form started on, the browser\'s', async () => {
+      const owner = await agentClient(person.subject, person.email);
+      const created = (await owner.productsList({ limit: 100 })).items.find((product) => product.prefix === prefix);
+      expect((await owner.productsSla(created?.id ?? '')).calendar.timeZone).toBe('America/Bogota');
     });
 
     await test.step('the product switcher has it, as the product in use', async () => {

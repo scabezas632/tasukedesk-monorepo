@@ -62,7 +62,7 @@ test.describe('the ticket', () => {
     const second = { subject, email: `${subject}@example.test` };
     const { id: secondId } = await admin.agentsRegister({ displayName: 'Barbara Liskov', email: second.email });
     await admin.agentsLinkIdentity(secondId, { provider: agent.provider, subject });
-    const { id: otherProduct } = await admin.productsCreate({ name: 'Otro producto', prefix: Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''), ownerMembership: false });
+    const { id: otherProduct } = await admin.productsCreate({ name: 'Otro producto', prefix: Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''), timeZone: 'America/Santiago', ownerMembership: false });
     await admin.agentsGrantRole(secondId, otherProduct, { role: 'AGENT' });
 
     await signIn(page, world.agent);

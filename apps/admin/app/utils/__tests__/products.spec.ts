@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cleanPrefix, cleanProductName, createProduct, productFieldOf } from '../products';
+import { browserTimeZone, cleanPrefix, cleanProductName, createProduct, productFieldOf, timeZoneChoices } from '../products';
 
 const refusal = (code: string) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code } } });
 
@@ -42,7 +42,7 @@ describe('the prefix of a new product (ADR-0018)', () => {
 });
 
 describe('creating a product', () => {
-  const input = { name: 'Facturación', prefix: 'FAC', ownerMembership: true };
+  const input = { name: 'Facturación', prefix: 'FAC', timeZone: 'America/Santiago', ownerMembership: true };
 
   it('asks the BFF for it and hands back its id', async () => {
     const api = vi.fn().mockResolvedValue({ id: 'p9' });
@@ -72,5 +72,22 @@ describe('which field a refusal belongs to', () => {
 
   it.each(['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 'PRODUCT_OWNER_UNAVAILABLE', 'INVALID_PRODUCT_DATA', 'UNKNOWN'])('leaves %s to the form as a whole', (code) => {
     expect(productFieldOf(code)).toBeUndefined();
+  });
+});
+
+describe('the time zone of a new product (ADR-0058 §8: the zone of its SLA calendar)', () => {
+  it('starts as the zone of the browser', () => {
+    expect(browserTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it('is chosen among the IANA zones the browser knows, in their order', () => {
+    const known = Intl.supportedValuesOf('timeZone');
+    expect(timeZoneChoices(known[0]!)).toEqual(known);
+    expect(timeZoneChoices('America/Santiago')).toContain('America/Santiago');
+  });
+
+  it('keeps the zone of the browser first when the list does not have it, so the form never starts on a zone it cannot show', () => {
+    expect(timeZoneChoices('Etc/Unlisted')[0]).toBe('Etc/Unlisted');
+    expect(timeZoneChoices('')).toEqual(Intl.supportedValuesOf('timeZone'));
   });
 });

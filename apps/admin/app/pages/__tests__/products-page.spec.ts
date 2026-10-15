@@ -96,7 +96,7 @@ describe('the products page', () => {
     const wrapper = mountPage();
     await flushPromises();
     await createThroughTheForm(wrapper, { owner: true });
-    expect(api).toHaveBeenCalledWith('/api/products', { method: 'POST', body: { name: 'Facturación', prefix: 'FAC', ownerMembership: true } });
+    expect(api).toHaveBeenCalledWith('/api/products', { method: 'POST', body: { name: 'Facturación', prefix: 'FAC', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ownerMembership: true } });
     // Who the agent is (the new role) and the products they work in are read again before going, so the configuration screen knows the product and the role.
     expect(me.refresh).toHaveBeenCalled();
     expect(products.refresh).toHaveBeenCalled();
@@ -111,7 +111,7 @@ describe('the products page', () => {
     const wrapper = mountPage();
     await flushPromises();
     await createThroughTheForm(wrapper, { owner: false });
-    expect(api).toHaveBeenCalledWith('/api/products', { method: 'POST', body: { name: 'Facturación', prefix: 'FAC', ownerMembership: false } });
+    expect(api).toHaveBeenCalledWith('/api/products', { method: 'POST', body: { name: 'Facturación', prefix: 'FAC', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ownerMembership: false } });
     expect(navigateTo).not.toHaveBeenCalled();
     expect(selectProduct).not.toHaveBeenCalled();
     expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Facturación', 'iBuilder']);
