@@ -1,4 +1,5 @@
 import type { CompanyListCriteria, CompanyReader, CompanyRow } from '../../src/contacts/application/ports/company.reader.js';
+import { companyNameKey } from '../../src/contacts/domain/company.js';
 import type { CompanySnapshot } from '../../src/contacts/domain/company.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
@@ -25,5 +26,17 @@ export class InMemoryCompanyReader implements CompanyReader {
     const canonical = canonicalUuid(id);
     const found = canonical === undefined ? undefined : this.source.snapshots().find((s) => s.id === canonical);
     return Promise.resolve(found === undefined ? None : Some(rowOf(found)));
+  }
+
+  idsByNamePrefix(text: string, limit: number): Promise<readonly string[]> {
+    const key = companyNameKey(text);
+    if (key === '') return Promise.resolve([]);
+    const ids = this.source
+      .snapshots()
+      .filter((s) => companyNameKey(s.name).startsWith(key))
+      .map((s) => s.id)
+      .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+      .slice(0, limit);
+    return Promise.resolve(ids);
   }
 }

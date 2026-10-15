@@ -1,0 +1,50 @@
+import type { Option } from '../../../shared/kernel/result.js';
+
+/**
+ * A contact as the directory reads it (ADR-0057). The address is PERSONAL DATA that only some readers may receive: the store reads it, and `ContactReadPolicy` decides whether
+ * it leaves (the HTTP adapter only serializes what the policy answers). `knownInProductIds` are the products that know the contact (ADR-0032).
+ */
+export interface ContactRow {
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly companyId: string | null;
+  readonly knownInProductIds: readonly string[];
+}
+
+/**
+ * What a text search compares (ADR-0057 §3), as alternatives: a contact matches when ANY of them does. Every word of `nameTerms` begins a word of the name (`searchTokens`); a
+ * company of `companyIds` is one whose name the text begins; `emailPrefix` begins the address, and only of the contacts of `emailProductIds` (the products where the reader is
+ * help desk). An empty search matches nothing.
+ */
+export interface ContactTextMatch {
+  readonly nameTerms: readonly string[];
+  readonly companyIds: readonly string[];
+  readonly emailPrefix?: string;
+}
+
+export interface ContactListCriteria {
+  /** The contacts known in at least one of these products: the reader's scope. Empty: nothing. */
+  readonly productIds: readonly string[];
+  /** The products where an address may be compared (a subset of `productIds`). */
+  readonly emailProductIds: readonly string[];
+  /** Only the contacts of this company. */
+  readonly companyId?: string;
+  /** Only the contacts that match the text. */
+  readonly match?: ContactTextMatch;
+  /** Where the previous page ended: the id of its last row; the first page has none. */
+  readonly after?: string;
+  /** The most rows to answer, newest first. */
+  readonly limit: number;
+}
+
+/**
+ * The read side of the contacts (ADR-0057): the directory of the panel. The scope is part of the query, never applied after reading a page, so a page cannot leak by being
+ * short. The order is the id of the contact, newest first (UUIDv7 is the order of creation, which no write changes). The contacts are those of the tenant of the context.
+ */
+export interface ContactReader {
+  /** At most `limit` rows, with ids older than `after` when it is given. A cursor or a company that is not an id answers nothing. */
+  page(criteria: ContactListCriteria): Promise<readonly ContactRow[]>;
+  /** `None` for a contact that does not exist and for a value that is not an id. Scope is the caller's: it reads one contact by its id. */
+  findById(id: string): Promise<Option<ContactRow>>;
+}

@@ -25,4 +25,9 @@ export interface CompanyReader {
   page(criteria: CompanyListCriteria): Promise<readonly CompanyRow[]>;
   /** `None` for a company that does not exist and for a value that is not an id (the use case asks with the canonical id, but a reader must not throw on text). */
   findById(id: string): Promise<Option<CompanyRow>>;
+  /**
+   * ADR-0057: the ids of the companies whose name begins with `text`, compared as the uniqueness of names compares them (`companyNameKey`: letter case and blanks aside), at
+   * most `limit`. What the directory of contacts searches by company. An empty text names none.
+   */
+  idsByNamePrefix(text: string, limit: number): Promise<readonly string[]>;
 }

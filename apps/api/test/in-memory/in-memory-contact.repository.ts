@@ -43,6 +43,11 @@ export class InMemoryContactRepository implements ContactRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** What is stored in the tenant of the context, as snapshots: the source of the in-memory reader. */
+  snapshots(): ContactSnapshot[] {
+    return this.rows.values();
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

@@ -1,0 +1,148 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { searchTokens } from '../../../application/contact-search.js';
+import type { ContactKnownProducts } from '../../../application/ports/contact-known-products.js';
+import type { ContactListCriteria, ContactReader } from '../../../application/ports/contact.reader.js';
+import { Contact } from '../../../domain/contact.js';
+import type { ContactRepository } from '../../../domain/contact.repository.js';
+
+export const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
+export const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
+export const PRODUCT_C = '00000000-0000-7000-8000-0000000000cc';
+export const ACME = '00000000-0000-7000-8000-0000000c0001';
+export const BETA = '00000000-0000-7000-8000-0000000c0002';
+
+export interface ContactReaderWorld {
+  readonly reader: ContactReader;
+  readonly repository: ContactRepository;
+  readonly known: ContactKnownProducts;
+  reset(): Promise<void>;
+}
+
+interface Seed {
+  readonly email: string;
+  readonly name: string;
+  readonly company?: string;
+  /** Products that know the contact by a ticket. */
+  readonly tickets?: readonly string[];
+  /** A product that knows the contact by an identity. */
+  readonly identity?: string;
+}
+
+/** The suite both the in-memory and the Mongo contact reader must pass (ADR-0057: the directory of the panel). */
+export function contactReaderContract(make: () => Promise<ContactReaderWorld>): void {
+  let world: ContactReaderWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+  });
+
+  /** Stores a contact, known where the seed says; the ids grow, so each one is newer than the one before. Answers its id. */
+  const seed = async (s: Seed): Promise<string> => {
+    const contact = expectOk(
+      Contact.create({ email: s.email, displayName: s.name, companyId: s.company ?? null, ...(s.identity === undefined ? {} : { identity: { productId: s.identity, externalUserId: `u-${s.email}` } }) }, ctx),
+    );
+    expectOk(await world.repository.save(contact));
+    for (const productId of s.tickets ?? []) await world.known.markKnownIn(contact.id, productId);
+    return contact.id;
+  };
+  const scopeA = { productIds: [PRODUCT_A], emailProductIds: [] } as const;
+  const idsOf = async (criteria: Partial<ContactListCriteria>): Promise<string[]> => (await world.reader.page({ ...scopeA, limit: 50, ...criteria })).map((row) => row.id);
+  const names = (text: string) => ({ nameTerms: searchTokens(text), companyIds: [] });
+
+  describe('ContactReader contract', () => {
+    it('lists the contacts known in the products of the scope, by ticket or by identity, newest first, a page at a time', async () => {
+      const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] });
+      await seed({ email: 'bob@beta.example.com', name: 'Bob', tickets: [PRODUCT_B] });
+      const carla = await seed({ email: 'carla@acme.example.com', name: 'Carla', identity: PRODUCT_A });
+      const dora = await seed({ email: 'dora@acme.example.com', name: 'Dora', tickets: [PRODUCT_B, PRODUCT_A] });
+      await seed({ email: 'eve@acme.example.com', name: 'Eve' }); // known nowhere
+      expect(await idsOf({})).toEqual([dora, carla, ana]);
+      expect(await idsOf({ limit: 2 })).toEqual([dora, carla]);
+      expect(await idsOf({ limit: 2, after: carla })).toEqual([ana]);
+      expect(await idsOf({ productIds: [] })).toEqual([]);
+    });
+
+    it('says what a row is: the name, the address, the company and the products that know the contact', async () => {
+      const id = await seed({ email: 'Ana@Acme.example.com', name: 'Ana Pérez', company: ACME, identity: PRODUCT_A, tickets: [PRODUCT_B, PRODUCT_A] });
+      const [row] = await world.reader.page({ ...scopeA, limit: 5 });
+      expect({ ...row, knownInProductIds: [...(row?.knownInProductIds ?? [])].sort() }).toEqual({ id, displayName: 'Ana Pérez', email: 'ana@acme.example.com', companyId: ACME, knownInProductIds: [PRODUCT_A, PRODUCT_B] });
+      expect((await world.reader.findById(id)).unwrap().knownInProductIds).toHaveLength(2);
+    });
+
+    it('searches the beginning of the words of the name, without regard to accents or letter case; every word typed must match', async () => {
+      const jose = await seed({ email: 'jp@acme.example.com', name: 'José Pérez Ñuñez', tickets: [PRODUCT_A] });
+      const josefa = await seed({ email: 'josefa@acme.example.com', name: 'Josefa Ruiz', tickets: [PRODUCT_A] });
+      await seed({ email: 'jose.b@acme.example.com', name: 'José Pérez', tickets: [PRODUCT_B] }); // out of scope
+      expect(await idsOf({ match: names('jose') })).toEqual([josefa, jose]);
+      expect(await idsOf({ match: names('JOSÉ pé') })).toEqual([jose]);
+      expect(await idsOf({ match: names('nun') })).toEqual([jose]);
+      expect(await idsOf({ match: names('ez') })).toEqual([]); // the beginning of a word, not any part of it
+      expect(await idsOf({ match: names('jose ruiz') })).toEqual([josefa]);
+      expect(await idsOf({ match: { nameTerms: [], companyIds: [] } })).toEqual([]);
+    });
+
+    it('treats every term as text, never as a regular expression', async () => {
+      await seed({ email: 'x@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] });
+      expect(await idsOf({ match: { nameTerms: ['.*'], companyIds: [] } })).toEqual([]);
+      expect(await idsOf({ match: { nameTerms: [], companyIds: [], emailPrefix: '.*' }, emailProductIds: [PRODUCT_A] })).toEqual([]);
+    });
+
+    it('matches the contacts of the companies named, as an alternative to the name', async () => {
+      const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] });
+      const beto = await seed({ email: 'beto@beta.example.com', name: 'Beto', company: BETA, tickets: [PRODUCT_A] });
+      const acmeOutside = await seed({ email: 'zoe@acme.example.com', name: 'Zoe', company: ACME, tickets: [PRODUCT_C] });
+      expect(await idsOf({ match: { nameTerms: searchTokens('beto'), companyIds: [ACME] } })).toEqual([beto, ana]);
+      expect(await idsOf({ match: { nameTerms: [], companyIds: [ACME] } })).toEqual([ana]);
+      expect(await idsOf({ match: { nameTerms: [], companyIds: [ACME] }, productIds: [PRODUCT_C] })).toEqual([acmeOutside]);
+    });
+
+    it('filters by company, alone or with a search', async () => {
+      const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] });
+      await seed({ email: 'ana@beta.example.com', name: 'Ana', company: BETA, tickets: [PRODUCT_A] });
+      const alberto = await seed({ email: 'alberto@acme.example.com', name: 'Alberto', company: ACME, tickets: [PRODUCT_A] });
+      expect(await idsOf({ companyId: ACME })).toEqual([alberto, ana]);
+      expect(await idsOf({ companyId: ACME, match: names('ana') })).toEqual([ana]);
+      expect(await idsOf({ companyId: 'acme' })).toEqual([]); // not an id: nothing, and no throw
+    });
+
+    it('compares the beginning of the address only within the products where it may be compared', async () => {
+      const both = await seed({ email: 'ana.perez@acme.example.com', name: 'Ana', tickets: [PRODUCT_A, PRODUCT_B] });
+      const onlyA = await seed({ email: 'ana.p@beta.example.com', name: 'Zoe', tickets: [PRODUCT_A] });
+      const onlyB = await seed({ email: 'ana.q@beta.example.com', name: 'Yan', tickets: [PRODUCT_B] });
+      const emailOnly = { nameTerms: [], companyIds: [], emailPrefix: 'ana.' };
+      const wide = { productIds: [PRODUCT_A, PRODUCT_B] };
+      expect(await idsOf({ ...wide, emailProductIds: [PRODUCT_B], match: emailOnly })).toEqual([onlyB, both]);
+      expect(await idsOf({ ...wide, emailProductIds: [PRODUCT_A, PRODUCT_B], match: emailOnly })).toEqual([onlyB, onlyA, both]);
+      expect(await idsOf({ ...wide, emailProductIds: [], match: emailOnly })).toEqual([]); // nowhere to compare an address
+      expect(await idsOf({ ...wide, emailProductIds: [PRODUCT_A], match: { ...emailOnly, emailPrefix: 'ana.perez@acme' } })).toEqual([both]);
+    });
+
+    it('reads one contact by its id, whatever the scope, in any letter case; None for one that does not exist or text that is not an id', async () => {
+      const id = await seed({ email: 'ana@acme.example.com', name: 'Ana' });
+      expect((await world.reader.findById(id.toUpperCase())).unwrap()).toEqual({ id, displayName: 'Ana', email: 'ana@acme.example.com', companyId: null, knownInProductIds: [] });
+      expect((await world.reader.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+      expect((await world.reader.findById('ana@acme.example.com')).isNone()).toBe(true);
+    });
+
+    it('answers nothing for a cursor that is not an id', async () => {
+      await seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] });
+      expect(await idsOf({ after: 'not-an-id' })).toEqual([]);
+    });
+
+    it('lists and finds only the contacts of the tenant of the context (ADR-0030 §6)', async () => {
+      const here = await seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] });
+      const there = await inTenant(OTHER_TENANT_ID, () => seed({ email: 'ana@acme.example.com', name: 'Ana', tickets: [PRODUCT_A] }));
+      expect(await idsOf({ match: names('ana') })).toEqual([here]);
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({}))).toEqual([there]);
+      expect((await world.reader.findById(there)).isNone()).toBe(true);
+    });
+  });
+}

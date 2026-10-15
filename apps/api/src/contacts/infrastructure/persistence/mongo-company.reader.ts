@@ -4,7 +4,9 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { CompanyListCriteria, CompanyReader, CompanyRow } from '../../application/ports/company.reader.js';
+import { companyNameKey } from '../../domain/company.js';
 import type { CompanyDoc } from './company.schema.js';
+import { literalPrefix } from './literal-prefix.js';
 
 /** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the companies. The companies are those of the tenant of the context (ADR-0030 §6). */
 export const COMPANY_LIST_SORT = { _id: -1 } as const;
@@ -39,5 +41,13 @@ export class MongoCompanyReader implements CompanyReader {
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
     const doc = await this.companies.driver.findOne({ _id: toBinary(canonical) }, { projection: COMPANY_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
+  }
+
+  /** The beginning of `nameKey`, an anchored literal prefix the unique `tenantId, nameKey` index serves as a range. */
+  async idsByNamePrefix(text: string, limit: number): Promise<readonly string[]> {
+    const key = companyNameKey(text);
+    if (key === '') return [];
+    const docs = await this.companies.driver.find({ nameKey: { $regex: literalPrefix(key) } }, { projection: { _id: 1 }, sort: COMPANY_LIST_SORT, limit });
+    return docs.map((doc) => fromBinary(doc._id));
   }
 }

@@ -83,6 +83,33 @@ export function companyReaderContract(make: () => Promise<CompanyReaderWorld>): 
       });
     });
 
+    describe('idsByNamePrefix (ADR-0057: the directory of contacts searches by company)', () => {
+      it('names the companies whose name begins with the text, without regard to letter case or surrounding blanks, newest first', async () => {
+        const acme = await seed('Acme Construcciones');
+        await seed('Beta');
+        const acmeChile = await seed('ACME Chile');
+        expect(await world.reader.idsByNamePrefix('acme', 10)).toEqual([acmeChile, acme]);
+        expect(await world.reader.idsByNamePrefix('  Acme C  ', 10)).toEqual([acmeChile, acme]);
+        expect(await world.reader.idsByNamePrefix('acme cons', 10)).toEqual([acme]);
+        expect(await world.reader.idsByNamePrefix('construcciones', 10)).toEqual([]); // the beginning of the name, not any word of it
+        expect(await world.reader.idsByNamePrefix('acme', 1)).toEqual([acmeChile]);
+      });
+
+      it('treats the text as text: characters of a regular expression match only themselves, and an empty text names none', async () => {
+        const dotted = await seed('A.B (Holding)');
+        await seed('AXB');
+        expect(await world.reader.idsByNamePrefix('a.b (', 10)).toEqual([dotted]);
+        expect(await world.reader.idsByNamePrefix('.*', 10)).toEqual([]);
+        expect(await world.reader.idsByNamePrefix('   ', 10)).toEqual([]);
+      });
+
+      it('names only the companies of the tenant of the context', async () => {
+        const here = await seed('Acme');
+        await inTenant(OTHER_TENANT_ID, () => seed('Acme'));
+        expect(await world.reader.idsByNamePrefix('acme', 10)).toEqual([here]);
+      });
+    });
+
     it('lists and finds only the companies of the tenant of the context: "all" means all in the tenant (ADR-0030 §6)', async () => {
       const here = await seed('Here');
       const there = await inTenant(OTHER_TENANT_ID, () => seed('There'));
