@@ -30,7 +30,7 @@ describe('products through the app: /v1/products', () => {
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/products${query}`), who);
   const read = (who: Headers, id: string) => w.as(w.http.get(`/v1/products/${id}`), who);
   const configure = (who: Headers, id: string, body: unknown) => w.as(w.http.put(`/v1/products/${id}/customer-identity`), who).send(body as object);
-  const body = (overrides: Record<string, unknown> = {}) => ({ name: 'Billing', prefix: 'BIL', ...overrides });
+  const body = (overrides: Record<string, unknown> = {}) => ({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Bogota', ...overrides });
   const storedProduct = (id: string) => w.connection.collection('products').findOne({ _id: toBinary(id) });
   const customerIdentity = { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?token=${JWKS_SECRET}`, algorithms: ['ES256'] };
 
@@ -95,8 +95,18 @@ describe('products through the app: /v1/products', () => {
       expect(w.problem(await create(owner(), body({ prefix: 'TRI' })).expect(422))).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: prefix' });
     });
 
+    it('answers 422 INVALID_PRODUCT_DATA for a zone that is not a known IANA zone, naming the field only and writing nothing', async () => {
+      const products = await w.count('products');
+      const res = await create(owner(), body({ timeZone: 'Mars/Olympus_Mons' })).expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: timeZone' });
+      expect(JSON.stringify(res.body)).not.toContain('Olympus');
+      expect(await w.count('products')).toBe(products);
+    });
+
     it.each([
       ['no name', { name: undefined }],
+      ['no time zone', { timeZone: undefined }],
+      ['an empty time zone', { timeZone: '' }],
       ['a blank name', { name: '   ' }],
       ['a prefix in lower case', { prefix: 'bil' }],
       ['a prefix of one letter', { prefix: 'B' }],

@@ -27,6 +27,8 @@ export interface CreateProductCommand {
   readonly name: string;
   /** 2 to 5 uppercase letters, unique and immutable (ADR-0018). */
   readonly prefix: string;
+  /** ADR-0058 §8: the IANA zone of the product's SLA calendar, chosen by the creator (required; the panel offers the browser's zone). */
+  readonly timeZone: string;
   /** ADR-0030 section 4: the creator becomes PRODUCT_ADMIN and a member of the seeded help desk unless this is `false`. Default `true`. */
   readonly ownerMembership?: boolean | undefined;
   readonly correlationId?: string;
@@ -38,7 +40,8 @@ export type CreateProductError =
 
 /**
  * ADR-0017: TENANT_ADMIN only. ADR-0020: the same transaction seeds the product's seven statuses (with the default
- * `NEW` one) and its default workflow, version 1, so a new product is configured and usable at once; only its level-1 team
+ * `NEW` one) and its default workflow, version 1 (and ADR-0058 §8: the product itself is born with its SLA on, with the default targets and hours in the
+ * creator's zone), so a new product is configured and usable at once; only its level-1 team
  * (ADR-0025) is still needed before it takes tickets. If any of the three writes fails, none of them stays. Topics start
  * empty: they are the product's own subjects.
  *
@@ -76,7 +79,7 @@ export class CreateProduct {
   private attempt(command: CreateProductCommand, ctx: DomainContext): Promise<Result<{ productId: string }, CreateProductError>> {
     // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
     return this.unitOfWork.run(async (): Promise<Result<{ productId: string }, CreateProductError>> => {
-      const created = Product.create({ name: command.name, prefix: command.prefix }, ctx);
+      const created = Product.create({ name: command.name, prefix: command.prefix, timeZone: command.timeZone }, ctx);
       if (created.isErr()) return created;
       const product = created.unwrap();
       const saved = await this.products.save(product); // first: a taken prefix ends here, before anything else is written

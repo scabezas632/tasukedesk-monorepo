@@ -39,7 +39,7 @@ describe('the reply settings of a product (ADR-0048 §8): ConfigureReplySettings
     products = new InMemoryProductRepository();
     configure = new ConfigureReplySettings(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
     get = new GetReplySettings(products, new ProductReadPolicy());
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     products.outbox.length = 0;

@@ -83,7 +83,7 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
   const counts = async () => [await products.countDocuments(), await catalogs.countDocuments(), await workflows.countDocuments(), await teams.countDocuments(), await outbox.countDocuments(), await directory.products.countDocuments()];
 
   it('commits the product, its catalog, its workflow, its help desk with the creator and their five events together', async () => {
-    expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }));
     expect(await counts()).toEqual([1, 1, 1, 1, 5, 1]);
     expect((await outbox.find().lean()).map((r) => r.type).sort()).toEqual([
       'products.product-created',
@@ -96,7 +96,7 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
 
   it('leaves nothing behind when the creator cannot become the owner of the product', async () => {
     owners.unavailable = true;
-    expectErr(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }), ProductOwnerUnavailableError);
+    expectErr(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }), ProductOwnerUnavailableError);
     expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
@@ -109,15 +109,15 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
 
   it('leaves nothing behind when the last write refuses: no product, no catalog, no workflow, no team, no event, no directory entry', async () => {
     const refusing = withSave(() => Promise.resolve(Err(new ConcurrencyError('Workflow', 'x'))));
-    expectErr(await create(refusing).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }), ConcurrencyError);
+    expectErr(await create(refusing).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }), ConcurrencyError);
     expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('leaves nothing behind when the last write throws, and the prefix can be used afterwards', async () => {
     const broken = withSave(() => Promise.reject(new Error('mongo went away')));
-    await expect(create(broken).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).rejects.toThrow('mongo went away');
+    await expect(create(broken).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' })).rejects.toThrow('mongo went away');
     expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
-    expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }));
     expect(await counts()).toEqual([1, 1, 1, 1, 5, 1]);
   });
 });

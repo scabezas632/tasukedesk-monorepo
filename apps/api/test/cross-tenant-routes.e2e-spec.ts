@@ -38,6 +38,7 @@ const UNKNOWN_REFERENCE = 422;
  * Every operation of the public API (`/v1`, from the app's own OpenAPI document) and how tenant A tries it against tenant B: B's ids in the path or the body, or a list
  * that must not show B. A route missing here, or listed here and gone from the API, fails the coverage test, so a new route is never skipped silently.
  */
+
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
   'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
@@ -144,7 +145,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/escalations': () => [probe('attacker', 'GET', '/v1/me/escalations?scope=team', 200)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
-  'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO' })],
+  'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO', timeZone: 'America/Santiago' })],
   'GET /v1/products/{productId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}`, NOT_FOUND)],
   'GET /v1/products/{productId}/agents': (_, b) => [ownRows(probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200))], // A's agents only (the forged role names B's id)
   // The directory of contacts (ADR-0057): B's contact is nobody's in A, by its id or through B's company, even for an attacker whose forged memberships name B's product.

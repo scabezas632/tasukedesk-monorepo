@@ -93,7 +93,7 @@ describe('the installation status: GET /v1/installation/status', () => {
 
   it('refuses whoever is not the organization administrator: a PRODUCT_ADMIN is 403, nobody is 401', async () => {
     limiter.reset();
-    const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false }));
+    const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false, timeZone: 'America/Santiago' }));
     const productAdmin = await anAgent('Product admin', false);
     expectOk(await app.get(GrantProductRole).execute({ actor: root, agentId: productAdmin, productId, role: 'PRODUCT_ADMIN' }));
 

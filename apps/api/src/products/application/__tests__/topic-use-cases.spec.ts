@@ -68,7 +68,7 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
     archive = new ArchiveTopic(topics, policy, uow, contexts);
     move = new MoveTopic(topics, policy, uow, contexts);
     restore = new RestoreTopic(topics, policy, uow, contexts);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     admin = adminOf(productId);

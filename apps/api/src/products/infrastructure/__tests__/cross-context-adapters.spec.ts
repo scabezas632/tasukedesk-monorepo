@@ -54,7 +54,7 @@ describe('what the products context offers the rest of the system', () => {
 
   describe('ProductExistenceDirectory (identity validates the product of an API key with it)', () => {
     it('answers whether the product exists', async () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(await products.save(product));
       const directory = new ProductExistenceDirectory(products);
       expect(await directory.exists(product.id)).toBe(true);
@@ -86,7 +86,7 @@ describe('what the products context offers the rest of the system', () => {
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
       const found = (await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap();
@@ -94,7 +94,7 @@ describe('what the products context offers the rest of the system', () => {
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(await products.save(product));
       expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
     });
@@ -116,7 +116,7 @@ describe('what the products context offers the rest of the system', () => {
     // ADR-0044: the preflight of the customer routes asks the global directory whether any active product allows the page's origin, normalized first.
     it('asks the directory whether an active product allows an origin, in its normalized form, and never for something that is not an origin', async () => {
       asked.length = 0;
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
       const directory = new CustomerIdentityDirectory(products, origins, requestTenant);
@@ -130,7 +130,7 @@ describe('what the products context offers the rest of the system', () => {
     // CORS middleware asks this before any guard ran, and the guard puts the tenant it answers on the actor.
     it('resolves the tenant of the key through the directory before it reads the product, and answers it', async () => {
       const calls: string[] = [];
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(await products.save(product));
       const read = products.findById.bind(products);
       products.findById = (id) => {
@@ -144,7 +144,7 @@ describe('what the products context offers the rest of the system', () => {
     });
 
     it('answers None, without asking the store, for a key the directory does not know', async () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(await products.save(product));
       products.findById = () => Promise.reject(new Error('the store must not be asked'));
       const unknown = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };

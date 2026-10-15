@@ -40,7 +40,7 @@ export type ProductList = z.infer<typeof productListSchema>;
 
 /**
  * `POST /v1/products` (ADR-0017, ADR-0018): a platform admin creates a product with a name and an immutable prefix of two to five capital letters, which numbers its
- * tickets (`IBU-1042`). STRICT on purpose: the id, the statuses, the first workflow and the help desk are the system's (`CreateProduct` seeds them in one transaction), so nothing else
+ * tickets (`IBU-1042`). STRICT on purpose: the id, the statuses, the first workflow, the help desk and the SLA defaults are the system's (`CreateProduct` seeds them in one transaction), so nothing else
  * rides along. The name is trimmed as the domain keeps it; `apps/api/test/products-contract-limits.spec.ts` ties both limits to the domain's. The reserved prefix `TRI` is the
  * domain's to refuse (INVALID_PRODUCT_DATA).
  */
@@ -48,6 +48,8 @@ export const createProductRequestSchema = z
   .strictObject({
     name: z.string().trim().normalize('NFC').min(1).max(100),
     prefix: z.string().regex(/^[A-Z]{2,5}$/),
+    /** ADR-0058 §8: the IANA zone of the product's SLA calendar (e.g. `America/Santiago`). Required; an unknown zone is INVALID_PRODUCT_DATA. */
+    timeZone: z.string().min(1).max(64).meta({ description: 'IANA time zone of the SLA calendar of the product, e.g. America/Santiago.' }),
     /**
      * ADR-0030 section 4: whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded level-1 help desk («Mesa de ayuda»).
      * Optional; absent means `true`. The help desk is seeded either way.

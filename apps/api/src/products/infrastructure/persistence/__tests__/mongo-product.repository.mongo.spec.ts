@@ -58,7 +58,7 @@ describe('MongoProductRepository', () => {
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two products never share an id
   const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
-  const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, system()));
+  const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, system()));
 
   it('writes the event with the aggregate, validated against the products contracts, without the name', async () => {
     await reset();
@@ -75,7 +75,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies and of the notices is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'sla', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices and of the SLA is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
   });
 

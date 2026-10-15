@@ -24,4 +24,6 @@ export const productsEventSchemas = {
   'products.acknowledgement-configured': z.strictObject({ productId: id }),
   /** ADR-0053 §1: a PRODUCT_ADMIN changed the notice to the customer of an escalated ticket (on/off, template): that it changed, never the text. */
   'products.escalation-notice-configured': z.strictObject({ productId: id }),
+  /** ADR-0058: a PRODUCT_ADMIN changed the SLA of the product (on/off, calendar, targets, ON_HOLD pause): that it changed, never what it is. */
+  'products.sla-configured': z.strictObject({ productId: id }),
 } as const;

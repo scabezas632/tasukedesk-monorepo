@@ -54,7 +54,7 @@ describe('the default tenant through the app (single mode)', () => {
   });
 
   it('stamps it for an agent (AgentAuthGuard): the product a platform admin creates is recorded in it', async () => {
-    const { id } = (await w.as(w.http.post('/v1/products'), world.owner).send({ name: 'Billing', prefix: 'BIL' }).expect(201)).body as { id: string };
+    const { id } = (await w.as(w.http.post('/v1/products'), world.owner).send({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' }).expect(201)).body as { id: string };
     expect(await tenantsOf('products.product-created', id)).toEqual({ outbox: [DEFAULT_TENANT_ID], audit: [DEFAULT_TENANT_ID] });
   });
 });

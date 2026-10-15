@@ -20,12 +20,13 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
 
   describe('create', () => {
     it('starts active and unversioned, with the trimmed name and the prefix as given', () => {
-      const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU' }, ctx));
-      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null });
+      const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: product.sla });
+      expect(product.sla).toMatchObject({ enabled: true, calendar: { timeZone: 'America/Santiago' } });
     });
 
     it('records one event with the id and the prefix, and never the name (golden rule 7)', () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       const events = product.peekEvents();
       expect(events.map((e) => [e.type, e.payload, e.productId, e.aggregateType, e.actor])).toEqual([
         ['products.product-created', { productId: product.id, prefix: 'IBU' }, product.id, 'Product', { type: 'AGENT', id: ADMIN }],
@@ -34,7 +35,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
 
     it.each(['AB', 'ABC', 'ABCD', 'ABCDE'])('accepts the %s prefix (2 to 5 uppercase letters)', (prefix) => {
-      expect(expectOk(Product.create({ name: 'P', prefix }, ctx)).toSnapshot().prefix).toBe(prefix);
+      expect(expectOk(Product.create({ name: 'P', prefix, timeZone: 'America/Santiago' }, ctx)).toSnapshot().prefix).toBe(prefix);
     });
 
     it.each([
@@ -49,17 +50,17 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       ['an empty prefix', { prefix: '' }, 'prefix'],
       ['a prefix with a trailing line break', { prefix: 'IBU\n' }, 'prefix'],
     ] as const)('rejects %s', (_, overrides, field) => {
-      const error = expectErr(Product.create({ name: 'iBuilder', prefix: 'IBU', ...overrides }, ctx), InvalidProductDataError);
+      const error = expectErr(Product.create({ name: 'iBuilder', prefix: 'IBU', ...overrides, timeZone: 'America/Santiago' }, ctx), InvalidProductDataError);
       expect(error.field).toBe(field);
     });
 
     it('reserves TRI for triage tickets: no product may take it', () => {
       expect(RESERVED_PREFIX).toBe('TRI');
-      expect(expectErr(Product.create({ name: 'Triage', prefix: 'TRI' }, ctx), InvalidProductDataError).field).toBe('prefix');
+      expect(expectErr(Product.create({ name: 'Triage', prefix: 'TRI', timeZone: 'America/Santiago' }, ctx), InvalidProductDataError).field).toBe('prefix');
     });
 
     it('never echoes the rejected value in the error', () => {
-      const error = expectErr(Product.create({ name: 'iBuilder', prefix: 'secret!' }, ctx), InvalidProductDataError);
+      const error = expectErr(Product.create({ name: 'iBuilder', prefix: 'secret!', timeZone: 'America/Santiago' }, ctx), InvalidProductDataError);
       expect(error.message).toBe('Invalid product data: prefix');
     });
   });
@@ -79,7 +80,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   describe('configureCustomerIdentity (ADR-0023: how the product proves who its customers are)', () => {
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' };
     const created = () => {
-      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       product.acknowledgeEvents(product.peekEvents());
       return product;
     };
@@ -164,7 +165,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   it('rebuilds from a snapshot without recording events', () => {
     const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
     const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null });
-    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null, acknowledgement: null, escalationNotice: null });
+    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null, acknowledgement: null, escalationNotice: null, sla: null });
     expect(product.peekEvents()).toEqual([]);
   });
 });

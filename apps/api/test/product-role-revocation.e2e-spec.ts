@@ -52,7 +52,7 @@ describe('revoking a product role through the app', () => {
 
   /** A product with a help desk and an agent that holds a role in it and belongs to the help desk. */
   const aMember = async (prefix = 'IBU') => {
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix, ownerMembership: false })).productId;
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix, ownerMembership: false, timeZone: 'America/Santiago' })).productId;
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace' }));
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
     const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)

@@ -24,7 +24,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
     await world.reset();
     ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
-  const aProduct = (prefix = 'IBU', name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, ctx));
+  const aProduct = (prefix = 'IBU', name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx));
   const stored = async (product: Product): Promise<Product> => (await world.repository.findById(product.id)).unwrap();
 
   describe('ProductRepository contract', () => {
@@ -52,6 +52,25 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         algorithms: ['RS256', 'ES256', 'EdDSA'],
         allowedOrigins: [],
       });
+    });
+
+    it('persists the SLA of a product (ADR-0058), replaces it, and keeps a product stored without one as null (off)', async () => {
+      const configured = aProduct('IBU');
+      const levelTargets = [{ level: 3, targets: { ...configured.sla.defaultLevelTargets, URGENT: { takeMinutes: 15, resolveMinutes: 90 } } }];
+      const calendar = { timeZone: 'Europe/Madrid', weeklySchedule: { SATURDAY: [{ start: '14:00', end: '18:00' }, { start: '08:00', end: '12:00' }] }, holidays: ['2026-12-25', '2026-01-01'] };
+      expectOk(configured.configureSla({ ...configured.sla, pauseOnHold: true, calendar, levelTargets }, ctx));
+      const legacy = Product.fromSnapshot({ ...aProduct('FIN').toSnapshot(), sla: null });
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(legacy));
+
+      expect((await stored(configured)).toSnapshot().sla).toEqual(configured.sla);
+      expect((await stored(legacy)).toSnapshot().sla).toBeNull();
+      expect((await stored(legacy)).sla.enabled).toBe(false);
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureSla({ ...reloaded.sla, enabled: false, levelTargets: [] }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).sla).toEqual({ ...configured.sla, enabled: false, levelTargets: [] });
     });
 
     it('persists the reply settings of a product (ADR-0048 §8), replaces them, and keeps a product that never set them on the defaults', async () => {

@@ -165,7 +165,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const ids = await tenants.run(tenantId, async () => {
         const root: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
         // The same prefix in both tenants: prefixes are unique per tenant (ADR-0030 §5).
-        const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU', ownerMembership: false })); // root is no stored agent
+        const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' })); // root is no stored agent
         const productAdmin: ActorRef = { ...root, tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }] };
         expectOk(await app.get(ConfigureCustomerIdentity).execute({ actor: productAdmin, productId, issuer, jwksUri: jwks(label), allowedOrigins: [`https://app.${label.toLowerCase()}.example.com`] }));
         // The seeded «Mesa de ayuda» (ADR-0030) steps aside so the help desk carries a canary name of its own.

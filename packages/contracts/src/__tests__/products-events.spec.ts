@@ -16,6 +16,7 @@ const valid = {
   'products.reply-settings-configured': { productId: ID },
   'products.acknowledgement-configured': { productId: ID },
   'products.escalation-notice-configured': { productId: ID },
+  'products.sla-configured': { productId: ID },
 } as const;
 
 describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
@@ -48,6 +49,7 @@ describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a reply settings event with the signature in it', 'products.reply-settings-configured', { productId: ID, signature: '{{agent.displayName}}' }],
     ['an acknowledgement event with the template in it', 'products.acknowledgement-configured', { productId: ID, template: 'Ticket {{ticket.number}}' }],
     ['an escalation notice event with the template in it', 'products.escalation-notice-configured', { productId: ID, template: 'Hola {{contact.firstName}}' }],
+    ['an SLA event with the calendar in it', 'products.sla-configured', { productId: ID, timeZone: 'America/Santiago' }],
     ['a customer identity event with the issuer in it', 'products.customer-identity-configured', { productId: ID, issuer: 'https://auth.acme.example.com' }],
     ['a customer identity event with the key set URL in it', 'products.customer-identity-configured', { productId: ID, jwksUri: 'https://auth.acme.example.com/jwks.json' }],
   ] as const)('refuses %s', (_, type, payload) => {

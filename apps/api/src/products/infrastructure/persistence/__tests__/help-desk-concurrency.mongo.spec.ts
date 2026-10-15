@@ -71,7 +71,7 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     teamRepository = new MongoTeamRepository(scoped(teams), writer);
     productRepository = new MongoProductRepository(scoped(products), writer, (await testDirectory(db)).directory);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await productRepository.save(product));
     productId = product.id;
     productAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };

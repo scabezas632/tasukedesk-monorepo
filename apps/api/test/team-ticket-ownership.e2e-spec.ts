@@ -43,7 +43,7 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
   });
 
   const productWithHelpDesk = async (prefix: string) => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false, timeZone: 'America/Santiago' }));
     const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)
     return { productId, teamId };
   };

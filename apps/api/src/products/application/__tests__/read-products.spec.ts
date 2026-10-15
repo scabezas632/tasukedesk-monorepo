@@ -46,7 +46,7 @@ describe('reading the products: ListProducts and GetProduct', () => {
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, prefix: string, identified = false): Promise<string> => {
-    const product = expectOk(Product.create({ name, prefix }, ctx));
+    const product = expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx));
     if (identified) expectOk(product.configureCustomerIdentity({ issuer: `https://auth.${prefix.toLowerCase()}.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', algorithms: ['RS256'] }, ctx));
     expectOk(await repository.save(product));
     return product.id;

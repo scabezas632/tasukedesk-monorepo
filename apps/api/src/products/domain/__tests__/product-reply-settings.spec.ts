@@ -13,7 +13,7 @@ const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator
   actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: false, memberships: [], teamIds: [] },
 });
 const product = (): Product => {
-  const created = expectOk(Product.create({ name: 'Acme', prefix: 'ACM' }, ctx));
+  const created = expectOk(Product.create({ name: 'Acme', prefix: 'ACM', timeZone: 'America/Santiago' }, ctx));
   created.acknowledgeEvents(created.peekEvents());
   return created;
 };

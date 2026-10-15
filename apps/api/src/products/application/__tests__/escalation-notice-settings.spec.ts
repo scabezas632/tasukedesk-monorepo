@@ -39,7 +39,7 @@ describe('the escalation notice of a product (ADR-0053 §1-3): ConfigureEscalati
     products = new InMemoryProductRepository();
     configure = new ConfigureEscalationNotice(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
     get = new GetEscalationNotice(products, new ProductReadPolicy());
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     products.outbox.length = 0;

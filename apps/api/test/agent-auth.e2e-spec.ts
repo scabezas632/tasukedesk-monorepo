@@ -153,7 +153,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   });
 
   it('puts the teams of the agent in its ActorRef, read from the products context at every request, with the same token', async () => {
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false })).productId;
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' })).productId;
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
     const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
     const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)
@@ -167,7 +167,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
 
   it('applies role changes at once with the same token: roles are never in it (golden rule 9)', async () => {
     const token = await accessTokenOf();
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false })).productId; // a role is held in a product that exists
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' })).productId; // a role is held in a product that exists
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'SUPERVISOR' }));
     expect((await whoAmI(token).expect(200)).body).toMatchObject({ memberships: [{ productId, role: 'SUPERVISOR' }] });
   });

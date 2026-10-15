@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES, productSlaSchema, updateProductSlaRequestSchema } from '../index.js';
+
+const NINE_TO_SIX = [{ start: '09:00', end: '18:00' }];
+const customerTargets = {
+  URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
+  HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
+  NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 },
+  LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 },
+};
+const levelTargets = {
+  URGENT: { takeMinutes: 30, resolveMinutes: 240 },
+  HIGH: { takeMinutes: 120, resolveMinutes: 540 },
+  NORMAL: { takeMinutes: 240, resolveMinutes: 1080 },
+  LOW: { takeMinutes: 540, resolveMinutes: 2160 },
+};
+const request = {
+  enabled: true,
+  pauseOnHold: false,
+  calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX }, holidays: ['2026-12-25'] },
+  customerTargets,
+  defaultLevelTargets: levelTargets,
+  levelTargets: [{ level: 3, targets: levelTargets }],
+};
+const withTarget = (minutes: unknown) => ({ ...request, customerTargets: { ...customerTargets, HIGH: { firstResponseMinutes: minutes, resolutionMinutes: 1080 } } });
+
+describe('updateProductSlaRequestSchema (PUT /v1/products/:productId/sla, ADR-0058)', () => {
+  it('takes the whole SLA, a weekday left out being closed', () => {
+    expect(updateProductSlaRequestSchema.parse(request)).toEqual(request);
+  });
+
+  it.each([
+    ['a target of zero minutes', withTarget(0)],
+    ['a fraction of a minute', withTarget(1.5)],
+    ['a target over a year of minutes', withTarget(MAX_SLA_TARGET_MINUTES + 1)],
+    ['a target as text', withTarget('60')],
+    ['a missing priority', { ...request, customerTargets: { URGENT: customerTargets.URGENT, HIGH: customerTargets.HIGH, NORMAL: customerTargets.NORMAL } }],
+    ['a priority that does not exist', { ...request, customerTargets: { ...customerTargets, CRITICAL: customerTargets.URGENT } }],
+    ['a row for the help desk level', { ...request, levelTargets: [{ level: 1, targets: levelTargets }] }],
+    ['too many level rows', { ...request, levelTargets: Array.from({ length: MAX_SLA_LEVEL_ROWS + 1 }, (_, i) => ({ level: i + 2, targets: levelTargets })) }],
+    ['a time that is not HH:MM', { ...request, calendar: { ...request.calendar, weeklySchedule: { MONDAY: [{ start: '9am', end: '18:00' }] } } }],
+    ['a weekday that does not exist', { ...request, calendar: { ...request.calendar, weeklySchedule: { FUNDAY: NINE_TO_SIX } } }],
+    ['a holiday that is not a date', { ...request, calendar: { ...request.calendar, holidays: ['25/12/2026'] } }],
+    ['no zone', { ...request, calendar: { ...request.calendar, timeZone: '' } }],
+    ['a field the setting does not have', { ...request, slaName: 'Gold' }],
+  ])('refuses %s', (_, body) => {
+    expect(updateProductSlaRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('productSlaSchema (GET /v1/products/:productId/sla)', () => {
+  it('answers every weekday and drops what it does not declare', () => {
+    const week = { MONDAY: NINE_TO_SIX, TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: NINE_TO_SIX, SATURDAY: [], SUNDAY: [] };
+    const sla = { ...request, calendar: { ...request.calendar, weeklySchedule: week } };
+    expect(productSlaSchema.parse({ ...sla, internal: 'x' })).toEqual(sla);
+    expect(productSlaSchema.safeParse(request).success).toBe(false); // a weekday is missing
+  });
+});

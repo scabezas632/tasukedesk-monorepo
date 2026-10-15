@@ -22,7 +22,7 @@ describe('ProductReadiness (ADR-0020, ADR-0025: a product takes tickets once it 
     readiness = new ProductReadiness(products, teams);
   });
   const aProduct = async (active = true): Promise<string> => {
-    const created = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+    const created = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(active ? created : Product.fromSnapshot({ ...created.toSnapshot(), active: false })));
     return created.id;
   };
@@ -55,7 +55,7 @@ describe('ProductReadiness (ADR-0020, ADR-0025: a product takes tickets once it 
     const inactive = await aProduct(false);
     await aTeam(inactive, 1);
     expect(await readiness.canOpenTickets(inactive)).toBe(false);
-    const other = expectOk(Product.create({ name: 'Finance', prefix: 'FIN' }, ctx));
+    const other = expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(other));
     expect(await readiness.canOpenTickets(other.id)).toBe(false);
   });

@@ -1,4 +1,5 @@
-import { configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, configureEscalationNoticeRequestSchema, createProductRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, MAX_ESCALATION_NOTICE_LENGTH, MAX_SIGNATURE_LENGTH } from '@tasuke/contracts';
+import { configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, configureEscalationNoticeRequestSchema, createProductRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, MAX_ESCALATION_NOTICE_LENGTH, MAX_SIGNATURE_LENGTH, MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES } from '@tasuke/contracts';
+import { MAX_LEVEL_TARGET_ROWS, MAX_SLA_TARGET_MINUTES as DOMAIN_MAX_SLA_TARGET_MINUTES } from '../src/products/domain/product-sla.js';
 import { MAX_ACKNOWLEDGEMENT_LENGTH as DOMAIN_MAX_ACKNOWLEDGEMENT_LENGTH, parseAcknowledgementTemplate } from '../src/shared/kernel/acknowledgement-template.js';
 import { MAX_ESCALATION_NOTICE_LENGTH as DOMAIN_MAX_ESCALATION_NOTICE_LENGTH, parseEscalationNoticeTemplate } from '../src/shared/kernel/escalation-notice-template.js';
 import { MAX_SIGNATURE_LENGTH as DOMAIN_MAX_SIGNATURE_LENGTH, parseSignatureTemplate } from '../src/shared/kernel/reply-signature.js';
@@ -23,8 +24,8 @@ describe('the limits of the products contracts are the limits of the domain', ()
   const padded = (value: string): string => `  \t${value}\n `;
 
   describe('create product', () => {
-    const creates = (name: string, prefix = 'BIL'): boolean => Product.create({ name, prefix }, ctx).isOk();
-    const wireCreates = (name: string, prefix = 'BIL'): boolean => createProductRequestSchema.safeParse({ name, prefix }).success;
+    const creates = (name: string, prefix = 'BIL'): boolean => Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx).isOk();
+    const wireCreates = (name: string, prefix = 'BIL'): boolean => createProductRequestSchema.safeParse({ name, prefix, timeZone: 'America/Santiago' }).success;
 
     it('name: 100 characters, and not one more, padded or not; blank is refused by both', () => {
       for (const [value, accepted, label] of [[text(100), true, '100'], [text(101), false, '101'], [padded(text(100)), true, 'padded 100'], [padded(text(101)), false, 'padded 101'], ['   ', false, 'blank']] as const) {
@@ -133,5 +134,12 @@ describe('the limits of the escalation notice contract are the limits of the dom
     expect(MAX_ESCALATION_NOTICE_LENGTH).toBe(DOMAIN_MAX_ESCALATION_NOTICE_LENGTH);
     expect(configureEscalationNoticeRequestSchema.safeParse({ enabled: false, template }).success, 'contract').toBe(accepted);
     expect(parseEscalationNoticeTemplate(template).isOk(), 'domain').toBe(accepted);
+  });
+});
+
+describe('the limits of the SLA contract are the limits of the domain (ADR-0058 §8)', () => {
+  it('bounds a target and the level rows where the domain does, so the wire never keeps what the domain refuses', () => {
+    expect(MAX_SLA_TARGET_MINUTES).toBe(DOMAIN_MAX_SLA_TARGET_MINUTES);
+    expect(MAX_SLA_LEVEL_ROWS).toBe(MAX_LEVEL_TARGET_ROWS);
   });
 });

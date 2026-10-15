@@ -129,7 +129,7 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
     await clearDirectory(testApp); // the entries of what was just deleted (ADR-0030 §3)
     tokens.clear();
     const create = async (prefix: string, issuer: string, jwksUri: string) => {
-      const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false })); // the admin is no stored agent
+      const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false, timeZone: 'America/Santiago' })); // the admin is no stored agent
       expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));
       return productId;
     };

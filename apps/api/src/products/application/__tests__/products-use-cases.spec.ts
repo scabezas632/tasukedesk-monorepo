@@ -79,7 +79,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     removeMember = new RemoveTeamMember(teams, teamPolicy, uow, contexts);
     tenantAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
     // A bare product (no seeds, no help desk): the team rules below start from a product without teams. CreateProduct has its own tests.
-    const bare = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: tenantAdmin })));
+    const bare = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: tenantAdmin })));
     expectOk(await products.save(bare));
     productId = bare.id;
     productAdmin = adminOf(productId);
@@ -89,14 +89,14 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
 
   describe('CreateProduct (ADR-0017, ADR-0018)', () => {
     it('creates the product with its event, stamped with the acting platform admin', async () => {
-      const created = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+      const created = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }));
       expect((await products.findById(created.productId)).unwrap().toSnapshot()).toMatchObject({ name: 'Finance', prefix: 'FIN', active: true, version: 1 });
       expect(products.outbox.map((e) => [e.type, e.aggregateId, e.actor])).toEqual([['products.product-created', created.productId, { type: 'AGENT', id: PLATFORM_ADMIN_ID }]]);
     });
 
     // ADR-0020: a new product is usable at once; configuring it is an adjustment, not a prerequisite.
     it('seeds the seven statuses with the default NEW one and the default workflow version 1, with their events, stamped with the acting platform admin', async () => {
-      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }));
       const catalog = (await catalogs.findByProduct(id)).unwrap().toSnapshot();
       expect(catalog.statuses.map((s) => [s.name, s.category, s.syncRole])).toEqual([
         ['Nuevo', 'NEW', null],
@@ -117,9 +117,24 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       ]);
     });
 
+    // ADR-0058 §8: a new product is born with its SLA on, the default targets and hours, in the zone its creator chose.
+    it('seeds the SLA on with the defaults in the zone the creator chose', async () => {
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'Europe/Madrid' }));
+      const sla = (await products.findById(id)).unwrap().toSnapshot().sla;
+      expect(sla).toMatchObject({ enabled: true, pauseOnHold: false, calendar: { timeZone: 'Europe/Madrid', holidays: [] }, levelTargets: [] });
+      expect(sla?.customerTargets.URGENT).toEqual({ firstResponseMinutes: 60, resolutionMinutes: 480 });
+    });
+
+    it('refuses an unknown zone, writing nothing, not even the seeds', async () => {
+      products.outbox.length = 0;
+      const refused = expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'Mars/Olympus_Mons' }), InvalidProductDataError);
+      expect(refused.field).toBe('timeZone');
+      expect([products.outbox, catalogs.outbox, workflows.outbox, teams.outbox]).toEqual([[], [], [], []]);
+    });
+
     it('seeds every product on its own: statuses and workflow are never shared', async () => {
-      const first = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Billing', prefix: 'BIL' })).productId;
-      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId;
+      const first = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' })).productId;
+      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' })).productId;
       const [a, b] = [(await catalogs.findByProduct(first)).unwrap().toSnapshot(), (await catalogs.findByProduct(other)).unwrap().toSnapshot()];
       expect(a.statuses.map((s) => s.id).filter((id) => b.statuses.some((s) => s.id === id))).toEqual([]);
       expect((await workflows.findCurrent(other)).unwrap().productId).toBe(other);
@@ -129,16 +144,16 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       products.outbox.length = 0;
       catalogs.outbox.length = 0;
       workflows.outbox.length = 0;
-      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Another', prefix: 'IBU' }), ProductPrefixTakenError);
-      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Triage', prefix: 'TRI' }), InvalidProductDataError);
-      expectErr(await createProduct.execute({ actor: tenantAdmin, name: '', prefix: 'OK' }), InvalidProductDataError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Another', prefix: 'IBU', timeZone: 'America/Santiago' }), ProductPrefixTakenError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Triage', prefix: 'TRI', timeZone: 'America/Santiago' }), InvalidProductDataError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: '', prefix: 'OK', timeZone: 'America/Santiago' }), InvalidProductDataError);
       expect([products.outbox, catalogs.outbox, workflows.outbox]).toEqual([[], [], []]);
     });
 
     // ADR-0030 section 4: whoever creates a product can run it at once, so an organization of one person can operate.
     it('seeds the level-1 «Mesa de ayuda» team with the creator as its member, and makes the creator PRODUCT_ADMIN of the product', async () => {
       teams.outbox.length = 0;
-      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }));
       expect((await teams.findHelpDesk(id)).unwrap().toSnapshot()).toMatchObject({ productId: id, name: 'Mesa de ayuda', level: 1, members: [PLATFORM_ADMIN_ID] });
       expect(owners.grants).toEqual([{ agentId: PLATFORM_ADMIN_ID, productId: id }]);
       expect(teams.outbox.map((e) => [e.type, e.actor])).toEqual([
@@ -148,14 +163,14 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('seeds the help desk without the creator when the request opts out of the owner membership', async () => {
-      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', ownerMembership: false }));
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', ownerMembership: false, timeZone: 'America/Santiago' }));
       expect((await teams.findHelpDesk(id)).unwrap().toSnapshot()).toMatchObject({ name: 'Mesa de ayuda', level: 1, members: [] });
       expect(owners.grants).toEqual([]);
     });
 
     it('fails with ProductOwnerUnavailableError when the creator can no longer become the owner (deactivated meanwhile)', async () => {
       owners.unavailable = true;
-      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ProductOwnerUnavailableError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }), ProductOwnerUnavailableError);
     });
 
     describe('a ConcurrencyError re-runs the whole unit of work, up to three attempts', () => {
@@ -182,7 +197,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
 
       it.each([1, 2])('creates the product when %i conflict(s) clear before the limit', async (conflicts) => {
         const { repository, attempts } = conflictingProducts(conflicts);
-        const { productId: id } = expectOk(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+        const { productId: id } = expectOk(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }));
         expect(attempts()).toBe(conflicts + 1);
         expect((await teams.findHelpDesk(id)).isSome()).toBe(true);
         expect(owners.grants).toEqual([{ agentId: PLATFORM_ADMIN_ID, productId: id }]);
@@ -192,7 +207,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
         const { repository, attempts, errors } = conflictingProducts(Number.POSITIVE_INFINITY);
         products.outbox.length = 0;
         teams.outbox.length = 0;
-        const error = expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ConcurrencyError);
+        const error = expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }), ConcurrencyError);
         expect(attempts()).toBe(3);
         expect(errors).toHaveLength(3);
         expect(error).toBe(errors[2]); // the last one, as the use case documents; not the first
@@ -204,7 +219,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       it('does not re-run on any other error', async () => {
         owners.unavailable = true;
         const { repository, attempts } = conflictingProducts(0);
-        expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ProductOwnerUnavailableError);
+        expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }), ProductOwnerUnavailableError);
         expect(attempts()).toBe(1);
       });
     });
@@ -215,7 +230,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' } satisfies ActorRef],
     ])('rejects %s, writing nothing', async (_, actor) => {
       products.outbox.length = 0;
-      expectErr(await createProduct.execute({ actor, name: 'Finance', prefix: 'FIN' }), ProductAdministrationNotAllowedError);
+      expectErr(await createProduct.execute({ actor, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }), ProductAdministrationNotAllowedError);
       expect(products.outbox).toEqual([]);
     });
   });
@@ -255,7 +270,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('lets two products have a help desk each', async () => {
-      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId; // seeded with its own
+      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' })).productId; // seeded with its own
       await aTeam(1);
       expect((await teams.findHelpDesk(other)).isSome()).toBe(true);
       expect((await teams.findHelpDesk(productId)).isSome()).toBe(true);

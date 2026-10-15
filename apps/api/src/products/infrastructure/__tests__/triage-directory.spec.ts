@@ -22,7 +22,7 @@ describe('ProductsTriageDirectory', () => {
   let directory: ProductsTriageDirectory;
 
   const aProduct = async (name: string, prefix: string, active = true): Promise<string> => {
-    const created = expectOk(Product.create({ name, prefix }, ctx()));
+    const created = expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx()));
     const product = active ? created : Product.fromSnapshot({ ...created.toSnapshot(), active: false }); // nothing deactivates a product yet
     expectOk(await products.save(product));
     return product.id;

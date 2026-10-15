@@ -30,7 +30,7 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
 
   /** Stores a product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
   const seed = async (name: string, prefix: string, identity?: Parameters<Product['configureCustomerIdentity']>[0]): Promise<string> => {
-    const product = expectOk(Product.create({ name, prefix }, ctx));
+    const product = expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx));
     if (identity !== undefined) expectOk(product.configureCustomerIdentity(identity, ctx));
     expectOk(await world.repository.save(product));
     return product.id;

@@ -57,7 +57,7 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('creates a usable product: seven statuses, the default workflow, and the audited events of the product, its catalog and its workflow, none carrying a name', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' }));
     await dispatcher.drain();
 
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
@@ -79,8 +79,8 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('configures how the product verifies its customers (ADR-0023): audited without the issuer or the URL, and one issuer per product', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
-    const other = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'Finance', prefix: 'FIN', ownerMembership: false })).productId;
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' }));
+    const other = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'Finance', prefix: 'FIN', ownerMembership: false, timeZone: 'America/Santiago' })).productId;
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/.well-known/jwks.json' };
 
     expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, ...identity, algorithms: ['ES256'] }));
@@ -95,7 +95,7 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('configures the product through the use cases: a status, the next workflow version on top of it, and topics', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' }));
     const productAdmin = adminOf(productId);
     const { statusId } = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Esperando proveedor', category: 'WAITING_CUSTOMER' }));
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();

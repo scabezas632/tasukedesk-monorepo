@@ -1,3 +1,4 @@
+import type { BusinessCalendarProblem } from '../../shared/kernel/business-calendar.js';
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
@@ -14,7 +15,8 @@ export class ProductNotFoundError extends DomainError {
 
 export class InvalidProductDataError extends DomainError {
   readonly code = 'INVALID_PRODUCT_DATA';
-  constructor(readonly field: 'name' | 'prefix') {
+  /** `timeZone`: the IANA zone of the product's SLA calendar (ADR-0058 §8), chosen by whoever creates it. */
+  constructor(readonly field: 'name' | 'prefix' | 'timeZone') {
     super(`Invalid product data: ${field}`);
   }
 }
@@ -97,5 +99,19 @@ export class InvalidReplySettingsError extends DomainError {
     readonly reason?: 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
   ) {
     super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`);
+  }
+}
+
+/**
+ * ADR-0058 §2, §8: SLA settings the product cannot keep. Names the field and the kind of problem (one of `BusinessCalendar`'s for the calendar; a target that
+ * is not a whole number of business minutes from 1 to a year; a level row for the help desk level, twice for one level, or too many), never a value.
+ */
+export class InvalidSlaSettingsError extends DomainError {
+  readonly code = 'INVALID_SLA_SETTINGS';
+  constructor(
+    readonly field: 'calendar' | 'customerTargets' | 'defaultLevelTargets' | 'levelTargets',
+    readonly reason: BusinessCalendarProblem | 'INVALID_TARGET' | 'INVALID_LEVEL' | 'DUPLICATE_LEVEL' | 'TOO_MANY_LEVELS',
+  ) {
+    super(`Invalid SLA settings: ${field} (${reason})`);
   }
 }

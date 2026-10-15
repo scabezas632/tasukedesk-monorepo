@@ -78,7 +78,7 @@ describe('identity provider administration through the app: /v1/identity-provide
     await Promise.all([DIRECTORY_COLLECTIONS.agentSessions, 'agent_used_tokens'].map((name) => testApp.get<Connection>(DIRECTORY_CONNECTION).collection(name).deleteMany({})));
     adminId = await anAgent('Tenant Admin', ['dev-idp'], true);
     admin = await tokenOf(adminId);
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: root, name: 'Acme', prefix: 'ACM', ownerMembership: false }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: root, name: 'Acme', prefix: 'ACM', ownerMembership: false, timeZone: 'America/Santiago' }));
     const productAdminId = await anAgent('Product Admin', []);
     expectOk(await testApp.get(GrantProductRole).execute({ actor: root, agentId: productAdminId, productId, role: 'PRODUCT_ADMIN' }));
     productAdmin = await tokenOf(productAdminId);

@@ -34,7 +34,7 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
     configure = new ConfigureCustomerIdentity(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     admin = adminOf(productId);
@@ -77,7 +77,7 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
   });
 
   it('refuses an issuer another product already uses: a token of one product must never open tickets of another', async () => {
-    const other = expectOk(Product.create({ name: 'Finance', prefix: 'FIN' }, contexts.create({ actor: SYSTEM })));
+    const other = expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }, contexts.create({ actor: SYSTEM })));
     expectOk(await products.save(other));
     expectOk(await configure.execute({ actor: adminOf(other.id), productId: other.id, ...identity }));
     products.outbox.length = 0;

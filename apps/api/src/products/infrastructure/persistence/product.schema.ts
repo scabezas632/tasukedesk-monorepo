@@ -53,7 +53,50 @@ export interface ProductDoc extends VersionedDoc {
   acknowledgement?: AcknowledgementDoc | null;
   /** ADR-0053: the notice to the customer when a ticket is escalated; absent or `null` until a PRODUCT_ADMIN configures it (off). Same shape as the acknowledgement. */
   escalationNotice?: AcknowledgementDoc | null;
+  /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
+  sla?: SlaDoc | null;
 }
+
+export interface SlaIntervalDoc {
+  start: string;
+  end: string;
+}
+
+export interface CustomerSlaTargetDoc {
+  firstResponseMinutes: number;
+  resolutionMinutes: number;
+}
+
+export interface LevelSlaTargetDoc {
+  takeMinutes: number;
+  resolveMinutes: number;
+}
+
+/** Keyed by priority (`URGENT`, `HIGH`, `NORMAL`, `LOW`). */
+export type SlaTargetsDoc<T> = Record<string, T>;
+
+export interface SlaDoc {
+  enabled: boolean;
+  pauseOnHold: boolean;
+  /** Every weekday (`MONDAY` ... `SUNDAY`), intervals in order; holidays sorted once (`YYYY-MM-DD`). Rebuilt with `BusinessCalendar.create`. */
+  calendar: { timeZone: string; weeklySchedule: Record<string, SlaIntervalDoc[]>; holidays: string[] };
+  customerTargets: SlaTargetsDoc<CustomerSlaTargetDoc>;
+  defaultLevelTargets: SlaTargetsDoc<LevelSlaTargetDoc>;
+  levelTargets: { level: number; targets: SlaTargetsDoc<LevelSlaTargetDoc> }[];
+}
+
+// Small, fixed and written only by the repository from validated settings: kept as one mixed value, so its nested records stay exactly as written.
+const SlaSchema = new Schema<SlaDoc>(
+  {
+    enabled: { type: Boolean, required: true },
+    pauseOnHold: { type: Boolean, required: true },
+    calendar: { type: Schema.Types.Mixed, required: true },
+    customerTargets: { type: Schema.Types.Mixed, required: true },
+    defaultLevelTargets: { type: Schema.Types.Mixed, required: true },
+    levelTargets: { type: Schema.Types.Mixed, required: true },
+  },
+  { _id: false, minimize: false },
+);
 
 export interface AcknowledgementDoc {
   enabled: boolean;
@@ -108,6 +151,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     replySettings: { type: ReplySettingsSchema, required: false, default: null },
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
+    sla: { type: SlaSchema, required: false, default: null },
   },
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );

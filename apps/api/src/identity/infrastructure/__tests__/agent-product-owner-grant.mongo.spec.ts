@@ -112,7 +112,7 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
 
   it('commits the PRODUCT_ADMIN membership of the creator and its identity.product-role-granted event with the product', async () => {
     const before = await creatorDoc();
-    expectOk(await create(teamRepository).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' }));
+    expectOk(await create(teamRepository).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }));
     expect(await creatorDoc()).toEqual({ version: (before.version ?? 0) + 1, roles: ['PRODUCT_ADMIN'] });
     expect((await outbox.find().lean()).map((r) => r.type)).toContain('identity.product-role-granted');
   });
@@ -120,7 +120,7 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
   it('leaves no membership behind when the write after the grant refuses', async () => {
     const before = await creatorDoc();
     const refusing = withSave(() => Promise.resolve(Err(new ConcurrencyError('Team', 'x'))));
-    expectErr(await create(refusing).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' }), ConcurrencyError);
+    expectErr(await create(refusing).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }), ConcurrencyError);
     expect(await creatorDoc()).toEqual(before);
     expect(await counts()).toEqual([0, 0, 0, 0, 0]);
   });
@@ -128,7 +128,7 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
   it('leaves no membership behind when the write after the grant throws', async () => {
     const before = await creatorDoc();
     const broken = withSave(() => Promise.reject(new Error('mongo went away')));
-    await expect(create(broken).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' })).rejects.toThrow('mongo went away');
+    await expect(create(broken).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' })).rejects.toThrow('mongo went away');
     expect(await creatorDoc()).toEqual(before);
     expect(await counts()).toEqual([0, 0, 0, 0, 0]);
   });
@@ -162,8 +162,8 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
     const agentsPort = meetingAfterRead();
     const createProduct = create(teamRepository, agentsPort);
     const results = await Promise.all([
-      createProduct.execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' }),
-      createProduct.execute({ actor: creator, name: 'Tasker', prefix: 'TSK' }),
+      createProduct.execute({ actor: creator, name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }),
+      createProduct.execute({ actor: creator, name: 'Tasker', prefix: 'TSK', timeZone: 'America/Santiago' }),
     ]);
     const ids = results.map((r) => expectOk(r).productId);
     expect(agentsPort.reads()).toBeGreaterThan(2); // the two transactions overlapped, and one was re-run

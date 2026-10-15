@@ -71,7 +71,7 @@ describe('the first steps of the installation: /v1/installation/first-steps', ()
   });
 
   it('follows the organization: a product, a colleague with a role and a team mark their steps done', async () => {
-    const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false }));
+    const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false, timeZone: 'America/Santiago' }));
     expect(await doneOf()).toMatchObject({ CREATE_PRODUCT: true, REVIEW_TRIAGE: false, INVITE_AGENTS: false });
 
     const colleague = await anAgent('Colleague');

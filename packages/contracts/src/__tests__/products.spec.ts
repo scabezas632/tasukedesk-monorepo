@@ -62,12 +62,12 @@ describe('productListSchema and listProductsQuerySchema (GET /v1/products)', () 
 });
 
 describe('createProductRequestSchema (POST /v1/products, ADR-0017, ADR-0018)', () => {
-  const request = { name: 'Billing', prefix: 'BIL' };
+  const request = { name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' };
 
   it('takes a name, trimmed as the domain keeps it, and a prefix of two to five capital letters', () => {
     expect(createProductRequestSchema.parse(request)).toEqual(request);
-    expect(createProductRequestSchema.parse({ name: '  Billing  ', prefix: 'AB' }).name).toBe('Billing');
-    expect(createProductRequestSchema.parse({ name: 'x', prefix: 'ABCDE' }).prefix).toBe('ABCDE');
+    expect(createProductRequestSchema.parse({ ...request, name: '  Billing  ', prefix: 'AB' }).name).toBe('Billing');
+    expect(createProductRequestSchema.parse({ ...request, name: 'x', prefix: 'ABCDE' }).prefix).toBe('ABCDE');
   });
 
   // ADR-0030 section 4: the creator owns the product (PRODUCT_ADMIN and member of the seeded help desk) unless the request opts out.
@@ -76,6 +76,14 @@ describe('createProductRequestSchema (POST /v1/products, ADR-0017, ADR-0018)', (
     expect(createProductRequestSchema.parse({ ...request, ownerMembership: true }).ownerMembership).toBe(true);
     expect(createProductRequestSchema.parse(request).ownerMembership).toBeUndefined();
     for (const value of ['false', 0, null]) expect(createProductRequestSchema.safeParse({ ...request, ownerMembership: value }).success).toBe(false);
+  });
+
+  // ADR-0058 §8: the zone of the product's SLA calendar is chosen at creation; whether it is a known IANA zone is the domain's to say (INVALID_PRODUCT_DATA).
+  it('requires the time zone of the SLA calendar, as text of a bounded length', () => {
+    const withoutZone = { name: request.name, prefix: request.prefix };
+    expect(createProductRequestSchema.safeParse(withoutZone).success).toBe(false);
+    for (const timeZone of ['', 'x'.repeat(65), 3, null]) expect(createProductRequestSchema.safeParse({ ...request, timeZone }).success).toBe(false);
+    expect(createProductRequestSchema.parse({ ...request, timeZone: 'America/Argentina/ComodRivadavia' }).timeZone).toBe('America/Argentina/ComodRivadavia');
   });
 
   // STRICT: a product is born with its statuses, workflow and ids from the system, so nothing else rides along (an id of one's choosing, an active flag).

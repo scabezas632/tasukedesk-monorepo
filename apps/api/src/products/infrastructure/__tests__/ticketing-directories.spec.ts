@@ -41,7 +41,7 @@ describe('what the products context offers ticketing', () => {
 
   /** A product as `CreateProduct` leaves it (seven statuses, workflow version 1), with its level-1 team unless told otherwise. */
   const seedProduct = async (options: { helpDesk?: boolean; active?: boolean; prefix?: string; catalog?: boolean; workflow?: boolean } = {}) => {
-    const created = expectOk(Product.create({ name: 'iBuilder', prefix: options.prefix ?? 'IBU' }, ctx()));
+    const created = expectOk(Product.create({ name: 'iBuilder', prefix: options.prefix ?? 'IBU', timeZone: 'America/Santiago' }, ctx()));
     const product = options.active === false ? Product.fromSnapshot({ ...created.toSnapshot(), active: false }) : created;
     expectOk(await products.save(product));
     const { catalog, ids } = StatusCatalog.seed(product.id, ctx());

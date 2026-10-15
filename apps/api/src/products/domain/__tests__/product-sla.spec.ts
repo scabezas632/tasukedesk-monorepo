@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Product } from '../product.js';
+import type { ProductSnapshot } from '../product.js';
+import { InvalidProductDataError, InvalidSlaSettingsError } from '../product.errors.js';
+import { calendarOf, DEFAULT_CUSTOMER_SLA_TARGETS, DEFAULT_LEVEL_SLA_TARGETS, levelTargetsAt, MAX_LEVEL_TARGET_ROWS, MAX_SLA_TARGET_MINUTES } from '../product-sla.js';
+import type { ProductSlaSettings } from '../product-sla.js';
+
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
+  actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] },
+});
+const NINE_TO_SIX = [{ start: '09:00', end: '18:00' }];
+const CLOSED: readonly { start: string; end: string }[] = [];
+const DEFAULT_WEEK = { MONDAY: NINE_TO_SIX, TUESDAY: NINE_TO_SIX, WEDNESDAY: NINE_TO_SIX, THURSDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX, SATURDAY: CLOSED, SUNDAY: CLOSED };
+
+const product = (): Product => {
+  const created = expectOk(Product.create({ name: 'Acme', prefix: 'ACM', timeZone: 'America/Santiago' }, ctx));
+  created.acknowledgeEvents(created.peekEvents());
+  return created;
+};
+const settings = (overrides: Partial<ProductSlaSettings> = {}): ProductSlaSettings => ({ ...product().sla, ...overrides });
+
+describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () => {
+  describe('at creation', () => {
+    it('are seeded ON with the defaults of ADR-0058 §8, in the zone the creator chose', () => {
+      expect(product().sla).toEqual({
+        enabled: true,
+        pauseOnHold: false,
+        calendar: { timeZone: 'America/Santiago', weeklySchedule: DEFAULT_WEEK, holidays: [] },
+        customerTargets: {
+          URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
+          HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
+          NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 },
+          LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 },
+        },
+        defaultLevelTargets: {
+          URGENT: { takeMinutes: 30, resolveMinutes: 240 },
+          HIGH: { takeMinutes: 120, resolveMinutes: 540 },
+          NORMAL: { takeMinutes: 240, resolveMinutes: 1080 },
+          LOW: { takeMinutes: 540, resolveMinutes: 2160 },
+        },
+        levelTargets: [],
+      });
+      expect(product().toSnapshot().sla).toEqual(product().sla);
+    });
+
+    it.each([['an unknown zone', 'Mars/Olympus_Mons'], ['an empty zone', '']])('refuses %s, naming the field only', (_, timeZone) => {
+      const refused = expectErr(Product.create({ name: 'Acme', prefix: 'ACM', timeZone }, ctx), InvalidProductDataError);
+      expect(refused.field).toBe('timeZone');
+      expect(refused.message).toBe('Invalid product data: timeZone');
+      expect(refused.message).not.toContain(timeZone || 'never-empty');
+    });
+  });
+
+  describe('of a product stored before ADR-0058', () => {
+    const stored = (): Product => {
+      const snapshot: Partial<ProductSnapshot> = product().toSnapshot();
+      delete snapshot.sla; // a document of before ADR-0058 has no such field
+      return Product.fromSnapshot(snapshot as Omit<ProductSnapshot, 'sla'>);
+    };
+
+    it('read as OFF, with the default targets and hours over a UTC placeholder the clocks never run on', () => {
+      expect(stored().toSnapshot().sla).toBeNull();
+      expect(stored().sla).toEqual({ ...product().sla, enabled: false, calendar: { timeZone: 'UTC', weeklySchedule: DEFAULT_WEEK, holidays: [] } });
+    });
+
+    it('are stored as soon as a PRODUCT_ADMIN configures them, even with the defaults', () => {
+      const p = stored();
+      expectOk(p.configureSla(p.sla, ctx));
+      expect(p.toSnapshot().sla).toEqual(p.sla);
+      expect(p.peekEvents().map((e) => e.type)).toEqual(['products.sla-configured']);
+    });
+  });
+
+  describe('configureSla', () => {
+    it('keeps a normalized calendar: every weekday, intervals in order, holidays sorted once', () => {
+      const p = product();
+      const calendar = {
+        timeZone: 'Europe/Madrid',
+        weeklySchedule: { SATURDAY: [{ start: '14:00', end: '18:00' }, { start: '08:00', end: '12:30' }] },
+        holidays: ['2026-12-25', '2026-01-01', '2026-12-25'],
+      };
+      expectOk(p.configureSla(settings({ calendar }), ctx));
+      expect(p.sla.calendar).toEqual({
+        timeZone: 'Europe/Madrid',
+        weeklySchedule: { MONDAY: [], TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: [], SATURDAY: [{ start: '08:00', end: '12:30' }, { start: '14:00', end: '18:00' }], SUNDAY: [] },
+        holidays: ['2026-01-01', '2026-12-25'],
+      });
+    });
+
+    it('keeps the targets, the flags and the level rows in level order, and records that they changed with the id only', () => {
+      const p = product();
+      const level3 = { ...DEFAULT_LEVEL_SLA_TARGETS, URGENT: { takeMinutes: 15, resolveMinutes: 120 } };
+      const level2 = { ...DEFAULT_LEVEL_SLA_TARGETS, LOW: { takeMinutes: 600, resolveMinutes: 3000 } };
+      const next = settings({
+        enabled: false,
+        pauseOnHold: true,
+        customerTargets: { ...DEFAULT_CUSTOMER_SLA_TARGETS, URGENT: { firstResponseMinutes: 30, resolutionMinutes: 240 } },
+        levelTargets: [{ level: 3, targets: level3 }, { level: 2, targets: level2 }],
+      });
+      expectOk(p.configureSla(next, ctx));
+
+      expect(p.sla).toEqual({ ...next, levelTargets: [{ level: 2, targets: level2 }, { level: 3, targets: level3 }] });
+      expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId: p.id }]]);
+    });
+
+    it('records nothing when the same settings are saved again', () => {
+      const p = product();
+      expectOk(p.configureSla(p.sla, ctx));
+      expect(p.peekEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['an unknown zone', { timeZone: 'Nowhere/City', weeklySchedule: DEFAULT_WEEK, holidays: [] }, 'UNKNOWN_TIME_ZONE'],
+      ['a time that does not exist', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '25:00' }] }, holidays: [] }, 'INVALID_TIME'],
+      ['an interval that ends before it starts', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '18:00', end: '09:00' }] }, holidays: [] }, 'EMPTY_INTERVAL'],
+      ['overlapping intervals', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '12:00', end: '18:00' }] }, holidays: [] }, 'OVERLAPPING_INTERVALS'],
+      ['a week with no opening hours', { timeZone: 'UTC', weeklySchedule: {}, holidays: [] }, 'NO_OPENING_HOURS'],
+      ['a holiday that is not a date', { timeZone: 'UTC', weeklySchedule: DEFAULT_WEEK, holidays: ['2026-02-30'] }, 'INVALID_HOLIDAY'],
+    ])('refuses a calendar with %s, naming the kind of problem and changing nothing', (_, calendar, reason) => {
+      const p = product();
+      const before = p.sla;
+      const refused = expectErr(p.configureSla(settings({ calendar }), ctx), InvalidSlaSettingsError);
+      expect([refused.field, refused.reason]).toEqual(['calendar', reason]);
+      expect(p.sla).toEqual(before);
+      expect(p.peekEvents()).toEqual([]);
+    });
+
+    const target = (value: number) => ({ firstResponseMinutes: value, resolutionMinutes: 480 });
+    it.each([
+      ['zero', 0],
+      ['a negative number', -5],
+      ['a fraction of a minute', 1.5],
+      ['more than a year of minutes', MAX_SLA_TARGET_MINUTES + 1],
+      ['not a number', Number.NaN],
+    ])('refuses a customer target of %s', (_, value) => {
+      const refused = expectErr(product().configureSla(settings({ customerTargets: { ...DEFAULT_CUSTOMER_SLA_TARGETS, HIGH: target(value) } }), ctx), InvalidSlaSettingsError);
+      expect([refused.field, refused.reason]).toEqual(['customerTargets', 'INVALID_TARGET']);
+    });
+
+    it('accepts targets of one minute and of a whole year of minutes', () => {
+      const p = product();
+      expectOk(p.configureSla(settings({ customerTargets: { ...DEFAULT_CUSTOMER_SLA_TARGETS, LOW: { firstResponseMinutes: 1, resolutionMinutes: MAX_SLA_TARGET_MINUTES } } }), ctx));
+      expect(p.sla.customerTargets.LOW).toEqual({ firstResponseMinutes: 1, resolutionMinutes: MAX_SLA_TARGET_MINUTES });
+    });
+
+    it('refuses targets that miss a priority', () => {
+      const withoutLow = { URGENT: DEFAULT_CUSTOMER_SLA_TARGETS.URGENT, HIGH: DEFAULT_CUSTOMER_SLA_TARGETS.HIGH, NORMAL: DEFAULT_CUSTOMER_SLA_TARGETS.NORMAL };
+      const refused = expectErr(product().configureSla(settings({ customerTargets: withoutLow as typeof DEFAULT_CUSTOMER_SLA_TARGETS }), ctx), InvalidSlaSettingsError);
+      expect([refused.field, refused.reason]).toEqual(['customerTargets', 'INVALID_TARGET']);
+    });
+
+    it('refuses a default level target that is not a positive whole minute', () => {
+      const refused = expectErr(product().configureSla(settings({ defaultLevelTargets: { ...DEFAULT_LEVEL_SLA_TARGETS, NORMAL: { takeMinutes: 0, resolveMinutes: 10 } } }), ctx), InvalidSlaSettingsError);
+      expect([refused.field, refused.reason]).toEqual(['defaultLevelTargets', 'INVALID_TARGET']);
+    });
+
+    it.each([
+      ['the help desk level', [{ level: 1, targets: DEFAULT_LEVEL_SLA_TARGETS }], 'INVALID_LEVEL'],
+      ['a level that is not whole', [{ level: 2.5, targets: DEFAULT_LEVEL_SLA_TARGETS }], 'INVALID_LEVEL'],
+      ['one level twice', [{ level: 2, targets: DEFAULT_LEVEL_SLA_TARGETS }, { level: 2, targets: DEFAULT_LEVEL_SLA_TARGETS }], 'DUPLICATE_LEVEL'],
+      ['a row with an invalid target', [{ level: 2, targets: { ...DEFAULT_LEVEL_SLA_TARGETS, URGENT: { takeMinutes: 30, resolveMinutes: -1 } } }], 'INVALID_TARGET'],
+      ['more rows than levels a product can use', Array.from({ length: MAX_LEVEL_TARGET_ROWS + 1 }, (_, i) => ({ level: i + 2, targets: DEFAULT_LEVEL_SLA_TARGETS })), 'TOO_MANY_LEVELS'],
+    ])('refuses level targets with %s', (_, levelTargets, reason) => {
+      const refused = expectErr(product().configureSla(settings({ levelTargets }), ctx), InvalidSlaSettingsError);
+      expect([refused.field, refused.reason]).toEqual(['levelTargets', reason]);
+    });
+  });
+
+  describe('what the clocks read', () => {
+    const level3 = { ...DEFAULT_LEVEL_SLA_TARGETS, HIGH: { takeMinutes: 60, resolveMinutes: 300 } };
+    const configured = (): ProductSlaSettings => {
+      const p = product();
+      expectOk(p.configureSla(settings({ levelTargets: [{ level: 3, targets: level3 }] }), ctx));
+      return p.sla;
+    };
+
+    it('applies a level row to its level, the default to every other level from 2, and nothing to the help desk', () => {
+      expect(levelTargetsAt(configured(), 3)).toEqual(level3);
+      expect(levelTargetsAt(configured(), 2)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
+      expect(levelTargetsAt(configured(), 7)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
+      expect(levelTargetsAt(configured(), 1)).toBeUndefined();
+    });
+
+    it('rebuilds the business calendar from what is stored', () => {
+      const calendar = calendarOf(configured());
+      expect(calendar).toBeInstanceOf(BusinessCalendar);
+      expect([calendar.timeZone, calendar.weeklySchedule, calendar.holidays]).toEqual(['America/Santiago', DEFAULT_WEEK, []]);
+    });
+  });
+});

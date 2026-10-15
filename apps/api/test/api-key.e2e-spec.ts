@@ -82,7 +82,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
   });
   beforeEach(async () => {
     await Promise.all(['api_keys', 'products', 'outbox', 'inbox', 'audit_entries'].map((name) => testApp.get<Connection>(MONGO_CONNECTION).collection(name).deleteMany({})));
-    product = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false })).productId;
+    product = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' })).productId;
     const create = testApp.get(CreateApiKey);
     readKey = expectOk(await create.execute({ actor: admin, productId: product, label: 'Tickets reader', scopes: ['tickets:read'] }));
     analyticsKey = expectOk(await create.execute({ actor: admin, productId: product, label: 'KPIs', scopes: ['analytics:read'] }));

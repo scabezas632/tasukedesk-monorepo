@@ -14,6 +14,9 @@ import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-no
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import type { InvalidSlaSettingsError } from './product.errors.js';
+import { copySlaSettings, defaultSlaSettings, parseSlaSettings, unconfiguredSlaSettings } from './product-sla.js';
+import type { ProductSlaSettings } from './product-sla.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -30,6 +33,11 @@ export interface ProductSnapshot {
   acknowledgement: AcknowledgementSettings | null;
   /** The notice to the customer when the ticket is escalated (ADR-0053). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
   escalationNotice: EscalationNoticeSettings | null;
+  /**
+   * The SLA of the product (ADR-0058): calendar, targets and flags. Seeded ON with the defaults by `CreateProduct`; `null` for a product stored before
+   * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
+   */
+  sla: ProductSlaSettings | null;
 }
 
 /** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
@@ -48,6 +56,8 @@ const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerId
 export interface CreateProductInput {
   readonly name: string;
   readonly prefix: string;
+  /** ADR-0058 §8: the IANA zone of the product's SLA calendar, chosen by whoever creates it. Required: there is no fallback zone. */
+  readonly timeZone: string;
 }
 
 export const PRODUCT_CREATED = 'products.product-created';
@@ -55,6 +65,7 @@ export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configur
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
+export const SLA_CONFIGURED = 'products.sla-configured';
 
 /** Kept for tickets that have no product yet (triage, ADR-0018): no product may take it. */
 export const RESERVED_PREFIX = 'TRI';
@@ -77,17 +88,21 @@ export class Product extends AggregateRoot<string> {
     const name = input.name.trim().normalize('NFC');
     if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null });
+    // ADR-0058 §8: a new product is born with its SLA ON, the default targets and hours, in the zone its creator chose.
+    const sla = defaultSlaSettings(input.timeZone, true);
+    if (sla.isErr()) return Err(new InvalidProductDataError('timeZone'));
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap() });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
   /**
-   * `replySettings`, `acknowledgement` and `escalationNotice` may be left out: a product that never configured them (and the stores and fixtures of before
-   * ADR-0048, ADR-0050 and ADR-0053) use the defaults.
+   * `replySettings`, `acknowledgement`, `escalationNotice` and `sla` may be left out: a product that never configured them (and the stores and fixtures of
+   * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla'> & {
+      readonly sla?: ProductSlaSettings | null;
       readonly replySettings?: ReplySettings | null;
       readonly acknowledgement?: AcknowledgementSettings | null;
       readonly escalationNotice?: EscalationNoticeSettings | null;
@@ -99,6 +114,7 @@ export class Product extends AggregateRoot<string> {
       replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings },
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
+      sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
     });
   }
 
@@ -175,6 +191,26 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** The SLA of the product (ADR-0058); for a product that never stored one, the defaults OFF over a placeholder zone (no clock runs on it). */
+  get sla(): ProductSlaSettings {
+    return copySlaSettings(this.state.sla ?? unconfiguredSlaSettings());
+  }
+
+  /**
+   * ADR-0058 §1-3, §6, §8: the PRODUCT_ADMIN turns the SLA on or off and sets its calendar, the customer's targets, the level targets and the ON_HOLD pause.
+   * The whole set is replaced, normalized; all or nothing. Idempotent; the event says that it changed, never what it is.
+   */
+  configureSla(input: ProductSlaSettings, ctx: DomainContext): Result<void, InvalidSlaSettingsError> {
+    const parsed = parseSlaSettings(input);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
+    // Both are normalized the same way (every key built in one order), so equal text is the same configuration.
+    if (this.state.sla !== null && JSON.stringify(this.state.sla) === JSON.stringify(next)) return Ok(undefined);
+    this.state = { ...this.state, sla: next };
+    this.record(eventOf(SLA_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
   get customerIdentity(): CustomerIdentity | null {
     return copyIdentity(this.state.customerIdentity);
   }
@@ -202,6 +238,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice } };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : copySlaSettings(this.state.sla) };
   }
 }

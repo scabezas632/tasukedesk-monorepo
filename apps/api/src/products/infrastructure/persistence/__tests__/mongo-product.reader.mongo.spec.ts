@@ -59,7 +59,7 @@ describe('MongoProductReader', () => {
     it('asks for the fields of a row and nothing else: the version and the outbox bookkeeping stay out', async () => {
       await reset();
       const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
-      expectOk(await repository.save(expectOk(Product.create({ name: 'Billing', prefix: 'BIL' }, ctx))));
+      expectOk(await repository.save(expectOk(Product.create({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' }, ctx))));
       const asked = vi.spyOn(products.collection, 'find');
       await reader.page({ limit: 5 });
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: PRODUCT_LIST_PROJECTION, sort: PRODUCT_LIST_SORT });
@@ -84,7 +84,7 @@ describe('MongoProductReader', () => {
       const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       const ids: string[] = [];
       for (let i = 0; i < 60; i += 1) {
-        const product = expectOk(Product.create({ name: `Product ${i}`, prefix: `P${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` }, ctx));
+        const product = expectOk(Product.create({ name: `Product ${i}`, prefix: `P${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, timeZone: 'America/Santiago' }, ctx));
         expectOk(await repository.save(product));
         ids.push(product.id);
       }

@@ -26,7 +26,7 @@ const names: ReadonlyArray<readonly [string, number, (name: string) => boolean, 
   ['a topic', 100, (name) => TopicTree.plant(PRODUCT).unwrap().addTopic({ name, parentTopicId: null }, ctx).isOk(), (name) => addTopicRequestSchema.safeParse({ name }).success],
   ['a status', 100, (name) => StatusCatalog.seed(PRODUCT, ctx).catalog.addStatus({ name, category: 'OPEN' }, ctx).isOk(), (name) => addStatusRequestSchema.safeParse({ name, category: 'OPEN' }).success],
   ['a team', 100, (name) => Team.create({ productId: PRODUCT, name, level: 2 }, ctx).isOk(), (name) => createTeamRequestSchema.safeParse({ name, level: 2 }).success],
-  ['a product', 100, (name) => Product.create({ name, prefix: 'ABC' }, ctx).isOk(), (name) => createProductRequestSchema.safeParse({ name, prefix: 'ABC' }).success],
+  ['a product', 100, (name) => Product.create({ name, prefix: 'ABC', timeZone: 'America/Santiago' }, ctx).isOk(), (name) => createProductRequestSchema.safeParse({ name, prefix: 'ABC', timeZone: 'America/Santiago' }).success],
   ['a company', 200, (name) => Company.create({ name }, ctx).isOk(), (name) => createCompanyRequestSchema.safeParse({ name }).success],
   ['a ticket subject (ADR-0039)', 200, (name) => cleanSubject(name) !== undefined, (subject) => changeTicketSubjectRequestSchema.safeParse({ subject }).success],
 ];

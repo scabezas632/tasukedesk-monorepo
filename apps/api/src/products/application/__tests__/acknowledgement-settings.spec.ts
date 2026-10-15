@@ -39,7 +39,7 @@ describe('the acknowledgement of a product (ADR-0050 §1-3): ConfigureAcknowledg
     products = new InMemoryProductRepository();
     configure = new ConfigureAcknowledgement(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
     get = new GetAcknowledgement(products, new ProductReadPolicy());
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     products.outbox.length = 0;
