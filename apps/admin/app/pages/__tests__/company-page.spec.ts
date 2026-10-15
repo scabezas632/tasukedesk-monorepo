@@ -73,7 +73,7 @@ beforeEach(() => {
       me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
       agent,
       productId,
-      productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
+      productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }, { id: 'p2', name: 'Producto Dos', prefix: 'DOS', active: true }]),
       products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
     }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
@@ -103,7 +103,8 @@ const mountPage = () => mount(CompanyPage, { attachTo: document.body, global: { 
 const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
 
 describe('the page of a company', () => {
-  it('shows its name and its domains, and the tickets whose snapshot has the company, in the product in use', async () => {
+  // Product owner decision (2026-10-15): the history spans every product of the viewer, as the contact page does; the API scopes the list to what the agent may read.
+  it('shows its name and its domains, and the tickets whose snapshot has the company, in every product of the viewer: no product filter is sent', async () => {
     listOutcome = [() => ({ items: [item('tk1', 'UNO-1'), item('tk2', 'UNO-2')], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
@@ -112,7 +113,8 @@ describe('the page of a company', () => {
     expect(wrapper.text()).toContain('Asunto UNO-1');
     expect(wrapper.text()).toContain('Asunto UNO-2');
     expect(calls[0]).toEqual({ url: `/api/companies/${COMPANY}` });
-    expect(listCalls()[0]?.query).toEqual({ productId: 'p', companyId: COMPANY, sort: 'newest', limit: 30 });
+    expect(listCalls()[0]?.query).toEqual({ companyId: COMPANY, sort: 'newest', limit: 30 });
+    expect(listCalls()[0]?.query).not.toHaveProperty('productId');
     wrapper.unmount();
   });
 
@@ -134,21 +136,21 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
-  it('does not repeat the company in the contact cell of each row: the page is about it', async () => {
-    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+  it('says the customer and the product of each ticket, and not the company again: the page is about it', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1'), { ...item('tk2', 'DOS-1'), productId: 'p2' }], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
-    const contact = wrapper.get('[data-part="contact"]').text();
-    expect(wrapper.text()).toContain('Acme'); // the page shows the company once, in its title...
-    expect(contact).toBe('Jane Customer'); // ...and the directory knows it (it is in `directory`), so only the flag leaves it out of the row
-    expect(contact).not.toContain('Acme');
+    const rows = wrapper.findAll('tbody tr');
+    expect(rows[0]?.get('[data-part="customer"]').text()).toBe('Jane Customer');
+    expect(rows[0]?.get('[data-part="product"]').text()).toBe('Producto Uno');
+    expect(rows[1]?.get('[data-part="product"]').text()).toBe('Producto Dos');
+    expect(wrapper.get('tbody').text()).not.toContain('Acme');
     wrapper.unmount();
   });
 
-  it('says which product the history is about and offers the way back to the registry', async () => {
+  it('offers the way back to the registry', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.text()).toContain('Producto Uno');
     expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/companies');
     wrapper.unmount();
   });
@@ -161,7 +163,7 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
-  it('says in words that the company has no ticket in this product', async () => {
+  it('says in words that the company has no ticket the viewer can see', async () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.text()).toContain(es.companies.history.empty.title);
@@ -175,7 +177,7 @@ describe('the page of a company', () => {
     expect(wrapper.text()).not.toContain('Asunto UNO-2');
     await wrapper.findAll('button').find((b) => b.text() === es.inbox.loadMore)!.trigger('click');
     await flushPromises();
-    expect(listCalls()[1]?.query).toEqual({ productId: 'p', companyId: COMPANY, sort: 'newest', limit: 30, cursor: 'c2' });
+    expect(listCalls()[1]?.query).toEqual({ companyId: COMPANY, sort: 'newest', limit: 30, cursor: 'c2' });
     expect(wrapper.text()).toContain('Asunto UNO-1');
     expect(wrapper.text()).toContain('Asunto UNO-2');
     expect(wrapper.text()).toContain(es.inbox.end);
@@ -241,16 +243,17 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
-  it('asks for the history again when the product in use changes, and asks for none without a product', async () => {
+  it('does not depend on the product in use: the history is the same with another product or none chosen, and is not read again', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    productId.value = undefined;
     const wrapper = mountPage();
     await flushPromises();
-    productId.value = undefined;
-    await flushPromises();
-    expect(wrapper.text()).toContain(es.companies.history.noProduct);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
     const before = listCalls().length;
     productId.value = 'p';
     await flushPromises();
-    expect(listCalls().length).toBe(before + 1);
+    expect(listCalls().length).toBe(before);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
     wrapper.unmount();
   });
 

@@ -612,10 +612,9 @@
     "back": "Companies",
     "history": {
       "title": "Tickets of the company",
-      "noProduct": "Choose a product to see the company's tickets in it.",
       "empty": {
         "title": "This company has no tickets",
-        "text": "No ticket of {product} has this company. They appear when a customer of the company writes in, or when an administrator links a customer from their ticket."
+        "text": "No ticket you can see has this company. They appear when a customer of the company writes in, or when an administrator links a customer from their ticket."
       }
     }
   },

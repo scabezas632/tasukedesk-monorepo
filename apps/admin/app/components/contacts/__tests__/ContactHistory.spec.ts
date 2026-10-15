@@ -60,4 +60,14 @@ describe('the history of a contact', () => {
     expect(wrapper.text()).not.toContain('Jane Customer');
     expect(wrapper.html()).not.toMatch(/@/);
   });
+
+  // The page of a company shows the same history across the viewer's products (product owner decision, 2026-10-15), with who each ticket is from and its own name for the table.
+  it('can say who each ticket is from, by name only, and name the table for the page that shows it', () => {
+    const wrapper = mount(ContactHistory, { props: { items: [item()], products, timeZone: 'UTC', showCustomer: true, label: 'Tickets de la empresa' }, global: { stubs: { NuxtLink } } });
+    expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets de la empresa');
+    expect(wrapper.findAll('th').map((th) => th.text())).toContain(es.inbox.table.client);
+    expect(wrapper.get('[data-part="customer"]').text()).toBe('Jane Customer');
+    expect(wrapper.get('[data-part="product"]').text()).toBe('Producto Uno');
+    expect(wrapper.html()).not.toMatch(/@/);
+  });
 });

@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import type { Company, TicketList, TicketListItem } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import InboxTable from '../../components/inbox/InboxTable.vue';
+import ContactHistory from '../../components/contacts/ContactHistory.vue';
 import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -15,16 +15,15 @@ const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 definePageMeta({ validate: (route) => typeof route.params.companyId === 'string' && UUID.test(route.params.companyId) });
 
 /**
- * One company of the registry (ADR-0032, updated): its name and e-mail domains, and the history of its tickets in the product in use. A ticket belongs to the company its snapshot says (a link
- * made from a ticket keeps it current, ADR-0041), so the history is the list of tickets with that company: the same list, rows and cursor as the inbox, read through the BFF. It is read-only
+ * One company of the registry (ADR-0032, updated): its name and e-mail domains, and the history of its tickets. A ticket belongs to the company its snapshot says (a link made from a ticket
+ * keeps it current, ADR-0041), so the history is the list of tickets with that company, in every product of the viewer and never one they may not read: no product filter is sent, the API
+ * scopes the list to the agent (product owner decision, 2026-10-15), and each row says its product, as on the page of a contact. It is read-only
  * for everybody who may read the registry (ADR-0038); renaming and the domains stay on the list of companies, for the platform admin.
  */
 const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
-const { me, agent, productId, productList } = useWorkspace();
-const { lookup } = useDirectory();
-const now = useNow();
+const { me, agent, productList } = useWorkspace();
 
 const companyId = computed(() => String(route.params.companyId));
 const entitled = computed(() => agent.value !== undefined && (agent.value.platformAdmin || agent.value.memberships.length > 0));
@@ -42,23 +41,20 @@ const screen = computed(() =>
 const shown = computed(() => (company.data.value?.id.toLowerCase() === companyId.value.toLowerCase() ? company.data.value : undefined));
 useHead({ title: () => shown.value?.name ?? t('config.companies.title') });
 
-const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
-
 type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
-/** A new history whenever the company or the product in use changes; the old one is dropped with whatever it was still fetching. */
+/** A new history whenever the company changes; the old one is dropped with whatever it was still fetching. The product in use plays no part. */
 const known = computed(() => shown.value !== undefined);
 watch(
-  [companyId, productId, entitled, known],
+  [companyId, entitled, known],
   () => {
-    const product = productId.value;
-    if (product === undefined || !entitled.value || !known.value) {
+    if (!entitled.value || !known.value) {
       store.value = undefined;
       return;
     }
     const id = companyId.value;
     store.value = createTicketListStore<TicketListItem>((cursor) =>
-      api<TicketList>('/api/tickets', { query: { productId: product, companyId: id, sort: 'newest', limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) } }),
+      api<TicketList>('/api/tickets', { query: { companyId: id, sort: 'newest', limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) } }),
     );
     void store.value.load();
   },
@@ -72,7 +68,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
   <div class="company">
     <ConfigPage
       :title="shown?.name ?? t('config.companies.title')"
-      :product-name="productName"
+      product-name=""
       audience="member"
       :breadcrumb="{ label: t('companies.back'), to: '/companies' }"
       :state="screen.state"
@@ -111,12 +107,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           {{ t('companies.history.title') }}
         </h2>
         <UiState
-          v-if="productId === undefined"
-          kind="empty"
-          :title="t('companies.history.noProduct')"
-        />
-        <UiState
-          v-else-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
           kind="loading"
           :title="t('inbox.loading')"
         />
@@ -138,18 +129,14 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           v-else-if="store.state.items.length === 0"
           kind="empty"
           :title="t('companies.history.empty.title')"
-          :description="t('companies.history.empty.text', { product: productName })"
+          :description="t('companies.history.empty.text')"
         />
         <template v-else>
-          <InboxTable
+          <ContactHistory
             :items="store.state.items"
-            :lookup="lookup"
-            :now="now"
-            :selected-id="undefined"
-            view="inbox"
-            sort="newest"
-            :query="{}"
-            hide-company
+            :products="productList"
+            :label="t('companies.history.title')"
+            show-customer
           />
           <div class="company__more">
             <UiState

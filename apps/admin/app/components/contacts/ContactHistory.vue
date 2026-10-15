@@ -4,9 +4,13 @@ import { formatDateTime } from '../../utils/format';
 
 /**
  * The tickets of a contact the agent may read (ADR-0057 §4), across the products they work in: the number (to the ticket), the subject, the category of its status (statuses are named per
- * product, the category means the same everywhere), the product and the last activity. Nothing of the customer: the page is about them.
+ * product, the category means the same everywhere), the product and the last activity. On a contact's page nothing of the customer (the page is about them); on a company's page,
+ * `showCustomer` adds who each ticket is from, by name only.
  */
-const props = defineProps<{ items: readonly TicketListItem[]; products: ReadonlyArray<{ readonly id: string; readonly name: string }>; timeZone?: string }>();
+const props = withDefaults(
+  defineProps<{ items: readonly TicketListItem[]; products: ReadonlyArray<{ readonly id: string; readonly name: string }>; timeZone?: string; showCustomer?: boolean; label?: string }>(),
+  { timeZone: undefined, showCustomer: false, label: undefined },
+);
 const { t, locale } = useI18n();
 const productName = (id: string): string => props.products.find((product) => product.id === id)?.name ?? t('common.none');
 </script>
@@ -15,7 +19,7 @@ const productName = (id: string): string => props.products.find((product) => pro
   <table
     class="cfg-table history"
     role="table"
-    :aria-label="t('contacts.history.table')"
+    :aria-label="label ?? t('contacts.history.table')"
   >
     <thead role="rowgroup">
       <tr role="row">
@@ -30,6 +34,13 @@ const productName = (id: string): string => props.products.find((product) => pro
           role="columnheader"
         >
           {{ t('contacts.history.columns.subject') }}
+        </th>
+        <th
+          v-if="showCustomer"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.client') }}
         </th>
         <th
           scope="col"
@@ -77,6 +88,14 @@ const productName = (id: string): string => props.products.find((product) => pro
           {{ ticket.subject ?? ticket.excerpt }}
         </td>
         <td
+          v-if="showCustomer"
+          role="cell"
+          data-part="customer"
+          :data-label="t('inbox.table.client')"
+        >
+          {{ ticket.contact.displayName }}
+        </td>
+        <td
           role="cell"
           :data-label="t('contacts.history.columns.status')"
         >
@@ -84,6 +103,7 @@ const productName = (id: string): string => props.products.find((product) => pro
         </td>
         <td
           role="cell"
+          data-part="product"
           :data-label="t('contacts.history.columns.product')"
         >
           {{ productName(ticket.productId) }}

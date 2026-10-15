@@ -229,6 +229,41 @@ test.describe('the companies', () => {
     });
   });
 
+  // Product owner decision (2026-10-15): the history of a company spans every product of the viewer and never one they have no access to; the API scopes the list, each row names its product.
+  test('the page of a company shows its tickets in every product of the viewer, and none of a product the viewer has no role in', async ({ page, browser }) => {
+    const [alpha, beta] = [await seedWorkspace(), await seedWorkspace()];
+    const admin = await platformAdminClient();
+    const company = `Omega ${tag()}`;
+    const domain = `omega-${tag()}.test`;
+    const { id: companyId } = await admin.companiesCreate({ name: company });
+    await admin.companiesAddDomain(companyId, { domain });
+    const inAlpha = await alpha.openTicket({ body: 'Consulta en Alfa', subject: 'Ticket de Alfa', requester: `ana-${tag()}@${domain}` });
+    const inBeta = await beta.openTicket({ body: 'Consulta en Beta', subject: 'Ticket de Beta', requester: `luis-${tag()}@${domain}` });
+    // Beta's agent also works Alpha's help desk: a role and a team in both products.
+    await admin.agentsGrantRole(beta.agent.id, alpha.productId, { role: 'AGENT' });
+    await alpha.asAgent.teamsAddMember(alpha.teamId, { agentId: beta.agent.id });
+    const history = (viewer: Page): Locator => viewer.getByRole('table', { name: message('companies.history.title') });
+
+    await test.step('an agent of Alpha only sees the ticket of Alpha, with its product, and nothing of Beta', async () => {
+      await signIn(page, alpha.agent);
+      await page.goto(`/companies/${companyId}`);
+      await expect(page.getByRole('heading', { name: company, level: 1 })).toBeVisible();
+      await expect(history(page).getByRole('row').filter({ hasText: inAlpha.number })).toContainText(`Producto ${alpha.prefix}`);
+      await expect(page.getByRole('row').filter({ hasText: inBeta.number })).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText(`Producto ${beta.prefix}`);
+    });
+
+    await test.step('an agent of Alpha and Beta sees both, each with its product', async () => {
+      const context = await browser.newContext();
+      const both = await context.newPage();
+      await signIn(both, beta.agent);
+      await both.goto(`/companies/${companyId}`);
+      await expect(history(both).getByRole('row').filter({ hasText: inAlpha.number })).toContainText(`Producto ${alpha.prefix}`);
+      await expect(history(both).getByRole('row').filter({ hasText: inBeta.number })).toContainText(`Producto ${beta.prefix}`);
+      await context.close();
+    });
+  });
+
   test('a customer with no other open ticket is not asked anything', async ({ page }) => {
     const world = await seedWorkspace();
     const name = `Delta ${tag()}`;

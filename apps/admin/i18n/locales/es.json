@@ -612,10 +612,9 @@
     "back": "Empresas",
     "history": {
       "title": "Tickets de la empresa",
-      "noProduct": "Elige un producto para ver los tickets de la empresa en él.",
       "empty": {
         "title": "Esta empresa no tiene tickets",
-        "text": "Ningún ticket de {product} tiene a esta empresa. Aparecen cuando un cliente de la empresa escribe, o cuando un administrador vincula a un cliente desde su ticket."
+        "text": "Ningún ticket que puedas ver tiene a esta empresa. Aparecen cuando un cliente de la empresa escribe, o cuando un administrador vincula a un cliente desde su ticket."
       }
     }
   },
