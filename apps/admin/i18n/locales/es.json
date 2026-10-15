@@ -1156,6 +1156,7 @@
       "timeZoneHint": "La del horario laboral con el que se miden los plazos del SLA. Puedes cambiarla después en la configuración del SLA.",
       "timeZonePlaceholder": "Elige una zona horaria",
       "timeZoneEmpty": "Elige la zona horaria del producto.",
+      "timeZoneUnknown": "Esa zona horaria no está disponible. Elige otra de la lista.",
       "ownerLabel": "Ser su administrador inicial",
       "ownerHelp": "Pasas a ser administrador del producto y miembro de su mesa de ayuda, para configurarlo y atender sus tickets. Desmárcalo si lo llevará otra persona: después le das el rol en Agentes.",
       "table": "Productos",

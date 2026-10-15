@@ -198,3 +198,19 @@ describe('the time zone of a new product (ADR-0058 §8)', () => {
     wrapper.unmount();
   });
 });
+
+describe('a time zone the API does not take (ADR-0058 §2)', () => {
+  it('is said next to the time zone, keeping what was typed and chosen (422 INVALID_PRODUCT_DATA)', async () => {
+    const { wrapper } = make({ createProduct: maker({ ok: false, code: 'INVALID_PRODUCT_DATA' }) });
+    await openForm(wrapper);
+    await fill(wrapper, 'Facturación', 'FAC');
+    await zoneSelect(wrapper).setValue('Europe/Madrid');
+    await submit(wrapper);
+    expect(field(wrapper, es.platform.products.timeZoneLabel).element.parentElement?.querySelector('[data-part="zone-error"]')?.textContent?.trim()).toBe(es.platform.products.timeZoneUnknown);
+    expect(dialog(wrapper).find('[role="alert"]').exists()).toBe(false);
+    expect((zoneSelect(wrapper).element as HTMLSelectElement).value).toBe('Europe/Madrid');
+    expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Facturación');
+    expect(wrapper.emitted('created')).toBeUndefined();
+    wrapper.unmount();
+  });
+});

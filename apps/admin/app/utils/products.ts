@@ -66,5 +66,11 @@ export async function createProduct(api: (url: string, options: { method: string
   }
 }
 
-/** The field of the form a refusal of the API belongs to, so it is said next to it; any other refusal is said for the form as a whole. */
-export const productFieldOf = (code: string): 'prefix' | undefined => (code === 'PRODUCT_PREFIX_TAKEN' ? 'prefix' : undefined);
+/**
+ * The field of the form a refusal of the API belongs to, so it is said next to it; any other refusal is said for the form as a whole. The form checks the name and the
+ * prefix before asking, so the product data the API can still refuse is the time zone (one the browser offers that the API does not know, or a fixed offset, ADR-0058 §2).
+ */
+export const productFieldOf = (code: string): 'prefix' | 'timeZone' | undefined => {
+  if (code === 'PRODUCT_PREFIX_TAKEN') return 'prefix';
+  return code === 'INVALID_PRODUCT_DATA' ? 'timeZone' : undefined;
+};

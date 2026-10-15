@@ -70,7 +70,13 @@ describe('which field a refusal belongs to', () => {
     expect(productFieldOf('PRODUCT_PREFIX_TAKEN')).toBe('prefix');
   });
 
-  it.each(['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 'PRODUCT_OWNER_UNAVAILABLE', 'INVALID_PRODUCT_DATA', 'UNKNOWN'])('leaves %s to the form as a whole', (code) => {
+  // The form checks the name and the prefix (the reserved one included) before asking, so the product data the API can still refuse is the zone: one the browser
+  // offers that the API does not know, or a fixed offset (ADR-0058 §2).
+  it('puts INVALID_PRODUCT_DATA next to the time zone', () => {
+    expect(productFieldOf('INVALID_PRODUCT_DATA')).toBe('timeZone');
+  });
+
+  it.each(['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 'PRODUCT_OWNER_UNAVAILABLE', 'UNKNOWN'])('leaves %s to the form as a whole', (code) => {
     expect(productFieldOf(code)).toBeUndefined();
   });
 });
