@@ -1,0 +1,111 @@
+import { contactListSchema, contactSchema } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+interface ContactWire {
+  id: string;
+  displayName: string;
+  companyId: string | null;
+  email?: string;
+}
+interface ContactPageWire {
+  items: ContactWire[];
+  nextCursor: string | null;
+}
+
+/**
+ * The directory of contacts through the real app (ADR-0057): `GET /v1/contacts` and `GET /v1/contacts/:contactId`. Visibility is by product membership only; the address
+ * travels only to the help desk of a product that knows the contact; a specialist's search never compares an address; the history is the ticket list, which shows each agent
+ * only the tickets it may read.
+ */
+describe('contacts through the app: the directory', () => {
+  const w = ticketingWorld();
+
+  /** A ticket of product A from its backend: the contact is created by address, and the product knows it by the ticket once the event is handled. */
+  const openInA = async (email = SECRET_EMAIL, displayName = SECRET_NAME, key = w.serviceKeyA): Promise<{ ticketId: string; contactId: string }> => {
+    const res = await w.as(w.http.post('/v1/tickets'), w.service(key)).send({ body: SECRET_BODY, requester: { email, displayName } }).expect(201);
+    const ticketId = (res.body as { id: string }).id;
+    await w.dispatcher.drain();
+    const ticket = await w.stored(ticketId);
+    return { ticketId, contactId: fromBinary(ticket?.['contactId']) };
+  };
+  const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/contacts${query}`), who);
+  const page = async (who: Headers, query = ''): Promise<ContactPageWire> => contactListSchema.parse((await list(who, query).expect(200)).body) as ContactPageWire;
+  const read = (who: Headers, contactId: string) => w.as(w.http.get(`/v1/contacts/${contactId}`), who);
+
+  it('gives the help desk of the product the contact with the address, and a specialist or a supervisor outside the help desk without it: the field is absent', async () => {
+    const { contactId } = await openInA();
+    expect((await page(w.agent(w.ada))).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null, email: SECRET_EMAIL }]);
+    expect(contactSchema.parse((await read(w.agent(w.ada), contactId).expect(200)).body)).toMatchObject({ email: SECRET_EMAIL });
+    for (const who of [w.grace, w.sam]) {
+      const listed = await list(w.agent(who)).expect(200);
+      expect(listed.body).toEqual({ items: [{ id: contactId, displayName: SECRET_NAME, companyId: null }], nextCursor: null });
+      const one = await read(w.agent(who), contactId).expect(200);
+      expect(one.body).toEqual({ id: contactId, displayName: SECRET_NAME, companyId: null });
+      expect(JSON.stringify([listed.body, one.body])).not.toContain(SECRET_EMAIL);
+    }
+  });
+
+  it('shows the tenant admin without memberships and the agents of another product nothing: an empty page and a 404 that says nothing', async () => {
+    const { contactId } = await openInA();
+    for (const who of [w.root, w.bob]) {
+      expect(await page(w.agent(who))).toEqual({ items: [], nextCursor: null });
+      const res = await read(w.agent(who), contactId).expect(404);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(w.problem(res).code).toBe('CONTACT_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toContain(SECRET_EMAIL);
+    }
+    const missing = await read(w.agent(w.ada), '00000000-0000-7000-8000-0000000000ff').expect(404);
+    expect(w.problem(missing).code).toBe('CONTACT_NOT_FOUND');
+    expect(w.problem(await read(w.agent(w.ada), 'jane@acme').expect(404)).code).toBe('CONTACT_NOT_FOUND');
+  });
+
+  it('lists only the contacts the products of the agent know: a customer of product B is not in A\'s directory', async () => {
+    const jane = await openInA();
+    const john = await openInA('john.canary@other.example.org', 'John Canary', w.serviceKeyB);
+    expect((await page(w.agent(w.ada))).items.map((c) => c.id)).toEqual([jane.contactId]);
+    expect((await page(w.agent(w.bob))).items.map((c) => c.id)).toEqual([john.contactId]);
+  });
+
+  it('lets the help desk search by the address and by the name; a specialist by the name, and an address it types compares nothing', async () => {
+    const { contactId } = await openInA();
+    expect((await page(w.agent(w.ada), '?q=jane.canary%40acme')).items.map((c) => c.id)).toEqual([contactId]);
+    expect((await page(w.agent(w.ada), '?q=CANARY')).items.map((c) => c.id)).toEqual([contactId]);
+    expect((await page(w.agent(w.grace), '?q=jane%20can')).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null }]);
+    const known = await page(w.agent(w.grace), `?q=${encodeURIComponent(SECRET_EMAIL)}`);
+    const unknown = await page(w.agent(w.grace), `?q=${encodeURIComponent('nobody@acme.example.com')}`);
+    expect(known).toEqual({ items: [], nextCursor: null });
+    expect(unknown).toEqual(known); // no oracle: the same answer whether the address belongs to a customer or not
+  });
+
+  it('pages with an opaque cursor and refuses a query it does not know', async () => {
+    const first = await openInA('a.canary@acme.example.com', 'A Canary');
+    const second = await openInA('b.canary@acme.example.com', 'B Canary');
+    const one = await page(w.agent(w.grace), '?limit=1');
+    expect(one.items.map((c) => c.id)).toEqual([second.contactId]);
+    expect((await page(w.agent(w.grace), `?limit=1&cursor=${one.nextCursor as string}`)).items.map((c) => c.id)).toEqual([first.contactId]);
+    expect(w.problem(await list(w.agent(w.grace), '?cursor=garbage').expect(422)).code).toBe('INVALID_LIST_QUERY');
+    expect(w.problem(await list(w.agent(w.grace), '?limit=0').expect(422)).code).toBe('VALIDATION_FAILED');
+    expect(w.problem(await list(w.agent(w.grace), '?email=jane').expect(422)).code).toBe('VALIDATION_FAILED'); // strict: a parameter nobody declared is refused
+    const tooLong = await list(w.agent(w.ada), `?q=${encodeURIComponent(SECRET_EMAIL.repeat(4))}`).expect(422);
+    expect(JSON.stringify(tooLong.body)).not.toContain(SECRET_EMAIL); // a refused search is never repeated
+  });
+
+  it('is for agents only', async () => {
+    await w.http.get('/v1/contacts').expect(401);
+    await w.as(w.http.get('/v1/contacts'), w.service(w.serviceKeyA)).expect(401);
+  });
+
+  // ADR-0057 §4: the history is the ticket list with a filter, so it shows each agent only the tickets it may read (no leak through the directory).
+  it('keeps the history of a contact to the tickets each agent may read', async () => {
+    const { ticketId, contactId } = await openInA();
+    const history = async (who: string): Promise<string[]> => ((await w.as(w.http.get(`/v1/tickets?contactId=${contactId}`), w.agent(who)).expect(200)).body as { items: Array<{ id: string }> }).items.map((t) => t.id);
+    expect(await history(w.ada)).toEqual([ticketId]);
+    expect(await history(w.sam)).toEqual([ticketId]);
+    expect(await history(w.grace)).toEqual([]); // a specialist: no escalation of this ticket ever reached their team
+    expect(await history(w.bob)).toEqual([]);
+    expect(await history(w.root)).toEqual([]);
+  });
+});

@@ -16,7 +16,7 @@ type ContactPath = z.infer<typeof contactPath>;
 /**
  * The administration of contacts over HTTP (ADR-0016, ADR-0032): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err`
  * into a problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9). A contact is
- * personal data: nothing here reads or answers its address or its name, and there is no route that lists or reads contacts (no document says an admin may see them).
+ * personal data: nothing here reads or answers its address or its name. Reading and listing contacts is the directory's (`ContactDirectoryController`, ADR-0057).
  */
 @Controller({ path: 'products', version: '1' })
 export class ContactsController {
