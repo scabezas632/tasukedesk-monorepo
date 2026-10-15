@@ -254,7 +254,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
     { provide: TICKET_SLA_TERMS_DIRECTORY, useFactory: (reader: ProductSlaReader) => new ProductSlaTermsDirectory(reader), inject: [PRODUCT_SLA_READER] },
-    { provide: TicketSlaKeeper, useFactory: (terms: SlaTermsDirectory) => new TicketSlaKeeper(terms), inject: [TICKET_SLA_TERMS_DIRECTORY] },
+    { provide: TicketSlaKeeper, useFactory: (terms: SlaTermsDirectory) => new TicketSlaKeeper(terms, new NestAppLogger(TicketSlaKeeper.name)), inject: [TICKET_SLA_TERMS_DIRECTORY] },
     {
       provide: RecomputeSlaDueInstants,
       useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts }),

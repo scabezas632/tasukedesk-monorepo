@@ -11,6 +11,7 @@ import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
+import { FakeAppLogger } from './fake-app-logger.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
@@ -355,4 +356,4 @@ export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms 
 }
 
 /** A `TicketSlaKeeper` over `terms`; by default over a directory that knows no product, so no ticket gets a clock. */
-export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory()): TicketSlaKeeper => new TicketSlaKeeper(terms);
+export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory()): TicketSlaKeeper => new TicketSlaKeeper(terms, new FakeAppLogger());

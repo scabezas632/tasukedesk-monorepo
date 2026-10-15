@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -39,7 +40,7 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
   let keeper: TicketSlaKeeper;
   beforeEach(() => {
     terms = new FakeSlaTermsDirectory();
-    keeper = new TicketSlaKeeper(terms);
+    keeper = new TicketSlaKeeper(terms, new FakeAppLogger());
   });
 
   it('starts the clocks of a ticket that enters a product whose SLA is on', async () => {
@@ -55,7 +56,7 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
     await keeper.start(off, ctx());
     expect(off.slaClocks).toBeNull();
     const unknown = aTicket();
-    await new TicketSlaKeeper(new FakeSlaTermsDirectory()).start(unknown, ctx());
+    await new TicketSlaKeeper(new FakeSlaTermsDirectory(), new FakeAppLogger()).start(unknown, ctx());
     expect(unknown.slaClocks).toBeNull();
   });
 
@@ -97,5 +98,24 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
     expect(ticket.slaClocks?.resolution.targetMinutes).toBe(1620);
     await keeper.recalculate(ticket, ctx());
     expect(ticket.slaClocks?.resolution.targetMinutes).toBe(9);
+  });
+});
+
+describe('TicketSlaKeeper when the product answers no SLA for a ticket that has clocks', () => {
+  it('leaves the clocks as they are and warns with ids only, so the change of the ticket goes on', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn());
+    const ticket = aTicket();
+    await new TicketSlaKeeper(terms, new FakeAppLogger()).start(ticket, ctx());
+    const before = ticket.slaClocks;
+    const logger = new FakeAppLogger();
+    const lost = new TicketSlaKeeper(new FakeSlaTermsDirectory(), logger);
+    await lost.keep(ticket, ctx());
+    await lost.recalculate(ticket, ctx());
+    expect(ticket.slaClocks).toEqual(before);
+    expect(logger.warnings).toEqual([
+      { event: 'ticket_sla_terms_missing', fields: { ticketId: ticket.id, productId: PRODUCT } },
+      { event: 'ticket_sla_terms_missing', fields: { ticketId: ticket.id, productId: PRODUCT } },
+    ]);
   });
 });

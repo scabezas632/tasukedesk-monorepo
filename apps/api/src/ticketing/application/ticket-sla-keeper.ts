@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
@@ -14,7 +15,10 @@ import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.direc
  *   whether they are shown is the reader's to decide (§8: no badge for a product with the SLA off).
  */
 export class TicketSlaKeeper {
-  constructor(private readonly terms: SlaTermsDirectory) {}
+  constructor(
+    private readonly terms: SlaTermsDirectory,
+    private readonly logger: AppLogger,
+  ) {}
 
   async start(ticket: Ticket, ctx: DomainContext): Promise<void> {
     if (ticket.productId === null || ticket.slaClocks !== null) return;
@@ -40,8 +44,9 @@ export class TicketSlaKeeper {
   private async termsFor(ticket: Ticket): Promise<ProductSlaTerms | undefined> {
     if (ticket.productId === null || ticket.slaClocks === null) return undefined;
     const terms = await this.terms.termsOf(ticket.productId);
-    // A product ticket's product exists: none here is a broken directory, a fault and never an outcome.
-    if (terms.isNone()) throw new Error(`The product ${ticket.productId} of the ticket ${ticket.id} has no SLA`);
-    return terms.unwrap();
+    if (terms.isSome()) return terms.unwrap();
+    // A product ticket's product exists, so this is a broken directory. The change of the ticket goes on: its clocks stay as they are until the next change.
+    this.logger.warn('ticket_sla_terms_missing', { ticketId: ticket.id, productId: ticket.productId });
+    return undefined;
   }
 }
