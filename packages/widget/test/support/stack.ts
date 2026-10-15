@@ -119,8 +119,8 @@ export async function startRealStack(signingKeyPem: string, ports: StackPorts): 
     // The arrangement, through the API: a platform admin creates the products and an agent; the agent, PRODUCT_ADMIN of the product, configures it.
     const admin = asAgent(ports, await agentToken(ports, ADMIN.subject, ADMIN.email));
     const prefix = letters(4);
-    const { id: productId } = await admin.productsCreate({ name: `Obra Pro ${prefix}`, prefix });
-    const { id: closedProductId } = await admin.productsCreate({ name: `Cerrado ${prefix}`, prefix: `${prefix}X` });
+    const { id: productId } = await admin.productsCreate({ name: `Obra Pro ${prefix}`, prefix, timeZone: 'America/Santiago' });
+    const { id: closedProductId } = await admin.productsCreate({ name: `Cerrado ${prefix}`, prefix: `${prefix}X`, timeZone: 'America/Santiago' });
     const person = { subject: `widget-agent-${prefix.toLowerCase()}`, email: `ada-${prefix.toLowerCase()}@example.test` };
     const { id: agentId } = await admin.agentsRegister({ displayName: 'Ada Soporte' });
     await admin.agentsLinkIdentity(agentId, { provider: ADMIN.provider, subject: person.subject });
