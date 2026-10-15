@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { ContactReadPolicy } from '../contact-read.policy.js';
+import type { ContactRow } from '../ports/contact.reader.js';
+
+const A = '00000000-0000-7000-8000-0000000000aa';
+const B = '00000000-0000-7000-8000-0000000000bb';
+const HELP_DESK_A = '00000000-0000-7000-8000-0000000000d1';
+const HELP_DESK_B = '00000000-0000-7000-8000-0000000000d2';
+const BILLING_A = '00000000-0000-7000-8000-0000000000d3';
+const HELP_DESKS = new Map([[A, HELP_DESK_A], [B, HELP_DESK_B]]);
+
+const agent = (memberships: Array<[string, ProductRole]>, teamIds: string[], tenantAdmin = false): ActorRef => ({
+  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin, memberships: memberships.map(([productId, role]) => ({ productId, role })), teamIds,
+});
+const row = (knownInProductIds: string[]): ContactRow => ({ id: '00000000-0000-7000-8000-0000000000c1', displayName: 'Ana', email: 'ana@acme.example.com', companyId: null, knownInProductIds });
+
+/** ADR-0057 §2-§3, §5: who sees a contact, with or without its address, and what a search may compare. Pure, table-driven. */
+describe('ContactReadPolicy', () => {
+  const policy = new ContactReadPolicy();
+
+  it.each([
+    ['a help desk AGENT of A', agent([[A, 'AGENT']], [HELP_DESK_A]), [A], [A]],
+    ['a specialist of A (AGENT, another team)', agent([[A, 'AGENT']], [BILLING_A]), [A], []],
+    ['a SUPERVISOR of A outside the help desk', agent([[A, 'SUPERVISOR']], []), [A], []],
+    ['a PRODUCT_ADMIN of A outside the help desk', agent([[A, 'PRODUCT_ADMIN']], [BILLING_A]), [A], []],
+    ['a PRODUCT_ADMIN of A inside the help desk', agent([[A, 'PRODUCT_ADMIN']], [HELP_DESK_A]), [A], [A]],
+    ['the tenant admin without memberships', agent([], [], true), [], []],
+    ['the tenant admin, help desk of B', agent([[B, 'AGENT']], [HELP_DESK_B], true), [B], [B]],
+    ['help desk of A and specialist of B', agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]), [A, B], [A]],
+    ['a member of the help desk team of A without a role in A', agent([[B, 'AGENT']], [HELP_DESK_A]), [B], []],
+  ])('scope of %s: products %j, help desk in %j', (_, actor, productIds, helpDeskProductIds) => {
+    expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds, helpDeskProductIds });
+  });
+
+  it('gives no scope to anybody who is not an agent', () => {
+    for (const actor of [
+      { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: A, productId: A, companyScope: false },
+      { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: A, apiKeyId: A, scopes: ['tickets:read'] },
+      { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' },
+    ] as const satisfies readonly ActorRef[]) {
+      expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds: [], helpDeskProductIds: [] });
+      expect(policy.productsOf(actor)).toEqual([]);
+    }
+  });
+
+  it('asks for the help desks of the products the agent has a role in, once each', () => {
+    expect(policy.productsOf(agent([[A, 'AGENT'], [B, 'SUPERVISOR']], []))).toEqual([A, B]);
+  });
+
+  it('lets a scope see a contact known in one of its products only', () => {
+    const scope = policy.scopeOf(agent([[A, 'AGENT']], [BILLING_A]), HELP_DESKS);
+    expect(policy.canSee(scope, row([A]))).toBe(true);
+    expect(policy.canSee(scope, row([B, A]))).toBe(true);
+    expect(policy.canSee(scope, row([B]))).toBe(false);
+    expect(policy.canSee(scope, row([]))).toBe(false);
+  });
+
+  it('projects the address only to the help desk of a product that knows the contact; for anybody else the field is ABSENT, not empty', () => {
+    const helpDesk = policy.scopeOf(agent([[A, 'AGENT']], [HELP_DESK_A]), HELP_DESKS);
+    const specialist = policy.scopeOf(agent([[A, 'AGENT']], [BILLING_A]), HELP_DESKS);
+    const mixed = policy.scopeOf(agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]), HELP_DESKS);
+    expect(policy.project(helpDesk, row([A]))).toEqual({ id: row([]).id, displayName: 'Ana', companyId: null, email: 'ana@acme.example.com' });
+    const hidden = policy.project(specialist, row([A]));
+    expect(hidden).toEqual({ id: row([]).id, displayName: 'Ana', companyId: null });
+    expect(Object.keys(hidden)).not.toContain('email');
+    expect(Object.keys(policy.project(mixed, row([B])))).not.toContain('email'); // known only where the agent is a specialist
+    expect(policy.project(mixed, row([B, A])).email).toBe('ana@acme.example.com');
+  });
+
+  describe('what a search compares (§3: an address is never compared for a specialist, so the search is no oracle)', () => {
+    const helpDesk = policy.scopeOf(agent([[A, 'AGENT']], [HELP_DESK_A]), HELP_DESKS);
+    const specialist = policy.scopeOf(agent([[A, 'AGENT']], [BILLING_A]), HELP_DESKS);
+
+    it('compares a name and a company for everybody, and the beginning of the address only for the help desk', () => {
+      expect(policy.searchOf(specialist, '  José Pé ')).toEqual({ nameTerms: ['jose', 'pe'], companyText: 'José Pé' });
+      expect(policy.searchOf(helpDesk, '  José Pé ')).toEqual({ nameTerms: ['jose', 'pe'], companyText: 'José Pé', emailPrefix: 'josé pé' });
+    });
+
+    it('compares a text with the shape of an address only with addresses, and only for the help desk; for anybody else it compares nothing', () => {
+      expect(policy.searchOf(helpDesk, 'Ana.Perez@Acme')).toEqual({ nameTerms: [], emailPrefix: 'ana.perez@acme' });
+      expect(policy.searchOf(specialist, 'ana.perez@acme.example.com')).toBeUndefined();
+    });
+
+    it('caps the words of a name compared', () => {
+      expect(policy.searchOf(specialist, 'a b c d e f g')?.nameTerms).toEqual(['a', 'b', 'c', 'd', 'e']);
+    });
+  });
+});

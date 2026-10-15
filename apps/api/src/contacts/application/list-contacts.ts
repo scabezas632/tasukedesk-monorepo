@@ -1,0 +1,71 @@
+import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { contactReadScopeOf } from './contact-read-scope.js';
+import type { ContactReadPolicy, ContactView } from './contact-read.policy.js';
+import type { CompanyReader } from './ports/company.reader.js';
+import type { ContactReader, ContactTextMatch } from './ports/contact.reader.js';
+import type { HelpDeskDirectory } from './ports/help-desk.directory.js';
+
+export interface ListContactsQuery {
+  readonly actor: ActorRef;
+  /** A name, a company or (for the help desk) an address, or the beginning of one. */
+  readonly q?: string;
+  /** Only the contacts of this company: any spelling of its id; what is not an id matches nothing. */
+  readonly companyId?: string;
+  /** Rows per page, 1 to 100; 25 when it is not given. */
+  readonly limit?: number;
+  /** Where the previous page ended: the `nextCursor` it answered. */
+  readonly cursor?: string;
+}
+
+export interface ContactPage {
+  readonly items: readonly ContactView[];
+  /** Where the next page begins, or `null` when this one was the last. */
+  readonly nextCursor: string | null;
+}
+
+/** The most companies a search by a company's name takes: a text that begins more names than this is too short to narrow anything. */
+const MAX_COMPANIES = 50;
+const EMPTY: ContactPage = { items: [], nextCursor: null };
+
+/**
+ * ADR-0057 `ListContacts`: the contacts the products of an agent know, newest first, a page at a time, with a search. The scope and what a search compares are the policy's
+ * (`ContactReadPolicy`) and are part of the query: what the agent may not see is never read. The address is projected per contact, by the policy, and a text a specialist
+ * types with the shape of an address answers an empty page without reading anything. Keyset pages on the id of the contact, which no write changes. It writes nothing.
+ */
+export class ListContacts {
+  constructor(
+    private readonly reader: ContactReader,
+    private readonly companies: CompanyReader,
+    private readonly helpDesks: HelpDeskDirectory,
+    private readonly policy: ContactReadPolicy,
+  ) {}
+
+  async execute(query: ListContactsQuery): Promise<Result<ContactPage, InvalidListQueryError>> {
+    const bounds = pageBounds(query);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const scope = await contactReadScopeOf(query.actor, this.policy, this.helpDesks);
+    if (scope.productIds.length === 0) return Ok(EMPTY); // no role in any product: nothing to read
+
+    let match: ContactTextMatch | undefined;
+    if (query.q !== undefined) {
+      const search = this.policy.searchOf(scope, query.q);
+      if (search === undefined) return Ok(EMPTY); // nothing may be compared: the same answer whatever is stored
+      const companyIds = search.companyText === undefined ? [] : await this.companies.idsByNamePrefix(search.companyText, MAX_COMPANIES);
+      match = { nameTerms: search.nameTerms, companyIds, ...(search.emailPrefix === undefined ? {} : { emailPrefix: search.emailPrefix }) };
+    }
+    const rows = await this.reader.page({
+      productIds: scope.productIds,
+      emailProductIds: scope.helpDeskProductIds,
+      limit: bounds.limit + 1,
+      ...(bounds.after === undefined ? {} : { after: bounds.after }),
+      ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
+      ...(match === undefined ? {} : { match }),
+    });
+    const page = pageOf(rows, bounds.limit);
+    return Ok({ items: page.items.map((row) => this.policy.project(scope, row)), nextCursor: page.nextCursor });
+  }
+}

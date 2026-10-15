@@ -23,12 +23,20 @@ import { ProductsModule } from '../products/products.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
 import type { ContactTicketPresenceReader } from './application/ports/contact-ticket-presence.reader.js';
-import { CUSTOMER_IDENTITY_DIRECTORY } from '../products/products.tokens.js';
+import { CUSTOMER_IDENTITY_DIRECTORY, TEAM_REPOSITORY } from '../products/products.tokens.js';
+import type { TeamRepository } from '../products/domain/team.repository.js';
 import { AddCompanyDomain } from './application/add-company-domain.js';
 import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
 import { ContactAdministrationPolicy } from './application/contact-administration.policy.js';
 import { CreateCompany } from './application/create-company.js';
 import { GetCompany } from './application/get-company.js';
+import { ContactReadPolicy } from './application/contact-read.policy.js';
+import { GetContact } from './application/get-contact.js';
+import { ListContacts } from './application/list-contacts.js';
+import type { ContactReader } from './application/ports/contact.reader.js';
+import type { HelpDeskDirectory } from './application/ports/help-desk.directory.js';
+import { MongoContactReader } from './infrastructure/persistence/mongo-contact.reader.js';
+import { ProductsHelpDeskDirectory } from './infrastructure/products-help-desk.directory.js';
 import { LinkContactToCompany } from './application/link-contact-to-company.js';
 import { ListCompanies } from './application/list-companies.js';
 import type { CompanyReader } from './application/ports/company.reader.js';
@@ -45,11 +53,13 @@ import {
   COMPANY_REPOSITORY,
   CONTACT_KNOWN_PRODUCTS,
   CONTACT_MODEL,
+  CONTACT_READER,
   CONTACT_PROFILE_DIRECTORY,
   CONTACT_REPOSITORY,
   CUSTOMER_IDENTITY_LOOKUP,
   CUSTOMER_TOKEN_VERIFIER,
   FREE_EMAIL_PROVIDERS,
+  HELP_DESK_DIRECTORY,
   TICKET_CONTACT_COMPANY_LINKER,
   TICKET_CONTACT_DIRECTORY,
 } from './contacts.tokens.js';
@@ -175,12 +185,26 @@ class ContactsHandlerRegistration implements OnModuleInit {
     // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
     { provide: CUSTOMER_IDENTITY_LOOKUP, useExisting: CUSTOMER_IDENTITY_DIRECTORY },
     { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
+    // The directory of contacts (ADR-0057): agents read the contacts their products know, the address only as help desk (`ContactReadPolicy`).
+    { provide: CONTACT_READER, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactReader(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
+    { provide: HELP_DESK_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsHelpDeskDirectory(teams), inject: [TEAM_REPOSITORY] },
+    { provide: ContactReadPolicy, useFactory: () => new ContactReadPolicy() },
+    {
+      provide: ListContacts,
+      useFactory: (reader: ContactReader, companies: CompanyReader, helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new ListContacts(reader, companies, helpDesks, policy),
+      inject: [CONTACT_READER, COMPANY_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
+    },
+    {
+      provide: GetContact,
+      useFactory: (reader: ContactReader, presence: ContactTicketPresenceReader, helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new GetContact(reader, presence, helpDesks, policy),
+      inject: [CONTACT_READER, TICKET_CONTACT_PRESENCE_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
+    },
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     ContactsEventRegistration,
     ContactsHandlerRegistration,
   ],
   exports: [
-    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
+    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
   ],

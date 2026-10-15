@@ -17,3 +17,7 @@ export const TICKET_CONTACT_COMPANY_LINKER = Symbol('TicketContactCompanyLinker'
 export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');
 /** `ContactKnownProducts`: records the products that know a contact by its tickets (ADR-0057), for the directory's index. */
 export const CONTACT_KNOWN_PRODUCTS = Symbol('ContactKnownProducts');
+/** `ContactReader`: the read side of the directory of contacts (ADR-0057). */
+export const CONTACT_READER = Symbol('ContactReader');
+/** `HelpDeskDirectory`: which team is a product's help desk (ADR-0025), asked of the products context. */
+export const HELP_DESK_DIRECTORY = Symbol('HelpDeskDirectory');
