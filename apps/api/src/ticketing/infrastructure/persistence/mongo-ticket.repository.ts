@@ -8,14 +8,17 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { isStatusCategory } from '../../../shared/kernel/status-category.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { SLA_CLOCK_STATES } from '../../domain/sla-clock.js';
+import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js';
 import { Ticket } from '../../domain/ticket.js';
+import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { isDiscardReason, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
-import type { TicketDoc } from './ticket.schema.js';
+import type { SlaClockDoc, TicketDoc } from './ticket.schema.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
 const optionalBinary = (id: string | null): TicketDoc['productId'] => (id === null ? null : toBinary(id));
@@ -47,6 +50,19 @@ function originOf(doc: TicketDoc): TicketOrigin | null {
   throw new Error(`The ticket ${fromBinary(doc._id)} has an origin that is not one of the model's: ${origin.kind}`);
 }
 
+function clockOf(doc: TicketDoc, clock: SlaClockDoc): SlaClockSnapshot {
+  if (!SLA_CLOCK_STATES.includes(clock.state as SlaClockState)) throw new Error(`The ticket ${fromBinary(doc._id)} has an SLA clock in a state that is not one of the model's: ${clock.state}`);
+  return { targetMinutes: clock.targetMinutes, elapsedMinutes: clock.elapsedMinutes, state: clock.state as SlaClockState, since: clock.since, dueAt: clock.dueAt ?? null, breachedAt: clock.breachedAt ?? null, metAt: clock.metAt ?? null };
+}
+
+/** A ticket stored before ADR-0058 has no `sla` field: that is no clock. */
+function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
+  const sla = doc.sla ?? null;
+  return sla === null ? null : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution) };
+}
+
+const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
+
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
   origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };
 
@@ -75,6 +91,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
     originalSubject: doc.pii?.originalSubject ?? null, // nor one of before ADR-0043 an original subject: it shows its excerpt
     excerpt: doc.pii?.excerpt ?? '',
+    sla: slaOf(doc),
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -113,6 +130,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
     pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt }, // subject null, never absent: clearing it is an update
+    sla: s.sla === null ? null : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution) },
   };
 }
 

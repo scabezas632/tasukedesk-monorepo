@@ -61,6 +61,23 @@ export interface TicketDoc extends VersionedDoc {
    * that left the field out would keep what the document had). A ticket stored before ADR-0039 has no `pii` at all: that is no subject and no excerpt.
    */
   pii: { subject: string | null; originalSubject?: string | null; excerpt: string };
+  /**
+   * The customer's SLA clocks (ADR-0058): null, never absent, for a ticket without them; a ticket stored before ADR-0058 has no field, which is none. Business
+   * minutes, instants and closed words: nothing personal. `dueAt` is null unless the clock runs, and it is what the inbox will sort and filter by (S5).
+   */
+  sla?: { pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc } | null;
+}
+
+/** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
+export interface SlaClockDoc {
+  targetMinutes: number;
+  elapsedMinutes: number;
+  /** `RUNNING`, `PAUSED` or `STOPPED` (SlaClockState). */
+  state: string;
+  since: Date;
+  dueAt: Date | null;
+  breachedAt: Date | null;
+  metAt: Date | null;
 }
 
 const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
@@ -112,6 +129,28 @@ const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
   { _id: false },
 );
 
+const SlaClockSchema = new Schema<SlaClockDoc>(
+  {
+    targetMinutes: { type: Number, required: true },
+    elapsedMinutes: { type: Number, required: true },
+    state: { type: String, required: true },
+    since: { type: Date, required: true },
+    dueAt: { type: Date, required: false, default: null },
+    breachedAt: { type: Date, required: false, default: null },
+    metAt: { type: Date, required: false, default: null },
+  },
+  { _id: false },
+);
+
+const SlaSchema = new Schema<NonNullable<TicketDoc['sla']>>(
+  {
+    pausedForCustomerReply: { type: Boolean, required: true },
+    firstResponse: { type: SlaClockSchema, required: true },
+    resolution: { type: SlaClockSchema, required: true },
+  },
+  { _id: false },
+);
+
 const ContactSchema = new Schema<TicketDoc['contact']>(
   {
     companyId: { type: Schema.Types.UUID, required: false, default: null },
@@ -148,6 +187,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     messageCount: { type: Number, required: true },
     origin: { type: OriginSchema, required: false, default: null },
     pii: { type: TicketPiiSchema, required: false },
+    sla: { type: SlaSchema, required: false, default: null },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );

@@ -36,6 +36,7 @@ export function aTriageTicket(override: Partial<TicketSnapshot> & { minutes?: nu
     subject: 'Which product is this?',
     originalSubject: 'Which product is this?',
     excerpt: 'I wrote to the general address',
+    sla: null,
     ...rest,
   };
 }

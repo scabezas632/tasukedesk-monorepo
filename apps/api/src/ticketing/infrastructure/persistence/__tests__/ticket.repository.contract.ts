@@ -4,12 +4,14 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { OpenTicketInput } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
+import type { TicketSlaTerms } from '../../../domain/ticket-sla.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
@@ -112,6 +114,36 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expectOk(await world.repository.save(lowered));
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, priority: 'LOW' });
       expect(await world.outboxRows()).toBe(3); // ticket-opened + two priority changes
+    });
+
+    // ADR-0058: the clocks live in the ticket and must reload exactly (fractional minutes and every instant), running, paused and stopped.
+    it('persists the SLA clocks: running with their due instants, then paused with none, with the pause of a marked reply, then met', async () => {
+      const slaTerms: TicketSlaTerms = {
+        calendar: BusinessCalendar.defaultIn('America/Santiago').unwrap(),
+        pauseOnHold: false,
+        targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } },
+      };
+      const ticket = aTicket();
+      expect(ticket.startSlaClocks(slaTerms, ctx)).toBe(true);
+      expectOk(await world.repository.save(ticket));
+      expect((await stored(ticket)).toSnapshot()).toEqual({ ...ticket.toSnapshot(), version: 1 });
+      expect((await stored(ticket)).slaClocks?.resolution.dueAt).toBeInstanceOf(Date);
+
+      const later = { ...ctx, now: new Date('2026-06-01T15:30:20.500Z') }; // a Monday, open in Santiago: 90 minutes and a fraction counted
+      const waiting = await stored(ticket);
+      expectOk(waiting.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.WAITING_CUSTOMER }, later));
+      waiting.pauseSlaUntilCustomerWrites();
+      waiting.keepSlaClocks(slaTerms, later);
+      expectOk(await world.repository.save(waiting));
+      expect((await stored(ticket)).toSnapshot()).toEqual({ ...waiting.toSnapshot(), version: 2 });
+      expect((await stored(ticket)).slaClocks).toMatchObject({ pausedForCustomerReply: true, resolution: { state: 'PAUSED', dueAt: null } });
+
+      const answered = await stored(ticket);
+      answered.replyDelivered(new Date('2026-06-01T15:00:00.000Z'), StatusCategory.WAITING_CUSTOMER);
+      answered.keepSlaClocks(slaTerms, later);
+      expectOk(await world.repository.save(answered));
+      expect((await stored(ticket)).slaClocks?.firstResponse).toMatchObject({ state: 'STOPPED', metAt: new Date('2026-06-01T15:00:00.000Z') });
+      expect((await stored(ticket)).toSnapshot()).toEqual({ ...answered.toSnapshot(), version: 3 });
     });
 
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {

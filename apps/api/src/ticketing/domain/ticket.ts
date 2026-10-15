@@ -6,7 +6,10 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { meetClock, startedClock, steerClock } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
+import { copyTicketSla, slaGoalOf } from './ticket-sla.js';
+import type { TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
@@ -68,6 +71,8 @@ export interface TicketSnapshot {
   originalSubject: string | null;
   /** The first characters of the first customer message (`excerptOf`), kept so that a list can say what the ticket is about. PERSONAL DATA, like the subject. */
   excerpt: string;
+  /** The customer's SLA clocks (ADR-0058), or `null` when the ticket has none (`startSlaClocks`). Kept with the ticket so that they change with it, in its unit of work. */
+  sla: TicketSlaSnapshot | null;
 }
 
 /** What the customer reads as the subject of their ticket (ADR-0043): their own words, the original subject or else the excerpt of their first message. Never the working subject. */
@@ -278,6 +283,7 @@ export class Ticket extends AggregateRoot<string> {
       subject,
       originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
+      sla: null,
     });
     ticket.record(
       eventOf(
@@ -344,6 +350,7 @@ export class Ticket extends AggregateRoot<string> {
       subject,
       originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
+      sla: null,
     });
     ticket.record(
       eventOf(
@@ -705,6 +712,78 @@ export class Ticket extends AggregateRoot<string> {
     return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: current.previous === null ? null : { ...current.previous } };
   }
 
+  /** The customer's SLA clocks (ADR-0058), as a copy; `null` when the ticket has none. */
+  get slaClocks(): TicketSlaSnapshot | null {
+    return copyTicketSla(this.state.sla);
+  }
+
+  /**
+   * The ticket entered a product whose SLA is on (ADR-0058 §8: at its creation, or when it is classified out of triage): both clocks start, counting from the
+   * creation of the ticket (ADR-0018: the time in triage counts) with the targets of its priority, and are brought in line with where the ticket is now.
+   * Whether the product's SLA is on is the caller's to know. A ticket that has clocks already, or is not in a product's workflow, gets none (`false`): a
+   * ticket created before its product's SLA was turned on never gets one, because the clocks only start when a ticket enters a product.
+   */
+  startSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): boolean {
+    if (this.state.sla !== null || this.state.state.type !== TicketStateType.PRODUCT) return false;
+    const targets = terms.targets[this.state.priority];
+    const from = this.state.createdAt;
+    this.state = {
+      ...this.state,
+      sla: { pausedForCustomerReply: false, firstResponse: startedClock(from, targets.firstResponseMinutes, terms.calendar), resolution: startedClock(from, targets.resolutionMinutes, terms.calendar) },
+    };
+    this.keepSlaClocks(terms, ctx);
+    return true;
+  }
+
+  /**
+   * Brings the clocks in line with the ticket at `ctx.now` (ADR-0058 §3, §8), with the targets in force for its priority: the first response is met by the
+   * delivery of the first public reply (`firstResponseAt`, golden rule 4) and is final; otherwise both clocks run, pause or stop as the category of the
+   * status and the marked reply say (`slaGoalOf`), and a stopped resolution is met at the instant it stopped. Every use case that changes what the clocks
+   * depend on calls it before it saves the ticket, so they change in the ticket's own unit of work. Nothing for a ticket without clocks, and nothing for a
+   * discarded one: it is out of the SLA while discarded, and if it is restored its time counts from its creation (ADR-0024).
+   */
+  keepSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): void {
+    const sla = this.state.sla;
+    const place = this.state.state;
+    if (sla === null || place.type !== TicketStateType.PRODUCT) return;
+    const targets = terms.targets[this.state.priority];
+    const goal = slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
+    const { calendar } = terms;
+
+    let firstResponse = sla.firstResponse;
+    if (firstResponse.metAt === null) {
+      const answeredAt = this.state.firstResponseAt;
+      firstResponse = answeredAt === null ? steerClock(firstResponse, goal, targets.firstResponseMinutes, ctx.now, calendar) : meetClock(firstResponse, answeredAt, calendar, targets.firstResponseMinutes);
+    }
+    const resolution =
+      goal !== 'STOP'
+        ? steerClock(sla.resolution, goal, targets.resolutionMinutes, ctx.now, calendar)
+        : sla.resolution.metAt === null
+          ? meetClock(sla.resolution, ctx.now, calendar, targets.resolutionMinutes)
+          : sla.resolution; // SOLVED already, now CLOSED: met when it was solved
+    if (firstResponse !== sla.firstResponse || resolution !== sla.resolution) this.state = { ...this.state, sla: { ...sla, firstResponse, resolution } };
+  }
+
+  /**
+   * ADR-0058 §3 (D11): a reply marked «Esperar respuesta del cliente» reached the customer while the ticket was escalated, so its clocks pause until the
+   * customer writes or the escalation window closes; its status does not change. Whether it was escalated is the caller's to know (another context). `false`
+   * for a ticket without clocks. The clocks follow on the next `keepSlaClocks`.
+   */
+  pauseSlaUntilCustomerWrites(): boolean {
+    const sla = this.state.sla;
+    if (sla === null) return false;
+    if (!sla.pausedForCustomerReply) this.state = { ...this.state, sla: { ...sla, pausedForCustomerReply: true } };
+    return true;
+  }
+
+  /** The customer wrote, or the escalation window closed (ADR-0058 §3): the pause of a marked reply ends. `false` when there was none. */
+  endCustomerReplyPause(): boolean {
+    const sla = this.state.sla;
+    if (sla === null || !sla.pausedForCustomerReply) return false;
+    this.state = { ...this.state, sla: { ...sla, pausedForCustomerReply: false } };
+    return true;
+  }
+
   toSnapshot(): TicketSnapshot {
     return copy({ ...this.state, version: this.version });
   }
@@ -743,5 +822,6 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),
     lastMessageAt: new Date(snapshot.lastMessageAt),
     statusChangedAt: new Date(snapshot.statusChangedAt),
+    sla: copyTicketSla(snapshot.sla ?? null),
   };
 }

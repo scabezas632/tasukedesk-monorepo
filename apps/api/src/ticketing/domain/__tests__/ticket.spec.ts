@@ -87,6 +87,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         subject: null,
         originalSubject: null,
         excerpt: 'My invoice is wrong',
+        sla: null, // no clock until the use case starts them (ADR-0058 §8)
       });
     });
 

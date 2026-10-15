@@ -255,6 +255,14 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot().origin).toBeNull();
   });
 
+  it('loads a ticket stored before ADR-0058, with no clocks field at all, as a ticket without clocks', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-sla');
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { sla: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().slaClocks).toBeNull();
+  });
+
   it('loads a ticket stored before P18, with no instant of its last change of status, as changed when it was created', async () => {
     await reset();
     const ticket = aTicket('ext-before-p18');

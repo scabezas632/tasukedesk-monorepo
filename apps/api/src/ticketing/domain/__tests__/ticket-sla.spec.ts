@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { SlaClockState } from '../sla-clock.js';
+import { Ticket } from '../ticket.js';
+import { TicketNumber } from '../ticket-number.js';
+import type { TicketSlaTerms } from '../ticket-sla.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const NEW = '00000000-0000-7000-8000-0000000000c1';
+const OPEN = '00000000-0000-7000-8000-0000000000c2';
+const WAITING = '00000000-0000-7000-8000-0000000000c3';
+const HOLD = '00000000-0000-7000-8000-0000000000c4';
+const SOLVED = '00000000-0000-7000-8000-0000000000c5';
+const CLOSED = '00000000-0000-7000-8000-0000000000c6';
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+
+const at = (iso: string): Date => new Date(iso);
+// Every minute counts in these tests (the calendar has its own); the clock starts on Thursday Oct 15 2026 at 09:00 UTC.
+const allDay = [{ start: '00:00', end: '24:00' }];
+const calendar = BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: allDay, TUESDAY: allDay, WEDNESDAY: allDay, THURSDAY: allDay, FRIDAY: allDay, SATURDAY: allDay, SUNDAY: allDay } }).unwrap();
+const terms = (override: Partial<TicketSlaTerms> = {}): TicketSlaTerms => ({
+  calendar,
+  pauseOnHold: false,
+  targets: {
+    URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
+    HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
+    NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 },
+    LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 },
+  },
+  ...override,
+});
+
+/** A clock the test sets to the instant of each step. */
+const clock = {
+  current: at('2026-10-15T09:00:00Z'),
+  now(): Date {
+    return new Date(this.current);
+  },
+  set(instant: Date): void {
+    this.current = instant;
+  },
+};
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+const later = (iso: string) => {
+  clock.set(at(iso));
+  return ctx();
+};
+
+function opened(priority = 'NORMAL'): Ticket {
+  clock.set(at('2026-10-15T09:00:00Z'));
+  return expectOk(
+    Ticket.open(
+      {
+        number: expectOk(TicketNumber.of('IBU', 7)),
+        productId: PRODUCT,
+        ownerTeamId: TEAM,
+        statusId: NEW,
+        workflowVersion: 1,
+        source: 'WEB',
+        priority,
+        contactId: CONTACT,
+        contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+        firstMessageId: '00000000-0000-7000-8000-0000000000d1',
+        firstMessageBody: 'Help',
+      },
+      ctx(),
+    ),
+  );
+}
+const move = (ticket: Ticket, statusId: string, statusCategory: StatusCategory, iso: string) => expectOk(ticket.transitionTo({ statusId, statusCategory }, later(iso)));
+const keep = (ticket: Ticket, iso: string, override: Partial<TicketSlaTerms> = {}) => ticket.keepSlaClocks(terms(override), later(iso));
+
+describe('startSlaClocks (ADR-0058 §8: when the ticket enters a product with its SLA on)', () => {
+  it('starts both clocks from the creation of the ticket with the targets of its priority', () => {
+    const ticket = opened('URGENT');
+    expect(ticket.startSlaClocks(terms(), ctx())).toBe(true);
+    expect(ticket.slaClocks).toEqual({
+      pausedForCustomerReply: false,
+      firstResponse: { targetMinutes: 60, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T10:00:00Z'), breachedAt: null, metAt: null },
+      resolution: { targetMinutes: 480, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z'), breachedAt: null, metAt: null },
+    });
+    expect(ticket.toSnapshot().sla).toEqual(ticket.slaClocks);
+  });
+
+  it('a ticket classified out of triage counts from its creation, the time in triage included (ADR-0018)', () => {
+    clock.set(at('2026-10-15T09:00:00Z'));
+    const triaged = expectOk(
+      Ticket.openInTriage(
+        { number: expectOk(TicketNumber.of('TRI', 3)), source: 'EMAIL', contactId: CONTACT, contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null }, firstMessageId: '00000000-0000-7000-8000-0000000000d1', firstMessageBody: 'Help' },
+        ctx(),
+      ),
+    );
+    expect(triaged.startSlaClocks(terms(), ctx())).toBe(false); // no product: no clock
+    expectOk(triaged.triage({ productId: PRODUCT, ownerTeamId: TEAM, statusId: NEW, workflowVersion: 1 }, later('2026-10-15T11:00:00Z')));
+    expect(triaged.startSlaClocks(terms(), later('2026-10-15T11:00:00Z'))).toBe(true);
+    expect(triaged.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z') });
+  });
+
+  it('never starts twice, and a ticket that was not in a status counting time starts paused (a late start keeps the time it counted)', () => {
+    const ticket = opened();
+    expect(ticket.startSlaClocks(terms(), ctx())).toBe(true);
+    expect(ticket.startSlaClocks(terms(), later('2026-10-15T12:00:00Z'))).toBe(false);
+    const waiting = opened();
+    move(waiting, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T10:00:00Z');
+    waiting.startSlaClocks(terms(), later('2026-10-15T10:30:00Z'));
+    expect(waiting.slaClocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 90, dueAt: null });
+  });
+});
+
+describe('keepSlaClocks: pauses and stops by status CATEGORY (golden rule 5, ADR-0058 §3, §8)', () => {
+  const started = (priority = 'NORMAL') => {
+    const ticket = opened(priority);
+    ticket.startSlaClocks(terms(), ctx());
+    return ticket;
+  };
+
+  it.each([
+    [StatusCategory.NEW, false, 'RUNNING'],
+    [StatusCategory.OPEN, false, 'RUNNING'],
+    [StatusCategory.WAITING_CUSTOMER, false, 'PAUSED'],
+    [StatusCategory.WAITING_CUSTOMER, true, 'PAUSED'],
+    [StatusCategory.ON_HOLD, false, 'RUNNING'],
+    [StatusCategory.ON_HOLD, true, 'PAUSED'],
+    [StatusCategory.SOLVED, false, 'STOPPED'],
+    [StatusCategory.CLOSED, false, 'STOPPED'],
+  ] as const)('category %s with pauseOnHold %s: both clocks %s', (category, pauseOnHold, state) => {
+    const ticket = started();
+    const target = { NEW, OPEN, WAITING_CUSTOMER: WAITING, ON_HOLD: HOLD, SOLVED, CLOSED }[category];
+    if (category !== StatusCategory.NEW) move(ticket, target, category, '2026-10-15T10:00:00Z');
+    keep(ticket, '2026-10-15T10:00:00Z', { pauseOnHold });
+    expect([ticket.slaClocks?.firstResponse.state, ticket.slaClocks?.resolution.state]).toEqual([state, state]);
+    if (state !== 'RUNNING') expect(ticket.slaClocks?.resolution).toMatchObject({ elapsedMinutes: 60, dueAt: null });
+  });
+
+  it('a pause does not count, and the clock resumes with what it had: open → waiting → customer writes', () => {
+    const ticket = started();
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T10:00:00Z');
+    keep(ticket, '2026-10-15T10:00:00Z');
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T14:00:00Z');
+    keep(ticket, '2026-10-15T14:00:00Z');
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 60, since: at('2026-10-15T14:00:00Z'), dueAt: at('2026-10-16T16:00:00Z') });
+  });
+
+  it('SOLVED stops the resolution as met; a reopen resumes it with the time it had; CLOSED is final', () => {
+    const ticket = started();
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T11:00:00Z');
+    keep(ticket, '2026-10-15T11:00:00Z');
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'STOPPED', elapsedMinutes: 120, metAt: at('2026-10-15T11:00:00Z') });
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'STOPPED', elapsedMinutes: 120, metAt: null }); // solved without a reply: not met
+    expectOk(ticket.reopen({ statusId: OPEN, statusCategory: StatusCategory.OPEN }, { messageId: '00000000-0000-7000-8000-0000000000d2' }, later('2026-10-15T13:00:00Z')));
+    keep(ticket, '2026-10-15T13:00:00Z');
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 120, metAt: null, dueAt: at('2026-10-16T14:00:00Z') });
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', elapsedMinutes: 120 });
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T14:00:00Z');
+    keep(ticket, '2026-10-15T14:00:00Z');
+    move(ticket, CLOSED, StatusCategory.CLOSED, '2026-10-15T15:00:00Z');
+    keep(ticket, '2026-10-15T15:00:00Z');
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'STOPPED', elapsedMinutes: 180, metAt: at('2026-10-15T14:00:00Z') });
+  });
+
+  it('the first response is met on the delivery of the first public reply (golden rule 4), counted up to the delivery, and is final', () => {
+    const ticket = started();
+    expect(ticket.replyDelivered(at('2026-10-15T09:40:00Z'), StatusCategory.NEW)).toBe(true);
+    expectOk(ticket.awaitCustomer({ statusId: WAITING, statusCategory: StatusCategory.WAITING_CUSTOMER }, { deliveredAt: at('2026-10-15T09:40:00Z'), customerWroteSince: false }, later('2026-10-15T09:41:00Z')));
+    keep(ticket, '2026-10-15T09:41:00Z');
+    expect(ticket.slaClocks?.firstResponse).toEqual({ targetMinutes: 480, elapsedMinutes: 40, state: 'STOPPED', since: at('2026-10-15T09:40:00Z'), dueAt: null, breachedAt: null, metAt: at('2026-10-15T09:40:00Z') });
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 41 });
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T12:00:00Z');
+    keep(ticket, '2026-10-15T12:00:00Z', { targets: { ...terms().targets, NORMAL: { firstResponseMinutes: 5, resolutionMinutes: 1620 } } });
+    expect(ticket.slaClocks?.firstResponse.metAt).toEqual(at('2026-10-15T09:40:00Z'));
+    expect(ticket.slaClocks?.firstResponse.state).toBe(SlaClockState.STOPPED);
+  });
+
+  it('a priority change recalculates both targets from the start of the clocks; the elapsed time does not change (ADR-0058 §8)', () => {
+    const ticket = started('NORMAL');
+    expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, later('2026-10-15T09:30:00Z')));
+    keep(ticket, '2026-10-15T09:30:00Z');
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ targetMinutes: 60, elapsedMinutes: 30, dueAt: at('2026-10-15T10:00:00Z') });
+    expect(ticket.slaClocks?.resolution).toMatchObject({ targetMinutes: 480, elapsedMinutes: 30, dueAt: at('2026-10-15T17:00:00Z') });
+  });
+
+  it('touches nothing on a ticket without clocks, and leaves the clocks of a discarded ticket as they are (its time counts if restored, ADR-0024)', () => {
+    const plain = opened();
+    plain.keepSlaClocks(terms(), later('2026-10-15T10:00:00Z'));
+    expect(plain.slaClocks).toBeNull();
+    const discarded = started();
+    const before = discarded.slaClocks;
+    expectOk(discarded.discard('SPAM', later('2026-10-15T10:00:00Z')));
+    keep(discarded, '2026-10-15T11:00:00Z');
+    expect(discarded.slaClocks).toEqual(before);
+  });
+});
+
+describe('the reply marked «Esperar respuesta del cliente» (ADR-0058 §3, D11)', () => {
+  const escalated = () => {
+    const ticket = opened();
+    ticket.startSlaClocks(terms(), ctx());
+    move(ticket, HOLD, StatusCategory.ON_HOLD, '2026-10-15T10:00:00Z');
+    keep(ticket, '2026-10-15T10:00:00Z');
+    return ticket;
+  };
+
+  it('pauses both clocks while the ticket stays escalated, whatever its category, until the customer writes', () => {
+    const ticket = escalated();
+    expect(ticket.pauseSlaUntilCustomerWrites()).toBe(true);
+    keep(ticket, '2026-10-15T11:00:00Z');
+    expect(ticket.slaClocks).toMatchObject({ pausedForCustomerReply: true, firstResponse: { state: 'PAUSED', elapsedMinutes: 120 }, resolution: { state: 'PAUSED', elapsedMinutes: 120 } });
+    expect(ticket.ticketState).toMatchObject({ statusId: HOLD }); // the status does not change
+    expect(ticket.endCustomerReplyPause()).toBe(true);
+    keep(ticket, '2026-10-15T15:00:00Z');
+    expect(ticket.slaClocks).toMatchObject({ pausedForCustomerReply: false, resolution: { state: 'RUNNING', elapsedMinutes: 120, since: at('2026-10-15T15:00:00Z') } });
+  });
+
+  it('marks nothing on a ticket without clocks, and ending a pause that is not there changes nothing', () => {
+    expect(opened().pauseSlaUntilCustomerWrites()).toBe(false);
+    expect(escalated().endCustomerReplyPause()).toBe(false);
+  });
+
+  it('a snapshot keeps the clocks as copies: changing what it returned changes nothing', () => {
+    const ticket = escalated();
+    const snapshot = ticket.toSnapshot();
+    (snapshot.sla?.resolution.since as Date).setTime(0);
+    expect(ticket.slaClocks?.resolution.since).toEqual(at('2026-10-15T09:00:00Z')); // running since the creation: ON_HOLD does not pause it by default
+    expect(Ticket.fromSnapshot(ticket.toSnapshot()).toSnapshot()).toEqual(ticket.toSnapshot());
+  });
+});
