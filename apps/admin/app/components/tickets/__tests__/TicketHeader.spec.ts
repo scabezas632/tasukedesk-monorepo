@@ -19,6 +19,40 @@ const NuxtLink = defineComponent({
 const header = (overrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
   mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
 
+// ADR-0057: the name of the customer opens their page in the contacts directory, by id; the link names who it opens and carries nothing personal in its address.
+describe('the customer of the ticket', () => {
+  it('links the name to the page of the contact, by id, and says whom it opens', () => {
+    const wrapper = header();
+    const link = wrapper.get('[data-part="contact"] a[data-part="contact-link"]');
+    expect(link.text()).toBe('Jane Customer');
+    expect(link.attributes('href')).toBe('/contacts/ct1');
+    expect(link.attributes('aria-label')).toBe(es.tickets.detail.openContactOf.replace('{name}', 'Jane Customer'));
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
+  });
+
+  it('links the company after the name to the page of the company, by id, and says which company it opens', () => {
+    const wrapper = header();
+    const link = wrapper.get('[data-part="contact"] a[data-part="company-link"]');
+    expect(link.text()).toBe('Acme');
+    expect(link.attributes('href')).toBe('/companies/c1');
+    expect(link.attributes('aria-label')).toBe(es.tickets.detail.openCompanyOf.replace('{name}', 'Acme'));
+  });
+
+  it('links no company when the ticket has none, or one the directory cannot name, and keeps the way to link one', () => {
+    const none = header({ contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: null } }, { canLinkCompany: true });
+    expect(none.find('[data-part="company-link"]').exists()).toBe(false);
+    expect(none.find('[data-part="link-company"]').exists()).toBe(true);
+    const unknown = header({ contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'gone' } });
+    expect(unknown.find('[data-part="company-link"]').exists()).toBe(false);
+    expect(unknown.get('[data-part="contact"]').text()).toBe('Jane Customer · —');
+  });
+
+  it('puts nothing but the id of the contact in the address of the link', () => {
+    const link = header().get('[data-part="contact-link"]');
+    expect(link.attributes('href')).not.toMatch(/@|Jane/);
+  });
+});
+
 describe('linking the customer to a company from the header', () => {
   it('offers it by the contact when the agent may, naming the customer for a screen reader, and asks the page to open it', async () => {
     const wrapper = header({}, { canLinkCompany: true });

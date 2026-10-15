@@ -247,6 +247,8 @@
       "subjectHint": "Solo lo ve el equipo. Si lo dejas vacío se muestra el inicio del primer mensaje.",
       "customerSubject": "Asunto del cliente",
       "contact": "Contacto",
+      "openContactOf": "Abrir la ficha de {name}",
+      "openCompanyOf": "Abrir la empresa {name}",
       "topic": "Tema",
       "team": "Equipo",
       "assignee": "Asignado a",

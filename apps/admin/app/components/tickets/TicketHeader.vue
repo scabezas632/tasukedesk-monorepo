@@ -30,7 +30,11 @@ const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
 /** What the customer reads as the subject (ADR-0043): their own words, never the rewrite. Shown only when it differs from the title above. */
 const customerSubject = computed(() => props.ticket.originalSubject ?? props.ticket.excerpt);
 const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
-const contact = computed(() => (company.value === undefined ? props.ticket.contact.displayName : `${props.ticket.contact.displayName} · ${company.value}`));
+/**
+ * The customer on one line: the name links to their page in the contacts directory (ADR-0057), the company after it to the page of the company, each with its history of tickets. A company
+ * the directory cannot name is a dash, with no link.
+ */
+const companyName = computed(() => (props.ticket.contact.companyId == null ? undefined : props.lookup.companyName(props.ticket.contact.companyId)));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
 /** ADR-0042: the whole path of the topic («Aplicación Mobile › Problema de Login»). */
 const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPath(props.ticket.topicId)?.join(t('common.pathSeparator')), t('inbox.row.noTopic')));
@@ -173,7 +177,18 @@ defineExpose({ settle });
         <div>
           <dt>{{ t('tickets.detail.contact') }}</dt>
           <dd class="head__who">
-            <span data-part="contact">{{ contact }}</span>
+            <span data-part="contact"><NuxtLink
+              class="head__contact-link"
+              data-part="contact-link"
+              :to="`/contacts/${ticket.contact.contactId}`"
+              :aria-label="t('tickets.detail.openContactOf', { name: ticket.contact.displayName })"
+            >{{ ticket.contact.displayName }}</NuxtLink><template v-if="company !== undefined"> · <NuxtLink
+              v-if="companyName !== undefined"
+              class="head__contact-link"
+              data-part="company-link"
+              :to="`/companies/${ticket.contact.companyId}`"
+              :aria-label="t('tickets.detail.openCompanyOf', { name: companyName })"
+            >{{ companyName }}</NuxtLink><template v-else>{{ company }}</template></template></span>
             <UiButton
               v-if="canLinkCompany"
               variant="link"
@@ -331,6 +346,13 @@ defineExpose({ settle });
 }
 
 /* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then the facts in two columns (the priority only for who cannot change it: the select below says it to who can). */
+.head__contact-link {
+  color: var(--color-action);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
 .head__contact,
 .head__grid {
   margin: 0;

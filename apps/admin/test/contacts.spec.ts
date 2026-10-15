@@ -25,10 +25,11 @@ async function searchFor(page: Page, text: string): Promise<void> {
 }
 
 test.describe('the contacts directory', () => {
-  test('a help desk agent finds a contact by name and by e-mail, sees the e-mail, and opens their page with their tickets @critical', async ({ page }) => {
+  test('a help desk agent finds a contact by name and by e-mail, sees the e-mail, opens their page with their tickets, and goes from a ticket to its contact and company @critical', async ({ page }) => {
     const world = await seedWorkspace();
+    const registered = await (await platformAdminClient()).companiesRead(world.company);
     const name = `Valentina Ríos ${tag()}`;
-    const email = `vrios-${tag()}@customers.example.test`;
+    const email = `vrios-${tag()}@${registered.domains[0] ?? ''}`; // an address of the company's domain: the contact joins it
     const ticket = await world.openTicket({ body: 'No puedo exportar', subject: 'Exportar obras', requester: email, requesterName: name });
     await world.openTicket({ body: 'Otra consulta', subject: 'Otra persona', requester: `ana-${tag()}@customers.example.test`, requesterName: 'Ana Otra' });
     const urls = requestedUrls(page);
@@ -60,6 +61,23 @@ test.describe('the contacts directory', () => {
       await expect(row(page, ticket.number)).toContainText('Exportar obras');
       await row(page, ticket.number).getByRole('link', { name: ticket.number }).click();
       await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(ticket.number);
+    });
+
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    await test.step('from the ticket, the name of the customer opens the page of the contact, whose history has the ticket', async () => {
+      await detail.getByRole('link', { name: message('tickets.detail.openContactOf', { name }) }).click();
+      await expect(page).toHaveURL(/\/contacts\/[0-9a-f-]+$/);
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+      await expect(row(page, ticket.number)).toBeVisible();
+    });
+
+    await test.step('from the ticket, the company of the customer opens the page of the company, whose history has the ticket', async () => {
+      await row(page, ticket.number).getByRole('link', { name: ticket.number }).click();
+      await expect(detail.locator('[data-part="number"]')).toHaveText(ticket.number);
+      await detail.getByRole('link', { name: message('tickets.detail.openCompanyOf', { name: registered.name }) }).click();
+      await expect(page).toHaveURL(new RegExp(`/companies/${world.company}$`));
+      await expect(page.getByRole('heading', { name: registered.name, level: 1 })).toBeVisible();
+      await expect(row(page, ticket.number)).toBeVisible();
     });
 
     expect(carries(urls, 'valentina'), 'the text of a search travelled in an address').toEqual([]);
