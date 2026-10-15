@@ -10,7 +10,11 @@ import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '.
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import { SlaNoticeTasks } from '../../src/ticketing/application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
+import type { Scheduler } from '../../src/shared/application/scheduler.js';
+import { InMemoryScheduler } from '../in-memory/in-memory-scheduler.js';
+import { FakeIdGenerator } from './fake-id-generator.js';
 import { FakeAppLogger } from './fake-app-logger.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
@@ -355,5 +359,9 @@ export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms 
   };
 }
 
-/** A `TicketSlaKeeper` over `terms`; by default over a directory that knows no product, so no ticket gets a clock. */
-export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory()): TicketSlaKeeper => new TicketSlaKeeper(terms, new FakeAppLogger());
+/**
+ * A `TicketSlaKeeper` over `terms`; by default over a directory that knows no product, so no ticket gets a clock. Its notice tasks go to `scheduler`, by
+ * default one of its own that nobody reads.
+ */
+export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory(), scheduler: Scheduler = new InMemoryScheduler(new FakeIdGenerator())): TicketSlaKeeper =>
+  new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(scheduler));

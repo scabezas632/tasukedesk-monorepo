@@ -81,10 +81,13 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
+import { NoteSlaNotice } from './application/note-sla-notice.js';
+import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
 import { RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
+import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
 import type { SlaTermsDirectory } from './application/ports/sla-terms.directory.js';
 import { ProductSlaTermsDirectory } from './infrastructure/product-sla-terms.directory.js';
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
@@ -160,6 +163,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
+    @Inject(NoteSlaNotice) private readonly slaNotice: NoteSlaNotice,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
@@ -180,6 +184,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0059 §3: a change of a product's calendar moves the due instants of its running SLA clocks, in the background.
     this.events.register(new SlaConfiguredHandler(this.scheduler));
     this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute, this.clock));
+    // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.
+    this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -254,10 +260,21 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
     { provide: TICKET_SLA_TERMS_DIRECTORY, useFactory: (reader: ProductSlaReader) => new ProductSlaTermsDirectory(reader), inject: [PRODUCT_SLA_READER] },
-    { provide: TicketSlaKeeper, useFactory: (terms: SlaTermsDirectory) => new TicketSlaKeeper(terms, new NestAppLogger(TicketSlaKeeper.name)), inject: [TICKET_SLA_TERMS_DIRECTORY] },
+    { provide: SlaNoticeTasks, useFactory: (scheduler: Scheduler) => new SlaNoticeTasks(scheduler), inject: [SCHEDULER] },
+    {
+      provide: TicketSlaKeeper,
+      useFactory: (terms: SlaTermsDirectory, notices: SlaNoticeTasks) => new TicketSlaKeeper(terms, new NestAppLogger(TicketSlaKeeper.name), notices),
+      inject: [TICKET_SLA_TERMS_DIRECTORY, SlaNoticeTasks],
+    },
     {
       provide: RecomputeSlaDueInstants,
-      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
+      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, notices: SlaNoticeTasks) =>
+        new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, notices, logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
+      inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SlaNoticeTasks],
+    },
+    {
+      provide: NoteSlaNotice,
+      useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new NoteSlaNotice({ tickets, terms, unitOfWork, contexts }),
       inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {

@@ -1,6 +1,6 @@
 import type { BusinessCalendar } from '../../shared/kernel/business-calendar.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import { calendarAcross } from './sla-clock.js';
+import { atRiskFrom, calendarAcross, SlaClockState } from './sla-clock.js';
 import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from './sla-clock.js';
 import type { TicketPriority } from './ticket-vocabulary.js';
 
@@ -43,6 +43,53 @@ export interface TicketSlaSnapshot {
   readonly pausedForCustomerReply: boolean;
   readonly firstResponse: SlaClockSnapshot;
   readonly resolution: SlaClockSnapshot;
+  /**
+   * ADR-0058 §5: the notices already handled (`SlaNoticeKey`), each at most once in the life of the ticket: a clock that pauses and is at risk again, a
+   * reopened ticket or a priority change never repeat one. Empty for a ticket stored before them.
+   */
+  readonly noticesSent: readonly SlaNoticeKey[];
+}
+
+/** The two customer clocks of a ticket (ADR-0058 §1), as notices and the API name them. */
+export const SlaClockName = {
+  FIRST_RESPONSE: 'FIRST_RESPONSE',
+  RESOLUTION: 'RESOLUTION',
+} as const;
+export type SlaClockName = (typeof SlaClockName)[keyof typeof SlaClockName];
+
+/** ADR-0058 §5: a clock enters its last quarter (at risk), or reaches its target (breached). */
+export const SlaNoticeKind = {
+  AT_RISK: 'AT_RISK',
+  BREACHED: 'BREACHED',
+} as const;
+export type SlaNoticeKind = (typeof SlaNoticeKind)[keyof typeof SlaNoticeKind];
+
+export interface SlaNotice {
+  readonly clock: SlaClockName;
+  readonly kind: SlaNoticeKind;
+}
+
+/** How a handled notice is kept on the ticket: `FIRST_RESPONSE.AT_RISK`. */
+export type SlaNoticeKey = `${SlaClockName}.${SlaNoticeKind}`;
+export const slaNoticeKeyOf = (notice: SlaNotice): SlaNoticeKey => `${notice.clock}.${notice.kind}`;
+
+/** Every notice a ticket can get: two per clock. */
+export const SLA_NOTICES: readonly SlaNotice[] = Object.freeze(
+  Object.values(SlaClockName).flatMap((clock) => Object.values(SlaNoticeKind).map((kind) => ({ clock, kind }))),
+);
+
+export const slaClockOf = (sla: TicketSlaSnapshot, clock: SlaClockName): SlaClockSnapshot => (clock === SlaClockName.FIRST_RESPONSE ? sla.firstResponse : sla.resolution);
+
+/**
+ * ADR-0058 §5: the instant a notice is due, while the clock it watches RUNS and the ticket did not get it yet: at risk when a quarter of the target is left
+ * (`atRiskFrom`), breached at the due instant. `null` otherwise (paused, met or stopped, already handled, or no clocks): nothing to schedule. A breached
+ * clock that runs again is due when it breached, so its notice, if it was never handled, is due at once.
+ */
+export function slaNoticeInstantOf(sla: TicketSlaSnapshot | null, notice: SlaNotice, calendar: ClockCalendar): Date | null {
+  if (sla === null || sla.noticesSent.includes(slaNoticeKeyOf(notice))) return null;
+  const clock = slaClockOf(sla, notice.clock);
+  if (clock.state !== SlaClockState.RUNNING) return null;
+  return notice.kind === SlaNoticeKind.AT_RISK ? atRiskFrom(clock, calendar) : clock.dueAt;
 }
 
 /**
@@ -75,5 +122,7 @@ function copyClock(clock: SlaClockSnapshot): SlaClockSnapshot {
 }
 
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
-  return sla === null ? null : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution) };
+  return sla === null
+    ? null
+    : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent] };
 }

@@ -65,7 +65,8 @@ export interface TicketDoc extends VersionedDoc {
    * The customer's SLA clocks (ADR-0058): null, never absent, for a ticket without them; a ticket stored before ADR-0058 has no field, which is none. Business
    * minutes, instants and closed words: nothing personal. `dueAt` is null unless the clock runs, and it is what the inbox will sort and filter by (S5).
    */
-  sla?: { pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc } | null;
+  /** `noticesSent` is absent on a ticket stored before the SLA notices (ADR-0058 §5): none handled. */
+  sla?: { pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc; noticesSent?: string[] } | null;
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -147,6 +148,7 @@ const SlaSchema = new Schema<NonNullable<TicketDoc['sla']>>(
     pausedForCustomerReply: { type: Boolean, required: true },
     firstResponse: { type: SlaClockSchema, required: true },
     resolution: { type: SlaClockSchema, required: true },
+    noticesSent: { type: [String], required: false, default: undefined },
   },
   { _id: false },
 );

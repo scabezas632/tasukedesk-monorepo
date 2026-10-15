@@ -6,11 +6,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { meetClock, rebaseClock, startedClock, steerClock } from './sla-clock.js';
+import { meetClock, rebaseClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
-import { clockCalendarOf, copyTicketSla, lastCalendarChangeOf, slaGoalOf } from './ticket-sla.js';
-import type { TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
+import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
@@ -147,6 +147,16 @@ export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
 export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
+/** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
+export const SLA_AT_RISK = 'ticketing.sla-at-risk';
+export const SLA_BREACHED = 'ticketing.sla-breached';
+
+/**
+ * What became of a notice the scheduler asked for (`noteSlaNotice`): `SENT` recorded its event; `SUPPRESSED` handled it without one (an at-risk notice of a
+ * clock that already breached); `NOT_DUE` is a task that ran early (the clock moved while it ran), due at `dueAt`; `NONE` is a stale task (the clock is not
+ * running, the notice was handled, or the ticket has no clocks).
+ */
+export type SlaNoticeOutcome = { readonly outcome: 'SENT' } | { readonly outcome: 'SUPPRESSED' } | { readonly outcome: 'NOT_DUE'; readonly dueAt: Date } | { readonly outcome: 'NONE' };
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -731,7 +741,12 @@ export class Ticket extends AggregateRoot<string> {
     const calendar = clockCalendarOf(terms);
     this.state = {
       ...this.state,
-      sla: { pausedForCustomerReply: false, firstResponse: startedClock(from, targets.firstResponseMinutes, calendar), resolution: startedClock(from, targets.resolutionMinutes, calendar) },
+      sla: {
+        pausedForCustomerReply: false,
+        firstResponse: startedClock(from, targets.firstResponseMinutes, calendar),
+        resolution: startedClock(from, targets.resolutionMinutes, calendar),
+        noticesSent: [],
+      },
     };
     this.keepSlaClocks(terms, ctx);
     return true;
@@ -818,6 +833,26 @@ export class Ticket extends AggregateRoot<string> {
     if (sla === null || !sla.pausedForCustomerReply) return false;
     this.state = { ...this.state, sla: { ...sla, pausedForCustomerReply: false } };
     return true;
+  }
+
+  /**
+   * ADR-0058 §5: the scheduler says a notice of a clock is due. It is checked again against the clock as it is now, so a task that outlived a change does
+   * nothing (`NONE`) or runs early (`NOT_DUE`). A due notice is kept on the ticket, so it is never repeated, and records `ticketing.sla-at-risk` or
+   * `ticketing.sla-breached`, which the notifications context turns into notices. An at-risk notice of a clock that already breached is only kept: the breach
+   * notice says more.
+   */
+  noteSlaNotice(notice: SlaNotice, terms: TicketSlaTerms, ctx: DomainContext): SlaNoticeOutcome {
+    const sla = this.state.sla;
+    const productId = this.state.productId;
+    const calendar = clockCalendarOf(terms);
+    const dueAt = slaNoticeInstantOf(sla, notice, calendar);
+    if (sla === null || productId === null || dueAt === null) return { outcome: 'NONE' };
+    if (dueAt > ctx.now) return { outcome: 'NOT_DUE', dueAt };
+    this.state = { ...this.state, sla: { ...sla, noticesSent: [...sla.noticesSent, slaNoticeKeyOf(notice)] } };
+    if (notice.kind === SlaNoticeKind.AT_RISK && standingOf(slaClockOf(sla, notice.clock), ctx.now, calendar) === SlaStanding.BREACHED) return { outcome: 'SUPPRESSED' };
+    const type = notice.kind === SlaNoticeKind.AT_RISK ? SLA_AT_RISK : SLA_BREACHED;
+    this.record(eventOf(type, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, clock: notice.clock }, ctx));
+    return { outcome: 'SENT' };
   }
 
   toSnapshot(): TicketSnapshot {

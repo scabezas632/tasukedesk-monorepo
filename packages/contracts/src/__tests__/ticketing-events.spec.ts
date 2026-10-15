@@ -36,6 +36,9 @@ const valid = {
   'ticketing.acknowledgement-sent': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.not-support-notice-sent': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.escalation-notice-sent': { ticketId: TICKET, productId: PRODUCT },
+  // ADR-0058 §5: a customer clock of the ticket entered its last quarter, or reached its target: which clock, never a word of the ticket.
+  'ticketing.sla-at-risk': { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' },
+  'ticketing.sla-breached': { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -277,5 +280,12 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
 
   it('refuses an assignment to nobody: unassigning is not an event of this slice', () => {
     expect(ticketingEventSchemas['ticketing.ticket-assigned'].safeParse({ ...valid['ticketing.ticket-assigned'], to: null }).success).toBe(false);
+  });
+
+  it('sla-at-risk and sla-breached name one of the two customer clocks, and refuse anything else (golden rule 7)', () => {
+    for (const type of ['ticketing.sla-at-risk', 'ticketing.sla-breached'] as const) {
+      expect(ticketingEventSchemas[type].safeParse({ ticketId: TICKET, productId: PRODUCT, clock: 'TAKE' }).success).toBe(false);
+      expect(ticketingEventSchemas[type].safeParse({ ...valid[type], number: 'IBU-7' }).success).toBe(false);
+    }
   });
 });

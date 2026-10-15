@@ -1,7 +1,9 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { Ticket } from '../domain/ticket.js';
+import { clockCalendarOf } from '../domain/ticket-sla.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
+import type { SlaNoticeTasks } from './sla-notice-tasks.js';
 
 /**
  * Runs the customer's SLA clocks of a ticket (ADR-0058) inside the unit of work of the use case that changed it, so that a clock and the change that moved it
@@ -13,11 +15,14 @@ import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.direc
  * - `keep`: anything the clocks follow may have changed (the status category, a discard or restore, a delivered reply, the pause of a marked reply): they
  *   are brought in line at `ctx.now`, each with the target it started with (ADR-0059 §2). The SLA of a product turned off later does not stop the clocks its tickets have:
  *   whether they are shown is the reader's to decide (§8: no badge for a product with the SLA off).
+ *
+ * Each of them then brings the at-risk and breach tasks of the ticket in line with its clocks (ADR-0058 §5, `SlaNoticeTasks`), in the same unit of work.
  */
 export class TicketSlaKeeper {
   constructor(
     private readonly terms: SlaTermsDirectory,
     private readonly logger: AppLogger,
+    private readonly notices: SlaNoticeTasks,
   ) {}
 
   async start(ticket: Ticket, ctx: DomainContext): Promise<void> {
@@ -26,18 +31,26 @@ export class TicketSlaKeeper {
     if (found.isNone()) return;
     const terms = found.unwrap();
     // ADR-0059 §1: only a ticket CREATED while the product's SLA was on, whichever way it enters the product (a ticket of triage included).
-    if (terms.enabled && terms.enabledAt !== null && ticket.toSnapshot().createdAt >= terms.enabledAt) ticket.startSlaClocks(terms, ctx);
+    if (terms.enabled && terms.enabledAt !== null && ticket.toSnapshot().createdAt >= terms.enabledAt && ticket.startSlaClocks(terms, ctx)) {
+      await this.notices.follow(ticket.id, null, ticket.slaClocks, clockCalendarOf(terms));
+    }
   }
 
   /** ADR-0059 §2: the priority changed, so the clocks take the targets in force now for the new priority (and keep them from then on). */
   async recalculate(ticket: Ticket, ctx: DomainContext): Promise<void> {
     const terms = await this.termsFor(ticket);
-    if (terms !== undefined) ticket.recalculateSlaTargets(terms, ctx);
+    if (terms === undefined) return;
+    const before = ticket.slaClocks;
+    ticket.recalculateSlaTargets(terms, ctx);
+    await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }
 
   async keep(ticket: Ticket, ctx: DomainContext): Promise<void> {
     const terms = await this.termsFor(ticket);
-    if (terms !== undefined) ticket.keepSlaClocks(terms, ctx);
+    if (terms === undefined) return;
+    const before = ticket.slaClocks;
+    ticket.keepSlaClocks(terms, ctx);
+    await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }
 
   /** The terms of a ticket that has clocks; `undefined` for one without. */

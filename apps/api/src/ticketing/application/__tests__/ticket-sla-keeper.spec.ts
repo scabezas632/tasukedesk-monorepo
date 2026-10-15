@@ -9,6 +9,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { SLA_NOTICE_TASK, SlaNoticeTasks } from '../sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../ticket-sla-keeper.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -40,7 +42,7 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
   let keeper: TicketSlaKeeper;
   beforeEach(() => {
     terms = new FakeSlaTermsDirectory();
-    keeper = new TicketSlaKeeper(terms, new FakeAppLogger());
+    keeper = new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(new InMemoryScheduler(new FakeIdGenerator())));
   });
 
   it('starts the clocks of a ticket that enters a product whose SLA is on', async () => {
@@ -56,7 +58,7 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
     await keeper.start(off, ctx());
     expect(off.slaClocks).toBeNull();
     const unknown = aTicket();
-    await new TicketSlaKeeper(new FakeSlaTermsDirectory(), new FakeAppLogger()).start(unknown, ctx());
+    await new TicketSlaKeeper(new FakeSlaTermsDirectory(), new FakeAppLogger(), new SlaNoticeTasks(new InMemoryScheduler(new FakeIdGenerator()))).start(unknown, ctx());
     expect(unknown.slaClocks).toBeNull();
   });
 
@@ -106,10 +108,10 @@ describe('TicketSlaKeeper when the product answers no SLA for a ticket that has 
     const terms = new FakeSlaTermsDirectory();
     terms.configure(PRODUCT, slaOn());
     const ticket = aTicket();
-    await new TicketSlaKeeper(terms, new FakeAppLogger()).start(ticket, ctx());
+    await new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(new InMemoryScheduler(new FakeIdGenerator()))).start(ticket, ctx());
     const before = ticket.slaClocks;
     const logger = new FakeAppLogger();
-    const lost = new TicketSlaKeeper(new FakeSlaTermsDirectory(), logger);
+    const lost = new TicketSlaKeeper(new FakeSlaTermsDirectory(), logger, new SlaNoticeTasks(new InMemoryScheduler(new FakeIdGenerator())));
     await lost.keep(ticket, ctx());
     await lost.recalculate(ticket, ctx());
     expect(ticket.slaClocks).toEqual(before);
@@ -117,5 +119,80 @@ describe('TicketSlaKeeper when the product answers no SLA for a ticket that has 
       { event: 'ticket_sla_terms_missing', fields: { ticketId: ticket.id, productId: PRODUCT } },
       { event: 'ticket_sla_terms_missing', fields: { ticketId: ticket.id, productId: PRODUCT } },
     ]);
+  });
+});
+
+/**
+ * ADR-0058 §5: every running clock has an at-risk task and a breach task in the scheduler, one per ticket, clock and kind (the dedupe key). They follow the
+ * clock in the unit of work of the change that moved it: a pause cancels them, a resume, a priority change or a new due instant schedules them again, a met
+ * clock cancels them.
+ */
+describe('TicketSlaKeeper and the SLA notice tasks (ADR-0058 §5)', () => {
+  const OPEN = '00000000-0000-7000-8000-0000000000c2';
+  const SOLVED = '00000000-0000-7000-8000-0000000000c5';
+  let terms: FakeSlaTermsDirectory;
+  let scheduler: InMemoryScheduler;
+  let keeper: TicketSlaKeeper;
+  const keyOf = (ticket: Ticket, clock: string, kind: string) => `${SLA_NOTICE_TASK}:${ticket.id}:${clock}:${kind}`;
+  const pendingOf = (ticket: Ticket): Record<string, string> =>
+    Object.fromEntries(scheduler.pending().flatMap((task) => (task.dedupeKey?.includes(ticket.id) ? [[task.dedupeKey, task.runAt.toISOString()] as const] : [])));
+  beforeEach(() => {
+    clock.advance({ milliseconds: new Date('2026-10-15T09:00:00Z').getTime() - clock.now().getTime() });
+    terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn()); // every minute counts; NORMAL: first response 480 min, resolution 1620 min
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    keeper = new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(scheduler));
+  });
+
+  it('schedules the four notices of a ticket whose clocks start, keyed by ticket, clock and kind, carrying ids only', async () => {
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    expect(pendingOf(ticket)).toEqual({
+      [keyOf(ticket, 'FIRST_RESPONSE', 'AT_RISK')]: '2026-10-15T15:00:00.000Z',
+      [keyOf(ticket, 'FIRST_RESPONSE', 'BREACHED')]: '2026-10-15T17:00:00.000Z',
+      [keyOf(ticket, 'RESOLUTION', 'AT_RISK')]: '2026-10-16T05:15:00.000Z',
+      [keyOf(ticket, 'RESOLUTION', 'BREACHED')]: '2026-10-16T12:00:00.000Z',
+    });
+    expect(scheduler.pending()[0]).toMatchObject({ type: SLA_NOTICE_TASK, payload: { ticketId: ticket.id, clock: 'FIRST_RESPONSE', kind: 'AT_RISK' } });
+  });
+
+  it('schedules nothing for a ticket that gets no clocks', async () => {
+    terms.configure(PRODUCT, slaOn({ enabled: false }));
+    await keeper.start(aTicket(), ctx());
+    expect(scheduler.pending()).toEqual([]);
+  });
+
+  it('cancels the notices of paused clocks and schedules them again, later, when the clocks resume', async () => {
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    clock.advance({ minutes: 60 });
+    expectOk(ticket.transitionTo({ statusId: WAITING, statusCategory: StatusCategory.WAITING_CUSTOMER }, ctx()));
+    await keeper.keep(ticket, ctx());
+    expect(pendingOf(ticket)).toEqual({});
+    clock.advance({ minutes: 120 });
+    expectOk(ticket.transitionTo({ statusId: OPEN, statusCategory: StatusCategory.OPEN }, ctx()));
+    await keeper.keep(ticket, ctx());
+    expect(pendingOf(ticket)[keyOf(ticket, 'FIRST_RESPONSE', 'BREACHED')]).toBe('2026-10-15T19:00:00.000Z'); // two hours later
+    expect(Object.keys(pendingOf(ticket))).toHaveLength(4);
+  });
+
+  it('cancels the notices of the resolution when the ticket is solved', async () => {
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    clock.advance({ minutes: 30 });
+    expectOk(ticket.transitionTo({ statusId: SOLVED, statusCategory: StatusCategory.SOLVED }, ctx()));
+    await keeper.keep(ticket, ctx());
+    expect(pendingOf(ticket)).toEqual({});
+  });
+
+  it('moves the notices on a priority change, and touches nothing when the clocks did not change', async () => {
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    const before = scheduler.tasks.length;
+    await keeper.keep(ticket, ctx());
+    expect(scheduler.tasks).toHaveLength(before);
+    expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, ctx()));
+    await keeper.recalculate(ticket, ctx());
+    expect(pendingOf(ticket)[keyOf(ticket, 'FIRST_RESPONSE', 'BREACHED')]).toBe('2026-10-15T10:00:00.000Z');
   });
 });

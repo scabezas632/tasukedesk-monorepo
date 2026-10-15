@@ -146,6 +146,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toEqual({ ...answered.toSnapshot(), version: 3 });
     });
 
+    it('persists the SLA notices a ticket already handled, so a notice is never repeated after a reload (ADR-0058 §5)', async () => {
+      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const ticket = aTicket();
+      ticket.startSlaClocks(slaTerms, ctx);
+      expectOk(await world.repository.save(ticket));
+      const due = await stored(ticket);
+      const at = { ...ctx, now: new Date('2026-06-30T12:00:00.000Z') }; // long past both targets
+      expect(due.noteSlaNotice({ clock: 'RESOLUTION', kind: 'BREACHED' }, slaTerms, at)).toEqual({ outcome: 'SENT' });
+      expectOk(await world.repository.save(due));
+      expect((await stored(ticket)).slaClocks?.noticesSent).toEqual(['RESOLUTION.BREACHED']);
+      expect((await stored(ticket)).noteSlaNotice({ clock: 'RESOLUTION', kind: 'BREACHED' }, slaTerms, at)).toEqual({ outcome: 'NONE' });
+    });
+
     it('finds the ids of a product\'s tickets with a clock running since before an instant, in id order and up to a limit (ADR-0059 §3)', async () => {
       const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const running = [aTicket(), aTicket(), aTicket()];

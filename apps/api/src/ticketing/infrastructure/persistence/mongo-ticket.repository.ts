@@ -11,7 +11,8 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { SLA_CLOCK_STATES } from '../../domain/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js';
 import { Ticket } from '../../domain/ticket.js';
-import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
+import { SLA_NOTICES, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
+import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
@@ -55,10 +56,15 @@ function clockOf(doc: TicketDoc, clock: SlaClockDoc): SlaClockSnapshot {
   return { targetMinutes: clock.targetMinutes, elapsedMinutes: clock.elapsedMinutes, state: clock.state as SlaClockState, since: clock.since, dueAt: clock.dueAt ?? null, breachedAt: clock.breachedAt ?? null, metAt: clock.metAt ?? null };
 }
 
+const SLA_NOTICE_KEYS: ReadonlySet<string> = new Set(SLA_NOTICES.map(slaNoticeKeyOf));
+
 /** A ticket stored before ADR-0058 has no `sla` field: that is no clock. */
 function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   const sla = doc.sla ?? null;
-  return sla === null ? null : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution) };
+  if (sla === null) return null;
+  // A ticket stored before the notices of ADR-0058 §5 has handled none.
+  const noticesSent = (sla.noticesSent ?? []).filter((key): key is SlaNoticeKey => SLA_NOTICE_KEYS.has(key));
+  return { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent };
 }
 
 const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
@@ -130,7 +136,10 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
     pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt }, // subject null, never absent: clearing it is an update
-    sla: s.sla === null ? null : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution) },
+    sla:
+      s.sla === null
+        ? null
+        : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent] },
   };
 }
 

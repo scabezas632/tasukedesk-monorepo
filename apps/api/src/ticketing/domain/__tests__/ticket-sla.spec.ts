@@ -6,9 +6,10 @@ import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { SlaClockState } from '../sla-clock.js';
-import { Ticket } from '../ticket.js';
+import { SLA_AT_RISK, SLA_BREACHED, Ticket } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import type { TicketSlaTerms } from '../ticket-sla.js';
+import { SlaClockName, SlaNoticeKind, slaNoticeInstantOf } from '../ticket-sla.js';
+import type { SlaNotice, TicketSlaTerms } from '../ticket-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -85,6 +86,7 @@ describe('startSlaClocks (ADR-0058 §8: when the ticket enters a product with it
       pausedForCustomerReply: false,
       firstResponse: { targetMinutes: 60, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T10:00:00Z'), breachedAt: null, metAt: null },
       resolution: { targetMinutes: 480, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z'), breachedAt: null, metAt: null },
+      noticesSent: [],
     });
     expect(ticket.toSnapshot().sla).toEqual(ticket.slaClocks);
   });
@@ -306,5 +308,83 @@ describe('a change of the product calendar (ADR-0059 §3)', () => {
     move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T17:00:00Z');
     ticket.keepSlaClocks(twice, later('2026-10-15T17:00:00Z'));
     expect(ticket.slaClocks?.resolution.elapsedMinutes).toBe(120 + 0 + 120);
+  });
+});
+
+describe('at-risk and breach notices (ADR-0058 §5): when each is due, and never twice', () => {
+  const FIRST_AT_RISK = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.AT_RISK } as const;
+  const FIRST_BREACHED = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.BREACHED } as const;
+  const RESOLUTION_BREACHED = { clock: SlaClockName.RESOLUTION, kind: SlaNoticeKind.BREACHED } as const;
+  const started = (priority = 'URGENT'): Ticket => {
+    const ticket = opened(priority); // URGENT: first response 60 min, resolution 480 min, every minute counting
+    ticket.startSlaClocks(terms(), ctx());
+    ticket.pullEvents();
+    return ticket;
+  };
+  const instantOf = (ticket: Ticket, notice: SlaNotice): Date | null => slaNoticeInstantOf(ticket.slaClocks, notice, calendar);
+
+  it('an at-risk notice is due when a quarter of the target is left, a breach notice when the target is reached, for a running clock', () => {
+    const ticket = started();
+    expect(instantOf(ticket, FIRST_AT_RISK)).toEqual(at('2026-10-15T09:45:00Z'));
+    expect(instantOf(ticket, FIRST_BREACHED)).toEqual(at('2026-10-15T10:00:00Z'));
+    expect(instantOf(ticket, RESOLUTION_BREACHED)).toEqual(at('2026-10-15T17:00:00Z'));
+  });
+
+  it('none is due for a paused or met clock, nor for a ticket without clocks', () => {
+    const ticket = started();
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T09:10:00Z');
+    keep(ticket, '2026-10-15T09:10:00Z');
+    expect(instantOf(ticket, FIRST_AT_RISK)).toBeNull();
+    expect(instantOf(ticket, RESOLUTION_BREACHED)).toBeNull();
+    expect(slaNoticeInstantOf(null, FIRST_AT_RISK, calendar)).toBeNull();
+  });
+
+  it('a notice asked for before it is due records nothing and says when it is due (a stale task)', () => {
+    const ticket = started();
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:30:00Z'))).toEqual({ outcome: 'NOT_DUE', dueAt: at('2026-10-15T09:45:00Z') });
+    expect(ticket.pullEvents()).toEqual([]);
+  });
+
+  it('a due notice records its event with the ticket, the product and the clock (ids only, golden rule 7), once', () => {
+    const ticket = started();
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:45:00Z'))).toEqual({ outcome: 'SENT' });
+    const [event] = ticket.pullEvents();
+    expect(event).toMatchObject({ type: SLA_AT_RISK, payload: { ticketId: ticket.id, productId: PRODUCT, clock: 'FIRST_RESPONSE' } });
+    expect(ticket.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.AT_RISK']);
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:46:00Z'))).toEqual({ outcome: 'NONE' });
+    expect(ticket.pullEvents()).toEqual([]);
+    expect(instantOf(ticket, FIRST_AT_RISK)).toBeNull();
+  });
+
+  it('is never repeated for the same clock and kind, even when the clock pauses, resumes and is at risk again', () => {
+    const ticket = started();
+    ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:50:00Z'));
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T09:51:00Z');
+    keep(ticket, '2026-10-15T09:51:00Z');
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T12:00:00Z');
+    keep(ticket, '2026-10-15T12:00:00Z');
+    expect(instantOf(ticket, FIRST_AT_RISK)).toBeNull();
+    expect(instantOf(ticket, FIRST_BREACHED)).toEqual(at('2026-10-15T12:09:00Z'));
+  });
+
+  it('the breach notice records its own event; an at-risk notice of a clock that is already breached is dropped without an event', () => {
+    const ticket = started();
+    expect(ticket.noteSlaNotice(FIRST_BREACHED, terms(), later('2026-10-15T10:00:00Z'))).toEqual({ outcome: 'SENT' });
+    expect(ticket.pullEvents()).toMatchObject([{ type: SLA_BREACHED, payload: { clock: 'FIRST_RESPONSE' } }]);
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T10:01:00Z'))).toEqual({ outcome: 'SUPPRESSED' });
+    expect(ticket.pullEvents()).toEqual([]);
+    expect(ticket.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.BREACHED', 'FIRST_RESPONSE.AT_RISK']);
+  });
+
+  it('a notice of a clock that is not running any more does nothing (the task was stale)', () => {
+    const ticket = started();
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T09:20:00Z');
+    keep(ticket, '2026-10-15T09:20:00Z');
+    ticket.pullEvents();
+    expect(ticket.noteSlaNotice(RESOLUTION_BREACHED, terms(), later('2026-10-15T17:00:00Z'))).toEqual({ outcome: 'NONE' });
+    expect(ticket.pullEvents()).toEqual([]);
+    const without = opened();
+    without.pullEvents();
+    expect(without.noteSlaNotice(RESOLUTION_BREACHED, terms(), later('2026-10-15T17:00:00Z'))).toEqual({ outcome: 'NONE' });
   });
 });

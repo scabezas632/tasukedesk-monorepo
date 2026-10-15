@@ -6,8 +6,9 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { lastCalendarChangeOf } from '../domain/ticket-sla.js';
+import { clockCalendarOf, lastCalendarChangeOf } from '../domain/ticket-sla.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
+import type { SlaNoticeTasks } from './sla-notice-tasks.js';
 
 export interface RecomputeSlaDueInstantsCommand {
   readonly tenantId: TenantId;
@@ -20,6 +21,8 @@ export interface RecomputeSlaDueInstantsDeps {
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
+  /** ADR-0058 §5: the at-risk and breach tasks of a rebased clock move with its due instant, in the ticket's unit of work. */
+  readonly notices: SlaNoticeTasks;
   /** How many tickets are read at a time; 100 by default. */
   readonly pageSize?: number;
 }
@@ -86,9 +89,13 @@ export class RecomputeSlaDueInstants {
         const found = await this.deps.tickets.findById(ticketId);
         if (found.isNone()) return Ok(false);
         const ticket = found.unwrap();
+        const before = ticket.slaClocks;
         if (!ticket.rescheduleSlaClocks(terms, ctx)) return Ok(false);
         const saved = await this.deps.tickets.save(ticket);
-        if (saved.isOk()) return Ok(true);
+        if (saved.isOk()) {
+          await this.deps.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
+          return Ok(true);
+        }
         const error = saved.unwrapErr();
         if (error instanceof ConcurrencyError) return Err(error);
         throw error; // saving an existing ticket cannot hit a key of intake: a bug of ours

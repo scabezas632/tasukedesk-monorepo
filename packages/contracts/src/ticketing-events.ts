@@ -15,6 +15,8 @@ const workflowVersion = z.number().int().min(1);
 const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY']);
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
+/** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
+const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
@@ -109,4 +111,10 @@ export const ticketingEventSchemas = {
   'ticketing.acknowledgement-sent': z.strictObject({ ticketId: id, productId: id }),
   'ticketing.not-support-notice-sent': z.strictObject({ ticketId: id, productId: id }),
   'ticketing.escalation-notice-sent': z.strictObject({ ticketId: id, productId: id }),
+  /**
+   * ADR-0058 §5: a customer clock of the ticket entered its last quarter (`sla-at-risk`) or reached its target (`sla-breached`), once per clock and kind in
+   * the life of the ticket. The notices of the panel's bell follow them. Which clock, by a closed set: never the number, the subject or the customer.
+   */
+  'ticketing.sla-at-risk': z.strictObject({ ticketId: id, productId: id, clock: slaClock }),
+  'ticketing.sla-breached': z.strictObject({ ticketId: id, productId: id, clock: slaClock }),
 } as const;
