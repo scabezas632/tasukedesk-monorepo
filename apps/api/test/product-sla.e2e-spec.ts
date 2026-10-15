@@ -69,6 +69,7 @@ describe('products through the app: /v1/products/:productId/sla', () => {
   it.each([
     ['overlapping intervals', { ...UPDATE, calendar: { ...UPDATE.calendar, weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '12:00', end: '18:00' }] } } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)'],
     ['an unknown zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: 'Nowhere/City' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)'],
+    ['a fixed offset instead of an IANA zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: '+03:00' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)'],
     ['one level twice', { ...UPDATE, levelTargets: [...UPDATE.levelTargets, ...UPDATE.levelTargets] }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: levelTargets (DUPLICATE_LEVEL)'],
     ['a target of zero minutes', { ...UPDATE, customerTargets: { ...customerTargets, LOW: { firstResponseMinutes: 0, resolutionMinutes: 10 } } }, 'VALIDATION_FAILED', null],
     ['a field the setting does not have', { ...UPDATE, owner: 'Ada' }, 'VALIDATION_FAILED', null],

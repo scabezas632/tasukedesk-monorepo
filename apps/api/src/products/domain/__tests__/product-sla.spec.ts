@@ -49,7 +49,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect(product().toSnapshot().sla).toEqual(product().sla);
     });
 
-    it.each([['an unknown zone', 'Mars/Olympus_Mons'], ['an empty zone', '']])('refuses %s, naming the field only', (_, timeZone) => {
+    it.each([['an unknown zone', 'Mars/Olympus_Mons'], ['an empty zone', ''], ['a fixed offset instead of an IANA zone', '+03:00'], ['a negative offset', '-0500']])('refuses %s, naming the field only', (_, timeZone) => {
       const refused = expectErr(Product.create({ name: 'Acme', prefix: 'ACM', timeZone }, ctx), InvalidProductDataError);
       expect(refused.field).toBe('timeZone');
       expect(refused.message).toBe('Invalid product data: timeZone');
@@ -109,6 +109,12 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId: p.id }]]);
     });
 
+    it.each(['UTC', 'Etc/GMT+3', 'America/Argentina/Buenos_Aires'])('accepts the IANA zone %s', (timeZone) => {
+      const p = product();
+      expectOk(p.configureSla(settings({ calendar: { ...p.sla.calendar, timeZone } }), ctx));
+      expect(p.sla.calendar.timeZone).toBe(timeZone);
+    });
+
     it('records nothing when the same settings are saved again', () => {
       const p = product();
       expectOk(p.configureSla(p.sla, ctx));
@@ -117,6 +123,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
 
     it.each([
       ['an unknown zone', { timeZone: 'Nowhere/City', weeklySchedule: DEFAULT_WEEK, holidays: [] }, 'UNKNOWN_TIME_ZONE'],
+      ['a fixed offset instead of an IANA zone (ADR-0058 §2)', { timeZone: '+03:00', weeklySchedule: DEFAULT_WEEK, holidays: [] }, 'UNKNOWN_TIME_ZONE'],
       ['a time that does not exist', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '25:00' }] }, holidays: [] }, 'INVALID_TIME'],
       ['an interval that ends before it starts', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '18:00', end: '09:00' }] }, holidays: [] }, 'EMPTY_INTERVAL'],
       ['overlapping intervals', { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '12:00', end: '18:00' }] }, holidays: [] }, 'OVERLAPPING_INTERVALS'],

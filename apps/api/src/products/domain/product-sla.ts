@@ -79,8 +79,15 @@ export const UNCONFIGURED_SLA_TIME_ZONE = 'UTC';
 
 type Field = InvalidSlaSettingsError['field'];
 
+/**
+ * ADR-0058 §2: the calendar's zone is an IANA name (`America/Santiago`, `UTC`, `Etc/GMT+3`), which starts with a letter. The runtime also accepts fixed offsets
+ * (`+03:00`), which have no daylight saving rules of a place: the products context refuses them as an unknown zone.
+ */
+const isIanaName = (timeZone: string): boolean => /^[A-Za-z]/.test(timeZone);
+
 /** The defaults of ADR-0058 §8 in `timeZone`, on or off; an unknown zone is the calendar's problem. */
 export function defaultSlaSettings(timeZone: string, enabled: boolean): Result<ProductSlaSettings, BusinessCalendarProblem> {
+  if (!isIanaName(timeZone)) return Err('UNKNOWN_TIME_ZONE');
   const calendar = BusinessCalendar.defaultIn(timeZone);
   if (calendar.isErr()) return calendar;
   return Ok({
@@ -101,10 +108,11 @@ export function unconfiguredSlaSettings(): ProductSlaSettings {
 }
 
 /**
- * Validates and normalizes what a PRODUCT_ADMIN configures (ADR-0058 §8): the calendar through `BusinessCalendar.create`, every target a whole number of
+ * Validates and normalizes what a PRODUCT_ADMIN configures (ADR-0058 §8): the calendar through `BusinessCalendar.create` (an IANA zone, never a fixed offset), every target a whole number of
  * business minutes from 1 to a year, level rows for levels from 2, each level once. All or nothing. The error names a field and a kind, never a value.
  */
 export function parseSlaSettings(input: ProductSlaSettings): Result<ProductSlaSettings, InvalidSlaSettingsError> {
+  if (!isIanaName(input.calendar.timeZone)) return Err(new InvalidSlaSettingsError('calendar', 'UNKNOWN_TIME_ZONE'));
   const calendar = BusinessCalendar.create(input.calendar);
   if (calendar.isErr()) return Err(new InvalidSlaSettingsError('calendar', calendar.unwrapErr()));
   const customerTargets = parseTargets(input.customerTargets, 'customerTargets', isCustomerTarget, copyCustomerTarget);

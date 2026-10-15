@@ -101,11 +101,11 @@ describe('products through the app: /v1/products', () => {
       expect((await w.as(w.http.get(`/v1/products/${id}/sla`), owner()).expect(200)).body).toMatchObject({ enabled: true, pauseOnHold: false, calendar: { timeZone: 'America/Bogota', holidays: [] } });
     });
 
-    it('answers 422 INVALID_PRODUCT_DATA for a zone that is not a known IANA zone, naming the field only and writing nothing', async () => {
+    it.each([['an unknown zone', 'Mars/Olympus_Mons'], ['a fixed offset, which is not an IANA zone', '+03:00']])('answers 422 INVALID_PRODUCT_DATA for %s, naming the field only and writing nothing', async (_, timeZone) => {
       const products = await w.count('products');
-      const res = await create(owner(), body({ timeZone: 'Mars/Olympus_Mons' })).expect(422);
+      const res = await create(owner(), body({ timeZone })).expect(422);
       expect(w.problem(res)).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: timeZone' });
-      expect(JSON.stringify(res.body)).not.toContain('Olympus');
+      expect(JSON.stringify(res.body)).not.toContain(timeZone);
       expect(await w.count('products')).toBe(products);
     });
 
