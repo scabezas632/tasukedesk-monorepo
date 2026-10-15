@@ -184,6 +184,15 @@ export class MongoTicketRepository implements TicketRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findIdsWithSlaRunningSince(productId: string, before: Date, limit: number): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return [];
+    const runningBefore = (clock: 'firstResponse' | 'resolution') => ({ [`sla.${clock}.state`]: 'RUNNING', [`sla.${clock}.since`]: { $lt: before } });
+    // The product leads every index of the tickets: the planner reads the product's tickets and checks the clocks of each (a calendar change is rare).
+    const docs = await this.tickets.find({ productId: toBinary(id), $or: [runningBefore('firstResponse'), runningBefore('resolution')] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     try {
       return await this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument(ticket.toSnapshot()) });

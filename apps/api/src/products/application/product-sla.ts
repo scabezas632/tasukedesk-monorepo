@@ -26,8 +26,9 @@ export type UpdateProductSlaError =
 
 /**
  * ADR-0058 §8 (ADR-0017): the PRODUCT_ADMIN of the product turns its SLA on or off and sets the business calendar, the customer's targets, the level targets and
- * the ON_HOLD pause. Policy first; the whole set is replaced; the change is audited without its content. Clocks already running use the new targets when they
- * are recalculated (ADR-0058 §8), which is the clocks' business, not this one's.
+ * the ON_HOLD pause. Policy first; the whole set is replaced; the change is audited without its content. What it means for the clocks is the clocks'
+ * business (ADR-0059): a clock keeps the targets it started with, a new calendar applies to the time still to run, and only tickets created while the SLA
+ * is on get clocks (the product keeps when it was turned on).
  */
 export class UpdateProductSla {
   constructor(

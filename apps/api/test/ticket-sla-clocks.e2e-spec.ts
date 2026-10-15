@@ -3,11 +3,13 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { GetProductSla, UpdateProductSla } from '../src/products/application/product-sla.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { SECRET_BODY, START, ticketingWorld } from './support/ticketing-world.js';
+import { expectOk } from './support/result.js';
+import { adminOf, SECRET_BODY, START, ticketingWorld } from './support/ticketing-world.js';
 
 interface StoredClock {
   readonly targetMinutes: number;
@@ -91,6 +93,22 @@ describe('tickets through the app: the customer SLA clocks', () => {
     await customerWrites(ticketId); // ADR-0035: a SOLVED ticket is reopened; the resolution resumes with the time it had
     expect((await slaOf(ticketId)).resolution).toMatchObject({ state: 'RUNNING', metAt: null, elapsedMinutes: solved.resolution.elapsedMinutes });
     expect((await slaOf(ticketId)).firstResponse.metAt).toEqual(delivered); // final
+  });
+
+  it('moves the due instants of running clocks after a change of the calendar, in the background, keeping the time counted (ADR-0059 §3)', async () => {
+    const ticketId = await openAsCustomer(); // Monday 10:00 in Santiago: the resolution is due Thursday 10:00
+    w.clock.advance({ minutes: 60 });
+    const admin = adminOf(w.productA);
+    const settings = expectOk(await w.app.get(GetProductSla).execute({ actor: admin, productId: w.productA }));
+    expectOk(await w.app.get(UpdateProductSla).execute({ actor: admin, productId: w.productA, settings: { ...settings, calendar: { ...settings.calendar, holidays: ['2036-06-03'] } } })); // Tuesday
+    expect((await slaOf(ticketId)).resolution.dueAt).toEqual(new Date('2036-06-05T14:00:00.000Z')); // not yet: the recompute runs in the background
+    await w.dispatcher.drain(); // products.sla-configured schedules the recompute of the product
+    await runner.runDue();
+    // 60 minutes counted; 1560 left from Monday 11:00: 7 h on Monday, Tuesday a holiday, 9 h on Wednesday and on Thursday, 1 h on Friday.
+    expect((await slaOf(ticketId)).resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 60, since: new Date(w.clock.now()), dueAt: new Date('2036-06-06T14:00:00.000Z') });
+    await w.dispatcher.drain();
+    await runner.runDue(); // again: nothing moves
+    expect((await slaOf(ticketId)).resolution.dueAt).toEqual(new Date('2036-06-06T14:00:00.000Z'));
   });
 
   describe('the mark «Esperar respuesta del cliente» on a reply (ADR-0058 §3, D11)', () => {

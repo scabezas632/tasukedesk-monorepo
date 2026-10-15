@@ -16,6 +16,29 @@ export const SlaClockState = {
 export type SlaClockState = (typeof SlaClockState)[keyof typeof SlaClockState];
 export const SLA_CLOCK_STATES: readonly SlaClockState[] = Object.freeze(Object.values(SlaClockState));
 
+/** What a clock asks of a calendar: business time between two instants and the instant some business minutes after another. */
+export type ClockCalendar = Pick<BusinessCalendar, 'businessMinutesBetween' | 'addBusinessMinutes'>;
+
+/**
+ * ADR-0059 §3: the calendar of a product whose calendar changed at `changedAt`: the time before the change is business time of `previous` (it never gets
+ * recomputed: a holiday added for a past date gives nothing back), the time after it is business time of `current`.
+ */
+export function calendarAcross(previous: ClockCalendar, changedAt: Date, current: ClockCalendar): ClockCalendar {
+  return {
+    businessMinutesBetween(from: Date, to: Date): number {
+      if (to <= changedAt) return previous.businessMinutesBetween(from, to);
+      if (from >= changedAt) return current.businessMinutesBetween(from, to);
+      return previous.businessMinutesBetween(from, changedAt) + current.businessMinutesBetween(changedAt, to);
+    },
+    addBusinessMinutes(from: Date, minutes: number): Date {
+      if (from >= changedAt) return current.addBusinessMinutes(from, minutes);
+      const before = previous.businessMinutesBetween(from, changedAt);
+      if (minutes <= before) return previous.addBusinessMinutes(from, minutes);
+      return current.addBusinessMinutes(changedAt, Math.ceil(minutes - before));
+    },
+  };
+}
+
 /** What the ticket asks of a clock: to count, to stop counting for a while, or to stop. */
 export type SlaClockGoal = 'RUN' | 'PAUSE' | 'STOP';
 
@@ -55,12 +78,12 @@ export const SlaStanding = {
 export type SlaStanding = (typeof SlaStanding)[keyof typeof SlaStanding];
 
 /** A clock that counts from `from` (the creation of the ticket, §8), with nothing elapsed yet. */
-export function startedClock(from: Date, targetMinutes: number, calendar: BusinessCalendar): SlaClockSnapshot {
+export function startedClock(from: Date, targetMinutes: number, calendar: ClockCalendar): SlaClockSnapshot {
   return { targetMinutes, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: new Date(from), dueAt: dueFrom(from, 0, targetMinutes, calendar), breachedAt: null, metAt: null };
 }
 
 /** Business minutes the clock has counted by `at`: what it had, plus the running stretch since it last started (none before it). */
-export function elapsedAt(clock: SlaClockSnapshot, at: Date, calendar: BusinessCalendar): number {
+export function elapsedAt(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): number {
   return clock.state === SlaClockState.RUNNING ? clock.elapsedMinutes + calendar.businessMinutesBetween(clock.since, at) : clock.elapsedMinutes;
 }
 
@@ -70,7 +93,7 @@ export function elapsedAt(clock: SlaClockSnapshot, at: Date, calendar: BusinessC
  * calendar in force now, so a later change of the calendar only applies to time that has not elapsed yet (§8). The same object when nothing changes.
  * A clock that is told to stop is not met by it: meeting is `meetClock`.
  */
-export function steerClock(clock: SlaClockSnapshot, goal: SlaClockGoal, targetMinutes: number, at: Date, calendar: BusinessCalendar): SlaClockSnapshot {
+export function steerClock(clock: SlaClockSnapshot, goal: SlaClockGoal, targetMinutes: number, at: Date, calendar: ClockCalendar): SlaClockSnapshot {
   const state = STATE_OF_GOAL[goal];
   if (clock.state === state && clock.targetMinutes === targetMinutes) return clock;
   const used = elapsedAt(clock, at, calendar);
@@ -82,10 +105,22 @@ export function steerClock(clock: SlaClockSnapshot, goal: SlaClockGoal, targetMi
 }
 
 /**
+ * ADR-0059 §3: a RUNNING clock after a change of the calendar: the minutes it counted until `at` are kept, and its due instant is computed again from `at`
+ * with `calendar` (the time still to run takes the calendar in force). A breached clock stays breached. A clock that is not running has no due instant: the
+ * same object (it takes the calendar in force when it runs again).
+ */
+export function rebaseClock(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaClockSnapshot {
+  if (clock.state !== SlaClockState.RUNNING) return clock;
+  const used = elapsedAt(clock, at, calendar);
+  const breachedAt = used >= clock.targetMinutes ? (clock.breachedAt ?? breachInstant(clock, at)) : null;
+  return { ...clock, elapsedMinutes: used, since: new Date(at), dueAt: breachedAt ?? dueFrom(at, used, clock.targetMinutes, calendar), breachedAt };
+}
+
+/**
  * The target (the one in force now, by default the clock's) is met at `metAt`: the clock counts up to then and stops. A `metAt` before the clock last started
  * counts nothing more (the effects of a delivery run after it, and the clock may have restarted in between).
  */
-export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: BusinessCalendar, targetMinutes: number = clock.targetMinutes): SlaClockSnapshot {
+export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: ClockCalendar, targetMinutes: number = clock.targetMinutes): SlaClockSnapshot {
   const end = clock.state === SlaClockState.RUNNING && metAt < clock.since ? clock.since : metAt;
   const used = elapsedAt(clock, end, calendar);
   const breachedAt = used >= targetMinutes ? (clock.breachedAt ?? breachInstant(clock, end)) : null;
@@ -93,7 +128,7 @@ export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: Busine
 }
 
 /** How the clock stands at `at` (§4): met, stopped, breached (paused or not), paused, at risk (less than 25 % left) or on time. */
-export function standingOf(clock: SlaClockSnapshot, at: Date, calendar: BusinessCalendar): SlaStanding {
+export function standingOf(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaStanding {
   if (clock.metAt !== null) return SlaStanding.MET;
   if (clock.state === SlaClockState.STOPPED) return SlaStanding.STOPPED;
   const left = clock.targetMinutes - elapsedAt(clock, at, calendar);
@@ -106,7 +141,7 @@ export function standingOf(clock: SlaClockSnapshot, at: Date, calendar: Business
  * The instant a RUNNING clock has a quarter of its target left (from then on it is at risk; rounded up to the whole business minute), or the instant it last
  * started when it already had less; `null` for a clock that does not run. What the at-risk notice is scheduled for (S4).
  */
-export function atRiskFrom(clock: SlaClockSnapshot, calendar: BusinessCalendar): Date | null {
+export function atRiskFrom(clock: SlaClockSnapshot, calendar: ClockCalendar): Date | null {
   if (clock.state !== SlaClockState.RUNNING) return null;
   const threshold = clock.targetMinutes * (1 - AT_RISK_SHARE);
   if (clock.elapsedMinutes >= threshold) return new Date(clock.since);
@@ -114,7 +149,7 @@ export function atRiskFrom(clock: SlaClockSnapshot, calendar: BusinessCalendar):
 }
 
 /** When a clock that counted `used` minutes by `from` reaches its target, rounded up to the whole business minute (targets are whole minutes). */
-function dueFrom(from: Date, used: number, targetMinutes: number, calendar: BusinessCalendar): Date {
+function dueFrom(from: Date, used: number, targetMinutes: number, calendar: ClockCalendar): Date {
   return calendar.addBusinessMinutes(from, Math.max(0, Math.ceil(targetMinutes - used)));
 }
 

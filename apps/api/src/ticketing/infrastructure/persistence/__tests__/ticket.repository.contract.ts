@@ -146,6 +146,27 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toEqual({ ...answered.toSnapshot(), version: 3 });
     });
 
+    it('finds the ids of a product\'s tickets with a clock running since before an instant, in id order and up to a limit (ADR-0059 §3)', async () => {
+      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const running = [aTicket(), aTicket(), aTicket()];
+      for (const ticket of running) ticket.startSlaClocks(slaTerms, ctx); // running since their creation (ctx.now)
+      const paused = aTicket();
+      paused.startSlaClocks(slaTerms, ctx);
+      expectOk(paused.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.WAITING_CUSTOMER }, ctx));
+      paused.keepSlaClocks(slaTerms, ctx);
+      const without = aTicket();
+      const elsewhere = aTicket({ productId: OTHER_PRODUCT });
+      elsewhere.startSlaClocks(slaTerms, ctx);
+      for (const ticket of [...running, paused, without, elsewhere]) expectOk(await world.repository.save(ticket));
+
+      const later = new Date(ctx.now.getTime() + 1);
+      const ids = running.map((ticket) => ticket.id).sort();
+      expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, later, 10)).toEqual(ids);
+      expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, later, 2)).toEqual(ids.slice(0, 2));
+      expect(await world.repository.findIdsWithSlaRunningSince(PRODUCT, ctx.now, 10)).toEqual([]); // running since exactly then: not before it
+      expect(await world.repository.findIdsWithSlaRunningSince('not-an-id', later, 10)).toEqual([]);
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

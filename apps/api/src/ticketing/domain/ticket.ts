@@ -6,10 +6,10 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { meetClock, startedClock, steerClock } from './sla-clock.js';
+import { meetClock, rebaseClock, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
-import { copyTicketSla, slaGoalOf } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, slaGoalOf } from './ticket-sla.js';
 import type { TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
@@ -728,9 +728,10 @@ export class Ticket extends AggregateRoot<string> {
     if (this.state.sla !== null || this.state.state.type !== TicketStateType.PRODUCT) return false;
     const targets = terms.targets[this.state.priority];
     const from = this.state.createdAt;
+    const calendar = clockCalendarOf(terms);
     this.state = {
       ...this.state,
-      sla: { pausedForCustomerReply: false, firstResponse: startedClock(from, targets.firstResponseMinutes, terms.calendar), resolution: startedClock(from, targets.resolutionMinutes, terms.calendar) },
+      sla: { pausedForCustomerReply: false, firstResponse: startedClock(from, targets.firstResponseMinutes, calendar), resolution: startedClock(from, targets.resolutionMinutes, calendar) },
     };
     this.keepSlaClocks(terms, ctx);
     return true;
@@ -749,7 +750,7 @@ export class Ticket extends AggregateRoot<string> {
     const place = this.state.state;
     if (place.type === TicketStateType.PENDING_TRIAGE) return; // never had a product: no clock
     const goal = place.type === TicketStateType.DISCARDED ? 'PAUSE' : slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
-    const { calendar } = terms;
+    const calendar = clockCalendarOf(terms);
 
     let firstResponse = sla.firstResponse;
     if (firstResponse.metAt === null) {
@@ -775,9 +776,28 @@ export class Ticket extends AggregateRoot<string> {
     if (sla === null) return;
     const targets = terms.targets[this.state.priority];
     const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
-      clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, terms.calendar);
+      clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, clockCalendarOf(terms));
     this.state = { ...this.state, sla: { ...sla, firstResponse: retarget(sla.firstResponse, targets.firstResponseMinutes), resolution: retarget(sla.resolution, targets.resolutionMinutes) } };
     this.keepSlaClocks(terms, ctx);
+  }
+
+  /**
+   * ADR-0059 §3: the product's calendar changed, so every clock that has been running since before the change counts the time still to run with the new one:
+   * the minutes it counted (with the calendar it replaced, until the change) are kept and its due instant is computed again from `ctx.now`. Paused and
+   * stopped clocks have no due instant (they take the calendar in force when they run again). Idempotent: a clock rebased after the change is not touched
+   * again, so it answers `false` and changes nothing the second time.
+   */
+  rescheduleSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): boolean {
+    const sla = this.state.sla;
+    const change = terms.calendarChange ?? null;
+    if (sla === null || change === null) return false;
+    const calendar = clockCalendarOf(terms);
+    const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === 'RUNNING' && clock.since < change.at ? rebaseClock(clock, ctx.now, calendar) : clock);
+    const firstResponse = rebase(sla.firstResponse);
+    const resolution = rebase(sla.resolution);
+    if (firstResponse === sla.firstResponse && resolution === sla.resolution) return false;
+    this.state = { ...this.state, sla: { ...sla, firstResponse, resolution } };
+    return true;
   }
 
   /**

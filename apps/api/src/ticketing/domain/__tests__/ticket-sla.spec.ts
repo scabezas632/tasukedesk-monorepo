@@ -261,3 +261,39 @@ describe('the reply marked «Esperar respuesta del cliente» (ADR-0058 §3, D11)
     expect(Ticket.fromSnapshot(ticket.toSnapshot()).toSnapshot()).toEqual(ticket.toSnapshot());
   });
 });
+
+describe('a change of the product calendar (ADR-0059 §3)', () => {
+  // Every minute counted until Thursday 12:00; from then on, Monday to Friday 09:00 to 18:00 UTC.
+  const office = BusinessCalendar.defaultIn('UTC').unwrap();
+  const changed = (): TicketSlaTerms => ({ ...terms(), calendar: office, calendarChange: { previous: calendar, at: at('2026-10-15T12:00:00Z') } });
+
+  it('rescheduleSlaClocks recomputes the due instant of every running clock from now with the new calendar, keeping the time it counted; once', () => {
+    const ticket = opened('URGENT'); // created Thursday 09:00: 60 / 480 minutes
+    ticket.startSlaClocks(terms(), ctx());
+    expect(ticket.rescheduleSlaClocks(changed(), later('2026-10-15T13:00:00Z'))).toBe(true);
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 240, since: at('2026-10-15T13:00:00Z'), dueAt: at('2026-10-15T17:00:00Z') });
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ elapsedMinutes: 240, dueAt: at('2026-10-15T10:00:00Z'), breachedAt: at('2026-10-15T10:00:00Z') }); // breached on the old one: stays
+    const after = ticket.slaClocks;
+    expect(ticket.rescheduleSlaClocks(changed(), later('2026-10-15T14:00:00Z'))).toBe(false);
+    expect(ticket.slaClocks).toEqual(after);
+  });
+
+  it('a pause after the change counts the time before it with the calendar it replaced, even before the recompute ran', () => {
+    const ticket = opened();
+    ticket.startSlaClocks(terms(), ctx());
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T20:00:00Z');
+    ticket.keepSlaClocks({ ...changed(), calendarChange: { previous: calendar, at: at('2026-10-15T19:00:00Z') } }, later('2026-10-15T20:00:00Z'));
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 600 }); // 09-19 on the old calendar, 19-20 closed on the new one
+  });
+
+  it('a paused clock has no due instant to move: it resumes on the calendar in force', () => {
+    const ticket = opened();
+    ticket.startSlaClocks(terms(), ctx());
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T10:00:00Z');
+    keep(ticket, '2026-10-15T10:00:00Z');
+    expect(ticket.rescheduleSlaClocks(changed(), later('2026-10-15T13:00:00Z'))).toBe(false);
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T17:00:00Z');
+    ticket.keepSlaClocks(changed(), later('2026-10-15T17:00:00Z'));
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ elapsedMinutes: 60, dueAt: at('2026-10-16T15:00:00Z') }); // 420 left: 17-18, then 09-15 on Friday
+  });
+});

@@ -52,6 +52,13 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
   }
 
+  findIdsWithSlaRunningSince(productId: string, before: Date, limit: number): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const runningBefore = (clock: { readonly state: string; readonly since: Date }): boolean => clock.state === 'RUNNING' && clock.since < before;
+    const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && (runningBefore(r.sla.firstResponse) || runningBefore(r.sla.resolution))).map((r) => r.id);
+    return Promise.resolve(ids.sort().slice(0, limit));
+  }
+
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     const snapshot = ticket.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Ticket', snapshot.id)));

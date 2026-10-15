@@ -1,6 +1,7 @@
 import type { BusinessCalendar } from '../../shared/kernel/business-calendar.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import type { SlaClockGoal, SlaClockSnapshot } from './sla-clock.js';
+import { calendarAcross } from './sla-clock.js';
+import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from './sla-clock.js';
 import type { TicketPriority } from './ticket-vocabulary.js';
 
 /** ADR-0058 §1: the customer's two targets for one priority, in business minutes. */
@@ -16,6 +17,14 @@ export interface TicketSlaTerms {
   /** Whether a status of category ON_HOLD pauses the customer's clocks (§3; off by default). */
   readonly pauseOnHold: boolean;
   readonly targets: Readonly<Record<TicketPriority, SlaTargets>>;
+  /** ADR-0059 §3: the calendar the last change replaced and when; the time before that instant is business time of the previous calendar. */
+  readonly calendarChange?: { readonly previous: BusinessCalendar; readonly at: Date } | null;
+}
+
+/** The calendar the clocks count with: the product's, and before its last change, the one it replaced (ADR-0059 §3). */
+export function clockCalendarOf(terms: TicketSlaTerms): ClockCalendar {
+  const change = terms.calendarChange ?? null;
+  return change === null ? terms.calendar : calendarAcross(change.previous, change.at, terms.calendar);
 }
 
 /**
