@@ -387,15 +387,22 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: DiscardTicket,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new DiscardTicket(tickets, messages, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new DiscardTicket(tickets, messages, policy, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: RestoreDiscardedTicket,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, intake: ProductIntakeDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new RestoreDiscardedTicket(tickets, statuses, intake, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        tickets: TicketRepository,
+        statuses: StatusDirectory,
+        intake: ProductIntakeDirectory,
+        policy: TicketAccessPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+        sla: TicketSlaKeeper,
+      ) => new RestoreDiscardedTicket(tickets, statuses, intake, policy, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: GetTicket,

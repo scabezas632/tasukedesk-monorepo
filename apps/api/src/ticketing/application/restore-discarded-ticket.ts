@@ -13,6 +13,7 @@ import { loadTicket } from './load-ticket.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface RestoreDiscardedTicketCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -53,6 +54,8 @@ export class RestoreDiscardedTicket {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0059 §4): paused while the ticket is discarded, resumed when it is restored. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: RestoreDiscardedTicketCommand): Promise<Result<RestoreDiscardedTicketResult, RestoreDiscardedTicketError>> {
@@ -70,6 +73,7 @@ export class RestoreDiscardedTicket {
       if (place.isErr()) return place;
       const restored = ticket.restore(place.unwrap(), ctx);
       if (restored.isErr()) return restored;
+      await this.sla.keep(ticket, ctx); // ADR-0059 §4: the clocks resume with the time they had; the time discarded does not count
       const saved = await this.tickets.save(ticket);
       if (saved.isErr()) return saved;
       return Ok({ statusId: place.unwrap().statusId, statusCategory: StatusCategory.NEW });

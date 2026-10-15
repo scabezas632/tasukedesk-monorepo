@@ -12,6 +12,7 @@ import type { DiscardReason } from '../domain/ticket-vocabulary.js';
 import { loadTicket } from './load-ticket.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface DiscardTicketCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -45,6 +46,8 @@ export class DiscardTicket {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0059 §4): paused while the ticket is discarded, resumed when it is restored. */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: DiscardTicketCommand): Promise<Result<DiscardTicketResult, DiscardTicketError>> {
@@ -65,6 +68,7 @@ export class DiscardTicket {
       if (discarded.isErr()) return discarded;
       // Nothing is saved before this: a ticket that was answered is refused with nothing written, though the aggregate already moved in memory.
       if (await this.messages.hasPublicAgentMessage(ticket.id)) return Err(new TicketNotDiscardableError('HAS_PUBLIC_REPLY'));
+      await this.sla.keep(ticket, ctx); // ADR-0059 §4: a discarded ticket's clocks pause
       const saved = await this.tickets.save(ticket);
       if (saved.isErr()) return saved;
       const info = ticket.discardInfo() as NonNullable<ReturnType<typeof ticket.discardInfo>>; // it was just discarded

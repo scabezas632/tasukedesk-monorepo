@@ -7,6 +7,6 @@ export class ProductSlaTermsDirectory implements SlaTermsDirectory {
   constructor(private readonly products: ProductSlaReader) {}
 
   async termsOf(productId: string): Promise<Option<ProductSlaTerms>> {
-    return (await this.products.slaOf(productId)).map((sla) => ({ enabled: sla.enabled, pauseOnHold: sla.pauseOnHold, calendar: sla.calendar, targets: sla.customerTargets }));
+    return (await this.products.slaOf(productId)).map((sla) => ({ enabled: sla.enabled, enabledAt: sla.enabledAt, pauseOnHold: sla.pauseOnHold, calendar: sla.calendar, targets: sla.customerTargets }));
   }
 }

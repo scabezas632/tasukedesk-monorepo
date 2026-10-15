@@ -17,6 +17,8 @@ import { InvalidTicketDataError, TicketDiscardNotAllowedError, TicketNotDiscarda
 import { DiscardTicket } from '../discard-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { FakeSlaTermsDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -83,7 +85,7 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
     clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
     tickets = new InMemoryTicketRepository();
     messages = new InMemoryMessageRepository();
-    discard = new DiscardTicket(tickets, messages, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+    discard = new DiscardTicket(tickets, messages, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
     ticketId = await store();
   });
 
@@ -200,5 +202,15 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
       expectErr(await run(ada), ConcurrencyError);
       expect(tickets.outbox).toEqual([]);
     });
+  });
+
+  it('pauses the SLA clocks of the ticket it discards, keeping the time they counted (ADR-0059 §4)', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn());
+    await startClocksOf(tickets, ticketId, new DefaultDomainContextFactory(clock, ids).create({ actor: ada }));
+    clock.advance({ minutes: 30 });
+    const withSla = new DiscardTicket(tickets, messages, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: ada, ticketId, reason: 'SPAM' }));
+    expect((await tickets.findById(ticketId)).unwrap().slaClocks).toMatchObject({ firstResponse: { state: 'PAUSED', elapsedMinutes: 30, dueAt: null }, resolution: { state: 'PAUSED', elapsedMinutes: 30 } });
   });
 });

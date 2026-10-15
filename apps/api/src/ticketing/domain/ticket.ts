@@ -7,6 +7,7 @@ import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-cat
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { meetClock, startedClock, steerClock } from './sla-clock.js';
+import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
 import { copyTicketSla, slaGoalOf } from './ticket-sla.js';
 import type { TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
@@ -736,32 +737,47 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
-   * Brings the clocks in line with the ticket at `ctx.now` (ADR-0058 §3, §8), with the targets in force for its priority: the first response is met by the
-   * delivery of the first public reply (`firstResponseAt`, golden rule 4) and is final; otherwise both clocks run, pause or stop as the category of the
-   * status and the marked reply say (`slaGoalOf`), and a stopped resolution is met at the instant it stopped. Every use case that changes what the clocks
-   * depend on calls it before it saves the ticket, so they change in the ticket's own unit of work. Nothing for a ticket without clocks, and nothing for a
-   * discarded one: it is out of the SLA while discarded, and if it is restored its time counts from its creation (ADR-0024).
+   * Brings the clocks in line with the ticket at `ctx.now` (ADR-0058 §3, §8; ADR-0059): the first response is met by the delivery of the first public reply
+   * (`firstResponseAt`, golden rule 4) and is final; otherwise both clocks run, pause or stop as the category of the status and the marked reply say
+   * (`slaGoalOf`), a discarded ticket pauses them (ADR-0059 §4), and a stopped resolution is met at the instant it stopped. Each clock keeps the target it
+   * started with (ADR-0059 §2): a change of the product's targets never reaches it; only `recalculateSlaTargets` does. Every use case that changes what
+   * the clocks depend on calls it before it saves the ticket, so they change in the ticket's own unit of work. Nothing for a ticket without clocks.
    */
   keepSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): void {
     const sla = this.state.sla;
+    if (sla === null) return;
     const place = this.state.state;
-    if (sla === null || place.type !== TicketStateType.PRODUCT) return;
-    const targets = terms.targets[this.state.priority];
-    const goal = slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
+    if (place.type === TicketStateType.PENDING_TRIAGE) return; // never had a product: no clock
+    const goal = place.type === TicketStateType.DISCARDED ? 'PAUSE' : slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
     const { calendar } = terms;
 
     let firstResponse = sla.firstResponse;
     if (firstResponse.metAt === null) {
       const answeredAt = this.state.firstResponseAt;
-      firstResponse = answeredAt === null ? steerClock(firstResponse, goal, targets.firstResponseMinutes, ctx.now, calendar) : meetClock(firstResponse, answeredAt, calendar, targets.firstResponseMinutes);
+      firstResponse = answeredAt === null ? steerClock(firstResponse, goal, firstResponse.targetMinutes, ctx.now, calendar) : meetClock(firstResponse, answeredAt, calendar);
     }
     const resolution =
       goal !== 'STOP'
-        ? steerClock(sla.resolution, goal, targets.resolutionMinutes, ctx.now, calendar)
+        ? steerClock(sla.resolution, goal, sla.resolution.targetMinutes, ctx.now, calendar)
         : sla.resolution.metAt === null
-          ? meetClock(sla.resolution, ctx.now, calendar, targets.resolutionMinutes)
+          ? meetClock(sla.resolution, ctx.now, calendar)
           : sla.resolution; // SOLVED already, now CLOSED: met when it was solved
     if (firstResponse !== sla.firstResponse || resolution !== sla.resolution) this.state = { ...this.state, sla: { ...sla, firstResponse, resolution } };
+  }
+
+  /**
+   * ADR-0059 §2: the priority changed, an explicit act of an agent: both clocks take the targets in force NOW for the new priority, counted from their start
+   * (the elapsed time does not change), and keep them from then on. A clock already met (a first response, the resolution of a SOLVED ticket) keeps its target.
+   * Then the clocks are kept as usual.
+   */
+  recalculateSlaTargets(terms: TicketSlaTerms, ctx: DomainContext): void {
+    const sla = this.state.sla;
+    if (sla === null) return;
+    const targets = terms.targets[this.state.priority];
+    const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
+      clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, terms.calendar);
+    this.state = { ...this.state, sla: { ...sla, firstResponse: retarget(sla.firstResponse, targets.firstResponseMinutes), resolution: retarget(sla.resolution, targets.resolutionMinutes) } };
+    this.keepSlaClocks(terms, ctx);
   }
 
   /**
@@ -807,6 +823,9 @@ export class Ticket extends AggregateRoot<string> {
     return category === StatusCategory.CLOSED ? 'CLOSED' : undefined;
   }
 }
+
+/** The goal that keeps a clock where it is: a retarget changes its target, never whether it runs. */
+const goalOfState = (state: SlaClockState): SlaClockGoal => (state === 'RUNNING' ? 'RUN' : state === 'PAUSED' ? 'PAUSE' : 'STOP');
 
 function copyState(state: TicketState): TicketState {
   return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: state.previous === null ? null : { ...state.previous } } : { ...state };

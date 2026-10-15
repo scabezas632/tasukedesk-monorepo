@@ -52,7 +52,7 @@ export class ChangeTicketPriority {
       const changed = ticket.changePriority(command.priority, await categoryOfTicket(this.statuses, ticket), ctx);
       if (changed.isErr()) return changed;
       if (ticket.peekEvents().length === 0) return Ok(undefined); // the priority it already has: nothing to write
-      await this.sla.keep(ticket, ctx); // ADR-0058 §8: the targets of the new priority, from the start of the clocks
+      await this.sla.recalculate(ticket, ctx); // ADR-0059 §2: the targets in force now for the new priority, from the start of the clocks
       return this.tickets.save(ticket);
     });
   }

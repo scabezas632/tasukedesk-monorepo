@@ -145,4 +145,15 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
       resolution: { targetMinutes: 480, elapsedMinutes: 30, dueAt: new Date(created + 480 * 60_000) },
     });
   });
+
+  it('takes the targets in force at the moment of the change, not the ones the clocks started with (ADR-0059 §2)', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    const clock = new FakeClock();
+    const contexts = new DefaultDomainContextFactory(clock, ids);
+    await startClocksOf(tickets, ticketId, contexts.create({ actor: ada }));
+    terms.configure(PRODUCT, slaOn({ targets: { ...slaOn().targets, URGENT: { firstResponseMinutes: 15, resolutionMinutes: 120 } } }));
+    const withSla = new ChangeTicketPriority(tickets, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: ada, ticketId, priority: 'URGENT' }));
+    expect((await tickets.findById(ticketId)).unwrap().slaClocks).toMatchObject({ firstResponse: { targetMinutes: 15 }, resolution: { targetMinutes: 120 } });
+  });
 });

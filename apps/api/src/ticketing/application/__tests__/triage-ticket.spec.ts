@@ -135,4 +135,13 @@ describe('TriageTicket', () => {
     expectOk(await withSla.execute({ actor: member, ticketId: stored.id, productId: TARGET }));
     expect((await tickets.findById(stored.id)).unwrap().slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', since: stored.createdAt, dueAt: new Date(stored.createdAt.getTime() + 480 * 60_000) });
   });
+
+  it('gives no clocks to a ticket created in triage before the product turned its SLA on, even classified after (ADR-0059 §1)', async () => {
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(TARGET, slaOn({ enabledAt: new Date(stored.createdAt.getTime() + 60_000) }));
+    const clock = new FakeClock(new Date(stored.createdAt.getTime() + 30 * 60_000));
+    const withSla = new TriageTicket(tickets, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()), slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: member, ticketId: stored.id, productId: TARGET }));
+    expect((await tickets.findById(stored.id)).unwrap().slaClocks).toBeNull();
+  });
 });

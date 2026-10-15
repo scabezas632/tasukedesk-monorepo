@@ -72,4 +72,30 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
     await keeper.keep(without, ctx());
     expect(without.slaClocks).toBeNull();
   });
+
+  it('starts clocks only for a ticket created while the SLA was on: created at or after enabledAt (ADR-0059 §1)', async () => {
+    const created = aTicket().toSnapshot().createdAt;
+    for (const [enabledAt, expected] of [
+      [new Date(created.getTime() + 1), false],
+      [null, false],
+      [created, true],
+    ] as const) {
+      terms.configure(PRODUCT, slaOn({ enabledAt }));
+      const ticket = aTicket();
+      await keeper.start(ticket, ctx());
+      expect(ticket.slaClocks !== null, `enabledAt ${String(enabledAt)}`).toBe(expected);
+    }
+  });
+
+  it('recalculates the targets with the ones in force now on a priority change, and keeps the ones a clock started with otherwise (ADR-0059 §2)', async () => {
+    terms.configure(PRODUCT, slaOn());
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    const changed = slaOn({ targets: { ...slaOn().targets, NORMAL: { firstResponseMinutes: 7, resolutionMinutes: 9 } } });
+    terms.configure(PRODUCT, changed);
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.resolution.targetMinutes).toBe(1620);
+    await keeper.recalculate(ticket, ctx());
+    expect(ticket.slaClocks?.resolution.targetMinutes).toBe(9);
+  });
 });

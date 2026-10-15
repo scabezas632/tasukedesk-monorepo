@@ -1,15 +1,16 @@
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { Ticket } from '../domain/ticket.js';
-import type { SlaTermsDirectory } from './ports/sla-terms.directory.js';
+import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
 
 /**
  * Runs the customer's SLA clocks of a ticket (ADR-0058) inside the unit of work of the use case that changed it, so that a clock and the change that moved it
  * are one write and two changes of one ticket cannot race on them (the ticket's version decides). The use case calls it right before it saves the ticket.
  *
- * - `start`: the ticket entered a product (it was opened in it, or classified into it out of triage): it gets its clocks when the product's SLA is on (§8).
- *   Only then: a ticket that was already in the product when its SLA was turned on never gets one, so no rule about when the SLA was enabled is needed.
- * - `keep`: anything the clocks follow may have changed (the status category, the priority, a delivered reply, the pause of a marked reply): they are brought
- *   in line at `ctx.now` with the targets and calendar in force (§8). The SLA of a product turned off later does not stop the clocks its tickets have:
+ * - `start`: the ticket entered a product (it was opened in it, or classified into it out of triage): it gets its clocks when the product's SLA is on and
+ *   was already on when the ticket was created (ADR-0059 §1: `createdAt >= enabledAt`).
+ * - `recalculate`: the priority changed; the targets in force now for it (ADR-0059 §2).
+ * - `keep`: anything the clocks follow may have changed (the status category, a discard or restore, a delivered reply, the pause of a marked reply): they
+ *   are brought in line at `ctx.now`, each with the target it started with (ADR-0059 §2). The SLA of a product turned off later does not stop the clocks its tickets have:
  *   whether they are shown is the reader's to decide (§8: no badge for a product with the SLA off).
  */
 export class TicketSlaKeeper {
@@ -17,15 +18,30 @@ export class TicketSlaKeeper {
 
   async start(ticket: Ticket, ctx: DomainContext): Promise<void> {
     if (ticket.productId === null || ticket.slaClocks !== null) return;
-    const terms = await this.terms.termsOf(ticket.productId);
-    if (terms.isSome() && terms.unwrap().enabled) ticket.startSlaClocks(terms.unwrap(), ctx);
+    const found = await this.terms.termsOf(ticket.productId);
+    if (found.isNone()) return;
+    const terms = found.unwrap();
+    // ADR-0059 §1: only a ticket CREATED while the product's SLA was on, whichever way it enters the product (a ticket of triage included).
+    if (terms.enabled && terms.enabledAt !== null && ticket.toSnapshot().createdAt >= terms.enabledAt) ticket.startSlaClocks(terms, ctx);
+  }
+
+  /** ADR-0059 §2: the priority changed, so the clocks take the targets in force now for the new priority (and keep them from then on). */
+  async recalculate(ticket: Ticket, ctx: DomainContext): Promise<void> {
+    const terms = await this.termsFor(ticket);
+    if (terms !== undefined) ticket.recalculateSlaTargets(terms, ctx);
   }
 
   async keep(ticket: Ticket, ctx: DomainContext): Promise<void> {
-    if (ticket.productId === null || ticket.slaClocks === null) return;
+    const terms = await this.termsFor(ticket);
+    if (terms !== undefined) ticket.keepSlaClocks(terms, ctx);
+  }
+
+  /** The terms of a ticket that has clocks; `undefined` for one without. */
+  private async termsFor(ticket: Ticket): Promise<ProductSlaTerms | undefined> {
+    if (ticket.productId === null || ticket.slaClocks === null) return undefined;
     const terms = await this.terms.termsOf(ticket.productId);
     // A product ticket's product exists: none here is a broken directory, a fault and never an outcome.
     if (terms.isNone()) throw new Error(`The product ${ticket.productId} of the ticket ${ticket.id} has no SLA`);
-    ticket.keepSlaClocks(terms.unwrap(), ctx);
+    return terms.unwrap();
   }
 }

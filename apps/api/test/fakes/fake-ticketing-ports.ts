@@ -341,6 +341,7 @@ const ALL_DAY = [{ start: '00:00', end: '24:00' }];
 export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms {
   return {
     enabled: true,
+    enabledAt: new Date(0), // on since long before any ticket of a test
     pauseOnHold: false,
     calendar: BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY } }).unwrap(),
     targets: {

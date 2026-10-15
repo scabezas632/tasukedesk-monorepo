@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeStatusDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -39,7 +39,7 @@ describe('the triage team works a ticket in triage', () => {
     messages = new InMemoryMessageRepository();
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     note = new AddInternalNote(tickets, messages, new FakeStatusDirectory(), new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
-    discard = new DiscardTicket(tickets, messages, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    discard = new DiscardTicket(tickets, messages, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper());
     const snapshot = aTriageTicket();
     expectOk(await tickets.save(Ticket.fromSnapshot(snapshot)));
     ticketId = snapshot.id;

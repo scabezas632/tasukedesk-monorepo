@@ -178,23 +178,53 @@ describe('keepSlaClocks: pauses and stops by status CATEGORY (golden rule 5, ADR
     expect(ticket.slaClocks?.firstResponse.state).toBe(SlaClockState.STOPPED);
   });
 
-  it('a priority change recalculates both targets from the start of the clocks; the elapsed time does not change (ADR-0058 §8)', () => {
+  it('a priority change recalculates both targets with the targets in force now, from the start of the clocks; the elapsed time does not change (ADR-0059 §2)', () => {
     const ticket = started('NORMAL');
     expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, later('2026-10-15T09:30:00Z')));
-    keep(ticket, '2026-10-15T09:30:00Z');
-    expect(ticket.slaClocks?.firstResponse).toMatchObject({ targetMinutes: 60, elapsedMinutes: 30, dueAt: at('2026-10-15T10:00:00Z') });
-    expect(ticket.slaClocks?.resolution).toMatchObject({ targetMinutes: 480, elapsedMinutes: 30, dueAt: at('2026-10-15T17:00:00Z') });
+    const now = { ...terms().targets, URGENT: { firstResponseMinutes: 90, resolutionMinutes: 600 } };
+    ticket.recalculateSlaTargets(terms({ targets: now }), later('2026-10-15T09:30:00Z'));
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ targetMinutes: 90, elapsedMinutes: 30, dueAt: at('2026-10-15T10:30:00Z') });
+    expect(ticket.slaClocks?.resolution).toMatchObject({ targetMinutes: 600, elapsedMinutes: 30, dueAt: at('2026-10-15T19:00:00Z') });
   });
 
-  it('touches nothing on a ticket without clocks, and leaves the clocks of a discarded ticket as they are (its time counts if restored, ADR-0024)', () => {
+  it('a priority change on a SOLVED ticket keeps its met resolution as it was', () => {
+    const ticket = started('NORMAL');
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T11:00:00Z');
+    keep(ticket, '2026-10-15T11:00:00Z');
+    const solved = ticket.slaClocks?.resolution;
+    expectOk(ticket.changePriority('URGENT', StatusCategory.SOLVED, later('2026-10-15T12:00:00Z')));
+    ticket.recalculateSlaTargets(terms(), later('2026-10-15T12:00:00Z'));
+    expect(ticket.slaClocks?.resolution).toEqual(solved);
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'STOPPED', targetMinutes: 60, metAt: null });
+  });
+
+  it('keeps the targets a clock started with: a change of the product targets never touches it (ADR-0059 §2)', () => {
+    const ticket = started('NORMAL');
+    const lowered = { ...terms().targets, NORMAL: { firstResponseMinutes: 5, resolutionMinutes: 10 } };
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T09:30:00Z');
+    keep(ticket, '2026-10-15T09:30:00Z', { targets: lowered });
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T10:00:00Z');
+    keep(ticket, '2026-10-15T10:00:00Z', { targets: lowered });
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T11:00:00Z');
+    keep(ticket, '2026-10-15T11:00:00Z', { targets: lowered });
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ targetMinutes: 480, breachedAt: null, dueAt: at('2026-10-15T18:00:00Z') });
+    expect(ticket.slaClocks?.resolution).toMatchObject({ targetMinutes: 1620, breachedAt: null });
+  });
+
+  it('touches nothing on a ticket without clocks', () => {
     const plain = opened();
     plain.keepSlaClocks(terms(), later('2026-10-15T10:00:00Z'));
     expect(plain.slaClocks).toBeNull();
+  });
+
+  it('pauses the clocks of a discarded ticket; restoring it resumes them with the time counted until the discard (ADR-0059 §4)', () => {
     const discarded = started();
-    const before = discarded.slaClocks;
     expectOk(discarded.discard('SPAM', later('2026-10-15T10:00:00Z')));
-    keep(discarded, '2026-10-15T11:00:00Z');
-    expect(discarded.slaClocks).toEqual(before);
+    keep(discarded, '2026-10-15T10:00:00Z');
+    expect(discarded.slaClocks).toMatchObject({ firstResponse: { state: 'PAUSED', elapsedMinutes: 60, dueAt: null }, resolution: { state: 'PAUSED', elapsedMinutes: 60 } });
+    expectOk(discarded.restore({ statusId: NEW, statusCategory: StatusCategory.NEW, workflowVersion: 1 }, later('2026-10-16T10:00:00Z')));
+    keep(discarded, '2026-10-16T10:00:00Z');
+    expect(discarded.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 60, since: at('2026-10-16T10:00:00Z'), dueAt: at('2026-10-17T12:00:00Z') });
   });
 });
 

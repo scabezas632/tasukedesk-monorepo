@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeProductIntakeDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeProductIntakeDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -91,7 +91,7 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
     statuses.set(PRODUCT, DEFAULT_NEW, StatusCategory.NEW);
     intake = new FakeProductIntakeDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: DEFAULT_NEW, workflowVersion: 5 });
-    restore = new RestoreDiscardedTicket(tickets, statuses, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+    restore = new RestoreDiscardedTicket(tickets, statuses, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
     ticketId = await store();
   });
 
@@ -199,5 +199,16 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
       expectErr(await run(ada), ConcurrencyError);
       expect(tickets.outbox).toEqual([]);
     });
+  });
+
+  it('resumes the SLA clocks it paused, with the time they counted until the discard: the time discarded does not count (ADR-0059 §4)', async () => {
+    const paused = (targetMinutes: number) => ({ targetMinutes, elapsedMinutes: 60, state: 'PAUSED' as const, since: DISCARDED_AT, dueAt: null, breachedAt: null, metAt: null });
+    ticketId = await store({ sla: { pausedForCustomerReply: false, firstResponse: paused(480), resolution: paused(1620) } });
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn());
+    at(24 * 3600_000);
+    const withSla = new RestoreDiscardedTicket(tickets, statuses, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms));
+    expectOk(await withSla.execute({ actor: ada, ticketId }));
+    expect((await tickets.findById(ticketId)).unwrap().slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 60, since: clock.now(), dueAt: new Date(clock.now().getTime() + 1560 * 60_000) });
   });
 });
