@@ -1,4 +1,4 @@
-import { calendarAcross, meetClock, rebaseClock, SlaClockState, startedClock, steerClock } from '../../shared/kernel/sla-clock.js';
+import { AT_RISK_SHARE, calendarAcross, elapsedAt, meetClock, rebaseClock, SlaClockState, startedClock, steerClock } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from '../../shared/kernel/sla-clock.js';
 
 /** The fixed priorities of a ticket (ADR-0020): an escalation counts with the priority of its ticket (ADR-0058 §8). */
@@ -11,6 +11,23 @@ export const LevelClock = {
 } as const;
 export type LevelClock = (typeof LevelClock)[keyof typeof LevelClock];
 export const LEVEL_CLOCKS: readonly LevelClock[] = Object.freeze(Object.values(LevelClock));
+
+/** The two notices of a level clock (ADR-0058 §5, §6): less than a quarter of the target left, and the target reached. */
+export const LevelSlaAlert = {
+  AT_RISK: 'AT_RISK',
+  BREACHED: 'BREACHED',
+} as const;
+export type LevelSlaAlert = (typeof LevelSlaAlert)[keyof typeof LevelSlaAlert];
+export const LEVEL_SLA_ALERTS: readonly LevelSlaAlert[] = Object.freeze(Object.values(LevelSlaAlert));
+
+/**
+ * The due stretch of each notice of each clock (product owner, 2026-10-15): a notice is told once per stretch. A stretch ends only when a new target takes the
+ * clock out of the zone of the notice (a priority change, ADR-0059 §2); when it enters it again, the notice is due again. A pause, a resume or a calendar change
+ * never takes a clock out of risk: the zone depends on the time counted and the target only.
+ */
+export type LevelSlaRounds = Readonly<Record<LevelClock, Readonly<Record<LevelSlaAlert, number>>>>;
+
+export const FIRST_ROUNDS: LevelSlaRounds = Object.freeze({ TAKE: Object.freeze({ AT_RISK: 0, BREACHED: 0 }), RESOLVE: Object.freeze({ AT_RISK: 0, BREACHED: 0 }) });
 
 /** The level targets of a product for one level and one priority, in business minutes. */
 export interface LevelSlaTargets {
@@ -34,6 +51,8 @@ export interface LegSlaSnapshot {
   readonly priority: LevelSlaPriority;
   readonly take: SlaClockSnapshot;
   readonly resolve: SlaClockSnapshot;
+  /** The current due stretch of each notice of each clock. */
+  readonly rounds: LevelSlaRounds;
 }
 
 /** ADR-0059 §3: a change of the product's calendar replaced `calendar`, which was in force until `until`. */
@@ -54,7 +73,12 @@ export function lastCalendarChangeOf(history: readonly CalendarPeriod[]): Date |
 
 /** Both clocks of a leg that reached its level at `from`, with nothing elapsed yet. */
 export function startedLegSla(from: Date, terms: LegSlaTerms): LegSlaSnapshot {
-  return { priority: terms.priority, take: startedClock(from, terms.targets.takeMinutes, terms.calendar), resolve: startedClock(from, terms.targets.resolveMinutes, terms.calendar) };
+  return {
+    priority: terms.priority,
+    take: startedClock(from, terms.targets.takeMinutes, terms.calendar),
+    resolve: startedClock(from, terms.targets.resolveMinutes, terms.calendar),
+    rounds: FIRST_ROUNDS,
+  };
 }
 
 /** Where a leg is, as its clocks follow it. */
@@ -98,7 +122,21 @@ export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, cale
 export function retargetedLegSla(sla: LegSlaSnapshot, terms: LegSlaTerms, now: Date): LegSlaSnapshot {
   const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
     clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, now, terms.calendar);
-  return { priority: terms.priority, take: retarget(sla.take, terms.targets.takeMinutes), resolve: retarget(sla.resolve, terms.targets.resolveMinutes) };
+  const take = retarget(sla.take, terms.targets.takeMinutes);
+  const resolve = retarget(sla.resolve, terms.targets.resolveMinutes);
+  const roundsOf = (kind: LevelClock, before: SlaClockSnapshot, after: SlaClockSnapshot) => {
+    const used = elapsedAt(before, now, terms.calendar);
+    const rounds = sla.rounds[kind];
+    const next = (alert: LevelSlaAlert): number => (inZone(alert, used, before.targetMinutes) && !inZone(alert, used, after.targetMinutes) ? rounds[alert] + 1 : rounds[alert]);
+    return { AT_RISK: next(LevelSlaAlert.AT_RISK), BREACHED: next(LevelSlaAlert.BREACHED) };
+  };
+  return { priority: terms.priority, take, resolve, rounds: { TAKE: roundsOf(LevelClock.TAKE, sla.take, take), RESOLVE: roundsOf(LevelClock.RESOLVE, sla.resolve, resolve) } };
+}
+
+/** Whether a clock that counted `used` minutes of `targetMinutes` is in the zone of a notice: at risk with a quarter or less left (breached included), breached. */
+function inZone(alert: LevelSlaAlert, used: number, targetMinutes: number): boolean {
+  const left = targetMinutes - used;
+  return alert === LevelSlaAlert.BREACHED ? left <= 0 : left <= targetMinutes * AT_RISK_SHARE;
 }
 
 /**
@@ -134,5 +172,5 @@ export function copyLegSla(sla: LegSlaSnapshot | null): LegSlaSnapshot | null {
   if (sla === null) return null;
   const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
   const clock = (c: SlaClockSnapshot): SlaClockSnapshot => ({ ...c, since: new Date(c.since), dueAt: date(c.dueAt), breachedAt: date(c.breachedAt), metAt: date(c.metAt) });
-  return { priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve) };
+  return { priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve), rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
 }

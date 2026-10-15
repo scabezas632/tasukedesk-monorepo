@@ -24,7 +24,8 @@ function payloadOf(raw: Readonly<Record<string, unknown>>): LevelSlaNoticePayloa
 /**
  * The scheduler's handler of `escalations.level-sla-notice` (ADR-0058 §5, §6): it checks the escalation again (`CheckLevelSlaNotice`) and, when the instant
  * came, records the bell notice of each ticket of the escalation through the notifications context, as the system. The source key of a notice is derived from
- * the escalation, the leg, the clock, the kind and the ticket, so a task that runs twice, or a notice rescheduled after a pause, never tells anybody twice.
+ * the escalation, the leg, the clock, the kind, its due stretch and the ticket, so a task that runs twice, or a notice rescheduled after a pause, never tells
+ * anybody twice for the same stretch; a priority change that took the clock out of risk starts a new stretch, told again when it re-enters.
  * A clock that moved ahead runs again at its new instant; a stale task completes without a notice. A payload it never schedules fails for good.
  */
 export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
@@ -41,7 +42,8 @@ export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
     const decision = await this.check.execute(notice);
     if (decision.kind === 'LATER') return TaskOutcome.rescheduled(decision.runAt);
     if (decision.kind === 'STALE') return TaskOutcome.completed();
-    const source = levelSlaNoticeKeyOf(notice);
+    // One notice per due stretch (product owner, 2026-10-15): the first stretch keeps the plain key, a later one is keyed apart.
+    const source = decision.round === 0 ? levelSlaNoticeKeyOf(notice) : `${levelSlaNoticeKeyOf(notice)}:${decision.round}`;
     for (const ticketId of decision.ticketIds) {
       const result = await this.notify.execute({
         actor: { type: 'SYSTEM', tenantId: run.tenantId, reason: REASON },

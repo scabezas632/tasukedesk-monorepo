@@ -27,7 +27,7 @@ function handlerOf(decision: LevelSlaNoticeDecision) {
 
 describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
   it('records the notice of each ticket of the escalation as the system, keyed by escalation, leg, clock, kind and ticket, and completes', async () => {
-    const { handler, checked, notified } = handlerOf({ kind: 'NOTIFY', ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM });
+    const { handler, checked, notified } = handlerOf({ kind: 'NOTIFY', ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0 });
     expect(handler.type).toBe(LEVEL_SLA_NOTICE_TASK);
     expect(await handler.handle(run({ ...payload, escalationId: ESCALATION.toUpperCase() }))).toEqual({ kind: 'COMPLETED' });
     expect(checked).toEqual([payload]);
@@ -38,8 +38,14 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     ]);
   });
 
+  it('keys a notice of a later due stretch apart, so it is told again, once', async () => {
+    const { handler, notified } = handlerOf({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: LEAD, teamId: TEAM, round: 2 });
+    await handler.handle(run(payload));
+    expect(notified.map((command) => command.sourceEventId)).toEqual([perTicketKeyOf(`${LEVEL_SLA_NOTICE_TASK}:${ESCALATION}:1:TAKE:AT_RISK:2`, TICKET)]);
+  });
+
   it('names the breach notice as its own kind', async () => {
-    const { handler, notified } = handlerOf({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: LEAD, teamId: TEAM });
+    const { handler, notified } = handlerOf({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: LEAD, teamId: TEAM, round: 0 });
     await handler.handle(run({ ...payload, clock: 'RESOLVE', kind: 'BREACHED' }));
     expect(notified.map((command) => command.trigger)).toEqual([{ kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: LEAD, teamId: TEAM }]);
   });

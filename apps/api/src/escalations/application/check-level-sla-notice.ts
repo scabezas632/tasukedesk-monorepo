@@ -13,10 +13,18 @@ import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.j
  * - `NOTIFY`: the instant came; who took the current leg is told or, while nobody did, the SUPERVISORs (and above) of its team (ADR-0058 §6), which the
  *   notifications context reads with the same lookup as for the customer clocks;
  * - `LATER`: the clock moved its instant ahead since the task was scheduled (a running task cannot be cancelled): run again then;
- * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice).
+ * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice, or the
+ *   product's SLA is off now: no badge and no notice, ADR-0058 §8).
  */
 export type LevelSlaNoticeDecision =
-  | { readonly kind: 'NOTIFY'; readonly ticketIds: readonly string[]; readonly takerId: string | null; readonly teamId: string }
+  | {
+      readonly kind: 'NOTIFY';
+      readonly ticketIds: readonly string[];
+      readonly takerId: string | null;
+      readonly teamId: string;
+      /** The due stretch of the notice (`LevelSlaRounds`): told once per stretch. */
+      readonly round: number;
+    }
   | { readonly kind: 'LATER'; readonly runAt: Date }
   | { readonly kind: 'STALE' };
 
@@ -45,6 +53,7 @@ export class CheckLevelSlaNotice {
     const terms = await this.deps.terms.termsOf(escalation.productId);
     // The product of an escalation exists: a directory that cannot read it is a fault, and the task is retried.
     if (terms.isNone()) throw new Error(`The SLA of the product of the escalation ${escalation.id} cannot be read`);
+    if (!terms.unwrap().enabled) return STALE;
     const calendar = clockCalendarOf(terms.unwrap());
     const now = this.deps.clock.now();
     const instant = noticeInstantOf(sla, notice.clock, notice.kind, calendar);
@@ -52,6 +61,6 @@ export class CheckLevelSlaNotice {
     if (instant > now) return { kind: 'LATER', runAt: instant };
     // An at-risk notice that runs once its target is already breached has nothing left to warn of: the breach notice tells it.
     if (notice.kind === 'AT_RISK' && standingOf(clockOf(sla, notice.clock), now, calendar) === SlaStanding.BREACHED) return STALE;
-    return { kind: 'NOTIFY', ticketIds: escalation.ticketIds, takerId: escalation.takerId, teamId: escalation.teamId };
+    return { kind: 'NOTIFY', ticketIds: escalation.ticketIds, takerId: escalation.takerId, teamId: escalation.teamId, round: sla.rounds[notice.clock][notice.kind] };
   }
 }

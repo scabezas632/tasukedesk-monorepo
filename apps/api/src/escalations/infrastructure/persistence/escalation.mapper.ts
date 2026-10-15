@@ -5,7 +5,8 @@ import type { EscalationSnapshot } from '../../domain/escalation.js';
 import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
 import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../../shared/kernel/sla-clock.js';
-import type { LegSlaSnapshot, LevelSlaPriority } from '../../domain/level-sla.js';
+import { FIRST_ROUNDS } from '../../domain/level-sla.js';
+import type { LegSlaSnapshot, LevelSlaPriority, LevelSlaRounds } from '../../domain/level-sla.js';
 
 const PRIORITIES: readonly string[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
 
@@ -18,10 +19,20 @@ function clockOf(id: string, clock: LevelClockDoc): SlaClockSnapshot {
 export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined): LegSlaSnapshot | null {
   if (sla === null || sla === undefined) return null;
   if (!PRIORITIES.includes(sla.priority)) throw new Error(`The escalation ${id} has level clocks of a priority that is not one of the model's`);
-  return { priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve) };
+  return { priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve), rounds: roundsOf(id, sla.rounds) };
 }
 
-const legSlaDocOf = (sla: LegSlaSnapshot | null): LegSlaDoc | null => (sla === null ? null : { priority: sla.priority, take: { ...sla.take }, resolve: { ...sla.resolve } });
+const isRound = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+function roundsOf(id: string, rounds: LegSlaDoc['rounds']): LevelSlaRounds {
+  if (rounds === null || rounds === undefined) return FIRST_ROUNDS; // stored before the due stretches: the first one
+  const valid = [rounds.TAKE, rounds.RESOLVE].every((clock) => clock !== null && typeof clock === 'object' && isRound(clock.AT_RISK) && isRound(clock.BREACHED));
+  if (!valid) throw new Error(`The escalation ${id} has level clocks with due stretches that are not the model's`);
+  return { TAKE: { AT_RISK: rounds.TAKE.AT_RISK, BREACHED: rounds.TAKE.BREACHED }, RESOLVE: { AT_RISK: rounds.RESOLVE.AT_RISK, BREACHED: rounds.RESOLVE.BREACHED } };
+}
+
+const legSlaDocOf = (sla: LegSlaSnapshot | null): LegSlaDoc | null =>
+  sla === null ? null : { priority: sla.priority, take: { ...sla.take }, resolve: { ...sla.resolve }, rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
 
 const optionalId = (binary: EscalationDoc['openedBy'] | null | undefined): string | null => (binary === null || binary === undefined ? null : fromBinary(binary));
 

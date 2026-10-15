@@ -69,6 +69,7 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       priority: 'URGENT',
       take: { targetMinutes: 30, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(30), breachedAt: null, metAt: null },
       resolve: { targetMinutes: 240, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(240), breachedAt: null, metAt: null },
+      rounds: { TAKE: { AT_RISK: 0, BREACHED: 0 }, RESOLVE: { AT_RISK: 0, BREACHED: 0 } },
     });
   });
 
@@ -210,6 +211,31 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       escalation.keepLevelSla(EVERY_MINUTE, specialist());
       escalation.recalculateLevelSla({ ...terms(120, 960), priority: 'HIGH' }, helpDesk());
       expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, targetMinutes: 960, elapsedMinutes: 10 });
+    });
+
+    it('starts a new due stretch of a notice when the new target takes the clock out of it, and only then (one notice per due stretch)', () => {
+      const escalation = withClocks(); // URGENT: 30 to take, 240 to resolve
+      expect(escalation.levelSla?.rounds).toEqual({ TAKE: { AT_RISK: 0, BREACHED: 0 }, RESOLVE: { AT_RISK: 0, BREACHED: 0 } });
+      advance(35); // take: breached (and so at risk); resolve: on time
+      escalation.recalculateLevelSla({ ...terms(40, 960), priority: 'HIGH' }, helpDesk()); // take: 5 of 40 left, at risk but no longer breached
+      expect(escalation.levelSla?.rounds).toEqual({ TAKE: { AT_RISK: 0, BREACHED: 1 }, RESOLVE: { AT_RISK: 0, BREACHED: 0 } });
+      escalation.recalculateLevelSla({ ...terms(120, 960), priority: 'NORMAL' }, helpDesk()); // take: 85 of 120 left, on time again
+      expect(escalation.levelSla?.rounds.TAKE).toEqual({ AT_RISK: 1, BREACHED: 1 });
+      escalation.recalculateLevelSla({ ...terms(130, 960), priority: 'LOW' }, helpDesk()); // still on time: nothing was due
+      expect(escalation.levelSla?.rounds.TAKE).toEqual({ AT_RISK: 1, BREACHED: 1 });
+    });
+
+    it('keeps the due stretch across a pause, a resume and a calendar change: they never move a clock out of risk', () => {
+      const escalation = withClocks();
+      expectOk(escalation.take(specialist()));
+      advance(200); // resolve: 40 of 240 left, at risk
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      advance(60);
+      expectOk(escalation.provideInformation('ACME', helpDesk()));
+      escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
+      escalation.rescheduleLevelSla(OFFICE_HOURS, clock.now(), helpDesk());
+      expect(escalation.levelSla?.rounds.RESOLVE).toEqual({ AT_RISK: 0, BREACHED: 0 });
     });
 
     it('changes nothing for the same priority (the targets stay fixed), without clocks or once closed', () => {

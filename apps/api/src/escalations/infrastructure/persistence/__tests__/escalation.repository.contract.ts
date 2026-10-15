@@ -66,8 +66,14 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
       escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
       escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 60, resolveMinutes: 480 }, calendar }, ctxOf(SPECIALIST));
-      const reloaded = (await saved(escalation)).toSnapshot();
-      expect(reloaded.legs.map((leg) => leg.sla)).toEqual(escalation.toSnapshot().legs.map((leg) => leg.sla));
+      // the due stretches of its notices (moved on by priority changes) are kept too
+      const snapshot = escalation.toSnapshot();
+      const last = snapshot.legs[1];
+      if (last?.sla === null || last === undefined) throw new Error('the second leg has clocks');
+      const stretched = Escalation.fromSnapshot({ ...snapshot, legs: [snapshot.legs[0] as never, { ...last, sla: { ...last.sla, rounds: { TAKE: { AT_RISK: 2, BREACHED: 1 }, RESOLVE: { AT_RISK: 1, BREACHED: 0 } } } }] });
+      const reloaded = (await saved(stretched)).toSnapshot();
+      expect(reloaded.legs.map((leg) => leg.sla)).toEqual(stretched.toSnapshot().legs.map((leg) => leg.sla));
+      expect(reloaded.legs[1]?.sla?.rounds).toEqual({ TAKE: { AT_RISK: 2, BREACHED: 1 }, RESOLVE: { AT_RISK: 1, BREACHED: 0 } });
       expect(reloaded.legs[0]?.sla?.take.metAt).not.toBeNull();
       expect(reloaded.legs[1]?.sla?.resolve).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
     });

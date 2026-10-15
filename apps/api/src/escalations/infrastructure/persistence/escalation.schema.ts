@@ -49,6 +49,8 @@ export interface LegSlaDoc {
   priority: string;
   take: LevelClockDoc;
   resolve: LevelClockDoc;
+  /** The due stretch of each notice of each clock (`LevelSlaRounds`); absent on clocks stored before it, which are in their first stretch. */
+  rounds?: { TAKE: { AT_RISK: number; BREACHED: number }; RESOLVE: { AT_RISK: number; BREACHED: number } } | null;
 }
 
 const uuid = { type: Schema.Types.UUID, required: true } as const;
@@ -69,7 +71,12 @@ const LevelClockSchema = new Schema<LevelClockDoc>(
 );
 
 const LegSlaSchema = new Schema<LegSlaDoc>(
-  { priority: { type: String, required: true }, take: { type: LevelClockSchema, required: true }, resolve: { type: LevelClockSchema, required: true } },
+  {
+    priority: { type: String, required: true },
+    take: { type: LevelClockSchema, required: true },
+    resolve: { type: LevelClockSchema, required: true },
+    rounds: { type: Schema.Types.Mixed, required: false, default: null },
+  },
   { _id: false },
 );
 

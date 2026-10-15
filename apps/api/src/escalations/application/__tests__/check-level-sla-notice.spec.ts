@@ -64,15 +64,15 @@ describe('CheckLevelSlaNotice', () => {
   it('names the team of the current leg while nobody took it (its supervisors are told), with the tickets of the escalation', async () => {
     const id = await anEscalation();
     advanceTo(23);
-    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id });
+    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id, round: 0 });
     advanceTo(30);
-    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id });
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id, round: 0 });
   });
 
   it('tells who took it once somebody did', async () => {
     const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
     advanceTo(240);
-    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id });
+    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id, round: 0 });
   });
 
   it('runs again later when the clock moved its instant ahead (a pause, a priority change)', async () => {
@@ -90,6 +90,24 @@ describe('CheckLevelSlaNotice', () => {
     const id = await anEscalation(act);
     advanceTo(1000);
     expect(await check.execute(notice(id, overrides))).toEqual({ kind: 'STALE' });
+  });
+
+  it('names the due stretch of the notice: a priority change that took the clock out of risk starts a new one, told again when it re-enters', async () => {
+    const id = await anEscalation(); // URGENT: 30 minutes to take
+    advanceTo(25);
+    expect(await check.execute(notice(id))).toMatchObject({ kind: 'NOTIFY', round: 0 });
+    const escalation = (await escalations.findById(id)).unwrap();
+    expect(await keeper.recalculate(escalation, 'LOW', ctxOf(HELPER))).toBe(true); // 540 minutes to take: on time again
+    expectOk(await escalations.save(escalation));
+    advanceTo(25 + 400); // 425 of 540: at risk again
+    expect(await check.execute(notice(id))).toMatchObject({ kind: 'NOTIFY', round: 1 });
+  });
+
+  it('tells nobody while the product SLA is off now, whatever its clocks say (no badge, no notice)', async () => {
+    const id = await anEscalation();
+    advanceTo(1000);
+    terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'STALE' });
   });
 
   it('tells nobody that a clock already breached is at risk', async () => {
