@@ -288,6 +288,17 @@ Reglas de los relojes del cliente (N1), como están construidas (detalle en [04]
   primavera abre o cierra cuando termina el salto; una hora que ocurre dos veces (otoño) abre o cierra en su primera
   ocurrencia, de modo que un intervalo que cae entero dentro de la hora repetida cuenta una sola vez.
 
+Reglas de los relojes por nivel (N2 o superior), como están construidas (detalle en [04](04-casos-de-uso.md), «Relojes de las
+metas por nivel»):
+
+- Cada tramo de la derivación guarda sus dos relojes, tomar y resolver; cambian en la misma transacción que el cambio de la
+  derivación que los mueve.
+- Una derivación recibe relojes solo si el SLA de su producto ya estaba encendido cuando se abrió (`openedAt >= enabledAt`): es
+  la regla de ADR-0059 §1 aplicada a la derivación, que no nace vencida el día en que se enciende el SLA.
+- Una redirección cierra el tramo y detiene sus relojes, que quedan en él para los reportes por nivel; el tramo nuevo empieza
+  relojes nuevos con las metas vigentes. El tiempo total de la derivación se conserva en sus instantes.
+- La prioridad de una derivación es la de su ticket; un cambio de prioridad recalcula los relojes de sus derivaciones abiertas.
+
 ## Estados custom y categorías
 
 Cada producto define sus estados, pero cada uno pertenece a una categoría fija:
