@@ -807,6 +807,81 @@ describe('the identity providers of the organization (ADR-0046)', () => {
   });
 });
 
+describe('the SLA of a product (ADR-0058, ADR-0059)', () => {
+  const targets = (first: number, resolution: number) => ({ firstResponseMinutes: first, resolutionMinutes: resolution });
+  const level = (take: number, resolve: number) => ({ takeMinutes: take, resolveMinutes: resolve });
+  const day = [{ start: '09:00', end: '18:00' }];
+  const sla = {
+    enabled: true,
+    pauseOnHold: false,
+    calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: day, TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: [{ start: '09:00', end: '24:00' }], SATURDAY: [], SUNDAY: [] }, holidays: ['2026-12-25'] },
+    customerTargets: { URGENT: targets(60, 480), HIGH: targets(240, 1080), NORMAL: targets(480, 1620), LOW: targets(1080, 2700) },
+    defaultLevelTargets: { URGENT: level(30, 240), HIGH: level(120, 540), NORMAL: level(240, 1080), LOW: level(540, 2160) },
+    levelTargets: [{ level: 3, targets: { URGENT: level(15, 120), HIGH: level(60, 300), NORMAL: level(120, 600), LOW: level(240, 1200) } }],
+  };
+
+  it('reads it as the API answers it, for any agent with a role in the product', async () => {
+    api.stub('GET', `/v1/products/${PRODUCT}/sla`, { status: 200, body: sla });
+    const response = await send(jar, `/api/products/${PRODUCT}/sla`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(sla);
+    expect(callTo('GET', `/v1/products/${PRODUCT}/sla`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('replaces it with the same request as the agent, and answers 204', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 204 });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, sla);
+    expect(response.status).toBe(204);
+    const call = callTo('PUT', `/v1/products/${PRODUCT}/sla`);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(sla);
+  });
+
+  it.each([
+    ['a field it does not know', { ...sla, extra: true }],
+    ['a target that is not whole minutes', { ...sla, customerTargets: { ...sla.customerTargets, URGENT: targets(1.5, 480) } }],
+    ['a target of zero minutes', { ...sla, defaultLevelTargets: { ...sla.defaultLevelTargets, LOW: level(0, 60) } }],
+    ['a target longer than a year', { ...sla, customerTargets: { ...sla.customerTargets, LOW: targets(60, 525_601) } }],
+    ['a priority left out', { ...sla, customerTargets: { URGENT: targets(1, 1), HIGH: targets(1, 1), NORMAL: targets(1, 1) } }],
+    ['a weekday that does not exist', { ...sla, calendar: { ...sla.calendar, weeklySchedule: { ...sla.calendar.weeklySchedule, FUNDAY: [] } } }],
+    ['a time that is not HH:MM', { ...sla, calendar: { ...sla.calendar, weeklySchedule: { MONDAY: [{ start: '9am', end: '18:00' }] } } }],
+    ['a holiday that is not a date', { ...sla, calendar: { ...sla.calendar, holidays: ['25/12/2026'] } }],
+    ['a level row below level 2', { ...sla, levelTargets: [{ ...sla.levelTargets[0], level: 1 }] }],
+    ['no calendar', { ...sla, calendar: undefined }],
+  ])('refuses %s with VALIDATION_FAILED before it reaches the API', async (_label, body) => {
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards INVALID_SLA_SETTINGS with the detail that names the field and the problem, so the panel says it there', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 422, code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)' });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, sla);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)' } });
+  });
+
+  it('forwards the refusal of an agent who does not administer the product', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, sla);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+
+  it('refuses a product that is not an id, and a write without the CSRF header', async () => {
+    expect((await send(jar, '/api/products/acme/sla')).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/sla`, { method: 'PUT', body: JSON.stringify(sla), headers: { 'content-type': 'application/json' } })).status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each(['GET', 'PUT'])('%s without a session answers 401 and asks nothing of the API', async (method) => {
+    const response = await fetch(`/api/products/${PRODUCT}/sla`, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
+    expect(response.status).toBe(401);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/products'],

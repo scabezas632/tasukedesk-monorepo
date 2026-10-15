@@ -67,6 +67,33 @@ export const replySettingsBody = z
     customerLanguage: z.enum(['es', 'en']),
   })
   .strict();
+/**
+ * ADR-0058: the PRODUCT_ADMIN replaces the whole SLA of a product, the shape `PUT /v1/products/:productId/sla` takes (whole business minutes from 1 to a year, `HH:MM`
+ * times, ISO dates, levels from 2, the same bounds on the lists). Whether the calendar holds (a known zone, real times, no overlap, some opening hours) and whether
+ * each level is used once are the API's to say (422 INVALID_SLA_SETTINGS).
+ */
+const slaMinutes = z.number().int().min(1).max(525_600);
+const slaDay = z.array(z.object({ start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/) }).strict()).max(12);
+const slaPriorities = <T extends z.ZodType>(target: T) => z.object({ URGENT: target, HIGH: target, NORMAL: target, LOW: target }).strict();
+const slaLevelTargets = slaPriorities(z.object({ takeMinutes: slaMinutes, resolveMinutes: slaMinutes }).strict());
+export const slaBody = z
+  .object({
+    enabled: z.boolean(),
+    pauseOnHold: z.boolean(),
+    calendar: z
+      .object({
+        timeZone: z.string().min(1).max(64),
+        weeklySchedule: z
+          .object({ MONDAY: slaDay.optional(), TUESDAY: slaDay.optional(), WEDNESDAY: slaDay.optional(), THURSDAY: slaDay.optional(), FRIDAY: slaDay.optional(), SATURDAY: slaDay.optional(), SUNDAY: slaDay.optional() })
+          .strict(),
+        holidays: z.array(z.iso.date()).max(400),
+      })
+      .strict(),
+    customerTargets: slaPriorities(z.object({ firstResponseMinutes: slaMinutes, resolutionMinutes: slaMinutes }).strict()),
+    defaultLevelTargets: slaLevelTargets,
+    levelTargets: z.array(z.object({ level: z.number().int().min(2), targets: slaLevelTargets }).strict()).max(20),
+  })
+  .strict();
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
 /** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
 export const topicBody = z.object({ topicId: uuid }).strict();
