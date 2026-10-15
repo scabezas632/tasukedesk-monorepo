@@ -54,8 +54,8 @@ export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, w
 export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
-export { contactListSchema, contactSchema, listContactsQuerySchema } from './contacts.js';
-export type { Contact, ContactList, ListContactsQuery } from './contacts.js';
+export { contactListSchema, contactSchema, listContactsQuerySchema, searchContactsRequestSchema } from './contacts.js';
+export type { Contact, ContactList, ListContactsQuery, SearchContactsRequest } from './contacts.js';
 export { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from './companies.js';
 export type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, LinkContactCompanyRequest, ListCompaniesQuery, RenameCompanyRequest } from './companies.js';
 export { addStatusRequestSchema, renameStatusRequestSchema, setDefaultNewStatusRequestSchema, statusCatalogSchema, statusCreatedSchema, statusSchema } from './statuses.js';

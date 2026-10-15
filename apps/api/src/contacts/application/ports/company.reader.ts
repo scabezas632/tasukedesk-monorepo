@@ -30,4 +30,6 @@ export interface CompanyReader {
    * most `limit`. What the directory of contacts searches by company. An empty text names none.
    */
   idsByNamePrefix(text: string, limit: number): Promise<readonly string[]>;
+  /** ADR-0057: the name of each company asked, by its canonical id, in one read; a company that does not exist, or a value that is not an id, is left out. */
+  namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

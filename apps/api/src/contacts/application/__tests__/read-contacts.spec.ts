@@ -79,7 +79,7 @@ describe('reading contacts (ADR-0057)', () => {
     helpDesks = new StaticHelpDesks();
     const policy = new ContactReadPolicy();
     list = new ListContacts(reader, new InMemoryCompanyReader(companies), helpDesks, policy);
-    get = new GetContact(reader, presence, helpDesks, policy);
+    get = new GetContact(reader, new InMemoryCompanyReader(companies), presence, helpDesks, policy);
   });
 
   const seed = async (email: string, name: string, knownIn: string[], companyId: string | null = null): Promise<string> => {
@@ -99,7 +99,7 @@ describe('reading contacts (ADR-0057)', () => {
       const ana = await seed('ana@acme.example.com', 'Ana', [A]);
       await seed('bob@beta.example.com', 'Bob', [B]);
       const page = expectOk(await list.execute({ actor: HELP_DESK_AGENT }));
-      expect(page).toEqual({ items: [{ id: ana, displayName: 'Ana', companyId: null, email: 'ana@acme.example.com' }], nextCursor: null });
+      expect(page).toEqual({ items: [{ id: ana, displayName: 'Ana', companyId: null, companyName: null, email: 'ana@acme.example.com' }], nextCursor: null });
     });
 
     it.each([
@@ -108,7 +108,7 @@ describe('reading contacts (ADR-0057)', () => {
     ])('gives %s the same contacts WITHOUT the address: the field is absent', async (_, actor) => {
       const ana = await seed('ana@acme.example.com', 'Ana', [A]);
       const { items } = expectOk(await list.execute({ actor }));
-      expect(items).toEqual([{ id: ana, displayName: 'Ana', companyId: null }]);
+      expect(items).toEqual([{ id: ana, displayName: 'Ana', companyId: null, companyName: null }]);
       expect(Object.keys(items[0] ?? {})).not.toContain('email');
       expect(JSON.stringify(items)).not.toContain('ana@acme');
     });
@@ -159,8 +159,27 @@ describe('reading contacts (ADR-0057)', () => {
       const page1 = expectOk(await list.execute({ actor: SPECIALIST, companyId: acme.toUpperCase(), limit: 2 }));
       expect(page1.items.map((c) => c.id)).toEqual([third, second]);
       const page2 = expectOk(await list.execute({ actor: SPECIALIST, companyId: acme, limit: 2, cursor: page1.nextCursor as string }));
-      expect(page2).toEqual({ items: [{ id: first, displayName: 'A', companyId: acme }], nextCursor: null });
+      expect(page2).toEqual({ items: [{ id: first, displayName: 'A', companyId: acme, companyName: 'Acme' }], nextCursor: null });
       expect(expectOk(await list.execute({ actor: SPECIALIST, companyId: 'acme' })).items).toEqual([]);
+    });
+
+    it('names the company of each contact, asking the registry once per page', async () => {
+      const acme = await company('Acme Construcciones');
+      await seed('a@acme.example.com', 'A', [A], acme);
+      await seed('b@acme.example.com', 'B', [A], acme);
+      await seed('c@beta.example.com', 'C', [A]);
+      const { items } = expectOk(await list.execute({ actor: SPECIALIST }));
+      expect(items.map((c) => c.companyName)).toEqual([null, 'Acme Construcciones', 'Acme Construcciones']);
+    });
+
+    it('narrows to one product of the agent; a product they have no role in answers nothing, and a value that is not an id is a problem about the field', async () => {
+      const both = agent([[A, 'AGENT'], [B, 'AGENT']], [BILLING_A]);
+      const inA = await seed('a@acme.example.com', 'A', [A]);
+      const inB = await seed('b@beta.example.com', 'B', [B]);
+      expect(expectOk(await list.execute({ actor: both })).items.map((c) => c.id)).toEqual([inB, inA]);
+      expect(expectOk(await list.execute({ actor: both, productId: B.toUpperCase() })).items.map((c) => c.id)).toEqual([inB]);
+      expect(expectOk(await list.execute({ actor: SPECIALIST, productId: B })).items).toEqual([]);
+      expect(expectErr(await list.execute({ actor: SPECIALIST, productId: 'product' }), InvalidListQueryError).field).toBe('productId');
     });
 
     it('refuses a limit or a cursor that is not one of the list, naming the field', async () => {
@@ -172,10 +191,10 @@ describe('reading contacts (ADR-0057)', () => {
   describe('GetContact', () => {
     it('answers the help desk the contact with its address, and a specialist or a SUPERVISOR without it', async () => {
       const ana = await seed('ana@acme.example.com', 'Ana', [A]);
-      expect(expectOk(await get.execute({ actor: HELP_DESK_AGENT, contactId: ana.toUpperCase() }))).toEqual({ id: ana, displayName: 'Ana', companyId: null, email: 'ana@acme.example.com' });
+      expect(expectOk(await get.execute({ actor: HELP_DESK_AGENT, contactId: ana.toUpperCase() }))).toEqual({ id: ana, displayName: 'Ana', companyId: null, companyName: null, email: 'ana@acme.example.com' });
       for (const actor of [SPECIALIST, SUPERVISOR]) {
         const view = expectOk(await get.execute({ actor, contactId: ana }));
-        expect(view).toEqual({ id: ana, displayName: 'Ana', companyId: null });
+        expect(view).toEqual({ id: ana, displayName: 'Ana', companyId: null, companyName: null });
         expect(Object.keys(view)).not.toContain('email');
       }
     });
@@ -198,6 +217,12 @@ describe('reading contacts (ADR-0057)', () => {
       const error = expectErr(await get.execute({ actor: HELP_DESK_AGENT, contactId: 'ana@acme.example.com' }), ContactNotFoundError);
       expect(error.message).not.toContain('ana@');
       expect(reader.findByIdCalls).toBe(0);
+    });
+
+    it('names the company of the contact', async () => {
+      const acme = await company('Acme');
+      const ana = await seed('ana@acme.example.com', 'Ana', [A], acme);
+      expect(expectOk(await get.execute({ actor: SPECIALIST, contactId: ana }))).toEqual({ id: ana, displayName: 'Ana', companyId: acme, companyName: 'Acme' });
     });
 
     it('sees a contact whose ticket in the product the directory has not indexed yet: the tickets are asked', async () => {

@@ -50,4 +50,12 @@ export class MongoCompanyReader implements CompanyReader {
     const docs = await this.companies.driver.find({ nameKey: { $regex: literalPrefix(key) } }, { projection: { _id: 1 }, sort: COMPANY_LIST_SORT, limit });
     return docs.map((doc) => fromBinary(doc._id));
   }
+
+  /** One read through the `_id` index, the name only. */
+  async namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const canonical = [...new Set(ids.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined))];
+    if (canonical.length === 0) return new Map();
+    const docs = await this.companies.driver.find({ _id: { $in: canonical.map(toBinary) } }, { projection: { name: 1 } });
+    return new Map(docs.map((doc) => [fromBinary(doc._id), doc.name]));
+  }
 }

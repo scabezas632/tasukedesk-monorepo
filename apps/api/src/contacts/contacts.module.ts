@@ -196,8 +196,9 @@ class ContactsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetContact,
-      useFactory: (reader: ContactReader, presence: ContactTicketPresenceReader, helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new GetContact(reader, presence, helpDesks, policy),
-      inject: [CONTACT_READER, TICKET_CONTACT_PRESENCE_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
+      useFactory: (reader: ContactReader, companies: CompanyReader, presence: ContactTicketPresenceReader, helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) =>
+        new GetContact(reader, companies, presence, helpDesks, policy),
+      inject: [CONTACT_READER, COMPANY_READER, TICKET_CONTACT_PRESENCE_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
     },
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     ContactsEventRegistration,

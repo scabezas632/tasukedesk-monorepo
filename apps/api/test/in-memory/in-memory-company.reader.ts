@@ -39,4 +39,9 @@ export class InMemoryCompanyReader implements CompanyReader {
       .slice(0, limit);
     return Promise.resolve(ids);
   }
+
+  namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const asked = new Set(ids.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined));
+    return Promise.resolve(new Map(this.source.snapshots().filter((s) => asked.has(s.id)).map((s) => [s.id, s.name])));
+  }
 }

@@ -148,7 +148,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}`, NOT_FOUND)],
   'GET /v1/products/{productId}/agents': (_, b) => [ownRows(probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200))], // A's agents only (the forged role names B's id)
   // The directory of contacts (ADR-0057): B's contact is nobody's in A, by its id or through B's company, even for an attacker whose forged memberships name B's product.
-  'GET /v1/contacts': (_, b) => [probe('attacker', 'GET', '/v1/contacts', 200), probe('attacker', 'GET', `/v1/contacts?companyId=${b.companyId}`, 200), probe('attacker', 'GET', '/v1/contacts?q=canary', 200)],
+  'GET /v1/contacts': (_, b) => [probe('attacker', 'GET', '/v1/contacts', 200), probe('attacker', 'GET', `/v1/contacts?companyId=${b.companyId}`, 200), probe('attacker', 'GET', `/v1/contacts?productId=${b.productId}`, 200)],
+  'POST /v1/contacts/search': (_, b) => [probe('attacker', 'POST', '/v1/contacts/search', 200, { q: 'canary' }), probe('attacker', 'POST', '/v1/contacts/search', 200, { q: 'canary', companyId: b.companyId, productId: b.productId })],
   'GET /v1/contacts/{contactId}': (_, b) => [probe('attacker', 'GET', `/v1/contacts/${b.contactId}`, NOT_FOUND)],
   'PUT /v1/products/{productId}/contacts/{contactId}/company': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/contacts/${b.contactId}/company`, NOT_FOUND, { companyId: b.companyId }),

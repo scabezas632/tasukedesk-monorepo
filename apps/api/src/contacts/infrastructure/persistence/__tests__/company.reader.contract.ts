@@ -83,6 +83,16 @@ export function companyReaderContract(make: () => Promise<CompanyReaderWorld>): 
       });
     });
 
+    describe('namesOf (ADR-0057: the directory shows the name of each contact\'s company)', () => {
+      it('names each company asked, once; a company that does not exist, of another tenant or a value that is not an id is left out', async () => {
+        const [acme, beta] = [await seed('Acme'), await seed('Beta')];
+        const there = await inTenant(OTHER_TENANT_ID, () => seed('There'));
+        const names = await world.reader.namesOf([acme, beta.toUpperCase(), acme, there, '00000000-0000-7000-8000-0000000000ff', 'acme']);
+        expect(Object.fromEntries(names)).toEqual({ [acme]: 'Acme', [beta]: 'Beta' });
+        expect((await world.reader.namesOf([])).size).toBe(0);
+      });
+    });
+
     describe('idsByNamePrefix (ADR-0057: the directory of contacts searches by company)', () => {
       it('names the companies whose name begins with the text, without regard to letter case or surrounding blanks, newest first', async () => {
         const acme = await seed('Acme Construcciones');

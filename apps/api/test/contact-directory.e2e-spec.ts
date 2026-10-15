@@ -1,13 +1,17 @@
 import { contactListSchema, contactSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
+import { CreateCompany } from '../src/contacts/application/create-company.js';
+import { LinkContactToCompany } from '../src/contacts/application/link-contact-to-company.js';
+import { expectOk } from './support/result.js';
+import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 interface ContactWire {
   id: string;
   displayName: string;
   companyId: string | null;
+  companyName: string | null;
   email?: string;
 }
 interface ContactPageWire {
@@ -33,17 +37,20 @@ describe('contacts through the app: the directory', () => {
   };
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/contacts${query}`), who);
   const page = async (who: Headers, query = ''): Promise<ContactPageWire> => contactListSchema.parse((await list(who, query).expect(200)).body) as ContactPageWire;
+  /** The search is a POST whose text travels in the body: no personal data in a query string (decision of the product owner, 2026-10-15). */
+  const search = (who: Headers, body: Record<string, unknown>) => w.as(w.http.post('/v1/contacts/search'), who).send(body);
+  const found = async (who: Headers, body: Record<string, unknown>): Promise<ContactPageWire> => contactListSchema.parse((await search(who, body).expect(200)).body) as ContactPageWire;
   const read = (who: Headers, contactId: string) => w.as(w.http.get(`/v1/contacts/${contactId}`), who);
 
   it('gives the help desk of the product the contact with the address, and a specialist or a supervisor outside the help desk without it: the field is absent', async () => {
     const { contactId } = await openInA();
-    expect((await page(w.agent(w.ada))).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null, email: SECRET_EMAIL }]);
+    expect((await page(w.agent(w.ada))).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null, companyName: null, email: SECRET_EMAIL }]);
     expect(contactSchema.parse((await read(w.agent(w.ada), contactId).expect(200)).body)).toMatchObject({ email: SECRET_EMAIL });
     for (const who of [w.grace, w.sam]) {
       const listed = await list(w.agent(who)).expect(200);
-      expect(listed.body).toEqual({ items: [{ id: contactId, displayName: SECRET_NAME, companyId: null }], nextCursor: null });
+      expect(listed.body).toEqual({ items: [{ id: contactId, displayName: SECRET_NAME, companyId: null, companyName: null }], nextCursor: null });
       const one = await read(w.agent(who), contactId).expect(200);
-      expect(one.body).toEqual({ id: contactId, displayName: SECRET_NAME, companyId: null });
+      expect(one.body).toEqual({ id: contactId, displayName: SECRET_NAME, companyId: null, companyName: null });
       expect(JSON.stringify([listed.body, one.body])).not.toContain(SECRET_EMAIL);
     }
   });
@@ -71,13 +78,34 @@ describe('contacts through the app: the directory', () => {
 
   it('lets the help desk search by the address and by the name; a specialist by the name, and an address it types compares nothing', async () => {
     const { contactId } = await openInA();
-    expect((await page(w.agent(w.ada), '?q=jane.canary%40acme')).items.map((c) => c.id)).toEqual([contactId]);
-    expect((await page(w.agent(w.ada), '?q=CANARY')).items.map((c) => c.id)).toEqual([contactId]);
-    expect((await page(w.agent(w.grace), '?q=jane%20can')).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null }]);
-    const known = await page(w.agent(w.grace), `?q=${encodeURIComponent(SECRET_EMAIL)}`);
-    const unknown = await page(w.agent(w.grace), `?q=${encodeURIComponent('nobody@acme.example.com')}`);
+    expect((await found(w.agent(w.ada), { q: 'jane.canary@acme' })).items.map((c) => c.id)).toEqual([contactId]);
+    expect((await found(w.agent(w.ada), { q: 'CANARY' })).items.map((c) => c.id)).toEqual([contactId]);
+    expect((await found(w.agent(w.grace), { q: 'jane can' })).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId: null, companyName: null }]);
+    const known = await found(w.agent(w.grace), { q: SECRET_EMAIL });
+    const unknown = await found(w.agent(w.grace), { q: 'nobody@acme.example.com' });
     expect(known).toEqual({ items: [], nextCursor: null });
     expect(unknown).toEqual(known); // no oracle: the same answer whether the address belongs to a customer or not
+  });
+
+  it('never takes a search text in the query string, and the search is a read: 200, nothing written', async () => {
+    await openInA();
+    expect(w.problem(await list(w.agent(w.ada), '?q=jane').expect(422)).code).toBe('VALIDATION_FAILED');
+    const outbox = await w.count('outbox');
+    const res = await search(w.agent(w.ada), { q: 'jane', limit: 5 }).expect(200);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(await w.count('outbox')).toBe(outbox);
+    expect(w.problem(await search(w.agent(w.ada), {}).expect(422)).code).toBe('VALIDATION_FAILED');
+    await w.http.post('/v1/contacts/search').send({ q: 'jane' }).expect(401);
+  });
+
+  it('names the company of each contact, and narrows the listing to one product of the agent', async () => {
+    const { companyId } = expectOk(await w.app.get(CreateCompany).execute({ actor: admin, name: 'Acme Construcciones' }));
+    const { contactId } = await openInA();
+    expectOk(await w.app.get(LinkContactToCompany).execute({ actor: adminOf(w.productA), productId: w.productA, contactId, companyId }));
+    expect((await page(w.agent(w.grace))).items).toEqual([{ id: contactId, displayName: SECRET_NAME, companyId, companyName: 'Acme Construcciones' }]);
+    expect((await found(w.agent(w.grace), { q: 'acme con' })).items.map((c) => c.companyName)).toEqual(['Acme Construcciones']);
+    expect((await page(w.agent(w.grace), `?productId=${w.productA}`)).items.map((c) => c.id)).toEqual([contactId]);
+    expect((await page(w.agent(w.grace), `?productId=${w.productB}`)).items).toEqual([]);
   });
 
   it('pages with an opaque cursor and refuses a query it does not know', async () => {

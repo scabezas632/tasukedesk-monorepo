@@ -3,16 +3,21 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { withCompanyNames } from './contact-entries.js';
+import type { ContactEntry } from './contact-entries.js';
 import { contactReadScopeOf } from './contact-read-scope.js';
-import type { ContactReadPolicy, ContactView } from './contact-read.policy.js';
+import type { ContactReadPolicy } from './contact-read.policy.js';
 import type { CompanyReader } from './ports/company.reader.js';
 import type { ContactReader, ContactTextMatch } from './ports/contact.reader.js';
 import type { HelpDeskDirectory } from './ports/help-desk.directory.js';
 
 export interface ListContactsQuery {
   readonly actor: ActorRef;
-  /** A name, a company or (for the help desk) an address, or the beginning of one. */
+  /** A name, a company or (for the help desk) an address, or the beginning of one. Only the search route takes one: it travels in a body, never in a URL. */
   readonly q?: string;
+  /** Only the contacts known in this product, one where the agent holds a role (any other answers nothing). Any spelling of its id. */
+  readonly productId?: string;
   /** Only the contacts of this company: any spelling of its id; what is not an id matches nothing. */
   readonly companyId?: string;
   /** Rows per page, 1 to 100; 25 when it is not given. */
@@ -22,7 +27,7 @@ export interface ListContactsQuery {
 }
 
 export interface ContactPage {
-  readonly items: readonly ContactView[];
+  readonly items: readonly ContactEntry[];
   /** Where the next page begins, or `null` when this one was the last. */
   readonly nextCursor: string | null;
 }
@@ -47,8 +52,12 @@ export class ListContacts {
   async execute(query: ListContactsQuery): Promise<Result<ContactPage, InvalidListQueryError>> {
     const bounds = pageBounds(query);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const scope = await contactReadScopeOf(query.actor, this.policy, this.helpDesks);
-    if (scope.productIds.length === 0) return Ok(EMPTY); // no role in any product: nothing to read
+    const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
+    if (query.productId !== undefined && productId === undefined) return Err(new InvalidListQueryError('productId'));
+    const fullScope = await contactReadScopeOf(query.actor, this.policy, this.helpDesks);
+    // A product only takes contacts away: one the agent has no role in leaves nothing.
+    const scope = productId === undefined ? fullScope : { productIds: fullScope.productIds.filter((p) => p === productId), helpDeskProductIds: fullScope.helpDeskProductIds.filter((p) => p === productId) };
+    if (scope.productIds.length === 0) return Ok(EMPTY); // no role in any product (or not in the one asked): nothing to read
 
     let match: ContactTextMatch | undefined;
     if (query.q !== undefined) {
@@ -66,6 +75,8 @@ export class ListContacts {
       ...(match === undefined ? {} : { match }),
     });
     const page = pageOf(rows, bounds.limit);
-    return Ok({ items: page.items.map((row) => this.policy.project(scope, row)), nextCursor: page.nextCursor });
+    // Projected against the agent's whole scope, as `GetContact` does: narrowing the list to a product changes which contacts are listed, never what each one shows.
+    const items = await withCompanyNames(page.items.map((row) => this.policy.project(fullScope, row)), this.companies);
+    return Ok({ items, nextCursor: page.nextCursor });
   }
 }
