@@ -1,4 +1,5 @@
-import type { Escalation as WireEscalation, EscalationSummary } from '@tasuke/contracts';
+import type { Escalation as WireEscalation, EscalationSla, EscalationSlaClock, EscalationSummary } from '@tasuke/contracts';
+import type { LevelSlaClockView, LevelSlaView } from '../../application/level-sla-views.js';
 import type { EscalationSummaryRow, EscalationView } from '../../application/escalation-queries.js';
 import type { EscalationTicketDigest } from '../../application/ports/escalation-ticket-digests.js';
 
@@ -8,12 +9,31 @@ const isoOrNull = (date: Date | null): string | null => (date === null ? null : 
 const ticketsToWire = (tickets: readonly EscalationTicketDigest[]) => tickets.map((ticket) => ({ ...ticket }));
 
 /** A row of a list as the wire carries it: dates as ISO text, no text of the escalation, and what it shows of each ticket. */
+/** A level clock as the wire carries it: each instant only when it has one. */
+const clockToWire = (clock: LevelSlaClockView): EscalationSlaClock => ({
+  state: clock.state,
+  standing: clock.standing,
+  ...(clock.dueAt === null ? {} : { dueAt: iso(clock.dueAt) }),
+  ...(clock.breachedAt === null ? {} : { breachedAt: iso(clock.breachedAt) }),
+  ...(clock.metAt === null ? {} : { metAt: iso(clock.metAt) }),
+});
+
+const slaToWire = (sla: LevelSlaView | null): EscalationSla | null => (sla === null ? null : { take: clockToWire(sla.take), resolve: clockToWire(sla.resolve) });
+
 export const summaryToWire = (row: EscalationSummaryRow): EscalationSummary => ({
-  ...row,
+  id: row.id,
+  productId: row.productId,
   ticketIds: [...row.ticketIds],
+  ownerTeamId: row.ownerTeamId,
+  state: row.state,
+  teamId: row.teamId,
+  level: row.level,
+  takerId: row.takerId,
+  redirectCount: row.redirectCount,
   openedAt: iso(row.openedAt),
   legStartedAt: iso(row.legStartedAt),
   tickets: ticketsToWire(row.tickets),
+  sla: slaToWire(row.sla),
 });
 
 /** A whole escalation as the wire carries it. The response schema (`@ApiOk`) is an allowlist, so the two shapes cannot drift apart unnoticed. */
@@ -34,10 +54,11 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     reason: view.reason,
     summary: view.summary,
     openedBy: view.openedBy,
-    legs: view.legs.map((leg) => ({ ...leg, startedAt: iso(leg.startedAt), takenAt: isoOrNull(leg.takenAt) })),
+    legs: view.legs.map((leg) => ({ teamId: leg.teamId, level: leg.level, startedAt: iso(leg.startedAt), reason: leg.reason, takenBy: leg.takenBy, takenAt: isoOrNull(leg.takenAt) })),
     informationRequests: view.informationRequests.map((request) => ({ ...request, askedAt: iso(request.askedAt), answeredAt: isoOrNull(request.answeredAt) })),
     notes: view.notes.map((note) => ({ ...note, createdAt: iso(note.createdAt) })),
     closure: view.closure === null ? null : { ...view.closure, at: iso(view.closure.at) },
     tickets: ticketsToWire(view.tickets),
+    sla: slaToWire(view.sla),
   };
 }

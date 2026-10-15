@@ -12,9 +12,14 @@ import type { EscalationDeps } from './escalation-deps.js';
 import type { EscalationQueueRow, HelpDeskPagePosition } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
+import type { LevelSlaView } from './level-sla-views.js';
+import type { LegSlaSnapshot } from '../domain/level-sla.js';
 
-/** A row of a list of escalations with what it shows of each of its tickets, in the order of `ticketIds` (a ticket ticketing does not answer is left out). */
-export type EscalationSummaryRow = EscalationQueueRow & { readonly tickets: readonly EscalationTicketDigest[] };
+/**
+ * A row of a list of escalations with what it shows of each of its tickets, in the order of `ticketIds` (a ticket ticketing does not answer is left out), and
+ * the level SLA of its current leg as it stands now (ADR-0058 §6).
+ */
+export type EscalationSummaryRow = EscalationQueueRow & { readonly tickets: readonly EscalationTicketDigest[]; readonly sla: LevelSlaView | null };
 
 /**
  * An escalation as the help desk, its target team and the product's supervisors read it: internal, never shown to a customer (golden rule 2). The texts are
@@ -39,6 +44,10 @@ export interface EscalationView {
   readonly notes: readonly EscalationNote[];
   readonly closure: EscalationClosure | null;
   readonly tickets: readonly EscalationTicketDigest[];
+  /** The stored level clocks of the current leg (ADR-0058 §6), `null` without clocks; `sla` is how they stand now. */
+  readonly levelSla: LegSlaSnapshot | null;
+  /** The level SLA of the current leg as it stands now; `null` without clocks, or with the product's SLA off. */
+  readonly sla: LevelSlaView | null;
 }
 
 /**
@@ -56,15 +65,20 @@ async function readsTicket(deps: EscalationDeps, actor: ActorRef, ticketId: stri
  * Each row with the digests of its tickets, read in one batch for the whole list. A digest is personal data (subject, excerpt): only the tickets the actor may
  * read are named; another one is left out of `tickets`, like a ticket ticketing does not answer (its id stays in `ticketIds`).
  */
-async function withTickets<T extends { readonly ticketIds: readonly string[] }>(deps: EscalationDeps, actor: ActorRef, rows: readonly T[]): Promise<Array<T & { readonly tickets: readonly EscalationTicketDigest[] }>> {
+async function withTickets<T extends { readonly ticketIds: readonly string[]; readonly productId: string; readonly levelSla: LegSlaSnapshot | null }>(
+  deps: EscalationDeps,
+  actor: ActorRef,
+  rows: readonly T[],
+): Promise<Array<T & { readonly tickets: readonly EscalationTicketDigest[]; readonly sla: LevelSlaView | null }>> {
   const ids = [...new Set(rows.flatMap((row) => row.ticketIds))];
   const readable: string[] = [];
   for (const id of ids) if (await readsTicket(deps, actor, id)) readable.push(id);
   const found = readable.length === 0 ? new Map<string, EscalationTicketDigest>() : await deps.ticketDigests.digestsOf(readable);
-  return rows.map((row) => ({ ...row, tickets: row.ticketIds.flatMap((id) => found.get(id) ?? []) }));
+  const slas = await deps.slaViews.viewsOf(rows);
+  return rows.map((row, index) => ({ ...row, tickets: row.ticketIds.flatMap((id) => found.get(id) ?? []), sla: slas[index] ?? null }));
 }
 
-const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets'> => {
+const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets' | 'sla'> => {
   const snapshot = escalation.toSnapshot();
   return {
     id: snapshot.id,
@@ -84,6 +98,7 @@ const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets'> => {
     informationRequests: snapshot.informationRequests,
     notes: snapshot.notes,
     closure: snapshot.closure,
+    levelSla: escalation.levelSla,
   };
 };
 
@@ -101,6 +116,7 @@ const rowOf = (escalation: Escalation): EscalationQueueRow => {
     redirectCount: escalation.redirectCount,
     openedAt,
     legStartedAt: legs[legs.length - 1]?.startedAt ?? openedAt,
+    levelSla: escalation.levelSla,
   };
 };
 
@@ -115,7 +131,8 @@ export class GetEscalation {
     const found = id === undefined ? undefined : await this.deps.escalations.findById(id);
     if (found === undefined || found.isNone() || !this.deps.policy.canRead(query.actor, partiesOf(found.unwrap()))) return Err(new EscalationNotFoundError());
     const [view] = await withTickets(this.deps, query.actor, [viewOf(found.unwrap())]);
-    return Ok(view as EscalationView);
+    if (view === undefined) throw new Error('A view of one escalation is one row'); // our own list
+    return Ok(view);
   }
 }
 

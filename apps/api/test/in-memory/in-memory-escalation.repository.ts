@@ -24,6 +24,7 @@ export const queueRowOf = (snapshot: EscalationSnapshot): EscalationQueueRow => 
     redirectCount: snapshot.legs.length - 1,
     openedAt: snapshot.openedAt,
     legStartedAt: leg.startedAt,
+    levelSla: leg.sla,
   };
 };
 

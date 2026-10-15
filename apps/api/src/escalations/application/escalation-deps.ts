@@ -3,6 +3,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { EscalationRepository } from '../domain/escalation.repository.js';
 import type { EscalationPolicy } from './escalation.policy.js';
 import type { EscalationSlaKeeper } from './escalation-sla-keeper.js';
+import type { LevelSlaViews } from './level-sla-views.js';
 import type { EscalatedTickets } from './ports/escalated-tickets.js';
 import type { EscalationQueueReader } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
@@ -21,4 +22,6 @@ export interface EscalationDeps {
   readonly contexts: DomainContextFactory;
   /** Runs the level SLA clocks (ADR-0058 §6) in the unit of work of every change of an escalation. */
   readonly levelSla: EscalationSlaKeeper;
+  /** The level clocks as they stand when read (ADR-0058 §6). */
+  readonly slaViews: LevelSlaViews;
 }

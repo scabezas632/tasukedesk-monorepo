@@ -1,0 +1,57 @@
+import type { Clock } from '../../shared/kernel/clock.js';
+import { SlaClockState, SlaStanding, standingOf } from '../../shared/kernel/sla-clock.js';
+import type { ClockCalendar, SlaClockSnapshot } from '../../shared/kernel/sla-clock.js';
+import type { LegSlaSnapshot } from '../domain/level-sla.js';
+import { clockCalendarOf } from './escalation-sla-keeper.js';
+import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
+
+/** One level clock as it stands when read (ADR-0058 §4, §6): what a badge shows. */
+export interface LevelSlaClockView {
+  readonly state: SlaClockState;
+  readonly standing: SlaStanding;
+  /** While it runs: when it reaches its target. */
+  readonly dueAt: Date | null;
+  /** Once it reached its target; for a running clock past its due instant, that instant (the stored clock records it on its next change). */
+  readonly breachedAt: Date | null;
+  readonly metAt: Date | null;
+}
+
+/** The level SLA of the current leg of an escalation, when read. */
+export interface LevelSlaView {
+  readonly take: LevelSlaClockView;
+  readonly resolve: LevelSlaClockView;
+}
+
+function clockView(clock: SlaClockSnapshot, now: Date, calendar: ClockCalendar): LevelSlaClockView {
+  const standing = standingOf(clock, now, calendar);
+  const running = clock.state === SlaClockState.RUNNING;
+  const breachedAt = clock.breachedAt ?? (standing === SlaStanding.BREACHED && running ? clock.dueAt : null);
+  return { state: clock.state, standing, dueAt: running ? clock.dueAt : null, breachedAt, metAt: clock.metAt };
+}
+
+/**
+ * The read side of the level clocks (ADR-0058 §4, §6): each clock of the current leg with its standing at the instant it is read, with the product's calendar.
+ * `null` for a leg without clocks, and for a product whose SLA is off now (§8: no badge for a product with the SLA off). The SLA of each product is read once.
+ */
+export class LevelSlaViews {
+  constructor(private readonly deps: { readonly terms: LevelSlaTermsDirectory; readonly clock: Clock }) {}
+
+  async viewsOf(rows: readonly { readonly productId: string; readonly levelSla: LegSlaSnapshot | null }[]): Promise<Array<LevelSlaView | null>> {
+    const now = this.deps.clock.now();
+    const calendars = new Map<string, ClockCalendar | null>();
+    const views: Array<LevelSlaView | null> = [];
+    for (const row of rows) {
+      if (row.levelSla === null) {
+        views.push(null);
+        continue;
+      }
+      if (!calendars.has(row.productId)) {
+        const terms = await this.deps.terms.termsOf(row.productId);
+        calendars.set(row.productId, terms.isSome() && terms.unwrap().enabled ? clockCalendarOf(terms.unwrap()) : null);
+      }
+      const calendar = calendars.get(row.productId) ?? null;
+      views.push(calendar === null ? null : { take: clockView(row.levelSla.take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) });
+    }
+    return views;
+  }
+}

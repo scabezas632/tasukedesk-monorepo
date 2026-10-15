@@ -1,4 +1,5 @@
 import type { EscalationState } from '../../domain/escalation.js';
+import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 
 /** One row of the queue of a team: ids and facts, never the texts of the escalation (they are read one escalation at a time). */
 export interface EscalationQueueRow {
@@ -14,6 +15,8 @@ export interface EscalationQueueRow {
   readonly openedAt: Date;
   /** When the current leg started: the opening, or the last redirect. */
   readonly legStartedAt: Date;
+  /** The level clocks of the current leg (ADR-0058 §6), `null` when it has none. */
+  readonly levelSla: LegSlaSnapshot | null;
 }
 
 export interface EscalationQueuePage {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escalateTicketRequestSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+import { escalateTicketRequestSchema, escalationSchema, escalationSlaSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
 
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
 
@@ -44,6 +44,24 @@ describe('escalation request schemas (ADR-0055)', () => {
       tickets: [{ id: TEAM, number: 'IBU-7', subject: null, excerpt: 'It fails', priority: 'HIGH' }],
     };
     expect(escalationSummarySchema.parse({ ...row, reason: 'Jane cannot log in' })).toEqual(row);
+  });
+
+  it('carries the level SLA of the current leg, per clock, computed when read (ADR-0058 §6); none, or null, for an escalation without clocks', () => {
+    const row = {
+      id: TEAM, productId: TEAM, ticketIds: [TEAM], ownerTeamId: TEAM, state: 'IN_PROGRESS', teamId: TEAM, level: 2, takerId: TEAM, redirectCount: 0, openedAt: '2026-01-01T00:00:00.000Z', legStartedAt: '2026-01-01T00:00:00.000Z',
+      tickets: [],
+    };
+    const sla = {
+      take: { state: 'STOPPED', standing: 'MET', metAt: '2026-01-01T00:20:00.000Z' },
+      resolve: { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2026-01-01T04:00:00.000Z' },
+    };
+    expect(escalationSummarySchema.parse({ ...row, sla })).toEqual({ ...row, sla });
+    expect(escalationSummarySchema.parse({ ...row, sla: null })).toEqual({ ...row, sla: null });
+    expect(escalationSummarySchema.parse(row)).toEqual(row); // a server before the level clocks sends none
+    expect(escalationSlaSchema.safeParse({ ...sla, take: { ...sla.take, standing: 'LATE' } }).success).toBe(false);
+    expect(escalationSlaSchema.safeParse({ ...sla, take: { ...sla.take, state: 'WAITING' } }).success).toBe(false);
+    expect(escalationSlaSchema.parse({ ...sla, take: { ...sla.take, targetMinutes: 30, elapsedMinutes: 20 } })).toEqual(sla); // an allowlist
+    expect(escalationSchema.shape.sla).toBeDefined();
   });
 
   it('carries what a queue shows of each ticket: its number, subject (or excerpt) and priority, and nothing of its contact', () => {

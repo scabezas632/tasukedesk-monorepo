@@ -21,6 +21,7 @@ import { ProductsModule } from '../products/products.module.js';
 import { ESCALATION_TEAM_DIRECTORY, PRODUCT_SLA_READER } from '../products/products.tokens.js';
 import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
 import { LevelSlaNotices } from './application/level-sla-notices.js';
+import { LevelSlaViews } from './application/level-sla-views.js';
 import { LevelSlaNoticeTaskHandler } from './infrastructure/sla/level-sla-notice.task-handler.js';
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -129,8 +130,10 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
         contexts: DomainContextFactory,
         ticketDigests: EscalationTicketDigests,
         levelSla: EscalationSlaKeeper,
-      ): EscalationDeps => ({ escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla }),
-      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATION_TICKET_DIGESTS, EscalationSlaKeeper],
+        terms: LevelSlaTermsDirectory,
+        clock: Clock,
+      ): EscalationDeps => ({ escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla, slaViews: new LevelSlaViews({ terms, clock }) }),
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATION_TICKET_DIGESTS, EscalationSlaKeeper, LEVEL_SLA_TERMS, CLOCK],
     },
     {
       provide: RecalculateEscalationLevelSla,

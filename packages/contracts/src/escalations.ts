@@ -73,6 +73,26 @@ export const escalationTicketSchema = z
 export type EscalationTicket = z.infer<typeof escalationTicketSchema>;
 
 /**
+ * One level clock of the current leg (ADR-0058 §6), as it stands when read: `state` is the clock's (`RUNNING`, `PAUSED`, `STOPPED`); `standing` is what a badge
+ * shows (`ON_TIME`, `AT_RISK` with less than a quarter left, `BREACHED`, `PAUSED`, `MET`, `STOPPED`). `dueAt` only while it runs; `breachedAt` once breached;
+ * `metAt` once met.
+ */
+export const escalationSlaClockSchema = z
+  .object({
+    state: z.enum(['RUNNING', 'PAUSED', 'STOPPED']),
+    standing: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']),
+    dueAt: instant.optional(),
+    breachedAt: instant.optional(),
+    metAt: instant.optional(),
+  })
+  .meta({ id: 'EscalationSlaClock' });
+export type EscalationSlaClock = z.infer<typeof escalationSlaClockSchema>;
+
+/** The level SLA of the current leg (ADR-0058 §6): the time to take it (`PENDING → IN_PROGRESS`) and the time to resolve it (`→ RESOLVED`). */
+export const escalationSlaSchema = z.object({ take: escalationSlaClockSchema, resolve: escalationSlaClockSchema }).meta({ id: 'EscalationSla' });
+export type EscalationSla = z.infer<typeof escalationSlaSchema>;
+
+/**
  * A row of a list of escalations: ids and facts of the current leg and what a queue shows of its tickets, never a text of the escalation (they are read one
  * escalation at a time). `legStartedAt` is when the current leg began: the opening, or the last redirect. `tickets` follows `ticketIds`.
  */
@@ -90,6 +110,11 @@ export const escalationSummarySchema = z
     openedAt: instant,
     legStartedAt: instant,
     tickets: z.array(escalationTicketSchema),
+    /**
+     * The level SLA of the current leg (ADR-0058 §6), computed when read; `null` when it has no clocks (the product's SLA is off, or was off when the escalation
+     * was opened: ADR-0059 §1). Optional on the wire only so that a client built before it still reads a row.
+     */
+    sla: escalationSlaSchema.nullable().optional(),
   })
   .meta({ id: 'EscalationSummary' });
 export type EscalationSummary = z.infer<typeof escalationSummarySchema>;

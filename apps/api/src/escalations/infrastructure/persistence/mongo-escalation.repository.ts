@@ -9,11 +9,11 @@ import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, He
 import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
-import { toAggregate, toDocument } from './escalation.mapper.js';
+import { legSlaOf, toAggregate, toDocument } from './escalation.mapper.js';
 import type { EscalationDoc } from './escalation.schema.js';
 
 /** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
-const QUEUE_PROJECTION = { productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1 } as const;
+const QUEUE_PROJECTION = { productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1, 'legs.sla': 1 } as const;
 
 function queueRowOf(doc: EscalationDoc): EscalationQueueRow {
   const leg = doc.legs[doc.legs.length - 1];
@@ -30,6 +30,7 @@ function queueRowOf(doc: EscalationDoc): EscalationQueueRow {
     redirectCount: doc.legs.length - 1,
     openedAt: doc.openedAt,
     legStartedAt: leg.startedAt,
+    levelSla: legSlaOf(fromBinary(doc._id), leg.sla),
   };
 }
 

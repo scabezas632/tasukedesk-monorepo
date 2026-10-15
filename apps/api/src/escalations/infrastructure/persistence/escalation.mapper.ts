@@ -15,7 +15,7 @@ function clockOf(id: string, clock: LevelClockDoc): SlaClockSnapshot {
 }
 
 /** A leg stored before the level clocks (ADR-0058 §6) has no `sla` field: that is no clock. */
-function legSlaOf(id: string, sla: LegSlaDoc | null | undefined): LegSlaSnapshot | null {
+export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined): LegSlaSnapshot | null {
   if (sla === null || sla === undefined) return null;
   if (!PRIORITIES.includes(sla.priority)) throw new Error(`The escalation ${id} has level clocks of a priority that is not one of the model's`);
   return { priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve) };

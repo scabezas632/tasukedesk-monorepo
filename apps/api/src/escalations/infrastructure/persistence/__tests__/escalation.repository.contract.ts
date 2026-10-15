@@ -152,7 +152,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(page.map((row) => row.id)).toEqual([b.id, a.id]);
       expect(page[0]).toEqual({
         id: b.id, productId: PRODUCT, ticketIds: [OTHER_TICKET], ownerTeamId: HELP_DESK, state: 'IN_PROGRESS', teamId: TECH.id, level: 2, takerId: SPECIALIST, redirectCount: 0,
-        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt,
+        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null,
       });
       expect((await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: b.id })).map((row) => row.id)).toEqual([a.id]);
       expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);

@@ -75,6 +75,15 @@ describe('escalations through the app: the level SLA clocks and their notices', 
     expect(await slaNoticesOf(w.sam)).toEqual([]);
     await runDueAt('2036-06-02T17:00:00.000Z'); // 13:00: a quarter of the target left
     expect(await slaNoticesOf(w.sam)).toEqual([['ESCALATION_SLA_AT_RISK', ticketId]]);
+    // The API shows how each clock stands now, in the view and in the queue of the team (at 13:01: less than a quarter left).
+    w.clock.advance({ minutes: 1 });
+    const view = (await w.as(w.http.get(`/v1/escalations/${escalationId}`), await agent(w.grace)).expect(200)).body as { sla: unknown };
+    expect(view.sla).toEqual({
+      take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2036-06-02T18:00:00.000Z' },
+      resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2036-06-04T14:00:00.000Z' },
+    });
+    const queue = (await w.as(w.http.get(`/v1/escalations?teamId=${specialists}`), await agent(w.grace)).expect(200)).body as { items: Array<{ id: string; sla: { take: { standing: string } } | null }> };
+    expect(queue.items.map((row) => [row.id, row.sla?.take.standing])).toEqual([[escalationId, 'AT_RISK']]);
     expect(await noticesOf(w.grace)).toEqual([['ESCALATION_OPENED', ticketId]]); // an AGENT of the team: only the supervisors hear of an untaken one
     await runDueAt('2036-06-02T18:00:00.000Z');
     expect(await slaNoticesOf(w.sam)).toEqual([['ESCALATION_SLA_BREACHED', ticketId], ['ESCALATION_SLA_AT_RISK', ticketId]]);
@@ -83,6 +92,8 @@ describe('escalations through the app: the level SLA clocks and their notices', 
 
     await act(escalationId, 'take', w.grace); // late: the time to take is met after its breach
     expect((await legsOf(escalationId))[0]?.sla?.take).toMatchObject({ state: 'STOPPED', metAt: at('2036-06-02T18:00:00.000Z'), breachedAt: at('2036-06-02T18:00:00.000Z') });
+    const ofTicket = (await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), await agent(w.ada)).expect(200)).body as { items: Array<{ sla: { take: unknown } }> };
+    expect(ofTicket.items[0]?.sla.take).toEqual({ state: 'STOPPED', standing: 'MET', breachedAt: '2036-06-02T18:00:00.000Z', metAt: '2036-06-02T18:00:00.000Z' });
     await runDueAt('2036-06-03T18:30:00.000Z'); // Tuesday 14:30: 810 of 1080 minutes, the time to resolve is at risk: its taker hears of it
     await runDueAt('2036-06-04T14:00:00.000Z'); // and of its breach
     expect(await noticesOf(w.grace)).toEqual([['ESCALATION_SLA_BREACHED', ticketId], ['ESCALATION_SLA_AT_RISK', ticketId], ['ESCALATION_OPENED', ticketId]]);

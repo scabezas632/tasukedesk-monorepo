@@ -21,6 +21,8 @@ import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { LevelSlaViews } from '../level-sla-views.js';
+import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
 import { LEVEL_SLA_NOTICE_TASK, LevelSlaNotices } from '../level-sla-notices.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { AddEscalationNote } from '../escalation-actions.js';
@@ -75,6 +77,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }),
+      slaViews: new LevelSlaViews({ terms, clock }),
     };
   });
 
@@ -254,6 +257,43 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
       await escalate();
       expect(scheduler.tasks).toEqual([]);
+    });
+  });
+
+  describe('the read side: the level SLA of the current leg, as it stands when read', () => {
+    it('shows each clock with its standing in the view and in every list', async () => {
+      const id = await escalate();
+      advance(25); // 5 minutes left of 30 to take: at risk
+      const view = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expect(view.sla).toEqual({
+        take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: at(30), breachedAt: null, metAt: null },
+        resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: at(240), breachedAt: null, metAt: null },
+      });
+      const queue = expectOk(await new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH }));
+      expect(queue.items.map((row) => row.sla?.take.standing)).toEqual(['AT_RISK']);
+      const ofTicket = expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET }));
+      expect(ofTicket.map((row) => row.sla?.resolve.standing)).toEqual(['ON_TIME']);
+    });
+
+    it('shows a breach that the stored clock has not recorded yet at its due instant, a met clock and a paused one', async () => {
+      const id = await escalate();
+      advance(40);
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).sla?.take).toEqual({ state: 'RUNNING', standing: 'BREACHED', dueAt: at(30), breachedAt: at(30), metAt: null });
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which account?' }));
+      const sla = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).sla;
+      expect(sla?.take).toEqual({ state: 'STOPPED', standing: 'MET', dueAt: null, breachedAt: at(30), metAt: at(40) });
+      expect(sla?.resolve).toEqual({ state: 'PAUSED', standing: 'PAUSED', dueAt: null, breachedAt: null, metAt: null });
+    });
+
+    it('shows none for an escalation without clocks, or once the product SLA is turned off', async () => {
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      const without = await escalate();
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: without })).sla).toBeNull();
+      terms.configure(PRODUCT, levelSlaOn());
+      const id = await escalate();
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).sla).toBeNull();
     });
   });
 
