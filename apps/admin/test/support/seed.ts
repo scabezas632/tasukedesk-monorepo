@@ -21,8 +21,8 @@ export interface Workspace {
   readonly agent: { readonly id: string; readonly subject: string; readonly email: string; readonly displayName: string };
   /** The API as that agent. */
   readonly asAgent: TasukeClient;
-  /** Opens a ticket as the product's backoffice would; returns its id and number. */
-  openTicket(input: { body: string; subject?: string; requester?: string; topicId?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' }): Promise<{ id: string; number: string }>;
+  /** Opens a ticket as the product's backoffice would; returns its id and number. The requester is «Jane Customer» unless `requesterName` names them. */
+  openTicket(input: { body: string; subject?: string; requester?: string; requesterName?: string; topicId?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' }): Promise<{ id: string; number: string }>;
 }
 
 const letters = (length: number): string => Array.from(randomBytes(length), (byte) => String.fromCharCode(65 + (byte % 26))).join('');
@@ -69,9 +69,9 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
     company,
     agent: { id: agentId, ...person },
     asAgent,
-    async openTicket({ body, subject, requester, topicId, priority }) {
+    async openTicket({ body, subject, requester, requesterName, topicId, priority }) {
       const email = requester ?? `jane-${suffix()}@acme-${tag}.test`;
-      const opened = await service.ticketsOpen({ body, requester: { email, displayName: 'Jane Customer' }, ...(subject === undefined ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }) });
+      const opened = await service.ticketsOpen({ body, requester: { email, displayName: requesterName ?? 'Jane Customer' }, ...(subject === undefined ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }) });
       if (priority !== undefined && priority !== 'NORMAL') await asAgent.ticketsChangePriority(opened.id, { priority });
       return opened;
     },
