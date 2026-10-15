@@ -2,10 +2,11 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
-  # The release workflow (release.yml) runs these same jobs as its gate before publishing anything.
+  # No run on every push to main: the minutes of a private repository are limited, and main is verified locally before it
+  # lands. The release workflow (release.yml) runs these same jobs as its gate before publishing anything, and a run can be
+  # started by hand at any time (`gh workflow run ci.yml --ref main`).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -314,16 +315,20 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           # Pull request: its base (the merge commit being tested has it as first parent).
-          # Push to main: the commit that main pointed to before the push.
-          if [ "$EVENT_NAME" = "pull_request" ]; then base_sha="$PR_BASE_SHA"; else base_sha="$PUSH_BEFORE_SHA"; fi
+          # A release or a run by hand: the previous release, the newest `v*` tag reachable from the parent commit (so a
+          # release tag is never compared with itself). Compatibility is promised between published versions.
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_sha="$PR_BASE_SHA"
+          else
+            base_sha="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null | xargs -r git rev-parse --verify --quiet 2>/dev/null || true)"
+          fi
           file=apps/api/openapi.json
           out=.oasdiff-base/openapi.json # inside the workspace: the action runs in a container that only sees it
 
           if [ -z "$base_sha" ] || [ -z "${base_sha//0/}" ]; then
-            echo "::notice::No previous commit (new branch): nothing to compare."
+            echo "::notice::No previous commit or release: nothing to compare."
           elif ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
             echo "::notice::Base commit $base_sha is not available (history rewritten): nothing to compare."
           elif ! git cat-file -e "$base_sha:$file" 2>/dev/null; then
