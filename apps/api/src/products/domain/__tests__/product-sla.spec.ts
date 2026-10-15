@@ -192,6 +192,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect(levelTargetsAt(configured(), 2)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
       expect(levelTargetsAt(configured(), 7)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
       expect(levelTargetsAt(configured(), 1)).toBeUndefined();
+      for (const level of [0, -2, 2.5, Number.NaN]) expect(levelTargetsAt(configured(), level), `level ${level}`).toBeUndefined();
     });
 
     it('rebuilds the business calendar from what is stored', () => {

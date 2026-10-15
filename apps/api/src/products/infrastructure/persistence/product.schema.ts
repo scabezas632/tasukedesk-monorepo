@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ProductSlaSettings } from '../../domain/product-sla.js';
 
 export const PRODUCTS_COLLECTION = 'products';
 
@@ -57,33 +58,11 @@ export interface ProductDoc extends VersionedDoc {
   sla?: SlaDoc | null;
 }
 
-export interface SlaIntervalDoc {
-  start: string;
-  end: string;
-}
-
-export interface CustomerSlaTargetDoc {
-  firstResponseMinutes: number;
-  resolutionMinutes: number;
-}
-
-export interface LevelSlaTargetDoc {
-  takeMinutes: number;
-  resolveMinutes: number;
-}
-
-/** Keyed by priority (`URGENT`, `HIGH`, `NORMAL`, `LOW`). */
-export type SlaTargetsDoc<T> = Record<string, T>;
-
-export interface SlaDoc {
-  enabled: boolean;
-  pauseOnHold: boolean;
-  /** Every weekday (`MONDAY` ... `SUNDAY`), intervals in order; holidays sorted once (`YYYY-MM-DD`). Rebuilt with `BusinessCalendar.create`. */
-  calendar: { timeZone: string; weeklySchedule: Record<string, SlaIntervalDoc[]>; holidays: string[] };
-  customerTargets: SlaTargetsDoc<CustomerSlaTargetDoc>;
-  defaultLevelTargets: SlaTargetsDoc<LevelSlaTargetDoc>;
-  levelTargets: { level: number; targets: SlaTargetsDoc<LevelSlaTargetDoc> }[];
-}
+/**
+ * ADR-0058: the SLA as the domain normalized it (every weekday, intervals in order, holidays sorted once, targets keyed by priority), stored as it is: one shape
+ * for the settings and the document, so the mapping is the domain's single deep copy (`copySlaSettings`).
+ */
+export type SlaDoc = ProductSlaSettings;
 
 // Small, fixed and written only by the repository from validated settings: kept as one mixed value, so its nested records stay exactly as written.
 const SlaSchema = new Schema<SlaDoc>(

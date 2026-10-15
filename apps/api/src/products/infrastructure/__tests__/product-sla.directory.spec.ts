@@ -36,6 +36,7 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     expect(levelTargetsOf(sla, 3)).toEqual(level3);
     expect(levelTargetsOf(sla, 2)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
     expect(levelTargetsOf(sla, 1)).toBeUndefined();
+    for (const level of [0, -2, 2.5, Number.NaN]) expect(levelTargetsOf(sla, level), `level ${level}`).toBeUndefined();
   });
 
   it('answers a product stored before ADR-0058 as off, so no clock starts', async () => {

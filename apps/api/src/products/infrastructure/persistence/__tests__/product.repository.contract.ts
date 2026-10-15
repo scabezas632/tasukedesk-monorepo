@@ -73,6 +73,31 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).sla).toEqual({ ...configured.sla, enabled: false, levelTargets: [] });
     });
 
+    it('round-trips every member of the SLA, each one away from its default, so a member the mapping drops shows', async () => {
+      const product = aProduct('IBU');
+      const shifted = <T extends object>(targets: T, by: number): T =>
+        Object.fromEntries(Object.entries(targets as Record<string, Record<string, number>>).map(([priority, target]) => [priority, Object.fromEntries(Object.entries(target).map(([key, minutes]) => [key, minutes + by]))])) as T;
+      const settings = {
+        enabled: false,
+        pauseOnHold: true,
+        calendar: {
+          timeZone: 'Asia/Tokyo',
+          weeklySchedule: { MONDAY: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '17:30' }], WEDNESDAY: [{ start: '00:00', end: '24:00' }], SUNDAY: [{ start: '10:00', end: '11:00' }] },
+          holidays: ['2026-01-01', '2026-05-05'],
+        },
+        customerTargets: shifted(product.sla.customerTargets, 7),
+        defaultLevelTargets: shifted(product.sla.defaultLevelTargets, 11),
+        levelTargets: [{ level: 2, targets: shifted(product.sla.defaultLevelTargets, 13) }, { level: 5, targets: shifted(product.sla.defaultLevelTargets, 17) }],
+      };
+      expectOk(product.configureSla(settings, ctx));
+      expectOk(await world.repository.save(product));
+      const reloaded = (await stored(product)).toSnapshot().sla;
+      expect(reloaded).toEqual(product.sla);
+      expect(reloaded).toMatchObject({ enabled: false, pauseOnHold: true, calendar: { timeZone: 'Asia/Tokyo', holidays: ['2026-01-01', '2026-05-05'] } });
+      expect(reloaded?.calendar.weeklySchedule.WEDNESDAY).toEqual([{ start: '00:00', end: '24:00' }]);
+      expect(reloaded?.levelTargets.map((row) => row.level)).toEqual([2, 5]);
+    });
+
     it('persists the reply settings of a product (ADR-0048 §8), replaces them, and keeps a product that never set them on the defaults', async () => {
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
       expectOk(configured.configureReplySettings({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en' }, ctx));

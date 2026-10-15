@@ -53,6 +53,17 @@ describe('the SLA of a product (ADR-0058): UpdateProductSla and GetProductSla', 
     expect(products.outbox.map((e) => [e.type, e.payload, e.correlationId])).toEqual([['products.sla-configured', { productId }, 'corr-1']]);
   });
 
+  it('stores the SLA of a product created before ADR-0058, which read as off, once its PRODUCT_ADMIN sets it', async () => {
+    const legacy = Product.fromSnapshot({ ...expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'UTC' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } }))).toSnapshot(), sla: null });
+    expectOk(await products.save(legacy));
+    products.outbox.length = 0;
+    expect(expectOk(await get.execute({ actor: member(legacy.id, 'AGENT'), productId: legacy.id })).enabled).toBe(false);
+
+    expectOk(await update.execute({ actor: member(legacy.id, 'PRODUCT_ADMIN'), productId: legacy.id, settings: { ...seeded, enabled: true } }));
+    expect((await products.findById(legacy.id)).unwrap().toSnapshot().sla).toEqual({ ...seeded, enabled: true });
+    expect(products.outbox.map((e) => e.type)).toEqual(['products.sla-configured']);
+  });
+
   it('writes nothing when the same settings are saved again', async () => {
     expectOk(await update.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, settings: seeded }));
     expect(products.outbox).toEqual([]);

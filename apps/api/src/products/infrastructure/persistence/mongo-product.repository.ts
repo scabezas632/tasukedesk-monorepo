@@ -9,11 +9,11 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import type { StoredCustomerIdentity } from '../../domain/product.js';
-import { SLA_PRIORITIES } from '../../domain/product-sla.js';
-import type { CustomerSlaTarget, LevelSlaTarget, ProductSlaSettings, SlaPriority } from '../../domain/product-sla.js';
+import { copySlaSettings } from '../../domain/product-sla.js';
+import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
-import type { ProductDoc, SlaDoc, SlaTargetsDoc } from './product.schema.js';
+import type { ProductDoc, SlaDoc } from './product.schema.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
@@ -28,43 +28,12 @@ const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCust
         allowedOrigins: [...(doc.allowedOrigins ?? [])],
       };
 
-const targetsOf = <T>(doc: SlaTargetsDoc<T>, copy: (target: T) => T): Record<SlaPriority, T> =>
-  Object.fromEntries(SLA_PRIORITIES.map((priority) => [priority, copy(doc[priority] as T)])) as Record<SlaPriority, T>;
-const customerTarget = (t: CustomerSlaTarget): CustomerSlaTarget => ({ firstResponseMinutes: t.firstResponseMinutes, resolutionMinutes: t.resolutionMinutes });
-const levelTarget = (t: LevelSlaTarget): LevelSlaTarget => ({ takeMinutes: t.takeMinutes, resolveMinutes: t.resolveMinutes });
-
-/** The SLA as stored (ADR-0058); `null` for a product stored before it. Written from validated settings, so it is read back member by member, not re-validated. */
-const slaOf = (doc: SlaDoc | null | undefined): ProductSlaSettings | null =>
-  doc === null || doc === undefined
-    ? null
-    : {
-        enabled: doc.enabled,
-        pauseOnHold: doc.pauseOnHold,
-        calendar: {
-          timeZone: doc.calendar.timeZone,
-          weeklySchedule: Object.fromEntries(Object.entries(doc.calendar.weeklySchedule).map(([day, intervals]) => [day, intervals.map(({ start, end }) => ({ start, end }))])),
-          holidays: [...doc.calendar.holidays],
-        },
-        customerTargets: targetsOf(doc.customerTargets, customerTarget),
-        defaultLevelTargets: targetsOf(doc.defaultLevelTargets, levelTarget),
-        levelTargets: doc.levelTargets.map((row) => ({ level: row.level, targets: targetsOf(row.targets, levelTarget) })),
-      };
-
-const slaDocOf = (sla: ProductSlaSettings | null): SlaDoc | null =>
-  sla === null
-    ? null
-    : {
-        enabled: sla.enabled,
-        pauseOnHold: sla.pauseOnHold,
-        calendar: {
-          timeZone: sla.calendar.timeZone,
-          weeklySchedule: Object.fromEntries(Object.entries(sla.calendar.weeklySchedule).map(([day, intervals]) => [day, (intervals ?? []).map(({ start, end }) => ({ start, end }))])),
-          holidays: [...sla.calendar.holidays],
-        },
-        customerTargets: targetsOf(sla.customerTargets, customerTarget),
-        defaultLevelTargets: targetsOf(sla.defaultLevelTargets, levelTarget),
-        levelTargets: sla.levelTargets.map((row) => ({ level: row.level, targets: targetsOf(row.targets, levelTarget) })),
-      };
+/**
+ * The SLA as stored (ADR-0058), `null` for a product stored before it. The document has the shape of the domain's settings (`SlaDoc`, written from validated
+ * settings), so both directions are the domain's one deep copy, `copySlaSettings`: a member added to the settings is stored and read back without touching this file.
+ */
+const slaOf = (doc: SlaDoc | null | undefined): ProductSlaSettings | null => (doc === null || doc === undefined ? null : copySlaSettings(doc));
+const slaDocOf = (sla: ProductSlaSettings | null): SlaDoc | null => (sla === null ? null : copySlaSettings(sla));
 
 export class MongoProductRepository implements ProductRepository {
   constructor(
