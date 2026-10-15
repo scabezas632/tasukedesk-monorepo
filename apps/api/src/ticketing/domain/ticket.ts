@@ -9,7 +9,7 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { meetClock, rebaseClock, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
-import { clockCalendarOf, copyTicketSla, slaGoalOf } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, lastCalendarChangeOf, slaGoalOf } from './ticket-sla.js';
 import type { TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
@@ -789,10 +789,10 @@ export class Ticket extends AggregateRoot<string> {
    */
   rescheduleSlaClocks(terms: TicketSlaTerms, ctx: DomainContext): boolean {
     const sla = this.state.sla;
-    const change = terms.calendarChange ?? null;
-    if (sla === null || change === null) return false;
+    const changedAt = lastCalendarChangeOf(terms);
+    if (sla === null || changedAt === null) return false;
     const calendar = clockCalendarOf(terms);
-    const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === 'RUNNING' && clock.since < change.at ? rebaseClock(clock, ctx.now, calendar) : clock);
+    const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === 'RUNNING' && clock.since < changedAt ? rebaseClock(clock, ctx.now, calendar) : clock);
     const firstResponse = rebase(sla.firstResponse);
     const resolution = rebase(sla.resolution);
     if (firstResponse === sla.firstResponse && resolution === sla.resolution) return false;

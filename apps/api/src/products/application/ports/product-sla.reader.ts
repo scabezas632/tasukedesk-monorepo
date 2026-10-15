@@ -28,8 +28,11 @@ export interface ProductSla {
   readonly enabledAt: Date | null;
   readonly pauseOnHold: boolean;
   readonly calendar: BusinessCalendar;
-  /** ADR-0059 §3: the calendar the last change replaced and when; the time before that instant is business time of the previous calendar. `null` when none changed. */
-  readonly calendarChange: { readonly previous: BusinessCalendar; readonly at: Date } | null;
+  /**
+   * ADR-0059 §3: the calendars the last changes replaced, oldest first, each with the instant it stopped being in force (empty when none changed): time that
+   * elapsed before an instant is business time of the calendar in force then.
+   */
+  readonly calendarHistory: readonly { readonly calendar: BusinessCalendar; readonly until: Date }[];
   readonly customerTargets: Readonly<Record<SlaPriority, CustomerSlaTargetView>>;
   readonly defaultLevelTargets: Readonly<Record<SlaPriority, LevelSlaTargetView>>;
   /** The levels (2 or more) whose targets differ from the default, in level order, each once. */

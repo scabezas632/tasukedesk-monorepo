@@ -21,7 +21,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   describe('create', () => {
     it('starts active and unversioned, with the trimmed name and the prefix as given', () => {
       const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
-      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: product.sla, slaTimeline: { enabledAt: ctx.now, calendarChangedAt: null, previousCalendar: null } });
+      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: product.sla, slaTimeline: { enabledAt: ctx.now, calendarHistory: [] } });
       expect(product.sla).toMatchObject({ enabled: true, calendar: { timeZone: 'America/Santiago' } });
     });
 

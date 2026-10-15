@@ -5,6 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
+import { lastCalendarChangeOf } from '../domain/ticket-sla.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
 
 export interface RecomputeSlaDueInstantsCommand {
@@ -46,18 +47,18 @@ export class RecomputeSlaDueInstants {
       if (terms === undefined) return { rescheduled };
       rescheduled += await this.rescheduleAll(command, terms);
       const now = await this.termsWithChange(command.productId);
-      if (now?.calendarChange?.at.getTime() === terms.calendarChange?.at.getTime()) return { rescheduled };
+      if (now !== undefined && lastCalendarChangeOf(now)?.getTime() === lastCalendarChangeOf(terms)?.getTime()) return { rescheduled };
     }
     return { rescheduled };
   }
 
   private async termsWithChange(productId: string): Promise<ProductSlaTerms | undefined> {
     const found = await this.deps.terms.termsOf(productId);
-    return found.isSome() && (found.unwrap().calendarChange ?? null) !== null ? found.unwrap() : undefined;
+    return found.isSome() && lastCalendarChangeOf(found.unwrap()) !== null ? found.unwrap() : undefined;
   }
 
   private async rescheduleAll(command: RecomputeSlaDueInstantsCommand, terms: ProductSlaTerms): Promise<number> {
-    const changedAt = (terms.calendarChange as NonNullable<ProductSlaTerms['calendarChange']>).at;
+    const changedAt = lastCalendarChangeOf(terms) as Date; // termsWithChange answers only terms with one
     let rescheduled = 0;
     let previous: readonly string[] = [];
     for (;;) {

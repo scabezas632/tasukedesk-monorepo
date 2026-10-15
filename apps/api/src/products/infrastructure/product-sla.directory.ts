@@ -15,14 +15,14 @@ export class ProductsSlaReader implements ProductSlaReader {
     if (id === undefined) return None; // BSON UUIDs would throw on it
     return (await this.products.findById(id)).map((product) => {
       const sla = product.sla;
-      const { enabledAt, calendarChangedAt, previousCalendar } = product.slaTimeline;
+      const { enabledAt, calendarHistory } = product.slaTimeline;
       return {
         productId: id,
         enabled: sla.enabled,
         enabledAt: sla.enabled ? enabledAt : null,
         pauseOnHold: sla.pauseOnHold,
         calendar: calendarOf(sla),
-        calendarChange: calendarChangedAt === null || previousCalendar === null ? null : { previous: calendarOf({ ...sla, calendar: previousCalendar } satisfies ProductSlaSettings), at: calendarChangedAt },
+        calendarHistory: calendarHistory.map((period) => ({ calendar: calendarOf({ ...sla, calendar: period.calendar } satisfies ProductSlaSettings), until: period.until })),
         customerTargets: sla.customerTargets,
         defaultLevelTargets: sla.defaultLevelTargets,
         levelTargets: sla.levelTargets,

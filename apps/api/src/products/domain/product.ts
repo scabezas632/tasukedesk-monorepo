@@ -93,7 +93,7 @@ export class Product extends AggregateRoot<string> {
     // ADR-0058 §8: a new product is born with its SLA ON, the default targets and hours, in the zone its creator chose.
     const sla = defaultSlaSettings(input.timeZone, true);
     if (sla.isErr()) return Err(new InvalidProductDataError('timeZone'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarChangedAt: null, previousCalendar: null } });
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] } });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }

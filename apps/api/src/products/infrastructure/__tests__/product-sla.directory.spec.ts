@@ -56,8 +56,7 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     expectOk(await products.save(created));
     const sla = (await reader.slaOf(created.id)).unwrap();
     expect(sla.enabledAt).toEqual(new Date('2026-10-01T00:00:00Z'));
-    expect(sla.calendarChange?.at).toEqual(new Date('2026-10-05T00:00:00Z'));
-    expect(sla.calendarChange?.previous.holidays).toEqual([]);
+    expect(sla.calendarHistory.map((change) => [change.until, change.calendar.holidays])).toEqual([[new Date('2026-10-05T00:00:00Z'), []]]);
     expect(sla.calendar.holidays).toEqual(['2026-10-12']);
 
     const off = (await products.findById(created.id)).unwrap();

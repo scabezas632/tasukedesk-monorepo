@@ -265,7 +265,7 @@ describe('the reply marked «Esperar respuesta del cliente» (ADR-0058 §3, D11)
 describe('a change of the product calendar (ADR-0059 §3)', () => {
   // Every minute counted until Thursday 12:00; from then on, Monday to Friday 09:00 to 18:00 UTC.
   const office = BusinessCalendar.defaultIn('UTC').unwrap();
-  const changed = (): TicketSlaTerms => ({ ...terms(), calendar: office, calendarChange: { previous: calendar, at: at('2026-10-15T12:00:00Z') } });
+  const changed = (): TicketSlaTerms => ({ ...terms(), calendar: office, calendarHistory: [{ calendar, until: at('2026-10-15T12:00:00Z') }] });
 
   it('rescheduleSlaClocks recomputes the due instant of every running clock from now with the new calendar, keeping the time it counted; once', () => {
     const ticket = opened('URGENT'); // created Thursday 09:00: 60 / 480 minutes
@@ -282,7 +282,7 @@ describe('a change of the product calendar (ADR-0059 §3)', () => {
     const ticket = opened();
     ticket.startSlaClocks(terms(), ctx());
     move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T20:00:00Z');
-    ticket.keepSlaClocks({ ...changed(), calendarChange: { previous: calendar, at: at('2026-10-15T19:00:00Z') } }, later('2026-10-15T20:00:00Z'));
+    ticket.keepSlaClocks({ ...changed(), calendarHistory: [{ calendar, until: at('2026-10-15T19:00:00Z') }] }, later('2026-10-15T20:00:00Z'));
     expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 600 }); // 09-19 on the old calendar, 19-20 closed on the new one
   });
 
@@ -295,5 +295,16 @@ describe('a change of the product calendar (ADR-0059 §3)', () => {
     move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T17:00:00Z');
     ticket.keepSlaClocks(changed(), later('2026-10-15T17:00:00Z'));
     expect(ticket.slaClocks?.firstResponse).toMatchObject({ elapsedMinutes: 60, dueAt: at('2026-10-16T15:00:00Z') }); // 420 left: 17-18, then 09-15 on Friday
+  });
+
+  it('two changes before a clock is rebased: each stretch counts with the calendar that was in force then (ADR-0059 §3)', () => {
+    const closed = BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { SUNDAY: [{ start: '00:00', end: '01:00' }] } }).unwrap(); // closed on Thursday
+    const ticket = opened(); // Thursday 09:00, every minute counting
+    ticket.startSlaClocks(terms(), ctx());
+    // every minute until 11:00, nothing from 11:00 to 15:00, office hours from 15:00
+    const twice: TicketSlaTerms = { ...terms(), calendar: office, calendarHistory: [{ calendar, until: at('2026-10-15T11:00:00Z') }, { calendar: closed, until: at('2026-10-15T15:00:00Z') }] };
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T17:00:00Z');
+    ticket.keepSlaClocks(twice, later('2026-10-15T17:00:00Z'));
+    expect(ticket.slaClocks?.resolution.elapsedMinutes).toBe(120 + 0 + 120);
   });
 });

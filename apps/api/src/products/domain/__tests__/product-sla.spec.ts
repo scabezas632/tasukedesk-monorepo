@@ -8,7 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Product } from '../product.js';
 import type { ProductSnapshot } from '../product.js';
 import { InvalidProductDataError, InvalidSlaSettingsError } from '../product.errors.js';
-import { calendarOf, DEFAULT_CUSTOMER_SLA_TARGETS, DEFAULT_LEVEL_SLA_TARGETS, levelTargetsAt, MAX_LEVEL_TARGET_ROWS, MAX_SLA_TARGET_MINUTES } from '../product-sla.js';
+import { calendarOf, DEFAULT_CUSTOMER_SLA_TARGETS, MAX_CALENDAR_HISTORY, DEFAULT_LEVEL_SLA_TARGETS, levelTargetsAt, MAX_LEVEL_TARGET_ROWS, MAX_SLA_TARGET_MINUTES } from '../product-sla.js';
 import type { ProductSlaSettings } from '../product-sla.js';
 
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
@@ -213,7 +213,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
     };
 
     it('a new product is enabled since its creation, with no calendar change', () => {
-      expect(created().slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarChangedAt: null, previousCalendar: null });
+      expect(created().slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarHistory: [] });
     });
 
     it('turning the SLA off forgets when it was enabled; turning it on again moves it to that instant; a change while on keeps it', () => {
@@ -226,21 +226,38 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect(p.slaTimeline.enabledAt).toEqual(new Date('2026-10-03T12:00:00Z'));
     });
 
-    it('a new calendar keeps the one it replaced and the instant of the change; a change of targets or flags does not touch them', () => {
+    it('a new calendar keeps the one it replaced with the instant of the change; a change of targets or flags does not touch them', () => {
       const p = created();
       const before = p.sla.calendar;
       expectOk(p.configureSla({ ...p.sla, calendar: { ...before, holidays: ['2026-10-12'] } }, at('2026-10-05T12:00:00Z')));
-      expect(p.slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarChangedAt: new Date('2026-10-05T12:00:00Z'), previousCalendar: before });
+      expect(p.slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarHistory: [{ calendar: before, until: new Date('2026-10-05T12:00:00Z') }] });
       expectOk(p.configureSla({ ...p.sla, customerTargets: { ...p.sla.customerTargets, LOW: { firstResponseMinutes: 5, resolutionMinutes: 10 } } }, at('2026-10-06T12:00:00Z')));
-      expect(p.slaTimeline.calendarChangedAt).toEqual(new Date('2026-10-05T12:00:00Z'));
+      expect(p.slaTimeline.calendarHistory).toHaveLength(1);
       expect(p.toSnapshot().slaTimeline).toEqual(p.slaTimeline);
+    });
+
+    it('keeps every calendar a change replaced, oldest first, up to the last MAX_CALENDAR_HISTORY changes', () => {
+      const p = created();
+      const first = p.sla.calendar;
+      expectOk(p.configureSla({ ...p.sla, calendar: { ...first, holidays: ['2026-10-12'] } }, at('2026-10-05T12:00:00Z')));
+      const second = p.sla.calendar;
+      expectOk(p.configureSla({ ...p.sla, calendar: { ...second, timeZone: 'UTC' } }, at('2026-10-06T12:00:00Z')));
+      expect(p.slaTimeline.calendarHistory).toEqual([
+        { calendar: first, until: new Date('2026-10-05T12:00:00Z') },
+        { calendar: second, until: new Date('2026-10-06T12:00:00Z') },
+      ]);
+      for (let day = 1; day <= MAX_CALENDAR_HISTORY + 3; day += 1) {
+        expectOk(p.configureSla({ ...p.sla, calendar: { ...p.sla.calendar, holidays: [`2027-01-${String(day).padStart(2, '0')}`] } }, at(`2026-11-${String(day).padStart(2, '0')}T12:00:00Z`)));
+      }
+      expect(p.slaTimeline.calendarHistory).toHaveLength(MAX_CALENDAR_HISTORY);
+      expect(p.slaTimeline.calendarHistory.at(-1)?.until).toEqual(new Date(`2026-11-${String(MAX_CALENDAR_HISTORY + 3).padStart(2, '0')}T12:00:00Z`));
     });
 
     it('a product stored before ADR-0058 is off, with no instant of activation', () => {
       const snapshot: Partial<ProductSnapshot> = created().toSnapshot();
       delete snapshot.sla;
       delete snapshot.slaTimeline;
-      expect(Product.fromSnapshot(snapshot as Omit<ProductSnapshot, 'sla' | 'slaTimeline'>).slaTimeline).toEqual({ enabledAt: null, calendarChangedAt: null, previousCalendar: null });
+      expect(Product.fromSnapshot(snapshot as Omit<ProductSnapshot, 'sla' | 'slaTimeline'>).slaTimeline).toEqual({ enabledAt: null, calendarHistory: [] });
     });
   });
 });

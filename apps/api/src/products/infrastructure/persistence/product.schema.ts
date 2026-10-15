@@ -138,7 +138,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     sla: { type: SlaSchema, required: false, default: null },
     slaTimeline: {
       type: new Schema<SlaTimelineDoc>(
-        { enabledAt: { type: Date, required: false, default: null }, calendarChangedAt: { type: Date, required: false, default: null }, previousCalendar: { type: Schema.Types.Mixed, required: false, default: null } },
+        { enabledAt: { type: Date, required: false, default: null }, calendarHistory: { type: [{ _id: false, calendar: { type: Schema.Types.Mixed, required: true }, until: { type: Date, required: true } }], default: [] } },
         { _id: false, minimize: false },
       ),
       required: false,

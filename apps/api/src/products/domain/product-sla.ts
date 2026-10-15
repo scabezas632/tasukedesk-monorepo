@@ -50,31 +50,45 @@ export interface ProductSlaSettings {
 }
 
 /**
+ * ADR-0059 §3: how many replaced calendars a product keeps. Running clocks are rebased by a background task within seconds of each change, after which they
+ * no longer need the calendars before it; this many changes in a row before a clock is rebased is far beyond any real use. Time before the oldest one kept
+ * would count with that oldest calendar.
+ */
+export const MAX_CALENDAR_HISTORY = 20;
+
+/** A calendar a change replaced, and the instant it stopped being in force. */
+export interface SlaCalendarPeriod {
+  readonly calendar: SlaCalendarSettings;
+  readonly until: Date;
+}
+
+/**
  * ADR-0059: what the clocks need to know of the SLA's history. `enabledAt` is the instant of the last activation (null while off, and for a product stored before
- * it): only tickets created since get clocks (§1). `previousCalendar` is the calendar the last change replaced and `calendarChangedAt` when: the time before the
- * change was business time of that calendar, and only the time still to run takes the new one (§3). Kept apart from the settings a PRODUCT_ADMIN sends.
+ * it): only tickets created since get clocks (§1). `calendarHistory` holds the calendars the last changes replaced, oldest first, each with the instant it
+ * stopped being in force: elapsed time is always business time of the calendar in force when it elapsed, and only the time still to run takes the new one
+ * (§3). Kept apart from the settings a PRODUCT_ADMIN sends.
  */
 export interface SlaTimeline {
   readonly enabledAt: Date | null;
-  readonly calendarChangedAt: Date | null;
-  readonly previousCalendar: SlaCalendarSettings | null;
+  readonly calendarHistory: readonly SlaCalendarPeriod[];
 }
 
-export const NO_SLA_TIMELINE: SlaTimeline = Object.freeze({ enabledAt: null, calendarChangedAt: null, previousCalendar: null });
+export const NO_SLA_TIMELINE: SlaTimeline = Object.freeze({ enabledAt: null, calendarHistory: Object.freeze([]) });
 
 /** The timeline after `next` replaced `current` at `now` (ADR-0059 §1, §3); `hadCalendar` is false for a product that never stored its SLA (no clock ran on its placeholder). */
 export function nextSlaTimeline(timeline: SlaTimeline, current: ProductSlaSettings, next: ProductSlaSettings, hadCalendar: boolean, now: Date): SlaTimeline {
   const enabledAt = !next.enabled ? null : current.enabled ? timeline.enabledAt : new Date(now);
   const calendarChanged = hadCalendar && JSON.stringify(current.calendar) !== JSON.stringify(next.calendar);
-  return calendarChanged
-    ? { enabledAt, calendarChangedAt: new Date(now), previousCalendar: copySlaSettings(current).calendar }
-    : { enabledAt, calendarChangedAt: timeline.calendarChangedAt, previousCalendar: timeline.previousCalendar };
+  const calendarHistory = calendarChanged ? [...timeline.calendarHistory, { calendar: copySlaSettings(current).calendar, until: new Date(now) }].slice(-MAX_CALENDAR_HISTORY) : timeline.calendarHistory;
+  return copySlaTimeline({ enabledAt, calendarHistory });
 }
 
 export function copySlaTimeline(timeline: SlaTimeline): SlaTimeline {
-  const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
-  const previousCalendar = timeline.previousCalendar === null ? null : copySlaSettings({ ...unconfiguredSlaSettings(), calendar: timeline.previousCalendar }).calendar;
-  return { enabledAt: date(timeline.enabledAt), calendarChangedAt: date(timeline.calendarChangedAt), previousCalendar };
+  const calendarOfPeriod = (calendar: SlaCalendarSettings): SlaCalendarSettings => copySlaSettings({ ...unconfiguredSlaSettings(), calendar }).calendar;
+  return {
+    enabledAt: timeline.enabledAt === null ? null : new Date(timeline.enabledAt),
+    calendarHistory: (timeline.calendarHistory ?? []).map((period) => ({ calendar: calendarOfPeriod(period.calendar), until: new Date(period.until) })),
+  };
 }
 
 /** ADR-0058 §8, in business minutes (a business day is 9 hours of the default calendar). */

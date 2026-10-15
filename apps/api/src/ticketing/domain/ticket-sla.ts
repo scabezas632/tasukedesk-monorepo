@@ -17,14 +17,21 @@ export interface TicketSlaTerms {
   /** Whether a status of category ON_HOLD pauses the customer's clocks (§3; off by default). */
   readonly pauseOnHold: boolean;
   readonly targets: Readonly<Record<TicketPriority, SlaTargets>>;
-  /** ADR-0059 §3: the calendar the last change replaced and when; the time before that instant is business time of the previous calendar. */
-  readonly calendarChange?: { readonly previous: BusinessCalendar; readonly at: Date } | null;
+  /**
+   * ADR-0059 §3: the calendars the last changes of the product's calendar replaced, oldest first, each with the instant it stopped being in force. Time that
+   * elapsed before an instant is business time of the calendar in force then. Absent or empty when the calendar never changed.
+   */
+  readonly calendarHistory?: readonly { readonly calendar: ClockCalendar; readonly until: Date }[];
 }
 
-/** The calendar the clocks count with: the product's, and before its last change, the one it replaced (ADR-0059 §3). */
+/** The calendar the clocks count with: the product's now, and before each change the one that was in force (ADR-0059 §3). */
 export function clockCalendarOf(terms: TicketSlaTerms): ClockCalendar {
-  const change = terms.calendarChange ?? null;
-  return change === null ? terms.calendar : calendarAcross(change.previous, change.at, terms.calendar);
+  return [...(terms.calendarHistory ?? [])].reverse().reduce<ClockCalendar>((later, period) => calendarAcross(period.calendar, period.until, later), terms.calendar);
+}
+
+/** The instant of the last change of the product's calendar, or `null` when it never changed. */
+export function lastCalendarChangeOf(terms: TicketSlaTerms): Date | null {
+  return terms.calendarHistory?.at(-1)?.until ?? null;
 }
 
 /**

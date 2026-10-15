@@ -56,7 +56,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
   };
   const clocksOf = async (ticketId: string) => (await tickets.findById(ticketId)).unwrap().slaClocks;
   const office = BusinessCalendar.defaultIn('UTC').unwrap();
-  const changeAt = (iso: string) => terms.configure(PRODUCT, slaOn({ calendar: office, calendarChange: { previous: slaOn().calendar, at: at(iso) } }));
+  const changeAt = (iso: string) => terms.configure(PRODUCT, slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: at(iso) }] }));
 
   beforeEach(() => {
     clock.advance({ milliseconds: at('2026-10-15T09:00:00Z').getTime() - clock.now().getTime() });
