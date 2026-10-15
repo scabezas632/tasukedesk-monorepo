@@ -45,10 +45,12 @@ type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
 /** A new history whenever the company changes; the old one is dropped with whatever it was still fetching. The product in use plays no part. */
 const known = computed(() => shown.value !== undefined);
+/** Tickets are seen through a role in a product (ADR-0057 §2): the organization admin without one reads the registry but has no ticket to see, so the history is not asked for. */
+const seesTickets = computed(() => agent.value !== undefined && agent.value.memberships.length > 0);
 watch(
-  [companyId, entitled, known],
+  [companyId, entitled, known, seesTickets],
   () => {
-    if (!entitled.value || !known.value) {
+    if (!entitled.value || !known.value || !seesTickets.value) {
       store.value = undefined;
       return;
     }
@@ -107,7 +109,14 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           {{ t('companies.history.title') }}
         </h2>
         <UiState
-          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+          v-if="!seesTickets"
+          kind="empty"
+          data-part="no-membership"
+          :title="t('companies.history.noMembership.title')"
+          :description="t('companies.history.noMembership.text')"
+        />
+        <UiState
+          v-else-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
           kind="loading"
           :title="t('inbox.loading')"
         />

@@ -25,15 +25,20 @@ let agent: Ref<Agent>;
 let me: { status: Ref<string>; error: Ref<unknown>; refresh: ReturnType<typeof vi.fn> };
 let calls: Call[];
 let pages: Array<() => unknown>;
+let registryOutcome: Array<() => unknown>;
 
 beforeEach(() => {
   agent = ref<Agent>({ platformAdmin: false, memberships: [{ productId: P1, role: 'AGENT' }, { productId: P3, role: 'SUPERVISOR' }] });
   me = { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) };
   calls = [];
   pages = [];
+  registryOutcome = [];
   const api = vi.fn((url: string, options?: Call['options']) => {
     calls.push({ url, ...(options === undefined ? {} : { options }) });
-    if (url === '/api/companies') return Promise.resolve({ items: [{ id: C1, name: 'Acme', domains: [] }] });
+    if (url === '/api/companies') {
+      const next = registryOutcome.shift();
+      return Promise.resolve().then(() => (next === undefined ? { items: [{ id: C1, name: 'Acme', domains: [] }] } : next()));
+    }
     const next = pages.shift();
     return Promise.resolve().then(() => (next === undefined ? { items: [jane, tomas], nextCursor: null } : next()));
   });
@@ -211,6 +216,31 @@ describe('the contacts directory', () => {
     await flushPromises();
     expect(contactCalls()).toHaveLength(1);
     expect(wrapper.text()).toContain('Jane Customer');
+    wrapper.unmount();
+  });
+
+  // R3: a registry that could not be read is not an empty one: the company filter says so and offers to read it again, and the list of contacts stays usable.
+  it('says the companies could not be read, apart from an empty registry, and reads them again on retry', async () => {
+    registryOutcome = [() => Promise.reject(problem('API_UNREACHABLE'))];
+    const wrapper = mountPage();
+    await flushPromises();
+    const failure = wrapper.get('[data-part="companies-failed"]');
+    expect(failure.attributes('role')).toBe('alert');
+    expect(failure.text()).toContain(es.contacts.filters.companiesFailed);
+    expect(wrapper.text()).toContain('Jane Customer');
+    await failure.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="companies-failed"]').exists()).toBe(false);
+    expect(control(wrapper, es.contacts.filters.company).findAll('option').map((o) => o.text())).toEqual([es.contacts.filters.allCompanies, 'Acme']);
+    wrapper.unmount();
+  });
+
+  it('says nothing more when the registry is read and has no company', async () => {
+    registryOutcome = [() => ({ items: [] })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="companies-failed"]').exists()).toBe(false);
+    expect(control(wrapper, es.contacts.filters.company).findAll('option').map((o) => o.text())).toEqual([es.contacts.filters.allCompanies]);
     wrapper.unmount();
   });
 });

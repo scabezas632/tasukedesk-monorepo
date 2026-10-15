@@ -615,6 +615,10 @@
       "empty": {
         "title": "This company has no tickets",
         "text": "No ticket you can see has this company. They appear when a customer of the company writes in, or when an administrator links a customer from their ticket."
+      },
+      "noMembership": {
+        "title": "You have no product to see tickets in",
+        "text": "The tickets of a company are seen through the products you have a role in. Ask an administrator of the organization for one if you need it."
       }
     }
   },
@@ -628,7 +632,8 @@
       "product": "Product",
       "allProducts": "All your products",
       "company": "Company",
-      "allCompanies": "All companies"
+      "allCompanies": "All companies",
+      "companiesFailed": "We could not load the companies to filter by. You can still search the contacts."
     },
     "table": "Contacts",
     "columns": {

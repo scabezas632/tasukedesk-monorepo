@@ -264,6 +264,30 @@ test.describe('the companies', () => {
     });
   });
 
+  // R3: the organization admin without a role in a product reads the registry (ADR-0038) and no ticket of any product (ADR-0057 §2): the page says so, and no ticket of the company shows.
+  test('an organization admin without a role in any product reads the company and is told there is no product to see its tickets in', async ({ page }) => {
+    const world = await seedWorkspace();
+    const admin = await platformAdminClient();
+    const company = (await admin.companiesRead(world.company)).name;
+    const ticket = await world.openTicket({ body: 'Consulta de la empresa', subject: 'Ticket de la empresa' }); // an address of the company's domain
+    const subject = `e2e-org-admin-${tag()}`;
+    const person = { subject, email: `${subject}@example.test` };
+    const { id } = await admin.agentsRegister({ displayName: 'Olga Organización', email: person.email });
+    await admin.agentsLinkIdentity(id, { provider: agent.provider, subject });
+    await admin.agentsMarkPlatformAdmin(id);
+    const historyReads: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/tickets') historyReads.push(request.url());
+    });
+    await signIn(page, person);
+    await page.goto(`/companies/${world.company}`);
+    await expect(page.getByRole('heading', { name: company, level: 1 })).toBeVisible();
+    await expect(page.locator('[data-part="no-membership"]')).toContainText(message('companies.history.noMembership.title'));
+    await expect(page.getByRole('row').filter({ hasText: ticket.number })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: message('companies.history.title') })).toHaveCount(0);
+    expect(historyReads.filter((url) => url.includes('companyId='))).toEqual([]);
+  });
+
   test('a customer with no other open ticket is not asked anything', async ({ page }) => {
     const world = await seedWorkspace();
     const name = `Delta ${tag()}`;

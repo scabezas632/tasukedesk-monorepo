@@ -265,4 +265,27 @@ describe('the page of a company', () => {
     expect(wrapper.text()).toContain(es.config.forbiddenMember.title);
     wrapper.unmount();
   });
+
+  // R3: the organization admin without a role in any product may read the registry (ADR-0038) but sees no ticket of any product (ADR-0057 §2): the history is not asked for, and the page
+  // says why instead of showing an empty table.
+  it('asks no history for an organization admin without a role in a product, and says they have no product to see tickets in', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    expect(listCalls()).toEqual([]);
+    expect(wrapper.text()).toContain(es.companies.history.noMembership.title);
+    expect(wrapper.text()).toContain(es.companies.history.noMembership.text);
+    expect(wrapper.find('table').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows a dash for the product of a ticket whose product the viewer cannot name', async () => {
+    listOutcome = [() => ({ items: [{ ...item('tk9', 'ZZZ-1'), productId: 'unknown' }], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('tbody [data-part="product"]').text()).toBe(es.common.none);
+    expect(wrapper.text()).toContain('Asunto ZZZ-1');
+    wrapper.unmount();
+  });
 });

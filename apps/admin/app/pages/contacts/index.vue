@@ -29,6 +29,8 @@ const entitled = computed(() => agent.value !== undefined && agent.value.members
 const products = computed(() => (agent.value === undefined ? [] : memberProducts(agent.value, productList.value)));
 const registry = useAsyncData('companies', () => (entitled.value ? api<{ items: Company[] }>('/api/companies') : Promise.resolve(null)), { watch: [entitled] });
 const companies = computed(() => sortedCompanies(registry.data.value?.items ?? []));
+/** A registry that could not be read is not an empty one: the company filter says so and offers to read it again; the contacts stay usable meanwhile. */
+const registryFailed = computed(() => registry.error.value !== undefined && registry.error.value !== null);
 
 const typed = ref('');
 const searched = ref('');
@@ -114,6 +116,20 @@ const retry = (): Promise<unknown> => me.refresh();
         :placeholder="t('contacts.filters.allCompanies')"
         :options="companies.map((company) => ({ value: company.id, label: company.name }))"
       />
+      <div
+        v-if="registryFailed"
+        class="contacts-page__companies-failed"
+        role="alert"
+        data-part="companies-failed"
+      >
+        <p>{{ t('contacts.filters.companiesFailed') }}</p>
+        <UiButton
+          variant="secondary"
+          @click="registry.refresh()"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
     </div>
 
     <section
@@ -192,6 +208,23 @@ const retry = (): Promise<unknown> => me.refresh();
   .contacts-page__bar {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.contacts-page__companies-failed {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-ink);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.contacts-page__companies-failed p {
+  margin: 0;
 }
 
 .contacts-page__results {

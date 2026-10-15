@@ -615,6 +615,10 @@
       "empty": {
         "title": "Esta empresa no tiene tickets",
         "text": "Ningún ticket que puedas ver tiene a esta empresa. Aparecen cuando un cliente de la empresa escribe, o cuando un administrador vincula a un cliente desde su ticket."
+      },
+      "noMembership": {
+        "title": "No tienes productos en los que ver tickets",
+        "text": "Los tickets de una empresa se ven desde los productos en los que tienes un rol. Pide uno a un administrador de la organización si lo necesitas."
       }
     }
   },
@@ -628,7 +632,8 @@
       "product": "Producto",
       "allProducts": "Todos tus productos",
       "company": "Empresa",
-      "allCompanies": "Todas las empresas"
+      "allCompanies": "Todas las empresas",
+      "companiesFailed": "No pudimos cargar las empresas para filtrar. Los contactos se pueden buscar igual."
     },
     "table": "Contactos",
     "columns": {
