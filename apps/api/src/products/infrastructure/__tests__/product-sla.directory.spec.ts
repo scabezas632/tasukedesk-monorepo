@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Product } from '../../domain/product.js';
+import { DEFAULT_CUSTOMER_SLA_TARGETS, DEFAULT_LEVEL_SLA_TARGETS } from '../../domain/product-sla.js';
+import { levelTargetsOf } from '../../application/ports/product-sla.reader.js';
+import { ProductsSlaReader } from '../product-sla.directory.js';
+
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+describe('ProductsSlaReader: the effective SLA of a product, for the clocks of ticketing and escalations (ADR-0058)', () => {
+  let products: InMemoryProductRepository;
+  let reader: ProductsSlaReader;
+  beforeEach(() => {
+    products = new InMemoryProductRepository();
+    reader = new ProductsSlaReader(products);
+  });
+
+  it('answers the flags, a business calendar built from what is stored, and the targets', async () => {
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+    const level3 = { ...DEFAULT_LEVEL_SLA_TARGETS, LOW: { takeMinutes: 600, resolveMinutes: 2400 } };
+    expectOk(product.configureSla({ ...product.sla, pauseOnHold: true, calendar: { ...product.sla.calendar, holidays: ['2026-09-18'] }, levelTargets: [{ level: 3, targets: level3 }] }, ctx));
+    expectOk(await products.save(product));
+
+    const sla = (await reader.slaOf(product.id.toUpperCase())).unwrap();
+    expect(sla).toMatchObject({ productId: product.id, enabled: true, pauseOnHold: true, customerTargets: DEFAULT_CUSTOMER_SLA_TARGETS, defaultLevelTargets: DEFAULT_LEVEL_SLA_TARGETS });
+    expect(sla.calendar).toBeInstanceOf(BusinessCalendar);
+    expect([sla.calendar.timeZone, sla.calendar.holidays]).toEqual(['America/Santiago', ['2026-09-18']]);
+    expect(sla.calendar.isOpenAt(new Date('2026-09-17T13:00:00Z'))).toBe(true); // Thursday 10:00 in Santiago
+    expect(sla.calendar.isOpenAt(new Date('2026-09-18T13:00:00Z'))).toBe(false); // the holiday
+    expect(levelTargetsOf(sla, 3)).toEqual(level3);
+    expect(levelTargetsOf(sla, 2)).toEqual(DEFAULT_LEVEL_SLA_TARGETS);
+    expect(levelTargetsOf(sla, 1)).toBeUndefined();
+  });
+
+  it('answers a product stored before ADR-0058 as off, so no clock starts', async () => {
+    const legacy = { ...expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'Europe/Madrid' }, ctx)).toSnapshot(), sla: null };
+    expectOk(await products.save(Product.fromSnapshot(legacy)));
+    expect((await reader.slaOf(legacy.id)).unwrap().enabled).toBe(false);
+  });
+
+  it('answers None for a product that does not exist or an id that is not one', async () => {
+    expect((await reader.slaOf('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
+    expect((await reader.slaOf('not-an-id')).isNone()).toBe(true);
+  });
+});

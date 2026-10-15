@@ -95,6 +95,12 @@ describe('products through the app: /v1/products', () => {
       expect(w.problem(await create(owner(), body({ prefix: 'TRI' })).expect(422))).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: prefix' });
     });
 
+    // ADR-0058 §8: the product is born with its SLA on, the default hours and targets, in the zone the request names.
+    it('seeds the SLA on in the zone of the request, readable at once', async () => {
+      const { id } = (await create(owner(), body()).expect(201)).body as { id: string };
+      expect((await w.as(w.http.get(`/v1/products/${id}/sla`), owner()).expect(200)).body).toMatchObject({ enabled: true, pauseOnHold: false, calendar: { timeZone: 'America/Bogota', holidays: [] } });
+    });
+
     it('answers 422 INVALID_PRODUCT_DATA for a zone that is not a known IANA zone, naming the field only and writing nothing', async () => {
       const products = await w.count('products');
       const res = await create(owner(), body({ timeZone: 'Mars/Olympus_Mons' })).expect(422);

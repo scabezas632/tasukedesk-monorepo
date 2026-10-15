@@ -54,6 +54,7 @@ import { ProductExistenceDirectory } from './infrastructure/product-existence.di
 import { ProductsEscalationTeamDirectory } from './infrastructure/escalation-team.directory.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
+import { ProductsSlaReader } from './infrastructure/product-sla.directory.js';
 import {
   AGENT_PRODUCT_ACCESS,
   PRODUCT_OWNER_GRANT,
@@ -71,6 +72,7 @@ import {
   TICKET_TEAM_DIRECTORY,
   ESCALATION_TEAM_DIRECTORY,
   TICKET_REPLY_SETTINGS_DIRECTORY,
+  PRODUCT_SLA_READER,
   TICKET_WORKFLOW_DIRECTORY,
   TICKET_TOPIC_DIRECTORY,
   TOPIC_TREE_REPOSITORY,
@@ -208,6 +210,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ESCALATION_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsEscalationTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
+    { provide: PRODUCT_SLA_READER, useFactory: (products: ProductRepository) => new ProductsSlaReader(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: TICKET_WORKFLOW_DIRECTORY,
       useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository) => new ProductsWorkflowDirectory(workflows, catalogs),
@@ -225,7 +228,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
-    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY,
+    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,

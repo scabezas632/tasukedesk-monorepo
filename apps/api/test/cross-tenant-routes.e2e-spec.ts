@@ -39,6 +39,11 @@ const UNKNOWN_REFERENCE = 422;
  * that must not show B. A route missing here, or listed here and gone from the API, fails the coverage test, so a new route is never skipped silently.
  */
 
+/** A well-formed SLA (ADR-0058), so a PUT reaches the use case and its tenant check instead of stopping at validation. */
+const SLA_TARGETS = { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } };
+const LEVEL_TARGETS = { URGENT: { takeMinutes: 30, resolveMinutes: 240 }, HIGH: { takeMinutes: 120, resolveMinutes: 540 }, NORMAL: { takeMinutes: 240, resolveMinutes: 1080 }, LOW: { takeMinutes: 540, resolveMinutes: 2160 } };
+const SLA_BODY = { enabled: true, pauseOnHold: false, calendar: { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '18:00' }] }, holidays: [] }, customerTargets: SLA_TARGETS, defaultLevelTargets: LEVEL_TARGETS, levelTargets: [] };
+
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
   'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
@@ -163,6 +168,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/acknowledgement`, NOT_FOUND, { enabled: false, template: null })],
   'GET /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/escalation-notice`, NOT_FOUND)],
   'PUT /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/escalation-notice`, NOT_FOUND, { enabled: false, template: null })],
+  'GET /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/sla`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/sla`, NOT_FOUND, SLA_BODY)],
   'GET /v1/products/{productId}/reply-settings': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND)],
   'PUT /v1/products/{productId}/reply-settings': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),

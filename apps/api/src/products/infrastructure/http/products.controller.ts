@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -13,6 +13,9 @@ import { ConfigureReplySettings, GetReplySettings } from '../../application/repl
 import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { ConfigureEscalationNotice, GetEscalationNotice } from '../../application/escalation-notice-settings.js';
 import { CreateProduct } from '../../application/create-product.js';
+import { GetProductSla, UpdateProductSla } from '../../application/product-sla.js';
+import { WEEKDAYS } from '../../../shared/kernel/business-calendar.js';
+import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
 import type { ProductRow } from '../../application/ports/product.reader.js';
@@ -28,6 +31,19 @@ const toWire = (row: ProductRow): Product => ({
     row.customerIdentity === null
       ? null
       : { ...row.customerIdentity, publicKeyIds: [...row.customerIdentity.publicKeyIds], algorithms: [...row.customerIdentity.algorithms], allowedOrigins: [...row.customerIdentity.allowedOrigins] },
+});
+
+/** The SLA on the wire (ADR-0058): every weekday, a closed one as no intervals. The response schema is an allowlist. */
+const slaToWire = (sla: ProductSlaSettings): ProductSla => ({
+  ...sla,
+  calendar: { ...sla.calendar, holidays: [...sla.calendar.holidays], weeklySchedule: Object.fromEntries(WEEKDAYS.map((day) => [day, [...(sla.calendar.weeklySchedule[day] ?? [])]])) as ProductSla['calendar']['weeklySchedule'] },
+  levelTargets: [...sla.levelTargets],
+});
+
+/** A weekday the request leaves out is closed: it is simply not there. */
+const slaFromWire = (body: UpdateProductSlaRequest): ProductSlaSettings => ({
+  ...body,
+  calendar: { ...body.calendar, weeklySchedule: Object.fromEntries(Object.entries(body.calendar.weeklySchedule).filter(([, intervals]) => intervals !== undefined)) },
 });
 
 /**
@@ -48,6 +64,8 @@ export class ProductsController {
     private readonly getAcknowledgement: GetAcknowledgement,
     private readonly configureEscalationNoticeOf: ConfigureEscalationNotice,
     private readonly getEscalationNotice: GetEscalationNotice,
+    private readonly updateProductSla: UpdateProductSla,
+    private readonly getProductSla: GetProductSla,
   ) {}
 
   /**
@@ -194,5 +212,30 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureEscalationNoticeOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
+  }
+
+  /** ADR-0058: the SLA of the product (on/off, ON_HOLD pause, business calendar, targets in business minutes), read by every agent with a role in it (ADR-0038). */
+  @Get(':productId/sla')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productSlaSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async sla(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductSla> {
+    return slaToWire(orProblem(await this.getProductSla.execute({ actor, productId: path.productId })));
+  }
+
+  /**
+   * ADR-0058 §8: the PRODUCT_ADMIN of the product replaces its whole SLA: whether its clocks run, the ON_HOLD pause, the business calendar and the targets. A
+   * calendar that does not hold or a level used twice is 422 `INVALID_SLA_SETTINGS` naming the field and the kind of problem. Audited without its content.
+   */
+  @Put(':productId/sla')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The SLA of the product is as configured' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureSla(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: updateProductSlaRequestSchema }) body: UpdateProductSlaRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.updateProductSla.execute({ actor, productId: path.productId, settings: slaFromWire(body) }));
   }
 }
