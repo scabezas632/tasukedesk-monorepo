@@ -200,6 +200,13 @@ Qué productos conocen a un contacto se guarda en el contacto (`knownInProductId
 tickets cuando se procesa el evento de apertura o de clasificación del ticket, así que el listado puede tardar unos segundos en mostrar a un
 contacto recién llegado; `GetContact` además pregunta a los tickets y lo ve de inmediato. Leer no emite eventos ni audita.
 
+En el panel, la sección **Contactos** del directorio (`/contacts`, para todo agente con un rol en algún producto; el administrador de la
+organización sin membresías no la ve) usa `ListContacts` y `GetContact` a través del BFF: el listado lleva solo ids y página en la URL, y la
+búsqueda es un `POST /api/contacts/search` con el texto en el cuerpo, que nunca va en una dirección, en la ruta del panel ni en el historial
+del navegador. Cada fila muestra el nombre, la empresa (enlazada a su página) y el correo **solo cuando la respuesta lo trae**; sin él no hay
+columna, etiqueta ni guion que delate que existe. La ficha de un contacto muestra los mismos datos y su historial (`GET /v1/tickets?contactId=`)
+en todos los productos del agente. Desde un ticket, el nombre del cliente abre su ficha y su empresa abre la página de la empresa.
+
 Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d).
 
 ## Consultas
