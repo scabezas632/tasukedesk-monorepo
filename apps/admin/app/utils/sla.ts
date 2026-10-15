@@ -78,6 +78,28 @@ export function slaForm(sla: ProductSla): SlaForm {
   };
 }
 
+const DAY_MINUTES = 24 * 60;
+const minutesOfDay = (time: string): number | undefined => {
+  const match = /^(\d{2}):(\d{2})$/.exec(time.trim());
+  if (match === null) return undefined;
+  const value = Number(match[1]) * 60 + Number(match[2]);
+  return Number(match[2]) < 60 && value <= DAY_MINUTES ? value : undefined;
+};
+const timeOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/**
+ * The interval a weekday proposes when one is added: the usual hours on a closed day, else an hour after the latest end, for an hour, never past 24:00 (right at the
+ * end when less than an hour is left). The API refuses an empty interval and one that starts at 24:00, so a day that already runs until 24:00 proposes none.
+ */
+export function nextInterval(intervals: readonly IntervalInput[]): IntervalInput | undefined {
+  const ends = intervals.map((interval) => minutesOfDay(interval.end)).filter((end): end is number => end !== undefined);
+  if (ends.length === 0) return { start: '09:00', end: '18:00' };
+  const latest = Math.max(...ends);
+  if (latest >= DAY_MINUTES) return undefined;
+  const start = latest + 60 < DAY_MINUTES ? latest + 60 : latest;
+  return { start: timeOf(start), end: timeOf(Math.min(start + 60, DAY_MINUTES)) };
+}
+
 /** A new row of level targets starts from the defaults, copied. */
 export const levelRowOf = (level: number, defaults: LevelTargetsInput): LevelRowInput => ({
   level: String(level),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue';
-import { WEEKDAYS } from '../../../utils/sla';
+import { nextInterval, WEEKDAYS } from '../../../utils/sla';
 import type { IntervalInput, SlaErrors, Weekday } from '../../../utils/sla';
 import UiButton from '../../ui/UiButton.vue';
 
@@ -27,12 +27,13 @@ const set = (day: Weekday, index: number, part: keyof IntervalInput, event: Even
     const interval = next[day][index];
     if (interval !== undefined) interval[part] = (event.target as HTMLInputElement).value;
   });
-/** A new interval starts after the last one of the day, or at the usual opening hours. */
+/** A new interval is one the API takes (`nextInterval`); a day that already runs until 24:00 has no room for one. */
 const add = (day: Weekday): void =>
   edit((next) => {
-    const last = next[day].at(-1);
-    next[day].push(last === undefined ? { start: '09:00', end: '18:00' } : { start: last.end, end: last.end });
+    const proposed = nextInterval(next[day]);
+    if (proposed !== undefined) next[day].push(proposed);
   });
+const full = (day: Weekday): boolean => nextInterval(props.schedule[day]) === undefined;
 const remove = (day: Weekday, index: number): void => edit((next) => void next[day].splice(index, 1));
 const dayLabel = (day: Weekday): string => t(`config.sla.weekday.${day}`);
 const dayError = (day: Weekday): string | undefined => {
@@ -141,11 +142,20 @@ const describedBy = (day: Weekday): string => [dayError(day) === undefined ? '' 
       <UiButton
         type="button"
         variant="quiet"
+        :blocked="full(day)"
         :aria-label="t('config.sla.calendar.addIntervalTo', { day: dayLabel(day) })"
+        :aria-describedby="full(day) ? `${id}-${day}-full` : undefined"
         @click="add(day)"
       >
         {{ t('config.sla.calendar.addInterval') }}
       </UiButton>
+      <p
+        v-if="full(day)"
+        :id="`${id}-${day}-full`"
+        class="schedule__hint"
+      >
+        {{ t('config.sla.calendar.dayFull') }}
+      </p>
     </fieldset>
   </div>
 </template>

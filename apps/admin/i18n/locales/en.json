@@ -1190,6 +1190,7 @@
         "addInterval": "Add hours",
         "addIntervalTo": "{day}: add hours",
         "removeInterval": "{day}, hours {n}: remove",
+        "dayFull": "This day is already open until 24:00: there is no room for more hours.",
         "remove": "Remove",
         "holidays": "Holidays",
         "holidaysHint": "Whole days without service, in the product's time zone.",

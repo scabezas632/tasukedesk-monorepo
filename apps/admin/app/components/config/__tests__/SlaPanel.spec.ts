@@ -112,6 +112,28 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     wrapper.unmount();
   });
 
+  it('proposes a second interval an hour after the first one ends, never an empty one', async () => {
+    const { wrapper, save } = make();
+    await byLabel(wrapper, text(sla.calendar.addIntervalTo, { day: sla.weekday.MONDAY })).trigger('click');
+    await submit(wrapper);
+    expect(lastRequest(save).calendar.weeklySchedule.MONDAY).toEqual([
+      { start: '09:00', end: '13:00' },
+      { start: '14:00', end: '18:00' },
+      { start: '19:00', end: '20:00' },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('cannot add an interval to a day that already runs until 24:00, and says why', async () => {
+    const { wrapper } = make({ ...SLA, calendar: { ...SLA.calendar, weeklySchedule: { ...SLA.calendar.weeklySchedule, FRIDAY: [{ start: '09:00', end: '24:00' }] } } });
+    const add = byLabel(wrapper, text(sla.calendar.addIntervalTo, { day: sla.weekday.FRIDAY }));
+    expect(add.attributes('aria-disabled')).toBe('true');
+    expect(document.getElementById(add.attributes('aria-describedby') ?? '')?.textContent).toContain(sla.calendar.dayFull);
+    await add.trigger('click');
+    expect(wrapper.findAll('[data-part="sla-day-FRIDAY"] [data-part="sla-interval"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('adds targets of their own for a level, starting from the defaults, and takes them away', async () => {
     const { wrapper, save } = make();
     await wrapper.get('[data-part="sla-level-add"]').trigger('click');

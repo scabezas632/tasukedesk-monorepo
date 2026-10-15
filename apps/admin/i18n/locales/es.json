@@ -1190,6 +1190,7 @@
         "addInterval": "Agregar horario",
         "addIntervalTo": "{day}: agregar horario",
         "removeInterval": "{day}, horario {n}: quitar",
+        "dayFull": "Este día ya está abierto hasta las 24:00: no queda lugar para otro horario.",
         "remove": "Quitar",
         "holidays": "Feriados",
         "holidaysHint": "Días completos sin atención, en la zona horaria del producto.",

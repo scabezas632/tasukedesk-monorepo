@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProductSla } from '@tasuke/sdk';
-import { addHoliday, durationOf, minutesOf, nextLevel, saveSla, slaForm, slaRefusal, slaRequest } from '../sla';
+import { addHoliday, durationOf, minutesOf, nextInterval, nextLevel, saveSla, slaForm, slaRefusal, slaRequest } from '../sla';
 
 const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: 422, data: { data: { code, ...extra } } });
 
@@ -113,6 +113,42 @@ describe('the SLA form of a product', () => {
     const form = slaForm(SLA);
     form.calendar.timeZone = '';
     expect(slaRequest(form)).toEqual({ ok: false, errors: { timeZone: 'config.sla.timeZoneRequired' } });
+  });
+});
+
+describe('a new opening interval of a weekday', () => {
+  const interval = (start: string, end: string) => ({ start, end });
+
+  it('starts a closed day at the usual hours', () => {
+    expect(nextInterval([])).toEqual(interval('09:00', '18:00'));
+  });
+
+  it.each([
+    ['an hour after the latest end, for an hour', [interval('09:00', '13:00')], interval('14:00', '15:00')],
+    ['after the latest end even when the intervals are not in order', [interval('14:00', '18:00'), interval('09:00', '13:00')], interval('19:00', '20:00')],
+    ['up to midnight when the hour after would pass it', [interval('09:00', '22:30')], interval('23:30', '24:00')],
+    ['right at the end when there is less than an hour left', [interval('09:00', '23:30')], interval('23:30', '24:00')],
+    ['right at the end of 23:00, until midnight', [interval('09:00', '23:00')], interval('23:00', '24:00')],
+  ])('proposes %s', (_label, intervals, proposed) => {
+    expect(nextInterval(intervals)).toEqual(proposed);
+  });
+
+  it('proposes nothing when the day already runs until 24:00', () => {
+    expect(nextInterval([interval('09:00', '24:00')])).toBeUndefined();
+    expect(nextInterval([interval('00:00', '24:00')])).toBeUndefined();
+  });
+
+  it('never proposes an empty interval nor one that starts at 24:00', () => {
+    for (let end = 1; end < 24 * 60; end += 7) {
+      const hhmm = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+      const proposed = nextInterval([interval('00:00', hhmm)]);
+      expect(proposed).toBeDefined();
+      expect(proposed!.start < proposed!.end && proposed!.start !== '24:00' && proposed!.start >= hhmm && proposed!.end <= '24:00').toBe(true);
+    }
+  });
+
+  it('starts at the usual hours when no typed time can be read', () => {
+    expect(nextInterval([interval('9am', '6pm')])).toEqual(interval('09:00', '18:00'));
   });
 });
 
