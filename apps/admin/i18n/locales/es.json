@@ -181,7 +181,8 @@
     "TICKET_NOT_ESCALATABLE": "Este ticket no se puede derivar: está en triage, descartado, resuelto o cerrado.",
     "ESCALATION_LIMIT_REACHED": "La derivación ya tiene todas las notas o solicitudes que puede guardar.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
-    "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido."
+    "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
+    "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas."
   },
   "tickets": {
     "priority": {
@@ -425,6 +426,7 @@
       "statuses": "Estados",
       "workflow": "Flujo",
       "topics": "Temas",
+      "sla": "SLA",
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
       "mailbox": "Casilla de correo",
@@ -858,7 +860,8 @@
       "topicRestored": "Tema restaurado.",
       "repliesConfigured": "Configuración de respuestas guardada",
       "acknowledgementConfigured": "Acuse de recibo guardado",
-      "escalationNoticeConfigured": "Aviso de derivación guardado"
+      "escalationNoticeConfigured": "Aviso de derivación guardado",
+      "slaConfigured": "SLA guardado"
     },
     "roles": {
       "AGENT": "Agente",
@@ -1159,6 +1162,93 @@
         "readOnly": "Si la casilla del ticket está en solo lectura."
       },
       "save": "Guardar aviso"
+    },
+    "sla": {
+      "title": "SLA",
+      "description": "Los plazos de atención de este producto: el calendario laboral con el que cuentan los relojes, las metas para el cliente por prioridad y las metas internas de las derivaciones.",
+      "enabled": "Medir el SLA de este producto",
+      "pauseOnHold": "Pausar en espera interna",
+      "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente.",
+      "notice": {
+        "title": "Cómo se aplican los cambios",
+        "notRetroactive": "El SLA no se aplica a los tickets creados antes de activarlo: solo reciben reloj los tickets creados con el SLA activado.",
+        "targets": "Un cambio de metas vale solo para los relojes que empiezan después de guardarlo; los relojes en curso conservan sus metas.",
+        "calendar": "Un cambio de calendario (zona horaria, horario o feriados) se aplica al tiempo que les falta a los tickets abiertos; el tiempo ya transcurrido no se recalcula.",
+        "enabling": "Al guardar, el SLA queda activado desde ese momento: cuenta para los tickets que se creen después."
+      },
+      "calendar": {
+        "title": "Calendario laboral",
+        "description": "Los relojes cuentan solo dentro de este horario y fuera de los feriados, en la zona horaria del producto.",
+        "timeZone": "Zona horaria",
+        "schedule": "Horario semanal",
+        "scheduleHint": "Horas en formato HH:MM, de 00:00 a 24:00; usa 24:00 para cerrar a medianoche. Un día sin horario queda cerrado.",
+        "closed": "Cerrado",
+        "from": "Desde",
+        "to": "Hasta",
+        "intervalStart": "{day}, horario {n}: desde",
+        "intervalEnd": "{day}, horario {n}: hasta",
+        "addInterval": "Agregar horario",
+        "addIntervalTo": "{day}: agregar horario",
+        "removeInterval": "{day}, horario {n}: quitar",
+        "remove": "Quitar",
+        "holidays": "Feriados",
+        "holidaysHint": "Días completos sin atención, en la zona horaria del producto.",
+        "holidayDate": "Fecha del feriado",
+        "addHoliday": "Agregar feriado",
+        "removeHoliday": "Quitar el feriado {date}",
+        "noHolidays": "Sin feriados."
+      },
+      "weekday": {
+        "MONDAY": "Lunes",
+        "TUESDAY": "Martes",
+        "WEDNESDAY": "Miércoles",
+        "THURSDAY": "Jueves",
+        "FRIDAY": "Viernes",
+        "SATURDAY": "Sábado",
+        "SUNDAY": "Domingo"
+      },
+      "targets": {
+        "title": "Metas para el cliente",
+        "description": "Por prioridad del ticket, en tiempo hábil: solo cuenta el tiempo dentro del calendario. Se escriben en horas y minutos.",
+        "firstResponse": "Primera respuesta",
+        "resolution": "Resolución",
+        "take": "Tomar",
+        "resolve": "Resolver",
+        "hours": "horas",
+        "minutes": "minutos",
+        "targetOf": "{target}, {priority}",
+        "targetIn": "{target}, {priority}, {scope}",
+        "hoursOf": "{target}: horas",
+        "minutesOf": "{target}: minutos"
+      },
+      "levels": {
+        "title": "Metas internas de las derivaciones",
+        "description": "Tiempo hábil para tomar y para resolver una derivación, por prioridad del ticket. Valen para todos los niveles desde el 2, salvo los niveles con metas propias.",
+        "default": "Todos los niveles",
+        "level": "Nivel",
+        "levelOf": "Nivel {level}",
+        "add": "Agregar metas para un nivel",
+        "remove": "Quitar las metas del nivel {level}"
+      },
+      "durationInvalid": "Escribe horas y minutos enteros (de 0 a 59 minutos); el total va de 1 minuto a un año.",
+      "timeInvalid": "Escribe cada hora como HH:MM, por ejemplo 09:00 o 24:00.",
+      "levelInvalid": "Escribe un nivel entero desde el 2.",
+      "timeZoneRequired": "Elige una zona horaria.",
+      "fixErrors": "Hay datos por corregir: revisa los campos marcados.",
+      "problem": {
+        "UNKNOWN_TIME_ZONE": "El servidor no conoce esta zona horaria. Elige otra.",
+        "INVALID_TIME": "Alguna hora no existe. Usa horas de 00:00 a 24:00; 24:00 solo como cierre.",
+        "EMPTY_INTERVAL": "Algún horario termina antes de empezar o dura cero minutos.",
+        "OVERLAPPING_INTERVALS": "Algunos horarios de un mismo día se superponen.",
+        "NO_OPENING_HOURS": "El calendario necesita al menos un horario en la semana.",
+        "INVALID_HOLIDAY": "Alguna fecha de feriado no existe.",
+        "INVALID_TARGET": "Alguna meta no es válida: va de 1 minuto a un año.",
+        "INVALID_LEVEL": "Los niveles con metas propias van desde el 2.",
+        "DUPLICATE_LEVEL": "Un nivel tiene metas propias más de una vez.",
+        "TOO_MANY_LEVELS": "Hay demasiados niveles con metas propias.",
+        "INVALID_VALUE": "Algún dato de esta sección no es válido."
+      },
+      "save": "Guardar el SLA"
     }
   },
   "platform": {

@@ -181,7 +181,8 @@
     "TICKET_NOT_ESCALATABLE": "This ticket cannot be escalated: it is in triage, discarded, solved or closed.",
     "ESCALATION_LIMIT_REACHED": "The escalation already holds as many notes or requests as it can.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
-    "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid."
+    "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
+    "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets."
   },
   "tickets": {
     "priority": {
@@ -425,6 +426,7 @@
       "statuses": "Statuses",
       "workflow": "Workflow",
       "topics": "Topics",
+      "sla": "SLA",
       "identity": "Customer identity",
       "replies": "Replies",
       "mailbox": "Mailbox",
@@ -858,7 +860,8 @@
       "topicRestored": "Topic restored.",
       "repliesConfigured": "Reply settings saved",
       "acknowledgementConfigured": "Acknowledgement saved",
-      "escalationNoticeConfigured": "Escalation notice saved"
+      "escalationNoticeConfigured": "Escalation notice saved",
+      "slaConfigured": "SLA saved"
     },
     "roles": {
       "AGENT": "Agent",
@@ -1159,6 +1162,93 @@
         "readOnly": "When the ticket's mailbox is read-only."
       },
       "save": "Save notice"
+    },
+    "sla": {
+      "title": "SLA",
+      "description": "This product's service targets: the business calendar the clocks count on, the customer targets per priority and the internal targets of escalations.",
+      "enabled": "Measure this product's SLA",
+      "pauseOnHold": "Pause while on internal hold",
+      "pauseOnHoldHint": "Stops the customer's clock while the ticket is in a status of the «On hold» category, for example while it is escalated to another team. It is off by default, so the delay of an escalation still counts for the customer.",
+      "notice": {
+        "title": "How changes apply",
+        "notRetroactive": "The SLA does not apply to tickets created before it was turned on: only tickets created while it is on get a clock.",
+        "targets": "A change of targets applies only to clocks that start after it is saved; running clocks keep their targets.",
+        "calendar": "A change of calendar (time zone, hours or holidays) applies to the time open tickets still have to run; time already elapsed is not recalculated.",
+        "enabling": "Once saved, the SLA is on from that moment: it counts for tickets created afterwards."
+      },
+      "calendar": {
+        "title": "Business calendar",
+        "description": "Clocks count only within these hours and outside holidays, in the product's time zone.",
+        "timeZone": "Time zone",
+        "schedule": "Weekly hours",
+        "scheduleHint": "Times as HH:MM, from 00:00 to 24:00; use 24:00 to close at midnight. A day without hours is closed.",
+        "closed": "Closed",
+        "from": "From",
+        "to": "To",
+        "intervalStart": "{day}, hours {n}: from",
+        "intervalEnd": "{day}, hours {n}: to",
+        "addInterval": "Add hours",
+        "addIntervalTo": "{day}: add hours",
+        "removeInterval": "{day}, hours {n}: remove",
+        "remove": "Remove",
+        "holidays": "Holidays",
+        "holidaysHint": "Whole days without service, in the product's time zone.",
+        "holidayDate": "Holiday date",
+        "addHoliday": "Add holiday",
+        "removeHoliday": "Remove the holiday {date}",
+        "noHolidays": "No holidays."
+      },
+      "weekday": {
+        "MONDAY": "Monday",
+        "TUESDAY": "Tuesday",
+        "WEDNESDAY": "Wednesday",
+        "THURSDAY": "Thursday",
+        "FRIDAY": "Friday",
+        "SATURDAY": "Saturday",
+        "SUNDAY": "Sunday"
+      },
+      "targets": {
+        "title": "Customer targets",
+        "description": "Per ticket priority, in business time: only time within the calendar counts. Enter them in hours and minutes.",
+        "firstResponse": "First response",
+        "resolution": "Resolution",
+        "take": "Take",
+        "resolve": "Resolve",
+        "hours": "hours",
+        "minutes": "minutes",
+        "targetOf": "{target}, {priority}",
+        "targetIn": "{target}, {priority}, {scope}",
+        "hoursOf": "{target}: hours",
+        "minutesOf": "{target}: minutes"
+      },
+      "levels": {
+        "title": "Internal escalation targets",
+        "description": "Business time to take and to resolve an escalation, per ticket priority. They apply to every level from 2, except levels with targets of their own.",
+        "default": "All levels",
+        "level": "Level",
+        "levelOf": "Level {level}",
+        "add": "Add targets for a level",
+        "remove": "Remove the targets of level {level}"
+      },
+      "durationInvalid": "Enter whole hours and minutes (0 to 59 minutes); the total goes from 1 minute to a year.",
+      "timeInvalid": "Enter each time as HH:MM, for example 09:00 or 24:00.",
+      "levelInvalid": "Enter a whole level from 2.",
+      "timeZoneRequired": "Choose a time zone.",
+      "fixErrors": "Some data needs fixing: check the marked fields.",
+      "problem": {
+        "UNKNOWN_TIME_ZONE": "The server does not know this time zone. Choose another one.",
+        "INVALID_TIME": "A time does not exist. Use times from 00:00 to 24:00; 24:00 only as a closing time.",
+        "EMPTY_INTERVAL": "Some hours end before they start or last zero minutes.",
+        "OVERLAPPING_INTERVALS": "Some hours of the same day overlap.",
+        "NO_OPENING_HOURS": "The calendar needs at least some hours in the week.",
+        "INVALID_HOLIDAY": "A holiday date does not exist.",
+        "INVALID_TARGET": "A target is not valid: it goes from 1 minute to a year.",
+        "INVALID_LEVEL": "Levels with targets of their own start at 2.",
+        "DUPLICATE_LEVEL": "A level has targets of its own more than once.",
+        "TOO_MANY_LEVELS": "There are too many levels with targets of their own.",
+        "INVALID_VALUE": "Some data in this section is not valid."
+      },
+      "save": "Save the SLA"
     }
   },
   "platform": {
