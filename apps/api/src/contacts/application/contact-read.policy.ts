@@ -16,12 +16,17 @@ export interface ContactView {
   readonly email?: string;
 }
 
-/** What a text search compares (ADR-0057 §3). `emailPrefix` is only ever there for a scope with a help desk product. */
+/** What a text search compares (ADR-0057 §3). `emailPrefix` is only ever there for a scope with a help desk product, and always with the products it may be compared in. */
 export interface ContactSearch {
   readonly nameTerms: readonly string[];
   /** The beginning of a company's name. */
   readonly companyText?: string;
   readonly emailPrefix?: string;
+  /**
+   * The ONLY products whose contacts an address is compared with: those where the agent is help desk. An agent who is help desk in A and specialist in B therefore cannot
+   * confirm an address that only B (or no product of theirs) knows: the answer is the same as for an address nobody has.
+   */
+  readonly emailProductIds?: readonly string[];
 }
 
 /** The most words of a name a search compares: a longer text narrows nothing more and only costs. */
@@ -67,11 +72,12 @@ export class ContactReadPolicy {
   searchOf(scope: ContactReadScope, text: string): ContactSearch | undefined {
     const trimmed = text.trim();
     const helpDesk = scope.helpDeskProductIds.length > 0;
-    if (trimmed.includes('@')) return helpDesk ? { nameTerms: [], emailPrefix: trimmed.toLowerCase() } : undefined;
+    const email = { emailPrefix: trimmed.toLowerCase(), emailProductIds: [...scope.helpDeskProductIds] };
+    if (trimmed.includes('@')) return helpDesk ? { nameTerms: [], ...email } : undefined;
     return {
       nameTerms: searchTokens(trimmed).slice(0, MAX_NAME_TERMS),
       ...(trimmed === '' ? {} : { companyText: trimmed }),
-      ...(helpDesk && trimmed !== '' ? { emailPrefix: trimmed.toLowerCase() } : {}),
+      ...(helpDesk && trimmed !== '' ? email : {}),
     };
   }
 }

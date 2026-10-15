@@ -75,12 +75,19 @@ describe('ContactReadPolicy', () => {
 
     it('compares a name and a company for everybody, and the beginning of the address only for the help desk', () => {
       expect(policy.searchOf(specialist, '  José Pé ')).toEqual({ nameTerms: ['jose', 'pe'], companyText: 'José Pé' });
-      expect(policy.searchOf(helpDesk, '  José Pé ')).toEqual({ nameTerms: ['jose', 'pe'], companyText: 'José Pé', emailPrefix: 'josé pé' });
+      expect(policy.searchOf(helpDesk, '  José Pé ')).toEqual({ nameTerms: ['jose', 'pe'], companyText: 'José Pé', emailPrefix: 'josé pé', emailProductIds: [A] });
     });
 
     it('compares a text with the shape of an address only with addresses, and only for the help desk; for anybody else it compares nothing', () => {
-      expect(policy.searchOf(helpDesk, 'Ana.Perez@Acme')).toEqual({ nameTerms: [], emailPrefix: 'ana.perez@acme' });
+      expect(policy.searchOf(helpDesk, 'Ana.Perez@Acme')).toEqual({ nameTerms: [], emailPrefix: 'ana.perez@acme', emailProductIds: [A] });
       expect(policy.searchOf(specialist, 'ana.perez@acme.example.com')).toBeUndefined();
+    });
+
+    // R3 review: an agent who is help desk in A and specialist in B compares an address only among the contacts A knows, never those only B knows.
+    it('for help desk in one product and specialist in another, compares an address only within the help desk products', () => {
+      const mixed = policy.scopeOf(agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]), HELP_DESKS);
+      expect(policy.searchOf(mixed, 'only.b@beta.example.com')).toEqual({ nameTerms: [], emailPrefix: 'only.b@beta.example.com', emailProductIds: [A] });
+      expect(policy.searchOf(mixed, 'ana')?.emailProductIds).toEqual([A]);
     });
 
     it('caps the words of a name compared', () => {

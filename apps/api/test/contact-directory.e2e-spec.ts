@@ -2,6 +2,7 @@ import { contactListSchema, contactSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { CreateCompany } from '../src/contacts/application/create-company.js';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { LinkContactToCompany } from '../src/contacts/application/link-contact-to-company.js';
 import { expectOk } from './support/result.js';
 import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
@@ -85,6 +86,19 @@ describe('contacts through the app: the directory', () => {
     const unknown = await found(w.agent(w.grace), { q: 'nobody@acme.example.com' });
     expect(known).toEqual({ items: [], nextCursor: null });
     expect(unknown).toEqual(known); // no oracle: the same answer whether the address belongs to a customer or not
+  });
+
+  // R3 review (privacy): Ada is help desk in A; given a role in B she is a specialist there. An address only B knows must not be confirmable through her search.
+  it('gives an agent who is help desk in A and specialist in B the same answer for an address only B knows as for one nobody has', async () => {
+    expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: w.ada, productId: w.productB, role: 'AGENT' }));
+    const onlyB = await openInA('only.b.canary@other.example.org', 'Zed Canary', w.serviceKeyB);
+    const { contactId: inA } = await openInA();
+    expect((await page(w.agent(w.ada))).items.map((c) => c.id).sort()).toEqual([onlyB.contactId, inA].sort()); // she sees both
+    const answers = [];
+    for (const q of ['only.b.canary@other.example.org', 'only.b.canary@', 'only.b', 'missing.canary@other.example.org']) answers.push(await found(w.agent(w.ada), { q }));
+    for (const answer of answers) expect(answer).toEqual({ items: [], nextCursor: null });
+    expect((await page(w.agent(w.ada))).items.find((c) => c.id === onlyB.contactId)).not.toHaveProperty('email'); // nor does the listing carry it
+    expect((await found(w.agent(w.ada), { q: 'jane.canary@' })).items.map((c) => c.id)).toEqual([inA]); // A's still match
   });
 
   it('never takes a search text in the query string, and the search is a read: 200, nothing written', async () => {

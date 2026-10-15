@@ -143,6 +143,24 @@ describe('reading contacts (ADR-0057)', () => {
       expect(plain.items).toHaveLength(1);
     });
 
+    // R3 review (privacy): help desk in A and specialist in B. An address only B knows (or no product of theirs) must not be confirmable: the same answer as for an
+    // address nobody has, after the same reads.
+    it('gives an agent who is help desk in A and specialist in B no way to confirm an address only B knows', async () => {
+      const mixed = agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]);
+      await seed('only.b@beta.example.com', 'Zed', [B]);
+      await seed('nowhere@beta.example.com', 'Yan', []);
+      const both = await seed('both@beta.example.com', 'Xia', [A, B]);
+      const answers = [];
+      for (const q of ['only.b@beta.example.com', 'only.b@', 'only.b', 'nowhere@beta.example.com', 'missing@beta.example.com']) {
+        reader.pages.length = 0;
+        answers.push(expectOk(await list.execute({ actor: mixed, q })));
+        expect(reader.pages).toHaveLength(1);
+        expect(reader.pages[0]).toMatchObject({ productIds: [A, B], emailProductIds: [A] }); // the address is compared within A only, whatever the text
+      }
+      for (const answer of answers) expect(answer).toEqual({ items: [], nextCursor: null });
+      expect(expectOk(await list.execute({ actor: mixed, q: 'both@' })).items).toEqual([{ id: both, displayName: 'Xia', companyId: null, companyName: null, email: 'both@beta.example.com' }]);
+    });
+
     it('lets a specialist search by name and by the name of a company', async () => {
       const acme = await company('Acme Construcciones');
       const ana = await seed('ana@acme.example.com', 'Ana Pérez', [A], acme);

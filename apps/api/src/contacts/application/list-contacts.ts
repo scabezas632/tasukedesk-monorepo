@@ -60,15 +60,17 @@ export class ListContacts {
     if (scope.productIds.length === 0) return Ok(EMPTY); // no role in any product (or not in the one asked): nothing to read
 
     let match: ContactTextMatch | undefined;
+    let emailProductIds: readonly string[] = []; // an address is compared only where the policy says (its help desk products), and only when the search has one
     if (query.q !== undefined) {
       const search = this.policy.searchOf(scope, query.q);
       if (search === undefined) return Ok(EMPTY); // nothing may be compared: the same answer whatever is stored
       const companyIds = search.companyText === undefined ? [] : await this.companies.idsByNamePrefix(search.companyText, MAX_COMPANIES);
       match = { nameTerms: search.nameTerms, companyIds, ...(search.emailPrefix === undefined ? {} : { emailPrefix: search.emailPrefix }) };
+      emailProductIds = (search.emailProductIds ?? []).filter((p) => scope.helpDeskProductIds.includes(p)); // never wider than the (possibly narrowed) scope
     }
     const rows = await this.reader.page({
       productIds: scope.productIds,
-      emailProductIds: scope.helpDeskProductIds,
+      emailProductIds,
       limit: bounds.limit + 1,
       ...(bounds.after === undefined ? {} : { after: bounds.after }),
       ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
