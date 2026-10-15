@@ -335,7 +335,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         breachedAt: at.breachedAt ?? null,
         metAt: at.metAt ?? null,
       });
-      const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [] });
+      const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false });
       const running = (minutes: number) => clockOf('RUNNING', { dueAt: new Date(T0 + minutes * 60_000) });
       const met = clockOf('STOPPED', { metAt: new Date(T0 + 60_000) });
       const paused = clockOf('PAUSED');

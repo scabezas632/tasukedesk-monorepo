@@ -9,8 +9,8 @@ const EVENT = 'products.sla-configured';
 
 /**
  * ADR-0059 §3: `products.sla-configured`, read from the outbox once the product's SLA changed, schedules the recompute of the due instants of the product's
- * running clocks. The event says only that the SLA changed, so it is scheduled for every change; the task does nothing when the calendar did not change (no
- * clock runs since before the last calendar change). Scheduling joins the inbox transaction of this consumer, so a redelivered event schedules it once.
+ * running clocks, and (ADR-0058 §8) the walk that suspends or restores the clocks of its tickets when the SLA was turned off or on. The event says only that
+ * the SLA changed, so it is scheduled for every change; the task does nothing when neither the calendar nor the switch changed. Scheduling joins the inbox transaction of this consumer, so a redelivered event schedules it once.
  */
 export class SlaConfiguredHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */

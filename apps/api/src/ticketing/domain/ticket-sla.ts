@@ -1,6 +1,6 @@
 import type { BusinessCalendar } from '../../shared/kernel/business-calendar.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import { atRiskFrom, calendarAcross, SlaClockState } from './sla-clock.js';
+import { atRiskFrom, calendarAcross, SlaClockState, SlaStanding, standingOf } from './sla-clock.js';
 import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from './sla-clock.js';
 import type { TicketPriority } from './ticket-vocabulary.js';
 
@@ -44,10 +44,16 @@ export interface TicketSlaSnapshot {
   readonly firstResponse: SlaClockSnapshot;
   readonly resolution: SlaClockSnapshot;
   /**
-   * ADR-0058 §5: the notices already handled (`SlaNoticeKey`), each at most once in the life of the ticket: a clock that pauses and is at risk again, a
-   * reopened ticket or a priority change never repeat one. Empty for a ticket stored before them.
+   * ADR-0058 §5: the notices already handled in the current due stretch of each clock (`SlaNoticeKey`). A notice is sent once per stretch: a pause and a
+   * resume do not repeat it; a new stretch does (`rearmedNotices`: the clock was met, or it left the condition, as after a priority change). Empty for a
+   * ticket stored before them.
    */
   readonly noticesSent: readonly SlaNoticeKey[];
+  /**
+   * ADR-0058 §8, product decision of 2026-10-15: the product's SLA is off now. The clocks keep counting, but the ticket shows no badge, gets no notice, sorts
+   * as a ticket without a running clock and is never breached for «Vencidos». `false` for a ticket stored before it.
+   */
+  readonly suspended: boolean;
 }
 
 /** The two customer clocks of a ticket (ADR-0058 §1), as notices and the API name them. */
@@ -86,7 +92,7 @@ export const slaClockOf = (sla: TicketSlaSnapshot, clock: SlaClockName): SlaCloc
  * clock that runs again is due when it breached, so its notice, if it was never handled, is due at once.
  */
 export function slaNoticeInstantOf(sla: TicketSlaSnapshot | null, notice: SlaNotice, calendar: ClockCalendar): Date | null {
-  if (sla === null || sla.noticesSent.includes(slaNoticeKeyOf(notice))) return null;
+  if (sla === null || sla.suspended || sla.noticesSent.includes(slaNoticeKeyOf(notice))) return null;
   const clock = slaClockOf(sla, notice.clock);
   if (clock.state !== SlaClockState.RUNNING) return null;
   return notice.kind === SlaNoticeKind.AT_RISK ? atRiskFrom(clock, calendar) : clock.dueAt;
@@ -122,6 +128,24 @@ function copyClock(clock: SlaClockSnapshot): SlaClockSnapshot {
 }
 
 /**
+ * ADR-0058 §5 (product decision of 2026-10-15: once per due stretch): the handled notices that still belong to the current stretch of their clock at `at`.
+ * A met clock ends its stretch (a reopen starts a new one); a clock back on time re-arms both notices, and one no longer breached re-arms its breach notice
+ * (a priority change that bought time). A paused or still-at-risk clock keeps them, so a pause and a resume never repeat a notice.
+ */
+export function rearmedNotices(sla: TicketSlaSnapshot, at: Date, calendar: ClockCalendar): readonly SlaNoticeKey[] {
+  return sla.noticesSent.filter((key) => {
+    const [clockName, kind] = key.split('.') as [SlaClockName, SlaNoticeKind];
+    const clock = slaClockOf(sla, clockName);
+    if (clock.metAt !== null) return false;
+    const standing = standingOf(clock, at, calendar);
+    if (standing === SlaStanding.STOPPED) return true; // solved without being met: nothing runs, nothing to repeat
+    if (standing === SlaStanding.ON_TIME) return false;
+    if (kind === SlaNoticeKind.BREACHED) return standing === SlaStanding.BREACHED;
+    return true;
+  });
+}
+
+/**
  * ADR-0058 §4: the latest instant a `Date` holds, the due key of a ticket without a running clock, so that it sorts after every due instant (the tickets
  * without a clock come after the ones with one, in the order of their wait).
  */
@@ -134,7 +158,7 @@ const earliest = (instants: readonly Date[]): Date | null => instants.reduce<Dat
 
 /** ADR-0058 §4: the nearest due instant of a running clock of the ticket (in the past once it breached), or `NO_SLA_DUE`. What the `triage` order reads. */
 export function slaDueKeyOf(sla: TicketSlaSnapshot | null): Date {
-  return (sla === null ? null : earliest(runningDueAts(sla))) ?? NO_SLA_DUE;
+  return (sla === null || sla.suspended ? null : earliest(runningDueAts(sla))) ?? NO_SLA_DUE;
 }
 
 /**
@@ -143,7 +167,7 @@ export function slaDueKeyOf(sla: TicketSlaSnapshot | null): Date {
  * A ticket is breached at `now` when this is at or before `now`.
  */
 export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
-  if (sla === null) return null;
+  if (sla === null || sla.suspended) return null;
   const pausedBreaches = [sla.firstResponse, sla.resolution].flatMap((clock) => (clock.state === SlaClockState.PAUSED && clock.breachedAt !== null ? [clock.breachedAt] : []));
   return earliest([...runningDueAts(sla), ...pausedBreaches]);
 }
@@ -151,5 +175,5 @@ export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
   return sla === null
     ? null
-    : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent] };
+    : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended };
 }

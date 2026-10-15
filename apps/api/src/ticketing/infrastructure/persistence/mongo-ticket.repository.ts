@@ -64,7 +64,8 @@ export function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   if (sla === null) return null;
   // A ticket stored before the notices of ADR-0058 §5 has handled none.
   const noticesSent = (sla.noticesSent ?? []).filter((key): key is SlaNoticeKey => SLA_NOTICE_KEYS.has(key));
-  return { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent };
+  // A ticket stored before the switch of ADR-0058 §8 is not suspended.
+  return { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true };
 }
 
 const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
@@ -139,7 +140,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     sla:
       s.sla === null
         ? null
-        : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent] },
+        : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),
@@ -205,6 +206,17 @@ export class MongoTicketRepository implements TicketRepository {
     const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
     // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
     const docs = await this.tickets.driver.find({ productId: toBinary(id), ...cursor, $or: [runningBefore('firstResponse'), runningBefore('resolution')] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
+    // A ticket stored before the switch has no `sla.suspended`: it is not suspended. The product leads the filter, as for the calendar walk (a switch is rare).
+    const pending = enabled ? { 'sla.suspended': true } : { 'sla.suspended': { $ne: true } };
+    const docs = await this.tickets.driver.find({ productId: toBinary(id), sla: { $type: 'object' }, ...pending, ...cursor }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
   }
 

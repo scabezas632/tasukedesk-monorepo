@@ -195,4 +195,18 @@ describe('TicketSlaKeeper and the SLA notice tasks (ADR-0058 §5)', () => {
     await keeper.recalculate(ticket, ctx());
     expect(pendingOf(ticket)[keyOf(ticket, 'FIRST_RESPONSE', 'BREACHED')]).toBe('2026-10-15T10:00:00.000Z');
   });
+
+  it('suspends the clocks of a ticket whose product has the SLA off now, cancelling its notices; on again, they come back (ADR-0058 §8)', async () => {
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+    clock.advance({ minutes: 1 });
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.suspended).toBe(true);
+    expect(pendingOf(ticket)).toEqual({});
+    terms.configure(PRODUCT, slaOn());
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.suspended).toBe(false);
+    expect(Object.keys(pendingOf(ticket))).toHaveLength(4);
+  });
 });

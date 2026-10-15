@@ -203,7 +203,7 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
 
   it('resumes the SLA clocks it paused, with the time they counted until the discard: the time discarded does not count (ADR-0059 §4)', async () => {
     const paused = (targetMinutes: number) => ({ targetMinutes, elapsedMinutes: 60, state: 'PAUSED' as const, since: DISCARDED_AT, dueAt: null, breachedAt: null, metAt: null });
-    ticketId = await store({ sla: { pausedForCustomerReply: false, firstResponse: paused(480), resolution: paused(1620), noticesSent: [] } });
+    ticketId = await store({ sla: { pausedForCustomerReply: false, firstResponse: paused(480), resolution: paused(1620), noticesSent: [], suspended: false } });
     const terms = new FakeSlaTermsDirectory();
     terms.configure(PRODUCT, slaOn());
     at(24 * 3600_000);

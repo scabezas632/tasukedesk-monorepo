@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { SECRET_BODY, START, ticketingWorld } from './support/ticketing-world.js';
+import { SECRET_BODY, START, adminOf, ticketingWorld } from './support/ticketing-world.js';
+import { GetProductSla, UpdateProductSla } from '../src/products/application/product-sla.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { expectOk } from './support/result.js';
 
 interface Row {
   readonly id: string;
@@ -14,7 +18,7 @@ interface Row {
  * breached tickets, and a row and the agent's detail carry each clock's standing, read at the instant of the request. The customer never sees it.
  */
 describe('the SLA in the inbox (ADR-0058 §4)', () => {
-  const w = ticketingWorld();
+  const w = ticketingWorld({ scheduler: { enabled: false } }); // the runner is driven by hand, on the fake clock
   const agent = async (agentId: string): Promise<Record<string, string>> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   const to = (iso: string) => w.clock.advance({ milliseconds: Date.parse(iso) - w.clock.now().getTime() });
   const open = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
@@ -50,5 +54,31 @@ describe('the SLA in the inbox (ADR-0058 §4)', () => {
     await w.as(w.http.get('/v1/tickets?breached=yes'), await agent(w.sam)).expect(422);
     const old = Buffer.from(JSON.stringify(['t', START.getTime(), '00000000-0000-7000-8000-000000000001', 2])).toString('base64url');
     await w.as(w.http.get(`/v1/tickets?sort=triage&cursor=${old}`), await agent(w.sam)).expect(422);
+  });
+
+  // Product decision (2026-10-15): while the product's SLA is off, its tickets neither show nor sort by their clocks, and are never «Vencidos».
+  it('ignores the clocks of a product whose SLA is turned off, in the order and in «Vencidos», and brings them back when it is on again', async () => {
+    to('2036-06-02T14:00:00.000Z');
+    const first = await open();
+    to('2036-06-02T15:00:00.000Z');
+    const second = await open();
+    to('2036-06-02T15:30:00.000Z');
+    await w.as(w.http.post(`/v1/tickets/${first}/messages`), await w.customer()).send({ body: 'Any news?' }).expect(201);
+    to('2036-06-02T22:30:00.000Z');
+    const admin = adminOf(w.productA);
+    const switchTo = async (enabled: boolean): Promise<void> => {
+      const settings = expectOk(await w.app.get(GetProductSla).execute({ actor: admin, productId: w.productA }));
+      expectOk(await w.app.get(UpdateProductSla).execute({ actor: admin, productId: w.productA, settings: { ...settings, enabled } }));
+      await w.dispatcher.drain(); // products.sla-configured schedules the walk of the product's tickets
+      await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    };
+    await switchTo(false);
+    expect(await list('breached=true')).toEqual([]);
+    const rows = await list('sort=triage');
+    expect(rows.map((r) => r.id)).toEqual([second, first]); // no running clock any more: the longest wait first
+    expect(rows.every((r) => r.sla === undefined)).toBe(true);
+    await switchTo(true);
+    expect((await list('breached=true')).map((r) => r.id)).toEqual([first]);
+    expect((await list('sort=triage')).map((r) => r.id)).toEqual([first, second]);
   });
 });

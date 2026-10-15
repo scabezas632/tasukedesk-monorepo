@@ -59,6 +59,12 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
 
+  findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && r.sla.suspended === enabled).map((r) => r.id);
+    return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     const snapshot = ticket.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Ticket', snapshot.id)));

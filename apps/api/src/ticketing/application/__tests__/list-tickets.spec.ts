@@ -466,7 +466,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     const NOW = new Date(T0 + 600 * 60_000);
     let terms: FakeSlaTermsDirectory;
     const clockAt = (state: SlaClockSnapshot['state'], over: Partial<SlaClockSnapshot> = {}): SlaClockSnapshot => ({ targetMinutes: 480, elapsedMinutes: 0, state, since: new Date(T0), dueAt: null, breachedAt: null, metAt: null, ...over });
-    const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [] });
+    const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false });
     const met = clockAt('STOPPED', { metAt: new Date(T0 + 30 * 60_000), elapsedMinutes: 30 });
     const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => expectOk(await run(supervisor, query)).items.map((i) => i.id);
     const walk = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => {

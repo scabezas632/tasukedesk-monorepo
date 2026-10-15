@@ -8,7 +8,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { SlaClockState } from '../sla-clock.js';
 import { SLA_AT_RISK, SLA_BREACHED, Ticket } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import { SlaClockName, SlaNoticeKind, slaNoticeInstantOf } from '../ticket-sla.js';
+import { NO_SLA_DUE, slaBreachAtOf, SlaClockName, slaDueKeyOf, SlaNoticeKind, slaNoticeInstantOf } from '../ticket-sla.js';
 import type { SlaNotice, TicketSlaTerms } from '../ticket-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -87,6 +87,7 @@ describe('startSlaClocks (ADR-0058 §8: when the ticket enters a product with it
       firstResponse: { targetMinutes: 60, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T10:00:00Z'), breachedAt: null, metAt: null },
       resolution: { targetMinutes: 480, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z'), breachedAt: null, metAt: null },
       noticesSent: [],
+      suspended: false,
     });
     expect(ticket.toSnapshot().sla).toEqual(ticket.slaClocks);
   });
@@ -311,7 +312,7 @@ describe('a change of the product calendar (ADR-0059 §3)', () => {
   });
 });
 
-describe('at-risk and breach notices (ADR-0058 §5): when each is due, and never twice', () => {
+describe('at-risk and breach notices (ADR-0058 §5): when each is due, and once per due stretch', () => {
   const FIRST_AT_RISK = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.AT_RISK } as const;
   const FIRST_BREACHED = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.BREACHED } as const;
   const RESOLUTION_BREACHED = { clock: SlaClockName.RESOLUTION, kind: SlaNoticeKind.BREACHED } as const;
@@ -356,7 +357,7 @@ describe('at-risk and breach notices (ADR-0058 §5): when each is due, and never
     expect(instantOf(ticket, FIRST_AT_RISK)).toBeNull();
   });
 
-  it('is never repeated for the same clock and kind, even when the clock pauses, resumes and is at risk again', () => {
+  it('is never repeated within one due stretch, even when the clock pauses, resumes and is still at risk', () => {
     const ticket = started();
     ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:50:00Z'));
     move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T09:51:00Z');
@@ -386,5 +387,57 @@ describe('at-risk and breach notices (ADR-0058 §5): when each is due, and never
     const without = opened();
     without.pullEvents();
     expect(without.noteSlaNotice(RESOLUTION_BREACHED, terms(), later('2026-10-15T17:00:00Z'))).toEqual({ outcome: 'NONE' });
+  });
+
+  // Product decision (2026-10-15): a clock that gets a NEW due stretch notifies again; never twice within one.
+  it('notifies again after a priority change took the clock out of risk and it enters risk again', () => {
+    const ticket = started('NORMAL'); // first response 480 min: at risk from 15:00
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T15:00:00Z'))).toEqual({ outcome: 'SENT' });
+    ticket.pullEvents();
+    expectOk(ticket.changePriority('LOW', StatusCategory.NEW, later('2026-10-15T15:10:00Z'))); // 1080 min: 370 of them counted, on time again
+    ticket.recalculateSlaTargets(terms(), later('2026-10-15T15:10:00Z'));
+    expect(ticket.slaClocks?.noticesSent).toEqual([]);
+    expect(instantOf(ticket, FIRST_AT_RISK)).toEqual(at('2026-10-15T22:30:00Z')); // 810 of 1080 minutes
+    expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T22:30:00Z'))).toEqual({ outcome: 'SENT' });
+  });
+
+  it('keeps a breach notice while the clock stays breached, and the at-risk one while it stays at risk', () => {
+    const ticket = started(); // URGENT
+    ticket.noteSlaNotice(FIRST_BREACHED, terms(), later('2026-10-15T10:00:00Z'));
+    expectOk(ticket.changePriority('HIGH', StatusCategory.NEW, later('2026-10-15T10:10:00Z'))); // 240 min: 70 counted, on time: both re-armed
+    ticket.recalculateSlaTargets(terms(), later('2026-10-15T10:10:00Z'));
+    expect(ticket.slaClocks?.noticesSent).toEqual([]);
+    ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T12:00:00Z'));
+    keep(ticket, '2026-10-15T12:30:00Z');
+    expect(ticket.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.AT_RISK']);
+  });
+
+  it('notifies the resolution again after a reopen: the met clock ends its stretch', () => {
+    const ticket = started(); // URGENT resolution 480 min: at risk from 15:00
+    const RESOLUTION_AT_RISK = { clock: SlaClockName.RESOLUTION, kind: SlaNoticeKind.AT_RISK } as const;
+    expect(ticket.noteSlaNotice(RESOLUTION_AT_RISK, terms(), later('2026-10-15T15:00:00Z'))).toEqual({ outcome: 'SENT' });
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T15:30:00Z');
+    keep(ticket, '2026-10-15T15:30:00Z');
+    move(ticket, OPEN, StatusCategory.OPEN, '2026-10-16T09:00:00Z');
+    keep(ticket, '2026-10-16T09:00:00Z');
+    expect(instantOf(ticket, RESOLUTION_AT_RISK)).toEqual(at('2026-10-16T09:00:00Z')); // still at risk: due again at once
+  });
+});
+
+// Product decision (2026-10-15): while the product's SLA is off, its tickets' clocks keep counting but are not shown, sorted or filtered as breached.
+describe('a product whose SLA is turned off (ADR-0058 §8)', () => {
+  it('suspends the clocks of a ticket: no due key, no breach instant, no notice; and turning it on again restores them', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
+    expect(ticket.followSlaSwitch(false)).toBe(true);
+    expect(ticket.slaClocks?.suspended).toBe(true);
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(NO_SLA_DUE);
+    expect(slaBreachAtOf(ticket.slaClocks)).toBeNull();
+    expect(slaNoticeInstantOf(ticket.slaClocks, { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.BREACHED }, calendar)).toBeNull();
+    expect(ticket.followSlaSwitch(false)).toBe(false);
+    expect(ticket.followSlaSwitch(true)).toBe(true);
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
+    expect(opened().followSlaSwitch(false)).toBe(false); // no clocks: nothing to suspend
   });
 });

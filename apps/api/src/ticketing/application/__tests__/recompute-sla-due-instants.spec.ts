@@ -97,6 +97,24 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     expect(scheduler.pending().filter((task) => task.dedupeKey?.includes(ticketId))).toHaveLength(4);
   });
 
+  it('suspends the clocks of every ticket of a product whose SLA was turned off, and lifts it when it is on again, moving their notices (ADR-0058 §8)', async () => {
+    const [a, b] = [await aTicketWithClocks(), await aTicketWithClocks()];
+    const other = await aTicketWithClocks('00000000-0000-7000-8000-0000000000bb');
+    terms.configure('00000000-0000-7000-8000-0000000000bb', slaOn());
+    terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toMatchObject({ complete: true });
+    for (const id of [a, b]) expect((await clocksOf(id))?.suspended).toBe(true);
+    expect((await clocksOf(other))?.suspended).toBe(false);
+    expect(scheduler.pending().filter((task) => task.dedupeKey?.includes(a))).toEqual([]);
+    const version = (await tickets.findById(a)).unwrap().version;
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT }); // idempotent
+    expect((await tickets.findById(a)).unwrap().version).toBe(version);
+    terms.configure(PRODUCT, slaOn());
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+    expect((await clocksOf(a))?.suspended).toBe(false);
+    expect(scheduler.pending().filter((task) => task.dedupeKey?.includes(a))).toHaveLength(4);
+  });
+
   it('is idempotent: running it again writes nothing', async () => {
     const ticketId = await aTicketWithClocks();
     clock.advance({ minutes: 180 });

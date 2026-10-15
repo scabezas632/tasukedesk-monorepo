@@ -14,7 +14,7 @@ import type { SlaNoticeTasks } from './sla-notice-tasks.js';
  * - `recalculate`: the priority changed; the targets in force now for it (ADR-0059 §2).
  * - `keep`: anything the clocks follow may have changed (the status category, a discard or restore, a delivered reply, the pause of a marked reply): they
  *   are brought in line at `ctx.now`, each with the target it started with (ADR-0059 §2). The SLA of a product turned off later does not stop the clocks its tickets have:
- *   whether they are shown is the reader's to decide (§8: no badge for a product with the SLA off).
+ *   they are suspended (`followSlaSwitch`: no badge, notice, due key or breach, §8) until it is on again; the recompute walk does the same for the tickets nobody touches.
  *
  * Each of them then brings the at-risk and breach tasks of the ticket in line with its clocks (ADR-0058 §5, `SlaNoticeTasks`), in the same unit of work.
  */
@@ -41,6 +41,7 @@ export class TicketSlaKeeper {
     const terms = await this.termsFor(ticket);
     if (terms === undefined) return;
     const before = ticket.slaClocks;
+    ticket.followSlaSwitch(terms.enabled);
     ticket.recalculateSlaTargets(terms, ctx);
     await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }
@@ -49,6 +50,7 @@ export class TicketSlaKeeper {
     const terms = await this.termsFor(ticket);
     if (terms === undefined) return;
     const before = ticket.slaClocks;
+    ticket.followSlaSwitch(terms.enabled);
     ticket.keepSlaClocks(terms, ctx);
     await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }

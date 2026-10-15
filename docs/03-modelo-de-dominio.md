@@ -42,8 +42,9 @@ pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta
 `ticketing.sla-notice:<ticket>:<reloj>:<tipo>`): en riesgo (`atRiskFrom`, queda un cuarto de la meta) y vencido (`dueAt`). Se
 reagendan en la misma transacción de todo cambio que mueve los relojes (estado, prioridad, descarte, respuesta entregada, recálculo por
 cambio de calendario) y se cancelan si el reloj se pausa, se cumple o se detiene. Al vencer la tarea, el ticket vuelve a decidir con su
-reloj de ese momento: una tarea vieja no hace nada. **Cada aviso sale una sola vez en la vida del ticket** por reloj y tipo
-(`sla.noticesSent`): ni una pausa y reanudación, ni un cambio de prioridad, ni una reapertura lo repiten. Un aviso de riesgo de un reloj
+reloj de ese momento: una tarea vieja no hace nada. **Cada aviso sale una vez por tramo de vencimiento** del reloj (`sla.noticesSent`,
+decisión de producto del 2026-10-15): una pausa y reanudación no lo repiten; un tramo nuevo sí: un reloj cumplido que vuelve a correr (una
+reapertura) o uno que salió de la condición (un cambio de prioridad que lo dejó a tiempo, o que ya no está vencido) y vuelve a entrar. Un aviso de riesgo de un reloj
 que ya venció no sale (lo cubre el de vencido). Un producto con el SLA apagado no avisa. Destinatarios con roles y membresías de Tasuke
 Desk (regla de oro 9); solo campana, sin Slack ni correo en el piloto.
 

@@ -9,7 +9,7 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { meetClock, rebaseClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
-import { clockCalendarOf, copyTicketSla, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
@@ -746,6 +746,7 @@ export class Ticket extends AggregateRoot<string> {
         firstResponse: startedClock(from, targets.firstResponseMinutes, calendar),
         resolution: startedClock(from, targets.resolutionMinutes, calendar),
         noticesSent: [],
+        suspended: false,
       },
     };
     this.keepSlaClocks(terms, ctx);
@@ -778,7 +779,20 @@ export class Ticket extends AggregateRoot<string> {
         : sla.resolution.metAt === null
           ? meetClock(sla.resolution, ctx.now, calendar)
           : sla.resolution; // SOLVED already, now CLOSED: met when it was solved
-    if (firstResponse !== sla.firstResponse || resolution !== sla.resolution) this.state = { ...this.state, sla: { ...sla, firstResponse, resolution } };
+    const kept = { ...sla, firstResponse, resolution };
+    const noticesSent = rearmedNotices(kept, ctx.now, calendar);
+    if (firstResponse !== sla.firstResponse || resolution !== sla.resolution || noticesSent.length !== sla.noticesSent.length) this.state = { ...this.state, sla: { ...kept, noticesSent } };
+  }
+
+  /**
+   * ADR-0058 §8 (product decision of 2026-10-15): the product's SLA is on or off now. Off suspends the clocks (they keep counting, but are neither shown,
+   * notified, sorted nor breached); on lifts it. `false` when nothing changes or the ticket has no clocks.
+   */
+  followSlaSwitch(enabled: boolean): boolean {
+    const sla = this.state.sla;
+    if (sla === null || sla.suspended === !enabled) return false;
+    this.state = { ...this.state, sla: { ...sla, suspended: !enabled } };
+    return true;
   }
 
   /**

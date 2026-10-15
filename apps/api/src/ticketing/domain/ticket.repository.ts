@@ -36,6 +36,11 @@ export interface TicketRepository {
    */
   findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
+   * ADR-0058 §8: the ids of the product's tickets with clocks that do not follow its SLA switch yet (suspended while it is on, or not suspended while it is
+   * off), in id order, at most `limit`, after `afterId`.
+   */
+  findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
    * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split
    * copies): the unique index decides, so two concurrent writers cannot both succeed. Inside a larger unit of work the duplicate aborts that transaction

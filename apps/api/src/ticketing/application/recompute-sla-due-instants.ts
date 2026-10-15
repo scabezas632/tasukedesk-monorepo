@@ -1,10 +1,11 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { clockCalendarOf, lastCalendarChangeOf } from '../domain/ticket-sla.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from './ports/sla-terms.directory.js';
@@ -50,7 +51,7 @@ export class RecomputeSlaDueInstants {
    * report a success it did not reach.
    */
   async execute(command: RecomputeSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
-    let rescheduled = 0;
+    let rescheduled = await this.switchAll(command);
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
       if (terms === undefined) return { rescheduled, complete: true };
@@ -59,6 +60,24 @@ export class RecomputeSlaDueInstants {
       if (now !== undefined && lastCalendarChangeOf(now)?.getTime() === lastCalendarChangeOf(terms)?.getTime()) return { rescheduled, complete: true };
     }
     return { rescheduled, complete: false };
+  }
+
+  /**
+   * ADR-0058 §8 (product decision of 2026-10-15): the product's SLA was turned off or on, so every ticket whose clocks are not suspended as it says follows it
+   * (`Ticket.followSlaSwitch`), with its notices. Idempotent: a ticket that follows it already is not answered by the store again.
+   */
+  private async switchAll(command: RecomputeSlaDueInstantsCommand): Promise<number> {
+    const found = await this.deps.terms.termsOf(command.productId);
+    if (found.isNone()) return 0;
+    const terms = found.unwrap();
+    let switched = 0;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.tickets.findIdsWithSlaSwitchPending(command.productId, terms.enabled, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return switched;
+      for (const id of ids) if (await this.changeOne(command.tenantId, id, terms, (ticket) => ticket.followSlaSwitch(terms.enabled))) switched += 1;
+      after = ids.at(-1);
+    }
   }
 
   private async termsWithChange(productId: string): Promise<ProductSlaTerms | undefined> {
@@ -75,14 +94,15 @@ export class RecomputeSlaDueInstants {
       const ids = await this.deps.tickets.findIdsWithSlaRunningSince(command.productId, changedAt, this.deps.pageSize ?? PAGE_SIZE, after);
       if (ids.length === 0) return rescheduled;
       for (const id of ids) {
-        if (await this.rescheduleOne(command.tenantId, id, terms)) rescheduled += 1;
+        if (await this.changeOne(command.tenantId, id, terms, (ticket, ctx) => ticket.rescheduleSlaClocks(terms, ctx))) rescheduled += 1;
         else this.deps.logger.warn('sla_recompute_ticket_skipped', { ticketId: id, productId: command.productId });
       }
       after = ids.at(-1);
     }
   }
 
-  private async rescheduleOne(tenantId: TenantId, ticketId: string, terms: ProductSlaTerms): Promise<boolean> {
+  /** One ticket in a unit of work of its own: `change` answers whether it changed it; then it is saved and its notices follow its clocks. */
+  private async changeOne(tenantId: TenantId, ticketId: string, terms: ProductSlaTerms, change: (ticket: Ticket, ctx: DomainContext) => boolean): Promise<boolean> {
     for (let attempt = 1; ; attempt += 1) {
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'sla-calendar-change' } });
       const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<boolean, ConcurrencyError>> => {
@@ -90,7 +110,7 @@ export class RecomputeSlaDueInstants {
         if (found.isNone()) return Ok(false);
         const ticket = found.unwrap();
         const before = ticket.slaClocks;
-        if (!ticket.rescheduleSlaClocks(terms, ctx)) return Ok(false);
+        if (!change(ticket, ctx)) return Ok(false);
         const saved = await this.deps.tickets.save(ticket);
         if (saved.isOk()) {
           await this.deps.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
