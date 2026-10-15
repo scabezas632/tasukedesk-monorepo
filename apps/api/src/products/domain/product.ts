@@ -15,8 +15,8 @@ import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
 import type { InvalidSlaSettingsError } from './product.errors.js';
-import { copySlaSettings, defaultSlaSettings, parseSlaSettings, unconfiguredSlaSettings } from './product-sla.js';
-import type { ProductSlaSettings } from './product-sla.js';
+import { copySlaSettings, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, unconfiguredSlaSettings } from './product-sla.js';
+import type { ProductSlaSettings, SlaTimeline } from './product-sla.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -38,6 +38,8 @@ export interface ProductSnapshot {
    * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
    */
   sla: ProductSlaSettings | null;
+  /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; `null` for a product stored before it (none of either). */
+  slaTimeline: SlaTimeline | null;
 }
 
 /** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
@@ -91,7 +93,7 @@ export class Product extends AggregateRoot<string> {
     // ADR-0058 §8: a new product is born with its SLA ON, the default targets and hours, in the zone its creator chose.
     const sla = defaultSlaSettings(input.timeZone, true);
     if (sla.isErr()) return Err(new InvalidProductDataError('timeZone'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap() });
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarChangedAt: null, previousCalendar: null } });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -101,8 +103,9 @@ export class Product extends AggregateRoot<string> {
    * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla' | 'slaTimeline'> & {
       readonly sla?: ProductSlaSettings | null;
+      readonly slaTimeline?: SlaTimeline | null;
       readonly replySettings?: ReplySettings | null;
       readonly acknowledgement?: AcknowledgementSettings | null;
       readonly escalationNotice?: EscalationNoticeSettings | null;
@@ -115,6 +118,7 @@ export class Product extends AggregateRoot<string> {
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
+      slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
     });
   }
 
@@ -206,9 +210,15 @@ export class Product extends AggregateRoot<string> {
     const next = parsed.unwrap();
     // Both are normalized the same way (every key built in one order), so equal text is the same configuration.
     if (this.state.sla !== null && JSON.stringify(this.state.sla) === JSON.stringify(next)) return Ok(undefined);
-    this.state = { ...this.state, sla: next };
+    const slaTimeline = nextSlaTimeline(this.slaTimeline, this.sla, next, this.state.sla !== null, ctx.now);
+    this.state = { ...this.state, sla: next, slaTimeline };
     this.record(eventOf(SLA_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
+  }
+
+  /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; none of either for a product stored before. */
+  get slaTimeline(): SlaTimeline {
+    return copySlaTimeline(this.state.slaTimeline ?? NO_SLA_TIMELINE);
   }
 
   get customerIdentity(): CustomerIdentity | null {
@@ -238,6 +248,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : copySlaSettings(this.state.sla) };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : copySlaSettings(this.state.sla), slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline) };
   }
 }

@@ -49,4 +49,20 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     expect((await reader.slaOf('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
     expect((await reader.slaOf('not-an-id')).isNone()).toBe(true);
   });
+
+  it('answers when the SLA was enabled (none while off) and the calendar a change replaced, with its instant (ADR-0059)', async () => {
+    const created = expectOk(Product.create({ name: 'Ops', prefix: 'OPS', timeZone: 'UTC' }, { ...ctx, now: new Date('2026-10-01T00:00:00Z') }));
+    expectOk(created.configureSla({ ...created.sla, calendar: { ...created.sla.calendar, holidays: ['2026-10-12'] } }, { ...ctx, now: new Date('2026-10-05T00:00:00Z') }));
+    expectOk(await products.save(created));
+    const sla = (await reader.slaOf(created.id)).unwrap();
+    expect(sla.enabledAt).toEqual(new Date('2026-10-01T00:00:00Z'));
+    expect(sla.calendarChange?.at).toEqual(new Date('2026-10-05T00:00:00Z'));
+    expect(sla.calendarChange?.previous.holidays).toEqual([]);
+    expect(sla.calendar.holidays).toEqual(['2026-10-12']);
+
+    const off = (await products.findById(created.id)).unwrap();
+    expectOk(off.configureSla({ ...off.sla, enabled: false }, ctx));
+    expectOk(await products.save(off));
+    expect((await reader.slaOf(created.id)).unwrap().enabledAt).toBeNull();
+  });
 });

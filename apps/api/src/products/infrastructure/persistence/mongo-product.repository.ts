@@ -9,7 +9,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import type { StoredCustomerIdentity } from '../../domain/product.js';
-import { copySlaSettings } from '../../domain/product-sla.js';
+import { copySlaSettings, copySlaTimeline } from '../../domain/product-sla.js';
 import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
@@ -64,6 +64,7 @@ export class MongoProductRepository implements ProductRepository {
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       sla: slaOf(doc.sla),
+      slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarChangedAt: doc.slaTimeline.calendarChangedAt ?? null, previousCalendar: doc.slaTimeline.previousCalendar ?? null }),
     }));
   }
 
@@ -75,7 +76,7 @@ export class MongoProductRepository implements ProductRepository {
         const saved = await this.writer.saveAggregate(this.products, product, {
           aggregateType: 'Product',
           // jwksUri null and publicKeys [] are written, never left out: an update that left a field out would keep the other key source.
-          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement }, escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice }, sla: slaDocOf(s.sla) },
+          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement }, escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice }, sla: slaDocOf(s.sla), slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline) },
         });
         if (saved.isErr()) return saved;
         const recorded = await this.directory.recordProduct({

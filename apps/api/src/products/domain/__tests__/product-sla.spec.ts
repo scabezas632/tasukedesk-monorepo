@@ -201,4 +201,46 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect([calendar.timeZone, calendar.weeklySchedule, calendar.holidays]).toEqual(['America/Santiago', DEFAULT_WEEK, []]);
     });
   });
+
+  // ADR-0059 §1, §3: only tickets created while the SLA is on get clocks (enabledAt), and a new calendar applies to the time still to run (the one it replaced
+  // counts the time before the change).
+  describe('when it was enabled and which calendar it replaced (ADR-0059)', () => {
+    const at = (iso: string) => ({ ...ctx, now: new Date(iso) });
+    const created = () => {
+      const p = expectOk(Product.create({ name: 'Acme', prefix: 'ACM', timeZone: 'America/Santiago' }, at('2026-10-01T12:00:00Z')));
+      p.acknowledgeEvents(p.peekEvents());
+      return p;
+    };
+
+    it('a new product is enabled since its creation, with no calendar change', () => {
+      expect(created().slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarChangedAt: null, previousCalendar: null });
+    });
+
+    it('turning the SLA off forgets when it was enabled; turning it on again moves it to that instant; a change while on keeps it', () => {
+      const p = created();
+      expectOk(p.configureSla({ ...p.sla, enabled: false }, at('2026-10-02T12:00:00Z')));
+      expect(p.slaTimeline.enabledAt).toBeNull();
+      expectOk(p.configureSla({ ...p.sla, enabled: true }, at('2026-10-03T12:00:00Z')));
+      expect(p.slaTimeline.enabledAt).toEqual(new Date('2026-10-03T12:00:00Z'));
+      expectOk(p.configureSla({ ...p.sla, pauseOnHold: true }, at('2026-10-04T12:00:00Z')));
+      expect(p.slaTimeline.enabledAt).toEqual(new Date('2026-10-03T12:00:00Z'));
+    });
+
+    it('a new calendar keeps the one it replaced and the instant of the change; a change of targets or flags does not touch them', () => {
+      const p = created();
+      const before = p.sla.calendar;
+      expectOk(p.configureSla({ ...p.sla, calendar: { ...before, holidays: ['2026-10-12'] } }, at('2026-10-05T12:00:00Z')));
+      expect(p.slaTimeline).toEqual({ enabledAt: new Date('2026-10-01T12:00:00Z'), calendarChangedAt: new Date('2026-10-05T12:00:00Z'), previousCalendar: before });
+      expectOk(p.configureSla({ ...p.sla, customerTargets: { ...p.sla.customerTargets, LOW: { firstResponseMinutes: 5, resolutionMinutes: 10 } } }, at('2026-10-06T12:00:00Z')));
+      expect(p.slaTimeline.calendarChangedAt).toEqual(new Date('2026-10-05T12:00:00Z'));
+      expect(p.toSnapshot().slaTimeline).toEqual(p.slaTimeline);
+    });
+
+    it('a product stored before ADR-0058 is off, with no instant of activation', () => {
+      const snapshot: Partial<ProductSnapshot> = created().toSnapshot();
+      delete snapshot.sla;
+      delete snapshot.slaTimeline;
+      expect(Product.fromSnapshot(snapshot as Omit<ProductSnapshot, 'sla' | 'slaTimeline'>).slaTimeline).toEqual({ enabledAt: null, calendarChangedAt: null, previousCalendar: null });
+    });
+  });
 });

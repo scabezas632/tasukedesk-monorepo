@@ -24,8 +24,12 @@ export interface LevelSlaTargetView {
 export interface ProductSla {
   readonly productId: string;
   readonly enabled: boolean;
+  /** ADR-0059 §1: the instant of the last activation, `null` while off (or unknown): only tickets created since get clocks. */
+  readonly enabledAt: Date | null;
   readonly pauseOnHold: boolean;
   readonly calendar: BusinessCalendar;
+  /** ADR-0059 §3: the calendar the last change replaced and when; the time before that instant is business time of the previous calendar. `null` when none changed. */
+  readonly calendarChange: { readonly previous: BusinessCalendar; readonly at: Date } | null;
   readonly customerTargets: Readonly<Record<SlaPriority, CustomerSlaTargetView>>;
   readonly defaultLevelTargets: Readonly<Record<SlaPriority, LevelSlaTargetView>>;
   /** The levels (2 or more) whose targets differ from the default, in level order, each once. */

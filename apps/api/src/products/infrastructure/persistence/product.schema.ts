@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { ProductSlaSettings } from '../../domain/product-sla.js';
+import type { ProductSlaSettings, SlaTimeline } from '../../domain/product-sla.js';
 
 export const PRODUCTS_COLLECTION = 'products';
 
@@ -56,7 +56,12 @@ export interface ProductDoc extends VersionedDoc {
   escalationNotice?: AcknowledgementDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
   sla?: SlaDoc | null;
+  /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
+  slaTimeline?: SlaTimelineDoc | null;
 }
+
+/** ADR-0059: the domain's `SlaTimeline`, stored as it is (the calendar in the normalized form of the settings). */
+export type SlaTimelineDoc = SlaTimeline;
 
 /**
  * ADR-0058: the SLA as the domain normalized it (every weekday, intervals in order, holidays sorted once, targets keyed by priority), stored as it is: one shape
@@ -131,6 +136,14 @@ export const ProductSchema = new Schema<ProductDoc>(
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
+    slaTimeline: {
+      type: new Schema<SlaTimelineDoc>(
+        { enabledAt: { type: Date, required: false, default: null }, calendarChangedAt: { type: Date, required: false, default: null }, previousCalendar: { type: Schema.Types.Mixed, required: false, default: null } },
+        { _id: false, minimize: false },
+      ),
+      required: false,
+      default: null,
+    },
   },
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );

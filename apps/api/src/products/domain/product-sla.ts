@@ -49,6 +49,34 @@ export interface ProductSlaSettings {
   readonly levelTargets: readonly LevelSlaTargetsRow[];
 }
 
+/**
+ * ADR-0059: what the clocks need to know of the SLA's history. `enabledAt` is the instant of the last activation (null while off, and for a product stored before
+ * it): only tickets created since get clocks (§1). `previousCalendar` is the calendar the last change replaced and `calendarChangedAt` when: the time before the
+ * change was business time of that calendar, and only the time still to run takes the new one (§3). Kept apart from the settings a PRODUCT_ADMIN sends.
+ */
+export interface SlaTimeline {
+  readonly enabledAt: Date | null;
+  readonly calendarChangedAt: Date | null;
+  readonly previousCalendar: SlaCalendarSettings | null;
+}
+
+export const NO_SLA_TIMELINE: SlaTimeline = Object.freeze({ enabledAt: null, calendarChangedAt: null, previousCalendar: null });
+
+/** The timeline after `next` replaced `current` at `now` (ADR-0059 §1, §3); `hadCalendar` is false for a product that never stored its SLA (no clock ran on its placeholder). */
+export function nextSlaTimeline(timeline: SlaTimeline, current: ProductSlaSettings, next: ProductSlaSettings, hadCalendar: boolean, now: Date): SlaTimeline {
+  const enabledAt = !next.enabled ? null : current.enabled ? timeline.enabledAt : new Date(now);
+  const calendarChanged = hadCalendar && JSON.stringify(current.calendar) !== JSON.stringify(next.calendar);
+  return calendarChanged
+    ? { enabledAt, calendarChangedAt: new Date(now), previousCalendar: copySlaSettings(current).calendar }
+    : { enabledAt, calendarChangedAt: timeline.calendarChangedAt, previousCalendar: timeline.previousCalendar };
+}
+
+export function copySlaTimeline(timeline: SlaTimeline): SlaTimeline {
+  const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
+  const previousCalendar = timeline.previousCalendar === null ? null : copySlaSettings({ ...unconfiguredSlaSettings(), calendar: timeline.previousCalendar }).calendar;
+  return { enabledAt: date(timeline.enabledAt), calendarChangedAt: date(timeline.calendarChangedAt), previousCalendar };
+}
+
 /** ADR-0058 §8, in business minutes (a business day is 9 hours of the default calendar). */
 export const DEFAULT_CUSTOMER_SLA_TARGETS: CustomerSlaTargets = Object.freeze({
   URGENT: Object.freeze({ firstResponseMinutes: 60, resolutionMinutes: 480 }),

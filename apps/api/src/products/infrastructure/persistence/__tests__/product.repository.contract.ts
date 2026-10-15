@@ -73,6 +73,18 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).sla).toEqual({ ...configured.sla, enabled: false, levelTargets: [] });
     });
 
+    it('persists when the SLA was enabled and the calendar a change replaced (ADR-0059), and reads a product stored without them as having none', async () => {
+      const product = aProduct('IBU');
+      const previous = product.sla.calendar;
+      expectOk(product.configureSla({ ...product.sla, calendar: { ...previous, holidays: ['2026-12-25'] } }, { ...ctx, now: new Date('2026-11-02T10:00:00.000Z') }));
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).slaTimeline).toEqual(product.slaTimeline);
+      expect((await stored(product)).slaTimeline).toMatchObject({ calendarChangedAt: new Date('2026-11-02T10:00:00.000Z'), previousCalendar: previous });
+      const legacy = Product.fromSnapshot({ ...aProduct('FIN').toSnapshot(), sla: null, slaTimeline: null });
+      expectOk(await world.repository.save(legacy));
+      expect((await stored(legacy)).slaTimeline).toEqual({ enabledAt: null, calendarChangedAt: null, previousCalendar: null });
+    });
+
     it('round-trips every member of the SLA, each one away from its default, so a member the mapping drops shows', async () => {
       const product = aProduct('IBU');
       const shifted = <T extends object>(targets: T, by: number): T =>
