@@ -260,6 +260,18 @@ de la derivación existen desde antes.
 - No hay metas por equipo. Posible mejora futura: un ajuste opcional por equipo que sobrescriba
   la meta del nivel.
 
+Reglas de los relojes del cliente (N1), como están construidas (detalle en [04](04-casos-de-uso.md), «Relojes del SLA del cliente»):
+
+- Cada ticket guarda sus dos relojes; cambian en la misma transacción que el cambio del ticket que los mueve, así que dos
+  cambios simultáneos no se pisan (decide la versión del ticket).
+- El reloj arranca cuando el ticket entra en un producto con el SLA encendido y cuenta desde la creación del ticket. Por eso un
+  ticket que ya estaba en el producto cuando se encendió el SLA no recibe reloj: no hace falta guardar cuándo se encendió.
+- La primera respuesta cumplida es definitiva. La resolución se cumple al entrar en `SOLVED` y vuelve a correr si se reabre.
+- El vencimiento se guarda solo mientras el reloj corre (para ordenar y filtrar), redondeado al minuto hábil siguiente.
+- El tiempo hábil es tiempo real transcurrido dentro del horario. Un horario que cae en el salto del cambio de hora de
+  primavera abre o cierra cuando termina el salto; una hora que ocurre dos veces (otoño) abre o cierra en su primera
+  ocurrencia, de modo que un intervalo que cae entero dentro de la hora repetida cuenta una sola vez.
+
 ## Estados custom y categorías
 
 Cada producto define sus estados, pero cada uno pertenece a una categoría fija:
