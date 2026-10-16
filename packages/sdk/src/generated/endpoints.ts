@@ -20,6 +20,7 @@ import type {
   ApiKeyCreated,
   ApiKeyList,
   ApiKeysListParams,
+  AssignCompanySlaPolicyRequest,
   AssignTicketRequest,
   Attachment,
   AttachmentsDownloadParams,
@@ -37,6 +38,8 @@ import type {
   Company,
   CompanyCreated,
   CompanyList,
+  CompanySlaAssignmentList,
+  CompanySlaPolicies,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -52,6 +55,7 @@ import type {
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
   CreateProductRequest,
+  CreateSlaPolicyRequest,
   CreateTeamRequest,
   CustomerMessageCreated,
   CustomerOpenTickets,
@@ -125,7 +129,11 @@ import type {
   RevokeSessionRequest,
   SearchContactsRequest,
   SetDefaultNewStatusRequest,
+  SetDefaultSlaPolicyRequest,
   SignInOptions,
+  SlaPoliciesCompaniesParams,
+  SlaPolicyCreated,
+  SlaPolicyList,
   SlackApp,
   SlackAppConnected,
   SlackChannelList,
@@ -160,6 +168,7 @@ import type {
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
+  UpdateSlaPolicyRequest,
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
@@ -930,6 +939,27 @@ return tasukeFetch<void>(getCompaniesRenameUrl(companyId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(renameCompanyRequest)
+  }
+);}
+
+
+
+export const getSlaPoliciesOfCompanyUrl = (companyId: string,) => {
+
+
+
+
+  return `/v1/companies/${encodeURIComponent(String(companyId))}/sla-policies`
+}
+
+export const slaPoliciesOfCompany = async (companyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySlaPolicies> => {
+
+  return tasukeFetch<CompanySlaPolicies>(getSlaPoliciesOfCompanyUrl(companyId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
@@ -2682,6 +2712,228 @@ return tasukeFetch<void>(getProductsConfigureSlaUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(updateProductSlaRequest)
+  }
+);}
+
+
+
+export const getSlaPoliciesCompaniesUrl = (productId: string,
+    params?: SlaPoliciesCompaniesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/sla/companies?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/sla/companies`
+}
+
+export const slaPoliciesCompanies = async (productId: string,
+    params?: SlaPoliciesCompaniesParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySlaAssignmentList> => {
+
+  return tasukeFetch<CompanySlaAssignmentList>(getSlaPoliciesCompaniesUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlaPoliciesAssignUrl = (productId: string,
+    companyId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/companies/${encodeURIComponent(String(companyId))}`
+}
+
+export const slaPoliciesAssign = async (productId: string,
+    companyId: string,
+    assignCompanySlaPolicyRequest: AssignCompanySlaPolicyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getSlaPoliciesAssignUrl(productId,companyId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignCompanySlaPolicyRequest)
+  }
+);}
+
+
+
+export const getSlaPoliciesSetDefaultUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/default-policy`
+}
+
+export const slaPoliciesSetDefault = async (productId: string,
+    setDefaultSlaPolicyRequest: SetDefaultSlaPolicyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getSlaPoliciesSetDefaultUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setDefaultSlaPolicyRequest)
+  }
+);}
+
+
+
+export const getSlaPoliciesListUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/policies`
+}
+
+export const slaPoliciesList = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<SlaPolicyList> => {
+
+  return tasukeFetch<SlaPolicyList>(getSlaPoliciesListUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlaPoliciesCreateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/policies`
+}
+
+export const slaPoliciesCreate = async (productId: string,
+    createSlaPolicyRequest: CreateSlaPolicyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<SlaPolicyCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<SlaPolicyCreated>(getSlaPoliciesCreateUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createSlaPolicyRequest)
+  }
+);}
+
+
+
+export const getSlaPoliciesRemoveUrl = (productId: string,
+    policyId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/policies/${encodeURIComponent(String(policyId))}`
+}
+
+export const slaPoliciesRemove = async (productId: string,
+    policyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getSlaPoliciesRemoveUrl(productId,policyId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getSlaPoliciesUpdateUrl = (productId: string,
+    policyId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/sla/policies/${encodeURIComponent(String(policyId))}`
+}
+
+export const slaPoliciesUpdate = async (productId: string,
+    policyId: string,
+    updateSlaPolicyRequest: UpdateSlaPolicyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getSlaPoliciesUpdateUrl(productId,policyId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateSlaPolicyRequest)
   }
 );}
 

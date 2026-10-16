@@ -586,6 +586,15 @@ export interface ApiKeyList {
   nextCursor: string | null;
 }
 
+export interface AssignCompanySlaPolicyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @nullable
+     */
+  policyId: string | null;
+}
+
 export interface AssignTicketRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
@@ -685,6 +694,31 @@ export interface CompanyList {
   items: Company[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export type CompanySlaAssignmentListItemsItem = {
+  companyId: string;
+  companyName: string;
+  policyId: string;
+  policyName: string;
+};
+
+export interface CompanySlaAssignmentList {
+  items: CompanySlaAssignmentListItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export type CompanySlaPoliciesItemsItem = {
+  assigned: boolean;
+  policyId: string;
+  policyName: string;
+  productId: string;
+  productName: string;
+};
+
+export interface CompanySlaPolicies {
+  items: CompanySlaPoliciesItemsItem[];
 }
 
 export interface CompleteMailboxConnectionRequest {
@@ -1013,6 +1047,204 @@ export interface CreateProductRequest {
      * @maxLength 64
      */
   timeZone: string;
+}
+
+export type CreateSlaPolicyRequestCustomerTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type CreateSlaPolicyRequestCustomerTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type CreateSlaPolicyRequestCustomerTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type CreateSlaPolicyRequestCustomerTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type CreateSlaPolicyRequestCustomerTargets = {
+  HIGH: CreateSlaPolicyRequestCustomerTargetsHIGH;
+  LOW: CreateSlaPolicyRequestCustomerTargetsLOW;
+  NORMAL: CreateSlaPolicyRequestCustomerTargetsNORMAL;
+  URGENT: CreateSlaPolicyRequestCustomerTargetsURGENT;
+};
+
+export type CreateSlaPolicyRequestDefaultLevelTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestDefaultLevelTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestDefaultLevelTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestDefaultLevelTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestDefaultLevelTargets = {
+  HIGH: CreateSlaPolicyRequestDefaultLevelTargetsHIGH;
+  LOW: CreateSlaPolicyRequestDefaultLevelTargetsLOW;
+  NORMAL: CreateSlaPolicyRequestDefaultLevelTargetsNORMAL;
+  URGENT: CreateSlaPolicyRequestDefaultLevelTargetsURGENT;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItemTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItemTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItemTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItemTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItemTargets = {
+  HIGH: CreateSlaPolicyRequestLevelTargetsItemTargetsHIGH;
+  LOW: CreateSlaPolicyRequestLevelTargetsItemTargetsLOW;
+  NORMAL: CreateSlaPolicyRequestLevelTargetsItemTargetsNORMAL;
+  URGENT: CreateSlaPolicyRequestLevelTargetsItemTargetsURGENT;
+};
+
+export type CreateSlaPolicyRequestLevelTargetsItem = {
+  /**
+     * @minimum 2
+     * @maximum 9007199254740991
+     */
+  level: number;
+  targets: CreateSlaPolicyRequestLevelTargetsItemTargets;
+};
+
+export interface CreateSlaPolicyRequest {
+  customerTargets: CreateSlaPolicyRequestCustomerTargets;
+  defaultLevelTargets: CreateSlaPolicyRequestDefaultLevelTargets;
+  /** @maxItems 20 */
+  levelTargets: CreateSlaPolicyRequestLevelTargetsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
 }
 
 export interface CreateTeamRequest {
@@ -2536,6 +2768,14 @@ export interface SetDefaultNewStatusRequest {
   statusId: string;
 }
 
+export interface SetDefaultSlaPolicyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  policyId: string;
+}
+
 export type SignInOptionsItemsItem = {
   displayName: string;
   kind: string;
@@ -2545,6 +2785,211 @@ export type SignInOptionsItemsItem = {
 
 export interface SignInOptions {
   items: SignInOptionsItemsItem[];
+}
+
+export type SlaPolicyCustomerTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type SlaPolicyCustomerTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type SlaPolicyCustomerTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type SlaPolicyCustomerTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type SlaPolicyCustomerTargets = {
+  HIGH: SlaPolicyCustomerTargetsHIGH;
+  LOW: SlaPolicyCustomerTargetsLOW;
+  NORMAL: SlaPolicyCustomerTargetsNORMAL;
+  URGENT: SlaPolicyCustomerTargetsURGENT;
+};
+
+export type SlaPolicyDefaultLevelTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyDefaultLevelTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyDefaultLevelTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyDefaultLevelTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyDefaultLevelTargets = {
+  HIGH: SlaPolicyDefaultLevelTargetsHIGH;
+  LOW: SlaPolicyDefaultLevelTargetsLOW;
+  NORMAL: SlaPolicyDefaultLevelTargetsNORMAL;
+  URGENT: SlaPolicyDefaultLevelTargetsURGENT;
+};
+
+export type SlaPolicyLevelTargetsItemTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyLevelTargetsItemTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyLevelTargetsItemTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyLevelTargetsItemTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type SlaPolicyLevelTargetsItemTargets = {
+  HIGH: SlaPolicyLevelTargetsItemTargetsHIGH;
+  LOW: SlaPolicyLevelTargetsItemTargetsLOW;
+  NORMAL: SlaPolicyLevelTargetsItemTargetsNORMAL;
+  URGENT: SlaPolicyLevelTargetsItemTargetsURGENT;
+};
+
+export type SlaPolicyLevelTargetsItem = {
+  /**
+     * @minimum 2
+     * @maximum 9007199254740991
+     */
+  level: number;
+  targets: SlaPolicyLevelTargetsItemTargets;
+};
+
+export interface SlaPolicy {
+  customerTargets: SlaPolicyCustomerTargets;
+  defaultLevelTargets: SlaPolicyDefaultLevelTargets;
+  id: string;
+  isDefault: boolean;
+  /** @maxItems 20 */
+  levelTargets: SlaPolicyLevelTargetsItem[];
+  name: string;
+}
+
+export interface SlaPolicyCreated {
+  id: string;
+}
+
+export interface SlaPolicyList {
+  defaultPolicyId: string;
+  items: SlaPolicy[];
 }
 
 export interface SlackWorkspace {
@@ -3470,6 +3915,204 @@ export interface UpdateProductSlaRequest {
   pauseOnHold: boolean;
 }
 
+export type UpdateSlaPolicyRequestCustomerTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestCustomerTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestCustomerTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestCustomerTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  firstResponseMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolutionMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestCustomerTargets = {
+  HIGH: UpdateSlaPolicyRequestCustomerTargetsHIGH;
+  LOW: UpdateSlaPolicyRequestCustomerTargetsLOW;
+  NORMAL: UpdateSlaPolicyRequestCustomerTargetsNORMAL;
+  URGENT: UpdateSlaPolicyRequestCustomerTargetsURGENT;
+};
+
+export type UpdateSlaPolicyRequestDefaultLevelTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestDefaultLevelTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestDefaultLevelTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestDefaultLevelTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestDefaultLevelTargets = {
+  HIGH: UpdateSlaPolicyRequestDefaultLevelTargetsHIGH;
+  LOW: UpdateSlaPolicyRequestDefaultLevelTargetsLOW;
+  NORMAL: UpdateSlaPolicyRequestDefaultLevelTargetsNORMAL;
+  URGENT: UpdateSlaPolicyRequestDefaultLevelTargetsURGENT;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItemTargetsHIGH = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItemTargetsLOW = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItemTargetsNORMAL = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItemTargetsURGENT = {
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  resolveMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  takeMinutes: number;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItemTargets = {
+  HIGH: UpdateSlaPolicyRequestLevelTargetsItemTargetsHIGH;
+  LOW: UpdateSlaPolicyRequestLevelTargetsItemTargetsLOW;
+  NORMAL: UpdateSlaPolicyRequestLevelTargetsItemTargetsNORMAL;
+  URGENT: UpdateSlaPolicyRequestLevelTargetsItemTargetsURGENT;
+};
+
+export type UpdateSlaPolicyRequestLevelTargetsItem = {
+  /**
+     * @minimum 2
+     * @maximum 9007199254740991
+     */
+  level: number;
+  targets: UpdateSlaPolicyRequestLevelTargetsItemTargets;
+};
+
+export interface UpdateSlaPolicyRequest {
+  customerTargets: UpdateSlaPolicyRequestCustomerTargets;
+  defaultLevelTargets: UpdateSlaPolicyRequestDefaultLevelTargets;
+  /** @maxItems 20 */
+  levelTargets: UpdateSlaPolicyRequestLevelTargetsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+}
+
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
 
 
@@ -3742,6 +4385,19 @@ cursor?: string;
 };
 
 export type ProductAgentsListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type SlaPoliciesCompaniesParams = {
 /**
  * @minimum 1
  * @maximum 100

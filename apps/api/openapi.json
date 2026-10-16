@@ -804,6 +804,21 @@
         ],
         "type": "object"
       },
+      "AssignCompanySlaPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "policyId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "policyId"
+        ],
+        "type": "object"
+      },
       "AssignTicketRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1089,6 +1104,87 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "CompanySlaAssignmentList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "companyId": {
+                  "type": "string"
+                },
+                "companyName": {
+                  "type": "string"
+                },
+                "policyId": {
+                  "type": "string"
+                },
+                "policyName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "companyId",
+                "companyName",
+                "policyId",
+                "policyName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "CompanySlaPolicies": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "assigned": {
+                  "type": "boolean"
+                },
+                "policyId": {
+                  "type": "string"
+                },
+                "policyName": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "productName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "productId",
+                "productName",
+                "policyId",
+                "policyName",
+                "assigned"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -1530,6 +1626,318 @@
           "name",
           "prefix",
           "timeZone"
+        ],
+        "type": "object"
+      },
+      "CreateSlaPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "customerTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "defaultLevelTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "levelTargets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "maximum": 9007199254740991,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "targets": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "HIGH": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "LOW": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "NORMAL": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "URGENT": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "URGENT",
+                    "HIGH",
+                    "NORMAL",
+                    "LOW"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "level",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "customerTargets",
+          "defaultLevelTargets",
+          "levelTargets"
         ],
         "type": "object"
       },
@@ -4778,6 +5186,20 @@
         ],
         "type": "object"
       },
+      "SetDefaultSlaPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "policyId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "policyId"
+        ],
+        "type": "object"
+      },
       "SignInOptions": {
         "additionalProperties": false,
         "properties": {
@@ -4815,6 +5237,355 @@
           }
         },
         "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SlaPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "customerTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "defaultLevelTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "levelTargets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "maximum": 9007199254740991,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "targets": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "HIGH": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "LOW": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "NORMAL": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "URGENT": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "URGENT",
+                    "HIGH",
+                    "NORMAL",
+                    "LOW"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "level",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isDefault",
+          "customerTargets",
+          "defaultLevelTargets",
+          "levelTargets"
+        ],
+        "type": "object"
+      },
+      "SlaPolicyCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "SlaPolicyList": {
+        "additionalProperties": false,
+        "properties": {
+          "defaultPolicyId": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SlaPolicy"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaultPolicyId",
           "items"
         ],
         "type": "object"
@@ -6615,6 +7386,318 @@
           "enabled",
           "pauseOnHold",
           "calendar",
+          "customerTargets",
+          "defaultLevelTargets",
+          "levelTargets"
+        ],
+        "type": "object"
+      },
+      "UpdateSlaPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "customerTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstResponseMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "resolutionMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstResponseMinutes",
+                  "resolutionMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "defaultLevelTargets": {
+            "additionalProperties": false,
+            "properties": {
+              "HIGH": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "LOW": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "NORMAL": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              },
+              "URGENT": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolveMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "takeMinutes": {
+                    "maximum": 525600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "takeMinutes",
+                  "resolveMinutes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "URGENT",
+              "HIGH",
+              "NORMAL",
+              "LOW"
+            ],
+            "type": "object"
+          },
+          "levelTargets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "maximum": 9007199254740991,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "targets": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "HIGH": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "LOW": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "NORMAL": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "URGENT": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "resolveMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "takeMinutes": {
+                          "maximum": 525600,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takeMinutes",
+                        "resolveMinutes"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "URGENT",
+                    "HIGH",
+                    "NORMAL",
+                    "LOW"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "level",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
           "customerTargets",
           "defaultLevelTargets",
           "levelTargets"
@@ -9141,6 +10224,88 @@
         },
         "tags": [
           "Companies"
+        ]
+      }
+    },
+    "/v1/companies/{companyId}/sla-policies": {
+      "get": {
+        "operationId": "slaPoliciesOfCompany",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "companyId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySlaPolicies"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
         ]
       }
     },
@@ -14202,6 +15367,688 @@
         },
         "tags": [
           "Products"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla/companies": {
+      "get": {
+        "operationId": "slaPoliciesCompanies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySlaAssignmentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla/companies/{companyId}": {
+      "put": {
+        "operationId": "slaPoliciesAssign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "companyId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignCompanySlaPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The company has the policy in the product"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla/default-policy": {
+      "put": {
+        "operationId": "slaPoliciesSetDefault",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultSlaPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The policy is the default one"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla/policies": {
+      "get": {
+        "operationId": "slaPoliciesList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaPolicyList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      },
+      "post": {
+        "operationId": "slaPoliciesCreate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSlaPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaPolicyCreated"
+                }
+              }
+            },
+            "description": "The policy was created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      }
+    },
+    "/v1/products/{productId}/sla/policies/{policyId}": {
+      "delete": {
+        "operationId": "slaPoliciesRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "policyId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The policy is gone; its companies have the default policy"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
+        ]
+      },
+      "put": {
+        "operationId": "slaPoliciesUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "policyId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSlaPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The policy is as configured"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SlaPolicies"
         ]
       }
     },
