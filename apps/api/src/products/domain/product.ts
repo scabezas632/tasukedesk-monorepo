@@ -14,7 +14,7 @@ import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-no
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
-import { DefaultSlaPolicyNotDeletableError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
+import { DefaultSlaPolicyNotDeletableError, SlaCompanyNotFoundError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
 import type { InvalidSlaPolicyNameError, InvalidSlaSettingsError } from './product.errors.js';
 import { copySlaSettings, copySlaTargets, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, parseSlaTargets, unconfiguredSlaSettings } from './product-sla.js';
 import type { ProductSlaSettings, SlaTimeline } from './product-sla.js';
@@ -323,10 +323,13 @@ export class Product extends AggregateRoot<string> {
    * ADR-0060 §3: the product decides that a company is assigned one of its policies (`null`: none, so the default applies) and records it with ids only (§7).
    * The assignment itself is kept apart from the product (companies are many); recording it here moves the product's version, so it never races a deletion.
    */
-  assignCompanySlaPolicy(companyId: string, policyId: string | null, ctx: DomainContext): Result<void, SlaPolicyNotFoundError> {
+  assignCompanySlaPolicy(companyId: string, policyId: string | null, ctx: DomainContext): Result<void, SlaCompanyNotFoundError | SlaPolicyNotFoundError> {
+    // A value that is not an id names no company (it never reaches the event nor a store); any letter case of one is recorded canonical.
+    const company = canonicalUuid(companyId);
+    if (company === undefined) return Err(new SlaCompanyNotFoundError());
     const policy = policyId === null ? null : this.policyOf(policyId);
     if (policy === undefined) return Err(new SlaPolicyNotFoundError());
-    this.record(eventOf(COMPANY_SLA_POLICY_ASSIGNED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, companyId, policyId: policy?.id ?? null }, ctx));
+    this.record(eventOf(COMPANY_SLA_POLICY_ASSIGNED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, companyId: company, policyId: policy?.id ?? null }, ctx));
     return Ok(undefined);
   }
 

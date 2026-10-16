@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Product } from '../product.js';
-import { DefaultSlaPolicyNotDeletableError, InvalidSlaPolicyNameError, InvalidSlaSettingsError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from '../product.errors.js';
+import { DefaultSlaPolicyNotDeletableError, InvalidSlaPolicyNameError, InvalidSlaSettingsError, SlaCompanyNotFoundError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from '../product.errors.js';
 import { DEFAULT_CUSTOMER_SLA_TARGETS, DEFAULT_LEVEL_SLA_TARGETS } from '../product-sla.js';
 import { DEFAULT_SLA_POLICY_NAME, MAX_SLA_POLICIES } from '../sla-policy.js';
 import type { SlaPolicyTargets } from '../sla-policy.js';
@@ -168,6 +168,18 @@ describe('the SLA policies of a product (ADR-0060)', () => {
       ]);
     });
 
+    it('records the canonical id of a company typed in another letter case', () => {
+      const p = product();
+      expectOk(p.assignCompanySlaPolicy(COMPANY.toUpperCase(), null, ctx));
+      expect(events(p)).toEqual([['products.company-sla-policy-assigned', { productId: p.id, companyId: COMPANY, policyId: null }]]);
+    });
+
+    it.each(['acme', '', '00000000-0000-7000-8000-00000000000'])('refuses a company id that is not one (%j), recording nothing', (companyId) => {
+      const p = product();
+      expect(expectErr(p.assignCompanySlaPolicy(companyId, p.id, ctx), SlaCompanyNotFoundError).code).toBe('COMPANY_NOT_FOUND');
+      expect(p.peekEvents()).toEqual([]);
+    });
+
     it('refuses a policy the product does not have', () => {
       const p = product();
       expectErr(p.assignCompanySlaPolicy(COMPANY, GHOST, ctx), SlaPolicyNotFoundError);
@@ -198,6 +210,17 @@ describe('the SLA policies of a product (ADR-0060)', () => {
       p.acknowledgeEvents(p.peekEvents());
       expectOk(p.configureSla(p.sla, ctx));
       expect(p.peekEvents()).toEqual([]);
+    });
+
+    it('takes the settings stored before a default policy edit as a real change: the old targets come back to the default policy', () => {
+      const p = product();
+      const before = p.sla;
+      expectOk(p.updateSlaPolicy(p.id, { name: 'Estándar', targets: PREMIUM }, ctx));
+      p.acknowledgeEvents(p.peekEvents());
+      expectOk(p.configureSla(before, ctx));
+      expect(events(p)).toEqual([['products.sla-configured', { productId: p.id }]]);
+      expect(p.slaPolicies.policies[0]?.customerTargets).toEqual(DEFAULTS.customerTargets);
+      expect(p.sla.customerTargets).toEqual(DEFAULTS.customerTargets);
     });
 
     it('keeps the policies through a snapshot', () => {
