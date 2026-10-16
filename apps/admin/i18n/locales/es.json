@@ -494,7 +494,19 @@
         "ESCALATION_INFORMATION_REQUESTED": "El especialista pidió información en la derivación de {number}",
         "ESCALATION_RESOLVED": "Se resolvió la derivación de {number}",
         "ESCALATION_RETURNED": "Devolvieron la derivación de {number}",
+        "SLA_AT_RISK": "El ticket {number} está en riesgo de vencer su SLA",
+        "SLA_BREACHED": "El ticket {number} venció su SLA",
         "other": "Novedad en {number}"
+      },
+      "slaKind": {
+        "SLA_AT_RISK": {
+          "FIRST_RESPONSE": "El ticket {number} está en riesgo de vencer la primera respuesta",
+          "RESOLUTION": "El ticket {number} está en riesgo de vencer la resolución"
+        },
+        "SLA_BREACHED": {
+          "FIRST_RESPONSE": "El ticket {number} venció la primera respuesta",
+          "RESOLUTION": "El ticket {number} venció la resolución"
+        }
       }
     },
     "language": "Idioma",

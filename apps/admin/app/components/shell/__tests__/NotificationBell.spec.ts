@@ -52,6 +52,26 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  // ADR-0058 §5: an SLA notice names the target it is about (first response or resolution), and still reads without it.
+  it('words the SLA notices by the target they are about', () => {
+    const notices = [
+      { ...items[0], id: 's1', kind: 'SLA_AT_RISK', ticketNumber: 'IBU-7', slaClock: 'FIRST_RESPONSE' },
+      { ...items[0], id: 's2', kind: 'SLA_AT_RISK', ticketNumber: 'IBU-7', slaClock: 'RESOLUTION' },
+      { ...items[0], id: 's3', kind: 'SLA_BREACHED', ticketNumber: 'IBU-8', slaClock: 'FIRST_RESPONSE' },
+      { ...items[0], id: 's4', kind: 'SLA_BREACHED', ticketNumber: 'IBU-8', slaClock: 'RESOLUTION' },
+      { ...items[0], id: 's5', kind: 'SLA_BREACHED', ticketNumber: 'IBU-9' },
+    ] as BellItem[];
+    const wrapper = mountBell({ open: true, items: notices });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'El ticket IBU-7 está en riesgo de vencer la primera respuesta',
+      'El ticket IBU-7 está en riesgo de vencer la resolución',
+      'El ticket IBU-8 venció la primera respuesta',
+      'El ticket IBU-8 venció la resolución',
+      'El ticket IBU-9 venció su SLA',
+    ]);
+    wrapper.unmount();
+  });
+
   it('words what the help desk hears of its escalations (ADR-0056 §2)', () => {
     const more: BellItem[] = (['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED'] as const).map((kind, index) => ({ ...items[0], id: `e${String(index)}`, kind, ticketNumber: 'IBU-9' }) as BellItem);
     const wrapper = mountBell({ open: true, items: more });

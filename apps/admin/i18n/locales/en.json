@@ -494,7 +494,19 @@
         "ESCALATION_INFORMATION_REQUESTED": "The specialist asked for information on the escalation of {number}",
         "ESCALATION_RESOLVED": "The escalation of {number} was resolved",
         "ESCALATION_RETURNED": "The escalation of {number} was returned",
+        "SLA_AT_RISK": "Ticket {number} is at risk of breaching its SLA",
+        "SLA_BREACHED": "Ticket {number} breached its SLA",
         "other": "News on {number}"
+      },
+      "slaKind": {
+        "SLA_AT_RISK": {
+          "FIRST_RESPONSE": "Ticket {number} is at risk of breaching its first response",
+          "RESOLUTION": "Ticket {number} is at risk of breaching its resolution"
+        },
+        "SLA_BREACHED": {
+          "FIRST_RESPONSE": "Ticket {number} breached its first response",
+          "RESOLUTION": "Ticket {number} breached its resolution"
+        }
       }
     },
     "language": "Language",
