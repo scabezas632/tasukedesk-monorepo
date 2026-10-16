@@ -167,5 +167,7 @@ EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
+// ADR-0055 §6, B8: the tickets an escalation took to a team (any leg, open or closed) in a product, which the history of a customer or a company asks once per page.
+EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, productId: 1 });
 // ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });

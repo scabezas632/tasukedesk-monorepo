@@ -115,6 +115,7 @@ import { ListTickets } from './application/list-tickets.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
 import type { EscalatedTeamsReader } from './application/ports/escalated-teams.reader.js';
+import type { EscalatedTicketsReader } from './application/ports/escalated-tickets.reader.js';
 import type { TicketListReader } from './application/ports/ticket-list.reader.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
@@ -395,13 +396,14 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTeamsReader, sla: TicketSlaReadout) => new ListTickets(reader, topics, policy, escalations, sla),
+      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, sla: TicketSlaReadout) => new ListTickets(reader, topics, policy, escalations, sla),
       inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TicketSlaReadout],
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
     // Golden rule 6 and ADR-0053 §4: the real reader of the escalations context; ADR-0055 §6: the teams that read a ticket through an escalation.
     { provide: OPEN_ESCALATIONS_READER, useExisting: ESCALATION_TICKET_READER },
+    // The escalations' ticket reader implements both `EscalatedTeamsReader` and `EscalatedTicketsReader` (B8: the history asks it by team).
     { provide: ESCALATED_TEAMS_READER, useExisting: ESCALATION_TICKET_READER },
     // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
     {

@@ -2,6 +2,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { EscalatedTeamsReader } from '../../../ticketing/application/ports/escalated-teams.reader.js';
+import type { EscalatedTicketsReader } from '../../../ticketing/application/ports/escalated-tickets.reader.js';
 import type { OpenEscalationsReader } from '../../../ticketing/application/ports/open-escalations.reader.js';
 import { OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { EscalationDoc } from './escalation.schema.js';
@@ -13,7 +14,7 @@ const OPEN = { $in: [...OPEN_ESCALATION_STATES] };
  * the escalation window of a ticket (ADR-0053 §4) and the teams that read a ticket through an escalation (ADR-0055 §6: every team it passed through, as history). Over the escalations of the tenant of
  * the context, never a text: each query projects ids and the state only. Asked inside the transaction of a move, it reads what that transaction sees.
  */
-export class MongoEscalationTicketReader implements OpenEscalationsReader, EscalatedTeamsReader {
+export class MongoEscalationTicketReader implements OpenEscalationsReader, EscalatedTeamsReader, EscalatedTicketsReader {
   constructor(private readonly escalations: TenantScopedCollection<EscalationDoc>) {}
 
   async hasOpenEscalations(ticketId: string): Promise<boolean> {
@@ -45,5 +46,14 @@ export class MongoEscalationTicketReader implements OpenEscalationsReader, Escal
     const docs = await this.escalations.find({ ticketIds: { $in: tickets.map(toBinary) }, 'legs.teamId': { $in: teams.map(toBinary) } }, { projection: { ticketIds: 1 } });
     const asked = new Set(tickets);
     return new Set(docs.flatMap((doc) => doc.ticketIds.map(fromBinary)).filter((id) => asked.has(id)));
+  }
+
+  /** B8: through the index on the teams of the legs and the product, projecting the tickets only. */
+  async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[]): Promise<readonly string[]> {
+    const teams = [...new Set(teamIds.flatMap((teamId) => canonicalUuid(teamId) ?? []))];
+    const products = [...new Set(productIds.flatMap((productId) => canonicalUuid(productId) ?? []))];
+    if (teams.length === 0 || products.length === 0) return [];
+    const docs = await this.escalations.find({ 'legs.teamId': { $in: teams.map(toBinary) }, productId: { $in: products.map(toBinary) } }, { projection: { ticketIds: 1 } });
+    return [...new Set(docs.flatMap((doc) => doc.ticketIds.map(fromBinary)))];
   }
 }

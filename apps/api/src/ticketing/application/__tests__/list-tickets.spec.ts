@@ -85,6 +85,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     escalatedTo = new Map();
     escalations.asked = 0;
     escalations.sizes = [];
+    escalations.questions = [];
     list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock()));
   });
 
@@ -99,6 +100,16 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       this.asked += 1;
       this.sizes.push(ticketIds.length);
       return Promise.resolve(new Set(ticketIds.filter((id) => (escalatedTo.get(id) ?? []).some((team) => teamIds.includes(team)))));
+    },
+    /** B8: what each question by teams carried. */
+    questions: [] as Array<{ teamIds: readonly string[]; productIds: readonly string[] }>,
+    async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[]): Promise<readonly string[]> {
+      this.asked += 1;
+      this.questions.push({ teamIds, productIds });
+      const products = new Set(productIds);
+      const escalated = [...escalatedTo].filter(([, teams]) => teams.some((team) => teamIds.includes(team))).map(([id]) => id);
+      const inProducts = await Promise.all(escalated.map(async (id) => ((await tickets.findById(id)).map((ticket) => ticket.productId !== null && products.has(ticket.productId)).unwrapOr(false) ? [id] : [])));
+      return inProducts.flat();
     },
   };
 
@@ -596,21 +607,24 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(second).toBeDefined();
     });
 
-    // R3 review: the history never ships every ticket id of a customer to the escalations. It walks the customer's tickets in the order of the list, a bounded
-    // chunk at a time, and stops as soon as the page has as many readable tickets as it can show: the page stays exact, the work stays bounded.
-    it('asks the escalations a bounded chunk at a time and stops once the page has its readable tickets, however many tickets the customer has', async () => {
+    // B8: the cost of a history page never follows the tickets of the customer. The escalations answer the tickets escalated to the agent's teams in one
+    // indexed read (by team, never by the customer's ticket ids) and the page is ONE exact query over the scope and that set, however many tickets they have.
+    it('reads one page and asks the escalations once, however many tickets of the customer were never escalated', async () => {
       const all: string[] = [];
-      for (let i = 1; i <= 250; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
-      escalatedTo.set(all[249] as string, [SPECIALISTS]);
-      escalatedTo.set(all[248] as string, [SPECIALISTS]);
+      for (let i = 1; i <= 252; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
+      escalatedTo.set(all[0] as string, [SPECIALISTS]); // the oldest two: 250 newer tickets of the customer were never escalated
+      escalatedTo.set(all[1] as string, [SPECIALISTS]);
+      const pages = vi.spyOn(reader, 'page');
       const page = expectOk(await run(specialist, { contactId: JANE, limit: 1 }));
-      expect(page.items.map((i) => i.id)).toEqual([all[249]]);
+      expect(page.items.map((i) => i.id)).toEqual([all[1]]);
       expect(page.nextCursor).not.toBeNull();
+      expect(pages).toHaveBeenCalledTimes(1);
       expect(escalations.asked).toBe(1);
-      expect(Math.max(...escalations.sizes)).toBeLessThanOrEqual(100);
+      expect(escalations.sizes).toEqual([]); // never a list of the customer's ticket ids
+      expect(escalations.questions).toEqual([{ teamIds: [SPECIALISTS], productIds: [PRODUCT] }]);
     });
 
-    it('stays exact across chunks: every readable ticket comes once, in order, page after page', async () => {
+    it('stays exact across pages: every readable ticket comes once, in order, page after page', async () => {
       const all: string[] = [];
       for (let i = 1; i <= 230; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
       const readable = [all[229], all[120], all[5]] as string[];
@@ -624,18 +638,13 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
         cursor = page.nextCursor;
       }
       expect(seen).toEqual(readable);
-      expect(Math.max(...escalations.sizes)).toBeLessThanOrEqual(100);
     });
 
-    it('leaves a discarded escalated ticket out unless the discarded ones are asked for, and never asks about tickets the agent already sees', async () => {
+    it('leaves a discarded escalated ticket out unless the discarded ones are asked for', async () => {
       const gone = await seed({ ownerTeamId: OTHER_TEAM, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
       escalatedTo.set(gone, [SPECIALISTS]);
       expect(expectOk(await run(specialist, { contactId: JANE })).items).toEqual([]);
       expect(expectOk(await run(specialist, { contactId: JANE, discarded: true })).items.map((i) => i.id)).toEqual([gone]);
-      escalations.sizes = [];
-      await seed({ ownerTeamId: SPECIALISTS }); // owned by their team: visible already, never asked about
-      await run(agent(GRACE, 'AGENT', [SPECIALISTS]), { contactId: JANE });
-      expect(escalations.sizes).toEqual([]);
     });
 
     it('does not ask the escalations for a supervisor, who already sees every ticket of the product', async () => {

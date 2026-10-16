@@ -242,6 +242,31 @@ describe('MongoEscalationRepository', () => {
         expect([...(await reader.ticketsEscalatedTo([], [TICKET]))]).toEqual([]);
         expect([...(await inTenant(OTHER_TENANT_ID, () => reader.ticketsEscalatedTo([TECH.id], [OTHER_TICKET])))]).toEqual([]);
       });
+
+      it('answers, by team and product, every ticket an escalation took to a team on any leg, each once (B8)', async () => {
+        const redirected = anEscalation();
+        expectOk(redirected.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(redirected));
+        expectOk(await repository.save(anEscalation(OTHER_TICKET)));
+        expectOk(await repository.save(anEscalation(OTHER_TICKET, null, BILLING)));
+        expect([...(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT]))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect([...(await reader.ticketIdsEscalatedTo([BILLING.id, TECH.id, 'x'], [PRODUCT]))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect(await reader.ticketIdsEscalatedTo([BILLING.id], ['00000000-0000-7000-8000-0000000000bb'])).toEqual([]);
+        expect(await reader.ticketIdsEscalatedTo([], [PRODUCT])).toEqual([]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [])).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT]))).toEqual([]);
+      });
+
+      it('reads the tickets of a team through the index on the teams of the legs, never a scan, on data (B8)', async () => {
+        for (let i = 0; i < 40; i += 1) expectOk(await repository.save(anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 8 === 0 ? BILLING : TECH)));
+        const filter = { tenantId: toBinary(TEST_TENANT_ID), 'legs.teamId': { $in: [toBinary(BILLING.id)] }, productId: { $in: [toBinary(PRODUCT)] } };
+        const explained = (await escalations.collection.find(filter, { projection: { ticketIds: 1 } }).explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
+        const plan = JSON.stringify(explained.queryPlanner.winningPlan);
+        expect(plan).toContain('tenantId_1_legs.teamId_1_productId_1');
+        expect(plan).not.toContain('COLLSCAN');
+        expect(explained.executionStats.nReturned).toBe(5);
+        expect(explained.executionStats.totalDocsExamined).toBe(5);
+      });
     });
   });
 });

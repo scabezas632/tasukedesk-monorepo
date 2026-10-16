@@ -1,4 +1,5 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
+import { mongo } from 'mongoose';
 import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -8,7 +9,7 @@ import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { NO_SLA_DUE } from '../../../domain/ticket-sla.js';
-import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
@@ -323,6 +324,19 @@ describe('MongoTicketListReader', () => {
       expect(JSON.stringify(explained.queryPlanner.winningPlan)).toContain('slaBreachAt');
       expect(explained.executionStats.nReturned).toBeGreaterThan(0);
       expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(explained.executionStats.nReturned * 3);
+    });
+
+    // B8: a specialist's history is one query: the scope widened with every ticket an escalation took to their teams (a set that may hold tickets of other
+    // customers), and the customer. It still starts from an index, never a scan of the collection.
+    it.each<[string, Pick<TicketListCriteria, 'contactId' | 'companyId'>]>([
+      ['a customer', { contactId: PLAN_CONTACT }],
+      ['a company', { companyId: PLAN_COMPANY }],
+    ])('answers the history of %s for a specialist, widened with the escalated tickets, through an index', async (_, filter) => {
+      await seedForPlans();
+      const escalated = (await tickets.collection.find({}, { projection: { _id: 1 }, limit: 60 }).toArray()).map((doc) => fromBinary(doc._id as unknown as mongo.Binary));
+      const text = await plan({ scope: { supervisedProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3], readableTicketIds: escalated }, ...filter });
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
     });
 
     it('answers the history of a customer without a product through an index too, never a scan', async () => {

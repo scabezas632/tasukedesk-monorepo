@@ -5,7 +5,7 @@ import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PRIORITY_RANK, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
-import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
+import type { EscalatedTicketsReader } from './ports/escalated-tickets.reader.js';
 import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -19,9 +19,6 @@ const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
 type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
-
-/** How many tickets of a customer the history walks per question to the escalations (ADR-0057 §4): the bound of each read and of each question. */
-export const HISTORY_CHUNK = 100;
 
 /** Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the nearest due instant and the last activity. */
 const positionOf = (sort: TicketSort, row: TicketListRow): ListCursorWithRank => ({
@@ -103,7 +100,7 @@ export class ListTickets {
     private readonly topics: TopicDirectory,
     private readonly access: TicketAccessPolicy,
     /** ADR-0055 §6: which tickets an escalation took to the agent's teams, for the history of a customer or a company (ADR-0057 §4). */
-    private readonly escalations: EscalatedTeamsReader,
+    private readonly escalations: EscalatedTicketsReader,
     /** ADR-0058 §4: the SLA of each row and the instant «Vencidos» compares with. */
     private readonly sla: TicketSlaReadout,
   ) {}
@@ -118,7 +115,7 @@ export class ListTickets {
     const { limit, ...rest } = criteria.unwrap();
     const topicIds = await this.topicIdsOf(rest.topicIds, query.topicScope);
     const filters = { ...rest, ...(topicIds === undefined ? {} : { topicIds }) };
-    const scope = await this.historyScopeOf(listScope, filters, limit + 1);
+    const scope = await this.historyScopeOf(listScope, filters);
     const rows = await this.reader.page({ ...filters, ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}), scope, limit: limit + 1 });
     const shown = rows.slice(0, limit);
     const last = shown[shown.length - 1];
@@ -136,31 +133,16 @@ export class ListTickets {
    * lets them see, the tickets an escalation took to one of their teams, in a product where they hold a role (the rule of `TicketAccessPolicy.readerOf`). Only a history
    * widens it: the inbox and the queues keep the scope of `viewerOf`. The products the agent supervises need nothing (they see every ticket of them), so they are not asked.
    *
-   * Bounded and exact: the tickets of the customer the agent does NOT already see (another team's, in a product where they are no supervisor) are walked in the order of
-   * the list, after the cursor and with every filter of the query (so a discarded one only when the discarded ones are asked for), `HISTORY_CHUNK` at a time, and the
-   * escalations are asked about each chunk. The walk stops as soon as it has `wanted` readable tickets (the page shows at most that many rows, so no readable ticket further
-   * on can be in it) or when the tickets run out. A customer with many tickets costs chunks only while their readable ones are sparse.
+   * Bounded and exact (B8): the escalations are asked ONCE, by the agent's teams and those products (an indexed read of the escalations, never a list of the customer's
+   * tickets), and the page is one query over the scope widened with that set and every filter of the query, in the order of the list after the cursor. Its cost
+   * follows the escalations of the agent's teams, never how many tickets the customer or the company has.
    */
-  private async historyScopeOf(scope: TicketVisibilityScope, filters: Omit<TicketListCriteria, 'scope' | 'limit'>, wanted: number): Promise<TicketVisibilityScope> {
+  private async historyScopeOf(scope: TicketVisibilityScope, filters: Omit<TicketListCriteria, 'scope' | 'limit'>): Promise<TicketVisibilityScope> {
     if ((filters.contactId === undefined && filters.companyId === undefined) || scope.teamIds.length === 0) return scope;
     const productIds = scope.memberProductIds.filter((productId) => !scope.supervisedProductIds.includes(productId));
     if (productIds.length === 0) return scope;
-    const sort = filters.sort ?? 'newest';
-    const everyTicketOf: TicketVisibilityScope = { supervisedProductIds: productIds, memberProductIds: [], teamIds: [] }; // the products' tickets, whatever team owns them
-    const readable: string[] = [];
-    let after = filters.after;
-    for (;;) {
-      const chunk = await this.reader.page({ ...filters, scope: everyTicketOf, limit: HISTORY_CHUNK, ...(after === undefined ? {} : { after }) });
-      const unseen = chunk.filter((row) => !scope.teamIds.includes(row.ownerTeamId)).map((row) => row.id);
-      if (unseen.length > 0) {
-        const escalated = await this.escalations.ticketsEscalatedTo(scope.teamIds, unseen);
-        readable.push(...unseen.filter((id) => escalated.has(id))); // in the order of the list
-      }
-      const last = chunk[chunk.length - 1];
-      if (readable.length >= wanted || chunk.length < HISTORY_CHUNK || last === undefined) break;
-      after = positionOf(sort, last);
-    }
-    return readable.length === 0 ? scope : { ...scope, readableTicketIds: readable.slice(0, wanted) };
+    const escalated = await this.escalations.ticketIdsEscalatedTo(scope.teamIds, productIds);
+    return escalated.length === 0 ? scope : { ...scope, readableTicketIds: escalated };
   }
 
   private criteriaOf(query: ListTicketsQuery, agentId: string): Result<Omit<TicketListCriteria, 'scope'>, InvalidTicketQueryError> {
