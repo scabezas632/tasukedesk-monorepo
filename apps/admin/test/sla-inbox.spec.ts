@@ -94,6 +94,19 @@ test.describe('the SLA in the inbox', () => {
     const tomas = await specialistOf(world);
     const ticket = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
     const { escalationId } = await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla la exportación', summary: 'El archivo sale vacío' });
+    // The step that closes the escalation behind the agent's back needs the panel to keep its last answer (one escalation open) whatever it reads meanwhile: a re-read of the
+    // escalations would take the mark away before the API could refuse it. Until then every read goes to the BFF; from then on the panel gets the answer it last had.
+    const escalationsPath = `/api/tickets/${ticket.id}/escalations`;
+    const isEscalations = (url: URL): boolean => url.pathname === escalationsPath;
+    let lastAnswer: unknown;
+    let frozen = false;
+    await page.route(isEscalations, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      if (frozen && lastAnswer !== undefined) return route.fulfill({ json: lastAnswer });
+      const response = await route.fetch();
+      lastAnswer = await response.json();
+      return route.fulfill({ response, json: lastAnswer });
+    });
     await signIn(page, world.agent);
     await page.goto(`/inbox/${ticket.id}`);
     const composer = page.locator('[data-part="reply-composer"]');
@@ -111,10 +124,12 @@ test.describe('the SLA in the inbox', () => {
     await expect(mark).not.toBeChecked(); // the next reply starts without it
 
     await test.step('the escalation closes meanwhile: the API refuses the mark, and the agent sends the same text without it', async () => {
+      expect(lastAnswer, 'the panel read the open escalation').toBeDefined();
+      frozen = true;
       const specialist = await agentClient(tomas.subject, tomas.email);
       await specialist.escalationsTake(escalationId);
       await specialist.escalationsResolve(escalationId, { resolution: 'Exportación corregida' });
-      await mark.check(); // the panel has not read the escalations again yet
+      await mark.check(); // the panel still holds the open escalation it read, whatever it reads now
       await composer.getByRole('textbox', { name: message('tickets.replyComposer.heading') }).fill('Ya quedó corregido');
       const refused = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/tickets/${ticket.id}/replies`);
       await composer.locator('[data-part="send-reply"]').click();
@@ -126,6 +141,7 @@ test.describe('the SLA in the inbox', () => {
       const again = await resent;
       expect(again.postDataJSON()).toEqual({ body: 'Ya quedó corregido' });
       expect((await again.response())?.ok(), 'the API took the reply without the mark').toBe(true);
+      await page.unroute(isEscalations);
     });
   });
 });
