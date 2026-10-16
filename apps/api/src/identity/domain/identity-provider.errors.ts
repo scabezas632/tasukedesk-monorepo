@@ -13,7 +13,7 @@ export class InvalidIdentityProviderDataError extends DomainError {
     readonly field: IdentityProviderField,
     hint?: string,
   ) {
-    super(`Invalid identity provider data: ${field}${hint === undefined ? '' : `. ${hint}`}`);
+    super(`Invalid identity provider data: ${field}${hint === undefined ? '' : `. ${hint}`}`, { problemField: { field } });
   }
 }
 

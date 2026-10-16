@@ -7,7 +7,7 @@ export type SlackTokenField = 'botToken' | 'appToken';
 export class InvalidSlackTokensError extends DomainError {
   readonly code = 'INVALID_SLACK_TOKENS';
   constructor(readonly field: SlackTokenField) {
-    super(`Invalid Slack token: ${field}`);
+    super(`Invalid Slack token: ${field}`, { problemField: { field } });
   }
 }
 
@@ -15,7 +15,7 @@ export class InvalidSlackTokensError extends DomainError {
 export class SlackTokensRejectedError extends DomainError {
   readonly code = 'SLACK_TOKENS_REJECTED';
   constructor(readonly field: SlackTokenField) {
-    super(`Slack rejected the token: ${field}`);
+    super(`Slack rejected the token: ${field}`, { problemField: { field } });
   }
 }
 

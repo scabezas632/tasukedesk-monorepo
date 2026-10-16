@@ -7,7 +7,7 @@ export type MailboxField = 'address' | 'aliases' | 'productId' | 'plusAddressing
 export class InvalidMailboxDataError extends DomainError {
   readonly code = 'INVALID_MAILBOX_DATA';
   constructor(readonly field: MailboxField) {
-    super(`Invalid mailbox data: ${field}`);
+    super(`Invalid mailbox data: ${field}`, { problemField: { field } });
   }
 }
 

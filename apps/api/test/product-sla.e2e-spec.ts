@@ -77,6 +77,11 @@ describe('products through the app: /v1/products/:productId/sla', () => {
     const res = await update(await world.productAdminOf(w.productA), w.productA, body).expect(422);
     expect(w.problem(res).code).toBe(code);
     if (detail !== null) expect(w.problem(res).detail).toBe(detail);
+    if (detail !== null) {
+      // The field and the kind of problem also travel as structured members, so a client never parses `detail` (ADR-0014).
+      const [, field, reason] = /^Invalid SLA settings: (\w+) \((\w+)\)$/.exec(detail) ?? [];
+      expect(w.problem(res)).toMatchObject({ field, reason });
+    }
     expect(JSON.stringify(res.body)).not.toContain('Nowhere');
   });
 

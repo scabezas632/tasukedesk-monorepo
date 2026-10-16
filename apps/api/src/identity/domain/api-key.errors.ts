@@ -13,7 +13,7 @@ export class ApiKeyNotFoundError extends DomainError {
 export class InvalidApiKeyDataError extends DomainError {
   readonly code = 'INVALID_API_KEY_DATA';
   constructor(readonly field: 'label' | 'scopes' | 'productId' | 'prefix' | 'secretHash' | 'createdBy') {
-    super(`Invalid API key data: ${field}`);
+    super(`Invalid API key data: ${field}`, { problemField: { field } });
   }
 }
 

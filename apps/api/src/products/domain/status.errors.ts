@@ -12,7 +12,7 @@ export class StatusNotFoundError extends DomainError {
 export class InvalidStatusDataError extends DomainError {
   readonly code = 'INVALID_STATUS_DATA';
   constructor(readonly field: 'name' | 'category') {
-    super(`Invalid status data: ${field}`);
+    super(`Invalid status data: ${field}`, { problemField: { field } });
   }
 }
 

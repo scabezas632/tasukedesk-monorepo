@@ -13,7 +13,7 @@ export class AgentNotFoundError extends DomainError {
 export class InvalidAgentDataError extends DomainError {
   readonly code = 'INVALID_AGENT_DATA';
   constructor(readonly field: 'displayName' | 'email' | 'provider' | 'subject' | 'productId') {
-    super(`Invalid agent data: ${field}`);
+    super(`Invalid agent data: ${field}`, { problemField: { field } });
   }
 }
 

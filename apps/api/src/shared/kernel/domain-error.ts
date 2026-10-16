@@ -1,13 +1,31 @@
+/**
+ * The input a field-scoped refusal names: the field as the API calls it and, when the error has one, a fixed SCREAMING_SNAKE_CASE reason code. Never a value of the
+ * request (golden rule 7). The HTTP adapter writes it as the `field` and `reason` Problem Details members, so clients never parse `detail` (ADR-0014).
+ */
+export interface ProblemField {
+  readonly field: string;
+  readonly reason?: string;
+}
+
+export interface DomainErrorOptions extends ErrorOptions {
+  readonly problemField?: ProblemField;
+}
+
 /** Base of every expected business failure. Returned inside `Err`, never thrown (ADR-0014). */
 export abstract class DomainError extends Error {
   /** Stable SCREAMING_SNAKE_CASE code: the contract with `TasukeApiError.code`. Never change it once released. */
   abstract readonly code: string;
+  /** Set only by an error that names the input it refused (opt-in, never derived from a `field` or `reason` property). */
+  declare readonly problemField?: ProblemField;
 
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
+  constructor(message: string, options?: DomainErrorOptions) {
+    const { problemField, ...errorOptions } = options ?? {};
+    super(message, errorOptions);
     this.name = new.target.name;
+    if (problemField !== undefined) this.problemField = problemField;
   }
 }
+
 
 /** Optimistic concurrency conflict raised by repositories on a stale write. */
 export class ConcurrencyError extends DomainError {
@@ -25,6 +43,6 @@ export class ConcurrencyError extends DomainError {
 export class InvalidListQueryError extends DomainError {
   readonly code = 'INVALID_LIST_QUERY';
   constructor(readonly field: 'limit' | 'cursor' | 'productId') {
-    super(`Invalid list query: ${field}`);
+    super(`Invalid list query: ${field}`, { problemField: { field } });
   }
 }

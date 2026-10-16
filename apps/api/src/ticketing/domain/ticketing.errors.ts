@@ -9,7 +9,7 @@ export type TicketField =
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
   constructor(readonly field: TicketField) {
-    super(`Invalid ticket data: ${field}`);
+    super(`Invalid ticket data: ${field}`, { problemField: { field } });
   }
 }
 
@@ -30,7 +30,7 @@ export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
   constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email') {
-    super(`Invalid message data: ${field}`);
+    super(`Invalid message data: ${field}`, { problemField: { field } });
   }
 }
 
@@ -250,7 +250,7 @@ export class TicketDiscardNotAllowedError extends DomainError {
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
   constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'assignee' | 'sort' | 'number' | 'priority' | 'topicId' | 'topicScope' | 'companyId' | 'contactId') {
-    super(`Invalid ticket query: ${field}`);
+    super(`Invalid ticket query: ${field}`, { problemField: { field } });
   }
 }
 

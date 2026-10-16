@@ -92,7 +92,7 @@ describe('products through the app: /v1/products', () => {
     });
 
     it('answers 422 INVALID_PRODUCT_DATA for the reserved prefix, naming the field', async () => {
-      expect(w.problem(await create(owner(), body({ prefix: 'TRI' })).expect(422))).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: prefix' });
+      expect(w.problem(await create(owner(), body({ prefix: 'TRI' })).expect(422))).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: prefix', field: 'prefix' });
     });
 
     // ADR-0058 §8: the product is born with its SLA on, the default hours and targets, in the zone the request names.
@@ -104,7 +104,7 @@ describe('products through the app: /v1/products', () => {
     it.each([['an unknown zone', 'Mars/Olympus_Mons'], ['a fixed offset, which is not an IANA zone', '+03:00']])('answers 422 INVALID_PRODUCT_DATA for %s, naming the field only and writing nothing', async (_, timeZone) => {
       const products = await w.count('products');
       const res = await create(owner(), body({ timeZone })).expect(422);
-      expect(w.problem(res)).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: timeZone' });
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: timeZone', field: 'timeZone' });
       expect(JSON.stringify(res.body)).not.toContain(timeZone);
       expect(await w.count('products')).toBe(products);
     });

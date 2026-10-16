@@ -24,7 +24,7 @@ export class CompanyNotFoundError extends DomainError {
 export class InvalidCompanyDataError extends DomainError {
   readonly code = 'INVALID_COMPANY_DATA';
   constructor(readonly field: 'name' | 'domain') {
-    super(`Invalid company data: ${field}`);
+    super(`Invalid company data: ${field}`, { problemField: { field } });
   }
 }
 

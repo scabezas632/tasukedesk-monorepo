@@ -108,6 +108,12 @@ Every 4xx and 5xx is `Content-Type: application/problem+json`. RFC 9457 obsolete
 | `code` | Extension. The domain error `code`; `VALIDATION_FAILED` for validation. What `TasukeApiError.code` exposes |
 | `traceId` | Extension. OpenTelemetry trace id of the request (the same `trace_id` as in logs); omitted if there is no active span |
 | `errors` | Extension, validation only: `[{ pointer, detail, code? }]` |
+| `field`, `reason` | Extension, 4xx domain errors that name the input they refused (`INVALID_PRODUCT_DATA` → `field: 'timeZone'`; `INVALID_SLA_SETTINGS` → `field: 'calendar', reason: 'INVALID_HOLIDAY'`). Only the field name and a fixed SCREAMING_SNAKE_CASE code, **never a value**; the contract patterns admit nothing else. Omitted otherwise and on every 5xx |
+
+Clients read a refused field from `field`/`reason`, never by parsing `detail`. An error opts in through the
+`DomainError` constructor (`super(message, { problemField: { field, reason } })`), never because it happens
+to have a `field` or `reason` property: some `reason`s (authentication failures, for one) must not reach a client.
+An internal error mapped to 5xx (`INVALID_AGENT_SESSION_DATA`) does not opt in.
 
 Clients localize with `code` + i18n (`errors.<code>`), never from `title` or `detail`.
 
@@ -145,7 +151,7 @@ values.** Wire it with `new StandardSchemaValidationPipe({ exceptionFactory })` 
   that did not choose one. Declare a 429 in OpenAPI with `@ApiRateLimited()` (it can say the header; `@ApiProblems` cannot). A route that cannot produce a
   status does not declare it: a 503 is only a customer's key set or an identity provider that cannot answer; a store that fails is a 500.
 - Commands with nothing to answer are `204` (`@ApiNoContent()`, no body, the SDK reads `Promise<void>`); creations answer 201 with what the client needs.
-- Lists that take a page answer `422 INVALID_LIST_QUERY` (`code` of `InvalidListQueryError`) for a limit or a cursor that cannot exist, naming the field and never the value.
+- Lists that take a page answer `422 INVALID_LIST_QUERY` (`code` of `InvalidListQueryError`) for a limit or a cursor that cannot exist, naming the field (`field` member) and never the value.
 
 ### Contracts, OpenAPI, SDK, BFF
 
@@ -154,7 +160,7 @@ values.** Wire it with `new StandardSchemaValidationPipe({ exceptionFactory })` 
   4xx/5xx as `application/problem+json` using those schemas (ADR-0013).
 - `@tasuke/sdk` stays **exception-based** (no `oxide.ts` dependency: external teams consume it). The
   orval mutator parses `application/problem+json` into `TasukeApiError` exposing `status`, `code`,
-  `type`, `title`, `detail`, `instance`, `traceId`, `errors`. A non-problem error body becomes
+  `type`, `title`, `detail`, `instance`, `traceId`, `errors`, `field`, `reason`. A non-problem error body becomes
   `TasukeApiError` with `code: 'UNKNOWN'`.
 - Nuxt BFF forwards the problem (status + body; already PII-free) and the UI shows
   `errors.<code>` (`frontend-clients`).
@@ -172,7 +178,7 @@ values.** Wire it with `new StandardSchemaValidationPipe({ exceptionFactory })` 
 
 ## Checklist
 
-1. New rule: failing test first, then a `DomainError` subclass with a stable `code`.
+1. New rule: failing test first, then a `DomainError` subclass with a stable `code` (and `problemField` when it names a field).
 2. Aggregate/policy returns `Result`; use case union updated; events only on success.
 3. Mapping-table row (status, title) added; contracts/OpenAPI problem responses declared; SDK regenerated.
 4. i18n key `errors.<code>` added for the UI and Slack (es first).

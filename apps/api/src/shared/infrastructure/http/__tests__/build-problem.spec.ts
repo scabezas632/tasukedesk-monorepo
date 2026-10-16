@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { ConcurrencyError, DomainError } from '../../../kernel/domain-error.js';
+import { ConcurrencyError, DomainError, InvalidListQueryError } from '../../../kernel/domain-error.js';
+import { InvalidCompanyDataError } from '../../../../contacts/domain/company.errors.js';
+import { InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
+import { InvalidEscalationDataError } from '../../../../escalations/domain/escalation.errors.js';
+import { InvalidMailboxDataError } from '../../../../email/domain/email.errors.js';
+import { InvalidApiKeyDataError } from '../../../../identity/domain/api-key.errors.js';
+import { InvalidIdentityProviderDataError } from '../../../../identity/domain/identity-provider.errors.js';
+import { InvalidAgentDataError } from '../../../../identity/domain/identity.errors.js';
+import {
+  InvalidAcknowledgementSettingsError,
+  InvalidCustomerIdentityError,
+  InvalidEscalationNoticeSettingsError,
+  InvalidProductDataError,
+  InvalidReplySettingsError,
+  InvalidSlaSettingsError,
+} from '../../../../products/domain/product.errors.js';
+import { InvalidStatusDataError } from '../../../../products/domain/status.errors.js';
+import { InvalidTeamDataError } from '../../../../products/domain/team.errors.js';
+import { InvalidTopicDataError } from '../../../../products/domain/topic.errors.js';
+import { InvalidWorkflowDataError } from '../../../../products/domain/workflow.errors.js';
+import { InvalidSlackTokensError, SlackTokensRejectedError } from '../../../../slack/domain/slack.errors.js';
+import { InvalidTenantDataError } from '../../../../tenancy/domain/tenant.errors.js';
+import { InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError } from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem } from '../build-problem.js';
 import type { ProblemContext } from '../build-problem.js';
 
@@ -37,6 +59,61 @@ describe('buildProblem', () => {
         instance: '/v1/tickets/t-1',
       });
       expect(level).toBe('error');
+    });
+  });
+
+  describe('field-scoped domain errors', () => {
+    // Every domain error that names the input it refused carries it as the `field` member (and its fixed `reason` code, when it has one), so clients never
+    // parse `detail`. Only the name of the field and a fixed code: never a value (golden rule 7).
+    it.each([
+      [new InvalidListQueryError('cursor'), { field: 'cursor' }],
+      [new InvalidProductDataError('timeZone'), { field: 'timeZone' }],
+      [new InvalidCustomerIdentityError('jwksUri'), { field: 'jwksUri' }],
+      [new InvalidAcknowledgementSettingsError('template', 'UNKNOWN_FIELD'), { field: 'template', reason: 'UNKNOWN_FIELD' }],
+      [new InvalidEscalationNoticeSettingsError('template', 'TOO_LONG'), { field: 'template', reason: 'TOO_LONG' }],
+      [new InvalidReplySettingsError('signature', 'MALFORMED'), { field: 'signature', reason: 'MALFORMED' }],
+      [new InvalidReplySettingsError('undoWindowSeconds'), { field: 'undoWindowSeconds' }],
+      [new InvalidSlaSettingsError('calendar', 'INVALID_HOLIDAY'), { field: 'calendar', reason: 'INVALID_HOLIDAY' }],
+      [new InvalidStatusDataError('name'), { field: 'name' }],
+      [new InvalidTeamDataError('level'), { field: 'level' }],
+      [new InvalidTopicDataError('name'), { field: 'name' }],
+      [new InvalidWorkflowDataError('transitions'), { field: 'transitions' }],
+      [new InvalidEscalationDataError('summary'), { field: 'summary' }],
+      [new InvalidContactDataError('email'), { field: 'email' }],
+      [new InvalidCompanyDataError('domain'), { field: 'domain' }],
+      [new InvalidTenantDataError('slug'), { field: 'slug' }],
+      [new InvalidMailboxDataError('aliases'), { field: 'aliases' }],
+      [new InvalidTicketDataError('subject'), { field: 'subject' }],
+      [new InvalidMessageDataError('body'), { field: 'body' }],
+      [new InvalidTicketQueryError('sort'), { field: 'sort' }],
+      [new InvalidSlackTokensError('botToken'), { field: 'botToken' }],
+      [new SlackTokensRejectedError('appToken'), { field: 'appToken' }],
+      [new InvalidAgentDataError('displayName'), { field: 'displayName' }],
+      [new InvalidIdentityProviderDataError('issuer', 'Use the issuer of the provider.'), { field: 'issuer' }],
+      [new InvalidApiKeyDataError('scopes'), { field: 'scopes' }],
+    ] as const)('%s names its field as a structured member', (error, members) => {
+      const { problem } = buildProblem({ kind: 'domain', error }, ctx);
+      expect(problem.status).toBeLessThan(500);
+      expect(problem.code).toBe(error.code);
+      expect({ field: problem.field, reason: problem.reason }).toEqual({ field: members.field, reason: 'reason' in members ? members.reason : undefined });
+      expect('reason' in problem).toBe('reason' in members); // no `reason: undefined` member on the wire
+    });
+
+    it('adds no member for a domain error that names no field, even one with a reason of its own', () => {
+      const { problem } = buildProblem({ kind: 'domain', error: new TicketAlreadyExistsError('EXTERNAL_ID') }, ctx);
+      expect(problem).not.toHaveProperty('field');
+      expect(problem).not.toHaveProperty('reason');
+    });
+
+    it('drops the members from a 5xx, which stays generic', () => {
+      class BrokenFieldError extends DomainError {
+        readonly code = 'BROKEN_FIELD_FOR_TEST';
+        constructor() {
+          super('Broken field', { problemField: { field: 'name' } });
+        }
+      }
+      const { problem } = buildProblem({ kind: 'domain', error: new BrokenFieldError() }, ctx);
+      expect(problem).not.toHaveProperty('field');
     });
   });
 

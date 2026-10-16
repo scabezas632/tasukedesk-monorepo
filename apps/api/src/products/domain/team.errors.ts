@@ -12,7 +12,7 @@ export class TeamNotFoundError extends DomainError {
 export class InvalidTeamDataError extends DomainError {
   readonly code = 'INVALID_TEAM_DATA';
   constructor(readonly field: 'name' | 'productId' | 'level' | 'agentId') {
-    super(`Invalid team data: ${field}`);
+    super(`Invalid team data: ${field}`, { problemField: { field } });
   }
 }
 

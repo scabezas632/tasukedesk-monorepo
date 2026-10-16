@@ -44,6 +44,13 @@ function generic(status: number, base: Base): ProblemDetails {
   };
 }
 
+/** The `field` and `reason` members of a field-scoped refusal: only what the error opted into (a field name and a fixed code), never a value. */
+function problemFieldMembers(error: DomainError): Pick<ProblemDetails, 'field' | 'reason'> {
+  const scoped = error.problemField;
+  if (scoped === undefined) return {};
+  return { field: scoped.field, ...(scoped.reason !== undefined && { reason: scoped.reason }) };
+}
+
 export function buildProblem(source: ProblemSource, ctx: ProblemContext): ProblemOutcome {
   const base: Base = { instance: ctx.instance, ...(ctx.traceId !== undefined && { traceId: ctx.traceId }) };
 
@@ -64,6 +71,7 @@ export function buildProblem(source: ProblemSource, ctx: ProblemContext): Proble
           status: row.status,
           detail: is5xx ? GENERIC_5XX : source.error.message, // domain messages are PII-free by contract
           code: source.error.code,
+          ...(!is5xx && problemFieldMembers(source.error)),
           ...base,
         },
       };

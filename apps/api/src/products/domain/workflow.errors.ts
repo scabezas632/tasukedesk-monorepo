@@ -5,7 +5,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 export class InvalidWorkflowDataError extends DomainError {
   readonly code = 'INVALID_WORKFLOW_DATA';
   constructor(readonly field: 'productId' | 'basedOn' | 'transitions' | 'conditions' | 'validators') {
-    super(`Invalid workflow data: ${field}`);
+    super(`Invalid workflow data: ${field}`, { problemField: { field } });
   }
 }
 

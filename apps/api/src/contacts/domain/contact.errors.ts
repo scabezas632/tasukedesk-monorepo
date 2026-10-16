@@ -31,6 +31,6 @@ export class ContactAlreadyExistsError extends DomainError {
 export class InvalidContactDataError extends DomainError {
   readonly code = 'INVALID_CONTACT_DATA';
   constructor(readonly field: 'email' | 'displayName' | 'companyId' | 'identity') {
-    super(`Invalid contact data: ${field}`);
+    super(`Invalid contact data: ${field}`, { problemField: { field } });
   }
 }

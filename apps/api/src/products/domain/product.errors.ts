@@ -17,7 +17,7 @@ export class InvalidProductDataError extends DomainError {
   readonly code = 'INVALID_PRODUCT_DATA';
   /** `timeZone`: the IANA zone of the product's SLA calendar (ADR-0058 §8), chosen by whoever creates it. */
   constructor(readonly field: 'name' | 'prefix' | 'timeZone') {
-    super(`Invalid product data: ${field}`);
+    super(`Invalid product data: ${field}`, { problemField: { field } });
   }
 }
 
@@ -28,7 +28,7 @@ export class InvalidProductDataError extends DomainError {
 export class InvalidCustomerIdentityError extends DomainError {
   readonly code = 'INVALID_CUSTOMER_IDENTITY';
   constructor(readonly field: 'issuer' | 'jwksUri' | 'publicKeys' | 'keySource' | 'algorithms' | 'allowedOrigins') {
-    super(`Invalid customer identity: ${field}`);
+    super(`Invalid customer identity: ${field}`, { problemField: { field } });
   }
 }
 
@@ -70,7 +70,7 @@ export class InvalidAcknowledgementSettingsError extends DomainError {
     readonly field: 'template',
     readonly reason: 'REQUIRED' | 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
   ) {
-    super(`Invalid acknowledgement settings: ${field} (${reason})`);
+    super(`Invalid acknowledgement settings: ${field} (${reason})`, { problemField: { field, reason } });
   }
 }
 
@@ -84,7 +84,7 @@ export class InvalidEscalationNoticeSettingsError extends DomainError {
     readonly field: 'template',
     readonly reason: 'REQUIRED' | 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
   ) {
-    super(`Invalid escalation notice settings: ${field} (${reason})`);
+    super(`Invalid escalation notice settings: ${field} (${reason})`, { problemField: { field, reason } });
   }
 }
 
@@ -98,7 +98,7 @@ export class InvalidReplySettingsError extends DomainError {
     readonly field: 'undoWindowSeconds' | 'senderName' | 'signature' | 'customerLanguage',
     readonly reason?: 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
   ) {
-    super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`);
+    super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`, { problemField: reason === undefined ? { field } : { field, reason } });
   }
 }
 
@@ -112,7 +112,7 @@ export class InvalidSlaSettingsError extends DomainError {
     readonly field: 'calendar' | 'customerTargets' | 'defaultLevelTargets' | 'levelTargets',
     readonly reason: BusinessCalendarProblem | 'INVALID_TARGET' | 'INVALID_LEVEL' | 'DUPLICATE_LEVEL' | 'TOO_MANY_LEVELS',
   ) {
-    super(`Invalid SLA settings: ${field} (${reason})`);
+    super(`Invalid SLA settings: ${field} (${reason})`, { problemField: { field, reason } });
   }
 }
 

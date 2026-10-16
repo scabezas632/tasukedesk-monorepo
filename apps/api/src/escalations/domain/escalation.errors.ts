@@ -7,7 +7,7 @@ export type EscalationField = 'productId' | 'ticketIds' | 'ownerTeamId' | 'teamI
 export class InvalidEscalationDataError extends DomainError {
   readonly code = 'INVALID_ESCALATION_DATA';
   constructor(readonly field: EscalationField) {
-    super(`Invalid escalation data: ${field}`);
+    super(`Invalid escalation data: ${field}`, { problemField: { field } });
   }
 }
 
