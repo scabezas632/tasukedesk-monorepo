@@ -9,6 +9,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetAgent } from '../../application/get-agent.js';
 import { DeactivateAgent } from '../../application/deactivate-agent.js';
+import { ReactivateAgent } from '../../application/reactivate-agent.js';
 import { GrantProductRole } from '../../application/grant-product-role.js';
 import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
@@ -49,6 +50,7 @@ export class AgentsController {
     private readonly revokeProductRole: RevokeProductRole,
     private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
+    private readonly reactivateAgent: ReactivateAgent,
   ) {}
 
   /**
@@ -156,7 +158,7 @@ export class AgentsController {
   /**
    * Offboarding (ADR-0017): the agent is inactive. Its token stops working at once (the agent is loaded at every request) and its identities no longer exchange; it
    * leaves its teams once the event is handled. Idempotent. Nobody deactivates themselves (403, ADR-0026) and the last active tenant admin is protected (409).
-   * Reactivating is not offered yet.
+   * `POST :id/reactivation` is the way back.
    */
   @Post(':id/deactivation')
   @UseGuards(AgentAuthGuard)
@@ -164,5 +166,17 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async deactivate(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.deactivateAgent.execute({ actor, agentId: path.id }));
+  }
+
+  /**
+   * The way back from offboarding: the agent is active again and signs in through the identities still linked to it. The panel sessions the deactivation revoked stay revoked
+   * and the teams it left are not rejoined. Idempotent; audited with the acting admin. Only a tenant admin, never on themselves (403); a sign-in never reactivates (ADR-0046).
+   */
+  @Post(':id/reactivation')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent is active' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async reactivate(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.reactivateAgent.execute({ actor, agentId: path.id }));
   }
 }

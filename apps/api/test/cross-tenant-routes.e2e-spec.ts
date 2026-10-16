@@ -52,6 +52,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/agents': () => [probe('attacker', 'POST', '/v1/agents', 201, { displayName: 'Alpha Newcomer' })],
   'GET /v1/agents/{id}': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bobId}`, NOT_FOUND)],
   'POST /v1/agents/{id}/deactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/deactivation`, NOT_FOUND)],
+  'POST /v1/agents/{id}/reactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/reactivation`, NOT_FOUND)],
   'POST /v1/agents/{id}/identities': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/identities`, NOT_FOUND, { provider: 'google', subject: 'hijack' })],
   'PUT /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'PUT', `/v1/agents/${b.bobId}/platform-admin`, NOT_FOUND)],
   'DELETE /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/platform-admin`, NOT_FOUND)],

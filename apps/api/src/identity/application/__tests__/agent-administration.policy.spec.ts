@@ -15,10 +15,14 @@ const agent = (agentId: string, tenantAdmin: boolean, role?: 'AGENT' | 'SUPERVIS
   teamIds: [],
 });
 const OTHER = 'target-agent';
-const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT'];
+const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT', 'REACTIVATE_AGENT'];
 
 describe('AgentAdministrationPolicy (role x action)', () => {
   const policy = new AgentAdministrationPolicy();
+
+  it('administers reactivation as it administers deactivation (product-owner decision of 2026-10-16)', () => {
+    expect(ADMINISTRATION_ACTIONS).toContain('REACTIVATE_AGENT');
+  });
   // The types forbid a missing target; these tests go around them on purpose, as a careless caller could.
   const check = policy.check.bind(policy) as (actor: ActorRef, action: AdministrationAction, target?: string) => ReturnType<typeof policy.check>;
 

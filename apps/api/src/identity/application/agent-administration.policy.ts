@@ -12,6 +12,7 @@ export const ADMINISTRATION_ACTIONS = [
   'REVOKE_PRODUCT_ROLE',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
+  'REACTIVATE_AGENT',
 ] as const;
 export type AdministrationAction = (typeof ADMINISTRATION_ACTIONS)[number];
 
@@ -24,6 +25,7 @@ const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'REVOKE_PRODUCT_ROLE',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
+  'REACTIVATE_AGENT',
 ]);
 
 type Check = Result<void, InsufficientRoleError | SelfAdministrationNotAllowedError>;

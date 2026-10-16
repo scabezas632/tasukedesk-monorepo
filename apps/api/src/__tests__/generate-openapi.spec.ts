@@ -155,6 +155,7 @@ describe('generateOpenApi', () => {
       ['/v1/agents/{id}/platform-admin', 'put', 'agentsMarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/platform-admin', 'delete', 'agentsUnmarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/deactivation', 'post', 'agentsDeactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/reactivation', 'post', 'agentsReactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/api-keys', 'get', 'apiKeysList', '200', 'ApiKeyList', ['401', '403', '422', '500']],
       ['/v1/api-keys', 'post', 'apiKeysCreate', '201', 'ApiKeyCreated', ['401', '403', '422', '500']],
       ['/v1/api-keys/{id}/revocation', 'post', 'apiKeysRevoke', '204', null, ['401', '403', '404', '409', '422', '500']],

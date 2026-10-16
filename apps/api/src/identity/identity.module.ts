@@ -34,6 +34,7 @@ import { TicketInternalSenderDirectory } from './infrastructure/ticket-internal-
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
 import { BootstrapTenantAdmin } from './application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
+import { ReactivateAgent } from './application/reactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import type { AgentAdmission } from './application/admit-agent-identity.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
@@ -124,8 +125,8 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole];
+type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof ReactivateAgent;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, ReactivateAgent];
 const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, GrantProductRole, DeactivateAgent] as const;
 
 /**

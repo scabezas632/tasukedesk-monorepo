@@ -295,7 +295,8 @@ en blanco, la parte local del correo. Cada decisión queda en el log como `jit_p
 campo (`field=email`). Un error inesperado (la base de datos que no responde) es un error, no un rechazo. Si una persona entra dos veces a la vez por primera vez, se
 crea un solo agente y los dos ingresos entran como él. El alta queda auditada como hecha por el sistema (`identity.agent-registered`, `identity.identity-linked` e
 `identity.agent-provisioned`, con ids y el slug del proveedor; nunca el correo ni el nombre). Un agente desactivado que ya tiene la identidad nunca se reactiva por un
-ingreso: se rechaza. Un administrador de la organización le da después lo que necesite.
+ingreso: se rechaza. Solo un administrador de la organización lo reactiva, a mano (`POST /v1/agents/:id/reactivation`); desde entonces
+entra con las identidades que conserva vinculadas. Un administrador de la organización le da después lo que necesite.
 
 ### Proveedor de desarrollo (`tools/dev-idp`)
 

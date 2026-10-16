@@ -26,6 +26,7 @@ import {
 } from '../../domain/identity.errors.js';
 import { AgentAdministrationPolicy } from '../agent-administration.policy.js';
 import { DeactivateAgent } from '../deactivate-agent.js';
+import { ReactivateAgent } from '../reactivate-agent.js';
 import { GrantProductRole } from '../grant-product-role.js';
 import { LinkAgentIdentity } from '../link-agent-identity.js';
 import { RegisterAgent } from '../register-agent.js';
@@ -54,6 +55,7 @@ describe('identity use cases', () => {
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
       deactivate: new DeactivateAgent(...args, sessions, providers),
+      reactivate: new ReactivateAgent(...args),
     };
   }
   const eventTypes = () => agents.outbox.map((e) => e.type);
@@ -312,6 +314,40 @@ describe('identity use cases', () => {
     expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
   });
 
+  // Product-owner decision (2026-10-16): the admin who deactivates also reactivates. Access comes back through the identities still linked; the revoked sessions do not.
+  describe('ReactivateAgent', () => {
+    it('reactivates a deactivated agent: found again by its identity, audited with the acting admin', async () => {
+      const id = await registerAgent();
+      await uses.link.execute({ actor: admin, agentId: id, provider: 'google', subject: 's-1' });
+      expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
+      agents.outbox.length = 0;
+      expectOk(await uses.reactivate.execute({ actor: admin, agentId: id.toUpperCase() }));
+      expect((await agents.findActive('google', 's-1')).unwrap().agentId).toBe(id);
+      expect(agents.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([['identity.agent-reactivated', { agentId: id }, { type: 'AGENT', id: 'admin-1' }]]);
+    });
+
+    it('is idempotent: an active agent writes nothing', async () => {
+      const id = await registerAgent();
+      agents.outbox.length = 0;
+      expectOk(await uses.reactivate.execute({ actor: admin, agentId: id }));
+      expect(agents.outbox).toEqual([]);
+    });
+
+    it('does not reopen the sessions the deactivation revoked: the agent signs in again', async () => {
+      const id = await registerAgent();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      expectOk(await sessions.save(expectOk(AgentSession.open({ agentId: id, provider: 'google', subject: 's-1', tokenHash: 'b'.repeat(64) }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx))));
+      expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
+      expectOk(await uses.reactivate.execute({ actor: admin, agentId: id }));
+      expect(sessions.snapshots().map((s) => s.revokedReason)).toEqual(['AGENT_DEACTIVATED']);
+    });
+
+    it('answers AGENT_NOT_FOUND for an agent that does not exist or is not an id', async () => {
+      expectErr(await uses.reactivate.execute({ actor: admin, agentId: '00000000-0000-7000-8000-0000000000ee' }), AgentNotFoundError);
+      expectErr(await uses.reactivate.execute({ actor: admin, agentId: 'ada@example.test' }), AgentNotFoundError);
+    });
+  });
+
   // The id of the agent a platform admin acts on arrives as text in a path. UUID text is case insensitive, and a value that is not an id must never reach a store whose
   // ids are BSON UUIDs (it would throw: a 500 for a typing mistake). Like `loadCompany` and `loadContact`, the load helper is where that is decided.
   describe('the id of the agent is the caller\'s text', () => {
@@ -355,6 +391,7 @@ describe('identity use cases', () => {
       expectErr(await uses.revoke.execute({ actor: supervisor, agentId: id, productId: PRODUCT }), InsufficientRoleError);
       expectErr(await uses.setAdmin.execute({ actor: supervisor, agentId: id, tenantAdmin: true }), InsufficientRoleError);
       expectErr(await uses.deactivate.execute({ actor: supervisor, agentId: id }), InsufficientRoleError);
+      expectErr(await uses.reactivate.execute({ actor: supervisor, agentId: id }), InsufficientRoleError);
       expect(agents.outbox).toHaveLength(before);
     });
 
@@ -366,6 +403,7 @@ describe('identity use cases', () => {
       expectErr(await uses.revoke.execute({ actor, agentId: self, productId: PRODUCT }), SelfAdministrationNotAllowedError);
       expectErr(await uses.setAdmin.execute({ actor, agentId: self, tenantAdmin: false }), SelfAdministrationNotAllowedError);
       expectErr(await uses.deactivate.execute({ actor, agentId: self }), SelfAdministrationNotAllowedError);
+      expectErr(await uses.reactivate.execute({ actor, agentId: self }), SelfAdministrationNotAllowedError);
       expect(agents.outbox).toHaveLength(before);
     });
   });

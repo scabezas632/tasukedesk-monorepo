@@ -487,6 +487,55 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
   });
 
+  // Product-owner decision (2026-10-16): the way back from offboarding, for the admin who deactivates. Access returns; the revoked sessions and the teams left do not.
+  describe('reactivating an agent', () => {
+    const deactivate = (who: Headers, id: string) => w.as(w.http.post(`/v1/agents/${id}/deactivation`), who);
+    const reactivate = (who: Headers, id: string) => w.as(w.http.post(`/v1/agents/${id}/reactivation`), who);
+
+    it('reactivates: 204 with nothing in the body, the agent is listed as active and works again; it rejoins no team; audited with the acting admin', async () => {
+      await deactivate(owner, w.ada).expect(204);
+      await w.dispatcher.drain();
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(401);
+      const res = await reactivate(owner, w.ada.toUpperCase()).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect((await w.as(w.http.get(`/v1/agents/${w.ada}`), owner).expect(200)).body).toMatchObject({ id: w.ada, active: true });
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200);
+      await w.dispatcher.drain();
+      expect(await w.teamIdsOf(w.ada)).toEqual([]);
+      expect((await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType === 'identity.agent-reactivated').map((e) => [e.facts, e.actor])).toEqual([[{ agentId: w.ada }, { type: 'AGENT', id: w.root }]]);
+    });
+
+    it('is idempotent: reactivating an active agent writes nothing', async () => {
+      const events = await w.count('outbox');
+      await reactivate(owner, w.ada).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('answers 404 AGENT_NOT_FOUND for an agent that does not exist or is not an id, without repeating it', async () => {
+      for (const id of ['00000000-0000-7000-8000-0000000000ee', 'ada%40example.test']) {
+        const res = await reactivate(owner, id).expect(404);
+        expect(w.problem(res).code).toBe('AGENT_NOT_FOUND');
+        expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+      }
+    });
+
+    it('refuses every agent that is not a platform admin (a PRODUCT_ADMIN included): INSUFFICIENT_ROLE before anything is looked up', async () => {
+      const { agentId: leaver } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Leaver' }));
+      await deactivate(owner, leaver).expect(204);
+      for (const who of await outsiders()) {
+        expect(w.problem(await reactivate(who, leaver).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect((await reactivate(who, '00000000-0000-7000-8000-0000000000ee').expect(403)).status).toBe(403);
+      }
+      expect((await storedAgent(leaver))?.['active']).toBe(false);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await reactivate(await w.customer(), w.ada).expect(401);
+      await reactivate(w.service(w.serviceKeyA), w.ada).expect(401);
+      await w.http.post(`/v1/agents/${w.ada}/reactivation`).expect(401);
+    });
+  });
+
   // ADR-0026: nobody administers themselves, and another spelling of one's own id is still one's own. The admin is stored under an id with letters in it, so that its upper
   // case really is another text (the ids of the world are counters, which have a letter only sometimes).
   it('bans every self administration whatever the spelling of the admin\'s own id: roles, mark and deactivation, writing nothing', async () => {
@@ -500,6 +549,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       () => w.as(w.http.put(`/v1/agents/${as}/platform-admin`), self),
       () => w.as(w.http.delete(`/v1/agents/${as}/platform-admin`), self),
       () => w.as(w.http.post(`/v1/agents/${as}/deactivation`), self),
+      () => w.as(w.http.post(`/v1/agents/${as}/reactivation`), self),
     ];
     for (const attempt of attempts) expect(w.problem(await attempt().expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
     expect(await w.count('outbox')).toBe(events);

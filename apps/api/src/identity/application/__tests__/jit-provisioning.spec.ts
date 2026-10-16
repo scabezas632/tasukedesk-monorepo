@@ -100,6 +100,20 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(stored()).toEqual([expect.objectContaining({ id: agent.id, active: false })]);
   });
 
+  // ADR-0046 §13: only an admin brings a deactivated agent back (ReactivateAgent). Once it is active again, its own identity signs it in: no second agent is provisioned.
+  it('signs in the SAME agent once an admin reactivated it, and provisions nobody', async () => {
+    const agent = expectOk(Agent.register({ displayName: 'Grace' }, ctx));
+    expectOk(agent.linkIdentity({ provider: 'acme-entra', subject: SUBJECT }, ctx));
+    expectOk(agent.deactivate(ctx));
+    expectOk(await agents.save(agent));
+    expect(await signIn(provider(), claims())).toBeNull();
+    const deactivated = (await agents.findById(agent.id)).unwrap();
+    expectOk(deactivated.reactivate(ctx));
+    expectOk(await agents.save(deactivated));
+    expect((await signIn(provider(), claims()))?.agentId).toBe(agent.id);
+    expect(stored()).toEqual([expect.objectContaining({ id: agent.id, active: true })]);
+  });
+
   // F51 (a): JIT stores only a verified address, whatever the kind: Google Workspace needs its `hd` allowed AND `email_verified`.
   it('creates nobody through Google Workspace when the provider did not verify the e-mail, even with an allowed `hd`', async () => {
     expect(await signIn(google(), claims({ hostedDomain: 'acme.example.com', emailVerified: false }))).toBeNull();
