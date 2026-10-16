@@ -183,7 +183,12 @@
     "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
     "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas.",
-    "REPLY_MARK_NOT_APPLICABLE": "El ticket ya no tiene derivaciones abiertas: envía la respuesta sin «Esperar respuesta del cliente»."
+    "REPLY_MARK_NOT_APPLICABLE": "El ticket ya no tiene derivaciones abiertas: envía la respuesta sin «Esperar respuesta del cliente».",
+    "SLA_POLICY_NOT_FOUND": "Esa política ya no existe. Recarga la página para ver las políticas actuales.",
+    "INVALID_SLA_POLICY_NAME": "El nombre de la política debe tener de 1 a 60 caracteres.",
+    "SLA_POLICY_NAME_TAKEN": "Ya hay una política con ese nombre en este producto.",
+    "SLA_POLICY_LIMIT_REACHED": "Este producto ya tiene 20 políticas, el máximo. Elimina una para crear otra.",
+    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "La política por defecto no se puede eliminar: marca otra como por defecto primero."
   },
   "tickets": {
     "priority": {
@@ -676,6 +681,11 @@
         "title": "No tienes productos en los que ver tickets",
         "text": "Los tickets de una empresa se ven desde los productos en los que tienes un rol. Pide uno a un administrador de la organización si lo necesitas."
       }
+    },
+    "slaPolicies": {
+      "title": "Políticas de SLA",
+      "description": "La política de SLA que se aplica a esta empresa en cada producto en el que tienes un rol. La cambia el administrador de cada producto en Producto › SLA.",
+      "default": "Por defecto ({name})"
     }
   },
   "contacts": {
@@ -915,7 +925,12 @@
       "repliesConfigured": "Configuración de respuestas guardada",
       "acknowledgementConfigured": "Acuse de recibo guardado",
       "escalationNoticeConfigured": "Aviso de derivación guardado",
-      "slaConfigured": "SLA guardado"
+      "slaConfigured": "SLA guardado",
+      "slaPolicyCreated": "Política creada.",
+      "slaPolicyUpdated": "Política guardada.",
+      "slaPolicyDeleted": "Política eliminada.",
+      "slaDefaultPolicyChanged": "Política por defecto cambiada.",
+      "slaPolicyAssigned": "Política de la empresa cambiada."
     },
     "roles": {
       "AGENT": "Agente",
@@ -1219,7 +1234,7 @@
     },
     "sla": {
       "title": "SLA",
-      "description": "Los plazos de atención de este producto: el calendario laboral con el que cuentan los relojes, las metas para el cliente por prioridad y las metas internas de las derivaciones.",
+      "description": "Los plazos de atención de este producto: el calendario laboral con el que cuentan los relojes, las políticas con sus metas para el cliente y para las derivaciones, y la política de cada empresa.",
       "enabled": "Medir el SLA de este producto",
       "pauseOnHold": "Pausar en espera interna",
       "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente.",
@@ -1317,6 +1332,62 @@
         "stops": "Los vencimientos y los avisos de SLA dejan de mostrarse en este producto.",
         "notRetroactive": "Si lo vuelves a activar más adelante, los tickets creados mientras estuvo desactivado no tendrán SLA.",
         "confirm": "Desactivar el SLA"
+      },
+      "tabs": {
+        "label": "Secciones del SLA",
+        "general": "General",
+        "policies": "Políticas",
+        "companies": "Empresas"
+      },
+      "general": {
+        "targetsMoved": "Las metas para el cliente y para las derivaciones son de cada política: están en la pestaña «Políticas»."
+      },
+      "policies": {
+        "title": "Políticas de SLA",
+        "description": "Cada política tiene sus metas para el cliente y para las derivaciones. Las empresas sin una política asignada usan la política por defecto.",
+        "notice": "Un cambio en una política, en la política por defecto o en la de una empresa vale para los relojes que empiezan después; los relojes en curso conservan sus metas.",
+        "count": "{count} de {max} políticas",
+        "limitReached": "Ya hay {max} políticas, el máximo: elimina una para crear otra.",
+        "add": "Nueva política",
+        "default": "Por defecto",
+        "showTargets": "Ver metas",
+        "edit": "Editar",
+        "editOf": "Editar la política {name}",
+        "makeDefault": "Marcar por defecto",
+        "makeDefaultOf": "Marcar {name} como política por defecto",
+        "remove": "Eliminar",
+        "removeOf": "Eliminar la política {name}",
+        "newTitle": "Nueva política",
+        "editTitle": "Editar la política {name}",
+        "name": "Nombre de la política",
+        "nameHint": "De 1 a 60 caracteres, distinto del de las demás políticas del producto.",
+        "nameRequired": "Escribe un nombre para la política.",
+        "nameTooLong": "El nombre puede tener hasta 60 caracteres.",
+        "create": "Crear la política",
+        "save": "Guardar la política",
+        "delete": {
+          "title": "¿Eliminar la política {name}?",
+          "companies": "Las empresas que la tienen asignada pasan a usar la política por defecto, {name}.",
+          "notRetroactive": "Los relojes en curso conservan sus metas.",
+          "confirm": "Eliminar la política"
+        }
+      },
+      "companies": {
+        "title": "Política de cada empresa",
+        "description": "Elige la política de SLA de cada empresa de la organización en este producto. Las empresas sin una política asignada usan la política por defecto.",
+        "search": "Buscar empresa",
+        "policyOf": "Política de {company}",
+        "default": "Por defecto ({name})",
+        "shown": "{shown} de {total} empresas",
+        "more": "Mostrar más empresas",
+        "empty": {
+          "title": "No hay empresas",
+          "text": "El registro de empresas de la organización está vacío. Un administrador de la organización las crea en «Empresas»."
+        },
+        "noMatch": {
+          "title": "Ninguna empresa coincide",
+          "text": "Prueba con otra parte del nombre o del dominio."
+        }
       }
     }
   },

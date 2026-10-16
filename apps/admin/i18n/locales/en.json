@@ -183,7 +183,12 @@
     "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
     "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
     "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets.",
-    "REPLY_MARK_NOT_APPLICABLE": "The ticket has no open escalations anymore: send the reply without “Wait for the customer’s reply”."
+    "REPLY_MARK_NOT_APPLICABLE": "The ticket has no open escalations anymore: send the reply without “Wait for the customer’s reply”.",
+    "SLA_POLICY_NOT_FOUND": "That policy no longer exists. Reload the page to see the current policies.",
+    "INVALID_SLA_POLICY_NAME": "The policy name must have 1 to 60 characters.",
+    "SLA_POLICY_NAME_TAKEN": "There is already a policy with that name in this product.",
+    "SLA_POLICY_LIMIT_REACHED": "This product already has 20 policies, the maximum. Delete one to create another.",
+    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "The default policy cannot be deleted: make another one the default first."
   },
   "tickets": {
     "priority": {
@@ -676,6 +681,11 @@
         "title": "You have no product to see tickets in",
         "text": "The tickets of a company are seen through the products you have a role in. Ask an administrator of the organization for one if you need it."
       }
+    },
+    "slaPolicies": {
+      "title": "SLA policies",
+      "description": "The SLA policy this company has in each product you hold a role in. Each product's administrator changes it in Product › SLA.",
+      "default": "Default ({name})"
     }
   },
   "contacts": {
@@ -915,7 +925,12 @@
       "repliesConfigured": "Reply settings saved",
       "acknowledgementConfigured": "Acknowledgement saved",
       "escalationNoticeConfigured": "Escalation notice saved",
-      "slaConfigured": "SLA saved"
+      "slaConfigured": "SLA saved",
+      "slaPolicyCreated": "Policy created",
+      "slaPolicyUpdated": "Policy saved",
+      "slaPolicyDeleted": "Policy deleted",
+      "slaDefaultPolicyChanged": "Default policy changed",
+      "slaPolicyAssigned": "Company policy changed"
     },
     "roles": {
       "AGENT": "Agent",
@@ -1219,7 +1234,7 @@
     },
     "sla": {
       "title": "SLA",
-      "description": "This product's service targets: the business calendar the clocks count on, the customer targets per priority and the internal targets of escalations.",
+      "description": "The service times of this product: the business calendar the clocks count on, the policies with their customer and escalation targets, and the policy of each company.",
       "enabled": "Measure this product's SLA",
       "pauseOnHold": "Pause while on internal hold",
       "pauseOnHoldHint": "Stops the customer's clock while the ticket is in a status of the «On hold» category, for example while it is escalated to another team. It is off by default, so the delay of an escalation still counts for the customer.",
@@ -1317,6 +1332,62 @@
         "stops": "Due dates and SLA notices stop showing for this product.",
         "notRetroactive": "If you turn it on again later, tickets created while it was off will not get an SLA.",
         "confirm": "Turn the SLA off"
+      },
+      "tabs": {
+        "label": "SLA sections",
+        "general": "General",
+        "policies": "Policies",
+        "companies": "Companies"
+      },
+      "general": {
+        "targetsMoved": "The customer and escalation targets belong to each policy: they are in the «Policies» tab."
+      },
+      "policies": {
+        "title": "SLA policies",
+        "description": "Each policy has its own customer and escalation targets. Companies without an assigned policy use the default one.",
+        "notice": "A change to a policy, to the default policy or to a company's policy applies to the clocks that start later; running clocks keep their targets.",
+        "count": "{count} of {max} policies",
+        "limitReached": "There are already {max} policies, the maximum: delete one to create another.",
+        "add": "New policy",
+        "default": "Default",
+        "showTargets": "Show targets",
+        "edit": "Edit",
+        "editOf": "Edit the policy {name}",
+        "makeDefault": "Make default",
+        "makeDefaultOf": "Make {name} the default policy",
+        "remove": "Delete",
+        "removeOf": "Delete the policy {name}",
+        "newTitle": "New policy",
+        "editTitle": "Edit the policy {name}",
+        "name": "Policy name",
+        "nameHint": "1 to 60 characters, different from the other policies of the product.",
+        "nameRequired": "Type a name for the policy.",
+        "nameTooLong": "The name can have up to 60 characters.",
+        "create": "Create the policy",
+        "save": "Save the policy",
+        "delete": {
+          "title": "Delete the policy {name}?",
+          "companies": "The companies assigned to it will use the default policy, {name}.",
+          "notRetroactive": "Running clocks keep their targets.",
+          "confirm": "Delete the policy"
+        }
+      },
+      "companies": {
+        "title": "Policy of each company",
+        "description": "Choose the SLA policy of each company of the organization in this product. Companies without an assigned policy use the default one.",
+        "search": "Search company",
+        "policyOf": "Policy of {company}",
+        "default": "Default ({name})",
+        "shown": "{shown} of {total} companies",
+        "more": "Show more companies",
+        "empty": {
+          "title": "No companies",
+          "text": "The company registry of the organization is empty. An organization administrator creates them in «Companies»."
+        },
+        "noMatch": {
+          "title": "No company matches",
+          "text": "Try another part of the name or the domain."
+        }
       }
     }
   },
