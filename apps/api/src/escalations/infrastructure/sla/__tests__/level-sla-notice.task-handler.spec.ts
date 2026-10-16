@@ -7,6 +7,12 @@ import type { CheckLevelSlaNotice, LevelSlaNoticeDecision } from '../../../appli
 import { LEVEL_SLA_NOTICE_TASK } from '../../../application/level-sla-notices.js';
 import { perTicketKeyOf } from '../../messaging/escalation-notifications.handler.js';
 import { LevelSlaNoticeTaskHandler } from '../level-sla-notice.task-handler.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
+import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
+import { NotificationPolicy } from '../../../../notifications/application/notification.policy.js';
+import { NotifyAgents as RealNotifyAgents } from '../../../../notifications/application/notify-agents.js';
 
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -57,6 +63,27 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     const stale = handlerOf({ kind: 'STALE' });
     expect(await stale.handler.handle(run(payload))).toEqual({ kind: 'COMPLETED' });
     expect([...moved.notified, ...stale.notified]).toEqual([]);
+  });
+
+  it('tells nobody twice when a run that notified some tickets fails and the task runs again (R3 review)', async () => {
+    const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+    const SAM = '00000000-0000-7000-8000-00000000a005';
+    const store = new InMemoryAgentNotifications();
+    const tickets = new FakeNotifiedTickets();
+    tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null });
+    tickets.add({ id: TICKET_2, number: 'IBU-2', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null });
+    let failures = 1;
+    const flaky = {
+      find: (ticketId: string) => (ticketId === TICKET_2 && failures-- > 0 ? Promise.reject(new Error('tickets store unavailable')) : tickets.find(ticketId)),
+      visibleTo: tickets.visibleTo.bind(tickets),
+    };
+    const notify = new RealNotifyAgents({ notifications: store, tickets: flaky, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), supervisors: { supervisorsOf: () => Promise.resolve([LEAD, SAM]) } });
+    const check = { execute: () => Promise.resolve({ kind: 'NOTIFY', ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0 }) } as unknown as CheckLevelSlaNotice;
+    const handler = new LevelSlaNoticeTaskHandler(check, notify);
+    await expect(handler.handle(run(payload))).rejects.toThrow(); // the first ticket was told, the second failed: the scheduler retries the task
+    expect(store.all().map((n) => [n.recipientId, n.ticketId])).toEqual([[LEAD, TICKET], [SAM, TICKET]]);
+    expect(await handler.handle(run(payload))).toEqual({ kind: 'COMPLETED' });
+    expect(store.all().map((n) => [n.recipientId, n.ticketId]).sort()).toEqual([[LEAD, TICKET], [SAM, TICKET], [LEAD, TICKET_2], [SAM, TICKET_2]].sort());
   });
 
   it('fails for good on a payload it never schedules', async () => {

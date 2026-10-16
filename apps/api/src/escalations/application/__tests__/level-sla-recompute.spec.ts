@@ -10,7 +10,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { Some } from '../../../shared/kernel/result.js';
+import { Err, Some } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Escalation } from '../../domain/escalation.js';
 import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
@@ -121,6 +122,39 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
       }
       expect((await slaOf(elsewhere))?.take.since).toEqual(at('2026-10-15T09:00:00Z'));
       expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent
+    });
+
+    describe('another write of the escalation in between (R3 review)', () => {
+      /** The store, where the next `conflicts` saves lose to another write; it counts the loads. */
+      const contended = (conflicts: number) => {
+        let left = conflicts;
+        let loads = 0;
+        const store = Object.create(escalations) as InMemoryEscalationRepository;
+        store.findById = (id: string) => ((loads += 1), escalations.findById(id));
+        store.save = (escalation) => (left-- > 0 ? Promise.resolve(Err(new ConcurrencyError('Escalation', escalation.id))) : escalations.save(escalation));
+        return { store, loads: () => loads };
+      };
+      const run = (store: InMemoryEscalationRepository) =>
+        new RecomputeLevelSlaDueInstants({ escalations: store, terms, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts, logger }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+
+      it('loads the escalation again and retries, up to three attempts', async () => {
+        const id = await anEscalation();
+        clock.advance({ minutes: 60 });
+        changeAt('2026-10-15T10:00:00Z');
+        const { store, loads } = contended(2);
+        expect(await run(store)).toEqual({ rescheduled: 1, complete: true });
+        expect(loads()).toBe(3);
+        expect((await slaOf(id))?.take.since).toEqual(at('2026-10-15T10:00:00Z'));
+      });
+
+      it('throws the conflict after the third attempt, so the scheduler runs the task again (what is done stays done)', async () => {
+        await anEscalation();
+        clock.advance({ minutes: 60 });
+        changeAt('2026-10-15T10:00:00Z');
+        const { store, loads } = contended(3);
+        await expect(run(store)).rejects.toBeInstanceOf(ConcurrencyError);
+        expect(loads()).toBe(3);
+      });
     });
 
     it('does nothing when the calendar never changed', async () => {
