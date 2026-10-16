@@ -4,7 +4,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
-import { MongoSentReplyLedger, SentReplySchema } from '../mongo-sent-reply.ledger.js';
+import { MongoSentReplyLedger, SENT_REPLY_SEND_UNIQUE_INDEX, SentReplySchema } from '../mongo-sent-reply.ledger.js';
 import type { SentReplyDoc } from '../mongo-sent-reply.ledger.js';
 
 const DELIVERY = '00000000-0000-7000-8000-0000000000d1';
@@ -78,5 +78,22 @@ describe('MongoSentReplyLedger (ADR-0048 §9: what a send left, by delivery)', (
     expect((await ledger.find(second, 1)).unwrap().providerMessageId).toBe('old2');
     expect(await legacy.countDocuments()).toBe(3);
     await inTenant(OTHER_TENANT_ID, async () => expect((await ledger.find(first, 1)).isNone()).toBe(true));
+  });
+
+  // Review R3: a database that built the unique index before it was partial, under its default name, must never block the partial one (IndexOptionsConflict).
+  it('builds its partial unique index under its own name beside a non-partial one of the default name', async () => {
+    const earlySchema = SentReplySchema.clone();
+    earlySchema.set('collection', 'email_sent_replies_early');
+    earlySchema.set('autoIndex', false);
+    const early = db.connection.model<SentReplyDoc>('EarlySentReply', earlySchema);
+    await early.createCollection();
+    await early.collection.createIndex({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true, name: 'tenantId_1_deliveryId_1_sendNumber_1' });
+
+    await early.createIndexes();
+
+    const index = (await early.collection.indexes()).find((candidate) => candidate.name === SENT_REPLY_SEND_UNIQUE_INDEX);
+    expect(index).toMatchObject({ key: { tenantId: 1, deliveryId: 1, sendNumber: 1 }, unique: true, partialFilterExpression: { deliveryId: { $exists: true } } });
+    await early.syncIndexes();
+    expect((await early.collection.indexes()).map((candidate) => candidate.name)).not.toContain('tenantId_1_deliveryId_1_sendNumber_1');
   });
 });

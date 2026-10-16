@@ -41,8 +41,12 @@ export const SentReplySchema = new Schema<SentReplyDoc>(
   },
   { collection: EMAIL_SENT_REPLIES_COLLECTION, versionKey: false, timestamps: false },
 );
-/** One row per send of a delivery. Partial: legacy rows have no `deliveryId`, and as nulls two of them in one organization would break the build. */
-SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true, partialFilterExpression: { deliveryId: { $exists: true } } });
+/**
+ * One row per send of a delivery. Partial: legacy rows have no `deliveryId`, and as nulls two of them in one organization would break the build. Named, so a
+ * non-partial index of the default name a database may already hold never blocks it (IndexOptionsConflict).
+ */
+export const SENT_REPLY_SEND_UNIQUE_INDEX = 'tenant_delivery_send_unique';
+SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true, partialFilterExpression: { deliveryId: { $exists: true } }, name: SENT_REPLY_SEND_UNIQUE_INDEX });
 /** ADR-0061 §2: a bounce whose original `Message-ID` Gmail replaced is correlated by the one Gmail kept. */
 SentReplySchema.index({ tenantId: 1, messageIdHeader: 1 });
 

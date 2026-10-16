@@ -16,7 +16,7 @@ import type { ReceiveEmailCommand, TicketIntake } from './ports/ticket-intake.js
 import { EMAIL_DELIVERY_REPORTS, EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from './email-intake.metrics.js';
 import type { DeliveryReportOutcome } from './email-intake.metrics.js';
 import { ReadDeliveryReport } from './read-delivery-report.js';
-import type { DeliveryReportDeps } from './read-delivery-report.js';
+import type { DeliveryReportDecision, DeliveryReportDeps } from './read-delivery-report.js';
 
 /** The derived files of an e-mail (ADR-0048 §6): for the agents only, always text. */
 export const ORIGINAL_HTML_FILENAME = 'correo-original.html.txt';
@@ -153,11 +153,18 @@ export class ProcessInboundEmail {
 
   /**
    * ADR-0061 §1-2, §9: a delivery report is read (and maybe handed to ticketing's `RecordReplyDeliveryReport`), then ignored as `DELIVERY_STATUS` with
-   * its outcome: never `ReceiveEmail`. A conflict ticketing could not settle defers the poll; any other refusal quarantines the report.
+   * its outcome: never `ReceiveEmail`. A conflict ticketing could not settle defers the poll; any other refusal quarantines the report. A fault while reading
+   * it (ticketing, the ledger, a sent copy that cannot be parsed) is answered as a fault of intake: an outage defers, a fault of its own is bounded.
    */
   private async deliveryReport(context: InboundContext, mail: FetchedMail, parsed: ParsedEmail): Promise<Result<void, MailboxFailure>> {
     const sender = parsed.from === null ? null : lower(parsed.from.address);
-    const decision = await this.reports.read(context, mail.raw, parsed, sender);
+    let decision: DeliveryReportDecision;
+    try {
+      decision = await this.reports.read(context, mail.raw, parsed, sender);
+    } catch (error) {
+      // Never the error's text: it may carry personal data.
+      return this.deps.faults.isTransient(error) ? this.deferred(context, mail.providerMessageId, 'OUTAGE') : this.failed(context, mail, 'REPORT_FAULT');
+    }
     if (decision.kind === 'MAILBOX') return Err(decision.failure);
     if (decision.kind === 'REFUSED') return TRANSIENT_CODES.has(decision.code) ? this.deferred(context, mail.providerMessageId, decision.code) : this.quarantine(context, mail, decision.code);
     return this.ignore(context, mail, 'DELIVERY_STATUS', { outcome: decision.outcome, source: sender === GMAIL_REPORTER ? 'gmail' : 'remote' });
