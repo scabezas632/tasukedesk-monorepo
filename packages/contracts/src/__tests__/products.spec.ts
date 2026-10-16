@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '../index.js';
+import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -146,5 +146,25 @@ describe('configureCustomerIdentityRequestSchema (PUT /v1/products/:productId/cu
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(configureCustomerIdentityRequestSchema)?.id).toBe('ConfigureCustomerIdentityRequest');
+  });
+});
+
+describe('renameProductRequestSchema (PUT /v1/products/:productId/name)', () => {
+  it('takes a name, trimmed and in one Unicode form as the domain keeps it', () => {
+    expect(renameProductRequestSchema.parse({ name: '  iBuilder Cloud ' })).toEqual({ name: 'iBuilder Cloud' });
+    expect(renameProductRequestSchema.parse({ name: 'e\u0301' }).name).toBe('\u00e9');
+  });
+
+  it.each([
+    ['no name', {}],
+    ['a blank name', { name: '   ' }],
+    ['a name of 101 characters', { name: 'x'.repeat(101) }],
+    ['the prefix, which never changes (ADR-0018)', { name: 'iBuilder', prefix: 'IBC' }],
+  ])('refuses %s (strict)', (_, request) => {
+    expect(renameProductRequestSchema.safeParse(request).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(renameProductRequestSchema)?.id).toBe('RenameProductRequest');
   });
 });

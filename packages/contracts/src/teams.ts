@@ -48,3 +48,10 @@ export type AddTeamMemberRequest = z.infer<typeof addTeamMemberRequestSchema>;
  */
 export const changeTeamLevelRequestSchema = z.strictObject({ level }).meta({ id: 'ChangeTeamLevelRequest' });
 export type ChangeTeamLevelRequest = z.infer<typeof changeTeamLevelRequestSchema>;
+
+/**
+ * `PUT /v1/teams/:teamId/name`: the PRODUCT_ADMIN of the team's product renames it, with the rules of the name at creation (trimmed, one Unicode form, 1 to 100
+ * characters; `apps/api/test/teams-contract-limits.spec.ts` ties the limit to the domain's). The same name writes nothing. STRICT.
+ */
+export const renameTeamRequestSchema = z.strictObject({ name: z.string().trim().normalize('NFC').min(1).max(100) }).meta({ id: 'RenameTeamRequest' });
+export type RenameTeamRequest = z.infer<typeof renameTeamRequestSchema>;

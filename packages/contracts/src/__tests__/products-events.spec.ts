@@ -9,8 +9,11 @@ const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 
 const valid = {
   'products.product-created': { productId: ID, prefix: 'IBU' },
+  // A rename says which product, never the old or the new name (golden rule 7).
+  'products.product-renamed': { productId: ID },
   'products.team-created': { teamId: TEAM, productId: ID, level: 1 },
   'products.team-level-changed': { teamId: TEAM, productId: ID, from: 2, to: 1 },
+  'products.team-renamed': { teamId: TEAM, productId: ID },
   'products.team-member-added': { teamId: TEAM, productId: ID, agentId: AGENT },
   'products.team-member-removed': { teamId: TEAM, productId: ID, agentId: AGENT },
   // The issuer and the key set URL a product configured are configuration, not the audit trail: the event says only that they changed.

@@ -25,6 +25,9 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddTeamMember } from './application/add-team-member.js';
 import { ChangeTeamLevel } from './application/change-team-level.js';
+import { ProductRenamePolicy } from './application/product-rename.policy.js';
+import { RenameProduct } from './application/rename-product.js';
+import { RenameTeam } from './application/rename-team.js';
 import { CreateProduct } from './application/create-product.js';
 import type { ProductOwnerGrant } from './application/ports/product-owner-grant.port.js';
 import { CreateTeam } from './application/create-team.js';
@@ -176,6 +179,16 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [TEAM_REPOSITORY, TEAM_TICKET_OWNERSHIP_READER, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: RenameProduct,
+      useFactory: (products: ProductRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new RenameProduct(products, new ProductRenamePolicy(), uow, contexts),
+      inject: [PRODUCT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RenameTeam,
+      useFactory: (teams: TeamRepository, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RenameTeam(teams, policy, uow, contexts),
+      inject: [TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: AddTeamMember,
       useFactory: (teams: TeamRepository, agents: AgentProductAccessQuery, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new AddTeamMember(teams, agents, policy, uow, contexts),
@@ -226,7 +239,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ProductsHandlerRegistration,
   ],
   exports: [
-    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
+    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,

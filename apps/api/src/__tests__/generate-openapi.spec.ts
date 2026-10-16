@@ -228,6 +228,7 @@ describe('generateOpenApi', () => {
       ['/v1/products', 'post', 'productsCreate', '201', 'ProductCreated', ['401', '403', '409', '422', '500']],
       ['/v1/products', 'get', 'productsList', '200', 'ProductList', ['401', '403', '422', '500']],
       ['/v1/products/{productId}', 'get', 'productsGet', '200', 'Product', ['401', '403', '404', '422', '500']],
+      ['/v1/products/{productId}/name', 'put', 'productsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/customer-identity', 'put', 'productsConfigureIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/teams', 'post', 'teamsCreate', '201', 'TeamCreated', ['401', '403', '409', '422', '500']],
       ['/v1/products/{productId}/teams', 'get', 'teamsList', '200', 'TeamList', ['401', '403', '422', '500']],
@@ -254,6 +255,7 @@ describe('generateOpenApi', () => {
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/teams/{teamId}/name', 'put', 'teamsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       // ADR-0060: the SLA policies of a product and the policy of each company.
       ['/v1/products/{productId}/sla/policies', 'get', 'slaPoliciesList', '200', 'SlaPolicyList', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/sla/policies', 'post', 'slaPoliciesCreate', '201', 'SlaPolicyCreated', ['401', '403', '404', '409', '422', '500']],
@@ -278,7 +280,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'RenameProductRequest', 'RenameTeamRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.

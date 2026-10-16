@@ -29,11 +29,17 @@ export const HELP_DESK_LEVEL = 1;
 
 export const TEAM_CREATED = 'products.team-created';
 export const TEAM_LEVEL_CHANGED = 'products.team-level-changed';
+export const TEAM_RENAMED = 'products.team-renamed';
 export const TEAM_MEMBER_ADDED = 'products.team-member-added';
 export const TEAM_MEMBER_REMOVED = 'products.team-member-removed';
 
 const MAX_NAME = 100;
 const isLevel = (level: number): boolean => Number.isSafeInteger(level) && level >= 1;
+/** The name as the team keeps it (trimmed, one Unicode form), or `undefined` when it is blank or too long. */
+const parseTeamName = (raw: string): string | undefined => {
+  const name = raw.trim().normalize('NFC');
+  return name === '' || characterCount(name) > MAX_NAME ? undefined : name;
+};
 
 /**
  * A group of people of one product (ADR-0019). It is its own aggregate: it references the product by id and holds only
@@ -47,9 +53,9 @@ export class Team extends AggregateRoot<string> {
   }
 
   static create(input: CreateTeamInput, ctx: DomainContext): Result<Team, InvalidTeamDataError> {
-    const name = input.name.trim().normalize('NFC');
+    const name = parseTeamName(input.name);
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidTeamDataError('productId'));
-    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidTeamDataError('name'));
+    if (name === undefined) return Err(new InvalidTeamDataError('name'));
     if (!isLevel(input.level)) return Err(new InvalidTeamDataError('level'));
     const team = new Team({ id: ctx.nextId(), version: 0, productId: input.productId, name, level: input.level, members: [] });
     team.emit(TEAM_CREATED, { level: input.level }, ctx);
@@ -70,6 +76,16 @@ export class Team extends AggregateRoot<string> {
 
   hasMember(agentId: string): boolean {
     return this.state.members.includes(agentId);
+  }
+
+  /** Renames the team with the rules of its creation. Idempotent; the event carries ids only, never a name (golden rule 7). */
+  rename(name: string, ctx: DomainContext): Result<void, InvalidTeamDataError> {
+    const next = parseTeamName(name);
+    if (next === undefined) return Err(new InvalidTeamDataError('name'));
+    if (next === this.state.name) return Ok(undefined);
+    this.state = { ...this.state, name: next };
+    this.emit(TEAM_RENAMED, {}, ctx);
+    return Ok(undefined);
   }
 
   /** Idempotent: the same level changes nothing and records nothing. Whether the move is allowed (one help desk, tickets owned) is the use case's call. */

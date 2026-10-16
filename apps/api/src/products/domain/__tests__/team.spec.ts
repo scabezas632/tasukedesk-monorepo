@@ -87,6 +87,29 @@ describe('Team (ADR-0019, ADR-0025)', () => {
     });
   });
 
+  describe('rename', () => {
+    it('keeps the trimmed name in one Unicode form and records ids only, never a name (golden rule 7)', () => {
+      const team = aTeam({ name: 'Help desk', level: 2 });
+      expectOk(team.rename('  Soporte\tN2 ', ctx));
+      expect(team.toSnapshot()).toMatchObject({ name: 'Soporte\tN2', level: 2 });
+      expect(team.peekEvents().map((e) => [e.type, e.payload, e.productId])).toEqual([['products.team-renamed', { teamId: team.id, productId: PRODUCT }, PRODUCT]]);
+      expect(JSON.stringify(team.peekEvents())).not.toMatch(/Soporte|Help desk/);
+    });
+
+    it('is idempotent: the name it already has, once trimmed, changes nothing and records nothing', () => {
+      const team = aTeam({ name: 'Help desk' });
+      expectOk(team.rename(' Help desk ', ctx));
+      expect(team.peekEvents()).toEqual([]);
+    });
+
+    it.each([['blank', ' \n '], ['101 characters', 'x'.repeat(101)]])('refuses a %s name with the creation\'s rule and keeps the old one', (_, name) => {
+      const team = aTeam({ name: 'Help desk' });
+      expect(expectErr(team.rename(name, ctx), InvalidTeamDataError).field).toBe('name');
+      expect(team.toSnapshot().name).toBe('Help desk');
+      expect(team.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('members', () => {
     it('adds an agent once and records it with ids only', () => {
       const team = aTeam();

@@ -78,6 +78,7 @@ export interface CreateProductInput {
 }
 
 export const PRODUCT_CREATED = 'products.product-created';
+export const PRODUCT_RENAMED = 'products.product-renamed';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
@@ -94,6 +95,11 @@ export const RESERVED_PREFIX = 'TRI';
 
 const PREFIX = /^[A-Z]{2,5}$/;
 const MAX_NAME = 100;
+/** The name as the product keeps it (trimmed, one Unicode form), or `undefined` when it is blank or too long. */
+const parseProductName = (raw: string): string | undefined => {
+  const name = raw.trim().normalize('NFC');
+  return name === '' || characterCount(name) > MAX_NAME ? undefined : name;
+};
 
 /**
  * A product of the help desk (ADR-0017). Teams are their own aggregate (`Team`, which references the product), so the
@@ -107,8 +113,8 @@ export class Product extends AggregateRoot<string> {
   }
 
   static create(input: CreateProductInput, ctx: DomainContext): Result<Product, InvalidProductDataError> {
-    const name = input.name.trim().normalize('NFC');
-    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidProductDataError('name'));
+    const name = parseProductName(input.name);
+    if (name === undefined) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
     // ADR-0058 §8: a new product is born with its SLA ON, the default targets and hours, in the zone its creator chose.
     const sla = defaultSlaSettings(input.timeZone, true);
@@ -150,6 +156,19 @@ export class Product extends AggregateRoot<string> {
   /** The name an administrator gave the product: configuration, not personal data. */
   get name(): string {
     return this.state.name;
+  }
+
+  /**
+   * Renames the product with the rules of its creation (trimmed, NFC, 1 to 100 characters). Only the name: the prefix numbers every ticket and e-mail thread and never
+   * changes (ADR-0018). Nothing stored elsewhere is rewritten; later e-mails and widget texts read the new name. Idempotent; the event carries the id only (golden rule 7).
+   */
+  rename(name: string, ctx: DomainContext): Result<void, InvalidProductDataError> {
+    const next = parseProductName(name);
+    if (next === undefined) return Err(new InvalidProductDataError('name'));
+    if (next === this.state.name) return Ok(undefined);
+    this.state = { ...this.state, name: next };
+    this.record(eventOf(PRODUCT_RENAMED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
   }
 
   /** An inactive product takes no tickets and authenticates no customers. */

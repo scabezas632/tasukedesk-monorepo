@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from '@tasuke/contracts';
-import type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, ListTeamsQuery, Team, TeamCreated, TeamList } from '@tasuke/contracts';
+import { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, renameTeamRequestSchema, teamCreatedSchema, teamListSchema, teamSchema } from '@tasuke/contracts';
+import type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, ListTeamsQuery, RenameTeamRequest, Team, TeamCreated, TeamList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -15,6 +15,7 @@ import { GetTeam } from '../../application/get-team.js';
 import { ListTeams } from '../../application/list-teams.js';
 import type { TeamRow } from '../../application/ports/team.reader.js';
 import { RemoveTeamMember } from '../../application/remove-team-member.js';
+import { RenameTeam } from '../../application/rename-team.js';
 import { productPath } from './products.controller.js';
 import type { ProductPath } from './products.controller.js';
 
@@ -43,6 +44,7 @@ export class TeamsController {
     private readonly addTeamMember: AddTeamMember,
     private readonly removeTeamMember: RemoveTeamMember,
     private readonly changeTeamLevel: ChangeTeamLevel,
+    private readonly renameTeam: RenameTeam,
   ) {}
 
   /**
@@ -115,5 +117,14 @@ export class TeamsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeLevel(@Param({ schema: teamPath }) path: TeamPath, @Body({ schema: changeTeamLevelRequestSchema }) body: ChangeTeamLevelRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTeamLevel.execute({ actor, teamId: path.teamId, level: body.level }));
+  }
+
+  /** A PRODUCT_ADMIN of the team's product renames it, with the rules of the name at creation (422 `INVALID_TEAM_DATA` naming `name`). The same name writes nothing; audited with ids only. */
+  @Put('teams/:teamId/name')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The team has that name' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async rename(@Param({ schema: teamPath }) path: TeamPath, @Body({ schema: renameTeamRequestSchema }) body: RenameTeamRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.renameTeam.execute({ actor, teamId: path.teamId, name: body.name }));
   }
 }

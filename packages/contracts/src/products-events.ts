@@ -12,8 +12,12 @@ const level = z.number().int().min(1);
  */
 export const productsEventSchemas = {
   'products.product-created': z.strictObject({ productId: id, prefix }),
+  /** The product was renamed: which one, never the old or the new name. The prefix never changes (ADR-0018). */
+  'products.product-renamed': z.strictObject({ productId: id }),
   'products.team-created': z.strictObject({ teamId: id, productId: id, level }),
   'products.team-level-changed': z.strictObject({ teamId: id, productId: id, from: level, to: level }),
+  /** The team was renamed: ids only, never a name. */
+  'products.team-renamed': z.strictObject({ teamId: id, productId: id }),
   'products.team-member-added': z.strictObject({ teamId: id, productId: id, agentId: id }),
   'products.team-member-removed': z.strictObject({ teamId: id, productId: id, agentId: id }),
   /** ADR-0023: the issuer, the key set URL and the algorithms are configuration; the audit trail keeps who changed them and when, not what they are. */

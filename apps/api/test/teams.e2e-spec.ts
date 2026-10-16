@@ -320,4 +320,54 @@ describe('teams through the app: /v1/products/:productId/teams and /v1/teams/:te
       await w.http.put(`/v1/teams/${w.helpDeskA}/level`).send({ level: 2 }).expect(401);
     });
   });
+
+  describe('renaming a team (PRODUCT_ADMIN of the product of the team)', () => {
+    const rename = (who: Headers, teamId: string, body: unknown) => w.as(w.http.put(`/v1/teams/${teamId}/name`), who).send(body as object);
+    const nameOf = async (teamId: string): Promise<string> => (await storedTeam(teamId))?.['name'] as string;
+
+    it('renames it: 204, members and level kept, audited with ids only; the same name writes nothing', async () => {
+      const admin = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
+      const before = await storedTeam(w.helpDeskA);
+      await rename(admin.headers, w.helpDeskA.toUpperCase(), { name: `  ${SECRET_TEAM_NAME} ` }).expect(204);
+      expect(await storedTeam(w.helpDeskA)).toEqual({ ...before, name: SECRET_TEAM_NAME, version: (before?.['version'] as number) + 1 });
+      expect(((await read(admin.headers, w.helpDeskA).expect(200)).body as { name: string }).name).toBe(SECRET_TEAM_NAME);
+      const outbox = await w.count('outbox');
+      await rename(admin.headers, w.helpDeskA, { name: SECRET_TEAM_NAME }).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Team', w.helpDeskA)).filter((e) => e.eventType === 'products.team-renamed');
+      expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ teamId: w.helpDeskA, productId: w.productA }, { type: 'AGENT', id: admin.id }]]);
+      logs.expectLive();
+      expect(JSON.stringify([logs.lines, await w.connection.collection('outbox').find().toArray(), await w.connection.collection('audit_entries').find().toArray()])).not.toContain(SECRET_TEAM_NAME);
+    });
+
+    it.each([
+      ['no name', {}],
+      ['a blank name', { name: ' ' }],
+      ['a name of 101 characters', { name: 'x'.repeat(101) }],
+      ['a level in the body', { name: 'Other', level: 2 }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), changing nothing', async (_, bad) => {
+      const before = await nameOf(w.helpDeskA);
+      expect(w.problem(await rename(await world.productAdminOf(w.productA), w.helpDeskA, bad).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await nameOf(w.helpDeskA)).toBe(before);
+    });
+
+    it('answers 404 TEAM_NOT_FOUND for a team that does not exist or is not an id', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      expect(w.problem(await rename(admin, UNKNOWN, { name: 'X' }).expect(404)).code).toBe('TEAM_NOT_FOUND');
+      expect(w.problem(await rename(admin, encodeURIComponent('ada@example.test'), { name: 'X' }).expect(404)).code).toBe('TEAM_NOT_FOUND');
+    });
+
+    it('refuses everybody who is not a PRODUCT_ADMIN of the product of the team (403), the platform admin without a membership included', async () => {
+      const before = await nameOf(w.helpDeskA);
+      for (const who of await world.notAdminsOfA()) expect(w.problem(await rename(who, w.helpDeskA, { name: 'Hijacked' }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+      expect(await nameOf(w.helpDeskA)).toBe(before);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await rename(await w.customer(), w.helpDeskA, { name: 'X' }).expect(401);
+      await rename(w.service(w.serviceKeyA), w.helpDeskA, { name: 'X' }).expect(401);
+      await w.http.put(`/v1/teams/${w.helpDeskA}/name`).send({ name: 'X' }).expect(401);
+    });
+  });
 });

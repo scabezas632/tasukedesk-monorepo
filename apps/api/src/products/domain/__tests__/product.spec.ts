@@ -65,6 +65,42 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
   });
 
+  describe('rename (only the name changes; the prefix numbers every ticket and never does, ADR-0018)', () => {
+    const aProduct = (): Product => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      return product;
+    };
+
+    it('keeps the trimmed name in one Unicode form and records the product id only, never a name (golden rule 7)', () => {
+      const product = aProduct();
+      expectOk(product.rename('  iBuilder Cloud\n', ctx));
+      expect(product.toSnapshot()).toMatchObject({ name: 'iBuilder Cloud', prefix: 'IBU' });
+      expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType])).toEqual([['products.product-renamed', { productId: product.id }, product.id, 'Product']]);
+      expect(JSON.stringify(product.peekEvents())).not.toMatch(/iBuilder/);
+    });
+
+    it('is idempotent: the name it already has (once trimmed and in NFC) changes nothing and records nothing', () => {
+      const product = aProduct();
+      expectOk(product.rename(' iBuilder ', ctx));
+      expect(product.peekEvents()).toEqual([]);
+    });
+
+    it('counts a change of letter case as a rename', () => {
+      const product = aProduct();
+      expectOk(product.rename('IBUILDER', ctx));
+      expect(product.name).toBe('IBUILDER');
+      expect(product.peekEvents()).toHaveLength(1);
+    });
+
+    it.each([['blank', '   '], ['101 characters', 'x'.repeat(101)]])('refuses a %s name with the creation\'s rule, naming the field and keeping the old name', (_, name) => {
+      const product = aProduct();
+      expect(expectErr(product.rename(name, ctx), InvalidProductDataError).field).toBe('name');
+      expect(product.name).toBe('iBuilder');
+      expect(product.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('canOpenTickets (ADR-0020: a product takes tickets once it has its level-1 team)', () => {
     it.each([
       [true, true, true],

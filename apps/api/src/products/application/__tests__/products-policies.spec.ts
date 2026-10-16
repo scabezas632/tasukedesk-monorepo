@@ -5,6 +5,7 @@ import { ProductAdministrationNotAllowedError } from '../../domain/product.error
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductCreationPolicy } from '../product-creation.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
+import { ProductRenamePolicy } from '../product-rename.policy.js';
 import { TeamAdministrationPolicy } from '../team-administration.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -36,6 +37,31 @@ describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)
     const result = policy.check(actor);
     if (expected === 'allowed') expectOk(result);
     else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('TENANT_ADMIN');
+  });
+});
+
+// Product-owner decision (2026-10-16): the name of a product is the organization admin's, who created it, and also the PRODUCT_ADMIN's, who runs it.
+describe('ProductRenamePolicy (the tenant admin or the PRODUCT_ADMIN of that product renames it)', () => {
+  const policy = new ProductRenamePolicy();
+
+  it.each([
+    ['a platform admin without any membership', agent({ tenantAdmin: true }), 'allowed'],
+    ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
+    ['a SUPERVISOR of the product', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'denied'],
+    ['an AGENT of the product', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
+    ['an agent without roles', agent(), 'denied'],
+    ['a service, whatever its scopes', service, 'denied'],
+    ['a contact', contact, 'denied'],
+    ['the system', system, 'denied'],
+  ])('%s is %s', (_, actor, expected) => {
+    const result = policy.check(actor, PRODUCT);
+    if (expected === 'allowed') expectOk(result);
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+  });
+
+  it('compares product ids as text, so a case variant of the product id is another product', () => {
+    expectErr(policy.check(agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), PRODUCT.toUpperCase()), ProductAdministrationNotAllowedError);
   });
 });
 

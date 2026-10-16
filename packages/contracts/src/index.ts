@@ -48,8 +48,8 @@ export { agentCreatedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, 
 export type { Agent, AgentCreated, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';
 export { clientJwksSchema, clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderKindSchema, identityProviderListSchema, identityProviderSchema, signInOptionsQuerySchema, signInOptionsSchema, updateIdentityProviderRequestSchema } from './identity-providers.js';
 export type { ClientJwks, ClientKeyCreated, CreateIdentityProviderRequest, IdentityProvider, IdentityProviderCreated, IdentityProviderList, SignInOptions, SignInOptionsQuery, UpdateIdentityProviderRequest } from './identity-providers.js';
-export { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, replySettingsSchema, configureReplySettingsRequestSchema, MAX_SIGNATURE_LENGTH, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, escalationNoticeSettingsSchema, configureEscalationNoticeRequestSchema, MAX_ESCALATION_NOTICE_LENGTH } from './products.js';
-export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList, ReplySettings, ConfigureReplySettingsRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, EscalationNoticeSettings, ConfigureEscalationNoticeRequest } from './products.js';
+export { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema, replySettingsSchema, configureReplySettingsRequestSchema, MAX_SIGNATURE_LENGTH, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, escalationNoticeSettingsSchema, configureEscalationNoticeRequestSchema, MAX_ESCALATION_NOTICE_LENGTH } from './products.js';
+export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest, ReplySettings, ConfigureReplySettingsRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, EscalationNoticeSettings, ConfigureEscalationNoticeRequest } from './products.js';
 export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS } from './product-sla.js';
 export type { ProductSla, UpdateProductSlaRequest } from './product-sla.js';
 export {
@@ -87,8 +87,8 @@ export { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema,
 export type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, LinkContactCompanyRequest, ListCompaniesQuery, RenameCompanyRequest } from './companies.js';
 export { addStatusRequestSchema, renameStatusRequestSchema, setDefaultNewStatusRequestSchema, statusCatalogSchema, statusCreatedSchema, statusSchema } from './statuses.js';
 export type { AddStatusRequest, RenameStatusRequest, SetDefaultNewStatusRequest, Status, StatusCatalog, StatusCreated } from './statuses.js';
-export { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';
-export type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, ListTeamsQuery, Team, TeamCreated, TeamList } from './teams.js';
+export { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, renameTeamRequestSchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';
+export type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, ListTeamsQuery, RenameTeamRequest, Team, TeamCreated, TeamList } from './teams.js';
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,

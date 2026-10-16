@@ -1,4 +1,4 @@
-import { configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, configureEscalationNoticeRequestSchema, createProductRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, MAX_ESCALATION_NOTICE_LENGTH, MAX_SIGNATURE_LENGTH, MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES } from '@tasuke/contracts';
+import { configureAcknowledgementRequestSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, configureEscalationNoticeRequestSchema, createProductRequestSchema, renameProductRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, MAX_ESCALATION_NOTICE_LENGTH, MAX_SIGNATURE_LENGTH, MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES } from '@tasuke/contracts';
 import { MAX_LEVEL_TARGET_ROWS, MAX_SLA_TARGET_MINUTES as DOMAIN_MAX_SLA_TARGET_MINUTES } from '../src/products/domain/product-sla.js';
 import { MAX_ACKNOWLEDGEMENT_LENGTH as DOMAIN_MAX_ACKNOWLEDGEMENT_LENGTH, parseAcknowledgementTemplate } from '../src/shared/kernel/acknowledgement-template.js';
 import { MAX_ESCALATION_NOTICE_LENGTH as DOMAIN_MAX_ESCALATION_NOTICE_LENGTH, parseEscalationNoticeTemplate } from '../src/shared/kernel/escalation-notice-template.js';
@@ -44,6 +44,17 @@ describe('the limits of the products contracts are the limits of the domain', ()
     it('prefix: the reserved one passes the wire and is the domain\'s to refuse (INVALID_PRODUCT_DATA)', () => {
       expect(wireCreates('Billing', 'TRI')).toBe(true);
       expect(creates('Billing', 'TRI')).toBe(false);
+    });
+  });
+
+  describe('rename product', () => {
+    const renames = (name: string): boolean => Product.create({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' }, ctx).unwrap().rename(name, ctx).isOk();
+
+    it('name: the limits of the creation, padded or not; blank is refused by both', () => {
+      for (const [value, accepted, label] of [[text(100), true, '100'], [text(101), false, '101'], [padded(text(100)), true, 'padded 100'], [padded(text(101)), false, 'padded 101'], ['   ', false, 'blank']] as const) {
+        expect(renames(value), `domain ${label}`).toBe(accepted);
+        expect(renameProductRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
+      }
     });
   });
 

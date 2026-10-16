@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
+import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -18,6 +18,7 @@ import { WEEKDAYS } from '../../../shared/kernel/business-calendar.js';
 import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
+import { RenameProduct } from '../../application/rename-product.js';
 import type { ProductRow } from '../../application/ports/product.reader.js';
 
 /** The id of a product in a path. Any text up to a bound: what is not a product's id is "not found" (404), the same as an id that does not exist. */
@@ -66,6 +67,7 @@ export class ProductsController {
     private readonly getEscalationNotice: GetEscalationNotice,
     private readonly updateProductSla: UpdateProductSla,
     private readonly getProductSla: GetProductSla,
+    private readonly renameProduct: RenameProduct,
   ) {}
 
   /**
@@ -110,6 +112,19 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async get(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<Product> {
     return toWire(orProblem(await this.getProduct.execute({ actor, productId: path.productId })));
+  }
+
+  /**
+   * The tenant admin or the PRODUCT_ADMIN of the product renames it, with the rules of the name at creation (422 `INVALID_PRODUCT_DATA` naming `name`). Only the name: the
+   * prefix never changes (ADR-0018), and nothing already stored is rewritten. The same name writes nothing. Audited with the id only, never a name. 403 to anybody else
+   * before it is known whether the product exists.
+   */
+  @Put(':productId/name')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product has that name' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async rename(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: renameProductRequestSchema }) body: RenameProductRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.renameProduct.execute({ actor, productId: path.productId, name: body.name }));
   }
 
   /**

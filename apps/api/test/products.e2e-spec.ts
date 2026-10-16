@@ -335,4 +335,64 @@ describe('products through the app: /v1/products', () => {
       await w.http.put(`/v1/products/${w.productA}/customer-identity`).send(customerIdentity).expect(401);
     });
   });
+
+  describe('renaming a product (the tenant admin or the PRODUCT_ADMIN of the product)', () => {
+    const rename = (who: Headers, id: string, body: unknown) => w.as(w.http.put(`/v1/products/${id}/name`), who).send(body as object);
+    const SECRET_NAME = 'Secret renamed product';
+
+    it('lets the tenant admin rename it: 204, only the name changes and the prefix stays (ADR-0018); audited with the id only', async () => {
+      const res = await rename(owner(), w.productA, { name: `  ${SECRET_NAME}  ` }).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect(await storedProduct(w.productA)).toMatchObject({ name: SECRET_NAME, prefix: 'AAA' });
+      expect((await read(owner(), w.productA).expect(200)).body).toMatchObject({ name: SECRET_NAME, prefix: 'AAA' });
+      await w.dispatcher.drain();
+      expect((await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.product-renamed').map((e) => [e.facts, e.actor])).toEqual([[{ productId: w.productA }, { type: 'AGENT', id: w.root }]]);
+      logs.expectLive();
+      expect(JSON.stringify([logs.lines, await w.connection.collection('outbox').find().toArray(), await w.connection.collection('audit_entries').find().toArray()])).not.toContain(SECRET_NAME);
+    });
+
+    it('lets the PRODUCT_ADMIN of the product rename it, by any spelling of its id; the same name again writes nothing', async () => {
+      await storeProduct(w.app, LETTERED_PRODUCT, 'LTR');
+      const admin = await world.productAdminOf(LETTERED_PRODUCT);
+      await rename(admin, LETTERED_PRODUCT.toUpperCase(), { name: 'Lettered Cloud' }).expect(204);
+      expect(await storedProduct(LETTERED_PRODUCT)).toMatchObject({ name: 'Lettered Cloud', prefix: 'LTR' });
+      const outbox = await w.count('outbox');
+      await rename(admin, LETTERED_PRODUCT, { name: ' Lettered Cloud ' }).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+    });
+
+    it.each([
+      ['no name', {}],
+      ['a blank name', { name: '   ' }],
+      ['a name of 101 characters', { name: 'x'.repeat(101) }],
+      ['a prefix, which never changes', { name: 'Billing', prefix: 'NEW' }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), changing nothing', async (_, bad) => {
+      const before = await storedProduct(w.productA);
+      expect(w.problem(await rename(owner(), w.productA, bad).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await storedProduct(w.productA)).toEqual(before);
+    });
+
+    it('answers 404 PRODUCT_NOT_FOUND for a product that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await rename(owner(), UNKNOWN, { name: 'X' }).expect(404)).code).toBe('PRODUCT_NOT_FOUND');
+      const res = await rename(owner(), encodeURIComponent('ada@example.test'), { name: 'X' }).expect(404);
+      expect(w.problem(res).code).toBe('PRODUCT_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('refuses everybody else (403) before it is known whether the product exists: its AGENT and SUPERVISOR, an agent and the PRODUCT_ADMIN of another product', async () => {
+      const before = await storedProduct(w.productA);
+      const outsiders = [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), await world.productAdminOf(w.productB), await world.agentWithoutRole()];
+      for (const who of outsiders) {
+        expect(w.problem(await rename(who, w.productA, { name: 'Hijacked' }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect((await rename(who, UNKNOWN, { name: 'Hijacked' }).expect(403)).status).toBe(403);
+      }
+      expect(await storedProduct(w.productA)).toEqual(before);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await rename(await w.customer(), w.productA, { name: 'X' }).expect(401);
+      await rename(w.service(w.serviceKeyA), w.productA, { name: 'X' }).expect(401);
+      await w.http.put(`/v1/products/${w.productA}/name`).send({ name: 'X' }).expect(401);
+    });
+  });
 });

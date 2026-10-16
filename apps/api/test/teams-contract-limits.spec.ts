@@ -1,4 +1,4 @@
-import { createTeamRequestSchema } from '@tasuke/contracts';
+import { createTeamRequestSchema, renameTeamRequestSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { Team } from '../src/products/domain/team.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
@@ -31,6 +31,17 @@ describe('the limits of the teams contracts are the limits of the domain', () =>
     for (const [value, accepted] of [[1, true], [2, true], [Number.MAX_SAFE_INTEGER, true], [0, false], [-1, false], [1.5, false], [Number.MAX_SAFE_INTEGER + 2, false], [Number.NaN, false]] as const) {
       expect(creates('Team', value), `domain ${value}`).toBe(accepted);
       expect(wireCreates('Team', value), `contract ${value}`).toBe(accepted);
+    }
+  });
+
+  it('rename: the same name limits as the creation, on both sides', () => {
+    const renames = (name: string): boolean => {
+      const team = Team.create({ productId: PRODUCT, name: 'Team', level: 2 }, ctx).unwrap();
+      return team.rename(name, ctx).isOk();
+    };
+    for (const [value, accepted, label] of [[text(100), true, '100'], [text(101), false, '101'], [padded(text(100)), true, 'padded 100'], [padded(text(101)), false, 'padded 101'], ['   ', false, 'blank']] as const) {
+      expect(renames(value), `domain ${label}`).toBe(accepted);
+      expect(renameTeamRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
     }
   });
 });

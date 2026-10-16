@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from '../index.js';
+import { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, renameTeamRequestSchema, teamCreatedSchema, teamListSchema, teamSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -114,5 +114,24 @@ describe('changeTeamLevelRequestSchema (PUT /v1/teams/:teamId/level, ADR-0025)',
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(changeTeamLevelRequestSchema)?.id).toBe('ChangeTeamLevelRequest');
+  });
+});
+
+describe('renameTeamRequestSchema (PUT /v1/teams/:teamId/name)', () => {
+  it('takes a name, trimmed and in one Unicode form as the domain keeps it', () => {
+    expect(renameTeamRequestSchema.parse({ name: '  Soporte N2 ' })).toEqual({ name: 'Soporte N2' });
+  });
+
+  it.each([
+    ['no name', {}],
+    ['a blank name', { name: ' \n ' }],
+    ['a name of 101 characters', { name: 'x'.repeat(101) }],
+    ['a level in the body', { name: 'Soporte', level: 2 }],
+  ])('refuses %s (strict)', (_, request) => {
+    expect(renameTeamRequestSchema.safeParse(request).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(renameTeamRequestSchema)?.id).toBe('RenameTeamRequest');
   });
 });

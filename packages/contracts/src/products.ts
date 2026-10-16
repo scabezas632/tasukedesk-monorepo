@@ -59,6 +59,13 @@ export const createProductRequestSchema = z
   .meta({ id: 'CreateProductRequest' });
 export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 
+/**
+ * `PUT /v1/products/:productId/name`: the tenant admin or the PRODUCT_ADMIN of the product renames it, with the rules of the name at creation (trimmed, one Unicode form,
+ * 1 to 100 characters; `apps/api/test/products-contract-limits.spec.ts` ties the limit to the domain's). STRICT: only the name changes; the prefix never does (ADR-0018).
+ */
+export const renameProductRequestSchema = z.strictObject({ name: z.string().trim().normalize('NFC').min(1).max(100) }).meta({ id: 'RenameProductRequest' });
+export type RenameProductRequest = z.infer<typeof renameProductRequestSchema>;
+
 /** What creating a product answers: its id. */
 export const productCreatedSchema = z.object({ id }).meta({ id: 'ProductCreated' });
 export type ProductCreated = z.infer<typeof productCreatedSchema>;
