@@ -10,7 +10,11 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
 import { Message } from '../../domain/message.js';
+import type { MessageSnapshot } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { ReplyNotAllowedError } from '../../domain/ticketing.errors.js';
@@ -25,6 +29,68 @@ const FIRST = '00000000-0000-7000-8000-0000000000d8';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000d9';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const JANE_ADDRESS = 'jane@acme.example.com';
+
+/** Counts the outermost units of work, so a test can tell which one a read ran in. */
+class CountingUnitOfWork extends InMemoryUnitOfWork {
+  runs = 0;
+  private nesting = 0;
+
+  override async run<T, E>(work: () => Promise<Result<T, E>>): Promise<Result<T, E>> {
+    if (this.nesting === 0) this.runs += 1;
+    this.nesting += 1;
+    try {
+      return await super.run(work);
+    } finally {
+      this.nesting -= 1;
+    }
+  }
+}
+
+/**
+ * Reads like a Mongo transaction with snapshot reads: inside one unit of work every read of a message sees it as it was at the first read, whatever was
+ * committed since. `concurrently` lets another writer commit a change just before the next save, so that save loses the race on the version.
+ */
+class SnapshotMessageRepository extends InMemoryMessageRepository {
+  /** The unit of work each read ran in. */
+  readonly reads: number[] = [];
+  private readonly snapshots = new Map<string, MessageSnapshot>();
+  private concurrent: ((message: Message) => void) | undefined;
+
+  constructor(private readonly unitOfWork: CountingUnitOfWork) {
+    super();
+  }
+
+  concurrently(change: (message: Message) => void): void {
+    this.concurrent = change;
+  }
+
+  /** The message as last committed, read outside any unit of work. */
+  async committed(messageId: string): Promise<Message> {
+    return (await super.findById(messageId)).unwrap();
+  }
+
+  override async findById(messageId: string): Promise<Option<Message>> {
+    this.reads.push(this.unitOfWork.runs);
+    const key = `${this.unitOfWork.runs}:${messageId}`;
+    if (!this.snapshots.has(key)) {
+      const found = await super.findById(messageId);
+      if (found.isNone()) return None;
+      this.snapshots.set(key, found.unwrap().toSnapshot());
+    }
+    return Some(Message.fromSnapshot(this.snapshots.get(key) as MessageSnapshot));
+  }
+
+  override async save(message: Message): Promise<Result<void, ConcurrencyError>> {
+    const change = this.concurrent;
+    this.concurrent = undefined;
+    if (change !== undefined) {
+      const winner = (await super.findById(message.id)).unwrap();
+      change(winner);
+      await super.save(winner);
+    }
+    return super.save(message);
+  }
+}
 
 const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-delivery-report' };
 
@@ -128,6 +194,40 @@ describe('RecordReplyDeliveryReport (ADR-0061 §4: what a delivery report of the
     expect(expectOk(await record.execute(delay()))).toEqual({ kind: 'SKIPPED', reason: 'ALREADY_FAILED' });
     expect((await reloaded()).version).toBe(version);
     expect((await reloaded()).toSnapshot().reply?.bounceCode).toBe('UNKNOWN_RECIPIENT');
+    expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-bounced']);
+  });
+
+  // A lost race is decided again in a fresh unit of work: inside the same Mongo transaction a snapshot read would hand back the same stale version.
+  it('decides again on a fresh read, in a new unit of work, after the save lost a race on the version', async () => {
+    const unitOfWork = new CountingUnitOfWork();
+    const snapshots = new SnapshotMessageRepository(unitOfWork);
+    expectOk(await snapshots.save(Message.fromSnapshot({ ...(await reloaded()).toSnapshot(), version: 0 }))); // the same SENT reply, in the racing repository
+    const racing = new RecordReplyDeliveryReport({ tickets, messages: snapshots, unitOfWork, contexts, logger });
+    snapshots.concurrently((reply) => reply.noteDeliveryDelayed(clock.now(), 1));
+
+    expect(expectOk(await racing.execute(bounce()))).toEqual({ kind: 'BOUNCED', ticketId, messageId: replyId });
+
+    expect(snapshots.reads).toEqual([1, 2]);
+    expect((await snapshots.committed(replyId)).toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT' });
+    expect(snapshots.outbox.map((event) => event.type)).toEqual(['ticketing.reply-bounced']);
+  });
+
+  // ADR-0061 §3: a resend keeps the reply an e-mail reply, whether the channel said a new Message-ID for the next send or kept the first one.
+  it.each<[string, { emailMessageId?: string }]>([
+    ['with a new Message-ID', { emailMessageId: 'IBU-1.abc-2@acme.example.com' }],
+    ['without a new Message-ID', {}],
+  ])('records a bounce of the second send of a resent reply (%s)', async (_, delivered) => {
+    expectOk(await record.execute(bounce()));
+    const resent = await reloaded();
+    expectOk(resent.resend(system()));
+    expectOk(resent.startSending());
+    expectOk(resent.markDelivered(system(), delivered));
+    expectOk(await messages.save(resent));
+    messages.outbox.length = 0;
+
+    expect(expectOk(await record.execute(bounce({ sendNumber: 2, bounceCode: 'MAILBOX_FULL' })))).toEqual({ kind: 'BOUNCED', ticketId, messageId: replyId });
+
+    expect((await reloaded()).toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'MAILBOX_FULL', sendNumber: 2 });
     expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-bounced']);
   });
 

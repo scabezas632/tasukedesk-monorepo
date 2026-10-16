@@ -47,7 +47,7 @@ export interface RecordReplyDeliveryReportDeps {
   readonly logger: AppLogger;
 }
 
-/** How many times the report is decided again on a fresh read after the save lost a race on the version (the effects of the delivery, a resend). */
+/** How many times the report is decided, each time on a fresh read in its own unit of work, while the save loses a race on the version (the effects of the delivery, a resend). */
 const ATTEMPTS = 3;
 
 /**
@@ -63,8 +63,10 @@ export class RecordReplyDeliveryReport {
     if (command.actor.type !== 'SYSTEM') return Err(new ReplyNotAllowedError());
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     let ticketId: string | undefined; // for the log line, once the reply is known
-    const recorded = await this.deps.unitOfWork.run(async (): Promise<Result<RecordReplyDeliveryReportOutcome, RecordReplyDeliveryReportError>> => {
-      for (let attempt = 1; ; attempt += 1) {
+    // Each attempt is its own unit of work: inside one Mongo transaction (snapshot reads) a read again would hand back the same stale version.
+    let recorded: Result<RecordReplyDeliveryReportOutcome, RecordReplyDeliveryReportError>;
+    for (let attempt = 1; ; attempt += 1) {
+      recorded = await this.deps.unitOfWork.run(async (): Promise<Result<RecordReplyDeliveryReportOutcome, RecordReplyDeliveryReportError>> => {
         const found = await this.deps.messages.findById(command.messageId);
         if (found.isNone()) return Ok(skipped('UNKNOWN_REPLY'));
         const reply = found.unwrap();
@@ -79,11 +81,10 @@ export class RecordReplyDeliveryReport {
             : reply.noteDeliveryDelayed(ctx.now, command.sendNumber);
         if (!applied.applied) return Ok(skipped(applied.skipped === 'NOT_A_REPLY' ? 'NOT_AN_EMAIL_REPLY' : applied.skipped));
         const saved = await this.deps.messages.save(reply);
-        if (saved.isOk()) return Ok({ kind: command.outcome, ticketId: reply.ticketId, messageId: reply.id });
-        const conflict = saved.unwrapErr();
-        if (!(conflict instanceof ConcurrencyError) || attempt >= ATTEMPTS) return Err(conflict);
-      }
-    });
+        return saved.isOk() ? Ok({ kind: command.outcome, ticketId: reply.ticketId, messageId: reply.id }) : Err(saved.unwrapErr());
+      });
+      if (recorded.isOk() || !(recorded.unwrapErr() instanceof ConcurrencyError) || attempt >= ATTEMPTS) break;
+    }
     if (recorded.isOk()) this.log(command, recorded.unwrap(), ticketId);
     return recorded;
   }
