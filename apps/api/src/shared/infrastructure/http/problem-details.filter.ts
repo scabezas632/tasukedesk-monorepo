@@ -76,7 +76,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const instance = url.split('?')[0] ?? '/'; // no query string: it may carry PII
     const traceId = this.traceIdSource?.();
 
-    const { problem, level, logCode } = buildProblem(classifyException(exception), {
+    const { problem, level, logCode, droppedProblemField } = buildProblem(classifyException(exception), {
       baseUri: this.baseUri,
       instance,
       ...(traceId !== undefined && { traceId }),
@@ -91,6 +91,8 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     } else {
       this.logger.warn(`request_failed ${fields}`);
     }
+    // A domain error opted into `field`/`reason` members that break the contract: left out of the body; logged by code only, never the member.
+    if (droppedProblemField === true) this.logger.warn(`problem_field_dropped code=${logCode ?? 'UNKNOWN'}`);
 
     const response: unknown = http.getResponse();
     if (httpAdapter.isHeadersSent(response)) {

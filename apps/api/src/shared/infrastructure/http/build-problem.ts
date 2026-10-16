@@ -25,6 +25,8 @@ export interface ProblemOutcome {
   readonly problem: ProblemDetails | ValidationProblemDetails;
   readonly level: 'warn' | 'error';
   readonly logCode?: string;
+  /** The error opted into `field`/`reason` members that break the contract, so they were left out of the problem. */
+  readonly droppedProblemField?: true;
 }
 
 const GENERIC_5XX = 'An unexpected error occurred';
@@ -44,11 +46,20 @@ function generic(status: number, base: Base): ProblemDetails {
   };
 }
 
-/** The `field` and `reason` members of a field-scoped refusal: only what the error opted into (a field name and a fixed code), never a value. */
-function problemFieldMembers(error: DomainError): Pick<ProblemDetails, 'field' | 'reason'> {
+// The patterns of the `field` and `reason` members in the ProblemDetails contract: an identifier and a SCREAMING_SNAKE_CASE code, never a value.
+const FIELD_MEMBER = /^[A-Za-z][A-Za-z0-9]*$/;
+const REASON_MEMBER = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * The `field` and `reason` members of a field-scoped refusal: only what the error opted into (a field name and a fixed code), never a value. Members that break
+ * the contract are dropped whole (`dropped`, for the filter to log without them) rather than risk a value on the wire.
+ */
+function problemFieldMembers(error: DomainError): { readonly members: Pick<ProblemDetails, 'field' | 'reason'>; readonly dropped: boolean } {
   const scoped = error.problemField;
-  if (scoped === undefined) return {};
-  return { field: scoped.field, ...(scoped.reason !== undefined && { reason: scoped.reason }) };
+  if (scoped === undefined) return { members: {}, dropped: false };
+  const conforms = FIELD_MEMBER.test(scoped.field) && (scoped.reason === undefined || REASON_MEMBER.test(scoped.reason));
+  if (!conforms) return { members: {}, dropped: true };
+  return { members: { field: scoped.field, ...(scoped.reason !== undefined && { reason: scoped.reason }) }, dropped: false };
 }
 
 export function buildProblem(source: ProblemSource, ctx: ProblemContext): ProblemOutcome {
@@ -62,16 +73,18 @@ export function buildProblem(source: ProblemSource, ctx: ProblemContext): Proble
         return { level: 'error', logCode: source.error.code, problem: generic(500, base) };
       }
       const is5xx = row.status >= 500;
+      const scoped = is5xx ? { members: {}, dropped: false } : problemFieldMembers(source.error);
       return {
         level: is5xx ? 'error' : 'warn',
         logCode: source.error.code,
+        ...(scoped.dropped && { droppedProblemField: true as const }),
         problem: {
           type: typeOf(ctx.baseUri, source.error.code),
           title: row.title,
           status: row.status,
           detail: is5xx ? GENERIC_5XX : source.error.message, // domain messages are PII-free by contract
           code: source.error.code,
-          ...(!is5xx && problemFieldMembers(source.error)),
+          ...scoped.members,
           ...base,
         },
       };

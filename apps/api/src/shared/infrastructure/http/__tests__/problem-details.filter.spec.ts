@@ -4,6 +4,7 @@ import type { HttpAdapterHost } from '@nestjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { IdentityProviderUnavailableError, RateLimitedError } from '../../../../identity/domain/identity.errors.js';
+import { InvalidProductDataError } from '../../../../products/domain/product.errors.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
 import { classifyException, ProblemDetailsFilter, RETRY_AFTER_SECONDS } from '../problem-details.filter.js';
 import { DomainProblemException, ValidationProblemException } from '../problem-exceptions.js';
@@ -29,10 +30,11 @@ function harness(traceId?: () => string | undefined, headersSent = false) {
 }
 
 let errorLog: MockInstance<Logger['error']>;
+let warnLog: MockInstance<Logger['warn']>;
 
 beforeEach(() => {
   errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-  vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  warnLog = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -48,6 +50,21 @@ describe('ProblemDetailsFilter', () => {
     expect(status).toBe(409);
     expect(body).toMatchObject({ instance: '/v1/tickets/t-1', code: 'CONCURRENT_MODIFICATION' });
     expect(body).not.toHaveProperty('traceId');
+  });
+
+  it('logs a field member that breaks the contract, by code only, and leaves it out of the body', () => {
+    class NonConformingError extends InvalidProductDataError {
+      constructor() {
+        super('name');
+        Object.defineProperty(this, 'problemField', { value: { field: 'canary@example.test' } });
+      }
+    }
+    const { filter, args, reply } = harness();
+    filter.catch(new DomainProblemException(new NonConformingError()), args);
+    const [, body] = reply.mock.calls[0] as [unknown, Record<string, unknown>, number];
+    expect(body).not.toHaveProperty('field');
+    expect(warnLog).toHaveBeenCalledWith('problem_field_dropped code=INVALID_PRODUCT_DATA');
+    expect(JSON.stringify(warnLog.mock.calls)).not.toContain('canary');
   });
 
   it('sets the response headers a domain problem asks for (a 401 challenge), and only those', () => {

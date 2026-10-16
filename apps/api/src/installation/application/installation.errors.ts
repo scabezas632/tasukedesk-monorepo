@@ -20,7 +20,7 @@ export class GmailRedirectUriUnknownError extends DomainError {
 export class InvalidGmailClientDataError extends DomainError {
   readonly code = 'INVALID_GMAIL_CLIENT_DATA';
   constructor(readonly field: 'clientId' | 'clientSecret') {
-    super(`Invalid Gmail client data: ${field}`);
+    super(`Invalid Gmail client data: ${field}`, { problemField: { field } });
   }
 }
 

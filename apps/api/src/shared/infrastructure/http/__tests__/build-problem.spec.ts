@@ -1,9 +1,11 @@
+import { problemDetailsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyError, DomainError, InvalidListQueryError } from '../../../kernel/domain-error.js';
 import { InvalidCompanyDataError } from '../../../../contacts/domain/company.errors.js';
 import { InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { InvalidEscalationDataError } from '../../../../escalations/domain/escalation.errors.js';
 import { InvalidMailboxDataError } from '../../../../email/domain/email.errors.js';
+import { InvalidGmailClientDataError } from '../../../../installation/application/installation.errors.js';
 import { InvalidApiKeyDataError } from '../../../../identity/domain/api-key.errors.js';
 import { InvalidIdentityProviderDataError } from '../../../../identity/domain/identity-provider.errors.js';
 import { InvalidAgentDataError } from '../../../../identity/domain/identity.errors.js';
@@ -65,7 +67,7 @@ describe('buildProblem', () => {
   describe('field-scoped domain errors', () => {
     // Every domain error that names the input it refused carries it as the `field` member (and its fixed `reason` code, when it has one), so clients never
     // parse `detail`. Only the name of the field and a fixed code: never a value (golden rule 7).
-    it.each([
+    const INVENTORY = [
       [new InvalidListQueryError('cursor'), { field: 'cursor' }],
       [new InvalidProductDataError('timeZone'), { field: 'timeZone' }],
       [new InvalidCustomerIdentityError('jwksUri'), { field: 'jwksUri' }],
@@ -91,12 +93,46 @@ describe('buildProblem', () => {
       [new InvalidAgentDataError('displayName'), { field: 'displayName' }],
       [new InvalidIdentityProviderDataError('issuer', 'Use the issuer of the provider.'), { field: 'issuer' }],
       [new InvalidApiKeyDataError('scopes'), { field: 'scopes' }],
-    ] as const)('%s names its field as a structured member', (error, members) => {
+      [new InvalidGmailClientDataError('clientSecret'), { field: 'clientSecret' }],
+    ] as const;
+
+    it.each(INVENTORY)('%s names its field as a structured member', (error, members) => {
       const { problem } = buildProblem({ kind: 'domain', error }, ctx);
       expect(problem.status).toBeLessThan(500);
       expect(problem.code).toBe(error.code);
       expect({ field: problem.field, reason: problem.reason }).toEqual({ field: members.field, reason: 'reason' in members ? members.reason : undefined });
       expect('reason' in problem).toBe('reason' in members); // no `reason: undefined` member on the wire
+    });
+
+    it.each(INVENTORY)('%s answers a problem that conforms to the ProblemDetails contract', (error) => {
+      const { problem } = buildProblem({ kind: 'domain', error }, ctx);
+      expect(problemDetailsSchema.strict().parse(problem)).toEqual(problem);
+    });
+
+    it.each([
+      ['a field with a space', { field: 'time zone' }],
+      ['a field that is a value', { field: 'ana@example.com' }],
+      ['an empty field', { field: '' }],
+      ['a reason that is not a code', { field: 'calendar', reason: 'Invalid holiday' }],
+    ])('drops members that break the contract (%s) and says so for the log, never the value', (_, problemField) => {
+      // A mapped 422 (INVALID_PRODUCT_DATA) whose opted-in member a future change got wrong.
+      class NonConformingError extends InvalidProductDataError {
+        constructor() {
+          super('name');
+          Object.defineProperty(this, 'problemField', { value: problemField });
+        }
+      }
+      const outcome = buildProblem({ kind: 'domain', error: new NonConformingError() }, ctx);
+      expect(outcome.problem.status).toBe(422);
+      expect(outcome.problem).not.toHaveProperty('field');
+      expect(outcome.problem).not.toHaveProperty('reason');
+      expect(outcome.droppedProblemField).toBe(true);
+      expect(problemDetailsSchema.strict().safeParse(outcome.problem).success).toBe(true);
+    });
+
+    it('reports nothing dropped for a conforming or absent member', () => {
+      expect(buildProblem({ kind: 'domain', error: new InvalidProductDataError('name') }, ctx)).not.toHaveProperty('droppedProblemField');
+      expect(buildProblem({ kind: 'domain', error: new ConcurrencyError('Ticket', 't-1') }, ctx)).not.toHaveProperty('droppedProblemField');
     });
 
     it('adds no member for a domain error that names no field, even one with a reason of its own', () => {
