@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { ProductSlaSettings, SlaTimeline } from '../../domain/product-sla.js';
+import type { CustomerSlaTargets, LevelSlaTargets, LevelSlaTargetsRow, ProductSlaSettings, SlaTimeline } from '../../domain/product-sla.js';
 
 export const PRODUCTS_COLLECTION = 'products';
 
@@ -58,7 +58,47 @@ export interface ProductDoc extends VersionedDoc {
   sla?: SlaDoc | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
   slaTimeline?: SlaTimelineDoc | null;
+  /** ADR-0060: the SLA policies and the default one; absent or `null` on a product stored before ADR-0060 (its targets read as «Estándar», §8.1). */
+  slaPolicies?: SlaPoliciesDoc | null;
 }
+
+/** ADR-0060: one SLA policy: its id (BSON UUID), its name (configuration chosen by an administrator) and its targets, as the domain normalized them. */
+export interface SlaPolicyDoc {
+  id: Binary;
+  name: string;
+  customerTargets: CustomerSlaTargets;
+  defaultLevelTargets: LevelSlaTargets;
+  levelTargets: readonly LevelSlaTargetsRow[];
+}
+
+/** ADR-0060: the policies of a product (at most 20, so they live in its document) and the default one. */
+export interface SlaPoliciesDoc {
+  defaultPolicyId: Binary;
+  policies: SlaPolicyDoc[];
+}
+
+const SlaPoliciesSchema = new Schema<SlaPoliciesDoc>(
+  {
+    defaultPolicyId: { type: Schema.Types.UUID, required: true },
+    policies: {
+      type: [
+        new Schema<SlaPolicyDoc>(
+          {
+            id: { type: Schema.Types.UUID, required: true },
+            name: { type: String, required: true },
+            // Written only by the repository from validated targets: kept as mixed values, so their nested records stay exactly as written (like `sla`).
+            customerTargets: { type: Schema.Types.Mixed, required: true },
+            defaultLevelTargets: { type: Schema.Types.Mixed, required: true },
+            levelTargets: { type: Schema.Types.Mixed, required: true },
+          },
+          { _id: false, minimize: false },
+        ),
+      ],
+      required: true,
+    },
+  },
+  { _id: false },
+);
 
 /** ADR-0059: the domain's `SlaTimeline`, stored as it is (the calendar in the normalized form of the settings). */
 export type SlaTimelineDoc = SlaTimeline;
@@ -136,6 +176,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
+    slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
     slaTimeline: {
       type: new Schema<SlaTimelineDoc>(
         { enabledAt: { type: Date, required: false, default: null }, calendarHistory: { type: [{ _id: false, calendar: { type: Schema.Types.Mixed, required: true }, until: { type: Date, required: true } }], default: [] } },

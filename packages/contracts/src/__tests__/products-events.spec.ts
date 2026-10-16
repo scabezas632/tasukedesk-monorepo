@@ -4,6 +4,8 @@ import { productsEventSchemas } from '../index.js';
 const ID = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000bb';
 const AGENT = '00000000-0000-7000-8000-00000000a001';
+const POLICY = '00000000-0000-7000-8000-0000000000cc';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 
 const valid = {
   'products.product-created': { productId: ID, prefix: 'IBU' },
@@ -17,6 +19,11 @@ const valid = {
   'products.acknowledgement-configured': { productId: ID },
   'products.escalation-notice-configured': { productId: ID },
   'products.sla-configured': { productId: ID },
+  'products.sla-policy-created': { productId: ID, policyId: POLICY },
+  'products.sla-policy-updated': { productId: ID, policyId: POLICY },
+  'products.sla-policy-deleted': { productId: ID, policyId: POLICY, defaultPolicyId: ID },
+  'products.default-sla-policy-changed': { productId: ID, policyId: POLICY, previousPolicyId: ID },
+  'products.company-sla-policy-assigned': { productId: ID, companyId: COMPANY, policyId: POLICY },
 } as const;
 
 describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
@@ -50,9 +57,15 @@ describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['an acknowledgement event with the template in it', 'products.acknowledgement-configured', { productId: ID, template: 'Ticket {{ticket.number}}' }],
     ['an escalation notice event with the template in it', 'products.escalation-notice-configured', { productId: ID, template: 'Hola {{contact.firstName}}' }],
     ['an SLA event with the calendar in it', 'products.sla-configured', { productId: ID, timeZone: 'America/Santiago' }],
+    ['an SLA policy event with the policy name in it', 'products.sla-policy-created', { productId: ID, policyId: POLICY, policyName: 'Premium' }],
+    ['an assignment that names a company that is not an id', 'products.company-sla-policy-assigned', { productId: ID, companyId: 'Acme', policyId: POLICY }],
     ['a customer identity event with the issuer in it', 'products.customer-identity-configured', { productId: ID, issuer: 'https://auth.acme.example.com' }],
     ['a customer identity event with the key set URL in it', 'products.customer-identity-configured', { productId: ID, jwksUri: 'https://auth.acme.example.com/jwks.json' }],
   ] as const)('refuses %s', (_, type, payload) => {
     expect(productsEventSchemas[type].safeParse(payload).success).toBe(false);
+  });
+
+  it('accepts the clearing of a company assignment (ADR-0060 §3: no policy, the default applies)', () => {
+    expect(productsEventSchemas['products.company-sla-policy-assigned'].safeParse({ productId: ID, companyId: COMPANY, policyId: null }).success).toBe(true);
   });
 });

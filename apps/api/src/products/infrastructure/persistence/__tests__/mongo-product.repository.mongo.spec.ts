@@ -75,8 +75,12 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'sla', 'slaTimeline', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices and of the SLA is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices and of the SLA is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
+    // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
+    const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
+    expect([policies.defaultPolicyId.sub_type, ...policies.policies.map((p) => p.id.sub_type)]).toEqual([4, 4]);
+    expect(policies.policies.map((p) => p.name)).toEqual(['Estándar']);
   });
 
   it('has exactly one unique index besides _id, the prefix per tenant: the customer issuer is unique in the global directory instead (ADR-0030 §3, §6)', async () => {

@@ -115,3 +115,51 @@ export class InvalidSlaSettingsError extends DomainError {
     super(`Invalid SLA settings: ${field} (${reason})`);
   }
 }
+
+/** ADR-0060: the product has no SLA policy with that id (or the id is not one). Never repeats the id. */
+export class SlaPolicyNotFoundError extends DomainError {
+  readonly code = 'SLA_POLICY_NOT_FOUND';
+  constructor() {
+    super('The product has no such SLA policy');
+  }
+}
+
+/** ADR-0060 §8.4: a policy name must have 1 to 60 characters once trimmed. Never repeats the name. */
+export class InvalidSlaPolicyNameError extends DomainError {
+  readonly code = 'INVALID_SLA_POLICY_NAME';
+  constructor() {
+    super('An SLA policy name must have 1 to 60 characters');
+  }
+}
+
+/** ADR-0060 §8.4: another policy of the product already has the name (letter case aside). Never repeats the name. */
+export class SlaPolicyNameTakenError extends DomainError {
+  readonly code = 'SLA_POLICY_NAME_TAKEN';
+  constructor() {
+    super('Another SLA policy of the product has that name');
+  }
+}
+
+/** ADR-0060 §8.5: a product keeps at most 20 SLA policies. */
+export class SlaPolicyLimitReachedError extends DomainError {
+  readonly code = 'SLA_POLICY_LIMIT_REACHED';
+  constructor() {
+    super('The product already has the most SLA policies it can keep');
+  }
+}
+
+/** ADR-0060 §8.3: the default policy is never deleted; another one is marked default first. */
+export class DefaultSlaPolicyNotDeletableError extends DomainError {
+  readonly code = 'DEFAULT_SLA_POLICY_NOT_DELETABLE';
+  constructor() {
+    super('The default SLA policy cannot be deleted');
+  }
+}
+
+/** ADR-0060 §3: the company to assign a policy to (or to read the policies of) does not exist in the organization. Same code as the company registry's. */
+export class SlaCompanyNotFoundError extends DomainError {
+  readonly code = 'COMPANY_NOT_FOUND';
+  constructor() {
+    super('The company does not exist');
+  }
+}

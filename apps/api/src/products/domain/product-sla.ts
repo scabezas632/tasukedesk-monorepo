@@ -157,20 +157,36 @@ export function parseSlaSettings(input: ProductSlaSettings): Result<ProductSlaSe
   if (!isIanaName(input.calendar.timeZone)) return Err(new InvalidSlaSettingsError('calendar', 'UNKNOWN_TIME_ZONE'));
   const calendar = BusinessCalendar.create(input.calendar);
   if (calendar.isErr()) return Err(new InvalidSlaSettingsError('calendar', calendar.unwrapErr()));
+  const targets = parseSlaTargets(input);
+  if (targets.isErr()) return targets;
+  return Ok({ enabled: input.enabled, pauseOnHold: input.pauseOnHold, calendar: storedCalendar(calendar.unwrap()), ...targets.unwrap() });
+}
+
+/** The targets of an SLA (ADR-0058 §1, §6), the part a policy of ADR-0060 owns. */
+export interface SlaTargets {
+  readonly customerTargets: CustomerSlaTargets;
+  readonly defaultLevelTargets: LevelSlaTargets;
+  readonly levelTargets: readonly LevelSlaTargetsRow[];
+}
+
+/** Validates and normalizes targets (ADR-0058 §8): whole business minutes from 1 to a year, level rows for levels from 2, each once, in level order. All or nothing. */
+export function parseSlaTargets(input: SlaTargets): Result<SlaTargets, InvalidSlaSettingsError> {
   const customerTargets = parseTargets(input.customerTargets, 'customerTargets', isCustomerTarget, copyCustomerTarget);
   if (customerTargets.isErr()) return customerTargets;
   const defaultLevelTargets = parseTargets(input.defaultLevelTargets, 'defaultLevelTargets', isLevelTarget, copyLevelTarget);
   if (defaultLevelTargets.isErr()) return defaultLevelTargets;
-  const levelTargets = parseLevelRows(input.levelTargets);
+  const levelTargets = parseLevelRows(input.levelTargets ?? []);
   if (levelTargets.isErr()) return levelTargets;
-  return Ok({
-    enabled: input.enabled,
-    pauseOnHold: input.pauseOnHold,
-    calendar: storedCalendar(calendar.unwrap()),
-    customerTargets: customerTargets.unwrap(),
-    defaultLevelTargets: defaultLevelTargets.unwrap(),
-    levelTargets: levelTargets.unwrap(),
-  });
+  return Ok({ customerTargets: customerTargets.unwrap(), defaultLevelTargets: defaultLevelTargets.unwrap(), levelTargets: levelTargets.unwrap() });
+}
+
+/** A deep copy of the targets alone, in the order the settings keep them. */
+export function copySlaTargets(targets: SlaTargets): SlaTargets {
+  return {
+    customerTargets: copyCustomerTargets(targets.customerTargets),
+    defaultLevelTargets: copyLevelTargets(targets.defaultLevelTargets),
+    levelTargets: targets.levelTargets.map((row) => ({ level: row.level, targets: copyLevelTargets(row.targets) })),
+  };
 }
 
 /** The targets of an escalation at `level`: its row, else the default; `undefined` for the help desk level, which has the customer's targets. */

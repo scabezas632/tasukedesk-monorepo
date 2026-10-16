@@ -9,11 +9,12 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import type { StoredCustomerIdentity } from '../../domain/product.js';
-import { copySlaSettings, copySlaTimeline } from '../../domain/product-sla.js';
+import { copySlaSettings, copySlaTargets, copySlaTimeline } from '../../domain/product-sla.js';
 import type { ProductSlaSettings } from '../../domain/product-sla.js';
+import type { SlaPolicySet } from '../../domain/sla-policy.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
-import type { ProductDoc, SlaDoc } from './product.schema.js';
+import type { ProductDoc, SlaDoc, SlaPoliciesDoc } from './product.schema.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
@@ -34,6 +35,12 @@ const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCust
  */
 const slaOf = (doc: SlaDoc | null | undefined): ProductSlaSettings | null => (doc === null || doc === undefined ? null : copySlaSettings(doc));
 const slaDocOf = (sla: ProductSlaSettings | null): SlaDoc | null => (sla === null ? null : copySlaSettings(sla));
+
+/** ADR-0060: the policies as stored (ids as BSON UUIDs, targets in the domain's normalized shape), `null` for a product stored before them. */
+const slaPoliciesOf = (doc: SlaPoliciesDoc | null | undefined): SlaPolicySet | null =>
+  doc === null || doc === undefined ? null : { defaultPolicyId: fromBinary(doc.defaultPolicyId), policies: doc.policies.map((p) => ({ id: fromBinary(p.id), name: p.name, ...copySlaTargets(p) })) };
+const slaPoliciesDocOf = (set: SlaPolicySet | null): SlaPoliciesDoc | null =>
+  set === null ? null : { defaultPolicyId: toBinary(set.defaultPolicyId), policies: set.policies.map((p) => ({ id: toBinary(p.id), name: p.name, ...copySlaTargets(p) })) };
 
 export class MongoProductRepository implements ProductRepository {
   constructor(
@@ -65,6 +72,7 @@ export class MongoProductRepository implements ProductRepository {
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
+      slaPolicies: slaPoliciesOf(doc.slaPolicies),
     }));
   }
 
@@ -76,7 +84,7 @@ export class MongoProductRepository implements ProductRepository {
         const saved = await this.writer.saveAggregate(this.products, product, {
           aggregateType: 'Product',
           // jwksUri null and publicKeys [] are written, never left out: an update that left a field out would keep the other key source.
-          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement }, escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice }, sla: slaDocOf(s.sla), slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline) },
+          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings }, acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement }, escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice }, sla: slaDocOf(s.sla), slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline), slaPolicies: slaPoliciesDocOf(s.slaPolicies) },
         });
         if (saved.isErr()) return saved;
         const recorded = await this.directory.recordProduct({

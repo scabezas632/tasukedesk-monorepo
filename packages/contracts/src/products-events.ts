@@ -26,4 +26,12 @@ export const productsEventSchemas = {
   'products.escalation-notice-configured': z.strictObject({ productId: id }),
   /** ADR-0058: a PRODUCT_ADMIN changed the SLA of the product (on/off, calendar, targets, ON_HOLD pause): that it changed, never what it is. */
   'products.sla-configured': z.strictObject({ productId: id }),
+  /** ADR-0060: SLA policies of a product. Ids only: the name of a policy and its targets are configuration the audit trail does not keep. */
+  'products.sla-policy-created': z.strictObject({ productId: id, policyId: id }),
+  'products.sla-policy-updated': z.strictObject({ productId: id, policyId: id }),
+  /** §8.2: the companies assigned to it fall back to `defaultPolicyId`. */
+  'products.sla-policy-deleted': z.strictObject({ productId: id, policyId: id, defaultPolicyId: id }),
+  'products.default-sla-policy-changed': z.strictObject({ productId: id, policyId: id, previousPolicyId: id }),
+  /** §3: a company of the organization is assigned a policy of the product; `policyId` null clears the assignment (the default applies). Ids only (golden rule 7). */
+  'products.company-sla-policy-assigned': z.strictObject({ productId: id, companyId: id, policyId: id.nullable() }),
 } as const;

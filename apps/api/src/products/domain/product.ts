@@ -14,9 +14,13 @@ import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-no
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
-import type { InvalidSlaSettingsError } from './product.errors.js';
-import { copySlaSettings, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, unconfiguredSlaSettings } from './product-sla.js';
+import { DefaultSlaPolicyNotDeletableError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
+import type { InvalidSlaPolicyNameError, InvalidSlaSettingsError } from './product.errors.js';
+import { copySlaSettings, copySlaTargets, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, parseSlaTargets, unconfiguredSlaSettings } from './product-sla.js';
 import type { ProductSlaSettings, SlaTimeline } from './product-sla.js';
+import { copySlaPolicySet, initialSlaPolicySet, MAX_SLA_POLICIES, parseSlaPolicyName, slaPolicyNameKey } from './sla-policy.js';
+import type { SlaPolicy, SlaPolicySet, SlaPolicyTargets } from './sla-policy.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -40,6 +44,17 @@ export interface ProductSnapshot {
   sla: ProductSlaSettings | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; `null` for a product stored before it (none of either). */
   slaTimeline: SlaTimeline | null;
+  /**
+   * ADR-0060: the named SLA policies (targets only) and the default one. `null` for a product stored before ADR-0060: its targets read as one default policy
+   * «Estándar» whose id is the product's (§8.1), written as such by the next save. While it is set, the targets of `sla` are the default policy's.
+   */
+  slaPolicies: SlaPolicySet | null;
+}
+
+/** ADR-0060: what a PRODUCT_ADMIN sets on a policy: its name and its targets. */
+export interface SlaPolicyInput {
+  readonly name: string;
+  readonly targets: SlaPolicyTargets;
 }
 
 /** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
@@ -68,6 +83,11 @@ export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
+export const SLA_POLICY_CREATED = 'products.sla-policy-created';
+export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
+export const SLA_POLICY_DELETED = 'products.sla-policy-deleted';
+export const DEFAULT_SLA_POLICY_CHANGED = 'products.default-sla-policy-changed';
+export const COMPANY_SLA_POLICY_ASSIGNED = 'products.company-sla-policy-assigned';
 
 /** Kept for tickets that have no product yet (triage, ADR-0018): no product may take it. */
 export const RESERVED_PREFIX = 'TRI';
@@ -93,7 +113,10 @@ export class Product extends AggregateRoot<string> {
     // ADR-0058 §8: a new product is born with its SLA ON, the default targets and hours, in the zone its creator chose.
     const sla = defaultSlaSettings(input.timeZone, true);
     if (sla.isErr()) return Err(new InvalidProductDataError('timeZone'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] } });
+    const id = ctx.nextId();
+    // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
+    const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -103,8 +126,9 @@ export class Product extends AggregateRoot<string> {
    * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla' | 'slaTimeline'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
+      readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
       readonly replySettings?: ReplySettings | null;
       readonly acknowledgement?: AcknowledgementSettings | null;
@@ -119,7 +143,13 @@ export class Product extends AggregateRoot<string> {
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
+      slaPolicies: snapshot.slaPolicies === null || snapshot.slaPolicies === undefined ? null : copySlaPolicySet(snapshot.slaPolicies),
     });
+  }
+
+  /** The name an administrator gave the product: configuration, not personal data. */
+  get name(): string {
+    return this.state.name;
   }
 
   /** An inactive product takes no tickets and authenticates no customers. */
@@ -195,9 +225,13 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The SLA of the product (ADR-0058); for a product that never stored one, the defaults OFF over a placeholder zone (no clock runs on it). */
+  /**
+   * The SLA of the product (ADR-0058); for a product that never stored one, the defaults OFF over a placeholder zone (no clock runs on it). Since ADR-0060 its
+   * targets are the default policy's: what `GET /sla` reads and the clocks of a ticket without a company use.
+   */
   get sla(): ProductSlaSettings {
-    return copySlaSettings(this.state.sla ?? unconfiguredSlaSettings());
+    const base = this.state.sla ?? unconfiguredSlaSettings();
+    return copySlaSettings({ ...base, ...this.defaultPolicy() });
   }
 
   /**
@@ -211,7 +245,10 @@ export class Product extends AggregateRoot<string> {
     // Both are normalized the same way (every key built in one order), so equal text is the same configuration.
     if (this.state.sla !== null && JSON.stringify(this.state.sla) === JSON.stringify(next)) return Ok(undefined);
     const slaTimeline = nextSlaTimeline(this.slaTimeline, this.sla, next, this.state.sla !== null, ctx.now);
-    this.state = { ...this.state, sla: next, slaTimeline };
+    // ADR-0060: the targets of the SLA are the default policy's, so replacing them replaces that policy's targets (the other policies keep theirs).
+    const set = this.slaPolicies;
+    const policies = set.policies.map((policy) => (policy.id === set.defaultPolicyId ? { id: policy.id, name: policy.name, ...copySlaTargets(next) } : policy));
+    this.state = { ...this.state, sla: next, slaTimeline, slaPolicies: { defaultPolicyId: set.defaultPolicyId, policies } };
     this.record(eventOf(SLA_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
   }
@@ -219,6 +256,100 @@ export class Product extends AggregateRoot<string> {
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; none of either for a product stored before. */
   get slaTimeline(): SlaTimeline {
     return copySlaTimeline(this.state.slaTimeline ?? NO_SLA_TIMELINE);
+  }
+
+  /** ADR-0060: the SLA policies of the product, in the order they were created, and the default one; for a product stored before them, its targets as «Estándar» (§8.1). */
+  get slaPolicies(): SlaPolicySet {
+    return copySlaPolicySet(this.state.slaPolicies ?? initialSlaPolicySet(this.id, this.state.sla ?? unconfiguredSlaSettings()));
+  }
+
+  /** ADR-0060 §3, §8.2: the policy `policyId` names, or the default one when it names none of the product's (none assigned, or a policy deleted since). */
+  effectiveSlaPolicy(policyId: string | null): SlaPolicy {
+    const set = this.slaPolicies;
+    const id = policyId === null ? undefined : canonicalUuid(policyId);
+    return set.policies.find((policy) => policy.id === id) ?? this.defaultPolicy();
+  }
+
+  /** ADR-0060 §1, §8.4, §8.5: a new policy, not default, with a name no other policy of the product has and valid targets. All or nothing; the event carries ids only. */
+  createSlaPolicy(input: SlaPolicyInput, ctx: DomainContext): Result<string, InvalidSlaPolicyNameError | SlaPolicyNameTakenError | SlaPolicyLimitReachedError | InvalidSlaSettingsError> {
+    const set = this.slaPolicies;
+    if (set.policies.length >= MAX_SLA_POLICIES) return Err(new SlaPolicyLimitReachedError());
+    const decided = this.decidePolicy(input, null);
+    if (decided.isErr()) return decided;
+    const policy: SlaPolicy = { id: ctx.nextId(), ...decided.unwrap() };
+    this.state = { ...this.state, slaPolicies: { defaultPolicyId: set.defaultPolicyId, policies: [...set.policies, policy] } };
+    this.record(eventOf(SLA_POLICY_CREATED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, policyId: policy.id }, ctx));
+    return Ok(policy.id);
+  }
+
+  /** ADR-0060 §6: renames a policy and replaces its targets. Idempotent. Running clocks keep the targets they started with (§4): this only says what later clocks take. */
+  updateSlaPolicy(policyId: string, input: SlaPolicyInput, ctx: DomainContext): Result<void, SlaPolicyNotFoundError | InvalidSlaPolicyNameError | SlaPolicyNameTakenError | InvalidSlaSettingsError> {
+    const set = this.slaPolicies;
+    const current = this.policyOf(policyId);
+    if (current === undefined) return Err(new SlaPolicyNotFoundError());
+    const decided = this.decidePolicy(input, current.id);
+    if (decided.isErr()) return decided;
+    const next: SlaPolicy = { id: current.id, ...decided.unwrap() };
+    if (JSON.stringify(next) === JSON.stringify(current)) return Ok(undefined);
+    this.state = { ...this.state, slaPolicies: { defaultPolicyId: set.defaultPolicyId, policies: set.policies.map((policy) => (policy.id === next.id ? next : policy)) } };
+    this.record(eventOf(SLA_POLICY_UPDATED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, policyId: next.id }, ctx));
+    return Ok(undefined);
+  }
+
+  /** ADR-0060 §8.2, §8.3: removes a policy that is not the default. Its companies fall back to the default policy (the reads resolve a deleted policy to it). */
+  deleteSlaPolicy(policyId: string, ctx: DomainContext): Result<void, SlaPolicyNotFoundError | DefaultSlaPolicyNotDeletableError> {
+    const set = this.slaPolicies;
+    const policy = this.policyOf(policyId);
+    if (policy === undefined) return Err(new SlaPolicyNotFoundError());
+    if (policy.id === set.defaultPolicyId) return Err(new DefaultSlaPolicyNotDeletableError());
+    this.state = { ...this.state, slaPolicies: { defaultPolicyId: set.defaultPolicyId, policies: set.policies.filter((p) => p.id !== policy.id) } };
+    this.record(eventOf(SLA_POLICY_DELETED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, policyId: policy.id, defaultPolicyId: set.defaultPolicyId }, ctx));
+    return Ok(undefined);
+  }
+
+  /** ADR-0060 §1, §8.7: marks a policy as the default one (exactly one is). Idempotent. It applies to the companies with no assignment, for the clocks that start after. */
+  setDefaultSlaPolicy(policyId: string, ctx: DomainContext): Result<void, SlaPolicyNotFoundError> {
+    const set = this.slaPolicies;
+    const policy = this.policyOf(policyId);
+    if (policy === undefined) return Err(new SlaPolicyNotFoundError());
+    if (policy.id === set.defaultPolicyId) return Ok(undefined);
+    this.state = { ...this.state, slaPolicies: { defaultPolicyId: policy.id, policies: set.policies } };
+    this.record(eventOf(DEFAULT_SLA_POLICY_CHANGED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, policyId: policy.id, previousPolicyId: set.defaultPolicyId }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0060 §3: the product decides that a company is assigned one of its policies (`null`: none, so the default applies) and records it with ids only (§7).
+   * The assignment itself is kept apart from the product (companies are many); recording it here moves the product's version, so it never races a deletion.
+   */
+  assignCompanySlaPolicy(companyId: string, policyId: string | null, ctx: DomainContext): Result<void, SlaPolicyNotFoundError> {
+    const policy = policyId === null ? null : this.policyOf(policyId);
+    if (policy === undefined) return Err(new SlaPolicyNotFoundError());
+    this.record(eventOf(COMPANY_SLA_POLICY_ASSIGNED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, companyId, policyId: policy?.id ?? null }, ctx));
+    return Ok(undefined);
+  }
+
+  private policyOf(policyId: string): SlaPolicy | undefined {
+    const id = canonicalUuid(policyId);
+    return id === undefined ? undefined : this.slaPolicies.policies.find((policy) => policy.id === id);
+  }
+
+  private defaultPolicy(): SlaPolicy {
+    const set = this.slaPolicies;
+    const policy = set.policies.find((p) => p.id === set.defaultPolicyId);
+    if (policy === undefined) throw new Error('The default SLA policy of a product is not one of its policies');
+    return policy;
+  }
+
+  /** The name and targets of a policy as stored, with the name free among the OTHER policies of the product (`self`, when it renames itself). */
+  private decidePolicy(input: SlaPolicyInput, self: string | null): Result<Omit<SlaPolicy, 'id'>, InvalidSlaPolicyNameError | SlaPolicyNameTakenError | InvalidSlaSettingsError> {
+    const name = parseSlaPolicyName(input.name);
+    if (name.isErr()) return name;
+    const key = slaPolicyNameKey(name.unwrap());
+    if (this.slaPolicies.policies.some((policy) => policy.id !== self && slaPolicyNameKey(policy.name) === key)) return Err(new SlaPolicyNameTakenError());
+    const targets = parseSlaTargets(input.targets);
+    if (targets.isErr()) return targets;
+    return Ok({ name: name.unwrap(), ...targets.unwrap() });
   }
 
   get customerIdentity(): CustomerIdentity | null {
@@ -248,6 +379,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : copySlaSettings(this.state.sla), slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline) };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : this.sla, slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline), slaPolicies: this.state.slaPolicies === null ? null : copySlaPolicySet(this.state.slaPolicies) };
   }
 }

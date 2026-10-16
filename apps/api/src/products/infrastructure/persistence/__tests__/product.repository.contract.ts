@@ -85,6 +85,21 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(legacy)).slaTimeline).toEqual({ enabledAt: null, calendarHistory: [] });
     });
 
+    it('persists the SLA policies (ADR-0060) and the default one, and reads a product stored before them as one «Estándar» policy with its targets', async () => {
+      const product = aProduct('IBU');
+      const premium = { ...product.sla, customerTargets: { ...product.sla.customerTargets, URGENT: { firstResponseMinutes: 15, resolutionMinutes: 120 } }, levelTargets: [{ level: 3, targets: product.sla.defaultLevelTargets }] };
+      const id = expectOk(product.createSlaPolicy({ name: 'Premium', targets: premium }, ctx));
+      expectOk(product.setDefaultSlaPolicy(id, ctx));
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).slaPolicies).toEqual(product.slaPolicies);
+      expect((await stored(product)).sla.customerTargets).toEqual(premium.customerTargets);
+
+      const legacy = Product.fromSnapshot({ ...aProduct('FIN').toSnapshot(), sla: premium, slaPolicies: null });
+      expectOk(await world.repository.save(legacy));
+      expect((await stored(legacy)).toSnapshot().slaPolicies).toBeNull();
+      expect((await stored(legacy)).slaPolicies).toEqual({ defaultPolicyId: legacy.id, policies: [{ id: legacy.id, name: 'Estándar', customerTargets: premium.customerTargets, defaultLevelTargets: premium.defaultLevelTargets, levelTargets: premium.levelTargets }] });
+    });
+
     it('round-trips every member of the SLA, each one away from its default, so a member the mapping drops shows', async () => {
       const product = aProduct('IBU');
       const shifted = <T extends object>(targets: T, by: number): T =>
