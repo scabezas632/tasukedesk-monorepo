@@ -106,4 +106,34 @@ describe('the policy of each company in the product (ADR-0060 §3)', () => {
     expect(row(wrapper, 'Acme').get('[data-part="sla-company-policy"]').text()).toBe(text(copy.default, { name: 'Estándar' }));
     wrapper.unmount();
   });
+
+  // R3: a second pick while the first assignment is on its way is never shown as if it were saved.
+  it('locks the select of a company while its assignment is on its way, so a second pick cannot be shown unsent', async () => {
+    let finish: (outcome: PolicyOutcome) => void = () => undefined;
+    const { wrapper, assign } = make();
+    assign.mockImplementation(() => new Promise<PolicyOutcome>((resolve) => (finish = resolve)));
+    await select(wrapper, 'Acme').setValue('pol-1');
+    expect(select(wrapper, 'Acme').attributes('disabled')).toBeDefined();
+    await select(wrapper, 'Acme').setValue('pol-0');
+    expect(assign).toHaveBeenCalledTimes(1);
+    finish({ ok: false, code: 'COMPANY_NOT_FOUND' });
+    await flushPromises();
+    expect(select(wrapper, 'Acme').attributes('disabled')).toBeUndefined();
+    expect((select(wrapper, 'Acme').element as HTMLSelectElement).value).toBe('');
+    wrapper.unmount();
+  });
+
+  it('keeps the select of other companies free while one assignment is on its way', async () => {
+    const { wrapper, assign } = make();
+    assign.mockImplementation(() => new Promise<PolicyOutcome>(() => undefined));
+    await select(wrapper, 'Acme').setValue('pol-1');
+    expect(select(wrapper, 'Initech').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('explains that choosing the current default policy pins it, while the default option follows the default', () => {
+    const { wrapper } = make();
+    expect(wrapper.get('[data-part="sla-company-default-help"]').text()).toBe(text(copy.defaultHelp, { name: 'Estándar' }));
+    wrapper.unmount();
+  });
 });

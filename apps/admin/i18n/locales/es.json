@@ -1375,6 +1375,7 @@
       "companies": {
         "title": "Política de cada empresa",
         "description": "Elige la política de SLA de cada empresa de la organización en este producto. Las empresas sin una política asignada usan la política por defecto.",
+        "defaultHelp": "Elegir {name} por su nombre la deja fija para la empresa aunque después cambie la política por defecto; «Por defecto ({name})» sigue a la política que sea por defecto en cada momento.",
         "search": "Buscar empresa",
         "policyOf": "Política de {company}",
         "default": "Por defecto ({name})",

@@ -1375,6 +1375,7 @@
       "companies": {
         "title": "Policy of each company",
         "description": "Choose the SLA policy of each company of the organization in this product. Companies without an assigned policy use the default one.",
+        "defaultHelp": "Choosing {name} by its name pins it for the company even if the default policy changes later; «Default ({name})» follows whichever policy is the default at the time.",
         "search": "Search company",
         "policyOf": "Policy of {company}",
         "default": "Default ({name})",

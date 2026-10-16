@@ -6,7 +6,6 @@ import { companyPolicyRows } from '../../../utils/sla-policies';
 import type { CompanyPolicyRow, PolicyOutcome } from '../../../utils/sla-policies';
 import UiButton from '../../ui/UiButton.vue';
 import UiInput from '../../ui/UiInput.vue';
-import UiSelect from '../../ui/UiSelect.vue';
 import UiState from '../../ui/UiState.vue';
 
 /**
@@ -37,7 +36,10 @@ const defaultLabel = computed(() => t('config.sla.companies.default', { name: de
 const options = computed(() => props.policies.map((policy) => ({ value: policy.id, label: policy.name })));
 const policyName = (row: CompanyPolicyRow): string => (row.policyId === null ? defaultLabel.value : (props.policies.find((policy) => policy.id === row.policyId)?.name ?? defaultLabel.value));
 
-/** Per company: an assignment on its way, the refusal of the last one, and a revision that redraws the select with the policy it still has after a refusal. */
+/**
+ * Per company: an assignment on its way (its select is disabled meanwhile, so no pick is ever shown unsent), the refusal of the last one, and a revision that redraws the
+ * select with the policy it still has after a refusal.
+ */
 const pending = reactive(new Set<string>());
 const errors = reactive(new Map<string, string>());
 const revisions = reactive(new Map<string, number>());
@@ -71,6 +73,12 @@ async function choose(row: CompanyPolicyRow, value: string): Promise<void> {
       </h2>
       <p class="companies__note">
         {{ t('config.sla.companies.description') }}
+      </p>
+      <p
+        class="companies__note"
+        data-part="sla-company-default-help"
+      >
+        {{ t('config.sla.companies.defaultHelp', { name: defaultName }) }}
       </p>
     </header>
 
@@ -120,16 +128,29 @@ async function choose(row: CompanyPolicyRow, value: string): Promise<void> {
               class="companies__choice"
               :aria-busy="pending.has(row.id) ? 'true' : undefined"
             >
-              <UiSelect
+              <label
+                class="sr-only"
+                :for="`${id}-${row.id}`"
+              >{{ t('config.sla.companies.policyOf', { company: row.name }) }}</label>
+              <select
+                :id="`${id}-${row.id}`"
                 :key="`${row.id}-${revisions.get(row.id) ?? 0}`"
-                compact
-                hide-label
-                :label="t('config.sla.companies.policyOf', { company: row.name })"
-                :model-value="row.policyId ?? ''"
-                :placeholder="defaultLabel"
-                :options="options"
-                @update:model-value="choose(row, $event)"
-              />
+                class="companies__select"
+                :value="row.policyId ?? ''"
+                :disabled="pending.has(row.id)"
+                @change="choose(row, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">
+                  {{ defaultLabel }}
+                </option>
+                <option
+                  v-for="option in options"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
               <p
                 v-if="errors.has(row.id)"
                 class="companies__error"
@@ -231,7 +252,7 @@ async function choose(row: CompanyPolicyRow, value: string): Promise<void> {
   max-width: 100%;
 }
 
-.companies__choice :deep(select) {
+.companies__select {
   max-width: 100%;
 }
 
