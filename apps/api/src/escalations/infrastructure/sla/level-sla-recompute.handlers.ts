@@ -7,7 +7,7 @@ import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.
 import type { Scheduler } from '../../../shared/application/scheduler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { RECOMPUTE_LEVEL_SLA_DUE_TASK, recomputeLevelSlaDueTaskOf } from '../../application/level-sla-tasks.js';
+import { RECOMPUTE_LEVEL_SLA_DUE_TASK, recomputeLevelSlaDueFollowUpOf, recomputeLevelSlaDueTaskOf } from '../../application/level-sla-tasks.js';
 import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../../application/recompute-level-sla.js';
 
 const SLA_CONFIGURED = 'products.sla-configured';
@@ -27,7 +27,9 @@ export class LevelSlaCalendarHandler implements EventHandler {
   async handle(event: EventEnvelope): Promise<void> {
     const parsed = productsEventSchemas[SLA_CONFIGURED].safeParse(event.payload);
     if (!parsed.success) throw new PermanentHandlerError(`The payload of ${SLA_CONFIGURED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
-    await this.scheduler.schedule(recomputeLevelSlaDueTaskOf(parsed.data.productId, event.occurredAt));
+    const scheduled = await this.scheduler.schedule(recomputeLevelSlaDueTaskOf(parsed.data.productId, event.occurredAt));
+    // The task of the product was already there, maybe running past its last read of the calendar: a follow-up covers this change (R3 review).
+    if (!scheduled.created) await this.scheduler.schedule(recomputeLevelSlaDueFollowUpOf(parsed.data.productId, event.occurredAt));
   }
 }
 

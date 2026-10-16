@@ -29,15 +29,26 @@ const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope
 });
 
 describe('LevelSlaCalendarHandler (ADR-0059 §3 for the level clocks)', () => {
-  it('schedules one recompute of the level clocks per product at the instant of the event, apart from the one of ticketing', async () => {
+  it('schedules the recompute of the level clocks of the product at the instant of the event, apart from the one of ticketing', async () => {
     const scheduler = new InMemoryScheduler(new FakeIdGenerator());
     const handler = new LevelSlaCalendarHandler(scheduler);
     expect(handler.consumer).toBe('escalations-sla-calendar');
     expect(handler.eventTypes).toEqual(['products.sla-configured']);
     await handler.handle(envelope('products.sla-configured', { productId: PRODUCT }));
-    await handler.handle({ ...envelope('products.sla-configured', { productId: PRODUCT }), id: 'e-2' });
     expect(scheduler.tasks.map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
       [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:00:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}`],
+    ]);
+  });
+
+  it('schedules a follow-up when the product task is already there, which may be running past its last read of the calendar (R3 review)', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new LevelSlaCalendarHandler(scheduler);
+    await handler.handle(envelope('products.sla-configured', { productId: PRODUCT }));
+    await handler.handle({ ...envelope('products.sla-configured', { productId: PRODUCT }), id: 'e-2', occurredAt: new Date('2026-10-15T12:05:00.000Z') });
+    await handler.handle({ ...envelope('products.sla-configured', { productId: PRODUCT }), id: 'e-3', occurredAt: new Date('2026-10-15T12:06:00.000Z') });
+    expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
+      [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:00:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}`],
+      [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:05:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}:follow-up`],
     ]);
   });
 

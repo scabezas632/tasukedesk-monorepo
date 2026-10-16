@@ -13,3 +13,13 @@ export const recomputeLevelSlaDueTaskOf = (productId: string, runAt: Date): Sche
   runAt,
   dedupeKey: `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${productId}`,
 });
+
+/**
+ * R3 review: the same recompute under a second key, scheduled when the first one is already there. That one may be RUNNING past its last read of the calendar,
+ * and a change committed then would be deduplicated against it and lost; the follow-up reads the newest calendar when it runs. At most one of each per product:
+ * when both are there, one of them is still pending and covers the change. Idempotent, so an extra run changes nothing.
+ */
+export const recomputeLevelSlaDueFollowUpOf = (productId: string, runAt: Date): ScheduleTask => ({
+  ...recomputeLevelSlaDueTaskOf(productId, runAt),
+  dedupeKey: `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${productId}:follow-up`,
+});
