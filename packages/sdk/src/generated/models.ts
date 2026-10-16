@@ -350,6 +350,7 @@ export const ReplyFailureReason = {
   RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
   ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
+  BOUNCED: 'BOUNCED',
 } as const;
 
 export type DeliveryStatus = typeof DeliveryStatus[keyof typeof DeliveryStatus];

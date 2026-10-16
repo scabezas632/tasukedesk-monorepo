@@ -5048,7 +5048,8 @@
           "MESSAGE_REJECTED",
           "RETRIES_EXHAUSTED",
           "ATTACHMENTS_NOT_CLEARED",
-          "MAILBOX_READ_ONLY"
+          "MAILBOX_READ_ONLY",
+          "BOUNCED"
         ],
         "type": "string"
       },
