@@ -42,7 +42,21 @@ describe('problemDetailsSchema', () => {
     expect(problemDetailsSchema.parse(generic)).toEqual(generic);
   });
 
+  it('accepts the field and reason members of a field-scoped refusal', () => {
+    const scoped = { ...validProblem, code: 'INVALID_SLA_SETTINGS', field: 'calendar', reason: 'INVALID_HOLIDAY' };
+    expect(problemDetailsSchema.parse(scoped)).toEqual(scoped);
+  });
+
+  it('accepts a field without a reason', () => {
+    const scoped = { ...validProblem, code: 'INVALID_PRODUCT_DATA', field: 'timeZone' };
+    expect(problemDetailsSchema.parse(scoped)).toEqual(scoped);
+  });
+
   it.each([
+    ['a field that is not a name', { ...validProblem, field: 'time zone' }],
+    ['a field that looks like a value', { ...validProblem, field: 'ana@example.com' }],
+    ['an empty field', { ...validProblem, field: '' }],
+    ['a reason that is not a code', { ...validProblem, field: 'calendar', reason: 'Invalid holiday' }],
     ['a missing title', { ...validProblem, title: undefined }],
     ['a missing instance', { ...validProblem, instance: undefined }],
     ['a non-integer status', { ...validProblem, status: 403.5 }],
