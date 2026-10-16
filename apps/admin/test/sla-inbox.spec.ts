@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { message } from './support/messages';
-import { seedWorkspace, signIn } from './support/seed';
+import { agentClient, seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
 
@@ -89,11 +89,11 @@ test.describe('the SLA in the inbox', () => {
   });
 
   // ADR-0058 §3: on an escalated ticket the agent marks the reply that waits for the customer, and the mark travels through the BFF with the reply.
-  test('a reply marked «Esperar respuesta del cliente» on an escalated ticket carries the mark @critical', async ({ page }) => {
+  test('a reply marked «Esperar respuesta del cliente» on an escalated ticket carries the mark, and goes without it once the API refuses it @critical', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     const ticket = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
-    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla la exportación', summary: 'El archivo sale vacío' });
+    const { escalationId } = await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla la exportación', summary: 'El archivo sale vacío' });
     await signIn(page, world.agent);
     await page.goto(`/inbox/${ticket.id}`);
     const composer = page.locator('[data-part="reply-composer"]');
@@ -109,5 +109,23 @@ test.describe('the SLA in the inbox', () => {
     expect((await request.response())?.ok(), 'the API took the marked reply').toBe(true);
     await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.replyScheduled') })).toBeVisible();
     await expect(mark).not.toBeChecked(); // the next reply starts without it
+
+    await test.step('the escalation closes meanwhile: the API refuses the mark, and the agent sends the same text without it', async () => {
+      const specialist = await agentClient(tomas.subject, tomas.email);
+      await specialist.escalationsTake(escalationId);
+      await specialist.escalationsResolve(escalationId, { resolution: 'Exportación corregida' });
+      await mark.check(); // the panel has not read the escalations again yet
+      await composer.getByRole('textbox', { name: message('tickets.replyComposer.heading') }).fill('Ya quedó corregido');
+      const refused = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/tickets/${ticket.id}/replies`);
+      await composer.locator('[data-part="send-reply"]').click();
+      expect((await refused).status()).toBe(409);
+      await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: message('errors.REPLY_MARK_NOT_APPLICABLE') })).toBeVisible();
+      await mark.uncheck();
+      const resent = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === `/api/tickets/${ticket.id}/replies`);
+      await composer.locator('[data-part="send-reply"]').click();
+      const again = await resent;
+      expect(again.postDataJSON()).toEqual({ body: 'Ya quedó corregido' });
+      expect((await again.response())?.ok(), 'the API took the reply without the mark').toBe(true);
+    });
   });
 });

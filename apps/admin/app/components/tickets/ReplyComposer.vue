@@ -31,7 +31,8 @@ const sent = ref(false);
 watch(() => props.busy, (busy) => {
   if (!busy) sent.value = false;
 });
-watch([body, files], () => (sent.value = false));
+// A change of the mark is a new attempt too: after a refusal of the mark (REPLY_MARK_NOT_APPLICABLE) the agent unchecks it and sends the same text again.
+watch([body, files, awaitMark], () => (sent.value = false));
 
 function send(): void {
   if (blank.value || props.busy || sent.value || props.locked === true) return;

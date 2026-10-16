@@ -78,4 +78,16 @@ describe('the reply composer (ADR-0008)', () => {
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toEqual([['Hola', [], false]]);
   });
+
+  // R3-001: when the API refuses the mark (REPLY_MARK_NOT_APPLICABLE, the escalation was closed meanwhile), the agent unchecks it and sends the same text again.
+  it('sends again without the mark once it is unchecked after a refusal', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
+    await wrapper.get('textarea').setValue('¿Nos envías una captura?');
+    await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
+    await wrapper.get('form').trigger('submit');
+    await wrapper.get('[data-part="await-customer-reply"] input').setValue(false);
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['¿Nos envías una captura?', [], true], ['¿Nos envías una captura?', [], false]]);
+  });
 });
+
