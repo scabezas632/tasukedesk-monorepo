@@ -39,8 +39,9 @@ export interface EscalationDoc extends VersionedDoc {
   levelSlaDueKey?: Date;
   /**
    * R3 review: the contact and the company of the escalated ticket's snapshot (ids only), for the history of a customer or a company (ADR-0057 §4). The
-   * contact is fixed per ticket; the company follows `ticketing.ticket-company-changed`. Absent or `null` on an escalation stored before them: no history
-   * finds it (no backfill: nothing was deployed). Never in an escalation response.
+   * contact is fixed per ticket; the company follows `ticketing.ticket-company-changed`. Both ABSENT when the escalation never recorded its customer (stored
+   * before them, or opened without them): no history finds it (no backfill: nothing was deployed). Both PRESENT, each an id or `null`, once recorded: a
+   * customer without ids is still known, so a later company link reaches it. Never in an escalation response.
    */
   contactId?: Binary | null;
   companyId?: Binary | null;
@@ -162,8 +163,9 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
     levelSlaSuspended: { type: Boolean, required: false, default: false },
     levelSlaDueKey: { type: Date, required: false },
-    contactId: optionalUuid,
-    companyId: optionalUuid,
+    // No default: an absent field means "never recorded", which `null` (recorded, no id) must not be confused with.
+    contactId: { type: Schema.Types.UUID, required: false },
+    companyId: { type: Schema.Types.UUID, required: false },
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
 );

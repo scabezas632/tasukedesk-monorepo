@@ -80,10 +80,9 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
     levelSlaSuspended: doc.levelSlaSuspended === true,
   };
-  // R3 review: stored before the customer (both absent or null): none.
-  const contactId = optionalId(doc.contactId);
-  const companyId = optionalId(doc.companyId);
-  return Escalation.fromSnapshot(contactId === null && companyId === null ? snapshot : { ...snapshot, customer: { contactId, companyId } });
+  // R3 review: both fields absent is a customer never recorded (none); present, even as `null`, is a known customer, ids or not.
+  const recorded = Object.hasOwn(doc, 'contactId') || Object.hasOwn(doc, 'companyId');
+  return Escalation.fromSnapshot(recorded ? { ...snapshot, customer: { contactId: optionalId(doc.contactId), companyId: optionalId(doc.companyId) } } : snapshot);
 }
 
 function legOf(id: string, leg: EscalationDoc['legs'][number], unreadable: () => void): EscalationLeg {
@@ -135,7 +134,7 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     pii: { reason: s.reason, summary: s.summary },
     levelSlaSuspended: s.levelSlaSuspended,
     levelSlaDueKey: levelSlaDueKeyOf(s),
-    contactId: optionalBinary(s.customer?.contactId ?? null),
-    companyId: optionalBinary(s.customer?.companyId ?? null),
+    // Only once recorded (R3 review): an escalation without a customer stores neither field, so it reads back as none.
+    ...(s.customer === undefined ? {} : { contactId: optionalBinary(s.customer.contactId), companyId: optionalBinary(s.customer.companyId) }),
   };
 }

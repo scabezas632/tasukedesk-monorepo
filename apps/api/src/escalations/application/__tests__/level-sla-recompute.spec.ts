@@ -283,4 +283,14 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
     await new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET });
     expect(escalations.snapshots().map((s) => s.customer)).toEqual([{ contactId: CONTACT, companyId: COMPANY }, { contactId: CONTACT, companyId: COMPANY }]);
   });
+
+  it('links the escalation of a free-mail customer, and one recorded without ids, to the company their ticket gets later (R3 review)', async () => {
+    const opened = (customer: { contactId: string | null; companyId: string | null }) =>
+      expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday', customer }, agentCtx()));
+    expectOk(await escalations.save(opened({ contactId: '00000000-0000-7000-8000-0000000000d1', companyId: null })));
+    expectOk(await escalations.save(opened({ contactId: null, companyId: null })));
+    digests.setCompany(TICKET, COMPANY);
+    await new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET });
+    expect(escalations.snapshots().map((s) => s.customer?.companyId)).toEqual([COMPANY, COMPANY]);
+  });
 });

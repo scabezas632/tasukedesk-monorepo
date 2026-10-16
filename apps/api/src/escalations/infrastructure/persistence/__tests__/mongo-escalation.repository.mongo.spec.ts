@@ -254,9 +254,33 @@ describe('MongoEscalationRepository', () => {
         const stored = await escalations.collection.findOne({ _id: toBinary(escalation.id) });
         expect([stored?.['contactId'], stored?.['companyId']]).toEqual([toBinary(JANE), toBinary(ACME)]);
         expect((await repository.findById(escalation.id)).unwrap().toSnapshot().customer).toEqual({ contactId: JANE, companyId: ACME });
-        const older = anEscalation(OTHER_TICKET); // opened without them: stored as null, read as none
+        const older = anEscalation(OTHER_TICKET); // opened without them: nothing stored, read as none
         expectOk(await repository.save(older));
+        const olderDoc = await escalations.collection.findOne({ _id: toBinary(older.id) });
+        expect(olderDoc !== null && ('contactId' in olderDoc || 'companyId' in olderDoc)).toBe(false);
         expect((await repository.findById(older.id)).unwrap().toSnapshot().customer).toBeUndefined();
+      });
+
+      it('reads a customer recorded without ids as a known customer, not as none, so a later company link still reaches it (R3 review)', async () => {
+        const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login loop', summary: 'Cannot log in', customer: { contactId: null, companyId: null } }, ctxOf(HELPER)));
+        expectOk(await repository.save(escalation));
+        const loaded = (await repository.findById(escalation.id)).unwrap();
+        expect(loaded.toSnapshot().customer).toEqual({ contactId: null, companyId: null });
+        expect(loaded.followTicketCompany(ACME)).toBe(true);
+        expectOk(await repository.save(loaded));
+        expect((await repository.findById(escalation.id)).unwrap().toSnapshot().customer).toEqual({ contactId: null, companyId: ACME });
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME })).toEqual([TICKET]);
+      });
+
+      it('takes a free-mail customer into the history of the company their ticket is linked to later (R3 review)', async () => {
+        const escalation = ofCustomer(TICKET, JANE, null);
+        expectOk(await repository.save(escalation));
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME })).toEqual([]);
+        const loaded = (await repository.findById(escalation.id)).unwrap();
+        expect(loaded.followTicketCompany(ACME)).toBe(true);
+        expectOk(await repository.save(loaded));
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME })).toEqual([TICKET]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE })).toEqual([TICKET]);
       });
 
       it('answers, by team, product and customer, every ticket an escalation took to a team on any leg, each once (B8, R3 review)', async () => {
