@@ -69,6 +69,7 @@ export class OutboxMapper {
       correlationId: doc.correlationId,
       causationId: doc.causationId,
       payload,
+      ...(doc.ticketSequence === undefined || doc.ticketSequence === null ? {} : { ticketSequence: Object.fromEntries(doc.ticketSequence.map((entry) => [fromBinary(entry.ticketId), entry.number])) }),
     };
   }
 }

@@ -21,4 +21,9 @@ export interface EventEnvelope<TPayload = Record<string, unknown>> {
   readonly correlationId: string;
   readonly causationId: string;
   readonly payload: TPayload;
+  /**
+   * D32: the number of this event in the thread of each ticket it concerns (ticket id → number, from 1, no gaps), given in the transaction that recorded it.
+   * Only on the events a ticket's thread tells (`TICKET_THREAD_EVENT_TYPES`); metadata of the envelope, never part of a payload contract.
+   */
+  readonly ticketSequence?: Readonly<Record<string, number>>;
 }

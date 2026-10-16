@@ -9,6 +9,7 @@ import type { Result } from '../../kernel/result.js';
 import { isDuplicateKeyOn } from './mongo-errors.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
+import type { OutboxSequencer } from './ticket-event-sequencer.js';
 import { readyFor } from './tenant-models.js';
 import { TenantIsolationError, TenantScopedCollection } from './tenant-scoped-collection.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
@@ -94,6 +95,8 @@ export class AggregateWriter implements EventRecorder {
     private readonly outbox: Model<OutboxDoc>,
     private readonly mapper: OutboxMapper,
     private readonly tenants?: Pick<TenantContext, 'current'>,
+    /** D32: numbers the events of a ticket's thread inside the unit of work that writes them. The app always wires it; a test of other mechanics may leave it out. */
+    private readonly sequencer?: OutboxSequencer,
   ) {}
 
   /**
@@ -106,8 +109,7 @@ export class AggregateWriter implements EventRecorder {
     if (this.tenants !== undefined) assertEventsOf(this.tenants.current(), events);
     const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0 }));
     await this.tx.run(async (): Promise<Result<void, never>> => {
-      await readyFor(this.outbox); // the outbox of the location of the tenant in context (ADR-0030 §2)
-      await this.outbox.insertMany(outboxDocs, { ordered: true });
+      await this.insertOutbox(outboxDocs); // the outbox of the location of the tenant in context (ADR-0030 §2)
       return Ok(undefined);
     });
   }
@@ -160,10 +162,19 @@ export class AggregateWriter implements EventRecorder {
         if (matched === 0) return stale(); // nothing written yet (another tenant's document never matches)
       }
       if (outboxDocs.length > 0) {
-        await readyFor(this.outbox); // the outbox of the aggregate's location (ADR-0030 §2): the same unit of work cannot reach another
-        await this.outbox.insertMany(outboxDocs, { ordered: true });
+        await this.insertOutbox(outboxDocs); // the outbox of the aggregate's location (ADR-0030 §2): the same unit of work cannot reach another
       }
       return Ok(undefined);
     });
+  }
+
+  /**
+   * Inside the unit of work: numbers the rows of a ticket's thread (their counters change, and roll back, with this very transaction; a re-run after a
+   * transient error numbers them again from the committed counters), then inserts them in the order given.
+   */
+  private async insertOutbox(rows: readonly OutboxDoc[]): Promise<void> {
+    const numbered = this.sequencer === undefined ? rows : await this.sequencer.number(rows);
+    await readyFor(this.outbox);
+    await this.outbox.insertMany([...numbered], { ordered: true });
   }
 }

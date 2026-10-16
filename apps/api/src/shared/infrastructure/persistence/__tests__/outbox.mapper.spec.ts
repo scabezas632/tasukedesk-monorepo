@@ -6,7 +6,7 @@ import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
 import { eventOf } from '../../../kernel/event-factory.js';
 import { EventSchemaRegistry, InvalidEventPayloadError, UnregisteredEventTypeError } from '../event-schema-registry.js';
 import { OutboxMapper } from '../outbox.mapper.js';
-import { fromBinary } from '../uuid-binary.js';
+import { fromBinary, toBinary } from '../uuid-binary.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { DomainEvent } from '../../../kernel/domain-event.js';
 
@@ -74,6 +74,14 @@ describe('OutboxMapper', () => {
       causationId: 'cause-1',
       payload: { from: 'a', to: 'b' },
     });
+  });
+
+  it('hands consumers the number of the event in each ticket thread it was given at record time (D32), and none when it has none', () => {
+    const [ticketA, ticketB] = [ids.next(), ids.next()];
+    const doc = { ...mapper.toDocument(event, { aggregateVersion: 4 }), ticketSequence: [{ ticketId: toBinary(ticketA), number: 7 }, { ticketId: toBinary(ticketB), number: 1 }] };
+
+    expect(mapper.toEnvelope(doc).ticketSequence).toEqual({ [ticketA]: 7, [ticketB]: 1 });
+    expect(mapper.toEnvelope(mapper.toDocument(event, { aggregateVersion: 4 }))).not.toHaveProperty('ticketSequence');
   });
 
   it('refuses to build an envelope from a stored row whose type or payload no longer satisfies a contract', () => {

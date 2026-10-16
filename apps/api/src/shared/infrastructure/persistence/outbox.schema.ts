@@ -45,6 +45,16 @@ export interface OutboxDoc {
   /** When it was delivered. In Phase 1 that means "handled by every local handler". */
   publishedAt: Date | null;
   lastError: OutboxLastError | null;
+  /**
+   * D32: the number of this event in the thread of each ticket it concerns, given in the transaction that recorded it (`TicketEventSequencer`). Only on the
+   * events a ticket's thread tells (`TICKET_THREAD_EVENT_TYPES`); envelope metadata, never part of a payload contract.
+   */
+  ticketSequence?: TicketSequenceEntry[];
+}
+
+export interface TicketSequenceEntry {
+  ticketId: Binary;
+  number: number;
 }
 
 const ActorSchema = new Schema(
@@ -75,6 +85,7 @@ export const OutboxSchema = new Schema<OutboxDoc>(
     leaseExpiresAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
     lastError: { type: Schema.Types.Mixed, default: null },
+    ticketSequence: { type: [new Schema({ ticketId: { type: Schema.Types.UUID, required: true }, number: { type: Number, required: true } }, { _id: false })], default: undefined },
   },
   { collection: OUTBOX_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );

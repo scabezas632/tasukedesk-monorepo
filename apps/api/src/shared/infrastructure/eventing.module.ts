@@ -37,6 +37,9 @@ import { OutboxSchema } from './persistence/outbox.schema.js';
 import type { OutboxDoc } from './persistence/outbox.schema.js';
 import { TENANT_MODELS, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
 import type { TenantModels } from './persistence/tenant-models.js';
+import { TenantScopedCollection } from './persistence/tenant-scoped-collection.js';
+import { TicketEventCounterSchema, TicketEventSequencer } from './persistence/ticket-event-sequencer.js';
+import type { TicketEventCounterDoc } from './persistence/ticket-event-sequencer.js';
 import { TENANT_CONTEXT } from './tenancy/tenancy.tokens.js';
 import type { TenantContext } from './tenancy/tenant-context.js';
 import { NestAppLogger } from './nest-app-logger.js';
@@ -56,9 +59,16 @@ import { NestAppLogger } from './nest-app-logger.js';
     { provide: EVENT_HANDLER_REGISTRY, useFactory: () => new EventHandlerRegistry() },
     {
       provide: AGGREGATE_WRITER,
-      useFactory: (tx: MongoTransactionRunner, outbox: Model<OutboxDoc>, schemas: EventSchemaRegistry, tenants: TenantContext) =>
-        new AggregateWriter(tx, outbox, new OutboxMapper(schemas), tenants),
-      inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, TENANT_CONTEXT],
+      // D32: the events of a ticket's thread are numbered per ticket in the transaction that records them.
+      useFactory: (tx: MongoTransactionRunner, outbox: Model<OutboxDoc>, schemas: EventSchemaRegistry, tenants: TenantContext, models: TenantModels) =>
+        new AggregateWriter(
+          tx,
+          outbox,
+          new OutboxMapper(schemas),
+          tenants,
+          new TicketEventSequencer(new TenantScopedCollection(models.model<TicketEventCounterDoc>('TicketEventCounter', TicketEventCounterSchema), tenants)),
+        ),
+      inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, TENANT_CONTEXT, TENANT_MODELS],
     },
     // The same writer, seen through the application port: events that changed no aggregate (`EventRecorder`).
     { provide: EVENT_RECORDER, useExisting: AGGREGATE_WRITER },
