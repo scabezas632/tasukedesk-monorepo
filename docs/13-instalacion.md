@@ -432,11 +432,20 @@ La API la sirve en `GET /v1/installation/status` y `GET`/`PUT /v1/installation/g
 
 Con la instalación verificada, el administrador inicial crea el primer producto desde el panel, sin usar la API:
 **Organización › Productos › Nuevo producto**. Pide el nombre y el prefijo de los tickets (de 2 a 5 letras, como `IBU`
-en `IBU-1042`; único en la organización, no se puede cambiar después y `TRI` está reservado para el triage). La casilla
+en `IBU-1042`; único en la organización, no se puede cambiar después y `TRI` está reservado para el triage) y la zona
+horaria del producto (una zona IANA, como `America/Santiago`), la del horario laboral con el que se miden los plazos
+del SLA. La casilla
 «Ser su administrador inicial» viene marcada: quien lo crea queda como `PRODUCT_ADMIN` y miembro de la mesa de ayuda
 que el producto trae de serie, y el panel lo lleva a la configuración del producto nuevo
 ([ADR-0030 §4](adr/0030-workspace-multi-tenant.md)). Si la desmarca, el producto se crea igual y después le da el rol a
 otra persona en **Organización › Agentes**.
+
+**SLA.** Un producto nuevo nace con el SLA activado y valores por defecto: calendario de lunes a viernes de 09:00 a
+18:00 en su zona horaria, sin feriados, y metas de primera respuesta y resolución por prioridad en una política
+«Estándar». Su `PRODUCT_ADMIN` los revisa en **Producto › SLA**: en **General**, el encendido, el calendario con sus
+feriados y la pausa en revisión interna (apagada por defecto); en **Políticas**, las metas del cliente y las de cada nivel de derivación; en **Empresas**, qué política
+tiene cada empresa (las demás usan la política por defecto). Solo reciben reloj los tickets creados con el SLA
+activado, y un cambio de metas vale para los relojes que empiezan después.
 
 ### La lista de primeros pasos
 

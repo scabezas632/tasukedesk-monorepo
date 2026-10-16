@@ -52,7 +52,8 @@ la imagen). Se aplican al directorio (`tasuke_directory`) y a cada ubicación de
 
 Procedimiento:
 
-1. Leer las notas de versión de la versión nueva (pasos manuales, si los hay; no se saltean versiones que los tengan).
+1. Leer las [notas de versión](17-notas-de-version.md) de la versión nueva (pasos manuales, si los hay; no se saltean
+   versiones que los tengan). Desde 0.1.0: [Actualizar desde 0.1.0](17-notas-de-version.md#actualizar-desde-010).
 2. Respaldar la base (`sh scripts/backup.sh`) y copiar la configuración actual.
 3. Elegir la versión nueva ([16](16-versiones-y-publicacion.md)) y, si se quiere, verificar su firma
    ([16 §Verificar](16-versiones-y-publicacion.md#verificar)). Si las imágenes se construyen desde el código, construirlas

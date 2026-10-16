@@ -62,6 +62,33 @@ publica en GitHub Container Registry (GHCR):
 `latest` ni `X`, que cambian solos. `X.Y` recibe los parches de esa versión menor, útil solo si se actualiza a
 conciencia.
 
+## Integración continua
+
+El flujo de CI (`.github/workflows/ci.yml`) **no corre en cada push a `main`**: corre en cada pull request, como
+comprobación previa de cada versión (el flujo de publicación lo llama antes de publicar nada) y a mano. Para correrlo
+sobre `main` en cualquier momento:
+
+```bash
+gh workflow run ci.yml --ref main
+```
+
+Por eso, lo que llega a `main` sin pull request se verifica antes **en local, completo**: es la condición para
+integrarlo.
+
+```bash
+corepack pnpm check:boundaries
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+corepack pnpm test:e2e
+corepack pnpm turbo run generate:check   # el documento OpenAPI y el SDK coinciden con los del repositorio
+```
+
+En una versión o una ejecución a mano, la comprobación de compatibilidad de la API compara el documento OpenAPI con el
+de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre versiones publicadas;
+en una pull request, con su rama base.
+
 ## Acceso a los paquetes privados
 
 Mientras la licencia del núcleo no esté decidida ([12](12-modelo-de-producto.md#licencia)), las imágenes y el chart son

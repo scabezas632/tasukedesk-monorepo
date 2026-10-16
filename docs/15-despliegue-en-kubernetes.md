@@ -582,6 +582,12 @@ kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
 El panel llega a la API dentro del cluster; el widget y los backends de los productos no llegan a la API en este modo.
 El chart rechaza `http` fuera de `localhost` o `127.0.0.1`, y una dirección `http` con la Ingress encendida.
 
+## Primer producto y SLA
+
+Igual que en Compose ([13, «Primeros pasos»](13-instalacion.md#primeros-pasos)): el primer producto se crea desde el
+panel con su nombre, su prefijo y su zona horaria, y nace con el SLA activado y valores por defecto que su
+`PRODUCT_ADMIN` revisa en **Producto › SLA**. No hay valores del chart para esto.
+
 ## Conectar la casilla de soporte (Gmail)
 
 Los pasos en Google y en el panel son los de [13](13-instalacion.md#conectar-la-casilla-de-soporte-gmail); en
@@ -631,7 +637,9 @@ a los canales y elegirlos en el panel. En Kubernetes:
 Las migraciones de datos funcionan como en [14](14-operacion.md#actualizar) (solo hacia adelante, un candado para que
 migre una instancia a la vez, rechazo de una versión anterior). En Kubernetes las corre el Job:
 
-1. Leer las notas de versión.
+1. Leer las [notas de versión](17-notas-de-version.md). Desde 0.1.0:
+   [Actualizar desde 0.1.0](17-notas-de-version.md#actualizar-desde-010) (sin valores obligatorios nuevos; las
+   métricas, `api.metrics.*`, son opcionales y vienen apagadas).
 2. Respaldar: una instantánea a demanda en Atlas (además de la restauración continua) y anotar la hora.
 3. Elegir la versión nueva ([16](16-versiones-y-publicacion.md)) y, si se quiere, verificarla. Si las imágenes se construyen, construirlas y subirlas (paso 1).
 4. Comparar `values.yaml` del chart nuevo con el anterior (variables nuevas) y actualizar el archivo de valores.
