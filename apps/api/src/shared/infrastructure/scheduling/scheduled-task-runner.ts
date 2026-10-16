@@ -126,7 +126,8 @@ function isReadable(outcome: unknown): outcome is TaskOutcome {
  *   the task without spending an attempt. A store that cannot record an outcome leaves the claim to its lease. `FAILED` is kept and never retried.
  * - Concurrency: up to `concurrency` runs at once, each lane claiming its next task as soon as it is free.
  * - Sequences (`TaskSequence`): a claimed task whose sequence has an earlier task still pending or running is given back untouched (its attempt returned)
- *   and not claimed again in the pass until a run ends; so the tasks of one sequence run one at a time and in order, and other sequences run beside them.
+ *   and not claimed again in the pass until a run ends; so the tasks of one sequence run one at a time and in order, and other sequences run beside them. A
+ *   check that fails gives the claim back the same way (no attempt spent) before the location is skipped for the pass.
  * - Shutdown: `stop()` stops claiming, waits up to `shutdownGraceMs` for the runs in flight, then gives the lease of each one still running back (`PENDING`,
  *   due now, its attempt returned) so another runner takes it at once instead of after the lease.
  * - Logs: task id, type, attempt and the error's name and code; never the payload (golden rule 7).
@@ -245,7 +246,7 @@ export class ScheduledTaskRunner {
         for (let doc = await this.claimNext(tasks, held); doc !== null; doc = await this.claimNext(tasks, held)) {
           // Counted before the check: a run that ends while it is asked may be the one it waits for, so the task stays claimable then.
           const runsEnded = held.runsEnded;
-          if (!(await this.heldBack(tasks, doc))) return { location, tasks, doc };
+          if (!(await this.checkedHeldBack(tasks, doc))) return { location, tasks, doc };
           await this.giveBack(tasks, doc);
           held.tasks.set(idOf(doc), { id: doc._id, runsEnded });
         }
@@ -285,6 +286,20 @@ export class ScheduledTaskRunner {
       })
       .exec();
     return earlier !== null;
+  }
+
+  /**
+   * `heldBack`, but a check that fails (the store did not answer) gives the claim back first, its attempt returned: the task never ran, so it must not wait
+   * for its lease to run out nor spend a run. The fault is then rethrown, and the location is not asked again in this pass.
+   */
+  private async checkedHeldBack(tasks: Model<ScheduledTaskDoc>, doc: ScheduledTaskDoc): Promise<boolean> {
+    try {
+      return await this.heldBack(tasks, doc);
+    } catch (error) {
+      this.logger.warn(`scheduled_task_sequence_check_failed taskId=${idOf(doc)} type=${typeOf(doc)} attempt=${doc.attempts} ${describeError(error)}`);
+      await this.giveBack(tasks, doc); // when this fails too, the lease is the last resort (the attempt is then spent)
+      throw error;
+    }
   }
 
   /** A task held back by its sequence goes back as it was (pending, same `runAt`, its attempt returned): it waits, it did not run. */

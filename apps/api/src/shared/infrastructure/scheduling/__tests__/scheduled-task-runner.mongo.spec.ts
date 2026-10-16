@@ -427,6 +427,24 @@ describe('ScheduledTaskRunner', () => {
       expect(order).toEqual(['1', '2']);
       expect((await stored(first)).status).toBe(ScheduledTaskStatus.FAILED);
     });
+
+    it('gives a claimed task back with its attempt when the look for an earlier task of its sequence fails, and runs it on the next pass', async () => {
+      const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
+      register(handle);
+      const id = await inSequence('thread:t-1', '1');
+      vi.spyOn(model, 'exists').mockImplementationOnce((() => ({ exec: () => Promise.reject(Object.assign(new Error('primary stepped down'), { name: 'MongoNetworkError' })) })) as never);
+
+      expect(await makeRunner().runDue()).toBe(0);
+
+      expect(handle).not.toHaveBeenCalled();
+      // Not left RUNNING until its lease runs out, and no attempt spent: the check failed, the task never ran.
+      expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.PENDING, attempts: 0, claimedBy: null, leaseUntil: null });
+      expect(logs).toContainEqual(expect.stringMatching(/^scheduled_task_sequence_check_failed taskId=\S+ type=test\.ping attempt=1 .*error=MongoNetworkError/));
+
+      expect(await makeRunner().runDue()).toBe(1);
+      expect(handle).toHaveBeenCalledOnce();
+      expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
+    });
   });
 
   it('tells a store that could not record the outcome apart from a failed run: the run is not counted as a failure nor retried by it', async () => {
