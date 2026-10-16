@@ -47,6 +47,8 @@ export interface ScheduledTaskDoc {
   sequencePosition?: string;
   /** Runs started since the last completion or reschedule (a deferral gives its run back). */
   attempts: number;
+  /** When the current streak of `DEFERRED` runs began (`ScheduledTaskRun.deferredSince`); absent once a run answers anything else. */
+  deferredSince?: Date;
   /** Pauses in a row because the tenant's location could not be looked up; sets the backoff of the next one. Absent (0) once a lookup works. */
   locationPauses?: number;
   claimedBy: string | null;
@@ -71,6 +73,7 @@ export const ScheduledTaskSchema = new Schema<ScheduledTaskDoc>(
     sequencePosition: { type: String },
     attempts: { type: Number, required: true },
     locationPauses: { type: Number, required: false },
+    deferredSince: { type: Date, required: false },
     claimedBy: { type: String, default: null },
     leaseUntil: { type: Date, default: null },
     lastError: { type: Schema.Types.Mixed, default: null },

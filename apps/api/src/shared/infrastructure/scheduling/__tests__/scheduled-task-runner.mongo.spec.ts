@@ -247,6 +247,27 @@ describe('ScheduledTaskRunner', () => {
       }
     });
 
+    it('tells each run since when the task has been pausing, until a run that does not pause', async () => {
+      const seen: Array<Date | undefined> = [];
+      const outcomes = [() => TaskOutcome.deferred(later(1)), () => TaskOutcome.deferred(later(1)), () => TaskOutcome.retry(later(1)), () => TaskOutcome.deferred(later(1)), () => TaskOutcome.completed()];
+      register((run) => {
+        seen.push(run.deferredSince);
+        return Promise.resolve((outcomes.shift() ?? TaskOutcome.completed)());
+      });
+      const id = await due();
+      const starts: Date[] = [];
+
+      for (let run = 0; run < 5; run += 1) {
+        starts.push(clock.now());
+        await makeRunner().runDue();
+        clock.advance({ seconds: 1 });
+      }
+
+      // Paused at the first run and again at the second: both pauses count from the first. A retry ends the streak; the next pause starts a new one.
+      expect(seen).toEqual([undefined, starts[0], starts[0], undefined, starts[3]]);
+      expect(await stored(id)).not.toHaveProperty('deferredSince');
+    });
+
     it('still counts the failures around the pauses', async () => {
       // Each run answers in turn, at the instant of that run: due again only after the clock moves.
       const outcomes = [() => TaskOutcome.retry(), () => TaskOutcome.deferred(later(1)), () => TaskOutcome.deferred(later(1)), () => TaskOutcome.retry()];

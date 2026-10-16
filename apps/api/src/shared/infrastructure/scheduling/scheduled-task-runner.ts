@@ -338,7 +338,7 @@ export class ScheduledTaskRunner {
     let ran: { readonly outcome: unknown } | { readonly failure: unknown };
     const started = this.clock.now().getTime();
     try {
-      ran = { outcome: await this.tenants.run(tenantId, () => handler.handle({ id, type: doc.type, tenantId, payload: doc.payload, attempt: doc.attempts, runAt: doc.runAt })) };
+      ran = { outcome: await this.tenants.run(tenantId, () => handler.handle({ id, type: doc.type, tenantId, payload: doc.payload, attempt: doc.attempts, runAt: doc.runAt, ...(doc.deferredSince == null ? {} : { deferredSince: doc.deferredSince }) })) };
     } catch (error) {
       ran = { failure: error };
     } finally {
@@ -368,20 +368,23 @@ export class ScheduledTaskRunner {
         const now = this.clock.now();
         await this.update(claimed, {
           $set: { status: ScheduledTaskStatus.COMPLETED, finishedAt: now, purgeAt: new Date(now.getTime() + FINISHED_TASK_RETENTION_MS), leaseUntil: null, lastError: null },
-          $unset: { dedupeKey: '' },
+          $unset: { dedupeKey: '', deferredSince: '' },
         });
         this.count(claimed, 'COMPLETED');
         this.logger.debug(`scheduled_task_completed ${this.describe(claimed)}`);
         return;
       }
       case 'RESCHEDULED':
-        await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.runAt, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null } });
+        await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.runAt, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null }, $unset: { deferredSince: '' } });
         this.count(claimed, 'RESCHEDULED');
         this.logger.debug(`scheduled_task_rescheduled ${this.describe(claimed)}`);
         return;
       case 'DEFERRED':
-        // A pause gives its attempt back: a disconnected mailbox waits instead of burning its retries.
-        await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1 } });
+        // A pause gives its attempt back: a disconnected mailbox waits instead of burning its retries. The first pause of a streak marks when it began.
+        await this.update(claimed, {
+          $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.until, claimedBy: null, leaseUntil: null, deferredSince: claimed.doc.deferredSince ?? this.clock.now() },
+          $inc: { attempts: -1 },
+        });
         this.count(claimed, 'DEFERRED');
         this.logger.log(`scheduled_task_deferred ${this.describe(claimed)}`);
         return;
@@ -393,14 +396,14 @@ export class ScheduledTaskRunner {
   private async retryOrFail(claimed: Claimed, policy: RetryPolicy, error: ScheduledTaskError, at?: Date): Promise<void> {
     const decision = decideRetry(policy, claimed.doc.attempts, this.clock.now(), at);
     if (decision.kind === 'GIVE_UP') return this.fail(claimed, error);
-    await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: decision.runAt, lastError: error, claimedBy: null, leaseUntil: null } });
+    await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: decision.runAt, lastError: error, claimedBy: null, leaseUntil: null }, $unset: { deferredSince: '' } });
     this.count(claimed, 'RETRY');
     this.logger.warn(`scheduled_task_retry_scheduled ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 
   /** `FAILED` is terminal and kept (alert on it); its dedupe key is free again. Only ids and the classification are logged and stored. */
   private async fail(claimed: Claimed, error: ScheduledTaskError): Promise<void> {
-    await this.update(claimed, { $set: { status: ScheduledTaskStatus.FAILED, finishedAt: this.clock.now(), lastError: error, leaseUntil: null }, $unset: { dedupeKey: '' } });
+    await this.update(claimed, { $set: { status: ScheduledTaskStatus.FAILED, finishedAt: this.clock.now(), lastError: error, leaseUntil: null }, $unset: { dedupeKey: '', deferredSince: '' } });
     this.count(claimed, 'FAILED');
     this.logger.error(`scheduled_task_failed ${this.describe(claimed)} ${errorSuffix(error)}`);
   }

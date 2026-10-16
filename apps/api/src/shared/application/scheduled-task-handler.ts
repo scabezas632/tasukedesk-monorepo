@@ -64,6 +64,11 @@ export interface ScheduledTaskRun<P extends TaskPayload = TaskPayload> {
   readonly attempt: number;
   /** When the task was due. */
   readonly runAt: Date;
+  /**
+   * When the task began pausing, if the runs before this one in a row all answered `DEFERRED`: the start of a wait the handler bounds itself (a Slack post
+   * waiting for the earlier updates of its thread). Absent for a task that did not pause last time; any other outcome ends the streak.
+   */
+  readonly deferredSince?: Date;
 }
 
 /**
