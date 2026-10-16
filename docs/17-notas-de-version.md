@@ -12,6 +12,154 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## v0.2.0 (sin publicar)
+
+Lo que ya está en `main` para la próxima versión. No tiene fecha ni artefactos todavía: las imágenes y el chart los
+publicará el flujo de publicación al subir la etiqueta `v0.2.0` ([Versiones y publicación](16-versiones-y-publicacion.md)),
+y esta sección se completará entonces con sus referencias.
+
+### Qué trae
+
+**Derivaciones**
+
+- La mesa de ayuda **deriva** un ticket a un equipo especialista del mismo producto, con motivo y resumen, desde las
+  acciones del ticket en el panel o desde Slack. Mientras haya derivaciones abiertas, el ticket queda «En revisión
+  interna»; el cliente sigue viendo «En curso».
+- El equipo destino **toma**, **solicita información**, **resuelve**, **devuelve** (con motivo) o **redirige** (con
+  motivo, a otro equipo especialista del producto; hasta 2 redirecciones por derivación). Resolver lo puede hacer quien
+  la tomó o un supervisor del equipo destino. La mesa de ayuda **responde a la derivación** cuando se le pide
+  información. Al cerrarse la última derivación, el ticket pasa a «Pendiente de comunicar» si alguna se resolvió, o a
+  «En progreso» si todas se devolvieron.
+- **Notas de la derivación desde los dos lados**: las escriben la mesa de ayuda dueña del ticket y el equipo destino
+  mientras está abierta. Son internas y nunca llegan al cliente.
+- El especialista ve el ticket derivado y su conversación **en solo lectura** y sin el correo ni el teléfono del
+  cliente; nunca responde al cliente.
+- **Cola de cada equipo** (Derivaciones) y **«Mis derivaciones»** para la mesa de ayuda: las derivaciones abiertas de
+  los tickets asignados al agente o, con un filtro, de todos los tickets de sus equipos de mesa de ayuda.
+- Avisos en la campana para el agente asignado al ticket cuando se pide información, se resuelve o se devuelve una
+  derivación.
+- **Aviso al cliente al derivar** (opcional, apagado por defecto): una plantilla por producto en **Producto ›
+  Respuestas**, con solo tres campos permitidos (número del ticket, nombre del producto y nombre de pila del contacto) y
+  nunca datos de la derivación. Sale solo para tickets de correo, como mucho uno por ventana de derivación y nunca dos
+  en 24 horas para el mismo ticket, 5 minutos después de derivar.
+
+**Slack**
+
+- Integración opcional: el panel sigue siendo el espacio de trabajo completo. La instalación se conecta con una app
+  propia creada desde un manifiesto y una conexión saliente (Socket Mode): no hace falta exponer ninguna URL pública
+  ([Instalación, «Conectar Slack»](13-instalacion.md#conectar-slack)).
+- Un hilo por ticket en el canal del producto y un hilo por derivación en el canal del equipo destino, con canal de
+  triage aparte. Las actualizaciones de un hilo se publican en el orden en que ocurrieron.
+- **Trabajo desde Slack**: lo escrito en el hilo de un ticket es una nota interna (en el canal de un equipo, una nota de
+  la derivación); los botones toman, derivan, cambian el estado y responden al cliente con vista previa, **Deshacer** y
+  **Enviar ahora**. En el canal del equipo: tomar, solicitar información, devolver y redirigir la derivación; la mesa de
+  ayuda agrega notas y responde a la derivación desde el hilo del ticket. Resolver una derivación se hace en el panel.
+- Cada usuario de Slack actúa como el agente activo con su mismo correo; sin agente, no se ejecuta nada. Un canal
+  compartido con otra organización (Slack Connect) solo recibe datos mínimos y nada de lo que se escribe en él se
+  ejecuta.
+
+**Contactos**
+
+- Directorio de **Contactos** y página de cada contacto en el panel (**Directorio › Contactos**), con su historial de
+  tickets; la página de una empresa muestra sus tickets. El ticket enlaza a su contacto y a su empresa.
+- Lo ve quien es miembro de un producto que conoce al contacto. La mesa de ayuda ve y busca por correo; un especialista
+  ve nombre, empresa y los tickets que pasaron por una derivación a su equipo, **sin el correo**, y no puede buscar por
+  correo.
+- La búsqueda es un `POST /v1/contacts/search` con el texto en el cuerpo, para que nunca quede en una dirección ni en el
+  historial del navegador.
+
+**SLA y políticas**
+
+- **Calendario laboral por producto** (zona horaria IANA, horario semanal y feriados) y relojes de **primera respuesta**
+  y **resolución** por prioridad, que cuentan solo tiempo hábil.
+- **Pausas**: `Esperando cliente` siempre pausa el reloj del cliente; la pausa en revisión interna es un ajuste del
+  producto, apagado por defecto. Mientras el ticket está derivado, una respuesta marcada con **«Esperar respuesta del
+  cliente»** pausa el reloj desde su entrega hasta que el cliente vuelve a escribir. Un ticket descartado pausa sus
+  relojes.
+- **Metas por nivel** para las derivaciones (tiempo para tomar y para resolver), con pausa mientras esperan
+  información.
+- **Políticas de SLA por empresa**: varias políticas con nombre por producto, una por defecto, y una política asignada
+  por empresa y producto (**Producto › SLA**, pestañas **General**, **Políticas** y **Empresas**). El agente ve el nombre
+  de la política aplicada en el ticket y en la derivación; el cliente nunca.
+- Insignias de SLA (vence en, en riesgo, vencido, en pausa) en la bandeja, el ticket y las derivaciones; filtro
+  **«Vencidos»**; el triage se ordena por prioridad y vencimiento más cercano, y las colas de derivaciones por el
+  vencimiento de su meta por nivel.
+- Avisos en la campana cuando una meta entra en riesgo y cuando vence (en el piloto, no por Slack ni por correo).
+- Las metas quedan fijas en cada reloj: un cambio de metas o de política vale para los relojes que empiezan después;
+  un cambio de prioridad o de empresa del ticket los recalcula, y un cambio de calendario vale para el tiempo que falta.
+
+**Panel**
+
+- **Campana de avisos** personales (ticket asignado, mensaje del cliente, derivaciones y SLA), con el conteo de no
+  leídos.
+- Estado automático de la conversación: una respuesta entregada lleva un ticket nuevo o abierto a «Esperando cliente»,
+  y un mensaje del cliente devuelve a «En progreso» un ticket que esperaba al cliente.
+- **Renombrar** productos y equipos (sin cambiar su id ni su prefijo) y **reactivar** un agente desactivado, que vuelve
+  con sus identidades y sus roles.
+- Al crear un producto se elige su **zona horaria**.
+
+**Operación**
+
+- **Métricas operativas** en formato Prometheus, en un puerto propio y apagadas por defecto
+  ([Operación, «Métricas»](14-operacion.md#métricas)): scheduler, outbox, correo, respuestas, avisos del sistema,
+  adjuntos y migraciones pendientes, con alertas sugeridas.
+- La CI ya no corre en cada push a `main`: corre en las pull requests, en cada versión y a mano
+  ([Versiones y publicación](16-versiones-y-publicacion.md#integración-continua)).
+
+**API y compatibilidad**
+
+- Rutas nuevas (todas en `/v1`): derivaciones (`/v1/tickets/:id/escalations`, `/v1/escalations` y sus acciones
+  `take`, `request-information`, `provide-information`, `resolve`, `return`, `redirect` y `notes`, y
+  `/v1/me/escalations`); avisos (`/v1/me/notifications`); contactos (`GET /v1/contacts`, `GET /v1/contacts/:contactId`,
+  `POST /v1/contacts/search`); SLA (`/v1/products/:productId/sla` con sus políticas y empresas, y
+  `/v1/companies/:companyId/sla-policies`); aviso de derivación (`/v1/products/:productId/escalation-notice`); Slack
+  (`/v1/installation/slack`, canales de producto, equipo y triage); `PUT /v1/products/:productId/name`,
+  `PUT /v1/teams/:teamId/name` y `POST /v1/agents/:id/reactivation`. Ninguna ruta de 0.1.0 se retiró.
+- Los errores Problem Details (RFC 9457) de tipo 4xx que se refieren a un dato de la petición llevan los miembros
+  `field` (el campo rechazado) y `reason` (un código fijo), nunca el valor. `TasukeApiError` del SDK los expone: un
+  cliente ya no necesita interpretar `detail`.
+
+**Rebotes de correo**
+
+- _Pendiente: en desarrollo; esta parte se completará cuando esté terminada._
+
+### Actualizar desde 0.1.0
+
+Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion.md#actualizar) o
+[Kubernetes, «Actualizar»](15-despliegue-en-kubernetes.md#actualizar)). Además:
+
+- **Sin variables nuevas obligatorias.** Opcionales: `METRICS_ENABLED`, `METRICS_PORT` y `METRICS_HOST` (en Kubernetes,
+  los valores `api.metrics.*` del chart) y `SLACK_LOCALE` y `SLACK_SOCKET_MODE_ENABLED`. Slack se conecta desde el panel,
+  no con variables.
+- **Colecciones e índices nuevos** de MongoDB (derivaciones, avisos de los agentes, políticas de SLA por empresa, Slack
+  y el orden de los hilos): la API los crea sola al arrancar.
+- **El SLA empieza desactivado en los productos existentes.** Se activa en **Producto › SLA** (su `PRODUCT_ADMIN`);
+  solo reciben reloj los tickets creados después de activarlo. Los productos nuevos nacen con el SLA activado y valores
+  por defecto (lunes a viernes de 09:00 a 18:00 en la zona elegida al crearlos).
+- **El aviso al cliente al derivar** empieza apagado en todos los productos.
+- **Slack** es opcional; si se conecta, la API debe poder salir por HTTPS a `slack.com` y `*.slack.com`.
+- **Volver a 0.1.0** después de actualizar exige restaurar el respaldo: la migración de esta versión hace que 0.1.0 se
+  niegue a arrancar sobre esos datos (`MigrationDowngradeError`).
+
+### Migraciones de datos
+
+- `2026-10-13-001-system-notices-window-key`: quita el índice único por ticket y tipo de `system_notices`, que impediría
+  un aviso de derivación por cada ventana; el índice nuevo (por ticket, tipo y ventana) lo crea la API al arrancar. No
+  cambia registros.
+
+### Cambios que rompen
+
+- **Crear un producto exige `timeZone`** (`POST /v1/products`): una zona IANA con nombre, como `America/Santiago`. Un
+  desfase fijo (`+03:00`) o una zona desconocida se rechazan con 422 `INVALID_PRODUCT_DATA` y `field: "timeZone"`. El
+  panel ya la pide.
+
+### Limitaciones conocidas
+
+- Resolver una derivación solo se hace desde el panel; vincular varios tickets a una derivación queda para más
+  adelante.
+- Los avisos de SLA solo llegan a la campana del panel.
+- Gmail sigue siendo el único proveedor de correo.
+
 ## 0.1.0 — 2026-10-13
 
 Primera versión instalable, pensada para el **piloto en instalación propia**: una organización, correo como primer
