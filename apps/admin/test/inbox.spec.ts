@@ -5,6 +5,20 @@ import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
 const row = (page: Page, number: string) => page.getByRole('row').filter({ hasText: number });
+const ALL_DAY = [{ start: '00:00', end: '24:00' }];
+
+/** The SLA of the world's product off: the triage order is then priority and the longest wait (ADR-0058 §4: tickets without a clock keep that order), whatever the hour. */
+async function withoutSla(world: Workspace): Promise<void> {
+  const sla = await world.asAgent.productsSla(world.productId);
+  await world.asAgent.productsConfigureSla(world.productId, { ...sla, enabled: false });
+}
+
+/** The SLA of the world's product on with a clock that never closes: every due moment is its creation plus the target, so tickets opened one after the other are due one after the other. */
+async function withAllDaySla(world: Workspace): Promise<void> {
+  const sla = await world.asAgent.productsSla(world.productId);
+  const week = { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY };
+  await world.asAgent.productsConfigureSla(world.productId, { ...sla, enabled: true, calendar: { ...sla.calendar, weeklySchedule: week, holidays: [] } });
+}
 
 async function worldWithThreeTickets(): Promise<{ world: Workspace; urgent: { id: string; number: string }; normal: { id: string; number: string }; low: { id: string; number: string } }> {
   const world = await seedWorkspace();
@@ -163,9 +177,11 @@ test.describe('the inbox', () => {
     });
   });
 
-  // The inbox opens by triage (user decision, 2026-10-08): by priority and, within each priority, the ticket that has waited longest first. SLA ordering replaces the wait in Phase 4.
+  // The inbox opens by triage (user decision, 2026-10-08): by priority and, within each priority, the ticket that has waited longest first, for tickets without an SLA clock. The product's
+  // SLA is off, so the order does not depend on the hour the suite runs (with it on, the business hours decide whether two due moments tie).
   test('opens by triage: an urgent ticket created first leads a newer low one, and within a priority the ticket that has waited longest comes first @critical', async ({ page }) => {
     const world = await seedWorkspace();
+    await withoutSla(world);
     const urgent = await world.openTicket({ body: 'No podemos facturar: error 500 en el panel', priority: 'URGENT' });
     const waiting = await world.openTicket({ body: 'Pregunta normal que lleva esperando', subject: 'Espera más' });
     const recent = await world.openTicket({ body: 'Pregunta normal más reciente', subject: 'Espera menos' });
@@ -194,6 +210,28 @@ test.describe('the inbox', () => {
       await expect(page).not.toHaveURL(/sort=/);
       await expect(numbers).toHaveText([urgent.number, recent.number, waiting.number, low.number]);
     });
+  });
+
+  // ADR-0058 §4: with the SLA on, triage is priority and, within it, the nearest due moment; an internal note does not move a clock, so it does not reorder the list as a wait would.
+  test('opens by triage with the SLA on: within a priority the ticket due first comes first, and a note does not move it @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    await withAllDaySla(world);
+    const urgent = await world.openTicket({ body: 'No podemos facturar: error 500 en el panel', priority: 'URGENT' });
+    const dueFirst = await world.openTicket({ body: 'Pregunta normal que vence antes', subject: 'Vence antes' });
+    const dueLater = await world.openTicket({ body: 'Pregunta normal que vence después', subject: 'Vence después' });
+    const low = await world.openTicket({ body: 'Un cambio sin prisa', priority: 'LOW' });
+    const dueOf = async (id: string): Promise<number> => {
+      const ticket = await world.asAgent.ticketsGet(id);
+      const dueAt = ticket.viewer === 'AGENT' ? ticket.sla?.firstResponse.dueAt : undefined;
+      if (dueAt == null) throw new Error('a ticket of a product with its SLA on has a due moment');
+      return Date.parse(dueAt);
+    };
+    expect(await dueOf(dueFirst.id), 'the ticket opened first is due first').toBeLessThan(await dueOf(dueLater.id));
+    await world.asAgent.ticketsAddNote(dueFirst.id, { body: 'Pedí los logs al cliente' }); // a later activity: by wait alone it would go behind
+    await signIn(page, world.agent);
+    const numbers = page.locator('tbody [data-ticket-id] [data-part="number"]');
+    await expect(numbers).toHaveText([urgent.number, dueFirst.number, dueLater.number, low.number]);
+    await expect(page).not.toHaveURL(/sort=/);
   });
 
   test('puts the most urgent first when sorted by priority', async ({ page }) => {
