@@ -86,7 +86,7 @@ import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 import { TicketSlaReadout } from './application/ticket-sla-readout.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
-import { RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
+import { RecomputeSlaDueFollowUpTaskHandler, RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
 import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
 import type { SlaTermsDirectory } from './application/ports/sla-terms.directory.js';
@@ -186,6 +186,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0059 §3: a change of a product's calendar moves the due instants of its running SLA clocks, in the background.
     this.events.register(new SlaConfiguredHandler(this.scheduler));
     this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute, this.clock));
+    this.tasks.register(new RecomputeSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.
     this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
     this.readiness.register(this.storeReadiness);
