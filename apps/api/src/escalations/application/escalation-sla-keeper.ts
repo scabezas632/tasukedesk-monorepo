@@ -37,12 +37,32 @@ export class EscalationSlaKeeper {
   async follow(escalation: Escalation, ctx: DomainContext): Promise<void> {
     const needsStart = escalation.isOpen && escalation.levelSla === null;
     if (!needsStart && !escalation.hasLevelSla) return;
-    const terms = await this.termsOf(escalation);
-    if (terms === undefined) return;
+    // Reads only: a store that cannot answer never blocks the change of the escalation. The writes below (the clocks, the notice tasks) join its unit of work.
+    const read = await this.readFor(escalation, needsStart);
+    if (read === undefined) return;
+    const { terms, priority } = read;
     const before = markOf(escalation);
     if (escalation.hasLevelSla) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
-    if (needsStart && terms.enabled && terms.enabledAt !== null && escalation.openedAt >= terms.enabledAt) await this.start(escalation, terms, ctx);
+    const targets = priority === undefined ? undefined : terms.targetsFor(escalation.level, priority);
+    if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
+  }
+
+  /**
+   * What `follow` reads: the product's SLA and, for a leg that may start its clocks, the ticket's priority. R3 review: when a read throws, the clocks stay as they
+   * are and the next change (or the calendar recompute) brings them in line from the escalation's history; ids only in the log, never the error, which may echo
+   * data. `undefined` when there is nothing to follow with.
+   */
+  private async readFor(escalation: Escalation, needsStart: boolean): Promise<{ terms: LevelSlaTerms; priority: LevelSlaPriority | undefined } | undefined> {
+    try {
+      const terms = await this.termsOf(escalation);
+      if (terms === undefined) return undefined;
+      const starts = needsStart && terms.enabled && terms.enabledAt !== null && escalation.openedAt >= terms.enabledAt;
+      return { terms, priority: starts ? await this.priorityOf(escalation) : undefined };
+    } catch {
+      this.deps.logger.warn('escalation_sla_unavailable', { escalationId: escalation.id, productId: escalation.productId });
+      return undefined;
+    }
   }
 
   /** ADR-0059 §2: the ticket's priority changed to `priority`: the open clocks of the current leg take the targets in force now for it. `false` when nothing changed. */
@@ -64,13 +84,6 @@ export class EscalationSlaKeeper {
     if (changedAt === null || !escalation.rescheduleLevelSla(clockCalendarOf(terms), changedAt, ctx)) return false;
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
     return true;
-  }
-
-  private async start(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<void> {
-    const priority = await this.priorityOf(escalation);
-    const targets = priority === undefined ? undefined : terms.targetsFor(escalation.level, priority);
-    if (priority === undefined || targets === undefined) return;
-    escalation.startLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
   }
 
   /** The priority of the escalation's ticket (the first one: one in the pilot, ADR-0055 §8); `undefined` when ticketing does not answer it. */

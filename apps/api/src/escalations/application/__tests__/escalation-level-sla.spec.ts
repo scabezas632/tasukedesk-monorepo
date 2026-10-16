@@ -174,6 +174,42 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     expect(logger.warnings.map((line) => line.event)).toContain('escalation_sla_terms_missing');
   });
 
+  describe('a failing SLA read never blocks an escalation command (R3 review)', () => {
+    const throwing = (): FakeLevelSlaTermsDirectory => {
+      const broken = new FakeLevelSlaTermsDirectory();
+      broken.termsOf = () => Promise.reject(new Error('products store unavailable'));
+      return broken;
+    };
+
+    it('goes on when the product SLA cannot be read, keeps the clocks as they are, and logs ids only; the next change catches up', async () => {
+      const id = await escalate();
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      const working = deps.levelSla;
+      deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms: throwing(), tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
+      advance(30);
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which account?' }));
+      advance(100);
+      expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'ACME' }));
+      expect(current(id)?.resolve).toMatchObject({ state: 'RUNNING', elapsedMinutes: 0, since: at(0) }); // as they were
+      const warning = logger.warnings.find((line) => line.event === 'escalation_sla_unavailable');
+      expect(warning?.fields).toEqual({ escalationId: id, productId: PRODUCT });
+      expect(JSON.stringify(logger.warnings)).not.toMatch(/ACME|Which account/);
+      deps = { ...deps, levelSla: working };
+      advance(10);
+      expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Looking' }));
+      expect(current(id)?.resolve).toMatchObject({ state: 'RUNNING', elapsedMinutes: 30, since: at(130) }); // the wait left out
+    });
+
+    it('opens the escalation without clocks when the ticket priority read throws, and logs ids only', async () => {
+      const broken = new FakeEscalationTicketDigests();
+      broken.digestsOf = () => Promise.reject(new Error('tickets store unavailable'));
+      deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: broken, logger, notices: new LevelSlaNotices(scheduler) }) };
+      const id = await escalate();
+      expect(current(id)).toBeNull();
+      expect(logger.warnings.find((line) => line.event === 'escalation_sla_unavailable')?.fields).toEqual({ escalationId: id, productId: PRODUCT });
+    });
+  });
+
   it('gives no clock when the ticket priority cannot be read', async () => {
     digests = new FakeEscalationTicketDigests();
     deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
