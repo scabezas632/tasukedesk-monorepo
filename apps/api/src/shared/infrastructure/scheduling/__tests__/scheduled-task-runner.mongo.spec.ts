@@ -455,7 +455,8 @@ describe('ScheduledTaskRunner', () => {
       const id = await inSequence('thread:t-1', '1');
       vi.spyOn(model, 'exists').mockImplementationOnce((() => ({ exec: () => Promise.reject(Object.assign(new Error('primary stepped down'), { name: 'MongoNetworkError' })) })) as never);
 
-      expect(await makeRunner().runDue()).toBe(0);
+      // One lane: another lane of the same pass could claim the task again as soon as it is given back (which is fine, and not what this checks).
+      expect(await makeRunner('worker-1', { concurrency: 1 }).runDue()).toBe(0);
 
       expect(handle).not.toHaveBeenCalled();
       // Not left RUNNING until its lease runs out, and no attempt spent: the check failed, the task never ran.
