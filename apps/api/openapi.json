@@ -2019,6 +2019,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "sla": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscalationSla"
+              }
+            ],
+            "nullable": true
+          },
           "state": {
             "$ref": "#/components/schemas/EscalationState"
           },
@@ -2329,6 +2337,66 @@
         ],
         "type": "object"
       },
+      "EscalationSla": {
+        "additionalProperties": false,
+        "properties": {
+          "resolve": {
+            "$ref": "#/components/schemas/EscalationSlaClock"
+          },
+          "take": {
+            "$ref": "#/components/schemas/EscalationSlaClock"
+          }
+        },
+        "required": [
+          "take",
+          "resolve"
+        ],
+        "type": "object"
+      },
+      "EscalationSlaClock": {
+        "additionalProperties": false,
+        "properties": {
+          "breachedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "dueAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "metAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "standing": {
+            "enum": [
+              "ON_TIME",
+              "AT_RISK",
+              "BREACHED",
+              "PAUSED",
+              "MET",
+              "STOPPED"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "RUNNING",
+              "PAUSED",
+              "STOPPED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "standing"
+        ],
+        "type": "object"
+      },
       "EscalationState": {
         "enum": [
           "PENDING",
@@ -2376,6 +2444,14 @@
             "maximum": 2,
             "minimum": 0,
             "type": "integer"
+          },
+          "sla": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscalationSla"
+              }
+            ],
+            "nullable": true
           },
           "state": {
             "$ref": "#/components/schemas/EscalationState"
@@ -3394,14 +3470,18 @@
           "ESCALATION_RESOLVED",
           "ESCALATION_RETURNED",
           "SLA_AT_RISK",
-          "SLA_BREACHED"
+          "SLA_BREACHED",
+          "ESCALATION_SLA_AT_RISK",
+          "ESCALATION_SLA_BREACHED"
         ],
         "type": "string"
       },
       "NotificationSlaClock": {
         "enum": [
           "FIRST_RESPONSE",
-          "RESOLUTION"
+          "RESOLUTION",
+          "TAKE",
+          "RESOLVE"
         ],
         "type": "string"
       },

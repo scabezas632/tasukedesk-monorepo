@@ -169,6 +169,8 @@ export const NotificationKind = {
   ESCALATION_RETURNED: 'ESCALATION_RETURNED',
   SLA_AT_RISK: 'SLA_AT_RISK',
   SLA_BREACHED: 'SLA_BREACHED',
+  ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
+  ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
 } as const;
 
 export type NotificationSlaClock = typeof NotificationSlaClock[keyof typeof NotificationSlaClock];
@@ -177,6 +179,8 @@ export type NotificationSlaClock = typeof NotificationSlaClock[keyof typeof Noti
 export const NotificationSlaClock = {
   FIRST_RESPONSE: 'FIRST_RESPONSE',
   RESOLUTION: 'RESOLUTION',
+  TAKE: 'TAKE',
+  RESOLVE: 'RESOLVE',
 } as const;
 
 export interface AgentNotification {
@@ -1269,6 +1273,43 @@ export interface EscalationNote {
   id: string;
 }
 
+export type EscalationSlaClockStanding = typeof EscalationSlaClockStanding[keyof typeof EscalationSlaClockStanding];
+
+
+export const EscalationSlaClockStanding = {
+  ON_TIME: 'ON_TIME',
+  AT_RISK: 'AT_RISK',
+  BREACHED: 'BREACHED',
+  PAUSED: 'PAUSED',
+  MET: 'MET',
+  STOPPED: 'STOPPED',
+} as const;
+
+export type EscalationSlaClockState = typeof EscalationSlaClockState[keyof typeof EscalationSlaClockState];
+
+
+export const EscalationSlaClockState = {
+  RUNNING: 'RUNNING',
+  PAUSED: 'PAUSED',
+  STOPPED: 'STOPPED',
+} as const;
+
+export interface EscalationSlaClock {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  breachedAt?: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  dueAt?: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  metAt?: string;
+  standing: EscalationSlaClockStanding;
+  state: EscalationSlaClockState;
+}
+
+export interface EscalationSla {
+  resolve: EscalationSlaClock;
+  take: EscalationSlaClock;
+}
+
 export type EscalationState = typeof EscalationState[keyof typeof EscalationState];
 
 
@@ -1329,6 +1370,7 @@ export interface Escalation {
      * @maximum 2
      */
   redirectCount: number;
+  sla?: EscalationSla | null;
   state: EscalationState;
   summary: string;
   /**
@@ -1405,6 +1447,7 @@ export interface EscalationSummary {
      * @maximum 2
      */
   redirectCount: number;
+  sla?: EscalationSla | null;
   state: EscalationState;
   /**
      * @nullable
