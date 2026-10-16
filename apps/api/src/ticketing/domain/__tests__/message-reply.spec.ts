@@ -56,7 +56,7 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       author: { type: 'AGENT', id: ADA },
       body: SECRET_BODY,
       createdAt: clock.now(),
-      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme', awaitCustomerReply: false, sendNumber: 1 },
+      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme', awaitCustomerReply: false, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null },
       attachmentIds: [],
     });
     expect(message.deliveryStatus).toBe(DeliveryStatus.SCHEDULED);

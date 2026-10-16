@@ -46,6 +46,7 @@ import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
 import { SendReplyNow } from './application/send-reply-now.js';
 import { DeliverReply } from './application/deliver-reply.js';
 import { ReplyToCustomer } from './application/reply-to-customer.js';
+import { RecordReplyDeliveryReport } from './application/record-reply-delivery-report.js';
 import { ResendReply } from './application/resend-reply.js';
 import type { AgentDirectory } from './application/ports/agent.directory.js';
 import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
@@ -546,6 +547,13 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations }),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER],
     },
+    // ADR-0061 §4: the e-mail context reads a delivery report and correlates it with a reply; this use case moves the reply.
+    {
+      provide: RecordReplyDeliveryReport,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new RecordReplyDeliveryReport({ tickets, messages, unitOfWork, contexts, logger: new NestAppLogger(RecordReplyDeliveryReport.name) }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     // The e-mail channel's way in (ADR-0048 §3-7): the e-mail context reads and decides, this use case writes.
     {
       provide: EMAIL_CONVERSATION_REPOSITORY,
@@ -590,6 +598,6 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ...TRIAGE_PROVIDERS,
     ...SYSTEM_NOTICE_PROVIDERS,
   ],
-  exports: [SyncTicketWithEscalations, ReceiveEmail, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

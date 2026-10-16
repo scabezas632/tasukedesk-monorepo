@@ -33,6 +33,8 @@ const valid = {
   'ticketing.reply-delivered': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT },
   'ticketing.reply-failed': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, reason: 'RETRIES_EXHAUSTED' },
   'ticketing.reply-resent': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
+  // ADR-0061 §4: a SENT reply bounced: ids and a bounce code of a closed set, never the address or the text of the report.
+  'ticketing.reply-bounced': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },
   'ticketing.acknowledgement-sent': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.not-support-notice-sent': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.escalation-notice-sent': { ticketId: TICKET, productId: PRODUCT },
@@ -49,11 +51,19 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a body', 'ticketing.reply-scheduled', { body: 'Your refund is on its way' }],
     ['a reason outside the closed set', 'ticketing.reply-failed', { reason: 'mailbox said: jane@acme.example.com unknown' }],
     ['an address', 'ticketing.reply-delivered', { to: 'jane@acme.example.com' }],
+    ['a bounce code outside the closed set', 'ticketing.reply-bounced', { reason: '550 5.1.1 jane@acme.example.com: user unknown' }],
+    ['a failure reason where the bounce code goes', 'ticketing.reply-bounced', { reason: 'RETRIES_EXHAUSTED' }],
+    ['the address that bounced', 'ticketing.reply-bounced', { to: 'jane@acme.example.com' }],
+    ['the diagnostic of the report', 'ticketing.reply-bounced', { diagnostic: 'smtp; 550 5.1.1 user unknown' }],
     ['the text of an acknowledgement', 'ticketing.acknowledgement-sent', { text: 'We received your message' }],
     ['the address of a notice', 'ticketing.not-support-notice-sent', { to: 'jane@acme.example.com' }],
     ['the team an escalation notice would reveal', 'ticketing.escalation-notice-sent', { teamId: TICKET }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
+  });
+
+  it.each(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MAILBOX_UNAVAILABLE', 'REJECTED', 'OTHER'])('takes the bounce code %s (ADR-0061 §6)', (reason) => {
+    expect(ticketingEventSchemas['ticketing.reply-bounced'].safeParse({ ...valid['ticketing.reply-bounced'], reason }).success).toBe(true);
   });
 
   it('declares exactly the events the ticketing context records', () => {

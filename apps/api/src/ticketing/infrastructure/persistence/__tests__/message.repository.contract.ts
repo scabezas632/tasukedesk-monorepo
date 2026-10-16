@@ -199,6 +199,23 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect(resent.toSnapshot()).toMatchObject({ version: 4, reply: { status: 'SCHEDULED', failureReason: null, sendNumber: 2 } }); // ADR-0061 §3: the second send
       });
 
+      it('keeps the delay and the bounce of a SENT reply, with its code and the effects it applied (ADR-0061 §4-5)', async () => {
+        const delayedAt = new Date('2026-06-01T15:00:00.000Z');
+        const delayed = await savedThrough(
+          reply('z'),
+          (m) => expectOk(m.startSending()),
+          (m) => expectOk(m.markDelivered(ctx())),
+          (m) => expect(m.takeDeliveryEffects(ctx())).toBe(true),
+          (m) => expect(m.noteDeliveryDelayed(delayedAt, 1)).toEqual({ applied: true }),
+        );
+        expect(delayed.toSnapshot()).toMatchObject({ version: 5, reply: { status: 'SENT', deliveryDelayedAt: delayedAt, bounceCode: null } });
+
+        expect(delayed.bounce({ code: 'MAILBOX_FULL', sendNumber: 1, contactId: CONTACT }, ctx())).toEqual({ applied: true });
+        expectOk(await world.repository.save(delayed));
+        const bounced = (await world.repository.findById(delayed.id)).unwrap();
+        expect(bounced.toSnapshot()).toMatchObject({ version: 6, reply: { status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'MAILBOX_FULL', deliveryDelayedAt: delayedAt, effectsAppliedAt: clock.now() } });
+      });
+
       it('lets exactly one of a cancel and a send of the same scheduled reply win: they race on one conditional update', async () => {
         const message = reply('race');
         expectOk(await world.repository.save(message));

@@ -72,7 +72,10 @@ function cleanEmailDetails(details: EmailDetails, body: string): EmailDetails | 
   return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected };
 }
 
-/** ADR-0008, ADR-0048 §9: `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED` (resend). */
+/**
+ * ADR-0008, ADR-0048 §9, ADR-0061 §4: `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (a bounce of the current send), `SCHEDULED → CANCELLED`,
+ * `FAILED → SCHEDULED` (resend).
+ */
 export const DeliveryStatus = {
   SCHEDULED: 'SCHEDULED',
   SENDING: 'SENDING',
@@ -92,9 +95,43 @@ export const ReplyFailureReason = {
   ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
   /** Decision of 2026-10-12: the ticket's mailbox became READ_ONLY while the reply waited; it never leaves, and switching back does not send it. */
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
+  /** ADR-0061 §4: it was SENT, and the delivery report of its current send said it bounced. Its `ReplyDelivered` happened, and its effects stay (§5). */
+  BOUNCED: 'BOUNCED',
 } as const;
 export type ReplyFailureReason = (typeof ReplyFailureReason)[keyof typeof ReplyFailureReason];
 export const REPLY_FAILURE_REASONS: readonly ReplyFailureReason[] = Object.freeze(Object.values(ReplyFailureReason));
+
+/** Why a reply bounced (ADR-0061 §6), from the class and subject of the report's `Status` (RFC 3463): a closed set, never the text of the report. */
+export const BounceCode = {
+  /** `5.1.x`: the address does not exist. */
+  UNKNOWN_RECIPIENT: 'UNKNOWN_RECIPIENT',
+  /** `5.2.2`. */
+  MAILBOX_FULL: 'MAILBOX_FULL',
+  /** Any other `5.2.x`, a disabled mailbox for one. */
+  MAILBOX_UNAVAILABLE: 'MAILBOX_UNAVAILABLE',
+  /** `5.7.x`: refused by policy or security. */
+  REJECTED: 'REJECTED',
+  /** Anything else, or a `failed` action without a class 5 status. */
+  OTHER: 'OTHER',
+} as const;
+export type BounceCode = (typeof BounceCode)[keyof typeof BounceCode];
+export const BOUNCE_CODES: readonly BounceCode[] = Object.freeze(Object.values(BounceCode));
+
+/** Why a delivery report changed nothing (ADR-0061 §3): not an error, an outcome the channel counts. */
+export const DeliveryReportSkip = {
+  /** The message is not a reply to the customer. */
+  NOT_A_REPLY: 'NOT_A_REPLY',
+  /** The report is of an earlier send of the reply, which was resent since. */
+  STALE_SEND: 'STALE_SEND',
+  /** The reply is FAILED already: the same report again, or a failure before it was sent. */
+  ALREADY_FAILED: 'ALREADY_FAILED',
+  /** The reply is not SENT (scheduled, being sent or cancelled): nothing left for a report to speak of. */
+  NOT_SENT: 'NOT_SENT',
+} as const;
+export type DeliveryReportSkip = (typeof DeliveryReportSkip)[keyof typeof DeliveryReportSkip];
+
+/** What a delivery report did to a reply: applied, or skipped as an idempotent no-op with the reason. */
+export type DeliveryReportResult = { readonly applied: true } | { readonly applied: false; readonly skipped: DeliveryReportSkip };
 
 export interface ReplyDetails {
   /** The product of the ticket, which every event of the reply names. */
@@ -134,6 +171,13 @@ export interface ReplyDetails {
    * `Message-ID`), so a bounce or an uncertain retry of an earlier send never stands for the current one. A reply stored before it is on its first send.
    */
   sendNumber: number;
+  /**
+   * ADR-0061 §4: when the last report of a delay of the current send arrived; the reply stays SENT and only shows it. `null` without one, and again after a
+   * resend. No event: a visible fact, like `channelWaitSince`.
+   */
+  deliveryDelayedAt: Date | null;
+  /** ADR-0061 §6: why it bounced, while it is FAILED with the reason `BOUNCED`; `null` otherwise. */
+  bounceCode: BounceCode | null;
 }
 
 export interface ScheduleReplyInput {
@@ -157,6 +201,7 @@ export const REPLY_CANCELLED = 'ticketing.reply-cancelled';
 export const REPLY_DELIVERED = 'ticketing.reply-delivered';
 export const REPLY_FAILED = 'ticketing.reply-failed';
 export const REPLY_RESENT = 'ticketing.reply-resent';
+export const REPLY_BOUNCED = 'ticketing.reply-bounced';
 
 /** Generous for an e-mail, small enough that a request cannot be used to fill the store. A limit of the model, not of a channel. */
 export const MAX_MESSAGE_BODY = 20_000;
@@ -251,7 +296,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1 };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -385,18 +430,50 @@ export class Message extends AggregateRoot<string> {
     return true;
   }
 
+  /**
+   * ADR-0061 §4: the delivery report of the current send says the SENT reply bounced: `SENT → FAILED` with the reason `BOUNCED` and the code, and
+   * `ReplyBounced` (with the ticket's contact, for its mark and the notices). `effectsAppliedAt` stays (§5: the effects of the delivery are never undone).
+   * A report of an earlier send, the same report again or a reply that is not SENT change nothing: an idempotent no-op, never an error.
+   */
+  bounce(report: { readonly code: BounceCode; readonly sendNumber: number; readonly contactId: string }, ctx: DomainContext): DeliveryReportResult {
+    const skipped = this.reportSkip(report.sendNumber);
+    if (skipped !== undefined) return { applied: false, skipped };
+    this.moveTo({ ...(this.state.reply as ReplyDetails), status: DeliveryStatus.FAILED, failureReason: ReplyFailureReason.BOUNCED, bounceCode: report.code });
+    this.recordReply(REPLY_BOUNCED, undefined, { authorId: this.state.author.id, contactId: report.contactId, reason: report.code }, ctx);
+    return { applied: true };
+  }
+
+  /** ADR-0061 §4: a report says the current send of the SENT reply is delayed: it stays SENT and keeps when the last such report arrived. No event. */
+  noteDeliveryDelayed(at: Date, sendNumber: number): DeliveryReportResult {
+    const skipped = this.reportSkip(sendNumber);
+    if (skipped !== undefined) return { applied: false, skipped };
+    this.moveTo({ ...(this.state.reply as ReplyDetails), deliveryDelayedAt: new Date(at) });
+    return { applied: true };
+  }
+
   /** `FAILED → SCHEDULED` at once (ADR-0048 §9: no window, the text was already reviewed), as the next send (ADR-0061 §3). Who may resend is the use case's. */
   resend(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.FAILED);
     if (reply.isErr()) return reply;
     const failed = reply.unwrap();
-    this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, sendNumber: failed.sendNumber + 1 });
+    // `effectsAppliedAt` stays (ADR-0061 §5): the ReplyDelivered of the next send never applies the effects again.
+    this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, bounceCode: null, deliveryDelayedAt: null, sendNumber: failed.sendNumber + 1 });
     this.recordReply(REPLY_RESENT, undefined, {}, ctx);
     return Ok(undefined);
   }
 
   toSnapshot(): MessageSnapshot {
     return copy({ ...this.state, version: this.version });
+  }
+
+  /** Why a delivery report of the send `sendNumber` changes nothing (ADR-0061 §3), or `undefined` when it applies: a SENT reply on that very send. */
+  private reportSkip(sendNumber: number): DeliveryReportSkip | undefined {
+    const reply = this.state.reply;
+    if (reply === null) return DeliveryReportSkip.NOT_A_REPLY;
+    if (reply.sendNumber !== sendNumber) return DeliveryReportSkip.STALE_SEND;
+    if (reply.status === DeliveryStatus.FAILED) return DeliveryReportSkip.ALREADY_FAILED;
+    if (reply.status !== DeliveryStatus.SENT) return DeliveryReportSkip.NOT_SENT;
+    return undefined;
   }
 
   private replyIn(expected: DeliveryStatus): Result<ReplyDetails, ReplyDeliveryStateError> {
@@ -455,6 +532,8 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
             channelWarnedAt: reply.channelWarnedAt === null || reply.channelWarnedAt === undefined ? null : new Date(reply.channelWarnedAt),
             awaitCustomerReply: reply.awaitCustomerReply === true, // a reply stored before ADR-0058 has none
             sendNumber: reply.sendNumber ?? 1, // a reply stored before ADR-0061 is on its first send
+            deliveryDelayedAt: reply.deliveryDelayedAt === null || reply.deliveryDelayedAt === undefined ? null : new Date(reply.deliveryDelayedAt),
+            bounceCode: reply.bounceCode ?? null, // neither before ADR-0061
           },
   };
 }

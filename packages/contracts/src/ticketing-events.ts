@@ -13,6 +13,11 @@ const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 const workflowVersion = z.number().int().min(1);
 /** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
 const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY']);
+/**
+ * Why a SENT reply bounced (ADR-0061 §6), derived from the class and subject of the report's `Status` (RFC 3463): a closed set. Never the free text of the
+ * report (its `Diagnostic-Code` may carry the customer's address).
+ */
+const bounceCode = z.enum(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MAILBOX_UNAVAILABLE', 'REJECTED', 'OTHER']);
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
@@ -103,6 +108,12 @@ export const ticketingEventSchemas = {
   'ticketing.reply-delivered': z.strictObject({ ticketId: id, productId: id, messageId: id, authorId: id }),
   'ticketing.reply-failed': z.strictObject({ ticketId: id, productId: id, messageId: id, reason: replyFailureReason }),
   'ticketing.reply-resent': z.strictObject({ ticketId: id, productId: id, messageId: id }),
+  /**
+   * ADR-0061 §4: a reply that was SENT bounced, so it is FAILED with the reason `BOUNCED`. Its own event and not `reply-failed`, whose contract says there was
+   * no `reply-delivered`: here there was, and its effects stay (§5). The author and the contact by id, for the notices and the contact's mark; `reason` is the
+   * bounce code. Never the address that bounced nor a word of the report.
+   */
+  'ticketing.reply-bounced': z.strictObject({ ticketId: id, productId: id, messageId: id, authorId: id, contactId: id, reason: bounceCode }),
   /**
    * The three automatic notices of golden rule 1 reached the customer channel: the acknowledgement of a new e-mail ticket (ADR-0050 §5, the line of the
    * ticket's timeline), the notice to an e-mail on a ticket discarded as NOT_SUPPORT (ADR-0035 §3-4) and the notice that the ticket was escalated (ADR-0053 §5).

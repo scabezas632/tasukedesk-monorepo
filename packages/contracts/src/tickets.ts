@@ -121,12 +121,12 @@ export const messageEmailSchema = z
 export type MessageEmail = z.infer<typeof messageEmailSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
 
-/** The delivery state of a reply (ADR-0008, ADR-0048 §9): `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
+/** The delivery state of a reply (ADR-0008, ADR-0048 §9, ADR-0061): `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (bounce), `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
 export const deliveryStatusSchema = z.enum(['SCHEDULED', 'SENDING', 'SENT', 'FAILED', 'CANCELLED']).meta({ id: 'DeliveryStatus' });
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
 
-/** Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. */
-export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY']).meta({ id: 'ReplyFailureReason' });
+/** Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. `BOUNCED`: it was SENT and its delivery report said it bounced (ADR-0061 §4). */
+export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY', 'BOUNCED']).meta({ id: 'ReplyFailureReason' });
 
 /**
  * A reply as the agents read it: its delivery state, when it is (or was) due, when it was delivered, why it failed, and the product signature resolved when

@@ -661,6 +661,7 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'ATTACHMENTS_NOT_CLEARED' }).success).toBe(true); // ADR-0049 §5
+    expect(replyDeliverySchema.safeParse({ ...delivery, sentAt: '2026-06-01T12:00:12.000Z', failureReason: 'BOUNCED' }).success).toBe(true); // ADR-0061 §4: a SENT reply that bounced
   });
 });
 

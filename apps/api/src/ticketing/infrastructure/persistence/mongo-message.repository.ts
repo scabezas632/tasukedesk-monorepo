@@ -6,7 +6,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Message } from '../../domain/message.js';
-import type { DeliveryStatus, MessageAuthor, RejectedAttachmentReason, ReplyFailureReason } from '../../domain/message.js';
+import type { BounceCode, DeliveryStatus, MessageAuthor, RejectedAttachmentReason, ReplyFailureReason } from '../../domain/message.js';
 import { EmailAlreadyReceivedError } from '../../domain/ticketing.errors.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import { Err } from '../../../shared/kernel/result.js';
@@ -39,6 +39,8 @@ const toAggregate = (doc: MessageDoc): Message =>
             senderName: doc.pii.senderName ?? '',
             awaitCustomerReply: doc.reply.awaitCustomerReply === true,
             sendNumber: doc.reply.sendNumber ?? 1,
+            deliveryDelayedAt: doc.reply.deliveryDelayedAt ?? null,
+            bounceCode: (doc.reply.bounceCode ?? null) as BounceCode | null,
           },
     attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
     ...(doc.email === undefined || doc.email === null
@@ -71,7 +73,7 @@ export class MongoMessageRepository implements MessageRepository {
       reply:
         s.reply === null
           ? null
-          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber },
+          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode },
       ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       ...(s.email === undefined ? {} : { email: { messageId: s.email.messageId, senderAuthenticated: s.email.senderAuthenticated, quoteStart: s.email.quoteStart, truncated: s.email.truncated } }),
       pii: {
