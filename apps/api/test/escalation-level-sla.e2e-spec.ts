@@ -75,8 +75,7 @@ describe('escalations through the app: the level SLA clocks and their notices', 
     expect(await slaNoticesOf(w.sam)).toEqual([]);
     await runDueAt('2036-06-02T17:00:00.000Z'); // 13:00: a quarter of the target left
     expect(await slaNoticesOf(w.sam)).toEqual([['ESCALATION_SLA_AT_RISK', ticketId]]);
-    // The API shows how each clock stands now, in the view and in the queue of the team (at 13:01: less than a quarter left).
-    w.clock.advance({ minutes: 1 });
+    // The API shows how each clock stands now, in the view and in the queue of the team: at risk from the instant its notice was due.
     const view = (await w.as(w.http.get(`/v1/escalations/${escalationId}`), await agent(w.grace)).expect(200)).body as { sla: unknown };
     expect(view.sla).toEqual({
       take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2036-06-02T18:00:00.000Z' },
