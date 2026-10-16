@@ -7,10 +7,13 @@ import AttachmentPicker from './AttachmentPicker.vue';
  * Where a reply to the customer is written (ADR-0008). It is drawn like a public message, never like the amber internal note, and says next to the field that the customer
  * will read it and that it can be undone for a few seconds. The parent empties it with `clear()` once the reply was scheduled, and puts an undone reply back with `restore()`.
  */
-/** `locked`: the ticket's mailbox is READ_ONLY (decision of 2026-10-12): the composer stays visible, disabled, and says why. */
-const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean }>();
-/** The text and the files that go with it (ADR-0049: with a file, the text may be empty). */
-const emit = defineEmits<{ submit: [body: string, attachmentIds: string[]] }>();
+/**
+ * `locked`: the ticket's mailbox is READ_ONLY (decision of 2026-10-12): the composer stays visible, disabled, and says why. `offerAwaitMark`: the ticket has open escalations, so the
+ * composer offers «Esperar respuesta del cliente» (ADR-0058 §3): the customer's SLA clock pauses from the delivery of the marked reply until the customer writes again.
+ */
+const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean }>();
+/** The text, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
+const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
 const { t } = useI18n();
 
 const id = useId();
@@ -18,6 +21,8 @@ const body = ref('');
 const field = useTemplateRef<HTMLTextAreaElement>('field');
 const picker = useTemplateRef<{ clear: () => void }>('picker');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+/** The mark of this reply; each reply starts without it. */
+const awaitMark = ref(false);
 /** Nothing to send: no text and no file, or a file still on its way. */
 const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
 
@@ -31,7 +36,7 @@ watch([body, files], () => (sent.value = false));
 function send(): void {
   if (blank.value || props.busy || sent.value || props.locked === true) return;
   sent.value = true;
-  emit('submit', body.value.trim(), [...files.value.ids]);
+  emit('submit', body.value.trim(), [...files.value.ids], props.offerAwaitMark === true && awaitMark.value);
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -45,6 +50,7 @@ defineExpose({
   clear: (): void => {
     body.value = '';
     sent.value = false;
+    awaitMark.value = false;
     picker.value?.clear();
   },
   /** An undone reply comes back here, to be edited and sent again. */
@@ -83,6 +89,26 @@ defineExpose({
       :disabled="busy || locked"
       @change="files = $event"
     />
+    <div
+      v-if="offerAwaitMark"
+      class="reply__mark"
+      data-part="await-customer-reply"
+    >
+      <input
+        :id="`${id}-await`"
+        v-model="awaitMark"
+        type="checkbox"
+        :disabled="locked"
+        :aria-describedby="`${id}-await-hint`"
+      >
+      <label :for="`${id}-await`">{{ t('tickets.replyComposer.awaitCustomerReply') }}</label>
+      <p
+        :id="`${id}-await-hint`"
+        class="reply__hint reply__mark-hint"
+      >
+        {{ t('tickets.replyComposer.awaitCustomerReplyHint') }}
+      </p>
+    </div>
     <div class="reply__foot">
       <p
         :id="`${id}-hint`"
@@ -134,6 +160,20 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+.reply__mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: var(--tap);
+  font-size: var(--text-sm);
+}
+
+.reply__mark-hint {
+  flex: 1 1 100%;
+  padding-inline-start: var(--space-5);
 }
 
 .reply__hint {

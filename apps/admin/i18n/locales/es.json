@@ -182,7 +182,8 @@
     "ESCALATION_LIMIT_REACHED": "La derivación ya tiene todas las notas o solicitudes que puede guardar.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
-    "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas."
+    "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas.",
+    "REPLY_MARK_NOT_APPLICABLE": "El ticket ya no tiene derivaciones abiertas: envía la respuesta sin «Esperar respuesta del cliente»."
   },
   "tickets": {
     "priority": {
@@ -345,7 +346,9 @@
       "heading": "Responder al cliente · lo verá el cliente",
       "locked": "Respuestas desactivadas: la casilla de este ticket está en solo lectura.",
       "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
-      "submit": "Enviar respuesta"
+      "submit": "Enviar respuesta",
+      "awaitCustomerReply": "Esperar respuesta del cliente",
+      "awaitCustomerReplyHint": "El reloj del SLA se pausa desde que la respuesta se entrega hasta que el cliente vuelva a escribir."
     },
     "delivery": {
       "SCHEDULED": "Se envía en {seconds} s",

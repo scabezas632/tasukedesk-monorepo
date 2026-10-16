@@ -16,7 +16,7 @@ describe('the reply composer (ADR-0008)', () => {
     await wrapper.get('textarea').setValue('  Hola Jane  ');
     await wrapper.get('form').trigger('submit');
     await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('submit')).toEqual([['Hola Jane', []]]);
+    expect(wrapper.emitted('submit')).toEqual([['Hola Jane', [], false]]);
     (wrapper.vm as unknown as { restore: (text: string) => void }).restore('Texto deshecho');
     await nextTick();
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Texto deshecho');
@@ -31,7 +31,7 @@ describe('the reply composer (ADR-0008)', () => {
     await flushPromises();
     expect(wrapper.get('[data-part="send-reply"]').attributes('disabled')).toBeUndefined();
     await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('submit')).toEqual([['', ['a1']]]);
+    expect(wrapper.emitted('submit')).toEqual([['', ['a1'], false]]);
     (wrapper.vm as unknown as { clear: () => void }).clear();
     await nextTick();
     expect(wrapper.findAll('[data-part="attachment-item"]')).toHaveLength(0);
@@ -41,5 +41,41 @@ describe('the reply composer (ADR-0008)', () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toBeUndefined();
+  });
+
+  // ADR-0058 §3: while the ticket has open escalations a delivered reply does not pause the customer's clock by its status, so the agent marks the reply that waits for the customer.
+  it('offers «Esperar respuesta del cliente» only while the ticket has open escalations, and says what it does', () => {
+    expect(mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } }).find('[data-part="await-customer-reply"]').exists()).toBe(false);
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
+    const mark = wrapper.get('[data-part="await-customer-reply"]');
+    expect(mark.get('label').text()).toBe('Esperar respuesta del cliente');
+    const box = mark.get('input[type="checkbox"]');
+    expect((box.element as HTMLInputElement).checked).toBe(false);
+    const hint = wrapper.get(`#${box.attributes('aria-describedby') ?? 'none'}`);
+    expect(hint.text()).toBe('El reloj del SLA se pausa desde que la respuesta se entrega hasta que el cliente vuelva a escribir.');
+  });
+
+  it('sends the mark only when it is checked, and starts the next reply without it', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
+    await wrapper.get('textarea').setValue('Seguimos revisando');
+    await wrapper.get('form').trigger('submit');
+    await wrapper.setProps({ busy: true });
+    await wrapper.setProps({ busy: false });
+    await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
+    await wrapper.get('textarea').setValue('¿Puedes enviarnos una captura?');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Seguimos revisando', [], false], ['¿Puedes enviarnos una captura?', [], true]]);
+    (wrapper.vm as unknown as { clear: () => void }).clear();
+    await nextTick();
+    expect((wrapper.get('[data-part="await-customer-reply"] input').element as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('never sends the mark once the escalations are closed, even if it was checked', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
+    await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
+    await wrapper.setProps({ offerAwaitMark: false });
+    await wrapper.get('textarea').setValue('Hola');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Hola', [], false]]);
   });
 });

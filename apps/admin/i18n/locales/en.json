@@ -182,7 +182,8 @@
     "ESCALATION_LIMIT_REACHED": "The escalation already holds as many notes or requests as it can.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
     "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
-    "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets."
+    "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets.",
+    "REPLY_MARK_NOT_APPLICABLE": "The ticket has no open escalations anymore: send the reply without “Wait for the customer’s reply”."
   },
   "tickets": {
     "priority": {
@@ -345,7 +346,9 @@
       "heading": "Reply to the customer · the customer will read it",
       "locked": "Replies are off: this ticket's mailbox is read-only.",
       "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
-      "submit": "Send reply"
+      "submit": "Send reply",
+      "awaitCustomerReply": "Wait for the customer’s reply",
+      "awaitCustomerReplyHint": "The SLA clock pauses from when the reply is delivered until the customer writes again."
     },
     "delivery": {
       "SCHEDULED": "Sends in {seconds} s",

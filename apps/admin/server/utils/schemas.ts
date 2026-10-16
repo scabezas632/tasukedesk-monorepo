@@ -42,8 +42,14 @@ export const noteBody = z
   .object({ body: z.string().max(20_000), attachmentIds: z.array(uuid).max(100).optional() })
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
-/** A reply to the customer (ADR-0008): the same shape as a note. */
-export const replyBody = noteBody;
+/**
+ * A reply to the customer (ADR-0008): the shape of a note, and the mark «Esperar respuesta del cliente» (ADR-0058 §3), which only the API judges (it applies while the
+ * ticket has open escalations).
+ */
+export const replyBody = z
+  .object({ body: z.string().max(20_000), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional() })
+  .strict()
+  .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */
 /** ADR-0050: the acknowledgement of new e-mail tickets. Characters of the trimmed NFC text, as the API counts them; which fields it may hold is the API's to say. */
 export const acknowledgementBody = z

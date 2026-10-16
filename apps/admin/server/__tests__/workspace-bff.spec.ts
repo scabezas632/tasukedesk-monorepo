@@ -97,6 +97,36 @@ describe('the ticket list', () => {
   });
 });
 
+// ADR-0058 §3: a reply may carry «Esperar respuesta del cliente»; the API decides whether it applies (409 REPLY_MARK_NOT_APPLICABLE without an open escalation).
+describe('a reply to the customer', () => {
+  const replies = `/api/tickets/${TICKET}/replies`;
+  const apiReplies = `/v1/tickets/${TICKET}/replies`;
+  const scheduled = { id: MESSAGE, deliverAt: '2026-10-15T12:00:30.000Z' };
+
+  it('sends the text to the API as it is, without a mark it was not given', async () => {
+    api.stub('POST', apiReplies, { status: 201, body: scheduled });
+    const response = await mutate(jar, 'POST', replies, { body: 'Hola' });
+    expect(response.ok).toBe(true);
+    expect(callTo('POST', apiReplies)?.body).toEqual({ body: 'Hola' });
+  });
+
+  it('passes the mark that waits for the customer, and forwards the API refusal when it does not apply', async () => {
+    api.stub('POST', apiReplies, { status: 201, body: scheduled });
+    await mutate(jar, 'POST', replies, { body: 'Hola', awaitCustomerReply: true });
+    expect(callTo('POST', apiReplies)?.body).toEqual({ body: 'Hola', awaitCustomerReply: true });
+    api.stub('POST', apiReplies, { status: 409, code: 'REPLY_MARK_NOT_APPLICABLE' });
+    const refused = await mutate(jar, 'POST', replies, { body: 'Hola', awaitCustomerReply: true });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'REPLY_MARK_NOT_APPLICABLE' } });
+  });
+
+  it('refuses a mark that is not a boolean before it reaches the API', async () => {
+    const response = await mutate(jar, 'POST', replies, { body: 'Hola', awaitCustomerReply: 'yes' });
+    expect(response.status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('one ticket', () => {
   it('reads it from GET /v1/tickets/{id}', async () => {
     api.stub('GET', `/v1/tickets/${TICKET}`, { status: 200, body: { id: TICKET, number: 'IBU-1', messages: [] } });
