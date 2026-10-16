@@ -3998,7 +3998,15 @@
           "detail": {
             "type": "string"
           },
+          "field": {
+            "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+            "type": "string"
+          },
           "instance": {
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
             "type": "string"
           },
           "status": {
@@ -7780,7 +7788,15 @@
             "minItems": 1,
             "type": "array"
           },
+          "field": {
+            "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+            "type": "string"
+          },
           "instance": {
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
             "type": "string"
           },
           "status": {

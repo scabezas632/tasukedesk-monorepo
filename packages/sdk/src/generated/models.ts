@@ -2180,7 +2180,11 @@ export interface OpenTicketRequest {
 export interface ProblemDetails {
   code?: string;
   detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  field?: string;
   instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
   /**
      * @minimum 400
      * @maximum 599
@@ -4147,7 +4151,11 @@ export interface ValidationProblemDetails {
   detail: string;
   /** @minItems 1 */
   errors: ValidationProblemDetailsErrorsItem[];
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  field?: string;
   instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
   /**
      * @minimum 400
      * @maximum 599
