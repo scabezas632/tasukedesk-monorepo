@@ -268,11 +268,15 @@ de la derivación existen desde antes.
 - Un ticket recibe reloj solo si el SLA de su producto ya estaba activado en su creación, también si llega por triage;
   cada reloj conserva las metas con las que empezó (salvo un cambio de prioridad) y un cambio de calendario aplica al
   tiempo que falta ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)).
-- [ADR-0060](adr/0060-politicas-de-sla-por-empresa.md), aceptado y todavía sin construir: las metas (N1 y por nivel)
-  pasan a ser de **políticas de SLA** con nombre del producto, una de ellas por defecto; cada empresa puede tener una
-  asignada por producto y el resto usa la por defecto. El calendario, la pausa en `ON_HOLD` y el encendido siguen siendo
-  del producto. La política se elige al empezar cada reloj con la empresa del ticket; un cambio de empresa de un ticket
-  abierto recalcula sus relojes como un cambio de prioridad.
+- [ADR-0060](adr/0060-politicas-de-sla-por-empresa.md): las metas (N1 y por nivel) son de **políticas de SLA** con
+  nombre del producto, una de ellas por defecto; cada empresa puede tener una asignada por producto y el resto usa la
+  por defecto. El calendario, la pausa en `ON_HOLD` y el encendido siguen siendo del producto. La política se elige al
+  empezar cada reloj con la empresa de la instantánea del contacto del ticket, y el ticket (y cada tramo de una
+  derivación) guarda el id de la política con la que empezó (`policyId`). Un cambio de prioridad toma la política que la
+  empresa tiene en ese momento; un cambio de empresa del ticket hecho desde el ticket (ADR-0041, también desvincular)
+  recalcula sus relojes desde su inicio con la política de la nueva empresa, incluida la resolución detenida de un
+  ticket `SOLVED` (§8.9), y los del tramo actual de sus derivaciones abiertas por el evento
+  `ticketing.ticket-company-changed`. Un cambio de empresa por la ruta del contacto no toca los tickets.
 - Redirigir a un equipo del mismo nivel reinicia el reloj de ese nivel; a un equipo de otro nivel
   aplican las metas del nuevo nivel desde ese momento. El tiempo total se conserva siempre.
 - No hay metas por equipo. Posible mejora futura: un ajuste opcional por equipo que sobrescriba
