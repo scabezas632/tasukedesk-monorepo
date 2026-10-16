@@ -225,4 +225,23 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     expect(lastRequest(save).customerTargets.URGENT).toEqual({ firstResponseMinutes: 15, resolutionMinutes: 120 });
     wrapper.unmount();
   });
+
+  // R3: a new reading of another product with the same switch, pause and calendar is still a new form: nothing typed, refused or pending for the first product survives.
+  it('starts over when the SLA of another product arrives, even with the same general settings', async () => {
+    const save = vi.fn<(request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>>(() => Promise.resolve({ ok: false, code: 'INVALID_SLA_SETTINGS', section: 'timeZone', problem: 'UNKNOWN_TIME_ZONE' }));
+    const { wrapper } = make({ ...SLA, enabled: true }, save);
+    await submit(wrapper);
+    expect(wrapper.find('[data-part="sla-error"]').exists()).toBe(true);
+    await wrapper.get('[data-part="sla-pause"] input').setValue(true);
+    await wrapper.get('[data-part="sla-enabled"] input').setValue(false);
+    await submit(wrapper);
+    expect(wrapper.find('[data-part="sla-disable-dialog"]').exists()).toBe(true);
+
+    await wrapper.setProps({ productId: 'p2', productName: 'Other', settings: { ...SLA, enabled: true } });
+    expect((wrapper.get('[data-part="sla-pause"] input').element as HTMLInputElement).checked).toBe(false);
+    expect((wrapper.get('[data-part="sla-enabled"] input').element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.find('[data-part="sla-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="sla-disable-dialog"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

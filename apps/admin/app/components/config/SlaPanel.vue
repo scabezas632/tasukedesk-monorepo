@@ -25,10 +25,13 @@ const form = ref<SlaForm>(slaForm(props.settings));
 const localErrors = ref<SlaErrors>({});
 const refusal = ref<SlaRefusal>();
 const busy = ref(false);
-/** What the form edits of the SLA read: a new reading of the default policy's targets alone (a policy edited in its tab) keeps what the administrator typed here. */
+/**
+ * What the form edits of the SLA read, and whose it is: the SLA of another product always starts the form over, even with the same switch, pause and calendar; a new reading
+ * of the same product's default targets alone (a policy edited in its tab) keeps what the administrator typed here.
+ */
 const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, calendar: settings.calendar });
 watch(
-  () => generalOf(props.settings),
+  () => `${props.productId}\n${generalOf(props.settings)}`,
   () => {
     form.value = slaForm(props.settings);
     localErrors.value = {};
