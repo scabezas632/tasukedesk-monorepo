@@ -623,7 +623,7 @@
           "sla": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/TicketSla"
+                "$ref": "#/components/schemas/TicketSlaDetail"
               }
             ]
           },
@@ -2748,6 +2748,18 @@
       "EscalationSla": {
         "additionalProperties": false,
         "properties": {
+          "policyDeleted": {
+            "type": "boolean"
+          },
+          "policyId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "policyName": {
+            "nullable": true,
+            "type": "string"
+          },
           "resolve": {
             "$ref": "#/components/schemas/EscalationSlaClock"
           },
@@ -6228,6 +6240,34 @@
           "dueAt",
           "breachedAt",
           "metAt"
+        ],
+        "type": "object"
+      },
+      "TicketSlaDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "firstResponse": {
+            "$ref": "#/components/schemas/TicketSlaClock"
+          },
+          "policyDeleted": {
+            "type": "boolean"
+          },
+          "policyId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "policyName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/TicketSlaClock"
+          }
+        },
+        "required": [
+          "firstResponse",
+          "resolution"
         ],
         "type": "object"
       },

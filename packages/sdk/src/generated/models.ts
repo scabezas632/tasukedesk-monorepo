@@ -475,8 +475,13 @@ export interface TicketSlaClock {
   state: TicketSlaClockState;
 }
 
-export interface TicketSla {
+export interface TicketSlaDetail {
   firstResponse: TicketSlaClock;
+  policyDeleted?: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  policyId?: string;
+  /** @nullable */
+  policyName?: string | null;
   resolution: TicketSlaClock;
 }
 
@@ -517,7 +522,7 @@ export interface AgentTicketView {
   priority: AgentTicketViewPriority;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
-  sla?: TicketSla;
+  sla?: TicketSlaDetail;
   source: AgentTicketViewSource;
   statusCategory: AgentTicketViewStatusCategory;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -1538,6 +1543,11 @@ export interface EscalationSlaClock {
 }
 
 export interface EscalationSla {
+  policyDeleted?: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  policyId?: string;
+  /** @nullable */
+  policyName?: string | null;
   resolve: EscalationSlaClock;
   take: EscalationSlaClock;
 }
@@ -3162,6 +3172,11 @@ export const TicketListItemPriority = {
   HIGH: 'HIGH',
   URGENT: 'URGENT',
 } as const;
+
+export interface TicketSla {
+  firstResponse: TicketSlaClock;
+  resolution: TicketSlaClock;
+}
 
 export type TicketListItemSource = typeof TicketListItemSource[keyof typeof TicketListItemSource];
 
