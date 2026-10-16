@@ -326,6 +326,18 @@ describe('identity use cases', () => {
       expect(agents.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([['identity.agent-reactivated', { agentId: id }, { type: 'AGENT', id: 'admin-1' }]]);
     });
 
+    // R3-001: an identity is never handed to another agent while its holder is deactivated, so reactivating never leaves two active agents behind one identity.
+    it('keeps the identity of a deactivated agent from any other agent, so reactivating it never meets a second holder', async () => {
+      const ada = await registerAgent('Ada');
+      const grace = await registerAgent('Grace');
+      expectOk(await uses.link.execute({ actor: admin, agentId: ada, provider: 'google', subject: 's-1' }));
+      expectOk(await uses.deactivate.execute({ actor: admin, agentId: ada }));
+      expectErr(await uses.link.execute({ actor: admin, agentId: grace, provider: 'google', subject: 's-1' }), IdentityAlreadyLinkedError);
+      expectOk(await uses.reactivate.execute({ actor: admin, agentId: ada }));
+      expect((await agents.findActive('google', 's-1')).unwrap().agentId).toBe(ada);
+      expect(agents.snapshots().filter((a) => a.active && a.identities.some((i) => i.provider === 'google' && i.subject === 's-1')).map((a) => a.id)).toEqual([ada]);
+    });
+
     it('is idempotent: an active agent writes nothing', async () => {
       const id = await registerAgent();
       agents.outbox.length = 0;

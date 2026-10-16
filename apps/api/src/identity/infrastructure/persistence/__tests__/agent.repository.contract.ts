@@ -70,6 +70,22 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await world.repository.findById(second.id)).isNone()).toBe(true);
     });
 
+    // R3-001: the identity stays its holder's while the holder is DEACTIVATED, so nobody else can take it and a reactivation can never meet a second active
+    // holder. The index covers every agent of the tenant, active or not.
+    it('keeps an identity unique when its holder is deactivated, and reactivating the holder stores it again', async () => {
+      const first = anAgent('Ada');
+      expectOk(first.linkIdentity({ provider: 'google', subject: 'kept' }, ctx));
+      expectOk(first.deactivate(ctx));
+      expectOk(await world.repository.save(first));
+      const second = anAgent('Grace');
+      expectOk(second.linkIdentity({ provider: 'google', subject: 'kept' }, ctx));
+      expect(expectErr(await world.repository.save(second), IdentityAlreadyLinkedError).provider).toBe('google');
+      const loaded = await stored(first);
+      expectOk(loaded.reactivate(ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await world.query.findActive('google', 'kept')).unwrap().agentId).toBe(first.id);
+    });
+
     it('allows the same subject at another provider, and another subject at the same one', async () => {
       const first = anAgent('Ada');
       expectOk(first.linkIdentity({ provider: 'google', subject: 'a' }, ctx));

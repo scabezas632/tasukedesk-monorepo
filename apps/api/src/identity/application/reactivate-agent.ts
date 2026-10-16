@@ -15,7 +15,12 @@ export interface ReactivateAgentCommand {
   readonly correlationId?: string;
 }
 
-export type ReactivateAgentError = InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | IdentityAlreadyLinkedError | ConcurrencyError; // identity: in the store's contract, cannot happen here
+/**
+ * `IdentityAlreadyLinkedError` is in the store's contract and cannot happen here: an identity is unique across EVERY agent of the tenant, active or not (the unique index of
+ * the agents, pinned by the repository contract), so while an agent is deactivated nobody else can be linked to its identities and its reactivation never meets a second
+ * holder. Should a store ever answer it, the reactivation writes nothing and the caller gets the 409 IDENTITY_ALREADY_LINKED.
+ */
+export type ReactivateAgentError = InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | IdentityAlreadyLinkedError | ConcurrencyError;
 
 /**
  * The way back from offboarding (product-owner decision of 2026-10-16): the tenant admin, who deactivates (ADR-0026), reactivates. Idempotent. Access returns through the

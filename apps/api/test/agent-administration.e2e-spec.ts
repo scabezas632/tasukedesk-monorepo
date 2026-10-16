@@ -505,6 +505,18 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       expect((await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType === 'identity.agent-reactivated').map((e) => [e.facts, e.actor])).toEqual([[{ agentId: w.ada }, { type: 'AGENT', id: w.root }]]);
     });
 
+    // R3-001: the identity of a deactivated agent is still theirs (the unique index covers every agent), so nobody else is linked to it meanwhile and the reactivated agent is the only one behind it.
+    it('keeps the identity of a deactivated agent: linking it to another agent is 409 IDENTITY_ALREADY_LINKED, and the reactivated agent is its only holder', async () => {
+      const [ada, grace] = await Promise.all(['Ada R', 'Grace R'].map(async (displayName) => expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName })).agentId));
+      await w.as(w.http.post(`/v1/agents/${ada}/identities`), owner).send({ provider: 'google', subject: 'r3-001' }).expect(204);
+      await deactivate(owner, ada!).expect(204);
+      const refused = await w.as(w.http.post(`/v1/agents/${grace}/identities`), owner).send({ provider: 'google', subject: 'r3-001' }).expect(409);
+      expect(w.problem(refused).code).toBe('IDENTITY_ALREADY_LINKED');
+      await reactivate(owner, ada!).expect(204);
+      const holders = await w.connection.collection('agents').find({ active: true, identities: { $elemMatch: { provider: 'google', subject: 'r3-001' } } }).toArray();
+      expect(holders.map((doc) => doc['_id'])).toEqual([toBinary(ada!)]);
+    });
+
     it('is idempotent: reactivating an active agent writes nothing', async () => {
       const events = await w.count('outbox');
       await reactivate(owner, w.ada).expect(204);
