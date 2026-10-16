@@ -21,6 +21,8 @@ export const SLACK_TICKET_DIGESTS = Symbol('SlackTicketDigests');
 export const SLACK_THREAD_EVENTS = Symbol('SlackThreadEvents');
 /** `SlackThreadUpdateTaskHandler`: the scheduler's handler of `slack.post-thread-update`. */
 export const SLACK_THREAD_UPDATE_TASKS = Symbol('SlackThreadUpdateTasks');
+/** `SlackThreadOrder`: how far the numbered events of each ticket's thread reached the thread consumer (D32). */
+export const SLACK_THREAD_ORDER = Symbol('SlackThreadOrder');
 /** `SlackNoteEchoes`: the notes written from a Slack thread, not mirrored back into their channel (SP-19). */
 export const SLACK_NOTE_ECHOES = Symbol('SlackNoteEchoes');
 /** `SlackInboundUseCases`: the use cases what comes in from Slack reaches (SP-19), the same as the panel's. */

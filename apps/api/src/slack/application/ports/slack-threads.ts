@@ -186,3 +186,18 @@ export interface SlackNoteEchoes {
   remember(messageId: string, channelId: string, now: Date): Promise<void>;
   cameFrom(messageId: string, channelId: string): Promise<boolean>;
 }
+
+/**
+ * Application port (D32): how far the numbered events of each ticket's thread reached the thread consumer. Every event a thread tells carries its number in
+ * the ticket (`EventEnvelope.ticketSequence`, 1, 2, 3... with no gaps, in the order the events were recorded); the consumer acknowledges each one, whether
+ * it scheduled posts for it or none, and the post of number N waits until every number before it settled, so that an update scheduled later never posts
+ * before an earlier one that was not scheduled yet. Waiting is bounded by the post task (`SLACK_THREAD_GAP_WAIT_MS`), which gives the missing numbers up.
+ */
+export interface SlackThreadOrder {
+  /** Number `number` of the ticket reached the thread consumer. Joins the ambient unit of work (the consumer's inbox transaction); idempotent. */
+  acknowledge(ticketId: string, number: number): Promise<void>;
+  /** The highest n such that every number from 1 to n was acknowledged or given up; 0 for a ticket never heard of. Read from the primary. */
+  settledThrough(ticketId: string): Promise<number>;
+  /** The numbers up to `number` are no longer waited for (the bounded wait ran out); a later acknowledgement of one of them changes nothing. */
+  giveUpThrough(ticketId: string, number: number): Promise<void>;
+}

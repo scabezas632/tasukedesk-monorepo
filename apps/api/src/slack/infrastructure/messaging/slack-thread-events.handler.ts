@@ -5,7 +5,7 @@ import type { EventHandler } from '../../../shared/application/event-handler.js'
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { Scheduler, TaskSequence } from '../../../shared/application/scheduler.js';
 import type { SlackThreadUpdate } from '../../application/post-slack-thread-update.js';
-import type { EscalationStep } from '../../application/ports/slack-threads.js';
+import type { EscalationStep, SlackThreadOrder } from '../../application/ports/slack-threads.js';
 
 /** The task that posts one update to its thread (ADR-0054 §8: through the scheduler, at each channel's pace, waiting out a 429). */
 export const POST_SLACK_THREAD_UPDATE_TASK = 'slack.post-thread-update';
@@ -61,14 +61,22 @@ function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThre
 }
 
 /**
- * The updates of one ticket's thread post one at a time, in the order their events happened, whatever instant they are due at (two in the same instant
- * would otherwise race for the channel's slot): the event id is a UUIDv7, so its text sorts by when it was recorded, and the index orders the updates of
- * one event. The key is the ticket: every thread of a ticket (product, triage and team channels) keeps that one order.
+ * The updates of one ticket's thread post one at a time, in the order their events were recorded, whatever instant they are due at and whichever consumer
+ * scheduled them. D32: the event carries its number in the ticket (`ticketSequence`, given in the transaction that recorded it), zero-padded so that its
+ * text sorts as the number does; the index orders the updates of one event. The key is the ticket: every thread of a ticket (product, triage and team
+ * channels) keeps that one order. An event recorded without a number (none is, since D32) falls back to its UUIDv7 id, which sorts after every number.
  */
-const inThreadOrder = (event: EventEnvelope, update: SlackThreadUpdate, index: number): TaskSequence => ({
-  key: `slack-thread:${update.ticketId}`,
-  position: `${event.id}.${String(index).padStart(4, '0')}`,
-});
+const inThreadOrder = (event: EventEnvelope, update: SlackThreadUpdate, index: number): TaskSequence => {
+  const number = event.ticketSequence?.[update.ticketId];
+  const step = String(index).padStart(4, '0');
+  return { key: `slack-thread:${update.ticketId}`, position: number === undefined ? `~${event.id}.${step}` : `${String(number).padStart(12, '0')}.${step}` };
+};
+
+/** What the post task needs to wait for the numbers before its own (D32): the number, and when the event was recorded (the wait is bounded from then). */
+const orderOf = (event: EventEnvelope, update: SlackThreadUpdate): { readonly order?: { readonly number: number; readonly recordedAt: string } } => {
+  const number = event.ticketSequence?.[update.ticketId];
+  return number === undefined ? {} : { order: { number, recordedAt: event.occurredAt.toISOString() } };
+};
 
 const parse = <T extends ThreadEvent>(type: T, payload: unknown): z.infer<(typeof ticketingEventSchemas)[T]> => {
   const parsed = (ticketingEventSchemas[type] as z.ZodType).safeParse(payload);
@@ -124,13 +132,25 @@ export class SlackThreadEventsHandler implements EventHandler {
   constructor(
     private readonly scheduler: Scheduler,
     private readonly connected: () => boolean,
+    private readonly order: SlackThreadOrder,
   ) {}
 
+  /**
+   * Schedules the posts of the event, then acknowledges its number in each ticket (D32), in the same inbox transaction: whether it scheduled posts or none
+   * (Slack not connected), the number is settled, so the next one never waits for it.
+   */
   async handle(event: EventEnvelope): Promise<void> {
-    if (!this.connected()) return;
-    const updates = event.type === NOTE_ADDED ? noteUpdatesOf(event.payload) : isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
-    for (const [index, update] of updates.entries()) {
-      await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...update }, runAt: event.occurredAt, sequence: inThreadOrder(event, update, index) });
+    if (this.connected()) {
+      const updates = event.type === NOTE_ADDED ? noteUpdatesOf(event.payload) : isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
+      for (const [index, update] of updates.entries()) {
+        await this.scheduler.schedule({
+          type: POST_SLACK_THREAD_UPDATE_TASK,
+          payload: { ...update, ...orderOf(event, update) },
+          runAt: event.occurredAt,
+          sequence: inThreadOrder(event, update, index),
+        });
+      }
     }
+    for (const [ticketId, number] of Object.entries(event.ticketSequence ?? {})) await this.order.acknowledge(ticketId, number);
   }
 }

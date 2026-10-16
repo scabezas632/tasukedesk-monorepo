@@ -1,11 +1,15 @@
+import { escalationsEventSchemas, ticketingEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { InMemorySlackThreadOrder } from '../../../../../test/in-memory/in-memory-slack-thread-order.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TICKET_THREAD_EVENT_TYPES } from '../../../../shared/application/ticket-thread-events.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import type { ScheduleTask, Scheduler } from '../../../../shared/application/scheduler.js';
 import type { SlackThreadUpdate, ThreadOutcome } from '../../../application/post-slack-thread-update.js';
 import { POST_SLACK_THREAD_UPDATE_TASK, SlackThreadEventsHandler } from '../slack-thread-events.handler.js';
-import { SlackThreadUpdateTaskHandler } from '../slack-thread-update.task-handler.js';
+import { SLACK_THREAD_GAP_POLL_MS, SLACK_THREAD_GAP_WAIT_MS, SlackThreadUpdateTaskHandler } from '../slack-thread-update.task-handler.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -13,8 +17,8 @@ const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const AT = new Date('2026-10-13T12:00:00.000Z');
 const EVENT = '00000000-0000-7000-8000-0000000000f1';
-/** The updates of one ticket's thread post in the order their events happened (event ids are UUIDv7), whatever instant they are due at. */
-const inThreadOrder = (index: number) => ({ key: `slack-thread:${TICKET}`, position: `${EVENT}.${String(index).padStart(4, '0')}` });
+/** An event recorded without a number (none is since D32) keeps the order of its UUIDv7 id, after every numbered one. */
+const inThreadOrder = (index: number) => ({ key: `slack-thread:${TICKET}`, position: `~${EVENT}.${String(index).padStart(4, '0')}` });
 const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
   id: EVENT, type, schemaVersion: 1, occurredAt: AT, aggregateType: 'Ticket', aggregateId: TICKET, aggregateVersion: 2,
   tenantId: TEST_TENANT_ID, productId: PRODUCT, actor: { type: 'SYSTEM', id: 'test' }, correlationId: 'c', causationId: 'c', payload,
@@ -40,7 +44,7 @@ describe('the Slack thread events', () => {
   ])('schedules the post of %s, with ids only', async (type, payload, update) => {
     const scheduler = new RecordingScheduler();
 
-    await new SlackThreadEventsHandler(scheduler, () => true).handle(envelope(type, payload));
+    await new SlackThreadEventsHandler(scheduler, () => true, new InMemorySlackThreadOrder()).handle(envelope(type, payload));
 
     expect(scheduler.tasks).toEqual([{ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT, sequence: inThreadOrder(0) }]);
   });
@@ -69,12 +73,12 @@ describe('the Slack thread events', () => {
     ],
   ])('schedules the posts of %s, with ids only', async (type, payload, updates) => {
     const scheduler = new RecordingScheduler();
-    await new SlackThreadEventsHandler(scheduler, () => true).handle(escalationEnvelope(type, payload));
+    await new SlackThreadEventsHandler(scheduler, () => true, new InMemorySlackThreadOrder()).handle(escalationEnvelope(type, payload));
     expect(scheduler.tasks).toEqual(updates.map((update, index) => ({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT, sequence: inThreadOrder(index) })));
   });
 
   it('subscribes to a reply on its delivery, never on its scheduling (golden rule 4)', () => {
-    const handler = new SlackThreadEventsHandler(new RecordingScheduler(), () => true);
+    const handler = new SlackThreadEventsHandler(new RecordingScheduler(), () => true, new InMemorySlackThreadOrder());
     expect(handler.eventTypes).toContain('ticketing.reply-delivered');
     expect(handler.eventTypes).not.toContain('ticketing.reply-scheduled');
   });
@@ -82,20 +86,55 @@ describe('the Slack thread events', () => {
   it('schedules nothing while Slack is not connected (ADR-0037)', async () => {
     const scheduler = new RecordingScheduler();
 
-    await new SlackThreadEventsHandler(scheduler, () => false).handle(envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT }));
+    await new SlackThreadEventsHandler(scheduler, () => false, new InMemorySlackThreadOrder()).handle(envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT }));
 
     expect(scheduler.tasks).toEqual([]);
   });
 
+  // D32: the number of the event in the ticket orders the posts, and is acknowledged whether something was posted or not.
+  it('orders the posts by the number of the event in each ticket, and acknowledges it', async () => {
+    const scheduler = new RecordingScheduler();
+    const order = new InMemorySlackThreadOrder();
+    const event = { ...escalationEnvelope('escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }), ticketSequence: { [TICKET]: 12 } };
+
+    await new SlackThreadEventsHandler(scheduler, () => true, order).handle(event);
+
+    expect(scheduler.tasks.map((task) => [task.sequence, task.payload['order']])).toEqual([
+      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0000' }, { number: 12, recordedAt: AT.toISOString() }],
+      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0001' }, { number: 12, recordedAt: AT.toISOString() }],
+    ]);
+    await order.acknowledge(TICKET, 11);
+    for (let number = 1; number < 11; number += 1) await order.acknowledge(TICKET, number);
+    expect(await order.settledThrough(TICKET)).toBe(12);
+  });
+
+  it('acknowledges the number of an event while Slack is not connected, so the next one does not wait for it', async () => {
+    const order = new InMemorySlackThreadOrder();
+
+    await new SlackThreadEventsHandler(new RecordingScheduler(), () => false, order).handle({ ...envelope('ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT }), ticketSequence: { [TICKET]: 1 } });
+
+    expect(await order.settledThrough(TICKET)).toBe(1);
+  });
+
+  it('follows exactly the events that are numbered per ticket when recorded, each of which names its tickets', () => {
+    const handler = new SlackThreadEventsHandler(new RecordingScheduler(), () => true, new InMemorySlackThreadOrder());
+    expect([...handler.eventTypes].sort()).toEqual([...TICKET_THREAD_EVENT_TYPES].sort());
+    const schemas: Record<string, unknown> = { ...ticketingEventSchemas, ...escalationsEventSchemas };
+    for (const type of TICKET_THREAD_EVENT_TYPES) {
+      const shape = (schemas[type] as { shape?: Record<string, unknown> } | undefined)?.shape ?? {};
+      expect([type, 'ticketId' in shape || 'ticketIds' in shape]).toEqual([type, true]);
+    }
+  });
+
   it('fails an event that breaks its contract for good', async () => {
-    await expect(new SlackThreadEventsHandler(new RecordingScheduler(), () => true).handle(envelope('ticketing.ticket-assigned', { ticketId: 'x' }))).rejects.toThrow(PermanentHandlerError);
+    await expect(new SlackThreadEventsHandler(new RecordingScheduler(), () => true, new InMemorySlackThreadOrder()).handle(envelope('ticketing.ticket-assigned', { ticketId: 'x' }))).rejects.toThrow(PermanentHandlerError);
   });
 });
 
 describe('the Slack post task', () => {
   const run = (payload: Record<string, unknown>) => ({ id: 'task-1', type: POST_SLACK_THREAD_UPDATE_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: AT });
   const handlerAnswering = (outcome: ThreadOutcome, seen: Array<[SlackThreadUpdate, string]> = []) =>
-    new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate, claimant: string) => Promise.resolve(void seen.push([update, claimant])).then(() => outcome) });
+    new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate, claimant: string) => Promise.resolve(void seen.push([update, claimant])).then(() => outcome) }, new InMemorySlackThreadOrder(), new FakeClock(AT));
 
   it('posts the update with the task id as the claimant, and completes', async () => {
     const seen: Array<[SlackThreadUpdate, string]> = [];
@@ -128,5 +167,33 @@ describe('the Slack post task', () => {
 
   it('fails a task whose payload is not an update for good', async () => {
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, body: 'x' }))).rejects.toThrow(PermanentHandlerError);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, order: { number: 0, recordedAt: AT.toISOString() } }))).rejects.toThrow(PermanentHandlerError);
+  });
+
+  // D32: number N waits for every number before it in its ticket, as a pause (no attempt), at most SLACK_THREAD_GAP_WAIT_MS after it was recorded.
+  describe('in the order of its thread', () => {
+    const numbered = (number: number) => run({ kind: 'OPENED', ticketId: TICKET, order: { number, recordedAt: AT.toISOString() } });
+
+    it('posts the first number and any number whose earlier ones settled', async () => {
+      const order = new InMemorySlackThreadOrder();
+      const seen: Array<[SlackThreadUpdate, string]> = [];
+      const handler = new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push([update, 'x'])).then(() => ({ kind: 'DONE' }) as const) }, order, new FakeClock(AT));
+
+      expect(await handler.handle(numbered(1))).toEqual({ kind: 'COMPLETED' });
+      await order.acknowledge(TICKET, 1);
+      expect(await handler.handle(numbered(2))).toEqual({ kind: 'COMPLETED' });
+      expect(seen.map(([update]) => update)).toEqual([{ kind: 'OPENED', ticketId: TICKET }, { kind: 'OPENED', ticketId: TICKET }]);
+    });
+
+    it('pauses while an earlier number has not settled, never past the bound', async () => {
+      const clock = new FakeClock(AT);
+      const seen: Array<[SlackThreadUpdate, string]> = [];
+      const handler = new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push([update, 'x'])).then(() => ({ kind: 'DONE' }) as const) }, new InMemorySlackThreadOrder(), clock);
+
+      expect(await handler.handle(numbered(2))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + SLACK_THREAD_GAP_POLL_MS) });
+      clock.advance({ milliseconds: SLACK_THREAD_GAP_WAIT_MS - 500 });
+      expect(await handler.handle(numbered(2))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + SLACK_THREAD_GAP_WAIT_MS) });
+      expect(seen).toEqual([]);
+    });
   });
 });

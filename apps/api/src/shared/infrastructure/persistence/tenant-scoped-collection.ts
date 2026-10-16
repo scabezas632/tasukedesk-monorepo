@@ -123,10 +123,12 @@ export class TenantScopedCollection<TDoc extends object> {
     return tenantId;
   }
 
-  async findOne(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'> = {}): Promise<TDoc | null> {
+  /** `readPreference: 'primary'`: a read that must see every write the primary acknowledged, whatever the connection's preference is (D32). */
+  async findOne(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'> & { readonly readPreference?: 'primary' } = {}): Promise<TDoc | null> {
     const tenantId = await this.located();
     let query = this.model.findOne(this.scoped(filter, tenantId) as never, withTenant(options.projection) as never);
     if (options.sort !== undefined) query = query.sort(options.sort);
+    if (options.readPreference !== undefined) query = query.read(options.readPreference);
     const doc = await query.lean<TDoc>().exec();
     return doc === null ? null : (this.owned([doc], tenantId)[0] ?? null);
   }

@@ -43,10 +43,20 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
 - **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal (cada tarea
   que espera recibe su propio turno, así una ráfaga no despierta a todas a la vez) y, ante un `429`, una pausa hasta su
   `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento.
-- **Orden.** Las actualizaciones de un mismo ticket se publican de a una y en el orden en que ocurrieron sus eventos,
-  aunque venzan en el mismo instante: sus tareas forman una secuencia del scheduler y una no corre mientras otra anterior
-  de la secuencia siga pendiente o en curso (una que falló definitivamente deja pasar a la siguiente). Los tickets
-  distintos se publican en paralelo.
+- **Orden.** Las actualizaciones de un mismo ticket se publican de a una y en el orden en que se registraron sus
+  eventos, aunque las registren réplicas distintas de la API en el mismo milisegundo y aunque venzan en el mismo instante.
+  Cada evento que cuenta el hilo (del ticket, de sus mensajes y de sus derivaciones) recibe al registrarse el siguiente
+  número de cada ticket al que se refiere: un contador por organización y ticket que se incrementa (`$inc`, en el
+  primario) dentro de la misma transacción que escribe el evento, así que el número se confirma o se descarta con él y
+  dos registros simultáneos del mismo ticket quedan uno detrás del otro. Las tareas de publicación forman una secuencia
+  del scheduler ordenada por ese número, y una no corre mientras otra anterior siga pendiente o en curso (una que falló
+  definitivamente deja pasar a la siguiente). Además, la publicación del número N espera a que todos los anteriores
+  hayan llegado al consumidor del hilo: el consumidor reconoce cada número en un cursor por ticket, con o sin algo que
+  publicar (por ejemplo, con Slack desconectado), y la comprobación lee ese cursor del primario. La espera es una pausa
+  que no gasta intentos y tiene un tope: 2 minutos desde que se registró el evento. Pasado ese tope (un evento anterior
+  que no llegará, porque falló antes del consumidor) se publica igual, los números que faltan se dan por perdidos y el
+  log lo deja anotado solo con ids (`slack_thread_gap_released`); el hilo se retrasa una vez, nunca para siempre. Los
+  tickets distintos se publican en paralelo.
 - **Publicaciones sin respuesta.** Slack no tiene clave de idempotencia. Si `chat.postMessage` no responde a tiempo (o
   responde sin `ts`), el mensaje pudo publicarse igual. El mensaje padre lleva una marca (metadatos del mensaje con el id
   del ticket, que su enlace al panel ya muestra): la reclamación del hilo se conserva con ese instante y el siguiente

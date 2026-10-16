@@ -111,10 +111,12 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
+import { SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { MongoSlackNoteEchoes, SlackNoteEchoSchema } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-note-echoes.js';
-import type { SlackNoteEchoes } from './application/ports/slack-threads.js';
+import type { SlackNoteEchoes, SlackThreadOrder } from './application/ports/slack-threads.js';
+import { MongoSlackThreadOrder, SlackThreadCursorSchema } from './infrastructure/persistence/mongo-slack-thread-order.js';
+import type { SlackThreadCursorDoc } from './infrastructure/persistence/mongo-slack-thread-order.js';
 import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
 /** ADR-0037: whether the installation has a Slack app connected; without one nothing is scheduled or posted. */
@@ -305,8 +307,22 @@ class SlackHandlerRegistration implements OnModuleInit {
         }),
       inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, SLACK_CHANNEL_DIRECTORY, slackConfig.KEY, CLOCK, SLACK_NOTE_ECHOES],
     },
-    { provide: SLACK_THREAD_EVENTS, useFactory: (scheduler: Scheduler, app: InstallationSlackApp) => new SlackThreadEventsHandler(scheduler, connectedOf(app)), inject: [SCHEDULER, INSTALLATION_SLACK_APP] },
-    { provide: SLACK_THREAD_UPDATE_TASKS, useFactory: (post: PostSlackThreadUpdate) => new SlackThreadUpdateTaskHandler(post), inject: [PostSlackThreadUpdate] },
+    {
+      provide: SLACK_THREAD_ORDER,
+      useFactory: (models: TenantModels, tenants: TenantContext): SlackThreadOrder =>
+        new MongoSlackThreadOrder(new TenantScopedCollection(models.model<SlackThreadCursorDoc>('SlackThreadCursor', SlackThreadCursorSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: SLACK_THREAD_EVENTS,
+      useFactory: (scheduler: Scheduler, app: InstallationSlackApp, order: SlackThreadOrder) => new SlackThreadEventsHandler(scheduler, connectedOf(app), order),
+      inject: [SCHEDULER, INSTALLATION_SLACK_APP, SLACK_THREAD_ORDER],
+    },
+    {
+      provide: SLACK_THREAD_UPDATE_TASKS,
+      useFactory: (post: PostSlackThreadUpdate, order: SlackThreadOrder, clock: Clock) => new SlackThreadUpdateTaskHandler(post, order, clock),
+      inject: [PostSlackThreadUpdate, SLACK_THREAD_ORDER, CLOCK],
+    },
     SlackHandlerRegistration,
   ],
   exports: [INSTALLATION_SLACK_APP, SlackUserDirectory, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
