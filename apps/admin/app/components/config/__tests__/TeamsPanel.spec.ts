@@ -246,6 +246,18 @@ describe('renaming a team', () => {
     wrapper.unmount();
   });
 
+  it('says a name over 100 characters is too long, and asks for nothing', async () => {
+    const { wrapper, submit } = make();
+    await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
+    await dialog.get('input').setValue('x'.repeat(101));
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.text()).toContain(es.config.name.tooLong);
+    wrapper.unmount();
+  });
+
   it('says a refusal of the API in words, in the dialog', async () => {
     const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'INVALID_TEAM_DATA' })) });
     await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');

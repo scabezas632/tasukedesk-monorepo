@@ -627,4 +627,14 @@ describe('reactivating an agent', () => {
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.AGENT_NOT_FOUND);
     wrapper.unmount();
   });
+
+  it('says in words that another agent holds one of their identities (409 IDENTITY_ALREADY_LINKED), and stays open', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'IDENTITY_ALREADY_LINKED' })) });
+    await row(wrapper, 'Carlos').get('[data-part="reactivate"]').trigger('click');
+    const dialog = dialogOf(wrapper, '¿Reactivar a Carlos?');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.IDENTITY_ALREADY_LINKED);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    wrapper.unmount();
+  });
 });
