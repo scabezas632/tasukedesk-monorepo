@@ -13,8 +13,13 @@ export const EMAIL_SENT_REPLIES_COLLECTION = 'email_sent_replies';
 /**
  * One send of a reply the mailbox sent (ADR-0048 §9, ADR-0061 §3), by its delivery (the reply's message id) and its send number: the provider's ids and
  * the `Message-ID` it kept. One row per send, so the uncertain retry of a resend never finds an earlier send. No content.
+ *
+ * A row written before the sends were numbered (a legacy row, of a reply or of a system notice) is keyed by `_id = deliveryId` and has neither `deliveryId`
+ * nor `sendNumber`: it is the first send of that delivery. Nothing rewrites those rows; the reads below take them as such.
  */
 export interface SentReplyDoc {
+  /** The server's ObjectId; the delivery's UUID on a legacy row. */
+  _id: unknown;
   tenantId: Binary;
   deliveryId: Binary;
   sendNumber: number;
@@ -25,6 +30,8 @@ export interface SentReplyDoc {
 
 export const SentReplySchema = new Schema<SentReplyDoc>(
   {
+    // Not cast, so `find` can look a legacy row up by the delivery's UUID.
+    _id: { type: Schema.Types.Mixed },
     tenantId: { type: Schema.Types.UUID, required: true },
     deliveryId: { type: Schema.Types.UUID, required: true },
     sendNumber: { type: Number, required: true },
@@ -34,10 +41,12 @@ export const SentReplySchema = new Schema<SentReplyDoc>(
   },
   { collection: EMAIL_SENT_REPLIES_COLLECTION, versionKey: false, timestamps: false },
 );
-/** One row per send of a delivery. */
-SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true });
+/** One row per send of a delivery. Partial: legacy rows have no `deliveryId`, and as nulls two of them in one organization would break the build. */
+SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true, partialFilterExpression: { deliveryId: { $exists: true } } });
 /** ADR-0061 §2: a bounce whose original `Message-ID` Gmail replaced is correlated by the one Gmail kept. */
 SentReplySchema.index({ tenantId: 1, messageIdHeader: 1 });
+
+const FIRST_SEND = 1;
 
 /** `SentReplyLedger` behind the tenant chokepoint: written once per send, the moment the provider answered it. */
 export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup {
@@ -46,13 +55,18 @@ export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup {
   /** ADR-0061 §2: the send whose `Message-ID` the provider kept (it replaced ours), by the `{ tenantId, messageIdHeader }` index. */
   async sendOf(messageIdHeader: string): Promise<Option<ReplySend>> {
     const doc = await this.sends.findOne({ messageIdHeader });
-    return doc === null ? None : Some({ deliveryId: fromBinary(doc.deliveryId), sendNumber: doc.sendNumber });
+    if (doc === null) return None;
+    const legacy = doc.deliveryId === undefined; // keyed by `_id = deliveryId`: the first send
+    return Some({ deliveryId: fromBinary(legacy ? doc._id as Binary : doc.deliveryId), sendNumber: legacy ? FIRST_SEND : doc.sendNumber });
   }
 
   async find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
     const id = canonicalUuid(deliveryId);
     if (id === undefined) return None;
-    const doc = await this.sends.findOne({ deliveryId: toBinary(id), sendNumber });
+    const doc =
+      (await this.sends.findOne({ deliveryId: toBinary(id), sendNumber })) ??
+      // An uncertain retry of a first send that began before the sends were numbered finds the legacy row.
+      (sendNumber === FIRST_SEND ? await this.sends.findOne({ _id: toBinary(id), deliveryId: { $exists: false } }) : null);
     return doc === null ? None : Some({ providerMessageId: doc.providerMessageId, threadId: doc.threadId, messageIdHeader: doc.messageIdHeader });
   }
 

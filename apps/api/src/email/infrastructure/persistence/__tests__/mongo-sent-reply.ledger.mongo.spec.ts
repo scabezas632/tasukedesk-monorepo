@@ -2,7 +2,8 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { inTenant, OTHER_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MongoSentReplyLedger, SentReplySchema } from '../mongo-sent-reply.ledger.js';
 import type { SentReplyDoc } from '../mongo-sent-reply.ledger.js';
 
@@ -51,5 +52,31 @@ describe('MongoSentReplyLedger (ADR-0048 §9: what a send left, by delivery)', (
     expect((await ledger.sendOf('CAF9@mail.gmail.com')).unwrap()).toEqual({ deliveryId: replaced, sendNumber: 2 });
     expect((await ledger.sendOf('unknown@mail.gmail.com')).isNone()).toBe(true);
     await inTenant(OTHER_TENANT_ID, async () => expect((await ledger.sendOf('CAF9@mail.gmail.com')).isNone()).toBe(true));
+  });
+
+  // Rows written before ADR-0061 §3 numbered the sends are keyed by `_id = deliveryId`, with neither `deliveryId` nor `sendNumber` (replies and notices alike).
+  it('builds its indexes over rows written before the sends were numbered, and still finds them as the first send', async () => {
+    const legacySchema = SentReplySchema.clone();
+    legacySchema.set('collection', 'email_sent_replies_legacy');
+    legacySchema.set('autoIndex', false);
+    const legacy = db.connection.model<SentReplyDoc>('LegacySentReply', legacySchema);
+    const [first, second] = ['00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000e2'];
+    await legacy.collection.insertMany([
+      { _id: toBinary(first), tenantId: toBinary(TEST_TENANT_ID), providerMessageId: 'old1', threadId: 'to1', messageIdHeader: 'CAFOLD1@mail.gmail.com' },
+      { _id: toBinary(second), tenantId: toBinary(TEST_TENANT_ID), providerMessageId: 'old2', threadId: 'to2', messageIdHeader: null },
+    ] as never[]);
+
+    await legacy.createIndexes();
+
+    const ledger = new MongoSentReplyLedger(scoped(legacy));
+    expect((await ledger.find(first, 1)).unwrap()).toEqual({ providerMessageId: 'old1', threadId: 'to1', messageIdHeader: 'CAFOLD1@mail.gmail.com' });
+    expect((await ledger.find(first, 2)).isNone()).toBe(true);
+    expect((await ledger.sendOf('CAFOLD1@mail.gmail.com')).unwrap()).toEqual({ deliveryId: first, sendNumber: 1 });
+    await ledger.record(second, 2, { providerMessageId: 'new2', threadId: 'to2', messageIdHeader: 'IBU-9.b-2@acme.example.com' });
+    await ledger.record(second, 2, { providerMessageId: 'new2', threadId: 'to2', messageIdHeader: 'IBU-9.b-2@acme.example.com' });
+    expect((await ledger.find(second, 2)).unwrap().providerMessageId).toBe('new2');
+    expect((await ledger.find(second, 1)).unwrap().providerMessageId).toBe('old2');
+    expect(await legacy.countDocuments()).toBe(3);
+    await inTenant(OTHER_TENANT_ID, async () => expect((await ledger.find(first, 1)).isNone()).toBe(true));
   });
 });
