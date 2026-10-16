@@ -2223,6 +2223,16 @@
     }
   },
   "escalations": {
+    "sla": {
+      "takenLate": "Taken late",
+      "title": {
+        "onTime": "{clock} · due {at}",
+        "atRisk": "{clock} · at risk, due {at}",
+        "breached": "{clock} · breached {at}",
+        "paused": "{clock} · paused",
+        "met": "{clock} · met {at}"
+      }
+    },
     "stale": "We could not refresh the escalations: what you see may be out of date.",
     "state": {
       "PENDING": "Pending",

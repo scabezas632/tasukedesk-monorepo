@@ -80,7 +80,8 @@ describe('the SLA badge', () => {
       expect(levelBadge(done).find('[data-part="sla-badge"]').exists()).toBe(false);
       const detail = levelBadge(done, { withMet: true });
       expect(detail.get('[data-part="sla-text"]').text()).toBe('Cumplido');
-      expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolver · cumplida el 15 oct 2026, 10:30');
+      // The title of a level clock agrees with «plazo», not with the ticket's «primera respuesta» or «resolución».
+      expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolver · cumplido el 15 oct 2026, 10:30');
     });
   });
 });

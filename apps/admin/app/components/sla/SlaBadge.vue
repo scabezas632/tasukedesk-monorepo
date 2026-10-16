@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { EscalationSla, TicketSla } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
-import { slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
+import { LEVEL_SLA_TITLES, TICKET_SLA_TITLES, slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
 import type { Translate } from '../../utils/sla-badge';
 
 /**
@@ -24,7 +24,8 @@ const badge = computed(() => {
   return slaBadge(sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS });
 });
 const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate)));
-const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value))));
+const titles = computed(() => (props.sla != null && 'take' in props.sla ? LEVEL_SLA_TITLES : TICKET_SLA_TITLES));
+const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value), titles.value)));
 </script>
 
 <template>

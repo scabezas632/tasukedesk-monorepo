@@ -82,9 +82,19 @@ export function slaBadgeText(badge: SlaBadge<string>, t: Translate): string {
   return t(`tickets.sla.badge.${badge.tone}`, { time: spanText(badge.spanMs ?? 0, badge.tone === 'breached' ? 'down' : 'up', t) });
 }
 
+/** The titles of the clocks of a ticket, and of the level clocks of an escalation: those agree with «plazo» («Resolver · cumplido el …»), not with «resolución». */
+export const TICKET_SLA_TITLES = 'tickets.sla.title';
+export const LEVEL_SLA_TITLES = 'escalations.sla.title';
+
 /** The title of the badge: the clock and the absolute moment in the viewer's zone («Primera respuesta · vence el 15 oct 2026, 14:30»). */
-export function slaBadgeTitle(badge: SlaBadge<string>, t: Translate, formatMoment: (iso: string) => string): string {
+export function slaBadgeTitle(badge: SlaBadge<string>, t: Translate, formatMoment: (iso: string) => string, titles: string = TICKET_SLA_TITLES): string {
   const clock = t(`tickets.sla.clock.${badge.clock}`);
-  if (badge.at === undefined) return badge.tone === 'paused' ? t('tickets.sla.title.paused', { clock }) : clock;
-  return t(`tickets.sla.title.${badge.tone}`, { clock, at: formatMoment(badge.at) });
+  if (badge.at === undefined) return badge.tone === 'paused' ? t(`${titles}.paused`, { clock }) : clock;
+  return t(`${titles}.${badge.tone}`, { clock, at: formatMoment(badge.at) });
+}
+
+/** When the clock to take an escalation breached, if it stopped after that (someone took it late): the detail says so once nothing urges it any more. */
+export function takenLateAt(sla: { readonly take: SlaClockLike } | null | undefined): string | undefined {
+  const take = sla?.take;
+  return take !== undefined && take.state === 'STOPPED' && take.breachedAt != null ? take.breachedAt : undefined;
 }

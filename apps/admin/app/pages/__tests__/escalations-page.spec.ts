@@ -103,6 +103,16 @@ describe('the queue of escalations', () => {
     wrapper.unmount();
   });
 
+  it('keeps a row to what is urgent: an escalation taken late says nothing of it in the queue', async () => {
+    const late = { take: { state: 'STOPPED', standing: 'BREACHED', breachedAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { state: 'IN_PROGRESS', takerId: 'tomas', sla: late })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="taken-late"]').exists()).toBe(false);
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]').attributes('data-tone')).toBe('onTime');
+    wrapper.unmount();
+  });
+
   it('filters by team and state through the address, which a reload keeps', async () => {
     me.value = { ...specialist, memberships: [{ productId: 'p', role: 'SUPERVISOR' }] };
     route.query = { teamId: 'billing', state: 'RESOLVED' };

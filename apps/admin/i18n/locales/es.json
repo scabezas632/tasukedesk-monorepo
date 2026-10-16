@@ -2223,6 +2223,16 @@
     }
   },
   "escalations": {
+    "sla": {
+      "takenLate": "Tomada con atraso",
+      "title": {
+        "onTime": "{clock} · vence el {at}",
+        "atRisk": "{clock} · en riesgo, vence el {at}",
+        "breached": "{clock} · venció el {at}",
+        "paused": "{clock} · en pausa",
+        "met": "{clock} · cumplido el {at}"
+      }
+    },
     "stale": "No pudimos actualizar las derivaciones: lo que ves puede no estar al día.",
     "state": {
       "PENDING": "Pendiente",

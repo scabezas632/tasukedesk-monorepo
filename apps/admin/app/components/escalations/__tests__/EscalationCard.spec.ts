@@ -42,6 +42,24 @@ describe('an escalation as the panel shows it', () => {
     off.unmount();
   });
 
+  // A take clock that breached and then stopped (taken late) is still said in the detail, next to the clock that runs now, with when it breached as its title.
+  it('says it was taken late once its clock to take it breached before someone took it', () => {
+    const late = card(
+      escalation({
+        state: 'IN_PROGRESS',
+        sla: { take: { state: 'STOPPED', standing: 'BREACHED', breachedAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T14:15:00.000Z' } },
+      }),
+    );
+    const note = late.get('[data-part="taken-late"]');
+    expect(note.text()).toBe(es.escalations.sla.takenLate);
+    expect(note.attributes('title')).toMatch(/^Tomar · venció el 15 oct 2026, \d{2}:00$/); // the moment is in the viewer's zone
+    expect(late.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vence en 2 h 15 min');
+    const onTime = card(escalation({ state: 'IN_PROGRESS', sla: { take: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T14:15:00.000Z' } } }));
+    expect(onTime.find('[data-part="taken-late"]').exists()).toBe(false);
+    late.unmount();
+    onTime.unmount();
+  });
+
   it('shows its route through the teams once it was redirected, with the reason of each redirect', () => {
     const legs = [
       { teamId: 'billing', level: 3, reason: null, startedAt: '2026-10-13T10:00:00.000Z', takenAt: null, takenBy: null },

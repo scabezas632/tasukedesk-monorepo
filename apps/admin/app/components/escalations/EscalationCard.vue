@@ -6,6 +6,7 @@ import { cellText } from '../../utils/directory';
 import { REDIRECT_LIMIT, escalationCapabilities, pendingQuestion } from '../../utils/escalations';
 import type { TextActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
+import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
 import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 
@@ -26,6 +27,11 @@ const question = computed(() => pendingQuestion(props.escalation));
 const team = (id: string | null): string => cellText(id, props.lookup.teamName(id));
 const agent = (id: string | null): string => cellText(id, props.lookup.agentName(id));
 const date = (iso: string): string => formatDateTime(iso, locale.value);
+/** A clock to take it that breached before someone took it: said in the detail only, with when it breached as the title (lists show what is urgent). */
+const takenLate = computed(() => {
+  const at = takenLateAt(props.escalation.sla);
+  return at === undefined ? undefined : slaBadgeTitle({ tone: 'breached', clock: 'take', at }, (key, params) => (params === undefined ? t(key) : t(key, params)), date, LEVEL_SLA_TITLES);
+});
 const anyAction = computed(() => Object.values(capabilities.value).some(Boolean));
 </script>
 
@@ -54,6 +60,12 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
           :now="now"
           with-met
         />
+        <span
+          v-if="takenLate"
+          class="escalation__late"
+          data-part="taken-late"
+          :title="takenLate"
+        >{{ t('escalations.sla.takenLate') }}</span>
       </span>
     </header>
     <p class="escalation__meta">
@@ -287,6 +299,17 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
   min-width: 0;
+}
+
+.escalation__late {
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
+  border: 1px dashed var(--triage-urgent);
+  border-radius: var(--radius-sm);
 }
 
 .escalation__title {
