@@ -7,7 +7,12 @@ import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.
 import type { Scheduler } from '../../../shared/application/scheduler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { RECOMPUTE_LEVEL_SLA_DUE_TASK, recomputeLevelSlaDueFollowUpOf, recomputeLevelSlaDueTaskOf } from '../../application/level-sla-tasks.js';
+import {
+  RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK,
+  RECOMPUTE_LEVEL_SLA_DUE_TASK,
+  recomputeLevelSlaDueFollowUpOf,
+  recomputeLevelSlaDueTaskOf,
+} from '../../application/level-sla-tasks.js';
 import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from '../../application/recompute-level-sla.js';
 
 const SLA_CONFIGURED = 'products.sla-configured';
@@ -86,9 +91,38 @@ export class RecomputeLevelSlaDueTaskHandler implements ScheduledTaskHandler {
   ) {}
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
-    const productId = typeof run.payload['productId'] === 'string' ? canonicalUuid(run.payload['productId']) : undefined;
-    if (Object.keys(run.payload).length !== 1 || productId === undefined) throw new PermanentHandlerError('A level SLA recompute task without a product id', 'INVALID_PAYLOAD');
+    const productId = productIdOf(run);
     const { complete } = await this.recompute.execute({ tenantId: run.tenantId, productId });
     return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(this.clock.now());
   }
+}
+
+/** How long a follow-up waits before it looks again for the product task it must outlive. A wait spends no attempt. */
+export const FOLLOW_UP_WAIT_MS = 5000;
+
+/**
+ * The scheduler's handler of `escalations.recompute-level-sla-due-follow-up` (B4): it never recomputes. While the product task is pending or running it waits
+ * (deferred, no attempt spent), so it never runs side by side with it; once that one is gone it schedules a fresh product task and completes. Every run ends
+ * either waiting (it runs again) or with a pending product task, so a change deduplicated against both tasks is never lost.
+ */
+export class RecomputeLevelSlaDueFollowUpTaskHandler implements ScheduledTaskHandler {
+  readonly type = RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK;
+
+  constructor(
+    private readonly scheduler: Scheduler,
+    private readonly clock: Clock,
+  ) {}
+
+  async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
+    const now = this.clock.now();
+    const { created } = await this.scheduler.schedule(recomputeLevelSlaDueTaskOf(productIdOf(run), now));
+    return created ? TaskOutcome.completed() : TaskOutcome.deferred(new Date(now.getTime() + FOLLOW_UP_WAIT_MS));
+  }
+}
+
+/** The product of a recompute task. A payload that is not exactly `{ productId }` fails for good and is never echoed. */
+function productIdOf(run: ScheduledTaskRun): string {
+  const productId = typeof run.payload['productId'] === 'string' ? canonicalUuid(run.payload['productId']) : undefined;
+  if (Object.keys(run.payload).length !== 1 || productId === undefined) throw new PermanentHandlerError('A level SLA recompute task without a product id', 'INVALID_PAYLOAD');
+  return productId;
 }

@@ -5,9 +5,16 @@ import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-sched
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
-import { RECOMPUTE_LEVEL_SLA_DUE_TASK } from '../../../application/level-sla-tasks.js';
+import { RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK, RECOMPUTE_LEVEL_SLA_DUE_TASK } from '../../../application/level-sla-tasks.js';
 import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from '../../../application/recompute-level-sla.js';
-import { LevelSlaCalendarHandler, LevelSlaCompanyHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from '../level-sla-recompute.handlers.js';
+import {
+  FOLLOW_UP_WAIT_MS,
+  LevelSlaCalendarHandler,
+  LevelSlaCompanyHandler,
+  LevelSlaPriorityHandler,
+  RecomputeLevelSlaDueFollowUpTaskHandler,
+  RecomputeLevelSlaDueTaskHandler,
+} from '../level-sla-recompute.handlers.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -48,7 +55,7 @@ describe('LevelSlaCalendarHandler (ADR-0059 §3 for the level clocks)', () => {
     await handler.handle({ ...envelope('products.sla-configured', { productId: PRODUCT }), id: 'e-3', occurredAt: new Date('2026-10-15T12:06:00.000Z') });
     expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
       [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:00:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}`],
-      [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:05:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}:follow-up`],
+      [RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:05:00.000Z'), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}:follow-up`],
     ]);
   });
 
@@ -106,6 +113,34 @@ describe('RecomputeLevelSlaDueTaskHandler', () => {
 
   it('fails for good on a payload it never schedules', async () => {
     const handler = new RecomputeLevelSlaDueTaskHandler({ execute: () => Promise.resolve({ rescheduled: 0, complete: true }) } as unknown as RecomputeLevelSlaDueInstants, new FakeClock());
+    for (const payload of [{}, { productId: 'nope' }, { productId: PRODUCT, extra: 1 }]) await expect(handler.handle(run(payload))).rejects.toBeInstanceOf(PermanentHandlerError);
+  });
+});
+
+describe('RecomputeLevelSlaDueFollowUpTaskHandler (B4: never side by side with the product task)', () => {
+  const run = (payload: Record<string, unknown>) => ({ id: 't-2', type: RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: new Date() });
+
+  it('waits without recomputing while the product task is there', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const clock = new FakeClock(new Date('2026-10-15T12:00:00.000Z'));
+    await scheduler.schedule({ type: RECOMPUTE_LEVEL_SLA_DUE_TASK, payload: { productId: PRODUCT }, runAt: clock.now(), dedupeKey: `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}` });
+    const handler = new RecomputeLevelSlaDueFollowUpTaskHandler(scheduler, clock);
+    expect(handler.type).toBe(RECOMPUTE_LEVEL_SLA_DUE_FOLLOW_UP_TASK);
+    expect(await handler.handle(run({ productId: PRODUCT }))).toEqual({ kind: 'DEFERRED', until: new Date(clock.now().getTime() + FOLLOW_UP_WAIT_MS) });
+    expect(scheduler.pending()).toHaveLength(1);
+  });
+
+  it('hands over to a fresh product task once the product task is gone, and completes', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const clock = new FakeClock(new Date('2026-10-15T12:00:00.000Z'));
+    expect(await new RecomputeLevelSlaDueFollowUpTaskHandler(scheduler, clock).handle(run({ productId: PRODUCT.toUpperCase() }))).toEqual({ kind: 'COMPLETED' });
+    expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
+      [RECOMPUTE_LEVEL_SLA_DUE_TASK, { productId: PRODUCT }, clock.now(), `${RECOMPUTE_LEVEL_SLA_DUE_TASK}:${PRODUCT}`],
+    ]);
+  });
+
+  it('fails for good on a payload it never schedules', async () => {
+    const handler = new RecomputeLevelSlaDueFollowUpTaskHandler(new InMemoryScheduler(new FakeIdGenerator()), new FakeClock());
     for (const payload of [{}, { productId: 'nope' }, { productId: PRODUCT, extra: 1 }]) await expect(handler.handle(run(payload))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });

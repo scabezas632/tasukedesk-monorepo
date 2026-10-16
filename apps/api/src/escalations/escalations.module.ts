@@ -29,7 +29,13 @@ import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
 import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from './application/recompute-level-sla.js';
 import type { LevelSlaTermsDirectory } from './application/ports/level-sla-terms.directory.js';
 import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
-import { LevelSlaCalendarHandler, LevelSlaCompanyHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from './infrastructure/sla/level-sla-recompute.handlers.js';
+import {
+  LevelSlaCalendarHandler,
+  LevelSlaCompanyHandler,
+  LevelSlaPriorityHandler,
+  RecomputeLevelSlaDueFollowUpTaskHandler,
+  RecomputeLevelSlaDueTaskHandler,
+} from './infrastructure/sla/level-sla-recompute.handlers.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
@@ -88,6 +94,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new LevelSlaCompanyHandler(this.retargetForCompany));
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
+    this.tasks.register(new RecomputeLevelSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks.
     this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify));
   }
