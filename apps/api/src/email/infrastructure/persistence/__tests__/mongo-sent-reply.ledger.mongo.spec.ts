@@ -43,4 +43,13 @@ describe('MongoSentReplyLedger (ADR-0048 §9: what a send left, by delivery)', (
     expect(indexes.map((index) => index.key)).toEqual(expect.arrayContaining([{ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { tenantId: 1, messageIdHeader: 1 }]));
     expect(indexes.find((index) => 'sendNumber' in index.key)?.unique).toBe(true);
   });
+
+  it('finds the send whose Message-ID the provider kept, in its organization only (ADR-0061 §2)', async () => {
+    const ledger = new MongoSentReplyLedger(scoped(model));
+    const replaced = '00000000-0000-7000-8000-0000000000d3';
+    await ledger.record(replaced, 2, { providerMessageId: 'snt9', threadId: 't9', messageIdHeader: 'CAF9@mail.gmail.com' });
+    expect((await ledger.sendOf('CAF9@mail.gmail.com')).unwrap()).toEqual({ deliveryId: replaced, sendNumber: 2 });
+    expect((await ledger.sendOf('unknown@mail.gmail.com')).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, async () => expect((await ledger.sendOf('CAF9@mail.gmail.com')).isNone()).toBe(true));
+  });
 });

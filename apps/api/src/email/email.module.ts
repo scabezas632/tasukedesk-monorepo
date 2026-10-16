@@ -76,6 +76,7 @@ import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/sche
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ReceiveEmail } from '../ticketing/application/receive-email.js';
+import { RecordReplyDeliveryReport } from '../ticketing/application/record-reply-delivery-report.js';
 import { PollMailbox } from './application/poll-mailbox.js';
 import { ProcessInboundEmail } from './application/process-inbound-email.js';
 import { StartMailboxPolling } from './application/start-mailbox-polling.js';
@@ -84,7 +85,8 @@ import { PostalMimeEmailParser } from './infrastructure/mime/postal-mime-email.p
 import { MongoMailboxCursorStore, MailboxSyncSchema } from './infrastructure/persistence/mongo-mailbox-cursor.store.js';
 import type { MailboxSyncDoc } from './infrastructure/persistence/mongo-mailbox-cursor.store.js';
 import { PollMailboxTaskHandler } from './infrastructure/scheduling/poll-mailbox.task-handler.js';
-import { ReceiveEmailIntake } from './infrastructure/ticketing-intake.js';
+import { ReceiveEmailIntake, RecordReplyDeliveryReportAdapter } from './infrastructure/ticketing-intake.js';
+import { PostalMimeDeliveryReportParser } from './infrastructure/mime/postal-mime-delivery-report.parser.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { SupportMailboxSchema } from './infrastructure/persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from './infrastructure/persistence/support-mailbox.schema.js';
@@ -218,12 +220,18 @@ class EmailEventRegistration implements OnModuleInit {
     { provide: StartMailboxPolling, useFactory: (cursors: MailboxCursorStore, scheduler: Scheduler, clock: Clock) => new StartMailboxPolling(cursors, scheduler, clock), inject: [MAILBOX_CURSORS, SCHEDULER, CLOCK] },
     {
       provide: ProcessInboundEmail,
-      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail, models: TenantModels, tenants: TenantContext, clock: Clock, metrics: Metrics | undefined) =>
+      useFactory: (mailbox: Mailbox, directory: MailboxAddressDirectory, receiveEmail: ReceiveEmail, recordReport: RecordReplyDeliveryReport, models: TenantModels, tenants: TenantContext, clock: Clock, metrics: Metrics | undefined) =>
         new ProcessInboundEmail({
           mailbox, parser: new PostalMimeEmailParser(), directory, intake: new ReceiveEmailIntake(receiveEmail), logger: new NestAppLogger(ProcessInboundEmail.name), metrics: metrics ?? NOOP_METRICS, clock, faults: new InfrastructureIntakeFaults(),
           failures: new MongoIntakeFailureStore(new TenantScopedCollection(models.model<EmailIntakeFailureDoc>('EmailIntakeFailure', EmailIntakeFailureSchema), tenants)),
+          // ADR-0061: a delivery report reaches ticketing's RecordReplyDeliveryReport, correlated through the ledger of the sends.
+          deliveryReports: {
+            parser: new PostalMimeDeliveryReportParser(),
+            replies: new RecordReplyDeliveryReportAdapter(recordReport),
+            sends: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
+          },
         }),
-      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail, TENANT_MODELS, TENANT_CONTEXT, CLOCK, { token: METRICS, optional: true }],
+      inject: [MAILBOX, MAILBOX_ADDRESS_DIRECTORY, ReceiveEmail, RecordReplyDeliveryReport, TENANT_MODELS, TENANT_CONTEXT, CLOCK, { token: METRICS, optional: true }],
     },
     {
       provide: PollMailbox,

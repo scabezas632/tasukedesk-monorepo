@@ -8,6 +8,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { CustomerReplyChannel, OutboundReply, ReplyDeliveryOutcome } from '../../../ticketing/application/ports/customer-reply.channel.js';
 import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
 import type { Mailbox, MailboxAccess, SentMail } from '../../application/ports/mailbox.js';
+import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-delivery-reports.js';
 import { domainOfAddress } from '../../domain/email-address.js';
 import type { SupportMailbox } from '../../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
@@ -25,8 +26,13 @@ export interface SentReplyLedger {
   record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void>;
 }
 
-export class InMemorySentReplyLedger implements SentReplyLedger {
+export class InMemorySentReplyLedger implements SentReplyLedger, SentReplyLookup {
   private readonly records = new Map<string, SentRecord>();
+
+  sendOf(messageIdHeader: string): Promise<Option<ReplySend>> {
+    const found = [...this.records].find(([, sent]) => sent.messageIdHeader === messageIdHeader)?.[0].split('#');
+    return Promise.resolve(found?.[0] === undefined ? None : Some({ deliveryId: found[0], sendNumber: Number(found[1]) }));
+  }
 
   find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
     const found = this.records.get(`${deliveryId.toLowerCase()}#${sendNumber}`);

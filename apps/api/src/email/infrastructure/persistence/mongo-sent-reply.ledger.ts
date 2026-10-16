@@ -1,10 +1,11 @@
 import { Schema } from 'mongoose';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-delivery-reports.js';
 import type { SentRecord, SentReplyLedger } from '../outbound/email-reply.channel.js';
 
 export const EMAIL_SENT_REPLIES_COLLECTION = 'email_sent_replies';
@@ -39,8 +40,14 @@ SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: t
 SentReplySchema.index({ tenantId: 1, messageIdHeader: 1 });
 
 /** `SentReplyLedger` behind the tenant chokepoint: written once per send, the moment the provider answered it. */
-export class MongoSentReplyLedger implements SentReplyLedger {
+export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup {
   constructor(private readonly sends: TenantScopedCollection<SentReplyDoc>) {}
+
+  /** ADR-0061 §2: the send whose `Message-ID` the provider kept (it replaced ours), by the `{ tenantId, messageIdHeader }` index. */
+  async sendOf(messageIdHeader: string): Promise<Option<ReplySend>> {
+    const doc = await this.sends.findOne({ messageIdHeader });
+    return doc === null ? None : Some({ deliveryId: fromBinary(doc.deliveryId), sendNumber: doc.sendNumber });
+  }
 
   async find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
     const id = canonicalUuid(deliveryId);

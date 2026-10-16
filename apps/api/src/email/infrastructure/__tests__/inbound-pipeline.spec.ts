@@ -7,7 +7,9 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
+import { PostalMimeDeliveryReportParser } from '../mime/postal-mime-delivery-report.parser.js';
 import { PostalMimeEmailParser } from '../mime/postal-mime-email.parser.js';
+import { InMemorySentReplyLedger } from '../outbound/email-reply.channel.js';
 import type { FetchedMail } from '../../application/ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntakeAnswer } from '../../application/ports/ticket-intake.js';
 import { FULL_TEXT_FILENAME, ORIGINAL_HTML_FILENAME, ProcessInboundEmail } from '../../application/process-inbound-email.js';
@@ -90,7 +92,10 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
         return intakeFault === undefined ? Promise.resolve(answer) : Promise.reject(intakeFault);
       },
     };
-    process = new ProcessInboundEmail({ mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, metrics, failures, clock, faults: { isTransient: (error) => error instanceof OutageError } });
+    process = new ProcessInboundEmail({
+      mailbox, parser: new PostalMimeEmailParser(), directory, intake, logger, metrics, failures, clock, faults: { isTransient: (error) => error instanceof OutageError },
+      deliveryReports: { parser: new PostalMimeDeliveryReportParser(), sends: new InMemorySentReplyLedger(), replies: { record: () => Promise.reject(new Error('no report is correlated here')) } },
+    });
   });
   const arrive = (id: string, lines: readonly string[], facts: Partial<FetchedMail> = {}): void => {
     mails.set(id, { providerMessageId: id, threadId: `thr-${id}`, raw: raw(lines), spam: false, sentByMailbox: false, processed: false, ...facts });
@@ -146,7 +151,9 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
     expect((await process.execute(context, 'g3')).isOk()).toBe(true);
     expect(received).toEqual([]);
     expect(marked).toEqual(['g3']);
-    expect(logger.infos).toEqual([{ event: 'email_ignored', fields: { mailboxId: 'm-ibu', providerMessageId: 'g3', reason } }]);
+    // ADR-0061: a report is read first, and its line also names the closed outcome and the kind of sender.
+    const report = reason === 'DELIVERY_STATUS' ? { report: 'unauthenticated', source: 'remote' } : {};
+    expect(logger.infos).toEqual([{ event: 'email_ignored', fields: { mailboxId: 'm-ibu', providerMessageId: 'g3', reason, ...report } }]);
   });
 
   it('leaves alone what the mailbox sent itself, and what was deleted before it was read', async () => {

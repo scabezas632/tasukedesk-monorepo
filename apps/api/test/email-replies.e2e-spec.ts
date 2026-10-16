@@ -98,6 +98,23 @@ describe('email through the app: replies', () => {
     expect(google.sent(SUPPORT)).toHaveLength(1);
   });
 
+  it('fails a SENT reply with BOUNCED when Gmail\'s authenticated report of its To is polled, and opens no ticket (ADR-0061)', async () => {
+    const replyId = await reply('Ya salió hoy.');
+    expect(await deliver(replyId)).toEqual({ kind: 'COMPLETED' });
+    const messageId = (await PostalMime.parse(google.sent(SUPPORT)[0]?.raw ?? '')).messageId ?? '';
+    google.deliver(SUPPORT, [
+      'From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>', `To: ${SUPPORT}`, 'Subject: Delivery Status Notification (Failure)', 'Auto-Submitted: auto-replied', 'Message-ID: <dsn-1@mx.google.com>',
+      'Authentication-Results: mx.google.com; dkim=pass header.i=@googlemail.com header.s=20230601', 'Content-Type: multipart/report; boundary="b1"; report-type=delivery-status', '',
+      '--b1', 'Content-Type: text/plain', '', 'Address not found', '--b1', 'Content-Type: message/delivery-status', '', 'Reporting-MTA: dns; googlemail.com', '',
+      'Final-Recipient: rfc822; jane@example.org', 'Action: failed', 'Status: 5.1.1', '', '--b1', 'Content-Type: text/rfc822-headers', '', `Message-ID: ${messageId}`, 'To: jane@example.org', 'Cc: bo@example.org', '', '--b1--', '',
+    ].join('\r\n'));
+    await poll();
+    const stored = await w.connection.collection('messages').findOne({ 'reply.status': { $exists: true } });
+    expect(stored?.['reply']).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT' });
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'ticketing.reply-bounced' })).toBe(1);
+    expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
+  });
+
   it('waits without spending attempts while the mailbox is disconnected, and says the mailbox needs connecting', async () => {
     const replyId = await reply('Cuando vuelva la casilla');
     google.revoke(SUPPORT);

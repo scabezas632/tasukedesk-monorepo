@@ -13,7 +13,10 @@ import type { MailboxAddressDirectory } from './ports/mailbox-address.directory.
 import type { InboundEmailParser, ParsedEmail } from './ports/inbound-email-parser.js';
 import type { FetchedMail, Mailbox, MailboxAccess, MailboxFailure } from './ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntake } from './ports/ticket-intake.js';
-import { EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from './email-intake.metrics.js';
+import { EMAIL_DELIVERY_REPORTS, EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from './email-intake.metrics.js';
+import type { DeliveryReportOutcome } from './email-intake.metrics.js';
+import { ReadDeliveryReport } from './read-delivery-report.js';
+import type { DeliveryReportDeps } from './read-delivery-report.js';
 
 /** The derived files of an e-mail (ADR-0048 §6): for the agents only, always text. */
 export const ORIGINAL_HTML_FILENAME = 'correo-original.html.txt';
@@ -40,7 +43,12 @@ export interface ProcessInboundEmailDeps {
   readonly failures: IntakeFailureStore;
   readonly faults: IntakeFaults;
   readonly clock: Clock;
+  /** ADR-0061: how a delivery report is read and handed to ticketing before it is ignored. */
+  readonly deliveryReports: DeliveryReportDeps;
 }
+
+/** ADR-0061 §9: Gmail's own reports come from this address; the metrics tell them from any other sender's, never by the address. */
+const GMAIL_REPORTER = 'mailer-daemon@googlemail.com';
 
 const lower = (address: string): string => address.trim().toLowerCase();
 
@@ -63,9 +71,11 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set(['CONCURRENT_MODIFICATION']
  */
 export class ProcessInboundEmail {
   private readonly metrics: Metrics;
+  private readonly reports: ReadDeliveryReport;
 
   constructor(private readonly deps: ProcessInboundEmailDeps) {
     this.metrics = deps.metrics ?? NOOP_METRICS;
+    this.reports = new ReadDeliveryReport({ ...deps.deliveryReports, mailbox: deps.mailbox, emails: deps.parser });
   }
 
   async execute(context: InboundContext, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
@@ -90,6 +100,7 @@ export class ProcessInboundEmail {
       return this.ignore(context, mail, 'UNREADABLE');
     }
     const reason = ignoreReasonOf(parsed, mail) ?? (parsed.from === null ? 'NO_SENDER' : undefined);
+    if (reason === 'DELIVERY_STATUS') return this.deliveryReport(context, mail, parsed);
     if (reason !== undefined) return this.ignore(context, mail, reason);
     const from = lower((parsed.from as NonNullable<ParsedEmail['from']>).address);
     const fromMailbox = withoutPlusTag(from);
@@ -140,13 +151,26 @@ export class ProcessInboundEmail {
     return marked;
   }
 
-  private async ignore(context: InboundContext, mail: FetchedMail, reason: IgnoreReason): Promise<Result<void, MailboxFailure>> {
-    // ADR-0024 §1: the reason and the technical id only; the operational metrics count it by reason.
-    this.deps.logger.info('email_ignored', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, reason });
+  /**
+   * ADR-0061 §1-2, §9: a delivery report is read (and maybe handed to ticketing's `RecordReplyDeliveryReport`), then ignored as `DELIVERY_STATUS` with
+   * its outcome: never `ReceiveEmail`. A conflict ticketing could not settle defers the poll; any other refusal quarantines the report.
+   */
+  private async deliveryReport(context: InboundContext, mail: FetchedMail, parsed: ParsedEmail): Promise<Result<void, MailboxFailure>> {
+    const sender = parsed.from === null ? null : lower(parsed.from.address);
+    const decision = await this.reports.read(context, mail.raw, parsed, sender);
+    if (decision.kind === 'MAILBOX') return Err(decision.failure);
+    if (decision.kind === 'REFUSED') return TRANSIENT_CODES.has(decision.code) ? this.deferred(context, mail.providerMessageId, decision.code) : this.quarantine(context, mail, decision.code);
+    return this.ignore(context, mail, 'DELIVERY_STATUS', { outcome: decision.outcome, source: sender === GMAIL_REPORTER ? 'gmail' : 'remote' });
+  }
+
+  private async ignore(context: InboundContext, mail: FetchedMail, reason: IgnoreReason, report?: { readonly outcome: DeliveryReportOutcome; readonly source: 'gmail' | 'remote' }): Promise<Result<void, MailboxFailure>> {
+    // ADR-0024 §1: the reason and the technical id only (and a report's closed outcome); the operational metrics count it by reason.
+    this.deps.logger.info('email_ignored', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, reason, ...(report === undefined ? {} : { report: report.outcome, source: report.source }) });
     const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
     if (marked.isErr()) return Err(marked.unwrapErr());
     this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'IGNORED' });
     this.metrics.increment(EMAIL_IGNORED_MESSAGES, { reason });
+    if (report !== undefined) this.metrics.increment(EMAIL_DELIVERY_REPORTS, report);
     return Ok(undefined);
   }
 

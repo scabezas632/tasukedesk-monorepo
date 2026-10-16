@@ -26,6 +26,19 @@ export const EMAIL_INBOUND_MESSAGES = counter('tasuke_email_inbound_messages_tot
 export const EMAIL_IGNORED_MESSAGES = counter('tasuke_email_ignored_messages_total', 'Inbound e-mails ignored and not stored (ADR-0024), by reason.', {
   reason: { oneOf: Object.keys(IGNORE_REASON_SET) },
 });
+/**
+ * What became of a delivery report (ADR-0061), always ignored afterwards as `DELIVERY_STATUS`: what ticketing did with it (`bounced`, `delayed`, `stale`,
+ * `cc_only`, `already_failed`, `not_sent`), or why it never reached ticketing.
+ */
+export const DELIVERY_REPORT_OUTCOMES = ['bounced', 'delayed', 'no_effect', 'unauthenticated', 'unreadable', 'uncorrelated', 'unknown_to', 'stale', 'cc_only', 'already_failed', 'not_sent'] as const;
+export type DeliveryReportOutcome = (typeof DELIVERY_REPORT_OUTCOMES)[number];
+/** ADR-0061 §9: the sender of a report is `gmail` (`mailer-daemon@googlemail.com`) or `remote` (any other), never its address. */
+export const DELIVERY_REPORT_SOURCES = ['gmail', 'remote'] as const;
+export type DeliveryReportSource = (typeof DELIVERY_REPORT_SOURCES)[number];
+export const EMAIL_DELIVERY_REPORTS = counter('tasuke_email_delivery_reports_total', 'Delivery reports (DSN) the pollers read (ADR-0061), by outcome and kind of sender.', {
+  outcome: { oneOf: DELIVERY_REPORT_OUTCOMES },
+  source: { oneOf: DELIVERY_REPORT_SOURCES },
+});
 /** NEXT: read and moved on; PAUSED: not connected, or the provider is unavailable; STOPPED: the mailbox is gone. */
 export const MAILBOX_POLL_DURATION = histogram('tasuke_email_mailbox_poll_duration_seconds', 'Time one poll of a support mailbox took, by result.', {
   result: { oneOf: ['NEXT', 'PAUSED', 'STOPPED'] },

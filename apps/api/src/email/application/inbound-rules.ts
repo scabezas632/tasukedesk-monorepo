@@ -4,12 +4,15 @@ import type { ParsedEmail } from './ports/inbound-email-parser.js';
 /** Why an e-mail is ignored (ADR-0024 §1, ADR-0048 §5): never stored, a log line and its reason only. */
 export type IgnoreReason = 'AUTO_SUBMITTED' | 'PRECEDENCE_BULK' | 'DELIVERY_STATUS' | 'SPAM_VERDICT' | 'OWN_MAILBOX' | 'NO_SENDER' | 'UNREADABLE';
 
-/** ADR-0024 §1: automatic mail, bulk mail, delivery reports and the provider's spam verdict. A message without `Auto-Submitted` is human. */
+/**
+ * ADR-0024 §1: automatic mail, bulk mail, delivery reports and the provider's spam verdict. A message without `Auto-Submitted` is human. The spam verdict
+ * comes first; a delivery report comes before `Auto-Submitted`, which a DSN may carry (ADR-0061 §2): the caller reads it before ignoring it.
+ */
 export function ignoreReasonOf(email: ParsedEmail, provider: { readonly spam: boolean }): IgnoreReason | undefined {
   if (provider.spam) return 'SPAM_VERDICT';
+  if (email.deliveryReport) return 'DELIVERY_STATUS';
   if (email.autoSubmitted !== null && email.autoSubmitted.trim().toLowerCase() !== 'no') return 'AUTO_SUBMITTED';
   if (email.precedence !== null && ['bulk', 'list', 'junk'].includes(email.precedence.trim().toLowerCase())) return 'PRECEDENCE_BULK';
-  if (email.deliveryReport) return 'DELIVERY_STATUS';
   return undefined;
 }
 

@@ -18,6 +18,9 @@ describe('the filter of automatic mail (ADR-0024 §1, ADR-0048 §2, §5)', () =>
     ['Precedence: junk', { precedence: 'junk' }, false, 'PRECEDENCE_BULK'],
     ['Precedence: first-class', { precedence: 'first-class' }, false, undefined],
     ['a delivery status notification', { deliveryReport: true }, false, 'DELIVERY_STATUS'],
+    // ADR-0061 §2: a report is read before Auto-Submitted, which a DSN may carry; the spam verdict stays first.
+    ['a delivery status notification with Auto-Submitted', { deliveryReport: true, autoSubmitted: 'auto-replied', precedence: 'bulk' }, false, 'DELIVERY_STATUS'],
+    ['a delivery status notification Gmail calls spam', { deliveryReport: true }, true, 'SPAM_VERDICT'],
     ['Gmail\'s spam verdict', {}, true, 'SPAM_VERDICT'],
   ])('%s → %s', (_, overrides, spam, reason) => {
     expect(ignoreReasonOf(parsed(overrides), { spam })).toBe(reason);
