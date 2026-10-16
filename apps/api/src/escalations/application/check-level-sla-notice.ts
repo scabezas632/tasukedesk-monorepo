@@ -1,0 +1,57 @@
+import type { Clock } from '../../shared/kernel/clock.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { EscalationRepository } from '../domain/escalation.repository.js';
+import { clockOf } from '../domain/level-sla.js';
+import { SlaStanding, standingOf } from '../../shared/kernel/sla-clock.js';
+import { clockCalendarOf } from './escalation-sla-keeper.js';
+import { noticeInstantOf } from './level-sla-notices.js';
+import type { LevelSlaNoticePayload } from './level-sla-notices.js';
+import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
+
+/**
+ * What a level SLA notice task does when it runs:
+ * - `NOTIFY`: the instant came; who took the current leg is told or, while nobody did, the SUPERVISORs (and above) of its team (ADR-0058 §6), which the
+ *   notifications context reads with the same lookup as for the customer clocks;
+ * - `LATER`: the clock moved its instant ahead since the task was scheduled (a running task cannot be cancelled): run again then;
+ * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice).
+ */
+export type LevelSlaNoticeDecision =
+  | { readonly kind: 'NOTIFY'; readonly ticketIds: readonly string[]; readonly takerId: string | null; readonly teamId: string }
+  | { readonly kind: 'LATER'; readonly runAt: Date }
+  | { readonly kind: 'STALE' };
+
+export interface CheckLevelSlaNoticeDeps {
+  readonly escalations: EscalationRepository;
+  readonly terms: LevelSlaTermsDirectory;
+  readonly clock: Clock;
+}
+
+const STALE: LevelSlaNoticeDecision = { kind: 'STALE' };
+
+/**
+ * The stale check of a level SLA notice (ADR-0058 §5, §6): the escalation is read again when the task runs, so a notice of a clock that moved, paused, stopped
+ * or was met in between tells nobody. Read only: the notices themselves are recorded by the notifications context, one per recipient and source key.
+ */
+export class CheckLevelSlaNotice {
+  constructor(private readonly deps: CheckLevelSlaNoticeDeps) {}
+
+  async execute(notice: LevelSlaNoticePayload): Promise<LevelSlaNoticeDecision> {
+    const id = canonicalUuid(notice.escalationId);
+    const found = id === undefined ? undefined : await this.deps.escalations.findById(id);
+    if (found === undefined || found.isNone()) return STALE;
+    const escalation = found.unwrap();
+    const sla = escalation.levelSla;
+    if (!escalation.isOpen || escalation.legIndex !== notice.leg || sla === null) return STALE;
+    const terms = await this.deps.terms.termsOf(escalation.productId);
+    // The product of an escalation exists: a directory that cannot read it is a fault, and the task is retried.
+    if (terms.isNone()) throw new Error(`The SLA of the product of the escalation ${escalation.id} cannot be read`);
+    const calendar = clockCalendarOf(terms.unwrap());
+    const now = this.deps.clock.now();
+    const instant = noticeInstantOf(sla, notice.clock, notice.kind, calendar);
+    if (instant === null) return STALE;
+    if (instant > now) return { kind: 'LATER', runAt: instant };
+    // An at-risk notice that runs once its target is already breached has nothing left to warn of: the breach notice tells it.
+    if (notice.kind === 'AT_RISK' && standingOf(clockOf(sla, notice.clock), now, calendar) === SlaStanding.BREACHED) return STALE;
+    return { kind: 'NOTIFY', ticketIds: escalation.ticketIds, takerId: escalation.takerId, teamId: escalation.teamId };
+  }
+}

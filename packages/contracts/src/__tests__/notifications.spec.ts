@@ -19,13 +19,17 @@ describe('agentNotificationSchema', () => {
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'CUSTOMER_MESSAGE', readAt: '2026-10-13T10:05:00.000Z' }).readAt).toBe('2026-10-13T10:05:00.000Z');
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_OPENED' }).kind).toBe('ESCALATION_OPENED');
     for (const kind of ['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0056 §2
+    for (const kind of ['ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0058 §6
   });
 
   it('carries the clock of an SLA notice (ADR-0058 §5), null for the other kinds, and refuses a clock it does not know', () => {
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'SLA_AT_RISK', slaClock: 'FIRST_RESPONSE' })).toMatchObject({ kind: 'SLA_AT_RISK', slaClock: 'FIRST_RESPONSE' });
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' }).slaClock).toBe('RESOLUTION');
     expect(agentNotificationSchema.parse({ ...aNotice, slaClock: null }).slaClock).toBeNull();
-    expect(agentNotificationSchema.safeParse({ ...aNotice, kind: 'SLA_BREACHED', slaClock: 'TAKE' }).success).toBe(false);
+    expect(agentNotificationSchema.safeParse({ ...aNotice, kind: 'SLA_BREACHED', slaClock: 'WAIT' }).success).toBe(false);
+    // ADR-0058 §6: a level clock of an escalation is the time to take or to resolve it
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_SLA_AT_RISK', slaClock: 'TAKE' }).slaClock).toBe('TAKE');
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_SLA_BREACHED', slaClock: 'RESOLVE' }).slaClock).toBe('RESOLVE');
   });
 
   // A response schema is an allowlist: whatever a use case hands over by mistake (a body, an address, the recipient) never leaves.

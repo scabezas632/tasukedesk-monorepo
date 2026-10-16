@@ -1,6 +1,7 @@
 /**
  * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. The escalations context feeds the escalation
- * kinds: `ESCALATION_OPENED` to the team it reaches, and the other three to the agent the ticket is assigned to (ADR-0056 §2).
+ * kinds: `ESCALATION_OPENED` to the team it reaches, three steps to the agent the ticket is assigned to (ADR-0056 §2), and the two level SLA notices
+ * (ADR-0058 §6) to who took the escalation or the supervisors of its team.
  */
 export const NotificationKind = {
   TICKET_ASSIGNED: 'TICKET_ASSIGNED',
@@ -12,14 +13,20 @@ export const NotificationKind = {
   /** ADR-0058 §5: a customer clock of the ticket entered its last quarter, or reached its target. `slaClock` says which. */
   SLA_AT_RISK: 'SLA_AT_RISK',
   SLA_BREACHED: 'SLA_BREACHED',
+  /** ADR-0058 §6: a level target of an escalation of the ticket entered its last quarter, or reached its target. `slaClock` says which (`TAKE`, `RESOLVE`). */
+  ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
+  ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
-/** The customer clock an SLA notice is about (ADR-0058 §1): a closed set, as the bell words it. */
+/** The clock an SLA notice is about, a closed set as the bell words it: a customer clock (ADR-0058 §1) or a level clock of an escalation (§6). */
 export const NotificationSlaClock = {
   FIRST_RESPONSE: 'FIRST_RESPONSE',
   RESOLUTION: 'RESOLUTION',
+  TAKE: 'TAKE',
+  RESOLVE: 'RESOLVE',
 } as const;
+export const NOTIFICATION_SLA_CLOCKS: readonly NotificationSlaClock[] = Object.freeze(Object.values(NotificationSlaClock));
 export type NotificationSlaClock = (typeof NotificationSlaClock)[keyof typeof NotificationSlaClock];
 
 /** How long a notice is kept: a TTL index on `expiresAt` purges it (read or not). */

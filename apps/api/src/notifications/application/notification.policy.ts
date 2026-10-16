@@ -19,10 +19,17 @@ export type NotificationFact =
    * A customer clock of the ticket is at risk or breached (`ticketing.sla-at-risk` / `-breached`, ADR-0058 §5). The caller reads the SUPERVISORs and above of
    * the help desk that owns the ticket when nobody has it (empty otherwise: they are not asked).
    */
-  | { readonly kind: SlaNoticeKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly supervisorIds: readonly string[] };
+  | { readonly kind: SlaNoticeKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly supervisorIds: readonly string[] }
+  /**
+   * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): the system's, nobody did it. `takerId` is who took its current leg; the
+   * caller reads the SUPERVISORs and above of the team of that leg while nobody took it (empty otherwise), with the same lookup as the customer clocks.
+   */
+  | { readonly kind: EscalationSlaKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly supervisorIds: readonly string[] };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
+/** ADR-0058 §6: the notices of the level targets of an escalation. */
+export type EscalationSlaKind = 'ESCALATION_SLA_AT_RISK' | 'ESCALATION_SLA_BREACHED';
 
 /** The escalation steps told to the agent the ticket is assigned to (ADR-0056 §2). */
 export type EscalationStepKind = 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED';
@@ -39,6 +46,7 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - An escalation of the ticket asks for information, is resolved or is returned: the agent the ticket is assigned to, if any, unless they did it (ADR-0056 §2).
  * - A customer clock of the ticket is at risk or breached: the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help
  *   desk (ADR-0058 §5, ADR-0025).
+ * - A level target of an escalation is at risk or breached: who took its current leg or, while nobody did, the SUPERVISORs and above of its team (ADR-0058 §6).
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -60,6 +68,9 @@ export class NotificationPolicy {
       case 'SLA_AT_RISK':
       case 'SLA_BREACHED':
         return fact.ticket.assigneeId === null ? [...new Set(fact.supervisorIds)] : [fact.ticket.assigneeId];
+      case 'ESCALATION_SLA_AT_RISK':
+      case 'ESCALATION_SLA_BREACHED':
+        return fact.takerId === null ? [...new Set(fact.supervisorIds)] : [fact.takerId];
     }
   }
 }

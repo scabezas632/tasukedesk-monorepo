@@ -6,12 +6,16 @@ import { calendarWithHistory, lastCalendarChangeOf } from '../domain/level-sla.j
 import type { LevelSlaPriority } from '../domain/level-sla.js';
 import type { EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
+import { markOf } from './level-sla-notices.js';
+import type { LevelSlaNotices } from './level-sla-notices.js';
 
 export interface EscalationSlaKeeperDeps {
   readonly terms: LevelSlaTermsDirectory;
   /** Where the priority of the escalation's ticket is read (ADR-0058 §8: an escalation counts with the priority of its ticket). */
   readonly tickets: EscalationTicketDigests;
   readonly logger: AppLogger;
+  /** The at-risk and breach notices of the clocks (ADR-0058 §5, §6), moved in the same unit of work as the clocks. */
+  readonly notices: LevelSlaNotices;
 }
 
 /** The calendar the level clocks of a product count with: the one in force now, and before each change the one in force then (ADR-0059 §3). */
@@ -35,8 +39,10 @@ export class EscalationSlaKeeper {
     if (!needsStart && !escalation.hasLevelSla) return;
     const terms = await this.termsOf(escalation);
     if (terms === undefined) return;
+    const before = markOf(escalation);
     if (escalation.hasLevelSla) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
     if (needsStart && terms.enabled && terms.enabledAt !== null && escalation.openedAt >= terms.enabledAt) await this.start(escalation, terms, ctx);
+    await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
   }
 
   /** ADR-0059 §2: the ticket's priority changed to `priority`: the open clocks of the current leg take the targets in force now for it. `false` when nothing changed. */
@@ -45,13 +51,19 @@ export class EscalationSlaKeeper {
     const terms = await this.termsOf(escalation);
     const targets = terms?.targetsFor(escalation.level, priority);
     if (terms === undefined || targets === undefined) return false;
-    return escalation.recalculateLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
+    const before = markOf(escalation);
+    if (!escalation.recalculateLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx)) return false;
+    await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
+    return true;
   }
 
   /** ADR-0059 §3: the product's calendar changed: the running clocks of the current leg count the time still to run with `terms`. `false` when none did. */
-  reschedule(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<boolean> {
+  async reschedule(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<boolean> {
     const changedAt = lastCalendarChangeOf(terms.calendarHistory);
-    return Promise.resolve(changedAt !== null && escalation.rescheduleLevelSla(clockCalendarOf(terms), changedAt, ctx));
+    const before = markOf(escalation);
+    if (changedAt === null || !escalation.rescheduleLevelSla(clockCalendarOf(terms), changedAt, ctx)) return false;
+    await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
+    return true;
   }
 
   private async start(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<void> {

@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { Escalation } from '../../domain/escalation.js';
+import { CheckLevelSlaNotice } from '../check-level-sla-notice.js';
+import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { LevelSlaNotices } from '../level-sla-notices.js';
+import type { LevelSlaNoticePayload } from '../level-sla-notices.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
+const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
+const BILLING = { id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 };
+const HELPER = '00000000-0000-7000-8000-00000000a001';
+const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+
+const T0 = new Date('2026-03-02T10:00:00.000Z');
+const at = (minutes: number): Date => new Date(T0.getTime() + minutes * 60_000);
+
+/** ADR-0058 §5, §6: a notice task checks the escalation again when it runs (stale check), and says who must hear of it. */
+describe('CheckLevelSlaNotice', () => {
+  let clock: FakeClock;
+  let contexts: DefaultDomainContextFactory;
+  let escalations: InMemoryEscalationRepository;
+  let terms: FakeLevelSlaTermsDirectory;
+  let keeper: EscalationSlaKeeper;
+  let check: CheckLevelSlaNotice;
+
+  const ctxOf = (agentId: string): DomainContext =>
+    contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
+
+  beforeEach(() => {
+    clock = new FakeClock(T0);
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    escalations = new InMemoryEscalationRepository();
+    terms = new FakeLevelSlaTermsDirectory();
+    terms.configure(PRODUCT, levelSlaOn());
+    const digests = new FakeEscalationTicketDigests();
+    digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'URGENT' }); // 30 min to take, 240 to resolve
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+    check = new CheckLevelSlaNotice({ escalations, terms, clock });
+  });
+
+  const anEscalation = async (act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
+    const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday' }, ctxOf(HELPER)));
+    await keeper.follow(escalation, ctxOf(HELPER));
+    act(escalation);
+    await keeper.follow(escalation, ctxOf(SPECIALIST));
+    expectOk(await escalations.save(escalation));
+    return escalation.id;
+  };
+  const notice = (escalationId: string, overrides: Partial<LevelSlaNoticePayload> = {}): LevelSlaNoticePayload => ({ escalationId, leg: 0, clock: 'TAKE', kind: 'AT_RISK', ...overrides });
+  const advanceTo = (minutes: number): void => clock.advance({ milliseconds: at(minutes).getTime() - clock.now().getTime() });
+
+  it('names the team of the current leg while nobody took it (its supervisors are told), with the tickets of the escalation', async () => {
+    const id = await anEscalation();
+    advanceTo(23);
+    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id });
+    advanceTo(30);
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id });
+  });
+
+  it('tells who took it once somebody did', async () => {
+    const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
+    advanceTo(240);
+    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id });
+  });
+
+  it('runs again later when the clock moved its instant ahead (a pause, a priority change)', async () => {
+    const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
+    advanceTo(100);
+    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'AT_RISK' }))).toEqual({ kind: 'LATER', runAt: at(180) });
+  });
+
+  it.each<[string, (escalation: Escalation) => void, Partial<LevelSlaNoticePayload>]>([
+    ['its clock was met', (escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))), {}],
+    ['its clock is paused', (escalation) => { expectOk(escalation.take(ctxOf(SPECIALIST))); expectOk(escalation.requestInformation('Which?', ctxOf(SPECIALIST))); }, { clock: 'RESOLVE', kind: 'BREACHED' }],
+    ['the escalation was returned', (escalation) => expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST))), { kind: 'BREACHED' }],
+    ['the leg ended with a redirect', (escalation) => expectOk(escalation.redirect(BILLING, 'Billing', ctxOf(SPECIALIST))), { kind: 'BREACHED' }],
+  ])('tells nobody when %s (stale)', async (_, act, overrides) => {
+    const id = await anEscalation(act);
+    advanceTo(1000);
+    expect(await check.execute(notice(id, overrides))).toEqual({ kind: 'STALE' });
+  });
+
+  it('tells nobody that a clock already breached is at risk', async () => {
+    const id = await anEscalation();
+    advanceTo(31);
+    expect(await check.execute(notice(id))).toEqual({ kind: 'STALE' });
+  });
+
+  it('is stale for an escalation that does not exist, a leg it does not have yet, or one without clocks', async () => {
+    expect(await check.execute(notice('00000000-0000-7000-8000-0000000000ff'))).toEqual({ kind: 'STALE' });
+    const id = await anEscalation();
+    expect(await check.execute(notice(id, { leg: 1 }))).toEqual({ kind: 'STALE' });
+    terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+    const without = await anEscalation();
+    advanceTo(1000);
+    expect(await check.execute(notice(without, { kind: 'BREACHED' }))).toEqual({ kind: 'STALE' });
+  });
+});

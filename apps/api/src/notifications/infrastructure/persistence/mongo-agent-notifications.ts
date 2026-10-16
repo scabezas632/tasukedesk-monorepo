@@ -4,7 +4,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import type { AgentNotification, NotificationKind } from '../../domain/agent-notification.js';
+import { NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
+import type { AgentNotification, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -18,7 +19,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ticketId: fromBinary(doc.ticketId),
   ticketNumber: doc.ticketNumber,
   productId: fromBinary(doc.productId),
-  slaClock: doc.slaClock === 'FIRST_RESPONSE' || doc.slaClock === 'RESOLUTION' ? doc.slaClock : null,
+  slaClock: NOTIFICATION_SLA_CLOCKS.includes(doc.slaClock as NotificationSlaClock) ? (doc.slaClock as NotificationSlaClock) : null,
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,

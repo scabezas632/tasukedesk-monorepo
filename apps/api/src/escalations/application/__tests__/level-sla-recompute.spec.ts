@@ -14,6 +14,8 @@ import { Some } from '../../../shared/kernel/result.js';
 import { Escalation } from '../../domain/escalation.js';
 import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { LevelSlaNotices } from '../level-sla-notices.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../recompute-level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -35,6 +37,7 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
   let digests: FakeEscalationTicketDigests;
   let logger: FakeAppLogger;
   let keeper: EscalationSlaKeeper;
+  let scheduler: InMemoryScheduler;
 
   const agentCtx = (agentId: string, productId = PRODUCT): DomainContext =>
     contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: [] } });
@@ -49,7 +52,8 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
     digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'NORMAL' });
     digests.put({ id: OTHER_TICKET, number: 'IBU-8', subject: null, excerpt: 'y', priority: 'NORMAL' });
     logger = new FakeAppLogger();
-    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger });
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) });
   });
 
   /** An escalation of the ticket with its level clocks (NORMAL: 240 min to take, 1080 to resolve, every minute counts). */
@@ -75,6 +79,13 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
       expect(await recalculate('URGENT')).toEqual({ recalculated: 1 });
       expect(await slaOf(id)).toMatchObject({ priority: 'URGENT', take: { targetMinutes: 30, elapsedMinutes: 20, dueAt: at('2026-10-15T09:30:00Z') }, resolve: { targetMinutes: 240 } });
       expect((await slaOf(other))?.priority).toBe('NORMAL');
+      // its notices move with it (ADR-0058 §5: a priority change reschedules them)
+      expect(scheduler.pending().filter((task) => task.payload['escalationId'] === id).map((task) => [task.payload['clock'], task.payload['kind'], task.runAt])).toEqual([
+        ['TAKE', 'AT_RISK', at('2026-10-15T09:23:00Z')],
+        ['TAKE', 'BREACHED', at('2026-10-15T09:30:00Z')],
+        ['RESOLVE', 'AT_RISK', at('2026-10-15T12:00:00Z')],
+        ['RESOLVE', 'BREACHED', at('2026-10-15T13:00:00Z')],
+      ]);
     });
 
     it('changes nothing for a closed escalation, one without clocks, or the same priority', async () => {
@@ -106,6 +117,7 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
       for (const id of ids) {
         // 60 minutes every minute (09-10), 60 of office hours (10-11): 120 of 240 left to take, from 11:00 → 13:00.
         expect((await slaOf(id))?.take).toMatchObject({ elapsedMinutes: 120, since: at('2026-10-15T11:00:00Z'), dueAt: at('2026-10-15T13:00:00Z') });
+        expect(scheduler.pending().find((task) => task.payload['escalationId'] === id && task.payload['clock'] === 'TAKE' && task.payload['kind'] === 'BREACHED')?.runAt).toEqual(at('2026-10-15T13:00:00Z'));
       }
       expect((await slaOf(elsewhere))?.take.since).toEqual(at('2026-10-15T09:00:00Z'));
       expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent

@@ -21,6 +21,9 @@ import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { LEVEL_SLA_NOTICE_TASK, LevelSlaNotices } from '../level-sla-notices.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { AddEscalationNote } from '../escalation-actions.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -43,6 +46,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
   let terms: FakeLevelSlaTermsDirectory;
   let digests: FakeEscalationTicketDigests;
   let logger: FakeAppLogger;
+  let scheduler: InMemoryScheduler;
   let deps: EscalationDeps;
 
   beforeEach(() => {
@@ -60,6 +64,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     terms = new FakeLevelSlaTermsDirectory();
     terms.configure(PRODUCT, levelSlaOn());
     logger = new FakeAppLogger();
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     deps = {
       escalations,
       queue: escalations,
@@ -69,7 +74,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       policy: new EscalationPolicy(),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
-      levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }),
+      levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }),
     };
   });
 
@@ -87,7 +92,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
     expect(current(await escalate())).toBeNull();
     terms = new FakeLevelSlaTermsDirectory();
-    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
     expect(current(await escalate())).toBeNull();
   });
 
@@ -159,7 +164,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
   it('keeps the escalation going when the product SLA cannot be read: its clocks stay as they are', async () => {
     const id = await escalate();
     terms = new FakeLevelSlaTermsDirectory();
-    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
     advance(5);
     expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
     expect(current(id)?.take.state).toBe('RUNNING');
@@ -168,8 +173,88 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
 
   it('gives no clock when the ticket priority cannot be read', async () => {
     digests = new FakeEscalationTicketDigests();
-    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger }) };
+    deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
     expect(current(await escalate())).toBeNull();
+  });
+
+  describe('the at-risk and breach notices (ADR-0058 §5, §6)', () => {
+    const pending = () => scheduler.pending().map((task) => [task.payload['clock'], task.payload['kind'], task.payload['leg'], task.runAt]);
+
+    it('schedules an at-risk and a breach notice for each running clock, ids only, one task per escalation, leg, clock and kind', async () => {
+      const id = await escalate();
+      // URGENT: 30 min to take (at risk with less than 25 % left: from 22.5, rounded up to 23), 240 to resolve (at risk from 180).
+      expect(pending()).toEqual([
+        ['TAKE', 'AT_RISK', 0, at(23)],
+        ['TAKE', 'BREACHED', 0, at(30)],
+        ['RESOLVE', 'AT_RISK', 0, at(180)],
+        ['RESOLVE', 'BREACHED', 0, at(240)],
+      ]);
+      const [task] = scheduler.pending();
+      expect(task).toMatchObject({ type: LEVEL_SLA_NOTICE_TASK, payload: { escalationId: id, leg: 0, clock: 'TAKE', kind: 'AT_RISK' }, dedupeKey: `${LEVEL_SLA_NOTICE_TASK}:${id}:0:TAKE:AT_RISK` });
+      expect(Object.keys(task?.payload ?? {}).sort()).toEqual(['clock', 'escalationId', 'kind', 'leg']);
+    });
+
+    it('cancels the notices of a met clock, and moves those of a paused and resumed one', async () => {
+      const id = await escalate();
+      advance(10);
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expect(pending()).toEqual([
+        ['RESOLVE', 'AT_RISK', 0, at(180)],
+        ['RESOLVE', 'BREACHED', 0, at(240)],
+      ]);
+      advance(20);
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which account?' }));
+      expect(pending()).toEqual([]);
+      advance(60);
+      expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'ACME' }));
+      expect(pending()).toEqual([
+        ['RESOLVE', 'AT_RISK', 0, at(240)],
+        ['RESOLVE', 'BREACHED', 0, at(300)],
+      ]);
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, resolution: 'Fixed' }));
+      expect(pending()).toEqual([]);
+    });
+
+    it('cancels the notices of the leg a redirect ends, and schedules those of the new leg', async () => {
+      const id = await escalate();
+      advance(5);
+      expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+      expect(pending()).toEqual([
+        ['TAKE', 'AT_RISK', 1, at(28)],
+        ['TAKE', 'BREACHED', 1, at(35)],
+        ['RESOLVE', 'AT_RISK', 1, at(185)],
+        ['RESOLVE', 'BREACHED', 1, at(245)],
+      ]);
+    });
+
+    it('cancels every notice when the escalation is returned', async () => {
+      const id = await escalate();
+      expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, reason: 'Not ours' }));
+      expect(pending()).toEqual([]);
+    });
+
+    it('schedules no at-risk notice for a clock already breached, and the breach notice at once', async () => {
+      const id = await escalate();
+      advance(250); // past both targets
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which account?' }));
+      advance(300);
+      expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'ACME' }));
+      expect(pending()).toEqual([['RESOLVE', 'BREACHED', 0, at(240)]]);
+    });
+
+    it('writes nothing to the scheduler when a change leaves the clocks as they were', async () => {
+      const id = await escalate();
+      const before = scheduler.tasks.length;
+      expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Looking' }));
+      expect(scheduler.tasks.length).toBe(before);
+    });
+
+    it('schedules nothing for an escalation without clocks', async () => {
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      await escalate();
+      expect(scheduler.tasks).toEqual([]);
+    });
   });
 
   it('starts the clocks of a redirect by a member of the other team too (any command of the current leg keeps them)', async () => {

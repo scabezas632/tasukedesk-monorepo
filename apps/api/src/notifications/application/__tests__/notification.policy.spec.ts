@@ -32,6 +32,11 @@ describe('NotificationPolicy', () => {
     ['a clock of an assigned ticket breached', { kind: 'SLA_BREACHED', ticket, clock: 'RESOLUTION', supervisorIds: [SAM] }, [ADA]],
     ['a clock of a ticket nobody has at risk: its help desk supervisors, once each', { kind: 'SLA_AT_RISK', ticket: { ...ticket, assigneeId: null }, clock: 'RESOLUTION', supervisorIds: [SAM, GRACE, SAM] }, [SAM, GRACE]],
     ['a clock of a ticket nobody has breached, and no supervisor', { kind: 'SLA_BREACHED', ticket: { ...ticket, assigneeId: null }, clock: 'RESOLUTION', supervisorIds: [] }, []],
+    // ADR-0058 §6: a level target of an escalation at risk or breached: who took it (whoever has the ticket), else the SUPERVISORs (and above) of the team it is at.
+    ['an escalation SLA at risk, taken by somebody', { kind: 'ESCALATION_SLA_AT_RISK', ticket, clock: 'TAKE', takerId: GRACE, supervisorIds: [] }, [GRACE]],
+    ['an escalation SLA breached, taken by somebody', { kind: 'ESCALATION_SLA_BREACHED', ticket, clock: 'RESOLVE', takerId: GRACE, supervisorIds: [] }, [GRACE]],
+    ['an escalation SLA at risk that nobody took', { kind: 'ESCALATION_SLA_AT_RISK', ticket, clock: 'TAKE', takerId: null, supervisorIds: [SAM, GRACE, SAM] }, [SAM, GRACE]],
+    ['an escalation SLA breached that nobody took, at a team without supervisors', { kind: 'ESCALATION_SLA_BREACHED', ticket, clock: 'TAKE', takerId: null, supervisorIds: [] }, []],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

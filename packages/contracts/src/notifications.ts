@@ -8,12 +8,15 @@ const instant = z.iso.datetime();
  * What an agent is told about (SP-17): a ticket assigned to them by somebody else, a public customer message on a ticket they have, or an escalation opened to one of
  * their teams (declared now; produced once the escalations context exists, Phase 3). Clients must tolerate kinds they do not know (ADR-0016: `/v1` only grows) and
  * word each kind themselves: a notice carries no text. `SLA_AT_RISK` and `SLA_BREACHED` (ADR-0058 §5): a customer clock of the ticket entered its last quarter or
- * reached its target, told to the assignee or, when nobody has the ticket, to its help desk's supervisors.
+ * reached its target, told to the assignee or, when nobody has the ticket, to its help desk's supervisors. `ESCALATION_SLA_AT_RISK` and `ESCALATION_SLA_BREACHED`
+ * (ADR-0058 §6): the same for a level target of an escalation of the ticket, told to who took it or, while nobody did, to its team's supervisors.
  */
-export const notificationKindSchema = z.enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED']).meta({ id: 'NotificationKind' });
+export const notificationKindSchema = z
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED'])
+  .meta({ id: 'NotificationKind' });
 
-/** The customer clock an SLA notice is about (ADR-0058 §5): the first response or the resolution. */
-export const notificationSlaClockSchema = z.enum(['FIRST_RESPONSE', 'RESOLUTION']).meta({ id: 'NotificationSlaClock' });
+/** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
+export const notificationSlaClockSchema = z.enum(['FIRST_RESPONSE', 'RESOLUTION', 'TAKE', 'RESOLVE']).meta({ id: 'NotificationSlaClock' });
 
 /**
  * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's

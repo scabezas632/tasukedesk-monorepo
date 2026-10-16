@@ -23,6 +23,8 @@ import {
 } from '../../domain/escalation.errors.js';
 import { EscalationPolicy } from '../escalation.policy.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { LevelSlaNotices } from '../level-sla-notices.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
@@ -83,7 +85,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     ticketDigests.put(DIGEST);
     ticketDigests.put(DIGEST_2);
     deps = { escalations, queue: escalations, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()),
-      levelSla: new EscalationSlaKeeper({ terms: new FakeLevelSlaTermsDirectory(), tickets: ticketDigests, logger: new FakeAppLogger() }),
+      levelSla: new EscalationSlaKeeper({ terms: new FakeLevelSlaTermsDirectory(), tickets: ticketDigests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) }),
     };
   });
 

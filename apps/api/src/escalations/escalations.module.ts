@@ -19,6 +19,9 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ESCALATION_TEAM_DIRECTORY, PRODUCT_SLA_READER } from '../products/products.tokens.js';
+import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
+import { LevelSlaNotices } from './application/level-sla-notices.js';
+import { LevelSlaNoticeTaskHandler } from './infrastructure/sla/level-sla-notice.task-handler.js';
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
@@ -71,6 +74,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(RecalculateEscalationLevelSla) private readonly recalculate: RecalculateEscalationLevelSla,
     @Inject(RecomputeLevelSlaDueInstants) private readonly recompute: RecomputeLevelSlaDueInstants,
+    @Inject(CheckLevelSlaNotice) private readonly checkNotice: CheckLevelSlaNotice,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -80,6 +84,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new LevelSlaPriorityHandler(this.recalculate));
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
+    // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks.
+    this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify));
   }
 }
 
@@ -104,8 +110,14 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     { provide: LEVEL_SLA_TERMS, useFactory: (slas: ProductSlaReader): LevelSlaTermsDirectory => new ProductLevelSlaTermsDirectory(slas), inject: [PRODUCT_SLA_READER] },
     {
       provide: EscalationSlaKeeper,
-      useFactory: (terms: LevelSlaTermsDirectory, tickets: EscalationTicketDigests) => new EscalationSlaKeeper({ terms, tickets, logger: new NestAppLogger(EscalationSlaKeeper.name) }),
-      inject: [LEVEL_SLA_TERMS, ESCALATION_TICKET_DIGESTS],
+      useFactory: (terms: LevelSlaTermsDirectory, tickets: EscalationTicketDigests, scheduler: Scheduler) =>
+        new EscalationSlaKeeper({ terms, tickets, logger: new NestAppLogger(EscalationSlaKeeper.name), notices: new LevelSlaNotices(scheduler) }),
+      inject: [LEVEL_SLA_TERMS, ESCALATION_TICKET_DIGESTS, SCHEDULER],
+    },
+    {
+      provide: CheckLevelSlaNotice,
+      useFactory: (escalations: EscalationRepository, terms: LevelSlaTermsDirectory, clock: Clock) => new CheckLevelSlaNotice({ escalations, terms, clock }),
+      inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, CLOCK],
     },
     {
       provide: ESCALATION_DEPS,

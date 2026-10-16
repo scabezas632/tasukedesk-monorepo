@@ -7,7 +7,7 @@ import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
 import type { NotificationSlaClock } from '../domain/agent-notification.js';
-import type { EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
+import type { EscalationSlaKind, EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
 
@@ -23,7 +23,12 @@ export type NotificationTrigger =
   /** A step of an escalation of the ticket that its assignee hears of (ADR-0056 §2); the ticket says who that is. */
   | { readonly kind: EscalationStepKind; readonly ticketId: string; readonly by: ActorSummary }
   /** A customer clock of the ticket is at risk or breached (ADR-0058 §5). */
-  | { readonly kind: SlaNoticeKind; readonly ticketId: string; readonly clock: NotificationSlaClock };
+  | { readonly kind: SlaNoticeKind; readonly ticketId: string; readonly clock: NotificationSlaClock }
+  /**
+   * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): `clock` is `TAKE` or `RESOLVE`, `takerId` who took the current leg and
+   * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it.
+   */
+  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -60,6 +65,9 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
     case 'SLA_AT_RISK':
     case 'SLA_BREACHED':
       return { kind: trigger.kind, ticket, clock: trigger.clock, supervisorIds };
+    case 'ESCALATION_SLA_AT_RISK':
+    case 'ESCALATION_SLA_BREACHED':
+      return { kind: trigger.kind, ticket, clock: trigger.clock, takerId: trigger.takerId, supervisorIds };
   }
 }
 
@@ -79,7 +87,7 @@ export class NotifyAgents {
     const { productId } = ticket;
     if (productId === null) return Ok({ recipients: 0 });
     const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
-    const slaClock = command.trigger.kind === 'SLA_AT_RISK' || command.trigger.kind === 'SLA_BREACHED' ? command.trigger.clock : null;
+    const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
@@ -91,8 +99,14 @@ export class NotifyAgents {
     return Ok({ recipients: recipients.length });
   }
 
-  /** ADR-0058 §5: the SUPERVISORs and above of the help desk that owns a ticket nobody has, for an SLA notice only; asked of nobody otherwise. */
+  /**
+   * The SUPERVISORs and above to tell, through one lookup for every SLA notice: of the help desk that owns a ticket nobody has (ADR-0058 §5), or of the team of
+   * an escalation's current leg nobody took (§6). Asked of nobody otherwise.
+   */
   private async supervisorsFor(trigger: NotificationTrigger, ticket: NotifiedTicket, productId: string): Promise<readonly string[]> {
+    if (trigger.kind === 'ESCALATION_SLA_AT_RISK' || trigger.kind === 'ESCALATION_SLA_BREACHED') {
+      return trigger.takerId !== null || this.deps.supervisors === undefined ? [] : this.deps.supervisors.supervisorsOf(trigger.teamId, productId);
+    }
     if (trigger.kind !== 'SLA_AT_RISK' && trigger.kind !== 'SLA_BREACHED') return [];
     if (ticket.assigneeId !== null || ticket.ownerTeamId === null || this.deps.supervisors === undefined) return [];
     return this.deps.supervisors.supervisorsOf(ticket.ownerTeamId, productId);
