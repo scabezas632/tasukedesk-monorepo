@@ -8,6 +8,8 @@ import { problemCode } from './problem';
 export type ConfigAction =
   | { readonly kind: 'team.create'; readonly productId: string; readonly name: string; readonly level: number }
   | { readonly kind: 'team.level'; readonly teamId: string; readonly level: number }
+  | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
+  | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'status.add'; readonly productId: string; readonly name: string; readonly category: StatusCategory }
@@ -30,6 +32,7 @@ export type ConfigAction =
   | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
+  | { readonly kind: 'agent.reactivate'; readonly agentId: string }
   | { readonly kind: 'apiKey.revoke'; readonly keyId: string }
   | { readonly kind: 'provider.create'; readonly request: ProviderRequest }
   | { readonly kind: 'provider.update'; readonly providerId: string; readonly request: ProviderRequest }
@@ -60,6 +63,10 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/products/${id(action.productId)}/teams`, body: { name: action.name, level: action.level }, successKey: 'config.toast.teamCreated' };
     case 'team.level':
       return { method: 'PUT', url: `/api/teams/${id(action.teamId)}/level`, body: { level: action.level }, successKey: 'config.toast.levelChanged' };
+    case 'team.rename':
+      return { method: 'PUT', url: `/api/teams/${id(action.teamId)}/name`, body: { name: action.name }, successKey: 'config.toast.teamRenamed' };
+    case 'product.rename':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/name`, body: { name: action.name }, successKey: 'config.toast.productRenamed' };
     case 'team.addMember':
       return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };
     case 'team.removeMember':
@@ -114,6 +121,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       };
     case 'agent.deactivate':
       return { method: 'POST', url: `/api/agents/${id(action.agentId)}/deactivation`, successKey: 'platform.toast.agentDeactivated' };
+    case 'agent.reactivate':
+      return { method: 'POST', url: `/api/agents/${id(action.agentId)}/reactivation`, successKey: 'platform.toast.agentReactivated' };
     case 'apiKey.revoke':
       return { method: 'POST', url: `/api/api-keys/${id(action.keyId)}/revocation`, successKey: 'platform.toast.keyRevoked' };
     case 'provider.create':

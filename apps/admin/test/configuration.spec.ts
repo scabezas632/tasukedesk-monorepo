@@ -90,6 +90,41 @@ test.describe('the configuration of a product', () => {
     });
   });
 
+  test('a product administrator renames the product and a team, and the new names show @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const renamed = `Renombrado ${world.prefix}`;
+    await signIn(page, world.agent);
+    await productLink(page, 'teams').click();
+    const general = page.getByRole('region', { name: message('config.general.title') });
+
+    await test.step('renames the product from the General section of the teams screen; the prefix stays', async () => {
+      await expect(general.locator('[data-part="prefix"]')).toContainText(world.prefix);
+      await general.getByRole('button', { name: message('config.general.rename') }).click();
+      await expect(dialog(page)).toContainText(message('config.general.renameText'));
+      await dialog(page).getByLabel(message('config.general.nameLabel')).fill(renamed);
+      await dialog(page).getByRole('button', { name: message('config.general.renameSubmit') }).click();
+      await expect(toast(page, 'config.toast.productRenamed')).toBeVisible();
+      await expect(general.locator('[data-part="product-name"]')).toHaveText(renamed);
+      await expect(page.locator('.cfg__product')).toHaveText(renamed); // the screen title reads the products of the workspace again
+    });
+
+    await test.step('renames the help desk; it stays the help desk, with its members', async () => {
+      await page.getByRole('row').filter({ hasText: 'Mesa de ayuda' }).getByRole('button', { name: message('config.teams.renameOf', { team: 'Mesa de ayuda' }) }).click();
+      await dialog(page).getByLabel(message('config.name.label')).fill('Soporte N1');
+      await dialog(page).getByRole('button', { name: message('common.save') }).click();
+      await expect(toast(page, 'config.toast.teamRenamed')).toBeVisible();
+      const row = page.getByRole('row').filter({ hasText: 'Soporte N1' });
+      await expect(row.locator('[data-part="help-desk"]')).toHaveText(message('config.teams.helpDesk'));
+      await expect(row.locator('[data-part="members"]')).toContainText(world.agent.displayName);
+    });
+
+    await test.step('both names are kept after a reload', async () => {
+      await page.reload();
+      await expect(general.locator('[data-part="product-name"]')).toHaveText(renamed);
+      await expect(page.getByRole('row').filter({ hasText: 'Soporte N1' })).toHaveCount(1);
+    });
+  });
+
   test('the status tables of the categories share their columns, so the eye keeps its place from one group to the next', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);

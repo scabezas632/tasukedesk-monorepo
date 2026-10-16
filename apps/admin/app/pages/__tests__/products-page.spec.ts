@@ -27,6 +27,10 @@ beforeEach(() => {
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; body?: { name: string; prefix: string } }) => {
     if (url === '/api/platform/products') return Promise.resolve({ items: [...catalog] });
+    if (url === '/api/products/p1/name' && options?.method === 'PUT') {
+      catalog[0]!.name = options.body!.name;
+      return Promise.resolve(undefined);
+    }
     if (url === '/api/products' && options?.method === 'POST') {
       catalog.push({ id: 'p9', name: options.body!.name, prefix: options.body!.prefix, active: true });
       return Promise.resolve({ id: 'p9' });
@@ -116,6 +120,21 @@ describe('the products page', () => {
     expect(selectProduct).not.toHaveBeenCalled();
     expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Facturación', 'iBuilder']);
     expect(toasts.value.map((toast) => toast.message)).toEqual([es.platform.toast.productCreated]);
+    wrapper.unmount();
+  });
+
+  it('renames a product from the list: the list and the products of the workspace are read again, and a toast says so', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('tbody [data-part="rename"]').trigger('click');
+    const dialog = wrapper.findAll('dialog').find((d) => d.text().includes('Renombrar iBuilder'))!;
+    await dialog.get('input').setValue('iBuilder Cloud');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/products/p1/name', { method: 'PUT', body: { name: 'iBuilder Cloud' } });
+    expect(products.refresh).toHaveBeenCalled();
+    expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['iBuilder Cloud']);
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.toast.productRenamed]);
     wrapper.unmount();
   });
 });

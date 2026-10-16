@@ -796,7 +796,10 @@
         "choose": "Elige a quién añadir",
         "submit": "Añadir",
         "none": "No hay personas con rol en este producto que no sean ya miembros. Un administrador de la organización da los roles."
-      }
+      },
+      "rename": "Renombrar",
+      "renameOf": "Renombrar el equipo {team}",
+      "renameTitle": "Renombrar {team}"
     },
     "statuses": {
       "title": "Estados",
@@ -934,7 +937,9 @@
       "slaPolicyUpdated": "Política guardada.",
       "slaPolicyDeleted": "Política eliminada.",
       "slaDefaultPolicyChanged": "Política por defecto cambiada.",
-      "slaPolicyAssigned": "Política de la empresa cambiada."
+      "slaPolicyAssigned": "Política de la empresa cambiada.",
+      "teamRenamed": "Equipo renombrado.",
+      "productRenamed": "Producto renombrado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -1394,6 +1399,16 @@
           "text": "Prueba con otra parte del nombre o del dominio."
         }
       }
+    },
+    "general": {
+      "title": "General",
+      "nameLabel": "Nombre del producto",
+      "prefixLabel": "Prefijo de los tickets",
+      "prefixFixed": "El prefijo no cambia: está en cada número de ticket y en cada hilo de correo.",
+      "rename": "Renombrar el producto",
+      "renameTitle": "Renombrar {product}",
+      "renameSubmit": "Guardar nombre",
+      "renameText": "Los correos y el widget usan el nombre nuevo desde ahora. Los tickets conservan su número."
     }
   },
   "platform": {
@@ -1414,7 +1429,8 @@
       "providerDisabled": "Proveedor deshabilitado. Las sesiones abiertas por él se cerraron.",
       "providerRemoved": "Proveedor borrado. Las sesiones abiertas por él se cerraron.",
       "keyRotated": "Clave nueva publicada. Empezará a firmar en unos minutos.",
-      "clientKeyRemoved": "Clave retirada."
+      "clientKeyRemoved": "Clave retirada.",
+      "agentReactivated": "Agente reactivado. Puede volver a iniciar sesión."
     },
     "roles": {
       "AGENT": "Agente",
@@ -1462,7 +1478,12 @@
       "empty": {
         "title": "Todavía no hay productos",
         "text": "Crea el primero con «Nuevo producto»."
-      }
+      },
+      "rename": "Renombrar",
+      "renameOf": "Renombrar el producto {product}",
+      "renameTitle": "Renombrar {product}",
+      "renameSubmit": "Guardar nombre",
+      "renameText": "Solo cambia el nombre: el prefijo {prefix} sigue igual en cada número de ticket. Los correos y el widget usan el nombre nuevo desde ahora."
     },
     "agents": {
       "title": "Agentes",
@@ -1546,7 +1567,12 @@
       "changeRoleOf": "Cambiar el rol de {name} en {product} (ahora {role})",
       "changeRoleTitle": "Cambiar el rol de {name} en {product}",
       "changeRoleSubmit": "Cambiar rol",
-      "providersLoading": "Cargando los proveedores de acceso…"
+      "providersLoading": "Cargando los proveedores de acceso…",
+      "reactivate": "Reactivar",
+      "reactivateOf": "Reactivar a {name}",
+      "reactivateTitle": "¿Reactivar a {name}?",
+      "reactivateText": "Podrá volver a iniciar sesión con las identidades que tiene vinculadas y conserva sus roles. Sus sesiones anteriores siguen cerradas y no vuelve a los equipos que dejó: agrégalo de nuevo donde haga falta.",
+      "reactivateSubmit": "Reactivar"
     },
     "keys": {
       "title": "Claves de API",

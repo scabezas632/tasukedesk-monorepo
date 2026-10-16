@@ -38,6 +38,8 @@ export interface AgentRow {
   readonly isMe: boolean;
   /** Whether the panel offers to change this agent's roles, platform mark and activity: never one's own account (the API refuses it too), never a deactivated agent. */
   readonly canAdminister: boolean;
+  /** Whether the panel offers to reactivate this agent: a deactivated one, never one's own account (the API refuses it too). */
+  readonly canReactivate: boolean;
   readonly roles: ReadonlyArray<{ readonly productId: string; readonly productName: string; readonly role: Agent['memberships'][number]['role'] }>;
   readonly providers: readonly string[];
 }
@@ -56,6 +58,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
       platformAdmin: agent.platformAdmin,
       isMe,
       canAdminister: !isMe && agent.active,
+      canReactivate: !isMe && !agent.active,
       roles: agent.memberships.map((membership) => ({ productId: membership.productId, productName: nameOf(membership.productId), role: membership.role })).sort((a, b) => byName(a.productName, b.productName)),
       providers: agent.identities.map((identity) => identity.provider),
     };

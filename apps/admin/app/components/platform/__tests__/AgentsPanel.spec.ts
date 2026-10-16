@@ -75,9 +75,11 @@ describe('the agents of the platform', () => {
     wrapper.unmount();
   });
 
-  it('offers nothing to change on a deactivated agent', () => {
+  it('offers nothing to change on a deactivated agent but to reactivate them', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Carlos').findAll('button')).toHaveLength(0);
+    expect(row(wrapper, 'Carlos').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['reactivate']);
+    expect(row(wrapper, 'Carlos').get('[data-part="reactivate"]').attributes('aria-label')).toBe('Reactivar a Carlos');
+    expect(row(wrapper, 'Barbara').find('[data-part="reactivate"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -600,6 +602,29 @@ describe('deactivating an agent', () => {
     await openMore(wrapper, 'Barbara');
     await row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').trigger('click');
     expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de la organización?').find('[data-part="error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('reactivating an agent', () => {
+  it('says what it means first (access comes back, sessions and teams do not), and only then does it', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'Carlos').get('[data-part="reactivate"]').trigger('click');
+    const dialog = dialogOf(wrapper, '¿Reactivar a Carlos?');
+    expect(dialog.text()).toContain(es.platform.agents.reactivateText);
+    expect(submit).not.toHaveBeenCalled();
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.reactivate', agentId: 'a3' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says a refusal of the API in words, in the dialog', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'AGENT_NOT_FOUND' })) });
+    await row(wrapper, 'Carlos').get('[data-part="reactivate"]').trigger('click');
+    const dialog = dialogOf(wrapper, '¿Reactivar a Carlos?');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.AGENT_NOT_FOUND);
     wrapper.unmount();
   });
 });

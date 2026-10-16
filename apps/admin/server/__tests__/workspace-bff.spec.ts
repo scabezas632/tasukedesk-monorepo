@@ -368,6 +368,8 @@ describe('what a product administrator configures', () => {
   const cases = [
     ['creates a team', 'POST', `/api/products/${PRODUCT}/teams`, { name: 'Mesa de ayuda', level: 1 }, `/v1/products/${PRODUCT}/teams`, 201, { id: TEAM }],
     ['changes the level of a team', 'PUT', `/api/teams/${TEAM}/level`, { level: 2 }, `/v1/teams/${TEAM}/level`, 204, undefined],
+    ['renames a team', 'PUT', `/api/teams/${TEAM}/name`, { name: 'Soporte N2' }, `/v1/teams/${TEAM}/name`, 204, undefined],
+    ['renames a product', 'PUT', `/api/products/${PRODUCT}/name`, { name: 'iBuilder Cloud' }, `/v1/products/${PRODUCT}/name`, 204, undefined],
     ['adds a member to a team', 'POST', `/api/teams/${TEAM}/members`, { agentId: AGENT }, `/v1/teams/${TEAM}/members`, 204, undefined],
     ['removes a member from a team', 'DELETE', `/api/teams/${TEAM}/members/${AGENT}`, undefined, `/v1/teams/${TEAM}/members/${AGENT}`, 204, undefined],
     ['adds a status', 'POST', `/api/products/${PRODUCT}/statuses`, { name: 'Esperando proveedor', category: 'ON_HOLD' }, `/v1/products/${PRODUCT}/statuses`, 201, { id: STATUS }],
@@ -435,6 +437,9 @@ describe('what a product administrator configures', () => {
     ['no algorithms when the list is given', 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: [] }],
     ['an issuer over 255 characters', 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'x'.repeat(256), jwksUri: 'https://a.test/jwks' }],
     ['a team id that is not an id', 'PUT', '/api/teams/not-an-id/level', { level: 2 }],
+    ['a team name over 100 characters', 'PUT', `/api/teams/${TEAM}/name`, { name: 'x'.repeat(101) }],
+    ['a blank product name', 'PUT', `/api/products/${PRODUCT}/name`, { name: '' }],
+    ['a product that is not an id in a rename', 'PUT', '/api/products/iBuilder/name', { name: 'iBuilder Cloud' }],
     ['an agent id that is not an id', 'DELETE', `/api/teams/${TEAM}/members/ada`, undefined],
   ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
     const response = await mutate(jar, method, path, body);
@@ -676,6 +681,7 @@ describe('the platform: products, agents and API keys', () => {
     ['marks a platform admin', 'PUT', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
     ['unmarks a platform admin', 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
     ['deactivates an agent', 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`, 204, undefined],
+    ['reactivates an agent', 'POST', `/api/agents/${AGENT}/reactivation`, undefined, `/v1/agents/${AGENT}/reactivation`, 204, undefined],
     ['revokes an API key', 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`, 204, undefined],
     ['creates an API key', 'POST', '/api/api-keys', { label: 'Backoffice', productId: PRODUCT, scopes: ['tickets:create', 'tickets:read'] }, '/v1/api-keys', 201, { id: KEY, key: 'tsk_abc_secret' }],
     ['creates a product whose creator becomes its owner', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago', ownerMembership: true }, '/v1/products', 201, { id: PRODUCT }],
@@ -715,6 +721,7 @@ describe('the platform: products, agents and API keys', () => {
     ['an identity subject over 255 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'x'.repeat(256) }],
     ['a role that does not exist', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'OWNER' }],
     ['an agent that is not an id', 'POST', '/api/agents/ada/deactivation', undefined],
+    ['an agent that is not an id, to reactivate', 'POST', '/api/agents/ada/reactivation', undefined],
     ['a product that is not an id in the role path', 'DELETE', `/api/agents/${AGENT}/roles/iBuilder`, undefined],
     ['a key with no label', 'POST', '/api/api-keys', { label: '', productId: PRODUCT, scopes: ['tickets:create'] }],
     ['a key label over 100 characters', 'POST', '/api/api-keys', { label: 'x'.repeat(101), productId: PRODUCT, scopes: ['tickets:create'] }],
@@ -951,6 +958,7 @@ describe('without a session', () => {
     ['GET', '/api/agents'],
     ['POST', '/api/agents'],
     ['POST', `/api/agents/${AGENT}/deactivation`],
+    ['POST', `/api/agents/${AGENT}/reactivation`],
     ['POST', `/api/agents/${AGENT}/identities`],
     ['PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`],
     ['DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`],

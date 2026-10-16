@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { ProductChoice } from '../../utils/platform-admin';
+import { useDialogAction } from '../../composables/useDialogAction';
+import type { SubmitAction } from '../../composables/useDialogAction';
 import { browserTimeZone, cleanPrefix, cleanProductName, productFieldOf, timeZoneChoices } from '../../utils/products';
 import type { CreatedProduct, NewProduct } from '../../utils/products';
 import ConfigDialog from '../config/ConfigDialog.vue';
@@ -14,9 +16,9 @@ import UiState from '../ui/UiState.vue';
  * The products of the organization, for its administrator (ADR-0017), who creates them here: a name, the prefix of its ticket numbers (2 to 5 letters, unique in the organization and never
  * changed, ADR-0018), the time zone of its SLA calendar (ADR-0058 §8, the browser's zone to start with) and whether the creator becomes its initial owner (ADR-0030 §4,
  * ticked by default). The form checks what it can before asking (the same rules as the API); a prefix another
- * product already has is said next to the prefix. The API decides who may create one.
+ * product already has is said next to the prefix. The API decides who may create one. A product is also renamed here: only its name, never its prefix.
  */
-const props = defineProps<{ products: readonly ProductChoice[]; createProduct: (input: NewProduct) => Promise<CreatedProduct> }>();
+const props = defineProps<{ products: readonly ProductChoice[]; createProduct: (input: NewProduct) => Promise<CreatedProduct>; submit: SubmitAction }>();
 const emit = defineEmits<{ created: [product: { readonly id: string; readonly ownerMembership: boolean }] }>();
 const { t, te } = useI18n();
 
@@ -48,6 +50,27 @@ function openCreate(): void {
 
 const NAME_REASON = { EMPTY: 'platform.products.nameEmpty', TOO_LONG: 'platform.products.nameTooLong' } as const;
 const PREFIX_REASON = { EMPTY: 'platform.products.prefixEmpty', FORMAT: 'platform.products.prefixFormat', RESERVED: 'platform.products.prefixReserved' } as const;
+
+// Renaming: the same name rules as creating, and the same name asks for nothing.
+const renaming = ref<ProductChoice>();
+const renameAction = useDialogAction(props.submit);
+const renameDraft = ref('');
+const renameError = ref<string>();
+function openRename(product: ProductChoice): void {
+  renaming.value = product;
+  renameDraft.value = product.name;
+  renameError.value = undefined;
+  renameAction.reset();
+}
+async function rename(): Promise<void> {
+  const product = renaming.value;
+  if (product === undefined) return;
+  const cleaned = cleanProductName(renameDraft.value);
+  if (!cleaned.ok) return void (renameError.value = t(NAME_REASON[cleaned.reason]));
+  renameError.value = undefined;
+  if (cleaned.value === product.name) return void (renaming.value = undefined); // nothing to ask
+  if (await renameAction.run({ kind: 'product.rename', productId: product.id, name: cleaned.value })) renaming.value = undefined;
+}
 
 async function create(): Promise<void> {
   if (busy.value) return;
@@ -123,6 +146,13 @@ async function create(): Promise<void> {
           >
             {{ t('platform.products.columns.state') }}
           </th>
+          <th
+            scope="col"
+            role="columnheader"
+            class="cfg-table__actions"
+          >
+            {{ t('config.actions') }}
+          </th>
         </tr>
       </thead>
       <tbody role="rowgroup">
@@ -157,6 +187,19 @@ async function create(): Promise<void> {
               :class="{ 'cfg-muted': !product.active }"
               data-part="state"
             >{{ product.active ? t('platform.products.active') : t('platform.products.inactive') }}</span>
+          </td>
+          <td
+            role="cell"
+            :data-label="t('config.actions')"
+          >
+            <UiButton
+              variant="quiet"
+              data-part="rename"
+              :aria-label="t('platform.products.renameOf', { product: product.name })"
+              @click="openRename(product)"
+            >
+              {{ t('platform.products.rename') }}
+            </UiButton>
           </td>
         </tr>
       </tbody>
@@ -221,6 +264,29 @@ async function create(): Promise<void> {
           {{ t('platform.products.ownerHelp') }}
         </p>
       </div>
+    </ConfigDialog>
+
+    <ConfigDialog
+      :open="renaming !== undefined"
+      :title="t('platform.products.renameTitle', { product: renaming?.name ?? '' })"
+      :submit-label="t('platform.products.renameSubmit')"
+      :busy="renameAction.busy.value"
+      :error="renameAction.error.value"
+      @submit="rename"
+      @close="renaming = undefined"
+    >
+      <p
+        class="cfg-muted"
+        data-part="rename-text"
+      >
+        {{ t('platform.products.renameText', { prefix: renaming?.prefix ?? '' }) }}
+      </p>
+      <UiInput
+        v-model="renameDraft"
+        :label="t('platform.products.nameLabel')"
+        required
+        :error="renameError"
+      />
     </ConfigDialog>
   </div>
 </template>

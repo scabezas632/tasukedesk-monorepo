@@ -2,6 +2,8 @@
 import { computed } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ProductsPanel from '../../components/platform/ProductsPanel.vue';
+import { runConfigAction } from '../../utils/config-actions';
+import type { ConfigAction } from '../../utils/config-actions';
 import type { ProductChoice } from '../../utils/platform-admin';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
@@ -30,6 +32,14 @@ const screen = computed(() =>
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh()]);
 
 const create = (input: NewProduct) => createProduct((url, options) => api(url, options as never), input);
+
+/** Renaming a product (only its name, ADR-0018): the list and the products of the workspace (the selector, the screen titles) are read again so the new name shows everywhere. */
+const submit = (action: ConfigAction) =>
+  runConfigAction(action, {
+    api: (url, options) => api(url, options as never),
+    refresh: () => Promise.all([catalog.refresh(), products.refresh()]),
+    notify: (key) => pushToast({ kind: 'success', message: t(key) }),
+  });
 
 /**
  * ADR-0030 §4: its owner goes straight to the configuration of the new product, which becomes the product in use. Who the agent is (their new role) and the products they work in are read
@@ -60,6 +70,7 @@ async function onCreated(product: { readonly id: string; readonly ownerMembershi
     <ProductsPanel
       :products="catalog.data.value?.items ?? []"
       :create-product="create"
+      :submit="submit"
       @created="onCreated"
     />
   </ConfigPage>

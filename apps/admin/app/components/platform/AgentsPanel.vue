@@ -18,7 +18,7 @@ import UiState from '../ui/UiState.vue';
 
 /**
  * The agents of the platform and what a platform administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
- * administrator, deactivate. Nothing is offered on your own account (the API refuses it too) nor on a deactivated agent. Each agent is told by name and each product by its name; no e-mail
+ * administrator, deactivate. Nothing is offered on your own account (the API refuses it too), and a deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
  * is ever asked for or shown. The API decides every rule and a refusal is said in words where it happened.
  */
 const props = withDefaults(defineProps<{
@@ -176,6 +176,9 @@ function askPlatformAdmin(row: AgentRow): void {
 }
 function askDeactivate(row: AgentRow): void {
   confirm({ title: t('platform.agents.deactivateTitle', { name: row.name }), text: t('platform.agents.deactivateText'), submitLabel: t('platform.agents.deactivateSubmit'), action: { kind: 'agent.deactivate', agentId: row.id } });
+}
+function askReactivate(row: AgentRow): void {
+  confirm({ title: t('platform.agents.reactivateTitle', { name: row.name }), text: t('platform.agents.reactivateText'), submitLabel: t('platform.agents.reactivateSubmit'), action: { kind: 'agent.reactivate', agentId: row.id } });
 }
 async function runConfirmed(): Promise<void> {
   const current = confirming.value;
@@ -379,6 +382,20 @@ async function runConfirmed(): Promise<void> {
                   </div>
                 </UiMenu>
               </template>
+            </div>
+            <div
+              v-else-if="row.canReactivate"
+              class="cfg-actions"
+              data-part="actions"
+            >
+              <UiButton
+                variant="secondary"
+                data-part="reactivate"
+                :aria-label="t('platform.agents.reactivateOf', { name: row.name })"
+                @click="askReactivate(row)"
+              >
+                {{ t('platform.agents.reactivate') }}
+              </UiButton>
             </div>
             <p
               v-if="row.isMe"

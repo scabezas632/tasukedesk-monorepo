@@ -49,9 +49,15 @@ describe('the rows of the agents', () => {
     ]);
   });
 
-  it('offer nothing to change on an agent who was deactivated', () => {
+  it('offer nothing to change on an agent who was deactivated but to reactivate them', () => {
     const [row] = agentRows([agent({ active: false })], products, 'me');
     expect(row?.canAdminister).toBe(false);
+    expect(row?.canReactivate).toBe(true);
+  });
+
+  it('offer to reactivate only a deactivated agent who is not the one looking', () => {
+    const rows = agentRows([agent({ id: 'me', active: false }), agent({ id: 'other' })], products, 'me');
+    expect(rows.map((r) => [r.id, r.canReactivate])).toEqual([['me', false], ['other', false]]);
   });
 
   it('say who is a platform admin', () => {

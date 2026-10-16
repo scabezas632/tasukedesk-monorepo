@@ -796,7 +796,10 @@
         "choose": "Choose who to add",
         "submit": "Add",
         "none": "Nobody with a role in this product is left to add. An organization administrator gives the roles."
-      }
+      },
+      "rename": "Rename",
+      "renameOf": "Rename the team {team}",
+      "renameTitle": "Rename {team}"
     },
     "statuses": {
       "title": "Statuses",
@@ -934,7 +937,9 @@
       "slaPolicyUpdated": "Policy saved",
       "slaPolicyDeleted": "Policy deleted",
       "slaDefaultPolicyChanged": "Default policy changed",
-      "slaPolicyAssigned": "Company policy changed"
+      "slaPolicyAssigned": "Company policy changed",
+      "teamRenamed": "Team renamed.",
+      "productRenamed": "Product renamed."
     },
     "roles": {
       "AGENT": "Agent",
@@ -1394,6 +1399,16 @@
           "text": "Try another part of the name or the domain."
         }
       }
+    },
+    "general": {
+      "title": "General",
+      "nameLabel": "Product name",
+      "prefixLabel": "Ticket prefix",
+      "prefixFixed": "The prefix never changes: it is in every ticket number and every e-mail thread.",
+      "rename": "Rename the product",
+      "renameTitle": "Rename {product}",
+      "renameSubmit": "Save name",
+      "renameText": "E-mails and the widget use the new name from now on. Tickets keep their number."
     }
   },
   "platform": {
@@ -1414,7 +1429,8 @@
       "providerDisabled": "Provider disabled. The sessions opened through it were closed.",
       "providerRemoved": "Provider deleted. The sessions opened through it were closed.",
       "keyRotated": "New key published. It starts signing in a few minutes.",
-      "clientKeyRemoved": "Key removed."
+      "clientKeyRemoved": "Key removed.",
+      "agentReactivated": "Agent reactivated. They can sign in again."
     },
     "roles": {
       "AGENT": "Agent",
@@ -1462,7 +1478,12 @@
       "empty": {
         "title": "No products yet",
         "text": "Create the first one with «New product»."
-      }
+      },
+      "rename": "Rename",
+      "renameOf": "Rename the product {product}",
+      "renameTitle": "Rename {product}",
+      "renameSubmit": "Save name",
+      "renameText": "Only the name changes: the prefix {prefix} stays in every ticket number. E-mails and the widget use the new name from now on."
     },
     "agents": {
       "title": "Agents",
@@ -1546,7 +1567,12 @@
       "changeRoleOf": "Change the role of {name} in {product} (now {role})",
       "changeRoleTitle": "Change the role of {name} in {product}",
       "changeRoleSubmit": "Change role",
-      "providersLoading": "Loading the sign-in providers…"
+      "providersLoading": "Loading the sign-in providers…",
+      "reactivate": "Reactivate",
+      "reactivateOf": "Reactivate {name}",
+      "reactivateTitle": "Reactivate {name}?",
+      "reactivateText": "They can sign in again with the identities linked to them and keep their roles. Their previous sessions stay closed and they do not rejoin the teams they left: add them again where needed.",
+      "reactivateSubmit": "Reactivate"
     },
     "keys": {
       "title": "API keys",

@@ -6,6 +6,8 @@ const P = 'p-1';
 const cases: Array<[string, ConfigAction, { method: string; url: string; body?: unknown; successKey: string }]> = [
   ['creates a team', { kind: 'team.create', productId: P, name: 'Mesa', level: 1 }, { method: 'POST', url: `/api/products/${P}/teams`, body: { name: 'Mesa', level: 1 }, successKey: 'config.toast.teamCreated' }],
   ['changes a level', { kind: 'team.level', teamId: 't', level: 3 }, { method: 'PUT', url: '/api/teams/t/level', body: { level: 3 }, successKey: 'config.toast.levelChanged' }],
+  ['renames a team', { kind: 'team.rename', teamId: 't', name: 'Soporte N2' }, { method: 'PUT', url: '/api/teams/t/name', body: { name: 'Soporte N2' }, successKey: 'config.toast.teamRenamed' }],
+  ['renames a product', { kind: 'product.rename', productId: P, name: 'iBuilder Cloud' }, { method: 'PUT', url: `/api/products/${P}/name`, body: { name: 'iBuilder Cloud' }, successKey: 'config.toast.productRenamed' }],
   ['adds a member', { kind: 'team.addMember', teamId: 't', agentId: 'a' }, { method: 'POST', url: '/api/teams/t/members', body: { agentId: 'a' }, successKey: 'config.toast.memberAdded' }],
   ['removes a member', { kind: 'team.removeMember', teamId: 't', agentId: 'a' }, { method: 'DELETE', url: '/api/teams/t/members/a', successKey: 'config.toast.memberRemoved' }],
   ['adds a status', { kind: 'status.add', productId: P, name: 'Esperando', category: 'ON_HOLD' }, { method: 'POST', url: `/api/products/${P}/statuses`, body: { name: 'Esperando', category: 'ON_HOLD' }, successKey: 'config.toast.statusAdded' }],
@@ -40,6 +42,7 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['marks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: true }, { method: 'PUT', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminMarked' }],
   ['unmarks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: false }, { method: 'DELETE', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminUnmarked' }],
   ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],
+  ['reactivates an agent', { kind: 'agent.reactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/reactivation', successKey: 'platform.toast.agentReactivated' }],
   ['revokes an API key', { kind: 'apiKey.revoke', keyId: 'k' }, { method: 'POST', url: '/api/api-keys/k/revocation', successKey: 'platform.toast.keyRevoked' }],
   [
     'creates an identity provider',

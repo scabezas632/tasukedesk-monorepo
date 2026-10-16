@@ -26,10 +26,11 @@ async function agentRowOnAnyPage(page: Page, name: string): Promise<Locator> {
   return row;
 }
 
-async function newProduct(): Promise<{ id: string; name: string }> {
+async function newProduct(): Promise<{ id: string; name: string; prefix: string }> {
   const name = `Producto ${letters()}`;
-  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters(), timeZone: 'America/Santiago', ownerMembership: false });
-  return { id, name };
+  const prefix = letters();
+  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix, timeZone: 'America/Santiago', ownerMembership: false });
+  return { id, name, prefix };
 }
 
 test.describe('the administration of the platform', () => {
@@ -149,8 +150,51 @@ test.describe('the administration of the platform', () => {
       await dialog(page).getByRole('button', { name: message('platform.agents.deactivateSubmit') }).click();
       await expect(toast(page, 'platform.toast.agentDeactivated')).toBeVisible();
       await expect(agentRow(page, name).locator('[data-part="inactive"]')).toHaveText(message('platform.agents.inactive'));
-      await expect(agentRow(page, name).getByRole('button')).toHaveCount(0);
+      await expect(agentRow(page, name).getByRole('button')).toHaveText([message('platform.agents.reactivate')]); // a deactivated agent is offered only its way back
     });
+
+    await test.step('the deactivated agent cannot sign in: a sign-in never reactivates anybody (ADR-0046)', async () => {
+      const context = await browser.newContext();
+      const refused = await context.newPage();
+      await refused.goto('/login');
+      await refused.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) }).click();
+      await refused.getByLabel('Subject').fill(subject);
+      await refused.getByLabel('Email').fill(`${subject}@example.test`);
+      await refused.getByRole('button', { name: 'Sign in' }).click();
+      await expect(refused).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED/);
+      await expect(refused.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
+      await context.close();
+    });
+
+    await test.step('reactivates the agent after saying what it means, and they sign in again with the same identity', async () => {
+      await agentRow(page, name).getByRole('button', { name: message('platform.agents.reactivateOf', { name }) }).click();
+      await expect(dialog(page)).toContainText(message('platform.agents.reactivateText'));
+      await dialog(page).getByRole('button', { name: message('platform.agents.reactivateSubmit') }).click();
+      await expect(toast(page, 'platform.toast.agentReactivated')).toBeVisible();
+      await expect(agentRow(page, name).locator('[data-part="inactive"]')).toHaveCount(0);
+      const context = await browser.newContext();
+      const signedIn = await context.newPage();
+      await signIn(signedIn, { subject, email: `${subject}@example.test` });
+      await expect(signedIn.getByTestId('agent-name')).toHaveText(name);
+      await context.close();
+    });
+  });
+
+  test('a platform administrator renames a product: only the name changes, and the new name shows @critical', async ({ page }) => {
+    const product = await newProduct();
+    const renamed = `${product.name} Cloud`;
+    await signIn(page, agent);
+    await platformLink(page, 'products').click();
+    await expect(page.getByRole('heading', { name: message('platform.products.title'), level: 1 })).toBeVisible();
+    await page.getByRole('row').filter({ hasText: product.name }).getByRole('button', { name: message('platform.products.renameOf', { product: product.name }) }).click();
+    await expect(dialog(page)).toContainText(message('platform.products.renameText', { prefix: product.prefix }));
+    await dialog(page).getByLabel(message('platform.products.nameLabel')).fill(renamed);
+    await dialog(page).getByRole('button', { name: message('platform.products.renameSubmit') }).click();
+    await expect(toast(page, 'config.toast.productRenamed')).toBeVisible();
+    const row = page.getByRole('row').filter({ hasText: renamed });
+    await expect(row.locator('[data-part="prefix"]')).toHaveText(product.prefix);
+    await page.reload();
+    await expect(page.getByRole('row').filter({ hasText: renamed }).locator('[data-part="prefix"]')).toHaveText(product.prefix);
   });
 
   test('a platform administrator creates an API key whose secret is shown once, and revokes it @critical', async ({ page, context }) => {

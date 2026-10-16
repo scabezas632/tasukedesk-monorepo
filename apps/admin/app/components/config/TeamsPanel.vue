@@ -14,8 +14,8 @@ import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
 
 /**
- * The teams of the product, the members of each by name, and what a product administrator can do to them: create a team, change its level and add or remove members. The API decides
- * every rule (one help desk, a team with tickets, who is in the product); a refusal is said in words where it happened. There is no way to rename a team: the API has none.
+ * The teams of the product, the members of each by name, and what a product administrator can do to them: create a team, rename it, change its level and add or remove members. The API
+ * decides every rule (one help desk, a team with tickets, who is in the product); a refusal is said in words where it happened.
  */
 const props = defineProps<{ productId: string; teams: readonly Team[]; agents: readonly ProductAgent[]; submit: SubmitAction }>();
 const { t, te } = useI18n();
@@ -58,6 +58,27 @@ async function create(): Promise<void> {
   const level = levelValue(newLevel.value);
   if (!name.ok || level === undefined) return;
   if (await createAction.run({ kind: 'team.create', productId: props.productId, name: name.value, level })) creating.value = false;
+}
+
+// Renaming.
+const renaming = ref<Team>();
+const renameAction = useDialogAction(props.submit);
+const renameDraft = ref('');
+const renameError = ref<string>();
+function openRename(team: Team): void {
+  renaming.value = team;
+  renameDraft.value = team.name;
+  renameError.value = undefined;
+  renameAction.reset();
+}
+async function rename(): Promise<void> {
+  const team = renaming.value;
+  if (team === undefined) return;
+  const name = cleanName(renameDraft.value);
+  if (!name.ok) return void (renameError.value = t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.name.tooLong'));
+  renameError.value = undefined;
+  if (name.value === team.name) return void (renaming.value = undefined); // nothing to ask
+  if (await renameAction.run({ kind: 'team.rename', teamId: team.id, name: name.value })) renaming.value = undefined;
 }
 
 // Changing a level.
@@ -218,6 +239,14 @@ async function addMember(): Promise<void> {
               >
                 {{ t('config.teams.changeLevel') }}
               </UiButton>
+              <UiButton
+                variant="quiet"
+                data-part="rename"
+                :aria-label="t('config.teams.renameOf', { team: team.name })"
+                @click="openRename(team)"
+              >
+                {{ t('config.teams.rename') }}
+              </UiButton>
             </div>
           </td>
         </tr>
@@ -264,6 +293,24 @@ async function addMember(): Promise<void> {
         :label="t('config.teams.create.level')"
         :error="levelFieldError"
         required
+      />
+    </ConfigDialog>
+
+    <ConfigDialog
+      :open="renaming !== undefined"
+      :title="t('config.teams.renameTitle', { team: renaming?.name ?? '' })"
+      :submit-label="t('common.save')"
+      :busy="renameAction.busy.value"
+      :error="renameAction.error.value"
+      @submit="rename"
+      @close="renaming = undefined"
+    >
+      <UiInput
+        v-model="renameDraft"
+        data-part="rename-name"
+        :label="t('config.name.label')"
+        required
+        :error="renameError"
       />
     </ConfigDialog>
 

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
+import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import type { CreatedProduct, NewProduct } from '../../../utils/products';
 import ProductsPanel from '../ProductsPanel.vue';
 
@@ -18,10 +19,11 @@ function maker(...answers: CreatedProduct[]): Mock<(input: NewProduct) => Promis
   return fn;
 }
 
-function make(options: { list?: typeof products; createProduct?: Mock<(input: NewProduct) => Promise<CreatedProduct>> } = {}) {
+function make(options: { list?: typeof products; createProduct?: Mock<(input: NewProduct) => Promise<CreatedProduct>>; submit?: (action: ConfigAction) => Promise<ConfigOutcome> } = {}) {
   const createProduct = options.createProduct ?? maker({ ok: true, id: 'p9' });
-  const wrapper = mount(ProductsPanel, { props: { products: options.list ?? products, createProduct }, attachTo: document.body });
-  return { wrapper, createProduct };
+  const submit = options.submit ?? vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: true }));
+  const wrapper = mount(ProductsPanel, { props: { products: options.list ?? products, createProduct, submit }, attachTo: document.body });
+  return { wrapper, createProduct, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
 const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.get('[data-part="name"]').text() === name)!;
@@ -58,7 +60,7 @@ describe('the products of the organization', () => {
 
   it('labels every cell for the phone layout', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Alfa').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Producto', 'Prefijo', 'Estado']);
+    expect(row(wrapper, 'Alfa').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Producto', 'Prefijo', 'Estado', 'Acciones']);
     wrapper.unmount();
   });
 
@@ -262,6 +264,56 @@ describe('a browser that does not say its time zone', () => {
     expect(dialog(wrapper).get('[data-part="zone-error"]').text()).toBe(es.platform.products.timeZoneEmpty);
     expect(createProduct).not.toHaveBeenCalled();
     silent.mockRestore();
+    wrapper.unmount();
+  });
+});
+
+describe('renaming a product (only its name: the prefix never changes, ADR-0018)', () => {
+  const renameDialog = (wrapper: W, name: string) => wrapper.findAll('dialog').find((d) => d.text().includes(`Renombrar ${name}`))!;
+
+  it('starts from the current name, says the prefix stays, and sends the new name trimmed', async () => {
+    const { wrapper, submit } = make();
+    const button = row(wrapper, 'iBuilder').get('[data-part="rename"]');
+    expect(button.attributes('aria-label')).toBe('Renombrar el producto iBuilder');
+    await button.trigger('click');
+    const open = renameDialog(wrapper, 'iBuilder');
+    expect((open.get('input').element as HTMLInputElement).value).toBe('iBuilder');
+    expect(open.text()).toContain('IBU');
+    await open.get('input').setValue('  iBuilder Cloud ');
+    await open.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'product.rename', productId: 'p1', name: 'iBuilder Cloud' });
+    expect((open.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks for nothing when the name did not change, and says what is wrong with a blank or long one', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'Alfa').get('[data-part="rename"]').trigger('click');
+    const open = renameDialog(wrapper, 'Alfa');
+    await open.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    await row(wrapper, 'Alfa').get('[data-part="rename"]').trigger('click');
+    await open.get('input').setValue(' ');
+    await open.get('form').trigger('submit');
+    expect(open.text()).toContain(es.platform.products.nameEmpty);
+    await open.get('input').setValue('x'.repeat(101));
+    await open.get('form').trigger('submit');
+    await flushPromises();
+    expect(open.text()).toContain(es.platform.products.nameTooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says a refusal of the API in words, in the dialog', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'PRODUCT_NOT_FOUND' })) });
+    await row(wrapper, 'iBuilder').get('[data-part="rename"]').trigger('click');
+    const open = renameDialog(wrapper, 'iBuilder');
+    await open.get('input').setValue('Otro');
+    await open.get('form').trigger('submit');
+    await flushPromises();
+    expect(open.get('[data-part="error"]').text()).toBe(es.errors.PRODUCT_NOT_FOUND);
     wrapper.unmount();
   });
 });

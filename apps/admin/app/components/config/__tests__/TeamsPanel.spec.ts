@@ -212,3 +212,48 @@ describe('the level of a team', () => {
     wrapper.unmount();
   });
 });
+
+describe('renaming a team', () => {
+  it('starts from the current name, names the team in the button, and sends the new one trimmed', async () => {
+    const { wrapper, submit } = make();
+    const button = rows(wrapper)[1]!.get('[data-part="rename"]');
+    expect(button.attributes('aria-label')).toBe('Renombrar el equipo Facturación');
+    await button.trigger('click');
+    const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
+    const input = dialog.get('input');
+    expect((input.element as HTMLInputElement).value).toBe('Facturación');
+    await input.setValue(' Soporte N2 ');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'team.rename', teamId: 't2', name: 'Soporte N2' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks for nothing when the name did not change, and says a blank name is not one', async () => {
+    const { wrapper, submit } = make();
+    await rows(wrapper)[0]!.get('[data-part="rename"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Renombrar Mesa de ayuda')!;
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    await rows(wrapper)[0]!.get('[data-part="rename"]').trigger('click');
+    await dialog.get('input').setValue('   ');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.text()).toContain(es.config.name.empty);
+    wrapper.unmount();
+  });
+
+  it('says a refusal of the API in words, in the dialog', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'INVALID_TEAM_DATA' })) });
+    await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
+    await dialog.get('input').setValue('Soporte');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.INVALID_TEAM_DATA);
+    wrapper.unmount();
+  });
+});

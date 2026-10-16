@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import ProductNamePanel from '../../components/config/ProductNamePanel.vue';
 import TeamsPanel from '../../components/config/TeamsPanel.vue';
 
 const { t } = useI18n();
-const { productId, productName, directory, state, code, retry, submit } = useConfigScreen();
+// The products of the workspace are read again after a change too: a renamed product shows its new name in the selector and every screen title.
+const { products, productList } = useWorkspace();
+const { productId, productName, directory, state, code, retry, submit } = useConfigScreen({ alsoRefresh: () => products.refresh() });
+const prefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix);
 useHead({ title: () => t('config.teams.title') });
 </script>
 
@@ -16,6 +21,13 @@ useHead({ title: () => t('config.teams.title') });
     :code="code"
     @retry="retry"
   >
+    <ProductNamePanel
+      v-if="productId"
+      :product-id="productId"
+      :product-name="productName"
+      :prefix="prefix"
+      :submit="submit"
+    />
     <TeamsPanel
       v-if="productId"
       :product-id="productId"
