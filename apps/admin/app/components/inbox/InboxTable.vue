@@ -125,6 +125,11 @@ const { t } = useI18n();
   .inbox :deep(.row__contact--muted) {
     display: none;
   }
+
+  /* ADR-0058 §4: beside an open ticket the subject keeps its room; a clock on time waits for the wide list (or the header of the ticket), the ones that need action stay. */
+  .inbox :deep(.row__sla[data-tone='onTime']) {
+    display: none;
+  }
 }
 
 @container queue (max-width: 40rem) {
@@ -196,6 +201,11 @@ const { t } = useI18n();
     line-clamp: 2;
     white-space: normal;
     font-size: var(--text-base);
+  }
+
+  /* On a phone the summary has two lines: every SLA badge has room again. */
+  .inbox :deep(.row__sla[data-tone='onTime']) {
+    display: inline-flex;
   }
 
   /* The start of the message is for the ticket that has no subject. */
