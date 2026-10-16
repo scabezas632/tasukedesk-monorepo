@@ -14,6 +14,8 @@ export interface TasukeApiErrorInit {
   instance?: string | undefined;
   traceId?: string | undefined;
   errors?: readonly FieldProblem[] | undefined;
+  field?: string | undefined;
+  reason?: string | undefined;
   retryAfterSeconds?: number | undefined;
 }
 
@@ -31,6 +33,10 @@ export class TasukeApiError extends Error {
   readonly instance: string | undefined;
   readonly traceId: string | undefined;
   readonly errors: readonly FieldProblem[];
+  /** The input a field-scoped refusal names (`INVALID_PRODUCT_DATA` → `timeZone`): read it instead of parsing `detail`. Never a value. */
+  readonly field: string | undefined;
+  /** The fixed reason code of that refusal, when it has one (`INVALID_SLA_SETTINGS` → `INVALID_HOLIDAY`). */
+  readonly reason: string | undefined;
   /** Seconds to wait, from a `Retry-After` header in delay-seconds form (a 429 or a 503), at most a day; `undefined` when absent or in any other form. */
   readonly retryAfterSeconds: number | undefined;
 
@@ -45,6 +51,8 @@ export class TasukeApiError extends Error {
     this.instance = init.instance;
     this.traceId = init.traceId;
     this.errors = init.errors ?? [];
+    this.field = init.field;
+    this.reason = init.reason;
     this.retryAfterSeconds = init.retryAfterSeconds;
   }
 }
@@ -120,6 +128,8 @@ export async function toApiError(response: Response): Promise<TasukeApiError> {
     instance: str(body['instance']),
     traceId: str(body['traceId']),
     errors,
+    field: str(body['field']),
+    reason: str(body['reason']),
     retryAfterSeconds,
   });
 }

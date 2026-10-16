@@ -109,6 +109,22 @@ describe('toApiError', () => {
     ]);
   });
 
+  it('exposes the field and reason members of a field-scoped refusal', async () => {
+    const error = await toApiError(
+      problemResponse(
+        { type: 't', title: 'Invalid SLA settings', status: 422, detail: 'Invalid SLA settings: calendar (INVALID_HOLIDAY)', code: 'INVALID_SLA_SETTINGS', field: 'calendar', reason: 'INVALID_HOLIDAY' },
+        422,
+      ),
+    );
+    expect(error).toMatchObject({ code: 'INVALID_SLA_SETTINGS', field: 'calendar', reason: 'INVALID_HOLIDAY' });
+  });
+
+  it('ignores field and reason members that are not strings', async () => {
+    const error = await toApiError(problemResponse({ type: 't', title: 'x', status: 422, detail: 'x', code: 'C', field: 42, reason: ['A'] }, 422));
+    expect(error.field).toBeUndefined();
+    expect(error.reason).toBeUndefined();
+  });
+
   it('defaults the members of a problem without extensions', async () => {
     const error = await toApiError(
       problemResponse({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'Not Found.' }, 404),
@@ -121,6 +137,8 @@ describe('toApiError', () => {
       instance: undefined,
       traceId: undefined,
       errors: [],
+      field: undefined,
+      reason: undefined,
     });
   });
 
