@@ -47,8 +47,8 @@ const id = (value: unknown): string | undefined => {
   return candidate !== undefined && UUID.test(candidate) ? candidate : undefined;
 };
 
-/** Reads the filters from the address. A value it does not know is dropped, not passed on. */
-export function filtersFromRoute(query: Record<string, unknown>): Filters {
+/** Reads the filters from the address. A value it does not know is dropped, not passed on, and so is «Vencidos» on the discarded list, where no clock runs. */
+export function filtersFromRoute(query: Record<string, unknown>, view?: View): Filters {
   const assignee = oneOf(query.assignee, ['me', 'unassigned'] as const) ?? id(query.assignee);
   const typedNumber = text(query.q);
   const status = oneOf(query.status, STATUS_CATEGORIES);
@@ -58,7 +58,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
   const teamId = id(query.team);
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
   const contactId = id(query.customer);
-  const breached = query.breached === 'true' ? true : undefined;
+  const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
   return {
     sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
     ...(status === undefined ? {} : { status }),
@@ -107,7 +107,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
     ...(filters.number === undefined ? {} : { number: filters.number }),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
-    ...(filters.breached === true ? { breached: 'true' as const } : {}),
+    ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
     ...(cursor === undefined ? {} : { cursor }),
   };

@@ -30,7 +30,15 @@ const cache = useTicketCache();
 const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head of the page, except on a phone where it folds into the Filters sheet
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
-const filters = computed(() => filtersFromRoute(route.query));
+const filters = computed(() => filtersFromRoute(route.query, view.value));
+/** ADR-0058 §4: the discarded list has no «Vencidos»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
+watch(
+  () => [view.value, route.query.breached] as const,
+  ([current, breached]) => {
+    if (current === 'discarded' && breached !== undefined) void router.replace({ path: route.path, query: filtersToRoute(filters.value) });
+  },
+  { immediate: true },
+);
 /** ADR-0042: the active topics in the order of their tree, each named by its whole path, for the filter (which can bring the subtopics of one that has some). */
 const topicChoices = computed(() => lookup.value.topicChoices().map((choice) => ({ id: choice.id, name: choice.path.join(t('common.pathSeparator')), hasChildren: choice.hasChildren })));
 const selectedId = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));

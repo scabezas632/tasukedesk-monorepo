@@ -38,14 +38,21 @@ let listCalls: number;
 let listOutcome: Array<() => unknown>;
 let workspace: { products: { status: ReturnType<typeof ref<string>>; error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> }; productList: ReturnType<typeof ref<unknown[]>>; productId: ReturnType<typeof ref<string | undefined>> };
 let directoryState: { error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> };
+let currentView: ReturnType<typeof ref<string>>;
+let replace: ReturnType<typeof vi.fn>;
+let listQueries: unknown[];
 
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
   listCalls = 0;
   listOutcome = [];
+  currentView = ref('inbox');
+  replace = vi.fn(() => Promise.resolve());
+  listQueries = [];
   workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
   directoryState = { error: ref(undefined), refresh: vi.fn() };
-  const api = vi.fn(() => {
+  const api = vi.fn((_url: string, options?: { query?: unknown }) => {
+    listQueries.push(options?.query);
     listCalls += 1;
     const next = listOutcome.shift();
     return Promise.resolve().then(() => (next === undefined ? { items: [], nextCursor: null } : next()));
@@ -53,13 +60,13 @@ beforeEach(() => {
   Object.assign(globalThis, {
     definePageMeta: () => undefined,
     useRoute: () => route,
-    useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+    useRouter: () => ({ replace, push: vi.fn() }),
     useApi: () => api,
     useNow: () => ref(Date.parse('2026-10-08T12:00:00.000Z')),
     useMediaQuery: () => ref(false),
     usePolling: () => undefined,
     useTicketCache: () => ({ prefetch: vi.fn() }),
-    useWorkspace: () => ({ ...workspace, view: ref('inbox'), agent: ref(undefined) }),
+    useWorkspace: () => ({ ...workspace, view: currentView, agent: ref(undefined) }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: directoryState.error, refresh: directoryState.refresh }),
   });
 });
@@ -122,3 +129,21 @@ describe('the queue page when it cannot show a queue', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0058 §4: no clock runs on a discarded ticket, so the discarded list neither offers «Vencidos» nor sends it, and an address that still carries it is cleaned.
+describe('the discarded list with «Vencidos» in the address', () => {
+  it('asks for the discarded tickets without the breached filter, and takes it out of the address', async () => {
+    currentView.value = 'discarded';
+    route.params = { view: 'discarded' };
+    route.path = '/discarded';
+    route.query = { breached: 'true', priority: 'URGENT' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(listQueries[0]).toMatchObject({ discarded: 'true', priority: 'URGENT' });
+    expect(listQueries[0]).not.toHaveProperty('breached');
+    expect(replace).toHaveBeenCalledWith({ path: '/discarded', query: { priority: 'URGENT' } });
+    expect(wrapper.find('[data-part="breached"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+

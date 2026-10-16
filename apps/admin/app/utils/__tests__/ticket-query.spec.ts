@@ -39,6 +39,12 @@ describe('the filters of the inbox in the address', () => {
     expect(listParams('inbox', DEFAULT_FILTERS, ID)).not.toHaveProperty('breached');
   });
 
+  it('drops «Vencidos» on the discarded list, where no clock runs, from the filters and from the query', () => {
+    expect(filtersFromRoute({ breached: 'true', status: 'OPEN' }, 'discarded')).toEqual({ ...DEFAULT_FILTERS, status: 'OPEN' });
+    expect(filtersFromRoute({ breached: 'true' }, 'inbox')).toEqual({ ...DEFAULT_FILTERS, breached: true });
+    expect(listParams('discarded', { ...DEFAULT_FILTERS, breached: true }, ID)).not.toHaveProperty('breached');
+  });
+
   it('ignores a value it does not know instead of passing it on', () => {
     expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
     expect(filtersFromRoute({ status: ['OPEN', 'NEW'] })).toEqual(DEFAULT_FILTERS);
