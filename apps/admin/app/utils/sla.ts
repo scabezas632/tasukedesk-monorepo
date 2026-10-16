@@ -217,16 +217,21 @@ const problemOf = (error: unknown): Record<string, unknown> | undefined => {
 };
 
 /**
- * The API names the field and the kind of problem of INVALID_SLA_SETTINGS only in its `detail`, a fixed sentence (`Invalid SLA settings: calendar (INVALID_HOLIDAY)`) the
- * BFF forwards as it is. Only that exact sentence, with a field and a problem that belong together, names a section; anything else names none.
+ * The section and problem an INVALID_SLA_SETTINGS refusal names: the `field` and `reason` members of the problem (ADR-0014), which the BFF forwards as they are.
+ * Only a field and a problem that belong together name a section; members that name anything else name none. An answer without the members (an API older than
+ * them) is read from its `detail`, a fixed sentence (`Invalid SLA settings: calendar (INVALID_HOLIDAY)`): only that exact sentence counts.
  */
 const INVALID_SETTINGS = /^Invalid SLA settings: (calendar|customerTargets|defaultLevelTargets|levelTargets) \(([A-Z_]+)\)$/;
-function invalidSettings(detail: unknown): Pick<SlaRefusal, 'section' | 'problem'> {
-  const match = typeof detail === 'string' ? INVALID_SETTINGS.exec(detail) : null;
-  if (match === null) return {};
-  const [, field, problem] = match as unknown as [string, 'calendar' | keyof typeof TARGET_PROBLEMS, string];
-  if (field === 'calendar') return problem in CALENDAR_PROBLEMS ? { section: CALENDAR_PROBLEMS[problem as keyof typeof CALENDAR_PROBLEMS], problem: problem as SlaProblem } : {};
-  return (TARGET_PROBLEMS[field] as readonly string[]).includes(problem) ? { section: field, problem: problem as SlaProblem } : {};
+function namedSection(field: unknown, problem: unknown): Pick<SlaRefusal, 'section' | 'problem'> {
+  if (typeof field !== 'string' || typeof problem !== 'string') return {};
+  if (field === 'calendar') return Object.hasOwn(CALENDAR_PROBLEMS, problem) ? { section: CALENDAR_PROBLEMS[problem as keyof typeof CALENDAR_PROBLEMS], problem: problem as SlaProblem } : {};
+  if (!Object.hasOwn(TARGET_PROBLEMS, field)) return {};
+  return (TARGET_PROBLEMS[field as keyof typeof TARGET_PROBLEMS] as readonly string[]).includes(problem) ? { section: field as SlaSection, problem: problem as SlaProblem } : {};
+}
+function invalidSettings(problem: Record<string, unknown> | undefined): Pick<SlaRefusal, 'section' | 'problem'> {
+  if (problem?.field !== undefined) return namedSection(problem.field, problem.reason);
+  const match = typeof problem?.detail === 'string' ? INVALID_SETTINGS.exec(problem.detail) : null;
+  return match === null ? {} : namedSection(match[1], match[2]);
 }
 
 const POINTERS: ReadonlyArray<readonly [RegExp, SlaSection]> = [
@@ -251,7 +256,7 @@ function malformedSection(errors: unknown): Pick<SlaRefusal, 'section'> {
 export function slaRefusal(error: unknown): SlaRefusal {
   const code = problemCode(error);
   const problem = problemOf(error);
-  if (code === 'INVALID_SLA_SETTINGS') return { code, ...invalidSettings(problem?.detail) };
+  if (code === 'INVALID_SLA_SETTINGS') return { code, ...invalidSettings(problem) };
   if (code === 'VALIDATION_FAILED') return { code, ...malformedSection(problem?.errors) };
   return { code };
 }

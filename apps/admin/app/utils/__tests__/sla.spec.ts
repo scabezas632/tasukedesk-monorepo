@@ -197,7 +197,38 @@ describe('the holidays', () => {
 });
 
 describe('a refusal of the SLA settings', () => {
-  // The API names the field and the kind of problem only in its detail, a fixed sentence (`Invalid SLA settings: <field> (<reason>)`) the BFF forwards as it is.
+  // The API names the field and the kind of problem in the `field` and `reason` members of its problem (ADR-0014); the BFF forwards them as they are.
+  const SCOPED = [
+    ['calendar', 'UNKNOWN_TIME_ZONE', 'timeZone'],
+    ['calendar', 'OVERLAPPING_INTERVALS', 'weeklySchedule'],
+    ['calendar', 'INVALID_TIME', 'weeklySchedule'],
+    ['calendar', 'EMPTY_INTERVAL', 'weeklySchedule'],
+    ['calendar', 'NO_OPENING_HOURS', 'weeklySchedule'],
+    ['calendar', 'INVALID_HOLIDAY', 'holidays'],
+    ['customerTargets', 'INVALID_TARGET', 'customerTargets'],
+    ['defaultLevelTargets', 'INVALID_TARGET', 'defaultLevelTargets'],
+    ['levelTargets', 'DUPLICATE_LEVEL', 'levelTargets'],
+    ['levelTargets', 'INVALID_LEVEL', 'levelTargets'],
+    ['levelTargets', 'TOO_MANY_LEVELS', 'levelTargets'],
+  ] as const;
+  it.each(SCOPED)('field %s with reason %s is said on %s', (field, reason, section) => {
+    expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { field, reason }))).toEqual({ code: 'INVALID_SLA_SETTINGS', section, problem: reason });
+  });
+
+  it('reads the members over the detail sentence', () => {
+    expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { field: 'levelTargets', reason: 'DUPLICATE_LEVEL', detail: 'Invalid SLA settings: calendar (INVALID_HOLIDAY)' }))).toEqual({ code: 'INVALID_SLA_SETTINGS', section: 'levelTargets', problem: 'DUPLICATE_LEVEL' });
+  });
+
+  it.each([
+    ['a field the form does not have', { field: 'escalations', reason: 'INVALID_TARGET' }],
+    ['a calendar problem on targets', { field: 'customerTargets', reason: 'OVERLAPPING_INTERVALS' }],
+    ['a target problem on the calendar', { field: 'calendar', reason: 'INVALID_TARGET' }],
+    ['a field without a reason', { field: 'calendar' }],
+  ])('with members that name %s names no section, without falling back to the detail', (_label, members) => {
+    expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { ...members, detail: 'Invalid SLA settings: calendar (INVALID_HOLIDAY)' }))).toEqual({ code: 'INVALID_SLA_SETTINGS' });
+  });
+
+  // An API without the members names the field and the kind of problem only in its detail, a fixed sentence (`Invalid SLA settings: <field> (<reason>)`).
   it.each([
     ['calendar (UNKNOWN_TIME_ZONE)', 'timeZone', 'UNKNOWN_TIME_ZONE'],
     ['calendar (OVERLAPPING_INTERVALS)', 'weeklySchedule', 'OVERLAPPING_INTERVALS'],
@@ -210,7 +241,7 @@ describe('a refusal of the SLA settings', () => {
     ['levelTargets (DUPLICATE_LEVEL)', 'levelTargets', 'DUPLICATE_LEVEL'],
     ['levelTargets (INVALID_LEVEL)', 'levelTargets', 'INVALID_LEVEL'],
     ['levelTargets (TOO_MANY_LEVELS)', 'levelTargets', 'TOO_MANY_LEVELS'],
-  ])('«Invalid SLA settings: %s» is said on %s', (named, section, problem) => {
+  ])('falls back to «Invalid SLA settings: %s» without the members, said on %s', (named, section, problem) => {
     expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { detail: `Invalid SLA settings: ${named}` }))).toEqual({ code: 'INVALID_SLA_SETTINGS', section, problem });
   });
 

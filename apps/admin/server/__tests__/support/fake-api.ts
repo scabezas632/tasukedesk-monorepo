@@ -27,7 +27,7 @@ export interface FakeApi {
   /** The revocation answers 503 from now on. */
   failRevocation(): void;
   /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. With `contentType`, `body` is sent as text. */
-  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string; detail?: string; contentType?: string; delayMs?: number }): void;
+  stub(method: string, path: string, answer: StubAnswer): void;
   /** Makes `GET /v1/me` answer an agent with these fields over the default ones. */
   setMe(overrides: Record<string, unknown>): void;
   /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
@@ -36,9 +36,12 @@ export interface FakeApi {
   close(): Promise<void>;
 }
 
-const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string): void => {
+/** A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). */
+interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number }
+
+const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: { field?: string; reason?: string } = {}): void => {
   response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
-  response.end(JSON.stringify({ type: 'about:blank', title: code, status, code, ...(detail === undefined ? {} : { detail }) }));
+  response.end(JSON.stringify({ type: 'about:blank', title: code, status, code, ...(detail === undefined ? {} : { detail }), ...members }));
 };
 
 const json = (response: ServerResponse, status: number, body: unknown): void => {
@@ -72,7 +75,7 @@ export async function startFakeApi(): Promise<FakeApi> {
   let meRejected = false;
   let meAsCustomer = false;
   let revocationFails = false;
-  const stubs = new Map<string, { status: number; body?: unknown; code?: string; detail?: string; contentType?: string; delayMs?: number }>();
+  const stubs = new Map<string, StubAnswer>();
   let meOverrides: Record<string, unknown> = {};
   const session = (expiresIn: number) => {
     counter += 1;
@@ -143,7 +146,7 @@ export async function startFakeApi(): Promise<FakeApi> {
       if (stubbed !== undefined) {
         if (stubbed.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, stubbed.delayMs));
         if (request.socket.destroyed) return undefined; // the BFF gave up on this call
-        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', {}, stubbed.detail);
+        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status);
           return response.end();

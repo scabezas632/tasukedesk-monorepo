@@ -906,11 +906,11 @@ describe('the SLA of a product (ADR-0058, ADR-0059)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
-  it('forwards INVALID_SLA_SETTINGS with the detail that names the field and the problem, so the panel says it there', async () => {
-    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 422, code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)' });
+  it('forwards INVALID_SLA_SETTINGS with the field and the problem it names, so the panel says it there', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 422, code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)', field: 'calendar', reason: 'OVERLAPPING_INTERVALS' });
     const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, sla);
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)' } });
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_SLA_SETTINGS', detail: 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)', field: 'calendar', reason: 'OVERLAPPING_INTERVALS' } });
   });
 
   it('forwards the refusal of an agent who does not administer the product', async () => {

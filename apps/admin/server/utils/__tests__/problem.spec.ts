@@ -34,6 +34,17 @@ describe('problemOf', () => {
     expect(problem?.data.errors).toEqual([{ pointer: '#/name', detail: 'x', code: 'required' }]);
   });
 
+  it('keeps the field and reason a field-scoped refusal names', () => {
+    const problem = problemOf(apiError({ status: 422, code: 'INVALID_SLA_SETTINGS', detail: 'd', field: 'calendar', reason: 'INVALID_HOLIDAY' }));
+    expect(problem?.data).toMatchObject({ code: 'INVALID_SLA_SETTINGS', field: 'calendar', reason: 'INVALID_HOLIDAY' });
+  });
+
+  it('adds no field or reason member to a problem that names none', () => {
+    const problem = problemOf(apiError({ status: 403, code: 'INSUFFICIENT_ROLE' }));
+    expect(problem?.data).not.toHaveProperty('field');
+    expect(problem?.data).not.toHaveProperty('reason');
+  });
+
   it('carries Retry-After for the client', () => {
     expect(problemOf(apiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 9 }))).toMatchObject({ statusCode: 429, headers: { 'retry-after': '9' } });
   });

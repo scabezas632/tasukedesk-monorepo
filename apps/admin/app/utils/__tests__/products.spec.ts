@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { browserTimeZone, cleanPrefix, cleanProductName, createProduct, productFieldOf, timeZoneChoices } from '../products';
 
 const refusal = (code: string, detail?: string) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code, ...(detail === undefined ? {} : { detail }) } } });
+const scoped = (code: string, members: { field?: string; detail?: string }) => Object.assign(new Error(code), { statusCode: 422, data: { data: { code, ...members } } });
 
 describe('the name of a new product', () => {
   it('is kept trimmed and in NFC, as the API keeps it', () => {
@@ -60,8 +61,21 @@ describe('creating a product', () => {
     expect(await createProduct(vi.fn().mockRejectedValue(refusal('PRODUCT_PREFIX_TAKEN')), input)).toEqual({ ok: false, code: 'PRODUCT_PREFIX_TAKEN' });
   });
 
-  // The API names the field of INVALID_PRODUCT_DATA only in its detail (`Invalid product data: <field>`, a fixed sentence per field); the BFF forwards it as it is.
-  it.each(['name', 'prefix', 'timeZone'] as const)('says which field the API refused as product data: %s', async (field) => {
+  // The API names the field of INVALID_PRODUCT_DATA in the `field` member of its problem (ADR-0014); the BFF forwards it as it is.
+  it.each(['name', 'prefix', 'timeZone'] as const)('says which field the API named in the field member: %s', async (field) => {
+    expect(await createProduct(vi.fn().mockRejectedValue(scoped('INVALID_PRODUCT_DATA', { field })), input)).toEqual({ ok: false, code: 'INVALID_PRODUCT_DATA', field });
+  });
+
+  it('reads the field member over the detail sentence', async () => {
+    expect(await createProduct(vi.fn().mockRejectedValue(scoped('INVALID_PRODUCT_DATA', { field: 'prefix', detail: 'Invalid product data: name' })), input)).toEqual({ ok: false, code: 'INVALID_PRODUCT_DATA', field: 'prefix' });
+  });
+
+  it('names no field when the member names one the form does not have, without falling back to the detail', async () => {
+    expect(await createProduct(vi.fn().mockRejectedValue(scoped('INVALID_PRODUCT_DATA', { field: 'color', detail: 'Invalid product data: name' })), input)).not.toHaveProperty('field');
+  });
+
+  // An API without the member (older than ADR-0014's field member) names the field only in its detail, a fixed sentence per field.
+  it.each(['name', 'prefix', 'timeZone'] as const)('falls back to the detail sentence of an answer without the member: %s', async (field) => {
     expect(await createProduct(vi.fn().mockRejectedValue(refusal('INVALID_PRODUCT_DATA', `Invalid product data: ${field}`)), input)).toEqual({ ok: false, code: 'INVALID_PRODUCT_DATA', field });
   });
 

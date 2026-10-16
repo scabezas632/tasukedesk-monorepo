@@ -27,6 +27,9 @@ export interface BffProblem {
     readonly type?: string;
     readonly traceId?: string;
     readonly errors?: ReadonlyArray<{ readonly pointer: string; readonly detail: string; readonly code?: string }>;
+    /** The input a field-scoped refusal names, and its fixed reason code: what the panel reads instead of `detail`. */
+    readonly field?: string;
+    readonly reason?: string;
   };
   readonly headers?: Record<string, string>;
 }
@@ -46,6 +49,8 @@ export function problemOf(error: unknown): BffProblem | undefined {
   if (error.type !== 'about:blank') data.type = error.type;
   if (error.traceId !== undefined) data.traceId = error.traceId;
   if (error.errors.length > 0) data.errors = error.errors;
+  if (error.field !== undefined) data.field = error.field;
+  if (error.reason !== undefined) data.reason = error.reason;
   return {
     statusCode: error.status,
     data,

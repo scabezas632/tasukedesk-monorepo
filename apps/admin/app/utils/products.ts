@@ -59,15 +59,18 @@ export type ProductField = 'name' | 'prefix' | 'timeZone';
 
 export type CreatedProduct = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly code: string; readonly field?: ProductField };
 
+const PRODUCT_FIELDS: ReadonlySet<string> = new Set<ProductField>(['name', 'prefix', 'timeZone']);
 /**
- * The field an INVALID_PRODUCT_DATA refusal names. The API carries it only in the problem's `detail`, a fixed sentence per field (`Invalid product data: timeZone`)
- * that the BFF forwards as it is; it has no structured member for it. Only that exact sentence with a field of this form counts; anything else names no field.
+ * The field an INVALID_PRODUCT_DATA refusal names: the `field` member of the problem (ADR-0014), which the BFF forwards as it is. Only a field of this form counts;
+ * a member that names another one names no field. An answer without the member (an API older than it) is read from its `detail`, a fixed sentence per field
+ * (`Invalid product data: timeZone`): only that exact sentence counts.
  */
 const INVALID_FIELD = /^Invalid product data: (name|prefix|timeZone)$/;
 function invalidFieldOf(error: unknown): ProductField | undefined {
-  const body = (error as { data?: { data?: { detail?: unknown }; detail?: unknown } } | undefined)?.data;
-  const detail = body?.data?.detail ?? body?.detail;
-  const match = typeof detail === 'string' ? INVALID_FIELD.exec(detail) : null;
+  const body = (error as { data?: { data?: { detail?: unknown; field?: unknown }; detail?: unknown; field?: unknown } } | undefined)?.data;
+  const problem = body?.data ?? body;
+  if (problem?.field !== undefined) return typeof problem.field === 'string' && PRODUCT_FIELDS.has(problem.field) ? (problem.field as ProductField) : undefined;
+  const match = typeof problem?.detail === 'string' ? INVALID_FIELD.exec(problem.detail) : null;
   return (match?.[1] as ProductField | undefined) ?? undefined;
 }
 
