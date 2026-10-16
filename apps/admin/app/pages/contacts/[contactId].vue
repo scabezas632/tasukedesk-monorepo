@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import type { Contact, TicketList, TicketListItem } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import ContactHistory from '../../components/contacts/ContactHistory.vue';
+import TicketHistoryTable from '../../components/tickets/TicketHistoryTable.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { historyQuery } from '../../utils/contacts';
@@ -136,7 +136,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
           :description="t('contacts.history.empty.text')"
         />
         <template v-else>
-          <ContactHistory
+          <TicketHistoryTable
             :items="store.state.items"
             :products="productList"
           />

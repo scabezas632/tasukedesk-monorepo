@@ -3,7 +3,7 @@ import type { TicketListItem } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
 
 /**
- * The tickets of a contact the agent may read (ADR-0057 §4), across the products they work in: the number (to the ticket), the subject, the category of its status (statuses are named per
+ * The ticket history of a contact or of a company, shared by both pages: the tickets the agent may read (ADR-0057 §4), across the products they work in: the number (to the ticket), the subject, the category of its status (statuses are named per
  * product, the category means the same everywhere), the product and the last activity. On a contact's page nothing of the customer (the page is about them); on a company's page,
  * `showCustomer` adds who each ticket is from, by name only.
  */

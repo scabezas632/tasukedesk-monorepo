@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import type { TicketListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
-import ContactHistory from '../ContactHistory.vue';
+import TicketHistoryTable from '../TicketHistoryTable.vue';
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
@@ -27,7 +27,7 @@ const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
   ...overrides,
 });
 const products = [{ id: 'p1', name: 'Producto Uno' }];
-const make = (items: TicketListItem[]) => mount(ContactHistory, { props: { items, products, timeZone: 'UTC' }, global: { stubs: { NuxtLink } } });
+const make = (items: TicketListItem[]) => mount(TicketHistoryTable, { props: { items, products, timeZone: 'UTC' }, global: { stubs: { NuxtLink } } });
 
 describe('the history of a contact', () => {
   it('is a table with an accessible name and its columns: ticket, subject, status, product, last activity', () => {
@@ -63,7 +63,7 @@ describe('the history of a contact', () => {
 
   // The page of a company shows the same history across the viewer's products (product owner decision, 2026-10-15), with who each ticket is from and its own name for the table.
   it('can say who each ticket is from, by name only, and name the table for the page that shows it', () => {
-    const wrapper = mount(ContactHistory, { props: { items: [item()], products, timeZone: 'UTC', showCustomer: true, label: 'Tickets de la empresa' }, global: { stubs: { NuxtLink } } });
+    const wrapper = mount(TicketHistoryTable, { props: { items: [item()], products, timeZone: 'UTC', showCustomer: true, label: 'Tickets de la empresa' }, global: { stubs: { NuxtLink } } });
     expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets de la empresa');
     expect(wrapper.findAll('th').map((th) => th.text())).toContain(es.inbox.table.client);
     expect(wrapper.get('[data-part="customer"]').text()).toBe('Jane Customer');

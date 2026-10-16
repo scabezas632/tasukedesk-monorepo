@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import type { Company, CompanySlaPolicies, TicketList, TicketListItem } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import ContactHistory from '../../components/contacts/ContactHistory.vue';
+import TicketHistoryTable from '../../components/tickets/TicketHistoryTable.vue';
 import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -193,7 +193,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           :description="t('companies.history.empty.text')"
         />
         <template v-else>
-          <ContactHistory
+          <TicketHistoryTable
             :items="store.state.items"
             :products="productList"
             :label="t('companies.history.title')"
