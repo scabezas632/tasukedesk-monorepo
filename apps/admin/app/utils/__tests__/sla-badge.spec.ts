@@ -58,4 +58,14 @@ describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
     expect(text({ tone: 'paused', clock: 'resolution' })).toBe('tickets.sla.badge.paused');
     expect(text({ tone: 'met', clock: 'resolution', at: at(-90) })).toBe('tickets.sla.badge.met');
   });
+
+  // S8 reuses the badge for the level clocks of an escalation (ADR-0058 §6): other clock names, optional moments, and a met target that reads as a stopped clock.
+  it('works on any named clocks, such as the take and resolve clocks of an escalation', () => {
+    const level = { take: { state: 'STOPPED', standing: 'MET', metAt: at(-10) }, resolve: { state: 'RUNNING', standing: 'AT_RISK', dueAt: at(25) } } as const;
+    expect(slaBadge(level, NOW)).toEqual({ tone: 'atRisk', clock: 'resolve', at: at(25), spanMs: 25 * 60_000 });
+    const done = { take: { state: 'STOPPED', standing: 'MET', metAt: at(-10) }, resolve: { state: 'STOPPED', standing: 'MET', metAt: at(-5) } } as const;
+    expect(slaBadge(done, NOW)).toBeUndefined();
+    expect(slaBadge(done, NOW, { withMet: true, order: ['take', 'resolve'] })).toEqual({ tone: 'met', clock: 'resolve', at: at(-5) });
+  });
 });
+

@@ -38,7 +38,7 @@ watch(
 const KNOWN = new Set(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED']);
 const SLA_KINDS = new Set(['SLA_AT_RISK', 'SLA_BREACHED']);
 const SLA_CLOCKS = new Set(['FIRST_RESPONSE', 'RESOLUTION']);
-/** ADR-0058 §5: an SLA notice names its target (`slaClock`) when the item carries it; without it, the words of its kind alone. */
+/** ADR-0058 §5: a customer SLA notice names its target (`slaClock`) when it is one the bell knows; otherwise the words of its kind alone. The escalation SLA kinds (§6) read as news until S8. */
 const textOf = (item: BellItem): string => {
   const params = { number: item.ticketNumber };
   if (SLA_KINDS.has(item.kind) && item.slaClock !== undefined && SLA_CLOCKS.has(item.slaClock)) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);

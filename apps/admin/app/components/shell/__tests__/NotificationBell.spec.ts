@@ -72,6 +72,17 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  // The level clocks of an escalation (ADR-0058 §6) have notices of their own; until the panel words them (S8) they read as news, and a target the bell does not know never breaks it.
+  it('reads the escalation SLA notices, and an SLA target it does not know, without failing', () => {
+    const notices = [
+      { ...items[0], id: 'e1', kind: 'ESCALATION_SLA_BREACHED', ticketNumber: 'IBU-3', slaClock: 'TAKE' },
+      { ...items[0], id: 'e2', kind: 'SLA_AT_RISK', ticketNumber: 'IBU-4', slaClock: 'SOMETHING_NEW' },
+    ] as unknown as BellItem[];
+    const wrapper = mountBell({ open: true, items: notices });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual(['Novedad en IBU-3', 'El ticket IBU-4 está en riesgo de vencer su SLA']);
+    wrapper.unmount();
+  });
+
   it('words what the help desk hears of its escalations (ADR-0056 §2)', () => {
     const more: BellItem[] = (['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED'] as const).map((kind, index) => ({ ...items[0], id: `e${String(index)}`, kind, ticketNumber: 'IBU-9' }) as BellItem);
     const wrapper = mountBell({ open: true, items: more });

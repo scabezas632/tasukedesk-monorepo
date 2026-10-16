@@ -37,6 +37,7 @@ describe('the bell', () => {
     const [sla, other] = bellItems([notice({ kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' }), notice({ id: 'n2', slaClock: null })], []);
     expect(sla).toMatchObject({ kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' });
     expect(other).not.toHaveProperty('slaClock');
+    expect(bellItems([notice({ kind: 'ESCALATION_SLA_AT_RISK', slaClock: 'TAKE' })], [])[0]).toMatchObject({ kind: 'ESCALATION_SLA_AT_RISK', slaClock: 'TAKE' });
   });
 
   it('opens the ticket of a notice in the inbox', () => {

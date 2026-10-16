@@ -14,7 +14,9 @@ const props = withDefaults(defineProps<{ sla?: TicketSla | undefined; now: numbe
 const { t, locale } = useI18n();
 const translate: Translate = (key, params) => (params === undefined ? t(key) : t(key, params));
 
-const badge = computed(() => slaBadge(props.sla, props.now, { withMet: props.withMet }));
+/** The customer clocks of a ticket, the first target first. */
+const CUSTOMER_CLOCKS = ['firstResponse', 'resolution'] as const;
+const badge = computed(() => slaBadge(props.sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS }));
 const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate)));
 const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value))));
 </script>
