@@ -123,6 +123,67 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(360) });
   });
 
+  describe('the clocks follow the history of the escalation, whenever they are kept (R3 review)', () => {
+    it('leaves a waiting span out even when nothing kept the clocks between the request and the answer', () => {
+      const escalation = withClocks();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      advance(50);
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      advance(120);
+      expectOk(escalation.provideInformation('ACME', helpDesk()));
+      advance(30);
+      escalation.keepLevelSla(EVERY_MINUTE, helpDesk()); // the first keep since the clocks started
+      expect(escalation.levelSla?.take).toMatchObject({ state: SlaClockState.STOPPED, metAt: at(10), elapsedMinutes: 10 });
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(180 + 180) });
+    });
+
+    it('leaves out every waiting span of a leg, answered or still open, kept once at the end', () => {
+      const escalation = withClocks();
+      expectOk(escalation.take(specialist()));
+      advance(20);
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      advance(100);
+      expectOk(escalation.provideInformation('ACME', helpDesk()));
+      advance(30);
+      expectOk(escalation.requestInformation('Which browser?', specialist()));
+      advance(500);
+      escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, elapsedMinutes: 50, dueAt: null, breachedAt: null });
+    });
+
+    it('starts the clocks of an escalation already waiting for information paused since the question (a late start)', () => {
+      const escalation = opened();
+      expectOk(escalation.take(specialist()));
+      advance(40);
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      advance(300);
+      expect(escalation.startLevelSla(terms(), helpDesk())).toBe(true);
+      expect(escalation.levelSla?.take).toMatchObject({ metAt: at(0), elapsedMinutes: 0 });
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, elapsedMinutes: 40, breachedAt: null });
+    });
+
+    it('keeps the waiting span out when a priority change or a calendar change comes before any keep', () => {
+      const retargeted = withClocks();
+      expectOk(retargeted.take(specialist()));
+      advance(20);
+      expectOk(retargeted.requestInformation('Which account?', specialist()));
+      advance(100);
+      retargeted.recalculateLevelSla({ ...terms(30, 960), priority: 'HIGH' }, helpDesk());
+      expect(retargeted.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, elapsedMinutes: 20, targetMinutes: 960 });
+
+      const rebased = withClocks();
+      expectOk(rebased.take(specialist()));
+      advance(20);
+      expectOk(rebased.requestInformation('Which account?', specialist()));
+      advance(100);
+      expectOk(rebased.provideInformation('ACME', helpDesk()));
+      advance(10);
+      rebased.rescheduleLevelSla(EVERY_MINUTE, new Date(clock.now().getTime() - 5 * 60_000), helpDesk()); // changed after the answer
+      expect(rebased.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 30 });
+    });
+  });
+
   it('meets the time to resolve when it is resolved', () => {
     const escalation = withClocks();
     expectOk(escalation.take(specialist()));

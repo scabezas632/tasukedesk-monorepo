@@ -433,7 +433,10 @@ export class Escalation extends AggregateRoot<string> {
   recalculateLevelSla(terms: LegSlaTerms, ctx: DomainContext): boolean {
     const leg = this.currentLeg();
     if (!this.isOpen || leg.sla === null || leg.sla.priority === terms.priority) return false;
-    this.replaceCurrentLeg({ ...leg, sla: retargetedLegSla(leg.sla, terms, ctx.now) });
+    this.keepLevelSla(terms.calendar, ctx); // the elapsed time it keeps is the one the escalation's history says
+    const kept = this.currentLeg();
+    if (kept.sla === null) return false; // kept above: still there
+    this.replaceCurrentLeg({ ...kept, sla: retargetedLegSla(kept.sla, terms, ctx.now) });
     this.keepLevelSla(terms.calendar, ctx);
     return true;
   }
@@ -443,8 +446,10 @@ export class Escalation extends AggregateRoot<string> {
    * with `calendar` from `ctx.now`. `false` when none does (idempotent: a rebased clock runs since after the change).
    */
   rescheduleLevelSla(calendar: ClockCalendar, changedAt: Date, ctx: DomainContext): boolean {
+    if (!this.isOpen || this.currentLeg().sla === null) return false;
+    this.keepLevelSla(calendar, ctx); // a clock that should be paused is not rebased as if it ran
     const leg = this.currentLeg();
-    if (!this.isOpen || leg.sla === null) return false;
+    if (leg.sla === null) return false;
     const sla = rebasedLegSla(leg.sla, calendar, changedAt, ctx.now);
     if (sla === leg.sla) return false;
     this.replaceCurrentLeg({ ...leg, sla });
@@ -462,7 +467,10 @@ export class Escalation extends AggregateRoot<string> {
     const next = this.data.legs[index + 1];
     const { closure } = this.data;
     const end = next !== undefined ? { kind: 'REDIRECTED' as const, at: next.startedAt } : closure === null ? null : { kind: closure.kind, at: closure.at };
-    return { takenAt: leg.takenAt, end, awaitingInformation: next === undefined && this.data.state === EscalationState.AWAITING_INFORMATION };
+    const waits = this.data.informationRequests
+      .filter((request) => request.askedAt >= leg.startedAt && (next === undefined || request.askedAt < next.startedAt))
+      .map((request) => ({ from: request.askedAt, to: request.answeredAt }));
+    return { takenAt: leg.takenAt, end, awaitingInformation: next === undefined && this.data.state === EscalationState.AWAITING_INFORMATION, waits };
   }
 
   private allowedFrom(states: readonly EscalationState[]): Result<void, EscalationTransitionNotAllowedError> {

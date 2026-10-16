@@ -89,6 +89,8 @@ export interface LegPlace {
   readonly end: { readonly kind: 'REDIRECTED' | 'RETURNED' | 'RESOLVED'; readonly at: Date } | null;
   /** The current leg of an open escalation that waits for information (ADR-0055 §4). */
   readonly awaitingInformation: boolean;
+  /** The information requests of the leg, oldest first: each a span the time to resolve does not count, from the question to its answer (`null`: unanswered). */
+  readonly waits: readonly { readonly from: Date; readonly to: Date | null }[];
 }
 
 /**
@@ -96,7 +98,8 @@ export interface LegPlace {
  * - the time to take is met when the leg is taken; stopped unmet when the leg ends without being taken; running otherwise;
  * - the time to resolve is met when the escalation is resolved; stopped unmet when the leg ends otherwise (a redirect, a return); paused while the escalation
  *   waits for information; running otherwise.
- * A met clock never changes again. The same object when nothing changes.
+ * A met clock never changes again. The same object when nothing changes. The pauses come from the instants of the information requests, not from when this runs:
+ * clocks kept late, started late or rebased before a keep still leave every waiting span out (R3 review), and keeping twice changes nothing.
  */
 export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, calendar: ClockCalendar): LegSlaSnapshot {
   const { take: takeClock, resolve: resolveClock } = sla;
@@ -108,6 +111,10 @@ export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, cale
   }
   let resolve = resolveClock;
   if (resolve.metAt === null) {
+    for (const wait of place.waits) {
+      if (wait.from > resolve.since) resolve = steerClock(resolve, 'PAUSE', resolve.targetMinutes, wait.from, calendar);
+      if (wait.to !== null && wait.to > resolve.since) resolve = steerClock(resolve, 'RUN', resolve.targetMinutes, wait.to, calendar);
+    }
     if (place.end?.kind === 'RESOLVED') resolve = meetClock(resolve, place.end.at, calendar);
     else if (place.end !== null) resolve = stopAt(resolve, place.end.at, calendar);
     else resolve = steerClock(resolve, place.awaitingInformation ? 'PAUSE' : 'RUN', resolve.targetMinutes, now, calendar);
