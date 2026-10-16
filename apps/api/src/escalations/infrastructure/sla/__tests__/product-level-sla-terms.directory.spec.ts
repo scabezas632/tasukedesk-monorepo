@@ -26,6 +26,7 @@ const SLA: PolicySla = {
 /** A products reader that answers `sla` and records the company of each question. */
 const reader = (sla: PolicySla | undefined, asked: Array<string | null> = []): ProductPolicySlaReader => ({
   slaFor: (_productId: string, companyId: string | null): Promise<Option<PolicySla>> => (asked.push(companyId), Promise.resolve(sla === undefined ? None : Some(sla))),
+  policyNamesOf: () => Promise.resolve(new Map(sla === undefined ? [] : [[sla.policyId, sla.policyName]])),
 });
 
 describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
@@ -37,6 +38,10 @@ describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
     expect(terms.targetsFor(2, 'HIGH')).toEqual({ takeMinutes: 11, resolveMinutes: 101 });
     expect(terms.targetsFor(3, 'LOW')).toEqual({ takeMinutes: 53, resolveMinutes: 103 });
     expect(terms.targetsFor(1, 'URGENT')).toBeUndefined();
+  });
+
+  it('names the live policies of the product (ADR-0060 §8.6)', async () => {
+    expect(await new ProductLevelSlaTermsDirectory(reader(SLA)).policyNamesOf(PRODUCT)).toEqual(new Map([[SLA.policyId, 'Premium']]));
   });
 
   it('answers None for a product that does not exist', async () => {

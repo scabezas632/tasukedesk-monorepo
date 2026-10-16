@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { DEFAULT_SLA_POLICY, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -352,6 +352,20 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(expectOk(await readerWith(terms).execute({ actor: customer(), ticketId }))).not.toHaveProperty('sla');
       terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
       expect(expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('sla');
+    });
+
+    it('names the policy the clocks kept for an agent, and marks it deleted when the product no longer has it (ADR-0060 §8.6, §8.8)', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      terms.namePolicies(PRODUCT, { [DEFAULT_SLA_POLICY]: 'Estándar' });
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      const named = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(named.viewer === 'AGENT' && named.sla).toMatchObject({ policyId: DEFAULT_SLA_POLICY, policyName: 'Estándar', policyDeleted: false });
+      terms.namePolicies(PRODUCT, {}); // deleted since: the clocks keep its id and their targets
+      const deleted = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(deleted.viewer === 'AGENT' && deleted.sla).toMatchObject({ policyId: DEFAULT_SLA_POLICY, policyName: null, policyDeleted: true });
+      const ofCustomer = expectOk(await readerWith(terms).execute({ actor: customer(), ticketId }));
+      expect(JSON.stringify(ofCustomer)).not.toMatch(/policy/i);
     });
   });
 });

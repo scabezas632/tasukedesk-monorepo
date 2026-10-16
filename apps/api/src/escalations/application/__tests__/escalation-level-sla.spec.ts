@@ -7,6 +7,7 @@ import {
   FakeEscalationTicketDigests,
   FakeLevelSlaTermsDirectory,
   levelSlaOn,
+  DEFAULT_LEVEL_SLA_POLICY,
 } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
@@ -369,7 +370,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       const id = await escalate();
       advance(25); // 5 minutes left of 30 to take: at risk
       const view = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
-      expect(view.sla).toEqual({
+      expect(view.sla).toMatchObject({
         take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: at(30), breachedAt: null, metAt: null },
         resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: at(240), breachedAt: null, metAt: null },
       });
@@ -388,6 +389,18 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       const sla = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).sla;
       expect(sla?.take).toEqual({ state: 'STOPPED', standing: 'MET', dueAt: null, breachedAt: at(30), metAt: at(40) });
       expect(sla?.resolve).toEqual({ state: 'PAUSED', standing: 'PAUSED', dueAt: null, breachedAt: null, metAt: null });
+    });
+
+    it('names the SLA policy of the leg in the view and in every list, and marks it deleted once the product deleted it (ADR-0060 §8.6, §8.8)', async () => {
+      terms.namePolicies(PRODUCT, { [DEFAULT_LEVEL_SLA_POLICY]: 'Estándar' });
+      const id = await escalate();
+      const view = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expect(view.sla).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, policyName: 'Estándar', policyDeleted: false });
+      const queue = expectOk(await new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH }));
+      expect(queue.items.map((row) => row.sla?.policyName)).toEqual(['Estándar']);
+      terms.namePolicies(PRODUCT, {}); // deleted since: the leg keeps its id and its targets
+      const ofTicket = expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET }));
+      expect(ofTicket.map((row) => row.sla && [row.sla.policyId, row.sla.policyName, row.sla.policyDeleted])).toEqual([[DEFAULT_LEVEL_SLA_POLICY, null, true]]);
     });
 
     it('shows none for an escalation without clocks, or once the product SLA is turned off', async () => {

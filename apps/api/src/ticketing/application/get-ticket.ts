@@ -7,7 +7,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { customerSubjectOf } from '../domain/ticket.js';
-import type { Ticket } from '../domain/ticket.js';
+import type { Ticket, TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
@@ -19,7 +19,7 @@ import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
+import type { TicketSlaDetailView, TicketSlaReadout } from './ticket-sla-readout.js';
 
 /** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
 export interface AttachmentView {
@@ -88,8 +88,11 @@ export interface AgentTicketView {
   readonly mailboxReadOnly?: true;
   /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
   readonly escalationAccess?: true;
-  /** ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. */
-  readonly sla?: TicketSlaView;
+  /**
+   * ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. With the policy they kept
+   * (ADR-0060 §8.6), for clocks that know it.
+   */
+  readonly sla?: TicketSlaDetailView;
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -183,6 +186,15 @@ export class GetTicket {
     };
   }
 
+  /** The SLA of the agent's detail (ADR-0058 §4) with the policy its clocks kept (ADR-0060 §8.6, §8.8). */
+  private async slaOf(productId: string, clocks: TicketSnapshot['sla']): Promise<TicketSlaDetailView | undefined> {
+    if (clocks === null || this.sla === undefined) return undefined;
+    const sla = (await this.sla.viewerFor([productId]))(productId, clocks);
+    if (sla === undefined) return undefined;
+    const policy = await this.sla.policyOf(productId, clocks);
+    return policy === undefined ? sla : { ...sla, ...policy };
+  }
+
   private async agentView(ticket: Ticket): Promise<AgentTicketView> {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
@@ -193,7 +205,7 @@ export class GetTicket {
     }
     const files = await this.filesOf(thread, 'AGENT');
     const readOnly = await this.readOnly(snapshot);
-    const sla = snapshot.sla === null || this.sla === undefined ? undefined : (await this.sla.viewerFor([snapshot.productId]))(snapshot.productId, snapshot.sla);
+    const sla = await this.slaOf(snapshot.productId, snapshot.sla);
     return {
       viewer: 'AGENT',
       id: snapshot.id,

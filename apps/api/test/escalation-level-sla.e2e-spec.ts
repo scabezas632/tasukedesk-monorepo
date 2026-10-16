@@ -80,6 +80,10 @@ describe('escalations through the app: the level SLA clocks and their notices', 
     expect(view.sla).toEqual({
       take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2036-06-02T18:00:00.000Z' },
       resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2036-06-04T14:00:00.000Z' },
+      // ADR-0060 §8.6: the policy of the leg, the default «Estándar» of the product (its id is the product's)
+      policyId: w.productA,
+      policyName: 'Estándar',
+      policyDeleted: false,
     });
     const queue = (await w.as(w.http.get(`/v1/escalations?teamId=${specialists}`), await agent(w.grace)).expect(200)).body as { items: Array<{ id: string; sla: { take: { standing: string } } | null }> };
     expect(queue.items.map((row) => [row.id, row.sla?.take.standing])).toEqual([[escalationId, 'AT_RISK']]);

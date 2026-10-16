@@ -86,6 +86,16 @@ export class FakeEscalationTicketDigests implements EscalationTicketDigests {
 export class FakeLevelSlaTermsDirectory implements LevelSlaTermsDirectory {
   private readonly terms = new Map<string, LevelSlaTerms>();
   private readonly byCompany = new Map<string, LevelSlaTerms>();
+  private readonly names = new Map<string, ReadonlyMap<string, string>>();
+
+  /** ADR-0060 §8.6: the live policies of the product by id and name (none unless set: every kept id reads as deleted). */
+  namePolicies(productId: string, names: Readonly<Record<string, string>>): void {
+    this.names.set(productId, new Map(Object.entries(names)));
+  }
+
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {
+    return Promise.resolve(this.names.get(productId) ?? new Map<string, string>());
+  }
 
   /** The SLA of the product with its default policy: what an escalation of a ticket without company, or of a company without assignment, gets (ADR-0060 §3). */
   configure(productId: string, terms: LevelSlaTerms): void {

@@ -32,6 +32,13 @@ export class ProductsSlaReader implements ProductSlaReader, ProductPolicySlaRead
     const assigned = row !== undefined && row.isSome() ? row.unwrap() : null;
     return found.map((product) => slaOfPolicy(product, assigned));
   }
+
+  async policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return new Map();
+    const found = await this.products.findById(id);
+    return found.isNone() ? new Map() : new Map(found.unwrap().slaPolicies.policies.map((policy) => [policy.id, policy.name] as const));
+  }
 }
 
 function slaOfPolicy(product: Product, policyId: string | null): PolicySla {

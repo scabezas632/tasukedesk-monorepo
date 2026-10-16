@@ -526,6 +526,18 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       expect(agentTicketViewSchema.parse(agentView)).not.toHaveProperty('sla');
     });
 
+    // ADR-0060 §8.6, §8.8: the agent's detail names the SLA policy the clocks kept («Política eliminada»: no name, `policyDeleted`); nothing else ever carries it.
+    it('carries the policy of the clocks in the agent detail only, never in a list row, the customer view or the customer list', () => {
+      const named = { ...sla, policyId: OTHER, policyName: 'Premium', policyDeleted: false };
+      const deleted = { ...sla, policyId: OTHER, policyName: null, policyDeleted: true };
+      expect(agentTicketViewSchema.parse({ ...agentView, sla: named }).sla).toEqual(named);
+      expect(agentTicketViewSchema.parse({ ...agentView, sla: deleted }).sla).toEqual(deleted);
+      expect(agentTicketViewSchema.parse({ ...agentView, sla }).sla).toEqual(sla); // clocks from before ADR-0060 know no policy
+      expect(JSON.stringify(ticketListSchema.parse({ items: [{ ...item, sla: named }], nextCursor: null }))).not.toMatch(/policy/i);
+      expect(JSON.stringify(customerTicketViewSchema.parse({ ...customerView, sla: named, policyId: OTHER, policyName: 'Premium' }))).not.toMatch(/policy|Premium/i);
+      expect(JSON.stringify(customerTicketListSchema.parse({ items: [], nextCursor: null, policyName: 'Premium' }))).not.toMatch(/policy/i);
+    });
+
     it('lists tickets as the facts of each ticket and where the next page begins, null on the last', () => {
       expect(ticketListSchema.parse({ items: [item], nextCursor: 'abc' })).toEqual({ items: [item], nextCursor: 'abc' });
       expect(ticketListSchema.parse({ items: [], nextCursor: null })).toEqual({ items: [], nextCursor: null });

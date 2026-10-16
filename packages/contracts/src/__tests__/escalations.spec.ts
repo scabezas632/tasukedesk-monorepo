@@ -62,6 +62,12 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(escalationSlaSchema.safeParse({ ...sla, take: { ...sla.take, state: 'WAITING' } }).success).toBe(false);
     expect(escalationSlaSchema.parse({ ...sla, take: { ...sla.take, targetMinutes: 30, elapsedMinutes: 20 } })).toEqual(sla); // an allowlist
     expect(escalationSchema.shape.sla).toBeDefined();
+    // ADR-0060 §8.6, §8.8: the policy the clocks kept, by id and name, or no name and `policyDeleted` once deleted; absent for clocks from before the policies
+    const named = { ...sla, policyId: TEAM, policyName: 'Premium', policyDeleted: false };
+    const deleted = { ...sla, policyId: TEAM, policyName: null, policyDeleted: true };
+    expect(escalationSummarySchema.parse({ ...row, sla: named }).sla).toEqual(named);
+    expect(escalationSlaSchema.parse(deleted)).toEqual(deleted);
+    expect(escalationSlaSchema.safeParse({ ...named, policyId: 'premium' }).success).toBe(false);
   });
 
   it('carries what a queue shows of each ticket: its number, subject (or excerpt) and priority, and nothing of its contact', () => {

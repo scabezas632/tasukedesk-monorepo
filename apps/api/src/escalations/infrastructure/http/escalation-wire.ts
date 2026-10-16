@@ -18,7 +18,13 @@ const clockToWire = (clock: LevelSlaClockView): EscalationSlaClock => ({
   ...(clock.metAt === null ? {} : { metAt: iso(clock.metAt) }),
 });
 
-const slaToWire = (sla: LevelSlaView | null): EscalationSla | null => (sla === null ? null : { take: clockToWire(sla.take), resolve: clockToWire(sla.resolve) });
+/** ADR-0060 §8.6, §8.8: the policy the clocks kept travels with them, absent for clocks that kept none. */
+const slaToWire = (sla: LevelSlaView | null): EscalationSla | null => {
+  if (sla === null) return null;
+  const { policyId, policyName, policyDeleted } = sla;
+  const policy = policyId === undefined || policyName === undefined || policyDeleted === undefined ? {} : { policyId, policyName, policyDeleted };
+  return { take: clockToWire(sla.take), resolve: clockToWire(sla.resolve), ...policy };
+};
 
 export const summaryToWire = (row: EscalationSummaryRow): EscalationSummary => ({
   id: row.id,

@@ -23,6 +23,19 @@ export interface TicketSlaView {
   readonly resolution: SlaClockView;
 }
 
+/**
+ * ADR-0060 §8.6, §8.8: the SLA policy the clocks of a ticket kept, as the agent's detail shows it: its id, its name, or `null` and `policyDeleted` once the
+ * product deleted it (the clocks keep its targets). Never in a customer view nor in a list row.
+ */
+export interface TicketSlaPolicyView {
+  readonly policyId: string;
+  readonly policyName: string | null;
+  readonly policyDeleted: boolean;
+}
+
+/** The SLA of the agent's detail of a ticket: the clocks and, for clocks that know it, the policy they kept. */
+export type TicketSlaDetailView = TicketSlaView & Partial<TicketSlaPolicyView>;
+
 /** Reads the clocks of tickets of the products it was made for; `undefined` for a ticket without clocks or of a product whose SLA is off now. */
 export type TicketSlaViewer = (productId: string, sla: TicketSlaSnapshot | null) => TicketSlaView | undefined;
 
@@ -54,6 +67,13 @@ export class TicketSlaReadout {
       if (sla === null || calendar === undefined) return undefined;
       return { firstResponse: viewOf(sla.firstResponse, at, calendar), resolution: viewOf(sla.resolution, at, calendar) };
     };
+  }
+
+  /** ADR-0060 §8.6, §8.8: the policy clocks kept, named as the product names it now; `undefined` for clocks that kept none (stored before ADR-0060). */
+  async policyOf(productId: string, sla: TicketSlaSnapshot): Promise<TicketSlaPolicyView | undefined> {
+    if (sla.policyId === null) return undefined;
+    const name = (await this.terms.policyNamesOf(productId)).get(sla.policyId);
+    return { policyId: sla.policyId, policyName: name ?? null, policyDeleted: name === undefined };
   }
 
   /** The instant of the request: what «Vencidos» compares with. */

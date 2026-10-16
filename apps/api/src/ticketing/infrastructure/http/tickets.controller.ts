@@ -23,7 +23,7 @@ import { ChangeTicketSubject } from '../../application/change-ticket-subject.js'
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
-import type { SlaClockView, TicketSlaView } from '../../application/ticket-sla-readout.js';
+import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
@@ -43,6 +43,13 @@ const isoOrNull = (date: Date | null): string | null => (date === null ? null : 
 const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
 /** ADR-0058 §4: the SLA of a row or of the detail, with its instants as ISO text; absent stays absent. */
 const slaToWire = (sla: TicketSlaView | undefined) => (sla === undefined ? {} : { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution) } });
+/** ADR-0060 §8.6, §8.8: the SLA of the agent's detail also names the policy its clocks kept (absent for clocks that kept none). */
+const slaDetailToWire = (sla: TicketSlaDetailView | undefined) => {
+  if (sla === undefined) return {};
+  const { policyId, policyName, policyDeleted } = sla;
+  const policy = policyId === undefined || policyName === undefined || policyDeleted === undefined ? {} : { policyId, policyName, policyDeleted };
+  return { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution), ...policy } };
+};
 
 /**
  * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
@@ -55,7 +62,7 @@ function toWire(view: TicketView): WireTicketView {
   const { sla, ...rest } = view;
   return {
     ...rest,
-    ...slaToWire(sla),
+    ...slaDetailToWire(sla),
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },

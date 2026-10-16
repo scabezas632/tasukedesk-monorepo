@@ -16,10 +16,16 @@ export interface LevelSlaClockView {
   readonly metAt: Date | null;
 }
 
-/** The level SLA of the current leg of an escalation, when read. */
+/**
+ * The level SLA of the current leg of an escalation, when read, with the SLA policy its clocks kept (ADR-0060 §8.6, §8.8): its id and name, or `null` and
+ * `policyDeleted` once the product deleted it. The three are absent for clocks started before the policies.
+ */
 export interface LevelSlaView {
   readonly take: LevelSlaClockView;
   readonly resolve: LevelSlaClockView;
+  readonly policyId?: string;
+  readonly policyName?: string | null;
+  readonly policyDeleted?: boolean;
 }
 
 function clockView(clock: SlaClockSnapshot, now: Date, calendar: ClockCalendar): LevelSlaClockView {
@@ -39,6 +45,7 @@ export class LevelSlaViews {
   async viewsOf(rows: readonly { readonly productId: string; readonly levelSla: LegSlaSnapshot | null }[]): Promise<Array<LevelSlaView | null>> {
     const now = this.deps.clock.now();
     const calendars = new Map<string, ClockCalendar | null>();
+    const names = new Map<string, ReadonlyMap<string, string>>();
     const views: Array<LevelSlaView | null> = [];
     for (const row of rows) {
       if (row.levelSla === null) {
@@ -50,7 +57,19 @@ export class LevelSlaViews {
         calendars.set(row.productId, terms.isSome() && terms.unwrap().enabled ? clockCalendarOf(terms.unwrap()) : null);
       }
       const calendar = calendars.get(row.productId) ?? null;
-      views.push(calendar === null ? null : { take: clockView(row.levelSla.take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) });
+      if (calendar === null) {
+        views.push(null);
+        continue;
+      }
+      const clocks = { take: clockView(row.levelSla.take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) };
+      const { policyId } = row.levelSla;
+      if (policyId === null) {
+        views.push(clocks); // started before the policies (ADR-0060)
+        continue;
+      }
+      if (!names.has(row.productId)) names.set(row.productId, await this.deps.terms.policyNamesOf(row.productId));
+      const name = names.get(row.productId)?.get(policyId);
+      views.push({ ...clocks, policyId, policyName: name ?? null, policyDeleted: name === undefined });
     }
     return views;
   }

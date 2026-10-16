@@ -25,6 +25,19 @@ describe('generateOpenApi', () => {
     expect(document.components.schemas).toHaveProperty('ReadinessStatus');
   });
 
+  // ADR-0060 §8.6: the SLA policy of the clocks is for agents: the detail of a ticket and the escalations carry it, a list row and every customer shape never do.
+  it('documents the SLA policy in the agent detail and the escalations only, never in a list row or a customer or widget shape', async () => {
+    const document = JSON.parse(await generateOpenApi()) as { components: { schemas: Record<string, { properties?: Record<string, unknown> }> } };
+    const schemas = document.components.schemas;
+    expect(Object.keys(schemas['TicketSlaDetail']?.properties ?? {})).toEqual(expect.arrayContaining(['policyId', 'policyName', 'policyDeleted']));
+    expect(JSON.stringify(schemas['AgentTicketView'])).toContain('#/components/schemas/TicketSlaDetail');
+    expect(Object.keys(schemas['EscalationSla']?.properties ?? {})).toEqual(expect.arrayContaining(['policyId', 'policyName', 'policyDeleted']));
+    for (const name of ['TicketSla', 'TicketListItem', 'CustomerTicketView', 'CustomerTicketList', 'CustomerTicketListItem']) {
+      expect(schemas[name], name).toBeDefined();
+      expect(JSON.stringify(schemas[name]), name).not.toMatch(/policy|TicketSlaDetail/i);
+    }
+  });
+
   // ADR-0016: inside /v1 the API only grows (oasdiff checks it against the base commit in CI). What the ticket operations promise is pinned here.
   describe('the ticket operations (ADR-0016, ADR-0013)', () => {
     interface Operation {

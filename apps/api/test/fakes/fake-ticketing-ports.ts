@@ -327,6 +327,7 @@ export class FakeContactDirectory implements ContactDirectory {
 export class FakeSlaTermsDirectory implements SlaTermsDirectory {
   private readonly terms = new Map<string, ProductSlaTerms>();
   private readonly byCompany = new Map<string, ProductSlaTerms>();
+  private readonly names = new Map<string, ReadonlyMap<string, string>>();
   /** The `(productId, companyId)` of every question, in order. */
   readonly asked: Array<readonly [string, string | null]> = [];
 
@@ -338,6 +339,15 @@ export class FakeSlaTermsDirectory implements SlaTermsDirectory {
   /** ADR-0060 §3: the SLA a ticket of `companyId` gets in the product (the policy the company is assigned). */
   configureCompany(productId: string, companyId: string, terms: ProductSlaTerms): void {
     this.byCompany.set(`${productId}:${companyId}`, terms);
+  }
+
+  /** ADR-0060 §8.6: the live policies of the product by id and name (none unless set: every kept id reads as deleted). */
+  namePolicies(productId: string, names: Readonly<Record<string, string>>): void {
+    this.names.set(productId, new Map(Object.entries(names)));
+  }
+
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {
+    return Promise.resolve(this.names.get(productId) ?? new Map<string, string>());
   }
 
   termsOf(productId: string, companyId: string | null): Promise<Option<ProductSlaTerms>> {

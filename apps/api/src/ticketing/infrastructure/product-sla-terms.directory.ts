@@ -20,4 +20,8 @@ export class ProductSlaTermsDirectory implements SlaTermsDirectory {
       targets: sla.customerTargets,
     }));
   }
+
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {
+    return this.products.policyNamesOf(productId);
+  }
 }

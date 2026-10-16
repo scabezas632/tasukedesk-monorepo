@@ -20,4 +20,8 @@ export class ProductLevelSlaTermsDirectory implements LevelSlaTermsDirectory {
       targetsFor: (level, priority) => levelTargetsOf(sla, level)?.[priority],
     }));
   }
+
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {
+    return this.products.policyNamesOf(productId);
+  }
 }

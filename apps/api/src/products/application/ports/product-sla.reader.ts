@@ -62,6 +62,11 @@ export interface PolicySla extends ProductSla {
  */
 export interface ProductPolicySlaReader {
   slaFor(productId: string, companyId: string | null): Promise<Option<PolicySla>>;
+  /**
+   * ADR-0060 §8.6, §8.8: the name of each live policy of the product, by id, for the agent views that show the policy a clock kept. A clock whose id is not in it
+   * kept a policy deleted since. Empty for a product that does not exist (or an id that is not one).
+   */
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>>;
 }
 
 /** The targets of an escalation at `level`: its row, else the default; `undefined` for level 1, the help desk, which has the customer's targets. */

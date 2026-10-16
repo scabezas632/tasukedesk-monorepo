@@ -58,6 +58,16 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     it('answers None for a product that does not exist', async () => {
       expect((await reader.slaFor('00000000-0000-7000-8000-0000000000ee', ACME)).isNone()).toBe(true);
     });
+    it('names the live policies of a product by id, for the clocks that keep the id of a policy deleted since (§8.6, §8.8)', async () => {
+      const { product, premium } = await seed();
+      expect(await reader.policyNamesOf(product.id.toUpperCase())).toEqual(new Map([[product.id, 'Estándar'], [premium, 'Premium']]));
+      const stored = (await products.findById(product.id)).unwrap();
+      expectOk(stored.deleteSlaPolicy(premium, ctx));
+      expectOk(await products.save(stored));
+      expect(await reader.policyNamesOf(product.id)).toEqual(new Map([[product.id, 'Estándar']]));
+      expect((await reader.policyNamesOf('00000000-0000-7000-8000-0000000000ee')).size).toBe(0);
+      expect((await reader.policyNamesOf('not-an-id')).size).toBe(0);
+    });
   });
 
   it('answers the flags, a business calendar built from what is stored, and the targets', async () => {

@@ -236,6 +236,20 @@ export type TicketSlaClock = z.infer<typeof ticketSlaClockSchema>;
 export const ticketSlaSchema = z.object({ firstResponse: ticketSlaClockSchema, resolution: ticketSlaClockSchema }).meta({ id: 'TicketSla' });
 export type TicketSla = z.infer<typeof ticketSlaSchema>;
 
+/**
+ * ADR-0058 §4 with ADR-0060 §8.6, §8.8: the SLA of the agent's detail of a ticket: the two clocks and the SLA policy they kept, by id, with its name, or `null`
+ * and `policyDeleted: true` when the product deleted it since (the clocks keep its targets: «Política eliminada»). The three are absent for clocks started before
+ * the policies. Only the agent's detail carries it: a list row reads `TicketSla`, and no customer view ever has a policy.
+ */
+export const ticketSlaDetailSchema = ticketSlaSchema
+  .extend({
+    policyId: id.optional(),
+    policyName: z.string().nullable().optional(),
+    policyDeleted: z.boolean().optional(),
+  })
+  .meta({ id: 'TicketSlaDetail' });
+export type TicketSlaDetail = z.infer<typeof ticketSlaDetailSchema>;
+
 export const agentTicketViewSchema = z
   .object({
     viewer: z.literal('AGENT'),
@@ -272,8 +286,8 @@ export const agentTicketViewSchema = z
      * included: golden rule 1), and without the customer's address, like every agent view.
      */
     escalationAccess: z.literal(true).optional(),
-    /** ADR-0058 §4: the SLA badge of the detail; absent without clocks or while the product's SLA is off. */
-    sla: ticketSlaSchema.optional(),
+    /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
+    sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
       z.object({
         id,

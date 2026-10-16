@@ -72,4 +72,19 @@ describe('tickets through the app: the SLA policy of the company of the ticket',
     expect(await firstResponseTargetOf(ticketId)).toBe(60);
     expect(await policyOf(ticketId)).toBe(premium);
   });
+
+  it('names the policy of the clocks in the agent detail only, and marks it deleted once the product deletes it (§8.6, §8.8)', async () => {
+    const { admin, acme, premium } = await premiumCompany();
+    const ticketId = await openFor(jane());
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/customer-company`), admin).send({ companyId: acme }).expect(204);
+    const detail = async () => ((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { sla?: Record<string, unknown> }).sla;
+    expect(await detail()).toMatchObject({ policyId: premium, policyName: 'Premium', policyDeleted: false });
+    const row = ((await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200)).body as { items: Array<{ id: string }> }).items.find((item) => item.id === ticketId);
+    expect(JSON.stringify(row)).not.toMatch(/policy/i);
+    expect(JSON.stringify((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await jane()).expect(200)).body)).not.toMatch(/policy|Premium/i);
+
+    await w.as(w.http.delete(`/v1/products/${w.productA}/sla/policies/${premium}`), admin).expect(204);
+    expect(await detail()).toMatchObject({ policyId: premium, policyName: null, policyDeleted: true }); // «Política eliminada»: the clocks keep its targets
+    expect(await firstResponseTargetOf(ticketId)).toBe(60);
+  });
 });

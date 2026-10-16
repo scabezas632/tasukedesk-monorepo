@@ -157,6 +157,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     clock.advance({ minutes: 240 }); // 13:00: every change it is told of happened just after 12:00
     let changes = 0;
     const moving = {
+      policyNamesOf: () => Promise.resolve(new Map<string, string>()),
       termsOf: () => {
         changes += 1; // every question sees a newer change: a calendar edited while the task runs
         return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: new Date(at('2026-10-15T12:00:00Z').getTime() + changes) }] })));
@@ -169,6 +170,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
 
     let asked = 0;
     const settling = {
+      policyNamesOf: () => Promise.resolve(new Map<string, string>()),
       termsOf: () => {
         asked += 1; // a newer change the first time it checks, then none
         return Promise.resolve(Some(slaOn({ calendar: office, calendarHistory: [{ calendar: slaOn().calendar, until: at(asked <= 2 ? '2026-10-15T12:00:00Z' : '2026-10-15T12:00:01Z') }] })));

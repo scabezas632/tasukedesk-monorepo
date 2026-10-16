@@ -26,4 +26,6 @@ export interface LevelSlaTerms {
  */
 export interface LevelSlaTermsDirectory {
   termsOf(productId: string, companyId: string | null): Promise<Option<LevelSlaTerms>>;
+  /** ADR-0060 §8.6, §8.8: the names of the live policies of the product, by id; a kept id that is not in it is a policy deleted since. */
+  policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>>;
 }
