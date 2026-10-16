@@ -152,8 +152,9 @@ async function addNote(body: string, attachmentIds: string[]): Promise<void> {
  */
 const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string) => void }>('replyComposer');
 const replyBusy = ref<string>();
-async function reply(body: string, attachmentIds: string[]): Promise<void> {
-  if ((await store.reply(body, attachmentIds)) !== undefined) replyComposer.value?.clear();
+/** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
+async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false): Promise<void> {
+  if ((await store.reply(body, attachmentIds, awaitCustomerReply)) !== undefined) replyComposer.value?.clear();
 }
 async function undoReply(messageId: string): Promise<void> {
   replyBusy.value = messageId;
@@ -348,6 +349,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           ref="replyComposer"
           :ticket-id="ticket.id"
           :locked="capabilities.replyLocked"
+          :offer-await-mark="openEscalations > 0"
           :busy="store.state.busy"
           @submit="reply"
         />

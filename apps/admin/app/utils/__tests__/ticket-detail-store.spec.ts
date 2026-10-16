@@ -481,6 +481,21 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.replyScheduled' });
   });
 
+  // ADR-0058 §3: the mark travels with the reply only when the agent set it; the API refuses it without an open escalation.
+  it('sends «Esperar respuesta del cliente» with the reply only when it is set, and says why the API refused it', async () => {
+    const { store, api, notify } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', sendAt: '2026-10-08T10:00:10.000Z' } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    await store.reply('¿Nos envías una captura?', [], true);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: '¿Nos envías una captura?', awaitCustomerReply: true } });
+    await store.reply('Seguimos revisando', [], false);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Seguimos revisando' } });
+    api.mockRejectedValueOnce(problem('REPLY_MARK_NOT_APPLICABLE'));
+    expect(await store.reply('Hola', ['a1'], true)).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'REPLY_MARK_NOT_APPLICABLE' });
+  });
+
   it('answers undefined when the API refuses, and says why', async () => {
     const { store, api, notify } = setup();
     await store.open('t1');

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMe } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createTicketCache } from '../../../utils/ticket-cache';
+import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import TicketDetail from '../TicketDetail.vue';
 import { NOW, lookup, ticket } from './fixtures';
 
@@ -421,6 +422,29 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0058 §3: «Esperar respuesta del cliente» is offered while the ticket has open escalations, as its panel last counted them, and travels with the reply.
+describe('the reply that waits for the customer', () => {
+  /** What the escalations panel says it counted, as it says it after each read. */
+  const openCount = (wrapper: ReturnType<typeof mountDetail>, count: number): void => (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'open-count', value: number) => void }).$emit('open-count', count);
+
+  it('offers the mark only while escalations are open, and sends it with the reply', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="await-customer-reply"]').exists()).toBe(false);
+    openCount(wrapper, 1);
+    await flushPromises();
+    await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
+    await wrapper.get('[data-part="reply-composer"] textarea').setValue('¿Nos envías una captura?');
+    await wrapper.get('[data-part="reply-composer"]').trigger('submit');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk1/replies', method: 'POST', body: { body: '¿Nos envías una captura?', awaitCustomerReply: true } });
+    openCount(wrapper, 0);
+    await flushPromises();
+    expect(wrapper.find('[data-part="await-customer-reply"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

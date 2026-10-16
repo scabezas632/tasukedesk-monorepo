@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
+import { specialistOf } from './support/specialist';
 
 const row = (page: Page, number: string) => page.getByRole('row').filter({ hasText: number });
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
@@ -85,5 +86,28 @@ test.describe('the SLA in the inbox', () => {
       const [rowBox, badgeBox] = await Promise.all([target.boundingBox(), target.locator('[data-part="sla-badge"]').boundingBox()]);
       expect(rowBox && badgeBox && badgeBox.x + badgeBox.width <= rowBox.x + rowBox.width + 0.5, 'the badge stays inside its row').toBe(true);
     });
+  });
+
+  // ADR-0058 §3: on an escalated ticket the agent marks the reply that waits for the customer, and the mark travels through the BFF with the reply.
+  test('a reply marked «Esperar respuesta del cliente» on an escalated ticket carries the mark @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const ticket = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
+    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla la exportación', summary: 'El archivo sale vacío' });
+    await signIn(page, world.agent);
+    await page.goto(`/inbox/${ticket.id}`);
+    const composer = page.locator('[data-part="reply-composer"]');
+    const mark = composer.getByRole('checkbox', { name: message('tickets.replyComposer.awaitCustomerReply') });
+    await expect(mark).toBeVisible();
+    await expect(mark).not.toBeChecked();
+    await mark.check();
+    await composer.getByRole('textbox', { name: message('tickets.replyComposer.heading') }).fill('¿Nos envías el archivo que exportaste?');
+    const sent = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === `/api/tickets/${ticket.id}/replies`);
+    await composer.locator('[data-part="send-reply"]').click();
+    const request = await sent;
+    expect(request.postDataJSON()).toEqual({ body: '¿Nos envías el archivo que exportaste?', awaitCustomerReply: true });
+    expect((await request.response())?.ok(), 'the API took the marked reply').toBe(true);
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.replyScheduled') })).toBeVisible();
+    await expect(mark).not.toBeChecked(); // the next reply starts without it
   });
 });

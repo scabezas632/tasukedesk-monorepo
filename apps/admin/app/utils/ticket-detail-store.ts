@@ -178,11 +178,15 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     }
   }
 
-  /** A reply to the customer (ADR-0008): scheduled until the end of the undo window. Answers when it leaves, or `undefined` when the API refused (and said why). */
-  async function reply(body: string, attachmentIds: readonly string[] = []): Promise<ReplyScheduled | undefined> {
+  /**
+   * A reply to the customer (ADR-0008): scheduled until the end of the undo window. Answers when it leaves, or `undefined` when the API refused (and said why).
+   * `awaitCustomerReply` (ADR-0058 §3) is sent only when set: the API refuses it without an open escalation (`REPLY_MARK_NOT_APPLICABLE`).
+   */
+  async function reply(body: string, attachmentIds: readonly string[] = [], awaitCustomerReply = false): Promise<ReplyScheduled | undefined> {
     let scheduled: ReplyScheduled | undefined;
+    const request = { ...withFiles(body, attachmentIds), ...(awaitCustomerReply ? { awaitCustomerReply: true } : {}) };
     const done = await change(
-      async (id) => (scheduled = (await send(id, 'replies', 'POST', withFiles(body, attachmentIds))) as ReplyScheduled),
+      async (id) => (scheduled = (await send(id, 'replies', 'POST', request)) as ReplyScheduled),
       () => ok('tickets.toast.replyScheduled'),
     );
     return done ? scheduled : undefined;
