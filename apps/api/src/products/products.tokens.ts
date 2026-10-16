@@ -37,6 +37,13 @@ export const ESCALATION_TEAM_DIRECTORY = Symbol('EscalationTeamDirectory');
 export const TICKET_REPLY_SETTINGS_DIRECTORY = Symbol('TicketReplySettingsDirectory');
 /** `ProductSlaReader` (ADR-0058): the effective SLA of a product, offered to the clocks of ticketing and escalations (no consumer yet). */
 export const PRODUCT_SLA_READER = Symbol('ProductSlaReader');
+/** `ProductPolicySlaReader` (ADR-0060): the SLA a clock starts with for a company (its policy in the product, else the default); for the clocks of ticketing and escalations. */
+export const PRODUCT_POLICY_SLA_READER = Symbol('ProductPolicySlaReader');
+export const COMPANY_SLA_ASSIGNMENT_MODEL = Symbol('CompanySlaAssignmentModel');
+/** `CompanySlaAssignments` (ADR-0060 §3): which policy of a product each company has. */
+export const COMPANY_SLA_ASSIGNMENTS = Symbol('CompanySlaAssignments');
+/** `SlaCompanyDirectory` (ADR-0060 §3): the companies of the organization, over the contacts context (bound in `ProductsHttpModule`, which imports it). */
+export const SLA_COMPANY_DIRECTORY = Symbol('SlaCompanyDirectory');
 /** What products offers ticketing: an implementation of ticketing's `WorkflowDirectory` (the edges of the version a ticket runs on). */
 export const TICKET_WORKFLOW_DIRECTORY = Symbol('TicketWorkflowDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TriageDirectory` (the products a triage ticket can go to). */

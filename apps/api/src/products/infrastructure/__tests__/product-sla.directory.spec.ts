@@ -10,15 +10,54 @@ import { Product } from '../../domain/product.js';
 import { DEFAULT_CUSTOMER_SLA_TARGETS, DEFAULT_LEVEL_SLA_TARGETS } from '../../domain/product-sla.js';
 import { levelTargetsOf } from '../../application/ports/product-sla.reader.js';
 import { ProductsSlaReader } from '../product-sla.directory.js';
+import { InMemoryCompanySlaAssignments } from '../../../../test/in-memory/in-memory-company-sla-assignments.js';
 
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 describe('ProductsSlaReader: the effective SLA of a product, for the clocks of ticketing and escalations (ADR-0058)', () => {
   let products: InMemoryProductRepository;
   let reader: ProductsSlaReader;
+  let assignments: InMemoryCompanySlaAssignments;
   beforeEach(() => {
     products = new InMemoryProductRepository();
-    reader = new ProductsSlaReader(products);
+    assignments = new InMemoryCompanySlaAssignments();
+    reader = new ProductsSlaReader(products, assignments);
+  });
+
+  describe('slaFor: the SLA a clock starts with for a company (ADR-0060 §3, §4)', () => {
+    const ACME = '00000000-0000-7000-8000-0000000000c1';
+    const PREMIUM = { ...DEFAULT_CUSTOMER_SLA_TARGETS, URGENT: { firstResponseMinutes: 15, resolutionMinutes: 120 } };
+    const seed = async (): Promise<{ product: Product; premium: string }> => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      const premium = expectOk(product.createSlaPolicy({ name: 'Premium', targets: { customerTargets: PREMIUM, defaultLevelTargets: DEFAULT_LEVEL_SLA_TARGETS, levelTargets: [] } }, ctx));
+      expectOk(await products.save(product));
+      return { product, premium };
+    };
+
+    it('answers the policy assigned to the company, with its id and name, the calendar and the switch of the product', async () => {
+      const { product, premium } = await seed();
+      await assignments.assign(product.id, ACME, premium);
+      const sla = (await reader.slaFor(product.id.toUpperCase(), ACME.toUpperCase())).unwrap();
+      expect(sla).toMatchObject({ productId: product.id, policyId: premium, policyName: 'Premium', enabled: true, customerTargets: PREMIUM });
+      expect(sla.calendar.timeZone).toBe('America/Santiago');
+    });
+
+    it('answers the default policy for no company, a company without an assignment, or one assigned a policy deleted since', async () => {
+      const { product, premium } = await seed();
+      const asDefault = { policyId: product.id, policyName: 'Estándar', customerTargets: DEFAULT_CUSTOMER_SLA_TARGETS };
+      expect((await reader.slaFor(product.id, null)).unwrap()).toMatchObject(asDefault);
+      expect((await reader.slaFor(product.id, ACME)).unwrap()).toMatchObject(asDefault);
+      await assignments.assign(product.id, ACME, premium);
+      const stored = (await products.findById(product.id)).unwrap();
+      expectOk(stored.deleteSlaPolicy(premium, ctx));
+      expectOk(await products.save(stored));
+      expect((await reader.slaFor(product.id, ACME)).unwrap()).toMatchObject(asDefault);
+      expect((await reader.slaFor(product.id, 'not-an-id')).unwrap()).toMatchObject(asDefault);
+    });
+
+    it('answers None for a product that does not exist', async () => {
+      expect((await reader.slaFor('00000000-0000-7000-8000-0000000000ee', ACME)).isNone()).toBe(true);
+    });
   });
 
   it('answers the flags, a business calendar built from what is stored, and the targets', async () => {

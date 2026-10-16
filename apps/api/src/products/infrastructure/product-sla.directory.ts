@@ -1,32 +1,54 @@
 import { None } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { ProductSla, ProductSlaReader } from '../application/ports/product-sla.reader.js';
+import type { CompanySlaAssignments } from '../application/ports/company-sla-assignments.js';
+import type { PolicySla, ProductPolicySlaReader, ProductSlaReader } from '../application/ports/product-sla.reader.js';
+import type { Product } from '../domain/product.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { calendarOf } from '../domain/product-sla.js';
 import type { ProductSlaSettings } from '../domain/product-sla.js';
 
-/** Implements `ProductSlaReader` (ADR-0058) from the product aggregate: its SLA settings with the business calendar rebuilt from what is stored. */
-export class ProductsSlaReader implements ProductSlaReader {
-  constructor(private readonly products: ProductRepository) {}
+/**
+ * Implements `ProductSlaReader` (ADR-0058) and `ProductPolicySlaReader` (ADR-0060) from the product aggregate: its SLA settings with the business calendar rebuilt from what
+ * is stored, and the targets of the default policy, or of the policy a company is assigned in the product.
+ */
+export class ProductsSlaReader implements ProductSlaReader, ProductPolicySlaReader {
+  constructor(
+    private readonly products: ProductRepository,
+    private readonly assignments: CompanySlaAssignments,
+  ) {}
 
-  async slaOf(productId: string): Promise<Option<ProductSla>> {
+  slaOf(productId: string): Promise<Option<PolicySla>> {
+    return this.slaFor(productId, null);
+  }
+
+  async slaFor(productId: string, companyId: string | null): Promise<Option<PolicySla>> {
     const id = canonicalUuid(productId);
     if (id === undefined) return None; // BSON UUIDs would throw on it
-    return (await this.products.findById(id)).map((product) => {
-      const sla = product.sla;
-      const { enabledAt, calendarHistory } = product.slaTimeline;
-      return {
-        productId: id,
-        enabled: sla.enabled,
-        enabledAt: sla.enabled ? enabledAt : null,
-        pauseOnHold: sla.pauseOnHold,
-        calendar: calendarOf(sla),
-        calendarHistory: calendarHistory.map((period) => ({ calendar: calendarOf({ ...sla, calendar: period.calendar } satisfies ProductSlaSettings), until: period.until })),
-        customerTargets: sla.customerTargets,
-        defaultLevelTargets: sla.defaultLevelTargets,
-        levelTargets: sla.levelTargets,
-      };
-    });
+    const found = await this.products.findById(id);
+    if (found.isNone()) return None;
+    const company = companyId === null ? undefined : canonicalUuid(companyId);
+    const row = company === undefined ? undefined : await this.assignments.policyOf(id, company);
+    const assigned = row !== undefined && row.isSome() ? row.unwrap() : null;
+    return found.map((product) => slaOfPolicy(product, assigned));
   }
+}
+
+function slaOfPolicy(product: Product, policyId: string | null): PolicySla {
+  const sla = product.sla;
+  const policy = product.effectiveSlaPolicy(policyId);
+  const { enabledAt, calendarHistory } = product.slaTimeline;
+  return {
+    productId: product.id,
+    policyId: policy.id,
+    policyName: policy.name,
+    enabled: sla.enabled,
+    enabledAt: sla.enabled ? enabledAt : null,
+    pauseOnHold: sla.pauseOnHold,
+    calendar: calendarOf(sla),
+    calendarHistory: calendarHistory.map((period) => ({ calendar: calendarOf({ ...sla, calendar: period.calendar } satisfies ProductSlaSettings), until: period.until })),
+    customerTargets: policy.customerTargets,
+    defaultLevelTargets: policy.defaultLevelTargets,
+    levelTargets: policy.levelTargets,
+  };
 }

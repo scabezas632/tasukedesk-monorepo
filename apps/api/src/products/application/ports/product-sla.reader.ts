@@ -42,10 +42,26 @@ export interface ProductSla {
 /**
  * What the products context offers the SLA clocks of other contexts (ADR-0058): the SLA of a product, as configured now (§8: a running clock uses the targets in
  * force when it is recalculated). `None` for a product that does not exist (or an id that is not one). Products implements it (`ProductsSlaReader`, bound to
- * `PRODUCT_SLA_READER`); no context consumes it yet (ticketing S3, escalations S7).
+ * `PRODUCT_SLA_READER`). Since ADR-0060 its targets are the product's DEFAULT policy's (a ticket without a company); `ProductPolicySlaReader` resolves a company's.
  */
 export interface ProductSlaReader {
   slaOf(productId: string): Promise<Option<ProductSla>>;
+}
+
+/** ADR-0060: the SLA of a product with the targets of one of its policies, and which policy (id, for the clock to keep; name, for the agent to see, §8.6). */
+export interface PolicySla extends ProductSla {
+  readonly policyId: string;
+  readonly policyName: string;
+}
+
+/**
+ * ADR-0060 §3, §4: the SLA a clock starts with for a ticket of `companyId` (the company of its contact snapshot at that moment; `null`: none): the calendar, the switch and the
+ * ON_HOLD pause of the product, with the targets of the policy the company is assigned in the product, or of the default policy when it has none (or a deleted one, §8.2).
+ * Pick a priority's targets with `customerTargets[priority]` and a level's with `levelTargetsOf(sla, level)?.[priority]`. `None` for a product that does not exist.
+ * A sibling of `ProductSlaReader` so its consumers keep compiling; `ProductsSlaReader` implements both (`PRODUCT_POLICY_SLA_READER`).
+ */
+export interface ProductPolicySlaReader {
+  slaFor(productId: string, companyId: string | null): Promise<Option<PolicySla>>;
 }
 
 /** The targets of an escalation at `level`: its row, else the default; `undefined` for level 1, the help desk, which has the customer's targets. */
