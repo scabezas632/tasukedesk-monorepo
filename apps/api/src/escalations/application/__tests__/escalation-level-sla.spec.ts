@@ -22,6 +22,7 @@ import { EscalationPolicy } from '../escalation.policy.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
+import { SlaReadUnavailableError } from '../ports/sla-read-unavailable.error.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaViews } from '../level-sla-views.js';
 import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
@@ -181,7 +182,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
   describe('a failing SLA read never blocks an escalation command (R3 review)', () => {
     const throwing = (): FakeLevelSlaTermsDirectory => {
       const broken = new FakeLevelSlaTermsDirectory();
-      broken.termsOf = () => Promise.reject(new Error('products store unavailable'));
+      broken.termsOf = () => Promise.reject(new SlaReadUnavailableError({ cause: new Error('products store unavailable') }));
       return broken;
     };
 
@@ -206,7 +207,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
 
     it('opens the escalation without clocks when the ticket priority read throws, and logs ids only', async () => {
       const broken = new FakeEscalationTicketDigests();
-      broken.slaFactsOf = () => Promise.reject(new Error('tickets store unavailable'));
+      broken.slaFactsOf = () => Promise.reject(new SlaReadUnavailableError({ cause: new Error('tickets store unavailable') }));
       deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: broken, logger, notices: new LevelSlaNotices(scheduler) }) };
       const id = await escalate();
       expect(current(id)).toBeNull();
@@ -217,7 +218,9 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       ['TypeError', new TypeError('Cannot read properties of undefined')],
       ['ReferenceError', new ReferenceError('targets is not defined')],
       ['RangeError', new RangeError('Invalid time value')],
-    ])('lets a programming error of a read (%s) surface instead of hiding it as an unavailable store (B6)', async (_, bug) => {
+      ['an Error the adapters did not translate', new Error('Unexpected state')],
+      ['a TypeError like a failed fetch, but not translated by an adapter', new TypeError('fetch failed')],
+    ])('lets any failure of a read other than an unavailable store surface (%s): only the typed failure of an adapter degrades', async (_, bug) => {
       const broken = new FakeEscalationTicketDigests();
       broken.slaFactsOf = () => Promise.reject(bug);
       deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: broken, logger, notices: new LevelSlaNotices(scheduler) }) };

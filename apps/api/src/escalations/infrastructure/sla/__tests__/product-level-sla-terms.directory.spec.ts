@@ -3,6 +3,8 @@ import type { PolicySla, ProductPolicySlaReader } from '../../../../products/app
 import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { None, Some } from '../../../../shared/kernel/result.js';
 import type { Option } from '../../../../shared/kernel/result.js';
+import { mongo } from 'mongoose';
+import { SlaReadUnavailableError } from '../../../application/ports/sla-read-unavailable.error.js';
 import { ProductLevelSlaTermsDirectory } from '../product-level-sla-terms.directory.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -46,5 +48,29 @@ describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
 
   it('answers None for a product that does not exist', async () => {
     expect((await new ProductLevelSlaTermsDirectory(reader(undefined)).termsOf(PRODUCT, null)).isNone()).toBe(true);
+  });
+
+  describe('a read that fails (R3 review: only an unavailable store degrades the clocks)', () => {
+    const failing = (error: Error): ProductPolicySlaReader => ({ slaFor: () => Promise.reject(error), policyNamesOf: () => Promise.reject(error) });
+
+    it.each([
+      ['a store that cannot be reached', new mongo.MongoNetworkError('connection reset')],
+      ['a store that answers with an error', new mongo.MongoServerError({ message: 'not primary', code: 10107 })],
+      ['a failed fetch of a transport', new TypeError('fetch failed')],
+    ])('translates %s into SlaReadUnavailableError, with the cause kept and never in the message', async (_, error) => {
+      const read = new ProductLevelSlaTermsDirectory(failing(error)).termsOf(PRODUCT, null);
+      await expect(read).rejects.toBeInstanceOf(SlaReadUnavailableError);
+      const thrown = await read.catch((e: unknown) => e);
+      expect((thrown as Error).cause).toBe(error);
+      expect((thrown as Error).message).not.toContain('connection reset');
+    });
+
+    it.each([
+      ['a TypeError of a bug', new TypeError('Cannot read properties of undefined')],
+      ['a RangeError', new RangeError('Invalid time value')],
+      ['a plain Error', new Error('Unexpected state')],
+    ])('lets %s surface as it is', async (_, error) => {
+      await expect(new ProductLevelSlaTermsDirectory(failing(error)).termsOf(PRODUCT, null)).rejects.toBe(error);
+    });
   });
 });

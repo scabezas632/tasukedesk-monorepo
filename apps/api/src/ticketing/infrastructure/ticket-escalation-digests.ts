@@ -1,8 +1,16 @@
+import { mongo } from 'mongoose';
 import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketPriority, EscalationTicketSlaFacts } from '../../escalations/application/ports/escalation-ticket-digests.js';
+import { SlaReadUnavailableError } from '../../escalations/application/ports/sla-read-unavailable.error.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
+
+/**
+ * R3 review: a failure of the store or of a transport, never a bug: an error of the MongoDB driver (unreachable, timed out, refused), or a failed fetch. The
+ * adapter translates it into `SlaReadUnavailableError`, the one failure the level clocks degrade on; anything else surfaces as it is.
+ */
+const isStoreFailure = (error: unknown): boolean => error instanceof mongo.MongoError || (error instanceof TypeError && error.message === 'fetch failed');
 
 /** What a list of escalations shows of a ticket: never its contact, a message or its working state. */
 const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1 } as const;
@@ -29,11 +37,21 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
     );
   }
 
-  /** ADR-0060: the priority and the company of the snapshot of one ticket, for the level clocks of its escalations; never the contact itself. */
+  /**
+   * ADR-0060: the priority and the company of the snapshot of one ticket, for the level clocks of its escalations; never the contact itself. A store that cannot
+   * answer is `SlaReadUnavailableError` (R3 review).
+   */
   async slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return undefined;
-    const [doc] = await this.tickets.find({ _id: toBinary(id) }, { projection: { priority: 1, 'contact.companyId': 1 } });
+    let docs: TicketDoc[];
+    try {
+      docs = await this.tickets.find({ _id: toBinary(id) }, { projection: { priority: 1, 'contact.companyId': 1 } });
+    } catch (error) {
+      if (isStoreFailure(error)) throw new SlaReadUnavailableError({ cause: error }); // the clocks degrade on it; anything else is a bug and surfaces
+      throw error;
+    }
+    const [doc] = docs;
     if (doc === undefined) return undefined;
     // A stored ticket without a company in its snapshot (or without the snapshot, storage we did not write) has none: never a fault for the clocks.
     const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;

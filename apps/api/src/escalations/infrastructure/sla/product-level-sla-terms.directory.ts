@@ -1,7 +1,15 @@
+import { mongo } from 'mongoose';
 import { levelTargetsOf } from '../../../products/application/ports/product-sla.reader.js';
-import type { ProductPolicySlaReader } from '../../../products/application/ports/product-sla.reader.js';
+import type { PolicySla, ProductPolicySlaReader } from '../../../products/application/ports/product-sla.reader.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../application/ports/level-sla-terms.directory.js';
+import { SlaReadUnavailableError } from '../../application/ports/sla-read-unavailable.error.js';
+
+/**
+ * R3 review: a failure of the store or of a transport, never a bug: an error of the MongoDB driver (unreachable, timed out, refused), or a failed fetch. The
+ * adapter translates it into `SlaReadUnavailableError`, the one failure the level clocks degrade on; anything else surfaces as it is.
+ */
+const isStoreFailure = (error: unknown): boolean => error instanceof mongo.MongoError || (error instanceof TypeError && error.message === 'fetch failed');
 
 /**
  * Implements the escalations port `LevelSlaTermsDirectory` (ADR-0058 §6) with the products port `ProductPolicySlaReader` (ADR-0060): the product's SLA as
@@ -11,7 +19,14 @@ export class ProductLevelSlaTermsDirectory implements LevelSlaTermsDirectory {
   constructor(private readonly products: ProductPolicySlaReader) {}
 
   async termsOf(productId: string, companyId: string | null): Promise<Option<LevelSlaTerms>> {
-    return (await this.products.slaFor(productId, companyId)).map((sla) => ({
+    let read: Option<PolicySla>;
+    try {
+      read = await this.products.slaFor(productId, companyId);
+    } catch (error) {
+      if (isStoreFailure(error)) throw new SlaReadUnavailableError({ cause: error });
+      throw error;
+    }
+    return read.map((sla) => ({
       policyId: sla.policyId,
       enabled: sla.enabled,
       enabledAt: sla.enabledAt,

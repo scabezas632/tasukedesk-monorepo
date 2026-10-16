@@ -6,6 +6,7 @@ import { calendarWithHistory, lastCalendarChangeOf } from '../domain/level-sla.j
 import type { LevelSlaPriority } from '../domain/level-sla.js';
 import type { EscalationTicketDigests, EscalationTicketSlaFacts } from './ports/escalation-ticket-digests.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
+import { SlaReadUnavailableError } from './ports/sla-read-unavailable.error.js';
 import { markOf } from './level-sla-notices.js';
 import type { LevelSlaNotices } from './level-sla-notices.js';
 
@@ -20,13 +21,6 @@ export interface EscalationSlaKeeperDeps {
   /** The at-risk and breach notices of the clocks (ADR-0058 §5, §6), moved in the same unit of work as the clocks. */
   readonly notices: LevelSlaNotices;
 }
-
-/**
- * B6: the errors the language raises for a bug (a wrong type, an unknown name, a value out of range, bad syntax), never for a store or a directory that
- * cannot answer. A read that throws one of them is a bug of ours: hiding it as an unavailable read would leave clocks unstarted with no trace of the cause.
- */
-export const isProgrammingError = (error: unknown): boolean =>
-  error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError || error instanceof EvalError || error instanceof URIError;
 
 /** The calendar the level clocks of a product count with: the one in force now, and before each change the one in force then (ADR-0059 §3). */
 export const clockCalendarOf = (terms: LevelSlaTerms): ClockCalendar => calendarWithHistory(terms.calendar, terms.calendarHistory);
@@ -62,9 +56,9 @@ export class EscalationSlaKeeper {
   }
 
   /**
-   * What `follow` reads: the product's SLA and, for a leg that may start its clocks, the ticket's priority. R3 review: when a read fails (a store or directory
-   * that cannot answer), the clocks stay as they are and the next change (or the calendar recompute) brings them in line from the escalation's history; ids
-   * only in the log, never the error, which may echo data. B6: a programming error (`isProgrammingError`) is not such a failure and surfaces. `undefined` when
+   * What `follow` reads: the product's SLA and, for a leg that may start its clocks, the ticket's priority. R3 review: when a store or transport cannot answer
+   * (the adapters throw `SlaReadUnavailableError`, an allow-list), the clocks stay as they are and the next change (or the calendar recompute) brings them in
+   * line from the escalation's history; ids only in the log, never the error, which may echo data. Any other error is a bug and surfaces. `undefined` when
    * there is nothing to follow with.
    */
   private async readFor(escalation: Escalation, needsStart: boolean): Promise<{ terms: LevelSlaTerms; priority: LevelSlaPriority | undefined } | undefined> {
@@ -78,7 +72,7 @@ export class EscalationSlaKeeper {
       const ofCompany = facts.companyId === null ? terms : await this.termsOf(escalation, facts.companyId);
       return ofCompany === undefined ? undefined : { terms: ofCompany, priority: facts.priority };
     } catch (error) {
-      if (isProgrammingError(error)) throw error; // B6: a bug of ours is never an unavailable store
+      if (!(error instanceof SlaReadUnavailableError)) throw error; // R3 review: only the adapters' typed failure degrades; anything else is a bug and surfaces
       this.deps.logger.warn('escalation_sla_unavailable', { escalationId: escalation.id, productId: escalation.productId });
       return undefined;
     }
