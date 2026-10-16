@@ -42,6 +42,9 @@ export interface ScheduledTaskDoc {
   status: ScheduledTaskStatus;
   /** Present only while the task is PENDING or RUNNING: the unique index on it keeps one active task per key and tenant. */
   dedupeKey?: string;
+  /** The sequence the task belongs to (`TaskSequence`): it runs only once no task of the key with a smaller position is pending or running. */
+  sequenceKey?: string;
+  sequencePosition?: string;
   /** Runs started since the last completion or reschedule (a deferral gives its run back). */
   attempts: number;
   /** Pauses in a row because the tenant's location could not be looked up; sets the backoff of the next one. Absent (0) once a lookup works. */
@@ -64,6 +67,8 @@ export const ScheduledTaskSchema = new Schema<ScheduledTaskDoc>(
     runAt: { type: Date, required: true },
     status: { type: String, enum: Object.values(ScheduledTaskStatus), required: true },
     dedupeKey: { type: String },
+    sequenceKey: { type: String },
+    sequencePosition: { type: String },
     attempts: { type: Number, required: true },
     locationPauses: { type: Number, required: false },
     claimedBy: { type: String, default: null },
@@ -81,5 +86,7 @@ ScheduledTaskSchema.index({ status: 1, runAt: 1 });
 ScheduledTaskSchema.index({ status: 1, leaseUntil: 1 });
 // One active task per key in a tenant: the field exists only while the task is PENDING or RUNNING.
 ScheduledTaskSchema.index({ tenantId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } });
+// The runner's look for an earlier task of the same sequence before it runs one.
+ScheduledTaskSchema.index({ tenantId: 1, sequenceKey: 1, sequencePosition: 1 }, { partialFilterExpression: { sequenceKey: { $exists: true } } });
 // Completed and cancelled tasks go after the retention; a document without `purgeAt` (pending, running, failed) never expires.
 ScheduledTaskSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });

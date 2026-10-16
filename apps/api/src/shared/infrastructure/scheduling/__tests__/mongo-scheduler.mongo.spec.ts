@@ -51,6 +51,13 @@ describe('MongoScheduler', () => {
     expect(doc).toMatchObject({ type: 'test.ping', payload: { mailboxId: 'm-1' }, runAt, status: ScheduledTaskStatus.PENDING, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null, createdAt: clock.now() });
     expect(fromBinary(doc!.tenantId)).toBe(TEST_TENANT_ID);
     expect(doc).not.toHaveProperty('dedupeKey');
+    expect(doc).not.toHaveProperty('sequenceKey');
+  });
+
+  it('stores the sequence a task belongs to', async () => {
+    const ref = await inA(() => scheduler.schedule(task({ sequence: { key: 'slack-thread:t-1', position: '0193-a' } })));
+
+    expect(await stored(ref.id)).toMatchObject({ sequenceKey: 'slack-thread:t-1', sequencePosition: '0193-a' });
   });
 
   it('refuses to schedule outside a tenant: it fails closed, never with a default tenant', async () => {
@@ -63,6 +70,8 @@ describe('MongoScheduler', () => {
     ['a type that is not a dotted kebab name', { type: 'Test Ping' }],
     ['an invalid date', { runAt: new Date(Number.NaN) }],
     ['an empty dedupe key', { dedupeKey: '' }],
+    ['an empty sequence key', { sequence: { key: '', position: '1' } }],
+    ['an empty sequence position', { sequence: { key: 'k', position: '' } }],
     ['a payload that is not a plain object', { payload: ['a'] as unknown as ScheduleTask['payload'] }],
   ])('refuses a task with %s (a bug in the caller)', async (_, overrides) => {
     await expect(inA(() => scheduler.schedule(task(overrides)))).rejects.toThrow(RangeError);

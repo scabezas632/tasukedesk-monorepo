@@ -43,6 +43,10 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
 - **Ritmo.** Cada publicación es una tarea del scheduler: aproximadamente 1 mensaje por segundo por canal (cada tarea
   que espera recibe su propio turno, así una ráfaga no despierta a todas a la vez) y, ante un `429`, una pausa hasta su
   `Retry-After`. El inbox del consumidor evita programar dos veces el mismo evento.
+- **Orden.** Las actualizaciones de un mismo ticket se publican de a una y en el orden en que ocurrieron sus eventos,
+  aunque venzan en el mismo instante: sus tareas forman una secuencia del scheduler y una no corre mientras otra anterior
+  de la secuencia siga pendiente o en curso (una que falló definitivamente deja pasar a la siguiente). Los tickets
+  distintos se publican en paralelo.
 - **Publicaciones sin respuesta.** Slack no tiene clave de idempotencia. Si `chat.postMessage` no responde a tiempo (o
   responde sin `ts`), el mensaje pudo publicarse igual. El mensaje padre lleva una marca (metadatos del mensaje con el id
   del ticket, que su enlace al panel ya muestra): la reclamación del hilo se conserva con ese instante y el siguiente

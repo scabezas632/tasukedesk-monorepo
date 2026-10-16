@@ -356,6 +356,79 @@ describe('ScheduledTaskRunner', () => {
     });
   });
 
+  // The updates of one Slack thread must post in the order they happened, even when they are due at the same instant and several lanes claim at once.
+  describe('sequences', () => {
+    const inSequence = (key: string, position: string, overrides: Partial<ScheduleTask> = {}, tenantId: TenantId = TEST_TENANT_ID) =>
+      due({ payload: { position }, sequence: { key, position }, ...overrides }, tenantId);
+
+    it('runs the tasks of one sequence one at a time and in their order, even when they are due together and were scheduled out of order', async () => {
+      const order: unknown[] = [];
+      let active = 0;
+      let peak = 0;
+      register(async (run) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        order.push(run.payload.position);
+        await new Promise((resolve) => setTimeout(resolve, 20)); // long enough for every other lane to claim beside it
+        active -= 1;
+        return TaskOutcome.completed();
+      });
+      for (const position of ['3', '2', '1']) await inSequence('thread:t-1', position);
+
+      expect(await makeRunner('worker-1', { concurrency: 4 }).runDue()).toBe(3);
+
+      expect(order).toEqual(['1', '2', '3']);
+      expect(peak).toBe(1);
+    });
+
+    it('keeps a later task of a sequence waiting while an earlier one is not done, without spending its attempts', async () => {
+      const order: unknown[] = [];
+      register((run) => Promise.resolve(void order.push(run.payload.position)).then(() => TaskOutcome.completed()));
+      await inSequence('thread:t-1', '1', { runAt: later(30_000) });
+      const second = await inSequence('thread:t-1', '2');
+
+      expect(await makeRunner().runDue()).toBe(0);
+      expect(await stored(second)).toMatchObject({ status: ScheduledTaskStatus.PENDING, attempts: 0, claimedBy: null, leaseUntil: null });
+
+      clock.advance({ seconds: 30 });
+      expect(await makeRunner().runDue()).toBe(2);
+      expect(order).toEqual(['1', '2']);
+    });
+
+    it('runs different sequences side by side, and a sequence of another tenant never holds one back', async () => {
+      let active = 0;
+      register(async () => {
+        active += 1;
+        // Each run holds until another runs beside it: two sequences that waited on each other would hang here.
+        await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(2), EVENTUALLY);
+        active -= 1;
+        return TaskOutcome.completed();
+      });
+      await inSequence('thread:t-1', '1');
+      await inSequence('thread:t-2', '1');
+      await inSequence('thread:t-3', '0', { runAt: later(30_000) }, OTHER_TENANT_ID);
+      await inSequence('thread:t-3', '1');
+      await inSequence('thread:t-3', '1', { runAt: later(30_000) }, OTHER_TENANT_ID);
+
+      expect(await makeRunner('worker-1', { concurrency: 3 }).runDue()).toBe(3);
+    });
+
+    it('lets the next task of a sequence run once an earlier one failed for good', async () => {
+      const order: unknown[] = [];
+      register((run) => {
+        order.push(run.payload.position);
+        return run.payload.position === '1' ? Promise.reject(new PermanentHandlerError('never', 'NEVER')) : Promise.resolve(TaskOutcome.completed());
+      });
+      await inSequence('thread:t-1', '2');
+      const first = await inSequence('thread:t-1', '1');
+
+      expect(await makeRunner().runDue()).toBe(2);
+
+      expect(order).toEqual(['1', '2']);
+      expect((await stored(first)).status).toBe(ScheduledTaskStatus.FAILED);
+    });
+  });
+
   it('tells a store that could not record the outcome apart from a failed run: the run is not counted as a failure nor retried by it', async () => {
     const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
     register(handle);

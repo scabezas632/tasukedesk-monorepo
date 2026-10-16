@@ -26,6 +26,9 @@ function assertTask(task: ScheduleTask): void {
   if (task.dedupeKey !== undefined && (task.dedupeKey.length === 0 || task.dedupeKey.length > MAX_DEDUPE_KEY_LENGTH)) {
     throw new RangeError(`A dedupe key has 1 to ${MAX_DEDUPE_KEY_LENGTH} characters`);
   }
+  if (task.sequence !== undefined && [task.sequence.key, task.sequence.position].some((part) => typeof part !== 'string' || part.length === 0 || part.length > MAX_DEDUPE_KEY_LENGTH)) {
+    throw new RangeError(`A sequence key and position have 1 to ${MAX_DEDUPE_KEY_LENGTH} characters`);
+  }
 }
 
 /**
@@ -65,6 +68,7 @@ export class MongoScheduler implements Scheduler {
       lastError: null,
       createdAt: this.clock.now(),
       finishedAt: null,
+      ...(task.sequence === undefined ? {} : { sequenceKey: task.sequence.key, sequencePosition: task.sequence.position }),
     };
     if (task.dedupeKey === undefined) {
       await this.tasks.create([doc]);

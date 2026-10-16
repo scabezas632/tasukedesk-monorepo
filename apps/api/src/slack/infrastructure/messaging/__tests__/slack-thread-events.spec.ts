@@ -12,8 +12,11 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const AT = new Date('2026-10-13T12:00:00.000Z');
+const EVENT = '00000000-0000-7000-8000-0000000000f1';
+/** The updates of one ticket's thread post in the order their events happened (event ids are UUIDv7), whatever instant they are due at. */
+const inThreadOrder = (index: number) => ({ key: `slack-thread:${TICKET}`, position: `${EVENT}.${String(index).padStart(4, '0')}` });
 const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
-  id: '00000000-0000-7000-8000-0000000000f1', type, schemaVersion: 1, occurredAt: AT, aggregateType: 'Ticket', aggregateId: TICKET, aggregateVersion: 2,
+  id: EVENT, type, schemaVersion: 1, occurredAt: AT, aggregateType: 'Ticket', aggregateId: TICKET, aggregateVersion: 2,
   tenantId: TEST_TENANT_ID, productId: PRODUCT, actor: { type: 'SYSTEM', id: 'test' }, correlationId: 'c', causationId: 'c', payload,
 });
 
@@ -39,7 +42,7 @@ describe('the Slack thread events', () => {
 
     await new SlackThreadEventsHandler(scheduler, () => true).handle(envelope(type, payload));
 
-    expect(scheduler.tasks).toEqual([{ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT }]);
+    expect(scheduler.tasks).toEqual([{ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT, sequence: inThreadOrder(0) }]);
   });
 
   // SP-18 (docs/06): an escalation opens the thread of the ticket in the channel of the team it reaches, and every step of it is told in the ticket's thread.
@@ -67,7 +70,7 @@ describe('the Slack thread events', () => {
   ])('schedules the posts of %s, with ids only', async (type, payload, updates) => {
     const scheduler = new RecordingScheduler();
     await new SlackThreadEventsHandler(scheduler, () => true).handle(escalationEnvelope(type, payload));
-    expect(scheduler.tasks).toEqual(updates.map((update) => ({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT })));
+    expect(scheduler.tasks).toEqual(updates.map((update, index) => ({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: update, runAt: AT, sequence: inThreadOrder(index) })));
   });
 
   it('subscribes to a reply on its delivery, never on its scheduling (golden rule 4)', () => {

@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
-import type { Scheduler } from '../../../shared/application/scheduler.js';
+import type { Scheduler, TaskSequence } from '../../../shared/application/scheduler.js';
 import type { SlackThreadUpdate } from '../../application/post-slack-thread-update.js';
 import type { EscalationStep } from '../../application/ports/slack-threads.js';
 
@@ -59,6 +59,16 @@ function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThre
     { kind: 'ESCALATION', ticketId, escalationId, event: ESCALATION_EVENTS[type] },
   ]);
 }
+
+/**
+ * The updates of one ticket's thread post one at a time, in the order their events happened, whatever instant they are due at (two in the same instant
+ * would otherwise race for the channel's slot): the event id is a UUIDv7, so its text sorts by when it was recorded, and the index orders the updates of
+ * one event. The key is the ticket: every thread of a ticket (product, triage and team channels) keeps that one order.
+ */
+const inThreadOrder = (event: EventEnvelope, update: SlackThreadUpdate, index: number): TaskSequence => ({
+  key: `slack-thread:${update.ticketId}`,
+  position: `${event.id}.${String(index).padStart(4, '0')}`,
+});
 
 const parse = <T extends ThreadEvent>(type: T, payload: unknown): z.infer<(typeof ticketingEventSchemas)[T]> => {
   const parsed = (ticketingEventSchemas[type] as z.ZodType).safeParse(payload);
@@ -119,6 +129,8 @@ export class SlackThreadEventsHandler implements EventHandler {
   async handle(event: EventEnvelope): Promise<void> {
     if (!this.connected()) return;
     const updates = event.type === NOTE_ADDED ? noteUpdatesOf(event.payload) : isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
-    for (const update of updates) await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...update }, runAt: event.occurredAt });
+    for (const [index, update] of updates.entries()) {
+      await this.scheduler.schedule({ type: POST_SLACK_THREAD_UPDATE_TASK, payload: { ...update }, runAt: event.occurredAt, sequence: inThreadOrder(event, update, index) });
+    }
   }
 }

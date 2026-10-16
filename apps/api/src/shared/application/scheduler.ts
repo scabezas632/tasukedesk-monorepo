@@ -15,6 +15,18 @@ export interface ScheduleTask {
    * there changes nothing and answers that one. A key is free again once its task completes, fails or is cancelled.
    */
   readonly dedupeKey?: string;
+  /** Work that must happen in order (the updates of one Slack thread): see `TaskSequence`. */
+  readonly sequence?: TaskSequence;
+}
+
+/**
+ * The tasks of one sequence in the tenant run one at a time, in the order of their `position` (compared as text, so a caller pads numbers or uses
+ * time-ordered ids such as UUIDv7): a task is not run while a task of its sequence with a smaller position is pending or running, whatever their `runAt`.
+ * One that failed for good, completed or was cancelled no longer holds the next back. Tasks of different sequences still run side by side.
+ */
+export interface TaskSequence {
+  readonly key: string;
+  readonly position: string;
 }
 
 export interface ScheduledTaskRef {

@@ -125,6 +125,8 @@ function isReadable(outcome: unknown): outcome is TaskOutcome {
  *   attempt, a tenant the directory does not know and a task outside its tenant's location fail at once. A directory that cannot answer for now pauses
  *   the task without spending an attempt. A store that cannot record an outcome leaves the claim to its lease. `FAILED` is kept and never retried.
  * - Concurrency: up to `concurrency` runs at once, each lane claiming its next task as soon as it is free.
+ * - Sequences (`TaskSequence`): a claimed task whose sequence has an earlier task still pending or running is given back untouched (its attempt returned)
+ *   and not claimed again in the pass until a run ends; so the tasks of one sequence run one at a time and in order, and other sequences run beside them.
  * - Shutdown: `stop()` stops claiming, waits up to `shutdownGraceMs` for the runs in flight, then gives the lease of each one still running back (`PENDING`,
  *   due now, its attempt returned) so another runner takes it at once instead of after the lease.
  * - Logs: task id, type, attempt and the error's name and code; never the payload (golden rule 7).
@@ -184,10 +186,12 @@ export class ScheduledTaskRunner {
   async runDue(): Promise<number> {
     const locations = await this.locations.all();
     const unavailable = new Set<string>(); // a location that failed is not asked again in this pass (one log line, not one per lane)
+    // Tasks held back by an earlier task of their sequence: not claimed again in this pass until a run ends (which may be the one they wait for).
+    const held: HeldBack = { runsEnded: 0, tasks: new Map() };
     let claimed = 0;
     const lane = async (): Promise<void> => {
       while (this.accepting) {
-        const next = await this.claimAny(locations, unavailable);
+        const next = await this.claimAny(locations, unavailable, held);
         if (next === undefined) return;
         claimed += 1;
         try {
@@ -195,6 +199,8 @@ export class ScheduledTaskRunner {
         } catch (error) {
           // The store failed while recording an outcome: the lease runs out and the task runs again.
           this.logger.error(`scheduled_task_record_failed taskId=${idOf(next.doc)} type=${typeOf(next.doc)} attempt=${next.doc.attempts} ${describeError(error)}`);
+        } finally {
+          held.runsEnded += 1;
         }
       }
     };
@@ -228,7 +234,7 @@ export class ScheduledTaskRunner {
   }
 
   /** The next due task of any location, starting from a different one each time. */
-  private async claimAny(locations: readonly string[], unavailable: Set<string>): Promise<Claimed | undefined> {
+  private async claimAny(locations: readonly string[], unavailable: Set<string>, held: HeldBack): Promise<Claimed | undefined> {
     const start = this.cursor;
     this.cursor = (this.cursor + 1) % Math.max(1, locations.length);
     for (let offset = 0; offset < locations.length; offset += 1) {
@@ -236,8 +242,13 @@ export class ScheduledTaskRunner {
       if (location === undefined || unavailable.has(location)) continue;
       try {
         const tasks = await this.locations.tasksAt(location);
-        const doc = await this.claimNext(tasks);
-        if (doc !== null) return { location, tasks, doc };
+        for (let doc = await this.claimNext(tasks, held); doc !== null; doc = await this.claimNext(tasks, held)) {
+          // Counted before the check: a run that ends while it is asked may be the one it waits for, so the task stays claimable then.
+          const runsEnded = held.runsEnded;
+          if (!(await this.heldBack(tasks, doc))) return { location, tasks, doc };
+          await this.giveBack(tasks, doc);
+          held.tasks.set(idOf(doc), { id: doc._id, runsEnded });
+        }
       } catch (error) {
         if (!unavailable.has(location)) this.logger.error(`scheduler_location_failed ${describeError(error)}`);
         unavailable.add(location);
@@ -246,15 +257,39 @@ export class ScheduledTaskRunner {
     return undefined;
   }
 
-  private claimNext(tasks: Model<ScheduledTaskDoc>): Promise<ScheduledTaskDoc | null> {
+  private claimNext(tasks: Model<ScheduledTaskDoc>, held: HeldBack): Promise<ScheduledTaskDoc | null> {
     const now = this.clock.now();
+    const due = { $or: [{ status: ScheduledTaskStatus.PENDING, runAt: { $lte: now } }, { status: ScheduledTaskStatus.RUNNING, leaseUntil: { $lte: now } }] };
+    const waiting = [...held.tasks.values()].filter((task) => task.runsEnded === held.runsEnded).map((task) => task.id);
     return tasks
       .findOneAndUpdate(
-        { $or: [{ status: ScheduledTaskStatus.PENDING, runAt: { $lte: now } }, { status: ScheduledTaskStatus.RUNNING, leaseUntil: { $lte: now } }] },
+        waiting.length === 0 ? due : { ...due, _id: { $nin: waiting } },
         { $set: { status: ScheduledTaskStatus.RUNNING, claimedBy: this.options.workerId, leaseUntil: this.leaseFrom(now) }, $inc: { attempts: 1 } },
         { sort: { runAt: 1 }, returnDocument: 'after', lean: true },
       )
       .exec();
+  }
+
+  /**
+   * Is an earlier task of its sequence (`TaskSequence`) still pending or running? Asked after the claim, so two lanes that claim the tasks of one sequence at
+   * once both see the other: only the earliest runs. The answer can only turn from yes to no (an earlier task ends; none is scheduled before one that ran).
+   */
+  private async heldBack(tasks: Model<ScheduledTaskDoc>, doc: ScheduledTaskDoc): Promise<boolean> {
+    if (doc.sequenceKey === undefined || doc.sequencePosition === undefined) return false;
+    const earlier = await tasks
+      .exists({
+        tenantId: doc.tenantId,
+        sequenceKey: doc.sequenceKey,
+        sequencePosition: { $lt: doc.sequencePosition },
+        status: { $in: [ScheduledTaskStatus.PENDING, ScheduledTaskStatus.RUNNING] },
+      })
+      .exec();
+    return earlier !== null;
+  }
+
+  /** A task held back by its sequence goes back as it was (pending, same `runAt`, its attempt returned): it waits, it did not run. */
+  private async giveBack(tasks: Model<ScheduledTaskDoc>, doc: ScheduledTaskDoc): Promise<void> {
+    await tasks.updateOne(this.mine(doc), { $set: { status: ScheduledTaskStatus.PENDING, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1 } }).exec();
   }
 
   private async execute(claimed: Claimed): Promise<void> {
@@ -404,6 +439,15 @@ export class ScheduledTaskRunner {
 }
 
 const idOf = (doc: ScheduledTaskDoc): string => fromBinary(doc._id);
+
+/**
+ * The tasks a pass of `runDue` found held back by their sequence, by id, each with how many runs of the pass had ended when it was checked: it is not claimed
+ * again in the pass until another run ends.
+ */
+interface HeldBack {
+  runsEnded: number;
+  readonly tasks: Map<string, { readonly id: ScheduledTaskDoc['_id']; readonly runsEnded: number }>;
+}
 
 /** A stored type is untrusted: it is logged only when it has the shape of a task type. */
 const typeOf = (doc: ScheduledTaskDoc): string => (isTaskType(doc.type) ? doc.type : 'unknown');
