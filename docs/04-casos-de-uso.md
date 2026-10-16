@@ -74,7 +74,7 @@ superior y filas para los niveles que difieren, todas en minutos hábiles entero
 valores por defecto de ADR-0058 §8 en la zona elegida al crearlo, y uno anterior a ADR-0058 se lee apagado; un calendario que no se sostiene
 (zona desconocida o un desfase fijo como `+03:00` en vez de una zona IANA, hora inválida, intervalos vacíos o superpuestos, semana sin horario, feriado que no es una fecha) o un nivel repetido se
 rechaza con 422 `INVALID_SLA_SETTINGS`, que nombra el campo y el tipo de problema, nunca el valor; lo leen todos los agentes con rol en el
-producto (ADR-0038) y lo cambia el `PRODUCT_ADMIN` (ADR-0017); evento `products.sla-configured` sin su contenido); reglas de notificación a Slack (evento → canal, con
+producto (ADR-0038) y lo cambia el `PRODUCT_ADMIN` (ADR-0017); evento `products.sla-configured` sin su contenido); las políticas de SLA, **Pendiente (ADR-0060)**, aceptado y todavía sin implementar: listar, crear, editar y borrar las políticas de un producto y marcar la por defecto (`ListSlaPolicies`, `CreateSlaPolicy`, `UpdateSlaPolicy`, `DeleteSlaPolicy`), y asignar una empresa a una política del producto o quitarle la asignación (`AssignCompanySlaPolicy`), todo del `PRODUCT_ADMIN` y leído por los miembros del producto (ADR-0038); reglas de notificación a Slack (evento → canal, con
 excepciones por prioridad/tema, canales marcados `external`); fuentes de ingreso
 (casillas de correo, claves de widget); respuestas al cliente (`ConfigureReplySettings`, `GET`/`PUT /v1/products/:productId/reply-settings`,
 ADR-0048 §8: la ventana de envío diferido en segundos enteros de 0 a 60, 10 por defecto; el nombre del remitente, `AGENT_AND_PRODUCT` por

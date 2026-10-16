@@ -5,6 +5,8 @@
 - Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§8: un ticket
   recibe reloj solo si se creó con el SLA ya activado, también al llegar por triage; las metas quedan fijas en cada reloj
   y el calendario aplica al tiempo que falta)
+- Modificada por: [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§1 y §6: las metas del cliente y por nivel pasan a
+  ser de una política de SLA del producto, elegida por la empresa del ticket)
 - Implementa y modifica a: [ADR-0019](0019-sla-por-nivel.md) (el calendario y los relojes dejan de ser de la Fase 4; la
   pausa en `ON_HOLD` queda desactivada por defecto)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la primera respuesta se mide al envío real),
@@ -35,6 +37,9 @@ las reglas de detalle del punto 8 al aceptar este ADR (2026-10-15).
 - Dos metas por **producto × prioridad**: **primera respuesta** y **resolución**.
 - Un producto nuevo nace con valores por defecto para las cuatro prioridades (punto 8); el
   `PRODUCT_ADMIN` los cambia.
+> Modificado por [ADR-0060](0060-politicas-de-sla-por-empresa.md): las metas del cliente son de una
+> política de SLA del producto; cada empresa puede tener una asignada por producto y las demás usan la política por
+> defecto.
 
 ### 2. Reloj: horario laboral y feriados por producto
 - Cada producto tiene un **calendario**: una zona horaria IANA (por ejemplo, `America/Santiago`), un horario semanal
@@ -96,6 +101,9 @@ las reglas de detalle del punto 8 al aceptar este ADR (2026-10-15).
 - Avisos: en riesgo y vencida, a quien la tomó o, si nadie la tomó, a los miembros con rol `SUPERVISOR` o superior del
   equipo destino. Tipos nuevos: `ESCALATION_SLA_AT_RISK` y `ESCALATION_SLA_BREACHED`, con las mismas reglas de
   agenda, cancelación y contenido que el punto 5.
+> Modificado por [ADR-0060](0060-politicas-de-sla-por-empresa.md): las metas por nivel son de una
+> política de SLA del producto (producto × política × nivel × prioridad), elegida con la empresa del ticket al empezar el
+> tramo.
 
 ### 7. Reglas de oro
 - **4:** la primera respuesta se cumple con `ReplyDelivered`, nunca al agendar la respuesta (ADR-0008). El acuse de

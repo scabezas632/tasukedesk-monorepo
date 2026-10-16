@@ -5,6 +5,8 @@
 - Modifica a: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (§8: «Ticket que llega por triage» y «Cambios de
   configuración»), [ADR-0024](0024-descarte-de-tickets.md) (§3 y sus consecuencias: el tiempo descartado deja de contar
   para el SLA)
+- Modificada por: [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§2: el cambio de empresa de un ticket
+  abierto también recalcula sus relojes y los de sus derivaciones abiertas, como el cambio de prioridad)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (planificador en MongoDB),
   [ADR-0018](0018-triage-y-numeracion.md) (el reloj cuenta desde la creación del ticket),
   [ADR-0019](0019-sla-por-nivel.md) (metas del cliente y metas por nivel),
@@ -55,6 +57,9 @@ El dueño del producto tomó las cuatro decisiones de este ADR de forma explíci
   reloj nuevo: toma las metas vigentes en ese momento.
 - Reemplaza la primera mitad del punto 8 de ADR-0058, «Cambios de configuración» («un reloj en curso usa las metas
   vigentes al recalcular»).
+> Modificado por [ADR-0060](0060-politicas-de-sla-por-empresa.md): las metas salen de la política de SLA
+> de la empresa del ticket; un cambio de empresa de un ticket abierto es otra excepción que recalcula sus relojes y los de
+> sus derivaciones abiertas con la política de la nueva empresa para la prioridad actual.
 
 ### 3. El calendario aplica al tiempo que falta
 - Un cambio de zona horaria, de horario semanal o de feriados del producto aplica a **todos los relojes en curso** de
