@@ -30,6 +30,13 @@ export interface EscalationDoc extends VersionedDoc {
   /** `null`, never absent, while the escalation is open. */
   closure: { kind: string; by: Binary; at: Date; pii: { text: string } } | null;
   pii: { reason: string; summary: string };
+  /** ADR-0058 §8: the product's SLA was off at the last save or walk, so the clocks give no due key. Absent on an escalation stored before it: not suspended. */
+  levelSlaSuspended?: boolean;
+  /**
+   * The order of the queues (product decision of 2026-10-16, `levelSlaDueKeyOf`): the nearest due instant of a running level clock of the current leg, or
+   * `NO_LEVEL_SLA_DUE`. Derived on every save; absent on an escalation stored before it.
+   */
+  levelSlaDueKey?: Date;
 }
 
 /** One level clock of a leg, as `SlaClockSnapshot` (ADR-0058 §6). */
@@ -143,6 +150,8 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     notes: { type: [NoteSchema], default: [] },
     closure: { type: ClosureSchema, required: false, default: null },
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
+    levelSlaSuspended: { type: Boolean, required: false, default: false },
+    levelSlaDueKey: { type: Date, required: false },
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -150,9 +159,10 @@ export const EscalationSchema = new Schema<EscalationDoc>(
 // Every index starts with the tenant (ADR-0030: the chokepoint adds it to every query).
 // The escalations of a ticket, oldest first (`findByTicket`), which is also what the open-escalations reader asks (golden rule 6, ADR-0053 §4).
 EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
-// The queue of a team: the escalations whose current leg is at it, by state, newest first (keyset on the id), so a page reads in order and stops at the limit.
-EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, _id: -1 });
-// ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group oldest first.
-EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, _id: 1 });
+// The queue of a team: the escalations whose current leg is at it, by state, the nearest due of a running level clock first, then newest first (keyset on
+// the due key and the id), so a page reads in order and stops at the limit.
+EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
+// ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
+EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
 // ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });

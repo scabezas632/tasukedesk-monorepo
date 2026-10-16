@@ -6,9 +6,10 @@ import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
-import type { EscalationQueueReader } from '../../../application/ports/escalation-queue.reader.js';
+import type { EscalationQueueReader, HelpDeskPagePosition } from '../../../application/ports/escalation-queue.reader.js';
 import { Escalation, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 import type { EscalationRepository } from '../../../domain/escalation.repository.js';
+import { NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
 
 export interface EscalationRepositoryWorld {
   readonly repository: EscalationRepository;
@@ -24,6 +25,8 @@ const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, l
 const DEV = { id: '00000000-0000-7000-8000-0000000000c4', productId: PRODUCT, level: 3 };
 const HELPER = '00000000-0000-7000-8000-00000000a001';
 const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+/** Every minute counts: a clock started at the opening is due `target` minutes after it. */
+const EVERY_MINUTE = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
 
 /** The suite both the in-memory and the Mongo stores must pass (tdd-workflow, contract tests). */
 export function escalationRepositoryContract(make: () => Promise<EscalationRepositoryWorld>): void {
@@ -158,17 +161,17 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(page.map((row) => row.id)).toEqual([b.id, a.id]);
       expect(page[0]).toEqual({
         id: b.id, productId: PRODUCT, ticketIds: [OTHER_TICKET], ownerTeamId: HELP_DESK, state: 'IN_PROGRESS', teamId: TECH.id, level: 2, takerId: SPECIALIST, redirectCount: 0,
-        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null,
+        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null, levelSlaDueKey: NO_LEVEL_SLA_DUE,
       });
-      expect((await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: b.id })).map((row) => row.id)).toEqual([a.id]);
+      expect((await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id } })).map((row) => row.id)).toEqual([a.id]);
       expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);
       expect((await world.queue.page({ teamId: DEV.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).map((row) => [row.id, row.level, row.redirectCount])).toEqual([[c.id, 3, 1]]);
       expect(await inTenant(OTHER_TENANT_ID, () => world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined }))).toEqual([]);
 
       // Ids in any spelling of the same UUID read the same page; text that is no UUID reads nothing (never a fault).
-      expect((await world.queue.page({ teamId: TECH.id.toUpperCase(), states: OPEN_ESCALATION_STATES, limit: 5, after: b.id.toUpperCase() })).map((row) => row.id)).toEqual([a.id]);
+      expect((await world.queue.page({ teamId: TECH.id.toUpperCase(), states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id.toUpperCase() } })).map((row) => row.id)).toEqual([a.id]);
       expect(await world.queue.page({ teamId: 'not-a-uuid', states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).toEqual([]);
-      expect(await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: 'not-a-uuid' })).toEqual([]);
+      expect(await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: 'not-a-uuid' } })).toEqual([]);
     });
 
     // ADR-0056 §5: the open escalations of a help desk's tickets, those waiting for it first, then the others, the oldest first in each group.
@@ -183,12 +186,110 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
 
       expect(ids(await page({}))).toEqual([b.id, a.id, c.id]);
       expect(ids(await page({ limit: 1 }))).toEqual([b.id, a.id]);
-      expect(ids(await page({ after: { awaiting: true, id: b.id } }))).toEqual([a.id, c.id]);
-      expect(ids(await page({ after: { awaiting: false, id: a.id } }))).toEqual([c.id]);
+      expect(ids(await page({ after: { awaiting: true, dueKey: NO_LEVEL_SLA_DUE, id: b.id } }))).toEqual([a.id, c.id]);
+      expect(ids(await page({ after: { awaiting: false, dueKey: NO_LEVEL_SLA_DUE, id: a.id } }))).toEqual([c.id]);
       expect(ids(await page({ ticketIds: [TICKET] }))).toEqual([a.id, c.id]);
       expect(await page({ ticketIds: [] })).toEqual([]);
       expect(await page({ ownerTeamIds: [TECH.id] })).toEqual([]);
       expect(await inTenant(OTHER_TENANT_ID, () => page({}))).toEqual([]);
+    });
+
+    describe('the order by SLA urgency (product decision of 2026-10-16)', () => {
+      /** Opened at the same instant: a clock to take of `takeMinutes` is due that many minutes after the opening. */
+      const withTake = (takeMinutes: number, ticketId = TICKET): Escalation => {
+        const escalation = anEscalation(ticketId);
+        escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+        return escalation;
+      };
+      /** In the order of opening (UUIDv7): two clocks due at the same instant, rows without a running clock among them, one suspended (the SLA off). */
+      const seed = async () => {
+        const a = withTake(120);
+        const b = anEscalation();
+        const c = withTake(60);
+        const d = withTake(120);
+        const e = anEscalation(OTHER_TICKET);
+        const f = withTake(30);
+        expect(f.followLevelSlaSwitch(false)).toBe(true);
+        const g = withTake(10); // taken (its time to take met), then waiting for information (its time to resolve paused): no clock runs
+        expectOk(g.take(ctxOf(SPECIALIST)));
+        expectOk(g.requestInformation('Which card?', ctxOf(SPECIALIST)));
+        g.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+        for (const escalation of [a, b, c, d, e, f, g]) await saved(escalation);
+        return { a: a.id, b: b.id, c: c.id, d: d.id, e: e.id, f: f.id, g: g.id };
+      };
+      const walk = async (read: (after: { dueKey: Date; id: string; awaiting: boolean } | undefined) => Promise<readonly { id: string; levelSlaDueKey: Date; state: string }[]>): Promise<string[]> => {
+        const seen: string[] = [];
+        let after: { dueKey: Date; id: string; awaiting: boolean } | undefined;
+        for (let pages = 0; pages < 20; pages += 1) {
+          const rows = await read(after);
+          const [row] = rows;
+          if (row === undefined) return seen;
+          seen.push(row.id);
+          if (rows.length < 2) return seen;
+          after = { dueKey: row.levelSlaDueKey, id: row.id, awaiting: row.state === 'AWAITING_INFORMATION' };
+        }
+        throw new Error('the pages never ended');
+      };
+
+      it('puts the queue of a team by the nearest running due first, the newest first on a tie, and those without one last, newest first', async () => {
+        const { a, b, c, d, e, f, g } = await seed();
+        const rows = await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
+        expect(rows.map((row) => row.id)).toEqual([c, d, a, g, f, e, b]);
+        const opened = (await world.repository.findById(c)).unwrap().toSnapshot().openedAt.getTime();
+        expect(rows.map((row) => row.levelSlaDueKey)).toEqual([60, 120, 120].map((m) => new Date(opened + m * 60_000)).concat([NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE]));
+        // a page at a time, one row each, keyed on (due key, id): every row once, in the same order, across the tie and into the rows without a clock
+        expect(await walk((after) => world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 1, after }))).toEqual([c, d, a, g, f, e, b]);
+        expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 10, after: undefined })).map((row) => row.id)).toEqual([c, d, a, f, e, b]);
+      });
+
+      it('puts each group of a help desk by the nearest running due first, the oldest first on a tie, and those without one last, oldest first', async () => {
+        const { a, b, c, d, e, f, g } = await seed();
+        const page = (limit: number, after: HelpDeskPagePosition | undefined) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, limit, after });
+        expect((await page(10, undefined)).map((row) => row.id)).toEqual([g, c, a, d, b, e, f]);
+        expect(await walk((after) => page(1, after))).toEqual([g, c, a, d, b, e, f]);
+        expect((await world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: [OTHER_TICKET], limit: 10, after: undefined })).map((row) => row.id)).toEqual([e]);
+      });
+
+      it('rewrites the due key on the save that changes the clocks or follows the SLA switch', async () => {
+        const { c, f } = await seed();
+        const taken = (await world.repository.findById(c)).unwrap();
+        expectOk(taken.take(ctxOf(SPECIALIST)));
+        taken.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+        await saved(taken);
+        const back = (await world.repository.findById(f)).unwrap();
+        expect(back.followLevelSlaSwitch(true)).toBe(true);
+        await saved(back);
+        const rows = await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
+        const keyOf = (id: string) => rows.find((row) => row.id === id)?.levelSlaDueKey;
+        expect(keyOf(c)).toEqual(taken.levelSla?.resolve.dueAt); // its time to resolve now
+        expect(keyOf(f)).toEqual(back.levelSla?.take.dueAt);
+        expect(rows[0]?.id).toBe(f); // 30 minutes: the nearest now
+      });
+    });
+  });
+
+  describe('the SLA switch walk (ADR-0058 §8)', () => {
+    it('finds the open escalations of a product with clocks that do not follow the switch, in id order after a cursor', async () => {
+      const withClocks = (act: (escalation: Escalation) => void = () => undefined): Escalation => {
+        const escalation = anEscalation();
+        escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+        act(escalation);
+        return escalation;
+      };
+      const running = [withClocks(), withClocks()];
+      const suspended = withClocks((escalation) => escalation.followLevelSlaSwitch(false));
+      const closed = withClocks((escalation) => expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST))));
+      for (const escalation of [...running, suspended, closed, anEscalation()]) await saved(escalation); // the last one has no clocks
+      const [first, second] = running.map((escalation) => escalation.id).sort();
+
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10)).toEqual([first, second]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 1)).toEqual([first]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10, first)).toEqual([second]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, true, 10)).toEqual([suspended.id]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending('00000000-0000-7000-8000-0000000000ab', false, 10)).toEqual([]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending('not-an-id', false, 10)).toEqual([]);
+      expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10, 'not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10))).toEqual([]);
     });
   });
 }

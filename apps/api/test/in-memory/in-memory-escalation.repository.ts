@@ -1,7 +1,7 @@
-import { Escalation } from '../../src/escalations/domain/escalation.js';
+import { Escalation, isOpenEscalationState, levelSlaDueKeyOf } from '../../src/escalations/domain/escalation.js';
 import type { EscalationSnapshot } from '../../src/escalations/domain/escalation.js';
 import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage } from '../../src/escalations/application/ports/escalation-queue.reader.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -25,7 +25,20 @@ export const queueRowOf = (snapshot: EscalationSnapshot): EscalationQueueRow => 
     openedAt: snapshot.openedAt,
     legStartedAt: leg.startedAt,
     levelSla: leg.sla,
+    levelSlaDueKey: levelSlaDueKeyOf(snapshot),
   };
+};
+
+/** The queues' order on the due key, the nearest first, then the id in `direction` (`-1`: newest first), as the store's keyset reads it. */
+const byDueKey =
+  (direction: 1 | -1) =>
+  (a: EscalationQueueRow, b: EscalationQueueRow): number =>
+    a.levelSlaDueKey.getTime() - b.levelSlaDueKey.getTime() || direction * a.id.localeCompare(b.id);
+
+/** Whether the row comes after `after` in that order. */
+const isAfter = (row: EscalationQueueRow, after: QueuePosition, direction: 1 | -1): boolean => {
+  const [due, last] = [row.levelSlaDueKey.getTime(), after.dueKey.getTime()];
+  return due > last || (due === last && direction * row.id.localeCompare(after.id) > 0);
 };
 
 /** Same contract as the Mongo repository and queue reader, in the tenant of the test context (ADR-0030). */
@@ -67,15 +80,29 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     return Promise.resolve(ids.slice(0, limit));
   }
 
+  findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
+    const pending = (row: EscalationSnapshot): boolean => isOpenEscalationState(row.state) && row.legs.some((leg) => leg.sla !== null) && row.levelSlaSuspended === enabled;
+    const ids = this.rows
+      .values()
+      .filter((row) => row.productId === id && (after === undefined || row.id > after) && pending(row))
+      .map((row) => row.id)
+      .sort();
+    return Promise.resolve(ids.slice(0, limit));
+  }
+
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
     const teamId = canonicalUuid(query.teamId);
-    const after = query.after === undefined ? undefined : canonicalUuid(query.after);
-    if (teamId === undefined || (query.after !== undefined && after === undefined)) return Promise.resolve([]);
+    const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
+    if (teamId === undefined || (query.after !== undefined && afterId === undefined)) return Promise.resolve([]);
+    const after = query.after === undefined || afterId === undefined ? undefined : { dueKey: query.after.dueKey, id: afterId };
     const rows = this.rows
       .values()
       .map(queueRowOf)
-      .filter((row) => row.teamId === teamId && query.states.includes(row.state) && (after === undefined || row.id < after))
-      .sort((a, b) => b.id.localeCompare(a.id));
+      .filter((row) => row.teamId === teamId && query.states.includes(row.state) && (after === undefined || isAfter(row, after, -1)))
+      .sort(byDueKey(-1));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 
@@ -87,8 +114,8 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
       .map(queueRowOf)
       .filter((row) => query.ownerTeamIds.includes(row.ownerTeamId) && ['AWAITING_INFORMATION', 'PENDING', 'IN_PROGRESS'].includes(row.state))
       .filter((row) => query.ticketIds === undefined || row.ticketIds.some((id) => query.ticketIds?.includes(id)))
-      .filter((row) => query.after === undefined || rank(row) > afterRank || (rank(row) === afterRank && row.id > query.after.id))
-      .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+      .filter((row) => query.after === undefined || rank(row) > afterRank || (rank(row) === afterRank && isAfter(row, query.after, 1)))
+      .sort((a, b) => rank(a) - rank(b) || byDueKey(1)(a, b));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 

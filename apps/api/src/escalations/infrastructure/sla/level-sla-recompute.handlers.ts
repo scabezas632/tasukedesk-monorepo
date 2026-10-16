@@ -15,7 +15,8 @@ const PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 
 /**
  * ADR-0059 §3 for the level clocks: `products.sla-configured` schedules the recompute of the product's running level clocks, the escalations' own task (ticketing
- * schedules its own for the ticket clocks). The task does nothing when the calendar did not change. Scheduling joins the inbox transaction of this consumer.
+ * schedules its own for the ticket clocks), which also makes the open escalations follow the SLA switch (ADR-0058 §8: their due key in the queues). The task
+ * does nothing when neither the calendar nor the switch changed. Scheduling joins the inbox transaction of this consumer.
  */
 export class LevelSlaCalendarHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */

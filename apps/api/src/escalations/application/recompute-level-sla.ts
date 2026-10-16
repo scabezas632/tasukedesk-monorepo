@@ -98,6 +98,9 @@ const PAGE_SIZE = 100;
 const MAX_ROUNDS = 3;
 
 /**
+ * ADR-0058 §8: first, every open escalation of the product whose level clocks do not follow its SLA switch yet follows it (`followLevelSlaSwitch`: while the
+ * SLA is off the clocks give the queues no due key), so turning the SLA off or on rewrites the order of the queues for the escalations nobody touches.
+ *
  * ADR-0059 §3 for the level clocks (ADR-0058 §6): after a change of a product's calendar, every level clock of its open escalations that has been running since
  * before the change counts the time still to run with the new calendar from now; the time it counted is kept. Run by the scheduler task
  * `escalations.recompute-level-sla-due` (one per product at a time), which `products.sla-configured` schedules, the same way ticketing recomputes its clocks.
@@ -110,7 +113,7 @@ export class RecomputeLevelSlaDueInstants {
   constructor(private readonly deps: RecomputeLevelSlaDueInstantsDeps) {}
 
   async execute(command: RecomputeLevelSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
-    let rescheduled = 0;
+    let rescheduled = await this.switchAll(command);
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
       if (terms === undefined) return { rescheduled, complete: true };
@@ -119,6 +122,24 @@ export class RecomputeLevelSlaDueInstants {
       if (now !== undefined && lastCalendarChangeOf(now.calendarHistory)?.getTime() === lastCalendarChangeOf(terms.calendarHistory)?.getTime()) return { rescheduled, complete: true };
     }
     return { rescheduled, complete: false };
+  }
+
+  /** Idempotent: an escalation that follows the switch already is not answered by the store again. The switch moves no clock, so no notice moves. */
+  private async switchAll(command: RecomputeLevelSlaDueInstantsCommand): Promise<number> {
+    const found = await this.deps.terms.termsOf(command.productId);
+    if (found.isNone()) return 0;
+    const { enabled } = found.unwrap();
+    let switched = 0;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.escalations.findIdsWithLevelSlaSwitchPending(command.productId, enabled, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return switched;
+      for (const id of ids) {
+        const changed = await changeEscalation(this.deps, command.tenantId, 'sla-switch', id, (escalation) => Promise.resolve(escalation.followLevelSlaSwitch(enabled)));
+        if (changed) switched += 1;
+      }
+      after = ids.at(-1);
+    }
   }
 
   private async termsWithChange(productId: string): Promise<LevelSlaTerms | undefined> {

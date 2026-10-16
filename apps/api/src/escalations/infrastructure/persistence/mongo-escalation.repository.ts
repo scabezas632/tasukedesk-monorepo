@@ -6,15 +6,53 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage } from '../../application/ports/escalation-queue.reader.js';
+import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../application/ports/escalation-queue.reader.js';
 import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
+import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import { legSlaOf, toAggregate, toDocument } from './escalation.mapper.js';
 import type { EscalationDoc } from './escalation.schema.js';
 
 /** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
-const QUEUE_PROJECTION = { productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1, 'legs.sla': 1 } as const;
+export const QUEUE_PROJECTION = {
+  productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, levelSlaDueKey: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1, 'legs.sla': 1,
+} as const;
+
+/** The queue of a team (product decision of 2026-10-16): the nearest due instant of a running level clock first, then newest first. */
+export const TEAM_QUEUE_SORT = { levelSlaDueKey: 1, _id: -1 } as const;
+/** Each group of «Mis derivaciones» (ADR-0056 §5): the nearest due instant first, then oldest first. */
+export const HELP_DESK_QUEUE_SORT = { levelSlaDueKey: 1, _id: 1 } as const;
+
+/** The rows after `after` in the order of the due key (ascending) and then the id (`-1`: descending), as an exact keyset: a tie on the key goes on by the id. */
+function afterPosition(after: QueuePosition & { readonly canonicalId: string }, direction: 1 | -1): Record<string, unknown> {
+  const id = toBinary(after.canonicalId);
+  return { $or: [{ levelSlaDueKey: { $gt: after.dueKey } }, { levelSlaDueKey: after.dueKey, _id: direction === 1 ? { $gt: id } : { $lt: id } }] };
+}
+
+/** What the queue of a team asks the store; `undefined` when an id is not one (BSON UUIDs would throw on it). Exported for the plan tests. */
+export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
+  // Any spelling of a UUID reads the same page; text that is none reads nothing.
+  const teamId = canonicalUuid(query.teamId);
+  const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
+  if (teamId === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  return {
+    teamId: toBinary(teamId),
+    state: { $in: [...query.states] },
+    ...(query.after === undefined || afterId === undefined ? {} : afterPosition({ ...query.after, canonicalId: afterId }, -1)),
+  };
+}
+
+/** What one group of «Mis derivaciones» asks the store, after `after` when it ended in this group. Exported for the plan tests. */
+export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTeamIds' | 'ticketIds'>, states: readonly EscalationState[], after: QueuePosition | undefined): Record<string, unknown> {
+  const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+  return {
+    ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) },
+    ...(query.ticketIds === undefined ? {} : { ticketIds: { $in: query.ticketIds.map(toBinary) } }),
+    state: { $in: [...states] },
+    ...(after === undefined || afterId === undefined ? {} : afterPosition({ ...after, canonicalId: afterId }, 1)),
+  };
+}
 
 function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueueRow {
   const leg = doc.legs[doc.legs.length - 1];
@@ -32,6 +70,7 @@ function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueue
     openedAt: doc.openedAt,
     legStartedAt: leg.startedAt,
     levelSla: legSlaOf(fromBinary(doc._id), leg.sla, unreadable),
+    levelSlaDueKey: doc.levelSlaDueKey ?? NO_LEVEL_SLA_DUE,
   };
 }
 
@@ -83,37 +122,43 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     return docs.map((doc) => fromBinary(doc._id));
   }
 
+  async findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    // An escalation stored before the switch has no `levelSlaSuspended`: it is not suspended. The product's open escalations in id order, as the calendar walk.
+    const filter = {
+      productId: toBinary(id),
+      state: { $in: [...OPEN_ESCALATION_STATES] },
+      'legs.sla': { $type: 'object' },
+      levelSlaSuspended: enabled ? true : { $ne: true },
+      ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }),
+    };
+    const docs = await this.escalations.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
   /** Through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`. */
   async page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
-    // Any spelling of a UUID reads the same page; text that is none reads nothing (BSON UUIDs would throw on it).
-    const teamId = canonicalUuid(query.teamId);
-    const after = query.after === undefined ? undefined : canonicalUuid(query.after);
-    if (teamId === undefined || (query.after !== undefined && after === undefined)) return [];
-    const filter = {
-      teamId: toBinary(teamId),
-      state: { $in: [...query.states] },
-      ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }),
-    };
-    const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: -1 }, limit: query.limit + 1 });
+    const filter = teamQueueFilter(query);
+    if (filter === undefined) return [];
+    const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: TEAM_QUEUE_SORT, limit: query.limit + 1 });
     return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
   }
 
-  /** ADR-0056 §5: the waiting group first, then the others, each oldest first; the second group is read only when the first does not fill the page. */
+  /** ADR-0056 §5: the waiting group first, then the others, each by due key then oldest first; the second group is read only when the first does not fill the page. */
   async helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]> {
     if (query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0) return [];
-    const base = {
-      ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) },
-      ...(query.ticketIds === undefined ? {} : { ticketIds: { $in: query.ticketIds.map(toBinary) } }),
-    };
-    const want = query.limit + 1;
-    const group = async (states: readonly EscalationState[], after: string | undefined, limit: number): Promise<EscalationQueueRow[]> => {
-      const filter = { ...base, state: { $in: [...states] }, ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
-      return (await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: 1 }, limit })).map((doc) => queueRowOf(doc, this.unreadable(doc)));
-    };
     const { after } = query;
-    const waiting = after === undefined || after.awaiting ? await group([EscalationState.AWAITING_INFORMATION], after?.id, want) : [];
+    if (after !== undefined && canonicalUuid(after.id) === undefined) return [];
+    const want = query.limit + 1;
+    const group = async (states: readonly EscalationState[], from: QueuePosition | undefined, limit: number): Promise<EscalationQueueRow[]> => {
+      const docs = await this.escalations.driver.find(helpDeskGroupFilter(query, states, from), { projection: QUEUE_PROJECTION, sort: HELP_DESK_QUEUE_SORT, limit });
+      return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
+    };
+    const waiting = after === undefined || after.awaiting ? await group([EscalationState.AWAITING_INFORMATION], after, want) : [];
     if (waiting.length >= want) return waiting;
-    const rest = await group([EscalationState.PENDING, EscalationState.IN_PROGRESS], after !== undefined && !after.awaiting ? after.id : undefined, want - waiting.length);
+    const rest = await group([EscalationState.PENDING, EscalationState.IN_PROGRESS], after !== undefined && !after.awaiting ? after : undefined, want - waiting.length);
     return [...waiting, ...rest];
   }
 }

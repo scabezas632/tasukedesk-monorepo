@@ -13,7 +13,7 @@ import {
   RedirectLimitReachedError,
 } from './escalation.errors.js';
 import type { EscalationField } from './escalation.errors.js';
-import { copyLegSla, keptLegSla, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
+import { copyLegSla, keptLegSla, nearestRunningDueOf, NO_LEVEL_SLA_DUE, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
 import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from './level-sla.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 
@@ -132,6 +132,22 @@ export interface EscalationSnapshot {
   informationRequests: InformationRequest[];
   notes: EscalationNote[];
   closure: EscalationClosure | null;
+  /**
+   * ADR-0058 §8 (product decision of 2026-10-15): the product's SLA is off, so the level clocks keep counting but give no due key to the queues. Followed on
+   * every change of the escalation and by the walk that runs when the product's SLA is configured.
+   */
+  levelSlaSuspended: boolean;
+}
+
+/**
+ * The due key of the queues of escalations (product decision of 2026-10-16): the nearest due instant of a running level clock of the CURRENT leg of an open
+ * escalation, or `NO_LEVEL_SLA_DUE` when none runs (no clocks, paused, met or stopped, closed) or the product's SLA is off. Stored with the escalation on
+ * every save, so a page reads in that order.
+ */
+export function levelSlaDueKeyOf(snapshot: EscalationSnapshot): Date {
+  const sla = snapshot.legs.at(-1)?.sla ?? null;
+  if (!isOpenEscalationState(snapshot.state) || snapshot.levelSlaSuspended || sla === null) return NO_LEVEL_SLA_DUE;
+  return nearestRunningDueOf(sla) ?? NO_LEVEL_SLA_DUE;
 }
 
 export interface OpenEscalationInput {
@@ -207,6 +223,7 @@ export class Escalation extends AggregateRoot<string> {
       informationRequests: [],
       notes: [],
       closure: null,
+      levelSlaSuspended: false,
     });
     escalation.emit(ESCALATION_OPENED, { ticketIds: escalation.ticketIds, ownerTeamId: input.ownerTeamId, teamId: input.target.id, level: input.target.level }, ctx);
     return Ok(escalation);
@@ -386,6 +403,21 @@ export class Escalation extends AggregateRoot<string> {
   /** The level clocks of the current leg (ADR-0058 §6), as a copy; `null` when it has none. */
   get levelSla(): LegSlaSnapshot | null {
     return copyLegSla(this.currentLeg().sla);
+  }
+
+  /** Where the escalation goes in the queues: `levelSlaDueKeyOf`. */
+  get levelSlaDueKey(): Date {
+    return levelSlaDueKeyOf(this.data);
+  }
+
+  /**
+   * ADR-0058 §8 (product decision of 2026-10-15): the product's SLA is on or off now. Off suspends the level clocks for the queues (they keep counting and
+   * come back with their due instant when it is on again). `false` when nothing changes, without clocks, or once closed.
+   */
+  followLevelSlaSwitch(enabled: boolean): boolean {
+    if (!this.isOpen || !this.hasLevelSla || this.data.levelSlaSuspended === !enabled) return false;
+    this.data = { ...this.data, levelSlaSuspended: !enabled };
+    return true;
   }
 
   get openedAt(): Date {

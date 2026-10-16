@@ -20,12 +20,13 @@ import type { Result } from '../../../../shared/kernel/result.js';
 import { Escalation } from '../../../domain/escalation.js';
 import { EscalationSchema } from '../escalation.schema.js';
 import type { EscalationDoc } from '../escalation.schema.js';
-import { MongoEscalationRepository } from '../mongo-escalation.repository.js';
+import { HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, teamQueueFilter } from '../mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
 import { escalationRepositoryContract } from './escalation.repository.contract.js';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
-import { FIRST_ROUNDS } from '../../../domain/level-sla.js';
+import { FIRST_ROUNDS, NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
+import { EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -117,6 +118,44 @@ describe('MongoEscalationRepository', () => {
         expect((await tolerant.findById(older)).unwrap().levelSla?.rounds).toEqual(FIRST_ROUNDS);
         expect((await tolerant.page({ teamId: TECH.id, states: ['PENDING'], limit: 10, after: undefined })).map((row) => row.levelSla?.rounds ?? null)).toEqual([FIRST_ROUNDS, null]);
         expect(logger.warnings).toEqual([]);
+      });
+    });
+
+    // Product decision of 2026-10-16: both queues read in the order of the due key through an index of their own, with no sort stage (plans on data: on an
+    // empty collection every candidate index costs the same).
+    describe('the plans of the queues ordered by SLA urgency', () => {
+      const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
+      const seed = async (): Promise<void> => {
+        for (let i = 0; i < 60; i += 1) {
+          const escalation = anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 3 === 0 ? BILLING : TECH);
+          if (i % 4 !== 0) escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes: 30 + (i % 7) * 10, resolveMinutes: 1080 }, calendar }, ctxOf(HELPER));
+          if (i % 5 === 0) expectOk(escalation.take(ctxOf(SPECIALIST)));
+          if (i % 10 === 0) expectOk(escalation.requestInformation('Which card?', ctxOf(SPECIALIST)));
+          escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
+          expectOk(await repository.save(escalation));
+        }
+      };
+      const winning = async (filter: Record<string, unknown>, sort: Record<string, 1 | -1>): Promise<string> => {
+        const explained = (await escalations.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: QUEUE_PROJECTION, sort, limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+        return JSON.stringify(explained.queryPlanner.winningPlan);
+      };
+      const after = { dueKey: new Date(Date.UTC(2026, 0, 1)), id: '00000000-0000-7000-8000-00000000ffff' };
+
+      it.each<[string, Record<string, unknown> | undefined, Record<string, 1 | -1>, string | null, boolean]>([
+        ['the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
+        ['the queue of a team, one state', teamQueueFilter({ teamId: TECH.id, states: [EscalationState.PENDING], after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
+        ['the second page of the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', false],
+        ['a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', true],
+        // The tickets assigned to one agent are few: the planner may read them by ticket and sort the handful it finds.
+        ['a group of «Mis derivaciones», the assigned tickets', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: [TICKET] }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, null, false],
+        ['the second page of a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', false],
+      ])('%s reads through an index', async (_, filter, sort, indexName, inOrder) => {
+        await seed();
+        const text = await winning(filter ?? {}, sort);
+        expect(text).toContain('IXSCAN');
+        expect(text).not.toContain('COLLSCAN');
+        if (indexName !== null) expect(text).toContain(indexName);
+        if (inOrder) expect(text).not.toContain('"stage":"SORT"'); // read in order: no blocking sort
       });
     });
 

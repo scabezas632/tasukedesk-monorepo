@@ -1,4 +1,4 @@
-import { decodeIdCursor, encodeIdCursor, pageBounds, pageOf } from '../../shared/application/page-query.js';
+import { pageBounds } from '../../shared/application/page-query.js';
 import { roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
@@ -9,7 +9,8 @@ import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.
 import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
-import type { EscalationQueueRow, HelpDeskPagePosition } from './ports/escalation-queue.reader.js';
+import { decodeHelpDeskCursor, decodeTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
+import type { EscalationQueueRow } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
 import type { LevelSlaView } from './level-sla-views.js';
@@ -117,6 +118,7 @@ const rowOf = (escalation: Escalation): EscalationQueueRow => {
     openedAt,
     legStartedAt: legs[legs.length - 1]?.startedAt ?? openedAt,
     levelSla: escalation.levelSla,
+    levelSlaDueKey: escalation.levelSlaDueKey,
   };
 };
 
@@ -163,8 +165,10 @@ export interface ListTeamEscalationsQuery {
 }
 
 /**
- * The queue of a team (ADR-0055 §1): the escalations whose current leg is at it, newest first, a page at a time (keyset on the id, `page-query`). Its members and
- * the SUPERVISORs of its product read it; anybody else, and a team that does not exist, get the same refusal.
+ * The queue of a team (ADR-0055 §1): the escalations whose current leg is at it, a page at a time. The nearest due instant of a running level clock of the
+ * current leg first (product decision of 2026-10-16), then newest first; those without one (no clocks, paused, met, the product's SLA off) last, newest first.
+ * The cursor carries the due key and the id of the last row (`escalation-queue-cursor`). Its members and the SUPERVISORs of its product read it; anybody else,
+ * and a team that does not exist, get the same refusal.
  */
 export class ListTeamEscalations {
   constructor(private readonly deps: EscalationDeps) {}
@@ -173,13 +177,17 @@ export class ListTeamEscalations {
     const teamId = canonicalUuid(query.teamId);
     const team = teamId === undefined ? undefined : await this.deps.teams.find(teamId);
     if (team === undefined || team.isNone() || !this.deps.policy.canReadQueue(query.actor, team.unwrap())) return Err(new EscalationQueueNotAllowedError());
-    const bounds = pageBounds(query);
+    const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const after = query.cursor === undefined ? undefined : decodeTeamQueueCursor(query.cursor);
+    if (after?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
     const states = query.state === undefined ? OPEN_ESCALATION_STATES : isEscalationState(query.state) ? [query.state] : undefined;
     if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
-    const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: bounds.after });
-    const page = pageOf(rows, bounds.limit);
-    return Ok({ items: await withTickets(this.deps, query.actor, page.items), nextCursor: page.nextCursor });
+    const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: after?.unwrap() });
+    const items = rows.slice(0, bounds.limit);
+    const last = items.at(-1);
+    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeTeamQueueCursor({ dueKey: last.levelSlaDueKey, id: last.id }) : null;
+    return Ok({ items: await withTickets(this.deps, query.actor, items), nextCursor });
   }
 }
 
@@ -191,18 +199,10 @@ export interface ListMyHelpDeskEscalationsQuery {
   readonly cursor?: string | undefined;
 }
 
-/** The cursor of «Mis derivaciones»: the group of the last row (`w`aiting for information, or `o`ther) and its id. Opaque and unsigned, like every cursor here. */
-const encodeHelpDeskCursor = (position: HelpDeskPagePosition): string => `${position.awaiting ? 'w' : 'o'}${encodeIdCursor(position.id)}`;
-const decodeHelpDeskCursor = (text: string): HelpDeskPagePosition | undefined => {
-  const group = text.charAt(0);
-  if (group !== 'w' && group !== 'o') return undefined;
-  const id = decodeIdCursor(text.slice(1));
-  return id.isSome() ? { awaiting: group === 'w', id: id.unwrap() } : undefined;
-};
-
 /**
- * «Mis derivaciones» (ADR-0056 §5): the OPEN escalations of the tickets an agent works as help desk, those waiting for the help desk first, then the others, the
- * oldest first in each group, a page at a time. The help desk teams are the agent's teams of level 1 in a product where they hold a role (`EscalationPolicy.
+ * «Mis derivaciones» (ADR-0056 §5): the OPEN escalations of the tickets an agent works as help desk, those waiting for the help desk first, then the others; in
+ * each group the nearest due instant of a running level clock of the current leg first (product decision of 2026-10-16), then the oldest first, those without
+ * one last, a page at a time (the cursor carries the group, the due key and the id of the last row). The help desk teams are the agent's teams of level 1 in a product where they hold a role (`EscalationPolicy.
  * isHelpDesk`), so the scope is in the query and never applied after reading a page. By default only the tickets assigned to the agent (asked of ticketing);
  * `team` lists every ticket of those teams. An agent in no help desk team gets an empty page; anyone but an agent is refused.
  */
@@ -218,7 +218,7 @@ export class ListMyHelpDeskEscalations {
     const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const after = query.cursor === undefined ? undefined : decodeHelpDeskCursor(query.cursor);
-    if (query.cursor !== undefined && after === undefined) return Err(new InvalidListQueryError('cursor'));
+    if (after?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
     const empty = { items: [], nextCursor: null };
 
     const ownerTeamIds: string[] = [];
@@ -230,10 +230,10 @@ export class ListMyHelpDeskEscalations {
     const ticketIds = (query.scope ?? 'assigned') === 'assigned' ? await this.tickets.openAssignedTo(actor) : undefined;
     if (ticketIds?.length === 0) return Ok(empty);
 
-    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, limit: bounds.limit, after });
+    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, limit: bounds.limit, after: after?.unwrap() });
     const items = rows.slice(0, bounds.limit);
     const last = items.at(-1);
-    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeHelpDeskCursor({ awaiting: last.state === 'AWAITING_INFORMATION', id: last.id }) : null;
+    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeHelpDeskCursor({ awaiting: last.state === 'AWAITING_INFORMATION', dueKey: last.levelSlaDueKey, id: last.id }) : null;
     return Ok({ items: await withTickets(this.deps, actor, items), nextCursor });
   }
 }

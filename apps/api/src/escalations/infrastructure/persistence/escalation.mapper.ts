@@ -1,6 +1,6 @@
 import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { Escalation, isEscalationState } from '../../domain/escalation.js';
+import { Escalation, isEscalationState, levelSlaDueKeyOf } from '../../domain/escalation.js';
 import type { EscalationSnapshot } from '../../domain/escalation.js';
 import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
 import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
@@ -86,13 +86,14 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     })),
     notes: (doc.notes ?? []).map((note) => ({ id: fromBinary(note.id), authorId: fromBinary(note.authorId), body: note.pii.body, createdAt: note.createdAt })),
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
+    levelSlaSuspended: doc.levelSlaSuspended === true,
   };
   return Escalation.fromSnapshot(snapshot);
 }
 
 const optionalBinary = (id: string | null) => (id === null ? null : toBinary(id));
 
-/** The aggregate as stored: every text under a `pii` subdocument, the team of the current leg kept next to the legs for the queue. */
+/** The aggregate as stored: every text under a `pii` subdocument, the team of the current leg and its due key kept next to the legs for the queues. */
 export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDoc>, 'version'> {
   const current = s.legs[s.legs.length - 1];
   if (current === undefined) throw new Error(`The escalation ${s.id} has no leg`);
@@ -127,5 +128,7 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     // Null, never absent, while open: an update that left the field out would keep what the document had.
     closure: s.closure === null ? null : { kind: s.closure.kind, by: toBinary(s.closure.by), at: s.closure.at, pii: { text: s.closure.text } },
     pii: { reason: s.reason, summary: s.summary },
+    levelSlaSuspended: s.levelSlaSuspended,
+    levelSlaDueKey: levelSlaDueKeyOf(s),
   };
 }

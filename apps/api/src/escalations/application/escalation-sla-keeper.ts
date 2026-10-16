@@ -29,6 +29,7 @@ export const clockCalendarOf = (terms: LevelSlaTerms): ClockCalendar => calendar
  * - A current leg without clocks gets them when it reached its level while the product's SLA is on, and the escalation was OPENED while it was on (ADR-0059
  *   §1, as a ticket created before the activation gets no clock: `openedAt >= enabledAt`). A redirect starts new clocks with the targets in force at the
  *   redirect (ADR-0059 §2), for the level of the new team and the ticket's priority now.
+ * - ADR-0058 §8: the clocks follow the product's SLA switch (`followLevelSlaSwitch`): while it is off they keep counting but give the queues no due key.
  * A product whose SLA cannot be read leaves the clocks as they are (the change of the escalation goes on); the next change brings them in line.
  */
 export class EscalationSlaKeeper {
@@ -45,6 +46,7 @@ export class EscalationSlaKeeper {
     if (escalation.hasLevelSla) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
     const targets = priority === undefined ? undefined : terms.targetsFor(escalation.level, priority);
     if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
+    escalation.followLevelSlaSwitch(terms.enabled);
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
   }
 

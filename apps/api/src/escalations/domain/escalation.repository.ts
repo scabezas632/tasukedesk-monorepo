@@ -17,4 +17,9 @@ export interface EscalationRepository {
    * must rebase), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id answers nothing.
    */
   findIdsWithLevelSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
+   * ADR-0058 §8: the ids of the OPEN escalations of the product with level clocks that do not follow its SLA switch yet (suspended while it is on, or not
+   * suspended while it is off), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id answers nothing.
+   */
+  findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
 }

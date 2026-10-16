@@ -7,9 +7,9 @@ import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { SlaClockState } from '../../../shared/kernel/sla-clock.js';
-import { Escalation } from '../escalation.js';
+import { Escalation, levelSlaDueKeyOf } from '../escalation.js';
 import type { EscalationTarget } from '../escalation.js';
-import { calendarWithHistory, lastCalendarChangeOf } from '../level-sla.js';
+import { calendarWithHistory, lastCalendarChangeOf, NO_LEVEL_SLA_DUE } from '../level-sla.js';
 import type { LegSlaTerms } from '../level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -338,6 +338,73 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       expect(calendar.businessMinutesBetween(at(0), at(600))).toBe(60 + 60); // 00:00-01:00 every minute, then 09:00-10:00 of office hours
       expect(lastCalendarChangeOf([{ calendar: EVERY_MINUTE, until: changedAt }])).toEqual(changedAt);
       expect(lastCalendarChangeOf([])).toBeNull();
+    });
+  });
+
+  // Product decision of 2026-10-16: the queues of escalations put the nearest due instant of a running level clock of the current leg first.
+  describe('the due key of the queues', () => {
+    it('is the latest instant a date can hold when the escalation has no clocks', () => {
+      expect(opened().levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      expect(NO_LEVEL_SLA_DUE.getTime()).toBe(8.64e15);
+    });
+
+    it('is the nearest due instant of a running clock of the current leg: the time to take, then the time to resolve once taken', () => {
+      const escalation = withClocks();
+      expect(escalation.levelSlaDueKey).toEqual(at(30));
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSlaDueKey).toEqual(at(240));
+      expect(levelSlaDueKeyOf(escalation.toSnapshot())).toEqual(at(240));
+    });
+
+    it('stays at its due instant once breached, in the past, so a breached escalation comes first', () => {
+      const escalation = withClocks();
+      advance(45);
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSlaDueKey).toEqual(at(30));
+    });
+
+    it('has none while no clock runs: waiting for information once taken, or closed', () => {
+      const waiting = withClocks();
+      expectOk(waiting.take(specialist()));
+      expectOk(waiting.requestInformation('Which account?', specialist()));
+      waiting.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(waiting.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      const returned = withClocks();
+      expectOk(returned.returnToHelpDesk('Not ours', specialist()));
+      returned.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(returned.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+    });
+
+    it('reads the clocks of the current leg only: none right after a redirect, those of the new leg once started', () => {
+      const escalation = withClocks();
+      advance(20);
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      escalation.startLevelSla(terms(45, 300), specialist());
+      expect(escalation.levelSlaDueKey).toEqual(at(65));
+    });
+
+    it('has none while the product SLA is off, kept across a snapshot, and gets it back when the SLA is on again', () => {
+      const escalation = withClocks();
+      expect(escalation.followLevelSlaSwitch(false)).toBe(true);
+      expect(escalation.followLevelSlaSwitch(false)).toBe(false);
+      expect(escalation.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      const copy = Escalation.fromSnapshot(escalation.toSnapshot());
+      expect(copy.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      expect(copy.followLevelSlaSwitch(true)).toBe(true);
+      expect(copy.levelSlaDueKey).toEqual(at(30));
+      expect(copy.levelSla?.take.state).toBe(SlaClockState.RUNNING); // the clocks kept counting
+    });
+
+    it('does not follow the switch without clocks or once closed', () => {
+      expect(opened().followLevelSlaSwitch(false)).toBe(false);
+      const closed = withClocks();
+      expectOk(closed.returnToHelpDesk('Not ours', specialist()));
+      expect(closed.followLevelSlaSwitch(false)).toBe(false);
+      expect(withClocks().followLevelSlaSwitch(true)).toBe(false);
     });
   });
 

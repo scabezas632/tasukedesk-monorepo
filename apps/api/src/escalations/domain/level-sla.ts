@@ -157,6 +157,20 @@ export function rebasedLegSla(sla: LegSlaSnapshot, calendar: ClockCalendar, chan
   return take === sla.take && resolve === sla.resolve ? sla : { ...sla, take, resolve };
 }
 
+/**
+ * The due key of an escalation without a running level clock (product decision of 2026-10-16): the latest instant a date can hold, so the queues put it after
+ * every escalation with one. The same value as ticketing's own key, so both orders read alike.
+ */
+export const NO_LEVEL_SLA_DUE = new Date(8.64e15);
+
+/** The nearest due instant of a running clock of the leg (in the past once it breached), or `null` when none runs (paused, met, stopped). */
+export function nearestRunningDueOf(sla: LegSlaSnapshot): Date | null {
+  return [sla.take, sla.resolve].reduce<Date | null>((nearest, clock) => {
+    if (clock.state !== SlaClockState.RUNNING || clock.dueAt === null) return nearest;
+    return nearest === null || clock.dueAt < nearest ? clock.dueAt : nearest;
+  }, null);
+}
+
 /** The clock of `kind` of the leg. */
 export const clockOf = (sla: LegSlaSnapshot, kind: LevelClock): SlaClockSnapshot => (kind === LevelClock.TAKE ? sla.take : sla.resolve);
 

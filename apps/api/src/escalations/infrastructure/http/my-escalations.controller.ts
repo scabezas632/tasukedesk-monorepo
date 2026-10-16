@@ -10,7 +10,7 @@ import { ListMyHelpDeskEscalations } from '../../application/escalation-queries.
 import { summaryToWire } from './escalation-wire.js';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5) under `/v1/me`: the open escalations of the tickets the agent works as help desk, those waiting for information first. The agent
+ * «Mis derivaciones» (ADR-0056 §5) under `/v1/me`: the open escalations of the tickets the agent works as help desk, those waiting for information first, each group by SLA urgency. The agent
  * guard authenticates; the use case decides which escalations the agent's help desk teams own. Rows carry no text, like a team's queue.
  */
 @Controller({ path: 'me/escalations', version: '1' })

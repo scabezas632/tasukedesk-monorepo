@@ -61,7 +61,10 @@ export class EscalationsController {
     private readonly listTeamEscalations: ListTeamEscalations,
   ) {}
 
-  /** The queue of a team: the escalations at it now (the open ones, or one `state`), newest first. Its members and the product's supervisors; 403 for anyone else. */
+  /**
+   * The queue of a team: the escalations at it now (the open ones, or one `state`), the nearest due of a running level clock first, then newest first. Its
+   * members and the product's supervisors; 403 for anyone else.
+   */
   @Get()
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)

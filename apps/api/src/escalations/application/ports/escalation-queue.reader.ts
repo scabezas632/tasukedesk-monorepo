@@ -17,20 +17,27 @@ export interface EscalationQueueRow {
   readonly legStartedAt: Date;
   /** The level clocks of the current leg (ADR-0058 §6), `null` when it has none. */
   readonly levelSla: LegSlaSnapshot | null;
+  /** Where it goes in the queues (`levelSlaDueKeyOf`): the nearest due instant of a running level clock, or `NO_LEVEL_SLA_DUE`. Never on the wire. */
+  readonly levelSlaDueKey: Date;
+}
+
+/** Where a page of a queue ended: the due key and the id of its last row. */
+export interface QueuePosition {
+  readonly dueKey: Date;
+  readonly id: string;
 }
 
 export interface EscalationQueuePage {
   readonly teamId: string;
   readonly states: readonly EscalationState[];
   readonly limit: number;
-  /** The id of the last row of the previous page; rows are newest first by id (UUIDv7, the order of opening). */
-  readonly after: string | undefined;
+  /** Where the previous page ended; rows go by due key (the nearest first), then newest first by id (UUIDv7, the order of opening). */
+  readonly after: QueuePosition | undefined;
 }
 
-/** Where a page of a help desk's escalations ended: the group (waiting for information or not) and the id of its last row. */
-export interface HelpDeskPagePosition {
+/** Where a page of a help desk's escalations ended: the group (waiting for information or not), the due key and the id of its last row. */
+export interface HelpDeskPagePosition extends QueuePosition {
   readonly awaiting: boolean;
-  readonly id: string;
 }
 
 export interface HelpDeskEscalationPage {
@@ -42,12 +49,16 @@ export interface HelpDeskEscalationPage {
   readonly after: HelpDeskPagePosition | undefined;
 }
 
-/** The escalations whose CURRENT leg is at a team (its queue), newest first. The store is asked for `limit + 1` rows so that one more means a next page. */
+/**
+ * The escalations whose CURRENT leg is at a team (its queue): the nearest due instant of a running level clock first (product decision of 2026-10-16), then
+ * newest first; those without one (`NO_LEVEL_SLA_DUE`) last, newest first. The store is asked for `limit + 1` rows so that one more means a next page.
+ */
 export interface EscalationQueueReader {
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]>;
   /**
-   * ADR-0056 §5: the OPEN escalations of the tickets of some help desk teams, those waiting for information first, then the pending and in progress ones, the
-   * oldest first in each group (by id: UUIDv7 is the order of opening). `limit + 1` rows, like `page`.
+   * ADR-0056 §5: the OPEN escalations of the tickets of some help desk teams, those waiting for information first, then the pending and in progress ones; in
+   * each group the nearest due instant of a running level clock first, then the oldest first (by id: UUIDv7 is the order of opening), those without one last.
+   * `limit + 1` rows, like `page`.
    */
   helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]>;
 }

@@ -13,6 +13,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Err, Some } from '../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Escalation } from '../../domain/escalation.js';
+import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaNotices } from '../level-sla-notices.js';
@@ -155,6 +156,22 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
         await expect(run(store)).rejects.toBeInstanceOf(ConcurrencyError);
         expect(loads()).toBe(3);
       });
+    });
+
+    // ADR-0058 §8: products.sla-configured runs this walk on every change of the SLA, so turning it off or on rewrites the due key of the queues.
+    it('makes the open escalations of the product follow its SLA switch, page after page, idempotent, and leaves the others alone', async () => {
+      terms.configure(OTHER_PRODUCT, levelSlaOn());
+      const ids = [await anEscalation(), await anEscalation(), await anEscalation()];
+      const elsewhere = await anEscalation(TICKET, OTHER_PRODUCT);
+      const keyOf = async (id: string) => (await escalations.findById(id)).unwrap().levelSlaDueKey;
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      expect(await recompute()).toEqual({ rescheduled: 3, complete: true });
+      for (const id of ids) expect(await keyOf(id)).toEqual(NO_LEVEL_SLA_DUE);
+      expect(await keyOf(elsewhere)).toEqual(at('2026-10-15T13:00:00Z'));
+      expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent
+      terms.configure(PRODUCT, levelSlaOn());
+      expect(await recompute()).toEqual({ rescheduled: 3, complete: true });
+      for (const id of ids) expect(await keyOf(id)).toEqual(at('2026-10-15T13:00:00Z')); // 240 minutes to take, from 09:00: the clocks kept counting
     });
 
     it('does nothing when the calendar never changed', async () => {

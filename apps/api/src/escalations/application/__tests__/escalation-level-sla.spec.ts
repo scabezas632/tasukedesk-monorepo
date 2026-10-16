@@ -11,7 +11,8 @@ import {
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
-import { expectOk } from '../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -22,7 +23,9 @@ import { EscalateTicket } from '../escalate-ticket.js';
 import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaViews } from '../level-sla-views.js';
-import { GetEscalation, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
+import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
+import { decodeTeamQueueCursor } from '../escalation-queue-cursor.js';
+import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import { LEVEL_SLA_NOTICE_TASK, LevelSlaNotices } from '../level-sla-notices.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { AddEscalationNote } from '../escalation-actions.js';
@@ -293,6 +296,71 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
       await escalate();
       expect(scheduler.tasks).toEqual([]);
+    });
+  });
+
+  // Product decision of 2026-10-16: both queues keep their grouping and, within it, put the nearest due instant of a running clock of the current leg first.
+  describe('the queues ordered by SLA urgency', () => {
+    /** URGENT, every minute counts: 30 minutes to take, 240 to resolve. */
+    const seed = async () => {
+      const early = await escalate(); // due to be taken at 30
+      advance(10);
+      const taken = await escalate(); // taken at 15: due to be resolved at 250
+      advance(5);
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: taken }));
+      const late = await escalate(); // due to be taken at 45
+      const waiting = await escalate(); // taken and waiting for information: no clock runs
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: waiting }));
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: waiting, question: 'Which account?' }));
+      return { early, taken, late, waiting };
+    };
+    const teamQueue = (query: { limit?: number; cursor?: string } = {}) => new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH, ...query });
+    const mine = (query: { limit?: number; cursor?: string } = {}) => new ListMyHelpDeskEscalations(deps, { openAssignedTo: () => Promise.resolve([]) }).execute({ actor: HELPER, scope: 'team', ...query });
+    const everyPage = async (list: (query: { limit?: number; cursor?: string }) => ReturnType<typeof teamQueue>): Promise<string[]> => {
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < 10; pages += 1) {
+        const page = expectOk(await list({ limit: 1, ...(cursor === undefined ? {} : { cursor }) }));
+        ids.push(...page.items.map((row) => row.id));
+        if (page.nextCursor === null) return ids;
+        cursor = page.nextCursor;
+      }
+      throw new Error('the pages never ended');
+    };
+
+    it('lists the queue of a team by the nearest running due of the current leg, those without a running clock last, a page at a time', async () => {
+      const { early, taken, late, waiting } = await seed();
+      expect(expectOk(await teamQueue()).items.map((row) => row.id)).toEqual([early, late, taken, waiting]);
+      expect(await everyPage(teamQueue)).toEqual([early, late, taken, waiting]);
+      const first = expectOk(await teamQueue({ limit: 1 }));
+      expect(decodeTeamQueueCursor(first.nextCursor ?? '').unwrap()).toEqual({ dueKey: at(30), id: early });
+    });
+
+    it('lists «Mis derivaciones» with those waiting for information first and, in each group, the nearest running due first', async () => {
+      const { early, taken, late, waiting } = await seed();
+      expect(expectOk(await mine()).items.map((row) => row.id)).toEqual([waiting, early, late, taken]);
+      expect(await everyPage(mine)).toEqual([waiting, early, late, taken]);
+    });
+
+    it('puts the escalations of a product whose SLA is off with those without a running clock, from their next change, and back when it is on', async () => {
+      const { early, taken, late, waiting } = await seed();
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
+      expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: early, body: 'Looking' })); // a change follows the switch
+      expect(escalations.snapshots().find((s) => s.id === early)?.levelSlaSuspended).toBe(true);
+      expect(expectOk(await teamQueue()).items.map((row) => row.id)).toEqual([late, taken, waiting, early]); // without a running clock: newest first
+      terms.configure(PRODUCT, levelSlaOn());
+      expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: early, body: 'Still looking' }));
+      expect(expectOk(await teamQueue()).items.map((row) => row.id)).toEqual([early, late, taken, waiting]);
+    });
+
+    it('refuses a cursor of either queue made before the due key, and one of the other queue', async () => {
+      const { early } = await seed();
+      const old = Buffer.from(JSON.stringify([early])).toString('base64url');
+      expect(expectErr(await teamQueue({ cursor: old }), InvalidListQueryError).field).toBe('cursor');
+      expect(expectErr(await mine({ cursor: `o${old}` }), InvalidListQueryError).field).toBe('cursor');
+      const ofTheOther = expectOk(await mine({ limit: 1 })).nextCursor ?? '';
+      expect(expectErr(await teamQueue({ cursor: ofTheOther }), InvalidListQueryError).field).toBe('cursor');
+      expect(NO_LEVEL_SLA_DUE.getTime()).toBe(8.64e15);
     });
   });
 
