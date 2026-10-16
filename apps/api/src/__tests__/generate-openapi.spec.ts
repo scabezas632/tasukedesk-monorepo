@@ -241,6 +241,15 @@ describe('generateOpenApi', () => {
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],
+      // ADR-0060: the SLA policies of a product and the policy of each company.
+      ['/v1/products/{productId}/sla/policies', 'get', 'slaPoliciesList', '200', 'SlaPolicyList', ['401', '403', '404', '422', '500']],
+      ['/v1/products/{productId}/sla/policies', 'post', 'slaPoliciesCreate', '201', 'SlaPolicyCreated', ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/sla/policies/{policyId}', 'put', 'slaPoliciesUpdate', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/sla/policies/{policyId}', 'delete', 'slaPoliciesRemove', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/sla/default-policy', 'put', 'slaPoliciesSetDefault', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/sla/companies', 'get', 'slaPoliciesCompanies', '200', 'CompanySlaAssignmentList', ['401', '403', '404', '422', '500']],
+      ['/v1/products/{productId}/sla/companies/{companyId}', 'put', 'slaPoliciesAssign', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/companies/{companyId}/sla-policies', 'get', 'slaPoliciesOfCompany', '200', 'CompanySlaPolicies', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
@@ -256,7 +265,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.

@@ -52,6 +52,31 @@ export { configureCustomerIdentityRequestSchema, createProductRequestSchema, lis
 export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList, ReplySettings, ConfigureReplySettingsRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, EscalationNoticeSettings, ConfigureEscalationNoticeRequest } from './products.js';
 export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS } from './product-sla.js';
 export type { ProductSla, UpdateProductSlaRequest } from './product-sla.js';
+export {
+  MAX_SLA_POLICY_NAME,
+  assignCompanySlaPolicyRequestSchema,
+  companySlaAssignmentListSchema,
+  companySlaPoliciesSchema,
+  createSlaPolicyRequestSchema,
+  listCompanySlaAssignmentsQuerySchema,
+  setDefaultSlaPolicyRequestSchema,
+  slaPolicyCreatedSchema,
+  slaPolicyListSchema,
+  slaPolicySchema,
+  updateSlaPolicyRequestSchema,
+} from './product-sla.js';
+export type {
+  AssignCompanySlaPolicyRequest,
+  CompanySlaAssignmentList,
+  CompanySlaPolicies,
+  CreateSlaPolicyRequest,
+  ListCompanySlaAssignmentsQuery,
+  SetDefaultSlaPolicyRequest,
+  SlaPolicy,
+  SlaPolicyCreated,
+  SlaPolicyList,
+  UpdateSlaPolicyRequest,
+} from './product-sla.js';
 export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
 export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES, productSlaSchema, updateProductSlaRequestSchema } from '../index.js';
+import { MAX_SLA_LEVEL_ROWS, MAX_SLA_TARGET_MINUTES, assignCompanySlaPolicyRequestSchema, createSlaPolicyRequestSchema, productSlaSchema, setDefaultSlaPolicyRequestSchema, slaPolicySchema, updateProductSlaRequestSchema, updateSlaPolicyRequestSchema } from '../index.js';
 
 const NINE_TO_SIX = [{ start: '09:00', end: '18:00' }];
 const customerTargets = {
@@ -54,5 +54,28 @@ describe('productSlaSchema (GET /v1/products/:productId/sla)', () => {
     const sla = { ...request, calendar: { ...request.calendar, weeklySchedule: week } };
     expect(productSlaSchema.parse({ ...sla, internal: 'x' })).toEqual(sla);
     expect(productSlaSchema.safeParse(request).success).toBe(false); // a weekday is missing
+  });
+});
+
+describe('the SLA policy contracts (ADR-0060)', () => {
+  const policy = { name: 'Premium', customerTargets, defaultLevelTargets: levelTargets, levelTargets: [{ level: 3, targets: levelTargets }] };
+
+  it('takes the name and the whole targets of a policy, and refuses a key it does not declare', () => {
+    expect(createSlaPolicyRequestSchema.parse(policy)).toEqual(policy);
+    expect(updateSlaPolicyRequestSchema.parse(policy)).toEqual(policy);
+    expect(createSlaPolicyRequestSchema.safeParse({ ...policy, isDefault: true }).success).toBe(false);
+    expect(createSlaPolicyRequestSchema.safeParse({ ...policy, name: '' }).success).toBe(false);
+    expect(createSlaPolicyRequestSchema.safeParse({ ...policy, customerTargets: { ...customerTargets, LOW: undefined } }).success).toBe(false);
+  });
+
+  it('assigns a policy to a company or clears it with null', () => {
+    expect(assignCompanySlaPolicyRequestSchema.parse({ policyId: null })).toEqual({ policyId: null });
+    expect(assignCompanySlaPolicyRequestSchema.safeParse({}).success).toBe(false);
+    expect(setDefaultSlaPolicyRequestSchema.safeParse({ policyId: null }).success).toBe(false);
+  });
+
+  it('answers a policy without any key it does not declare', () => {
+    const read = slaPolicySchema.parse({ id: 'p', isDefault: true, ...policy, tenantId: 't' });
+    expect(Object.keys(read).sort()).toEqual(['customerTargets', 'defaultLevelTargets', 'id', 'isDefault', 'levelTargets', 'name']);
   });
 });

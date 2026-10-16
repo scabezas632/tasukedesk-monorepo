@@ -43,6 +43,8 @@ const UNKNOWN_REFERENCE = 422;
 const SLA_TARGETS = { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } };
 const LEVEL_TARGETS = { URGENT: { takeMinutes: 30, resolveMinutes: 240 }, HIGH: { takeMinutes: 120, resolveMinutes: 540 }, NORMAL: { takeMinutes: 240, resolveMinutes: 1080 }, LOW: { takeMinutes: 540, resolveMinutes: 2160 } };
 const SLA_BODY = { enabled: true, pauseOnHold: false, calendar: { timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '18:00' }] }, holidays: [] }, customerTargets: SLA_TARGETS, defaultLevelTargets: LEVEL_TARGETS, levelTargets: [] };
+/** A well-formed SLA policy (ADR-0060), so a write reaches the use case and its tenant check. */
+const SLA_POLICY_BODY = { name: 'Hijack', customerTargets: SLA_TARGETS, defaultLevelTargets: LEVEL_TARGETS, levelTargets: [] };
 
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
@@ -170,6 +172,28 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/escalation-notice`, NOT_FOUND, { enabled: false, template: null })],
   'GET /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/sla`, NOT_FOUND)],
   'PUT /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/sla`, NOT_FOUND, SLA_BODY)],
+  // ADR-0060: B's default SLA policy has B's product id, so it is also the id of a policy of B to point at from A.
+  'GET /v1/products/{productId}/sla/policies': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/sla/policies`, NOT_FOUND)],
+  'POST /v1/products/{productId}/sla/policies': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/sla/policies`, NOT_FOUND, SLA_POLICY_BODY)],
+  'PUT /v1/products/{productId}/sla/policies/{policyId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/sla/policies/${b.productId}`, NOT_FOUND, SLA_POLICY_BODY),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/sla/policies/${b.productId}`, NOT_FOUND, SLA_POLICY_BODY),
+  ],
+  'DELETE /v1/products/{productId}/sla/policies/{policyId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/products/${b.productId}/sla/policies/${b.productId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/products/${a.productId}/sla/policies/${b.productId}`, NOT_FOUND),
+  ],
+  'PUT /v1/products/{productId}/sla/default-policy': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/sla/default-policy`, NOT_FOUND, { policyId: b.productId }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/sla/default-policy`, NOT_FOUND, { policyId: b.productId }),
+  ],
+  'GET /v1/products/{productId}/sla/companies': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/sla/companies`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/sla/companies/{companyId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/sla/companies/${b.companyId}`, NOT_FOUND, { policyId: null }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/sla/companies/${b.companyId}`, NOT_FOUND, { policyId: null }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/sla/companies/${a.companyId}`, NOT_FOUND, { policyId: b.productId }),
+  ],
+  'GET /v1/companies/{companyId}/sla-policies': (_, b) => [probe('attacker', 'GET', `/v1/companies/${b.companyId}/sla-policies`, NOT_FOUND)],
   'GET /v1/products/{productId}/reply-settings': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND)],
   'PUT /v1/products/{productId}/reply-settings': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),
