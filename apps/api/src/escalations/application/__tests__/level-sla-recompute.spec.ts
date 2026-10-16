@@ -248,6 +248,17 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
     expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'URGENT', take: { targetMinutes: 10 }, resolve: { targetMinutes: 60 } });
   });
 
+  it('leaves the clocks as they are on a priority change when ticketing cannot answer the ticket, never falling back to the default policy (R3)', async () => {
+    digests.setCompany(TICKET, COMPANY);
+    const id = await anEscalation();
+    const logger = new FakeAppLogger();
+    const blind = new EscalationSlaKeeper({ terms, tickets: new FakeEscalationTicketDigests(), logger, notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+    const recalculate = new RecalculateEscalationLevelSla({ ...deps(), keeper: blind });
+    expect(await recalculate.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, priority: 'URGENT' })).toEqual({ recalculated: 0 });
+    expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'NORMAL', take: { targetMinutes: 60 } });
+    expect(logger.warnings).toEqual([{ event: 'escalation_sla_priority_missing', fields: { escalationId: id, ticketId: TICKET } }]);
+  });
+
   it('retargets the current leg of the open escalations of a ticket whose company changed, keeping the elapsed time, once (§5)', async () => {
     const id = await anEscalation();
     clock.advance({ minutes: 20 });

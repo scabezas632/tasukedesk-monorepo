@@ -77,12 +77,14 @@ export class EscalationSlaKeeper {
 
   /**
    * ADR-0059 §2: the ticket's priority changed to `priority`: the open clocks of the current leg take the targets in force now for it, of the policy the ticket's
-   * company has now (ADR-0060). `false` when nothing changed.
+   * company has now (ADR-0060). `false` when nothing changed, or when ticketing cannot answer the ticket's company: the clocks stay as they are (logged with
+   * ids only), never retargeted to the default policy of a company it could not read.
    */
   async recalculate(escalation: Escalation, priority: LevelSlaPriority, ctx: DomainContext): Promise<boolean> {
     if (!escalation.isOpen || escalation.levelSla === null) return false;
     const facts = await this.factsOf(escalation);
-    return this.retarget(escalation, priority, facts?.companyId ?? null, ctx);
+    if (facts === undefined) return false;
+    return this.retarget(escalation, priority, facts.companyId, ctx);
   }
 
   /**
