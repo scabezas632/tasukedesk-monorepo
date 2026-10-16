@@ -121,6 +121,7 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
         senderName: 'Ada · Acme',
         to: { displayName: 'Jane Doe', email: 'jane@acme.example.com' },
         attachments: [],
+        sendNumber: 1,
         previousAttemptUncertain: false,
       },
     ]);
@@ -198,6 +199,19 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
 
       expect(channel.handed.map((reply) => reply.previousAttemptUncertain)).toEqual([false, true]);
       expect((await statusOf(messageId))?.status).toBe('SENT');
+    });
+
+    it('hands the channel the send number of the reply, so a resend is told apart from the send that failed (ADR-0061 §3)', async () => {
+      const messageId = await scheduledReply();
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'RECIPIENT_REJECTED' }, { kind: 'SENT' });
+      await run(messageId);
+      const failed = (await messages.findById(messageId)).unwrap();
+      expectOk(failed.resend(adaCtx()));
+      expectOk(await messages.save(failed));
+
+      await run(messageId);
+
+      expect(channel.handed.map((reply) => reply.sendNumber)).toEqual([1, 2]);
     });
 
     it('treats a channel that threw as a transient failure', async () => {

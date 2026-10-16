@@ -45,6 +45,8 @@ export interface ReplyDoc {
   channelWarnedAt?: Date | null;
   /** ADR-0058 §3: «Esperar respuesta del cliente»; absent on a reply stored before, which is `false`. */
   awaitCustomerReply?: boolean;
+  /** ADR-0061 §3: which send of the reply this is; absent on a reply stored before, which is its first send. */
+  sendNumber?: number;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -91,6 +93,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     channelWaitSince: { type: Date, required: false, default: null },
     channelWarnedAt: { type: Date, required: false, default: null },
     awaitCustomerReply: { type: Boolean, required: false, default: false },
+    sendNumber: { type: Number, required: false, default: 1 },
   },
   { _id: false },
 );

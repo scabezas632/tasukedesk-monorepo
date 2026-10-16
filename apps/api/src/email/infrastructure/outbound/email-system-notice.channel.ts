@@ -25,6 +25,9 @@ export interface EmailSystemNoticeChannelDeps {
 /** How long a notice waits when its product has no connected mailbox: the channel is asked again then (no attempt spent). */
 const NO_MAILBOX_WAIT_MS = 60_000;
 
+/** A notice is never resent: its one send is the first (ADR-0061 §3 numbers the sends of a reply). */
+const NOTICE_SEND = 1;
+
 /**
  * The system notice port of e-mail tickets (ADR-0050 §5, ADR-0035 §4, golden rule 1): it sends the text `SendSystemNotice` built (a template with its allowed
  * fields, or a fixed text), and nothing else, from the connected mailbox of the ticket's product, in the provider's thread of the e-mail when it came through it.
@@ -50,13 +53,13 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
     const messageId = `${notice.ticketNumber ?? 'notice'}.${notice.noticeId.replaceAll('-', '').toLowerCase()}@${domainOfAddress(mailbox.address)}`;
 
     if (notice.previousAttemptUncertain) {
-      const recorded = await ledger.find(notice.noticeId);
+      const recorded = await ledger.find(notice.noticeId, NOTICE_SEND);
       if (recorded.isSome()) return { kind: 'SENT', emailMessageId: recorded.unwrap().messageIdHeader ?? messageId };
       const searched = await this.deps.mailbox.findSent(access, messageId);
       if (searched.isErr()) return this.failed(searched.unwrapErr(), mailbox, wait);
       if (searched.unwrap().isSome()) {
         const sent = searched.unwrap().unwrap();
-        await ledger.record(notice.noticeId, sent);
+        await ledger.record(notice.noticeId, NOTICE_SEND, sent);
         return { kind: 'SENT', emailMessageId: sent.messageIdHeader ?? messageId };
       }
     }
@@ -68,7 +71,7 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
       if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
       return this.failed(failure, mailbox, wait);
     }
-    await ledger.record(notice.noticeId, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
+    await ledger.record(notice.noticeId, NOTICE_SEND, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
     return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
   }
 

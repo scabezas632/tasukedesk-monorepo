@@ -65,6 +65,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     senderName: 'Ana Pérez · Producto X',
     to: { displayName: 'Jane Doe', email: 'jane@example.org' },
     attachments: [],
+    sendNumber: 1,
     previousAttemptUncertain: false,
     conversation: { cc: ['bo@example.org'], threads: [{ mailboxId: 'another', threadId: 'thread-x' }], inReplyTo: 'second@example.org', references: ['first@example.org', 'second@example.org'], quote: { body: 'Sigue sin llegar', at: new Date('2026-10-12T10:00:00.000Z') } },
     ...overrides,
@@ -89,7 +90,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     expect(parsed.text).toContain('Ticket IBU-1042');
     expect(parsed.text).toContain('> Sigue sin llegar');
     expect(parsed.attachments.map((file) => file.filename)).toEqual(['guía.pdf']);
-    expect((await ledger.find(DELIVERY)).unwrap()).toEqual({ providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
+    expect((await ledger.find(DELIVERY, 1)).unwrap()).toEqual({ providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
   });
 
   it('starts a new thread when the ticket\'s mail came through another mailbox, and replies to the mailbox itself when the subaddress is off', async () => {
@@ -102,13 +103,39 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
   });
 
   it('never sends twice: a delivery recorded as sent, or found in the Sent mail by our Message-ID, is SENT', async () => {
-    await ledger.record(DELIVERY, { providerMessageId: 'snt0', threadId: 't', messageIdHeader: 'CA+rewritten@mail.gmail.com' });
+    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt0', threadId: 't', messageIdHeader: 'CA+rewritten@mail.gmail.com' });
     expect(await channel.deliver(reply({ previousAttemptUncertain: true }))).toEqual({ kind: 'SENT', emailMessageId: 'CA+rewritten@mail.gmail.com' });
     ledger = new InMemorySentReplyLedger();
     const fresh = new EmailReplyChannel({ ...(channel as unknown as { deps: ConstructorParameters<typeof EmailReplyChannel>[0] }).deps, ledger });
     foundSent = { providerMessageId: 'snt2', threadId: 't', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' };
     expect(await fresh.deliver(reply({ previousAttemptUncertain: true }))).toEqual({ kind: 'SENT', emailMessageId: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
     expect(sent).toEqual([]);
+  });
+
+  // ADR-0061 §3: every send of a reply has its own Message-ID and its own ledger row, so an uncertain retry of a resend never finds the earlier send.
+  it('gives a resend its own Message-ID, and never takes the earlier send for it when its outcome is uncertain', async () => {
+    const searched: string[] = [];
+    const transport = stubMailbox({
+      send: (_, message) => {
+        sent.push({ raw: new TextDecoder().decode((message as { raw: Uint8Array }).raw), threadId: null });
+        return Promise.resolve(Ok({ providerMessageId: 'snt2', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1-2@acme.example.com' }));
+      },
+      findSent: (_, messageId) => {
+        searched.push(messageId);
+        return Promise.resolve(Ok(None));
+      },
+    });
+    const resending = new EmailReplyChannel({ ...(channel as unknown as { deps: ConstructorParameters<typeof EmailReplyChannel>[0] }).deps, mailbox: transport });
+    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
+
+    const outcome = await resending.deliver(reply({ sendNumber: 2, previousAttemptUncertain: true }));
+
+    expect(searched).toEqual(['IBU-1042.0199aaaa0000700080000000000000d1-2@acme.example.com']);
+    expect(sent).toHaveLength(1);
+    expect((await PostalMime.parse(sent[0]?.raw ?? '')).messageId).toBe('<IBU-1042.0199aaaa0000700080000000000000d1-2@acme.example.com>');
+    expect(outcome).toEqual({ kind: 'SENT', emailMessageId: 'IBU-1042.0199aaaa0000700080000000000000d1-2@acme.example.com' });
+    expect((await ledger.find(DELIVERY, 1)).unwrap().providerMessageId).toBe('snt1');
+    expect((await ledger.find(DELIVERY, 2)).unwrap().providerMessageId).toBe('snt2');
   });
 
   it.each(['WEB', 'API'] as const)('never sends an e-mail for a reply of a %s ticket: that one has its own delivery (DeliverReply never hands it over)', async (source) => {

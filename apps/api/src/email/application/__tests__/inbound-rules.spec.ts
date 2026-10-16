@@ -73,6 +73,10 @@ describe('where the ticket number travels (ADR-0048 §4, §8)', () => {
     expect(numbersInReferences(['IBU-1042.0199aa@acme.example.com', 'CAF00@mail.gmail.com', 'ALF-7.x@evil.example.net', 'tri-5.abc@acme.example.com'], ['acme.example.com'])).toEqual(['IBU-1042', 'TRI-5']);
   });
 
+  it('reads it from the Message-ID of a resend, which carries the send number (ADR-0061 §3)', () => {
+    expect(numbersInReferences(['IBU-1042.0199aaaa0000700080000000000000d1-2@acme.example.com', 'IBU-1042.0199aaaa0000700080000000000000d1-13@acme.example.com'], ['acme.example.com'])).toEqual(['IBU-1042']);
+  });
+
   it('reads it from a subaddress of a mailbox the e-mail was sent to', () => {
     expect(plusNumbersOf(['soporte+IBU-1042@acme.example.com', 'soporte+nonsense@acme.example.com', 'jane+ALF-1@example.org'], ['soporte@acme.example.com'])).toEqual(['IBU-1042']);
   });

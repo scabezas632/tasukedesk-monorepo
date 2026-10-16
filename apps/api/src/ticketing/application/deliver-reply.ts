@@ -136,6 +136,7 @@ export class DeliverReply {
       senderName: details?.senderName ?? '',
       to: { displayName: ticket.contact.displayName, email: ticket.contact.email },
       attachments: files,
+      sendNumber: details?.sendNumber ?? 1,
       previousAttemptUncertain,
       ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket.id, reply.id, ticket.contact.email) }),
     };

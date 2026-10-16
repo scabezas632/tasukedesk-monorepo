@@ -54,7 +54,12 @@ export interface OutboundReply {
   readonly to: { readonly displayName: string; readonly email: string };
   /** The files of the reply, in the order the agent gave them (ADR-0049); empty for most. */
   readonly attachments: readonly OutboundAttachment[];
-  /** True when an earlier attempt of this delivery may have reached the channel: look it up by `deliveryId` before sending. */
+  /**
+   * Which send of the reply this is (ADR-0061 §3): 1 on the first, one more on every resend. Every attempt of one send shares it; a channel that tells
+   * the sends apart (the e-mail `Message-ID`) uses it so that an earlier send never stands for this one.
+   */
+  readonly sendNumber: number;
+  /** True when an earlier attempt of this send may have reached the channel: look it up by `deliveryId` and `sendNumber` before sending. */
   readonly previousAttemptUncertain: boolean;
   /** For a ticket that came by e-mail: its conversation (ADR-0048 §8). */
   readonly conversation?: OutboundConversation;

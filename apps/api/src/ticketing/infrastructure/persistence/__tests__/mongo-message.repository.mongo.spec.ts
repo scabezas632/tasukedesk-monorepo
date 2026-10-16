@@ -50,6 +50,16 @@ describe('MongoMessageRepository', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
+  it('reads a reply stored before the send number as its first send (ADR-0061 §3)', async () => {
+    await reset();
+    const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Ya salió.', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));
+    expectOk(await repository.save(reply));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(reply.id) } as never)) as unknown as { reply: Record<string, unknown> };
+    expect(raw.reply['sendNumber']).toBe(1);
+    await messages.collection.updateOne({ _id: new mongo.UUID(reply.id) } as never, { $unset: { 'reply.sendNumber': '' } });
+    expect((await repository.findById(reply.id)).unwrap().sendNumber).toBe(1);
+  });
+
   // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
   it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {
     await reset();

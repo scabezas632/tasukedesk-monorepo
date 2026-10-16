@@ -196,7 +196,7 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
           (m) => expectOk(m.markFailed('RECIPIENT_REJECTED', ctx())),
           (m) => expectOk(m.resend(ctx())),
         );
-        expect(resent.toSnapshot()).toMatchObject({ version: 4, reply: { status: 'SCHEDULED', failureReason: null } });
+        expect(resent.toSnapshot()).toMatchObject({ version: 4, reply: { status: 'SCHEDULED', failureReason: null, sendNumber: 2 } }); // ADR-0061 §3: the second send
       });
 
       it('lets exactly one of a cancel and a send of the same scheduled reply win: they race on one conditional update', async () => {

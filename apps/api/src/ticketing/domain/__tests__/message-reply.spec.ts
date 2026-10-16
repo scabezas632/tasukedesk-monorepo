@@ -56,7 +56,7 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       author: { type: 'AGENT', id: ADA },
       body: SECRET_BODY,
       createdAt: clock.now(),
-      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme', awaitCustomerReply: false },
+      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme', awaitCustomerReply: false, sendNumber: 1 },
       attachmentIds: [],
     });
     expect(message.deliveryStatus).toBe(DeliveryStatus.SCHEDULED);
@@ -206,6 +206,24 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
 
       expect(message.toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: clock.now(), failureReason: null });
       expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([['ticketing.reply-resent', { ticketId: TICKET, productId: PRODUCT, messageId: message.id }]]);
+    });
+
+    // ADR-0061 §3: each send of a reply has its own number, so a bounce or an uncertain retry of an earlier send never stands for the current one.
+    it('counts its sends: the first is 1 and every resend adds one', () => {
+      const message = inStatus('FAILED');
+      expect(message.sendNumber).toBe(1);
+      expectOk(message.resend(asAgent(GRACE)));
+      expect(message.sendNumber).toBe(2);
+      expectOk(message.startSending());
+      expectOk(message.markFailed('MESSAGE_REJECTED', asSystem()));
+      expectOk(message.resend(asAgent(GRACE)));
+      expect(message.toSnapshot().reply?.sendNumber).toBe(3);
+    });
+
+    it('reads a reply stored before the send number as its first send', () => {
+      const snapshot = inStatus('FAILED').toSnapshot();
+      const older = { ...snapshot.reply!, sendNumber: undefined as unknown as number }; // the field did not exist
+      expect(Message.fromSnapshot({ ...snapshot, reply: older }).sendNumber).toBe(1);
     });
 
     it.each(['SCHEDULED', 'SENDING', 'SENT', 'CANCELLED'] as const)('refuses a reply that is %s', (status) => {

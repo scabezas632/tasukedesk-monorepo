@@ -16,24 +16,36 @@ import { composeEmail, replySubjectOf, replyTextOf } from './compose-email.js';
 /** What a send left in the mailbox, kept by delivery the moment the provider answered (ADR-0048 §9: a retry never sends twice). */
 export type SentRecord = SentMail;
 
-/** The sends of the e-mail channel by delivery id, in the organization of the work in progress. */
+/**
+ * The sends of the e-mail channel by delivery id and send number (ADR-0061 §3: one record per send, so a resend never finds the earlier send), in the
+ * organization of the work in progress. A system notice is sent once: its send number is always 1.
+ */
 export interface SentReplyLedger {
-  find(deliveryId: string): Promise<Option<SentRecord>>;
-  record(deliveryId: string, sent: SentRecord): Promise<void>;
+  find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>>;
+  record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void>;
 }
 
 export class InMemorySentReplyLedger implements SentReplyLedger {
   private readonly records = new Map<string, SentRecord>();
 
-  find(deliveryId: string): Promise<Option<SentRecord>> {
-    const found = this.records.get(deliveryId);
+  find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
+    const found = this.records.get(`${deliveryId.toLowerCase()}#${sendNumber}`);
     return Promise.resolve(found === undefined ? None : Some(found));
   }
 
-  record(deliveryId: string, sent: SentRecord): Promise<void> {
-    this.records.set(deliveryId, sent);
+  record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void> {
+    this.records.set(`${deliveryId.toLowerCase()}#${sendNumber}`, sent);
     return Promise.resolve();
   }
+}
+
+/**
+ * Our `Message-ID` of one send of a reply (ADR-0048 §8, ADR-0061 §3): `NUMBER.<delivery id>@<domain>` on the first send, `NUMBER.<delivery id>-<n>@<domain>`
+ * from the second on, a shape the threading of incoming mail still reads the ticket number from.
+ */
+export function replyMessageIdOf(ticketNumber: string, deliveryId: string, sendNumber: number, domain: string): string {
+  const suffix = sendNumber > 1 ? `-${sendNumber}` : '';
+  return `${ticketNumber}.${deliveryId.replaceAll('-', '').toLowerCase()}${suffix}@${domain}`;
 }
 
 export interface EmailReplyChannelDeps {
@@ -55,8 +67,8 @@ const NO_MAILBOX_WAIT_MS = 60_000;
  * The customer channel of e-mail tickets (ADR-0048 §8-9, golden rules 1 and 2): `DeliverReply` hands it the one PUBLIC reply it delivers, and it sends it
  * from the connected mailbox of the ticket's product, in the provider's thread of that mailbox when the ticket's mail came through it.
  *
- * - Our `Message-ID` is `<NUMBER.<delivery id>@<domain of the mailbox>>`: the same for every attempt of a delivery, so an attempt whose outcome is unknown is
- *   looked for before sending again, first in what this channel recorded the moment a send returned, then in the mailbox's Sent mail by that `Message-ID`
+ * - Our `Message-ID` is `<NUMBER.<delivery id>@<domain of the mailbox>>`, with `-<n>` before the `@` from the second send on (ADR-0061 §3): the same for
+ *   every attempt of one send and different for each send, so an attempt whose outcome is unknown is looked for before sending again, only among this send's, first in what this channel recorded the moment a send returned, then in the mailbox's Sent mail by that `Message-ID`
  *   (`rfc822msgid:`). If Gmail replaced our `Message-ID` AND the answer of the send was lost, the search cannot find it and the reply is sent again: the gap
  *   to check against real Gmail during the pilot.
  * - No connected mailbox (none configured, disconnected, revoked): UNAVAILABLE, the reply waits without spending attempts. A revoked grant found here
@@ -80,16 +92,16 @@ export class EmailReplyChannel implements CustomerReplyChannel {
     const refreshToken = mailbox?.refreshToken ?? null;
     if (mailbox === undefined || !mailbox.isConnected || refreshToken === null) return wait;
     const access: MailboxAccess = { tenantId: this.deps.tenantId(), mailboxId: mailbox.id, refreshToken };
-    const messageId = `${reply.ticketNumber}.${reply.deliveryId.replaceAll('-', '').toLowerCase()}@${domainOfAddress(mailbox.address)}`;
+    const messageId = replyMessageIdOf(reply.ticketNumber, reply.deliveryId, reply.sendNumber, domainOfAddress(mailbox.address));
 
     if (reply.previousAttemptUncertain) {
-      const recorded = await ledger.find(reply.deliveryId);
+      const recorded = await ledger.find(reply.deliveryId, reply.sendNumber);
       if (recorded.isSome()) return { kind: 'SENT', emailMessageId: recorded.unwrap().messageIdHeader ?? messageId };
       const searched = await this.deps.mailbox.findSent(access, messageId);
       if (searched.isErr()) return this.failed(searched.unwrapErr(), mailbox, wait);
       if (searched.unwrap().isSome()) {
         const sent = searched.unwrap().unwrap();
-        await ledger.record(reply.deliveryId, sent);
+        await ledger.record(reply.deliveryId, reply.sendNumber, sent);
         return { kind: 'SENT', emailMessageId: sent.messageIdHeader ?? messageId };
       }
     }
@@ -102,7 +114,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
       return this.failed(failure, mailbox, wait);
     }
-    await ledger.record(reply.deliveryId, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
+    await ledger.record(reply.deliveryId, reply.sendNumber, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
     if (sent.unwrap().messageIdHeader !== null && sent.unwrap().messageIdHeader !== messageId) this.deps.logger.warn('email_message_id_replaced', { mailboxId: mailbox.id, deliveryId: reply.deliveryId });
     return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
   }

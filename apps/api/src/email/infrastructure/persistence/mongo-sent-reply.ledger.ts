@@ -9,10 +9,14 @@ import type { SentRecord, SentReplyLedger } from '../outbound/email-reply.channe
 
 export const EMAIL_SENT_REPLIES_COLLECTION = 'email_sent_replies';
 
-/** A reply the mailbox sent (ADR-0048 §9), by its delivery (the reply's message id): the provider's ids and the `Message-ID` it kept. No content. */
+/**
+ * One send of a reply the mailbox sent (ADR-0048 §9, ADR-0061 §3), by its delivery (the reply's message id) and its send number: the provider's ids and
+ * the `Message-ID` it kept. One row per send, so the uncertain retry of a resend never finds an earlier send. No content.
+ */
 export interface SentReplyDoc {
-  _id: Binary;
   tenantId: Binary;
+  deliveryId: Binary;
+  sendNumber: number;
   providerMessageId: string;
   threadId: string;
   messageIdHeader: string | null;
@@ -20,27 +24,36 @@ export interface SentReplyDoc {
 
 export const SentReplySchema = new Schema<SentReplyDoc>(
   {
-    _id: { type: Schema.Types.UUID, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
+    deliveryId: { type: Schema.Types.UUID, required: true },
+    sendNumber: { type: Number, required: true },
     providerMessageId: { type: String, required: true },
     threadId: { type: String, required: true },
     messageIdHeader: { type: String, default: null },
   },
   { collection: EMAIL_SENT_REPLIES_COLLECTION, versionKey: false, timestamps: false },
 );
+/** One row per send of a delivery. */
+SentReplySchema.index({ tenantId: 1, deliveryId: 1, sendNumber: 1 }, { unique: true });
+/** ADR-0061 §2: a bounce whose original `Message-ID` Gmail replaced is correlated by the one Gmail kept. */
+SentReplySchema.index({ tenantId: 1, messageIdHeader: 1 });
 
-/** `SentReplyLedger` behind the tenant chokepoint: written once per delivery, the moment the provider answered a send. */
+/** `SentReplyLedger` behind the tenant chokepoint: written once per send, the moment the provider answered it. */
 export class MongoSentReplyLedger implements SentReplyLedger {
   constructor(private readonly sends: TenantScopedCollection<SentReplyDoc>) {}
 
-  async find(deliveryId: string): Promise<Option<SentRecord>> {
+  async find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
     const id = canonicalUuid(deliveryId);
     if (id === undefined) return None;
-    const doc = await this.sends.findOne({ _id: toBinary(id) });
+    const doc = await this.sends.findOne({ deliveryId: toBinary(id), sendNumber });
     return doc === null ? None : Some({ providerMessageId: doc.providerMessageId, threadId: doc.threadId, messageIdHeader: doc.messageIdHeader });
   }
 
-  async record(deliveryId: string, sent: SentRecord): Promise<void> {
-    await this.sends.updateOne({ _id: toBinary(deliveryId) }, { $set: { providerMessageId: sent.providerMessageId, threadId: sent.threadId, messageIdHeader: sent.messageIdHeader } }, { upsert: true });
+  async record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void> {
+    await this.sends.updateOne(
+      { deliveryId: toBinary(deliveryId), sendNumber },
+      { $set: { providerMessageId: sent.providerMessageId, threadId: sent.threadId, messageIdHeader: sent.messageIdHeader } },
+      { upsert: true },
+    );
   }
 }

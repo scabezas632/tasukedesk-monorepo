@@ -129,6 +129,11 @@ export interface ReplyDetails {
    * delivery (golden rule 4): the customer's SLA clocks pause until the customer writes or the escalation window closes. `false` for a reply stored before.
    */
   awaitCustomerReply: boolean;
+  /**
+   * ADR-0061 §3: which send of the reply this is, 1 on the first and one more on every resend. The channel tells the sends apart by it (the e-mail
+   * `Message-ID`), so a bounce or an uncertain retry of an earlier send never stands for the current one. A reply stored before it is on its first send.
+   */
+  sendNumber: number;
 }
 
 export interface ScheduleReplyInput {
@@ -246,7 +251,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1 };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -285,6 +290,11 @@ export class Message extends AggregateRoot<string> {
   /** The delivery state of a reply; `undefined` for a message that is not one. */
   get deliveryStatus(): DeliveryStatus | undefined {
     return this.state.reply?.status;
+  }
+
+  /** Which send of a reply this is (ADR-0061 §3): 1 on the first, one more on every resend; `undefined` for a message that is not a reply. */
+  get sendNumber(): number | undefined {
+    return this.state.reply?.sendNumber;
   }
 
   /** Whether this reply was marked «Esperar respuesta del cliente» (ADR-0058 §3); `false` for any other message. */
@@ -375,11 +385,12 @@ export class Message extends AggregateRoot<string> {
     return true;
   }
 
-  /** `FAILED → SCHEDULED` at once (ADR-0048 §9: no window, the text was already reviewed). Who may resend is the use case's. */
+  /** `FAILED → SCHEDULED` at once (ADR-0048 §9: no window, the text was already reviewed), as the next send (ADR-0061 §3). Who may resend is the use case's. */
   resend(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.FAILED);
     if (reply.isErr()) return reply;
-    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null });
+    const failed = reply.unwrap();
+    this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, sendNumber: failed.sendNumber + 1 });
     this.recordReply(REPLY_RESENT, undefined, {}, ctx);
     return Ok(undefined);
   }
@@ -443,6 +454,7 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
             channelWaitSince: reply.channelWaitSince === null || reply.channelWaitSince === undefined ? null : new Date(reply.channelWaitSince),
             channelWarnedAt: reply.channelWarnedAt === null || reply.channelWarnedAt === undefined ? null : new Date(reply.channelWarnedAt),
             awaitCustomerReply: reply.awaitCustomerReply === true, // a reply stored before ADR-0058 has none
+            sendNumber: reply.sendNumber ?? 1, // a reply stored before ADR-0061 is on its first send
           },
   };
 }
