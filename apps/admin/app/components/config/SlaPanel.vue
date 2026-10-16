@@ -3,20 +3,19 @@ import { computed, ref, useId, watch } from 'vue';
 import type { ProductSla, UpdateProductSlaRequest } from '@tasuke/sdk';
 import { problemMessageKey } from '../../utils/problem';
 import { timeZoneChoices } from '../../utils/products';
-import { levelRowOf, nextLevel, sectionMessageKey, slaForm, slaRefusal, slaRequest } from '../../utils/sla';
-import type { DurationInput, IntervalInput, SlaErrors, SlaForm, SlaPriority, SlaRefusal, SlaSaveOutcome, SlaSection, Weekday } from '../../utils/sla';
+import { sectionMessageKey, slaForm, slaRefusal, slaRequest, targetsForm } from '../../utils/sla';
+import type { IntervalInput, SlaErrors, SlaForm, SlaRefusal, SlaSaveOutcome, SlaSection, Weekday } from '../../utils/sla';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
-import UiInput from '../ui/UiInput.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import SlaHolidays from './sla/SlaHolidays.vue';
 import SlaSchedule from './sla/SlaSchedule.vue';
-import SlaTargets from './sla/SlaTargets.vue';
 
 /**
- * The SLA of a product (ADR-0058): whether it is measured, the pause while on hold (off by default, §3), the business calendar (zone, weekly hours, holidays), the
- * customer's targets per priority and the escalation targets per level, in hours and minutes of business time. It says how a change applies (ADR-0059) before it is
- * saved. The form checks only the shape; the API judges the rest and its refusal is said on the section it names.
+ * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3) and the business calendar (zone,
+ * weekly hours, holidays), which all the policies of the product share. The targets belong to the policies and are edited in their tab; the whole-SLA PUT still carries
+ * the default policy's targets, so it sends them as they were last read, unchanged. It says how a change applies (ADR-0059) before it is saved. The form checks only the
+ * shape; the API judges the rest and its refusal is said on the section it names.
  */
 const props = defineProps<{ productId: string; productName: string; settings: ProductSla; save: (request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome> }>();
 const { t, te } = useI18n();
@@ -26,10 +25,12 @@ const form = ref<SlaForm>(slaForm(props.settings));
 const localErrors = ref<SlaErrors>({});
 const refusal = ref<SlaRefusal>();
 const busy = ref(false);
+/** What the form edits of the SLA read: a new reading of the default policy's targets alone (a policy edited in its tab) keeps what the administrator typed here. */
+const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, calendar: settings.calendar });
 watch(
-  () => props.settings,
-  (settings) => {
-    form.value = slaForm(settings);
+  () => generalOf(props.settings),
+  () => {
+    form.value = slaForm(props.settings);
     localErrors.value = {};
     refusal.value = undefined;
     pendingOff.value = undefined;
@@ -45,10 +46,6 @@ function sectionError(section: SlaSection): string | undefined {
   if (local !== undefined) return t(local);
   return refusal.value?.section === section ? t(sectionMessageKey(refusal.value)) : undefined;
 }
-const fieldError = (path: string): string | undefined => {
-  const key = localErrors.value[path];
-  return key === undefined ? undefined : t(key);
-};
 const formError = computed(() => {
   if (Object.keys(localErrors.value).length > 0) return t('config.sla.fixErrors');
   return refusal.value === undefined ? undefined : t(problemMessageKey(refusal.value.code, (key) => te(key)));
@@ -56,22 +53,13 @@ const formError = computed(() => {
 
 const setSchedule = (schedule: Record<Weekday, IntervalInput[]>): void => void (form.value.calendar.weeklySchedule = schedule);
 const setHolidays = (holidays: string[]): void => void (form.value.calendar.holidays = holidays);
-const setCustomer = (priority: SlaPriority, target: string, value: DurationInput): void => void ((form.value.customerTargets[priority] as Record<string, DurationInput>)[target] = value);
-const setDefaultLevel = (priority: SlaPriority, target: string, value: DurationInput): void => void ((form.value.defaultLevelTargets[priority] as Record<string, DurationInput>)[target] = value);
-function setLevel(index: number, priority: SlaPriority, target: string, value: DurationInput): void {
-  const row = form.value.levelTargets[index];
-  if (row !== undefined) (row.targets[priority] as Record<string, DurationInput>)[target] = value;
-}
-const addLevel = (): void => void form.value.levelTargets.push(levelRowOf(nextLevel(form.value.levelTargets), form.value.defaultLevelTargets));
-const removeLevel = (index: number): void => void form.value.levelTargets.splice(index, 1);
-
 /** The request waiting for the administrator to confirm that the SLA is turned off (ADR-0059: tickets created while it is off never get a clock). */
 const pendingOff = ref<UpdateProductSlaRequest>();
 
 async function submit(): Promise<void> {
   if (busy.value) return;
   refusal.value = undefined;
-  const result = slaRequest(form.value);
+  const result = slaRequest({ ...form.value, ...targetsForm(props.settings) });
   if (!result.ok) {
     localErrors.value = result.errors;
     return;
@@ -222,137 +210,12 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
         />
       </section>
 
-      <section
-        class="sla__section"
-        data-part="sla-customer-targets"
-        :aria-labelledby="`${id}-customer`"
-        :aria-describedby="sectionError('customerTargets') ? `${id}-customer-error` : undefined"
+      <p
+        class="sla__note"
+        data-part="sla-targets-moved"
       >
-        <h3
-          :id="`${id}-customer`"
-          class="sla__heading"
-        >
-          {{ t('config.sla.targets.title') }}
-        </h3>
-        <p class="sla__note">
-          {{ t('config.sla.targets.description') }}
-        </p>
-        <p
-          v-if="sectionError('customerTargets')"
-          :id="`${id}-customer-error`"
-          class="sla__error"
-          data-part="sla-error-customerTargets"
-        >
-          {{ sectionError('customerTargets') }}
-        </p>
-        <SlaTargets
-          kind="customer"
-          :targets="form.customerTargets"
-          :errors="localErrors"
-          path="customerTargets"
-          @change="setCustomer"
-        />
-      </section>
-
-      <section
-        class="sla__section"
-        data-part="sla-level-targets"
-        :aria-labelledby="`${id}-levels`"
-      >
-        <h3
-          :id="`${id}-levels`"
-          class="sla__heading"
-        >
-          {{ t('config.sla.levels.title') }}
-        </h3>
-        <p class="sla__note">
-          {{ t('config.sla.levels.description') }}
-        </p>
-        <div
-          class="sla__level"
-          data-part="sla-default-level-targets"
-          role="group"
-          :aria-labelledby="`${id}-default`"
-          :aria-describedby="sectionError('defaultLevelTargets') ? `${id}-default-error` : undefined"
-        >
-          <h4
-            :id="`${id}-default`"
-            class="sla__subheading"
-          >
-            {{ t('config.sla.levels.default') }}
-          </h4>
-          <p
-            v-if="sectionError('defaultLevelTargets')"
-            :id="`${id}-default-error`"
-            class="sla__error"
-            data-part="sla-error-defaultLevelTargets"
-          >
-            {{ sectionError('defaultLevelTargets') }}
-          </p>
-          <SlaTargets
-            kind="level"
-            :targets="form.defaultLevelTargets"
-            :errors="localErrors"
-            path="defaultLevelTargets"
-            :scope="t('config.sla.levels.default')"
-            @change="setDefaultLevel"
-          />
-        </div>
-        <p
-          v-if="sectionError('levelTargets')"
-          :id="`${id}-levels-error`"
-          class="sla__error"
-          data-part="sla-error-levelTargets"
-        >
-          {{ sectionError('levelTargets') }}
-        </p>
-        <div
-          v-for="(row, index) in form.levelTargets"
-          :key="index"
-          class="sla__level"
-          data-part="sla-level-row"
-          role="group"
-          :aria-label="t('config.sla.levels.levelOf', { level: row.level })"
-          :aria-describedby="sectionError('levelTargets') ? `${id}-levels-error` : undefined"
-        >
-          <div class="sla__level-head">
-            <UiInput
-              v-model="row.level"
-              class="sla__level-number"
-              :label="t('config.sla.levels.level')"
-              type="number"
-              :error="fieldError(`levelTargets.${index}.level`)"
-              data-part="sla-level-number"
-            />
-            <UiButton
-              type="button"
-              variant="quiet"
-              :aria-label="t('config.sla.levels.remove', { level: row.level })"
-              @click="removeLevel(index)"
-            >
-              {{ t('config.sla.calendar.remove') }}
-            </UiButton>
-          </div>
-          <SlaTargets
-            kind="level"
-            :targets="row.targets"
-            :errors="localErrors"
-            :path="`levelTargets.${index}`"
-            :scope="t('config.sla.levels.levelOf', { level: row.level })"
-            @change="(priority, target, value) => setLevel(index, priority, target, value)"
-          />
-        </div>
-        <div>
-          <UiButton
-            type="button"
-            variant="secondary"
-            data-part="sla-level-add"
-            @click="addLevel"
-          >
-            {{ t('config.sla.levels.add') }}
-          </UiButton>
-        </div>
-      </section>
+        {{ t('config.sla.general.targetsMoved') }}
+      </p>
 
       <div class="sla__actions">
         <p
@@ -448,11 +311,6 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
   font-size: var(--text-lg);
 }
 
-.sla__subheading {
-  margin: 0;
-  font-size: var(--text-base);
-}
-
 .sla__note {
   margin: 0;
   font-size: var(--text-sm);
@@ -489,23 +347,6 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-}
-
-.sla__level {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.sla__level-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: end;
-}
-
-.sla__level-number {
-  width: 8rem;
 }
 
 .sla__disable p {

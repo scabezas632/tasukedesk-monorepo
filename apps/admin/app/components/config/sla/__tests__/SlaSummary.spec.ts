@@ -25,7 +25,6 @@ const SLA: ProductSla = {
   levelTargets: [{ level: 3, targets: { URGENT: level(15, 120), HIGH: level(60, 300), NORMAL: level(120, 600), LOW: level(240, 1200) } }],
 };
 const sla = es.config.sla;
-const fill = (template: string, values: Record<string, string | number>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]));
 
 describe('the SLA of a product, read by a member who does not administer it', () => {
   it('shows the whole configuration with no field to change and no save', () => {
@@ -41,14 +40,11 @@ describe('the SLA of a product, read by a member who does not administer it', ()
     wrapper.unmount();
   });
 
-  it('says each target in hours and minutes', () => {
+  // ADR-0060 §2: the targets are the policies'; the «Políticas» tab shows them.
+  it('shows no targets: they belong to the policies', () => {
     const wrapper = mount(SlaSummary, { props: { settings: SLA } });
-    const customer = wrapper.get('[data-part="sla-summary-customer"]');
-    expect(customer.get('[data-priority="URGENT"]').text()).toContain(fill(sla.summary.hours, { hours: 1 }));
-    expect(customer.get('[data-priority="HIGH"]').text()).toContain(fill(sla.summary.hoursMinutes, { hours: 1, minutes: 30 }));
-    expect(customer.get('[data-priority="NORMAL"]').text()).toContain(fill(sla.summary.minutes, { minutes: 45 }));
-    expect(wrapper.get('[data-part="sla-summary-level-3"]').text()).toContain(fill(sla.levels.levelOf, { level: 3 }));
-    expect(wrapper.get('[data-part="sla-summary-level-3"] [data-priority="URGENT"]').text()).toContain(fill(sla.summary.minutes, { minutes: 15 }));
+    expect(wrapper.find('[data-part="sla-summary-customer"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="sla-targets-moved"]').text()).toBe(sla.general.targetsMoved);
     wrapper.unmount();
   });
 });

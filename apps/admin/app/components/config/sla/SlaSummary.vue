@@ -1,31 +1,15 @@
 <script setup lang="ts">
 import type { ProductSla } from '@tasuke/sdk';
-import { SLA_PRIORITIES, WEEKDAYS } from '../../../utils/sla';
-import type { SlaPriority } from '../../../utils/sla';
+import { WEEKDAYS } from '../../../utils/sla';
 
 /**
- * The SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold, the calendar and every target, with
- * no field to change and nothing to save. The product administrator edits it in SlaPanel.
+ * The «General» tab of the SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold and the calendar,
+ * with no field to change and nothing to save. The targets belong to the policies (ADR-0060 §2), read in their own tab. The product administrator edits it in SlaPanel.
  */
-const props = defineProps<{ settings: ProductSla }>();
+defineProps<{ settings: ProductSla }>();
 const { t } = useI18n();
 
-/** A target in business minutes, in words: «1 h 30 min», «2 h», «45 min». */
-function duration(total: number): string {
-  const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  if (hours === 0) return t('config.sla.summary.minutes', { minutes });
-  return minutes === 0 ? t('config.sla.summary.hours', { hours }) : t('config.sla.summary.hoursMinutes', { hours, minutes });
-}
 const onOff = (value: boolean): string => t(value ? 'config.sla.summary.on' : 'config.sla.summary.off');
-const customerRows = (priority: SlaPriority) => [
-  { key: 'firstResponse', value: props.settings.customerTargets[priority].firstResponseMinutes },
-  { key: 'resolution', value: props.settings.customerTargets[priority].resolutionMinutes },
-];
-const levelGroups = () => [
-  { id: 'default', title: t('config.sla.levels.default'), targets: props.settings.defaultLevelTargets },
-  ...props.settings.levelTargets.map((row) => ({ id: String(row.level), title: t('config.sla.levels.levelOf', { level: row.level }), targets: row.targets })),
-];
 </script>
 
 <template>
@@ -108,73 +92,12 @@ const levelGroups = () => [
       </p>
     </section>
 
-    <section
-      class="summary__section"
-      data-part="sla-summary-customer"
+    <p
+      class="summary__note"
+      data-part="sla-targets-moved"
     >
-      <h2 class="summary__heading">
-        {{ t('config.sla.targets.title') }}
-      </h2>
-      <div class="summary__grid">
-        <div
-          v-for="priority in SLA_PRIORITIES"
-          :key="priority"
-          class="summary__card"
-          :data-priority="priority"
-        >
-          <h3 class="summary__subheading">
-            {{ t(`tickets.priority.${priority}`) }}
-          </h3>
-          <dl class="summary__facts">
-            <div
-              v-for="row in customerRows(priority)"
-              :key="row.key"
-            >
-              <dt>{{ t(`config.sla.targets.${row.key}`) }}</dt>
-              <dd>{{ duration(row.value) }}</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-    </section>
-
-    <section class="summary__section">
-      <h2 class="summary__heading">
-        {{ t('config.sla.levels.title') }}
-      </h2>
-      <div
-        v-for="group in levelGroups()"
-        :key="group.id"
-        class="summary__level"
-        :data-part="`sla-summary-level-${group.id}`"
-      >
-        <h3 class="summary__subheading">
-          {{ group.title }}
-        </h3>
-        <div class="summary__grid">
-          <div
-            v-for="priority in SLA_PRIORITIES"
-            :key="priority"
-            class="summary__card"
-            :data-priority="priority"
-          >
-            <h4 class="summary__subheading">
-              {{ t(`tickets.priority.${priority}`) }}
-            </h4>
-            <dl class="summary__facts">
-              <div>
-                <dt>{{ t('config.sla.targets.take') }}</dt>
-                <dd>{{ duration(group.targets[priority].takeMinutes) }}</dd>
-              </div>
-              <div>
-                <dt>{{ t('config.sla.targets.resolve') }}</dt>
-                <dd>{{ duration(group.targets[priority].resolveMinutes) }}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </div>
-    </section>
+      {{ t('config.sla.general.targetsMoved') }}
+    </p>
   </section>
 </template>
 
@@ -235,25 +158,5 @@ const levelGroups = () => [
 .summary__holidays {
   margin: 0;
   padding-inline-start: var(--space-4);
-}
-
-.summary__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: var(--space-3);
-}
-
-.summary__card {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-}
-
-.summary__level {
-  display: grid;
-  gap: var(--space-2);
 }
 </style>

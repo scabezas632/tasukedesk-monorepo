@@ -27,9 +27,6 @@ const SLA: ProductSla = {
 };
 const text = (template: string, values: Record<string, string | number>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]));
 const sla = es.config.sla;
-const target = (name: string, priority: keyof typeof es.tickets.priority): string => text(sla.targets.targetOf, { target: name, priority: es.tickets.priority[priority] });
-const hoursOf = (name: string) => text(sla.targets.hoursOf, { target: name });
-const minutesOf = (name: string) => text(sla.targets.minutesOf, { target: name });
 
 function make(settings: ProductSla = SLA, save = vi.fn<(request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>>(() => Promise.resolve({ ok: true }))) {
   const wrapper = mount(SlaPanel, { props: { productId: 'p1', productName: 'Acme', settings, save }, attachTo: document.body });
@@ -61,7 +58,7 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     wrapper.unmount();
   });
 
-  it('shows what the API read: off, no pause while on hold, the zone, each weekday, the holidays and the targets in hours and minutes', () => {
+  it('shows what the API read: off, no pause while on hold, the zone, each weekday and the holidays', () => {
     const { wrapper } = make();
     expect((wrapper.get('[data-part="sla-enabled"] input').element as HTMLInputElement).checked).toBe(false);
     expect((wrapper.get('[data-part="sla-pause"] input').element as HTMLInputElement).checked).toBe(false);
@@ -71,9 +68,6 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     expect(wrapper.findAll('[data-part="sla-day-MONDAY"] [data-part="sla-interval"]')).toHaveLength(2);
     expect(wrapper.get('[data-part="sla-day-SATURDAY"]').text()).toContain(sla.calendar.closed);
     expect(wrapper.get('[data-part="sla-holidays"]').text()).toContain('2026-12-25');
-    const first = target(sla.targets.firstResponse, 'URGENT');
-    expect((byLabel(wrapper, hoursOf(first)).element as HTMLInputElement).value).toBe('1');
-    expect((byLabel(wrapper, minutesOf(first)).element as HTMLInputElement).value).toBe('0');
     wrapper.unmount();
   });
 
@@ -86,7 +80,7 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     wrapper.unmount();
   });
 
-  it('saves the whole SLA: turned on, hours on Saturday until midnight, a new holiday and targets as whole minutes', async () => {
+  it('saves the whole SLA: turned on, hours on Saturday until midnight and a new holiday', async () => {
     const { wrapper, save } = make();
     await wrapper.get('[data-part="sla-enabled"] input').setValue(true);
     await wrapper.get('[data-part="sla-pause"] input').setValue(true);
@@ -97,9 +91,6 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     await wrapper.get('[data-part="sla-holiday-date"]').setValue('2026-09-18');
     await wrapper.get('[data-part="sla-holiday-add"]').trigger('click');
     await byLabel(wrapper, text(sla.calendar.removeHoliday, { date: '2026-12-25' })).trigger('click');
-    const first = target(sla.targets.firstResponse, 'URGENT');
-    await byLabel(wrapper, hoursOf(first)).setValue('2');
-    await byLabel(wrapper, minutesOf(first)).setValue('30');
     await submit(wrapper);
 
     const request = lastRequest(save);
@@ -108,7 +99,6 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     expect(request.calendar.weeklySchedule.SATURDAY).toEqual([{ start: '10:00', end: '24:00' }]);
     expect(request.calendar.weeklySchedule.MONDAY).toEqual([{ start: '09:00', end: '13:00' }]);
     expect(request.calendar.holidays).toEqual(['2026-09-18']);
-    expect(request.customerTargets.URGENT).toEqual({ firstResponseMinutes: 150, resolutionMinutes: 480 });
     wrapper.unmount();
   });
 
@@ -131,39 +121,6 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     expect(document.getElementById(add.attributes('aria-describedby') ?? '')?.textContent).toContain(sla.calendar.dayFull);
     await add.trigger('click');
     expect(wrapper.findAll('[data-part="sla-day-FRIDAY"] [data-part="sla-interval"]')).toHaveLength(1);
-    wrapper.unmount();
-  });
-
-  it('adds targets of their own for a level, starting from the defaults, and takes them away', async () => {
-    const { wrapper, save } = make();
-    await wrapper.get('[data-part="sla-level-add"]').trigger('click');
-    const row = wrapper.get('[data-part="sla-level-row"]');
-    expect((row.get('[data-part="sla-level-number"] input').element as HTMLInputElement).value).toBe('2');
-    await row.get('[data-part="sla-level-number"] input').setValue('3');
-    const take = text(sla.targets.targetIn, { target: sla.targets.take, priority: es.tickets.priority.URGENT, scope: text(sla.levels.levelOf, { level: 3 }) });
-    await byLabel(wrapper, minutesOf(take)).setValue('15');
-    await submit(wrapper);
-    expect(lastRequest(save).levelTargets).toEqual([{ level: 3, targets: { ...SLA.defaultLevelTargets, URGENT: level(15, 240) } }]);
-
-    await byLabel(wrapper, text(sla.levels.remove, { level: 3 })).trigger('click');
-    await submit(wrapper);
-    expect(lastRequest(save).levelTargets).toEqual([]);
-    wrapper.unmount();
-  });
-
-  it('says next to a target that it is not whole minutes, ties the words to the field, and sends nothing', async () => {
-    const { wrapper, save } = make();
-    const resolution = target(sla.targets.resolution, 'HIGH');
-    await byLabel(wrapper, hoursOf(resolution)).setValue('');
-    await byLabel(wrapper, minutesOf(resolution)).setValue('');
-    await submit(wrapper);
-
-    expect(save).not.toHaveBeenCalled();
-    const hours = byLabel(wrapper, hoursOf(resolution));
-    expect(hours.attributes('aria-invalid')).toBe('true');
-    const described = hours.attributes('aria-describedby') ?? '';
-    expect(document.getElementById(described)?.textContent).toContain(sla.durationInvalid);
-    expect(wrapper.get('[data-part="sla-error"]').text()).toBe(sla.fixErrors);
     wrapper.unmount();
   });
 
@@ -234,10 +191,38 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     off.wrapper.unmount();
   });
 
-  it('groups each weekday and each priority under its own name', () => {
+  it('groups each weekday under its own name', () => {
     const { wrapper } = make();
     expect(wrapper.findAll('[data-part="sla-schedule"] fieldset legend').map((legend) => legend.text())).toEqual(Object.values(sla.weekday));
-    expect(wrapper.findAll('[data-part="sla-customer-targets"] fieldset > legend').map((legend) => legend.text())).toEqual(['URGENT', 'HIGH', 'NORMAL', 'LOW'].map((priority) => es.tickets.priority[priority as 'URGENT']));
+    wrapper.unmount();
+  });
+
+  // ADR-0060 §2: the targets belong to the policies; the switch, the pause and the calendar stay the product's. The PUT still carries the default policy's targets, sent as the API read them.
+  it('has no target fields: it says the targets are in the policies and sends those of the default policy unchanged', async () => {
+    const { wrapper, save } = make({ ...SLA, levelTargets: [{ level: 3, targets: SLA.defaultLevelTargets }] });
+    expect(wrapper.find('[data-part="sla-customer-targets"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="sla-level-targets"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="sla-targets-moved"]').text()).toBe(sla.general.targetsMoved);
+    await wrapper.get('[data-part="sla-pause"] input').setValue(true);
+    await submit(wrapper);
+    const request = lastRequest(save);
+    expect(request.pauseOnHold).toBe(true);
+    expect({ customerTargets: request.customerTargets, defaultLevelTargets: request.defaultLevelTargets, levelTargets: request.levelTargets }).toEqual({
+      customerTargets: SLA.customerTargets,
+      defaultLevelTargets: SLA.defaultLevelTargets,
+      levelTargets: [{ level: 3, targets: SLA.defaultLevelTargets }],
+    });
+    wrapper.unmount();
+  });
+
+  it('keeps what the administrator typed when only the targets read again change (a policy was edited in its tab)', async () => {
+    const { wrapper, save } = make();
+    await wrapper.get('[data-part="sla-pause"] input').setValue(true);
+    const edited = { ...SLA, customerTargets: { ...SLA.customerTargets, URGENT: { firstResponseMinutes: 15, resolutionMinutes: 120 } } };
+    await wrapper.setProps({ settings: edited });
+    expect((wrapper.get('[data-part="sla-pause"] input').element as HTMLInputElement).checked).toBe(true);
+    await submit(wrapper);
+    expect(lastRequest(save).customerTargets.URGENT).toEqual({ firstResponseMinutes: 15, resolutionMinutes: 120 });
     wrapper.unmount();
   });
 });

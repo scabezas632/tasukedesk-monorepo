@@ -7,7 +7,10 @@ import es from '../../../i18n/locales/es.json';
 import { toasts } from '../../utils/toasts';
 import SlaPage from '../product/sla.vue';
 
-/** «Producto › SLA» outside Nuxt (ADR-0058): it reads the product's SLA, saves it through the BFF, says it worked and reads it again. */
+/**
+ * «Producto › SLA» outside Nuxt (ADR-0058, ADR-0060): three tabs. «General» reads the product's SLA, saves it through the BFF, says it worked and reads it again; «Políticas» and
+ * «Empresas» read and change the policies and the policy of each company.
+ */
 const PRODUCT = 'p1';
 const level = (take: number, resolve: number) => ({ takeMinutes: take, resolveMinutes: resolve });
 const day = [{ start: '09:00', end: '18:00' }];
@@ -28,6 +31,15 @@ let api: ReturnType<typeof vi.fn>;
 let failRead: boolean;
 let role: 'PRODUCT_ADMIN' | 'AGENT' | 'NONE';
 let refusePut: Error | undefined;
+const POLICIES = {
+  defaultPolicyId: 'pol-0',
+  items: [
+    { id: 'pol-0', name: 'Estándar', isDefault: true, customerTargets: SLA.customerTargets, defaultLevelTargets: SLA.defaultLevelTargets, levelTargets: [] },
+    { id: 'pol-1', name: 'Premium', isDefault: false, customerTargets: SLA.customerTargets, defaultLevelTargets: SLA.defaultLevelTargets, levelTargets: [] },
+  ],
+};
+const COMPANIES = { items: [{ id: 'c1', name: 'Acme', domains: [] }] };
+const ASSIGNMENTS = { items: [{ companyId: 'c1', companyName: 'Acme', policyId: 'pol-1', policyName: 'Premium' }] };
 
 beforeEach(() => {
   failRead = false;
@@ -35,9 +47,15 @@ beforeEach(() => {
   refusePut = undefined;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string }) => {
-    if (url !== `/api/products/${PRODUCT}/sla`) return Promise.reject(new Error(`unexpected ${url}`));
-    if (options?.method === 'PUT') return refusePut === undefined ? Promise.resolve(undefined) : Promise.reject(refusePut);
-    return failRead ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve(SLA);
+    if (options?.method !== undefined) {
+      if (url === `/api/products/${PRODUCT}/sla`) return refusePut === undefined ? Promise.resolve(undefined) : Promise.reject(refusePut);
+      return Promise.resolve(options.method === 'POST' ? { id: 'pol-9' } : undefined);
+    }
+    if (url === `/api/products/${PRODUCT}/sla`) return failRead ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve(SLA);
+    if (url === `/api/products/${PRODUCT}/sla/policies`) return Promise.resolve(POLICIES);
+    if (url === '/api/companies') return Promise.resolve(COMPANIES);
+    if (url === `/api/products/${PRODUCT}/sla/companies`) return Promise.resolve(ASSIGNMENTS);
+    return Promise.reject(new Error(`unexpected ${url}`));
   });
   Object.assign(globalThis, {
     useApi: () => api,
@@ -67,7 +85,85 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+const tab = (wrapper: ReturnType<typeof mount>, name: string) => wrapper.findAll('[role="tab"]').find((element) => element.text() === name)!;
+const reads = (url: string): number => api.mock.calls.filter(([called, options]) => called === url && (options as { method?: string } | undefined)?.method === undefined).length;
+
 describe('the «SLA» page of a product', () => {
+  it('has three tabs, «General» first and selected, each with its panel', async () => {
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get('[role="tablist"]').attributes('aria-label')).toBe(es.config.sla.tabs.label);
+    expect(wrapper.findAll('[role="tab"]').map((element) => element.text())).toEqual([es.config.sla.tabs.general, es.config.sla.tabs.policies, es.config.sla.tabs.companies]);
+    expect(tab(wrapper, es.config.sla.tabs.general).attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-label')).toBe(es.config.sla.tabs.general);
+    expect(wrapper.find('[data-part="sla-form"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('creates a policy from «Políticas», says it worked and reads the policies and the SLA again', async () => {
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    await tab(wrapper, es.config.sla.tabs.policies).trigger('click');
+    expect(wrapper.findAll('[data-part="sla-policy"] h3').map((heading) => heading.text())).toEqual(['Estándar', 'Premium']);
+    api.mockClear();
+    await wrapper.get('[data-part="sla-policy-add"]').trigger('click');
+    await wrapper.get('[data-part="sla-policy-name"] input').setValue('Crítica');
+    await wrapper.get('[data-part="sla-policy-form"]').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/sla/policies`, { method: 'POST', body: expect.objectContaining({ name: 'Crítica' }) });
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.toast.slaPolicyCreated]);
+    expect(reads(`/api/products/${PRODUCT}/sla/policies`)).toBe(1);
+    expect(reads(`/api/products/${PRODUCT}/sla`)).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('reads the registry and the assignments only when «Empresas» opens, and assigns a policy through the BFF', async () => {
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    expect(reads('/api/companies')).toBe(0);
+    await tab(wrapper, es.config.sla.tabs.companies).trigger('click');
+    await flushPromises();
+    expect(reads('/api/companies')).toBe(1);
+    expect(reads(`/api/products/${PRODUCT}/sla/companies`)).toBe(1);
+    const select = wrapper.get('[data-part="sla-company"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('pol-1');
+    await select.setValue('');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/sla/companies/c1`, { method: 'PUT', body: { policyId: null } });
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.toast.slaPolicyAssigned]);
+    expect(reads(`/api/products/${PRODUCT}/sla/companies`)).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('reads the assignments again after a policy is deleted, since its companies get the default one', async () => {
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    await tab(wrapper, es.config.sla.tabs.companies).trigger('click');
+    await flushPromises();
+    await tab(wrapper, es.config.sla.tabs.policies).trigger('click');
+    await wrapper.get(`[aria-label="${es.config.sla.policies.removeOf.replace('{name}', 'Premium')}"]`).trigger('click');
+    wrapper.get('[data-part="sla-policy-delete-dialog"]').element.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/sla/policies/pol-1`, { method: 'DELETE' });
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.toast.slaPolicyDeleted]);
+    expect(reads(`/api/products/${PRODUCT}/sla/companies`)).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('shows a member who does not administer the product every tab to read, with nothing to change', async () => {
+    role = 'AGENT';
+    const wrapper = mount(SlaPage, { attachTo: document.body });
+    await flushPromises();
+    await tab(wrapper, es.config.sla.tabs.policies).trigger('click');
+    expect(wrapper.findAll('[data-part="sla-policy"]')).toHaveLength(2);
+    expect(wrapper.find('[role="tabpanel"] button').exists()).toBe(false);
+    await tab(wrapper, es.config.sla.tabs.companies).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="sla-company-policy"]').text()).toBe('Premium');
+    expect(wrapper.find('[role="tabpanel"] select').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('reads the SLA of the product and shows it in the form', async () => {
     const wrapper = mount(SlaPage, { attachTo: document.body });
     await flushPromises();
