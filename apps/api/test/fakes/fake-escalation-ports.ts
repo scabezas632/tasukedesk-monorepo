@@ -1,5 +1,5 @@
 import type { EscalatedTicket, EscalatedTickets } from '../../src/escalations/application/ports/escalated-tickets.js';
-import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketSlaFacts } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
+import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketSlaFacts, EscalationTicketCustomer } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
 import type { EscalationTeam, EscalationTeamDirectory } from '../../src/escalations/application/ports/escalation-team.directory.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../src/escalations/application/ports/level-sla-terms.directory.js';
 import type { LevelSlaPriority, LevelSlaTargets } from '../../src/escalations/domain/level-sla.js';
@@ -69,6 +69,17 @@ export class FakeEscalationTicketDigests implements EscalationTicketDigests {
   /** ADR-0060: the company in the contact snapshot of a ticket (none unless set). */
   setCompany(ticketId: string, companyId: string | null): void {
     this.companies.set(ticketId, companyId);
+  }
+
+  private readonly customers = new Map<string, EscalationTicketCustomer>();
+
+  /** R3 review: the contact and the company of a ticket (none unless set). */
+  setCustomer(ticketId: string, customer: EscalationTicketCustomer): void {
+    this.customers.set(ticketId, customer);
+  }
+
+  customerOf(ticketId: string): Promise<EscalationTicketCustomer | undefined> {
+    return Promise.resolve(this.customers.get(ticketId));
   }
 
   slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined> {

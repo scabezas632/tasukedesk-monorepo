@@ -12,6 +12,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
 import { ListTickets } from '../list-tickets.js';
+import type { EscalatedTicketsCustomer } from '../ports/escalated-tickets.reader.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { decodeListCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
@@ -102,10 +103,10 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       return Promise.resolve(new Set(ticketIds.filter((id) => (escalatedTo.get(id) ?? []).some((team) => teamIds.includes(team)))));
     },
     /** B8: what each question by teams carried. */
-    questions: [] as Array<{ teamIds: readonly string[]; productIds: readonly string[] }>,
-    async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[]): Promise<readonly string[]> {
+    questions: [] as Array<{ teamIds: readonly string[]; productIds: readonly string[]; customer: EscalatedTicketsCustomer }>,
+    async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[], customer: EscalatedTicketsCustomer): Promise<readonly string[]> {
       this.asked += 1;
-      this.questions.push({ teamIds, productIds });
+      this.questions.push({ teamIds, productIds, customer });
       const products = new Set(productIds);
       const escalated = [...escalatedTo].filter(([, teams]) => teams.some((team) => teamIds.includes(team))).map(([id]) => id);
       const inProducts = await Promise.all(escalated.map(async (id) => ((await tickets.findById(id)).map((ticket) => ticket.productId !== null && products.has(ticket.productId)).unwrapOr(false) ? [id] : [])));
@@ -586,6 +587,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       await seed({ contact: { companyId: ACME, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
       escalatedTo.set(escalated, [SPECIALISTS]);
       expect(expectOk(await run(specialist, { companyId: ACME })).items.map((i) => i.id)).toEqual([escalated]);
+      expect(escalations.questions.at(-1)?.customer).toEqual({ companyId: ACME });
     });
 
     it('needs a role in the product of the ticket: a member of the escalated team without one reads nothing', async () => {
@@ -621,7 +623,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(pages).toHaveBeenCalledTimes(1);
       expect(escalations.asked).toBe(1);
       expect(escalations.sizes).toEqual([]); // never a list of the customer's ticket ids
-      expect(escalations.questions).toEqual([{ teamIds: [SPECIALISTS], productIds: [PRODUCT] }]);
+      expect(escalations.questions).toEqual([{ teamIds: [SPECIALISTS], productIds: [PRODUCT], customer: { contactId: JANE } }]); // R3 review: only the escalations of this customer
     });
 
     it('stays exact across pages: every readable ticket comes once, in order, page after page', async () => {

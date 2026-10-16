@@ -94,11 +94,18 @@ export class RetargetEscalationLevelSlaForCompany {
   async execute(command: RetargetEscalationLevelSlaForCompanyCommand): Promise<{ retargeted: number }> {
     const ticketId = canonicalUuid(command.ticketId);
     if (ticketId === undefined) return { retargeted: 0 };
-    const open = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => escalation.isOpen && escalation.levelSla !== null);
+    // R3 review: every escalation of the ticket, open or closed, keeps the company the ticket has NOW (read, like the policy, so a late event never applies an
+    // older one) for the history of the company; `undefined` when ticketing cannot answer the ticket: the escalations keep theirs.
+    const companyId = await this.deps.keeper.companyOfTicket(ticketId);
     let retargeted = 0;
-    for (const { id } of open) {
-      const changed = await changeEscalation(this.deps, command.tenantId, 'escalation-sla-company', id, (escalation, ctx) => this.deps.keeper.retargetForCompany(escalation, ctx));
-      if (changed) retargeted += 1;
+    for (const { id } of await this.deps.escalations.findByTicket(ticketId)) {
+      let clocks = false;
+      await changeEscalation(this.deps, command.tenantId, 'escalation-sla-company', id, async (escalation, ctx) => {
+        const followed = companyId !== undefined && escalation.followTicketCompany(companyId);
+        clocks = escalation.isOpen && escalation.levelSla !== null && (await this.deps.keeper.retargetForCompany(escalation, ctx));
+        return followed || clocks;
+      });
+      if (clocks) retargeted += 1;
     }
     return { retargeted };
   }

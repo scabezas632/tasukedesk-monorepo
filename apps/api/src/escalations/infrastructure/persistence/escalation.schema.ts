@@ -37,6 +37,13 @@ export interface EscalationDoc extends VersionedDoc {
    * `NO_LEVEL_SLA_DUE`. Derived on every save; absent on an escalation stored before it.
    */
   levelSlaDueKey?: Date;
+  /**
+   * R3 review: the contact and the company of the escalated ticket's snapshot (ids only), for the history of a customer or a company (ADR-0057 §4). The
+   * contact is fixed per ticket; the company follows `ticketing.ticket-company-changed`. Absent or `null` on an escalation stored before them: no history
+   * finds it (no backfill: nothing was deployed). Never in an escalation response.
+   */
+  contactId?: Binary | null;
+  companyId?: Binary | null;
 }
 
 /** One level clock of a leg, as `SlaClockSnapshot` (ADR-0058 §6). */
@@ -155,6 +162,8 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
     levelSlaSuspended: { type: Boolean, required: false, default: false },
     levelSlaDueKey: { type: Date, required: false },
+    contactId: optionalUuid,
+    companyId: optionalUuid,
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -167,7 +176,9 @@ EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
-// ADR-0055 §6, B8: the tickets an escalation took to a team (any leg, open or closed) in a product, which the history of a customer or a company asks once per page.
-EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, productId: 1 });
+// ADR-0055 §6, B8, R3 review: the tickets an escalation took to a team (any leg, open or closed) for ONE customer or company, which their history asks once
+// per page: the read stays the size of that customer's escalations, whatever other customers have.
+EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, contactId: 1 });
+EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, companyId: 1 });
 // ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });

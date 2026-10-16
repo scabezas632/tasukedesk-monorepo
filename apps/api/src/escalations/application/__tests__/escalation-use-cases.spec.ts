@@ -108,6 +108,12 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expect(escalations.outbox.map((event) => event.type)).toEqual(['escalations.escalation-opened']);
     });
 
+    it('keeps the contact and the company of the ticket on the escalation, read from ticketing (R3 review)', async () => {
+      ticketDigests.setCustomer(TICKET, { contactId: '00000000-0000-7000-8000-0000000000d1', companyId: '00000000-0000-7000-8000-0000000000d2' });
+      const { escalationId } = expectOk(await escalate());
+      expect(escalations.snapshots().find((s) => s.id === escalationId)?.customer).toEqual({ contactId: '00000000-0000-7000-8000-0000000000d1', companyId: '00000000-0000-7000-8000-0000000000d2' });
+    });
+
     it('joins the open window when the ticket already has an open escalation: the ticket does not move again', async () => {
       const first = await anEscalation();
       const { escalationId } = expectOk(await escalate({ teamId: BILLING }));

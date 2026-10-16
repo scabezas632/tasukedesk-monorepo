@@ -182,4 +182,29 @@ describe('escalations through the app', () => {
     expect(notices.items.map((n) => [n.kind, n.ticketId])).toEqual([['ESCALATION_RETURNED', ticketId], ['ESCALATION_INFORMATION_REQUESTED', ticketId]]);
     expect(JSON.stringify(notices)).not.toMatch(/Which card|Not ours/);
   });
+
+  // R3 review: the escalation keeps the contact and the company of its ticket for the history of a customer, and never shows them.
+  it('stores the contact of the ticket on the escalation and never answers it in an escalation response', async () => {
+    const [mine, ticketId] = [await openTicket(), await openTicket()];
+    await w.as(w.http.put(`/v1/tickets/${mine}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    await escalate(mine, 201);
+    const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    const contactId = (await w.stored(ticketId))?.['contactId'] as { toUUID: () => { toHexString: (dashes: boolean) => string } };
+    const contact = contactId.toUUID().toHexString(true);
+    const stored = await w.connection.collection('escalations').findOne({ _id: toBinary(escalationId) });
+    expect(stored?.['contactId']).toEqual(toBinary(contact));
+    expect(stored?.['companyId']).toBeNull();
+    const team = await specialists();
+    const answers = [
+      (await w.as(w.http.get(`/v1/escalations/${escalationId}`), w.agent(w.ada)).expect(200)).body,
+      (await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).expect(200)).body,
+      (await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.grace)).expect(200)).body,
+      (await w.as(w.http.get('/v1/me/escalations'), w.agent(w.ada)).expect(200)).body,
+    ] as unknown[];
+    for (const body of answers) {
+      const text = JSON.stringify(body);
+      expect(text).not.toContain(contact);
+      expect(text).not.toMatch(/"contactId"|"companyId"|"customer"/);
+    }
+  });
 });

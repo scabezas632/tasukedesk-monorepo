@@ -80,7 +80,10 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
     levelSlaSuspended: doc.levelSlaSuspended === true,
   };
-  return Escalation.fromSnapshot(snapshot);
+  // R3 review: stored before the customer (both absent or null): none.
+  const contactId = optionalId(doc.contactId);
+  const companyId = optionalId(doc.companyId);
+  return Escalation.fromSnapshot(contactId === null && companyId === null ? snapshot : { ...snapshot, customer: { contactId, companyId } });
 }
 
 function legOf(id: string, leg: EscalationDoc['legs'][number], unreadable: () => void): EscalationLeg {
@@ -132,5 +135,7 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     pii: { reason: s.reason, summary: s.summary },
     levelSlaSuspended: s.levelSlaSuspended,
     levelSlaDueKey: levelSlaDueKeyOf(s),
+    contactId: optionalBinary(s.customer?.contactId ?? null),
+    companyId: optionalBinary(s.customer?.companyId ?? null),
   };
 }

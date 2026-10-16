@@ -22,6 +22,12 @@ export interface EscalationTicketSlaFacts {
   readonly companyId: string | null;
 }
 
+/** R3 review: the customer of a ticket by id (its contact and the company of its snapshot), which an escalation keeps for the history of a customer. */
+export interface EscalationTicketCustomer {
+  readonly contactId: string | null;
+  readonly companyId: string | null;
+}
+
 /**
  * What the escalations context asks of ticketing, which implements it: the digests of the tickets of a page of escalations, in one read (unknown ids are left
  * out), and the SLA facts of one ticket (`undefined` for an unknown one).
@@ -29,4 +35,6 @@ export interface EscalationTicketSlaFacts {
 export interface EscalationTicketDigests {
   digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>>;
   slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined>;
+  /** R3 review: the contact and company ids of one ticket (`undefined` for an unknown one); never an address or a name. */
+  customerOf(ticketId: string): Promise<EscalationTicketCustomer | undefined>;
 }

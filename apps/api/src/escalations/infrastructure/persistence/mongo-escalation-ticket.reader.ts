@@ -2,7 +2,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { EscalatedTeamsReader } from '../../../ticketing/application/ports/escalated-teams.reader.js';
-import type { EscalatedTicketsReader } from '../../../ticketing/application/ports/escalated-tickets.reader.js';
+import type { EscalatedTicketsCustomer, EscalatedTicketsReader } from '../../../ticketing/application/ports/escalated-tickets.reader.js';
 import type { OpenEscalationsReader } from '../../../ticketing/application/ports/open-escalations.reader.js';
 import { OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { EscalationDoc } from './escalation.schema.js';
@@ -48,12 +48,21 @@ export class MongoEscalationTicketReader implements OpenEscalationsReader, Escal
     return new Set(docs.flatMap((doc) => doc.ticketIds.map(fromBinary)).filter((id) => asked.has(id)));
   }
 
-  /** B8: through the index on the teams of the legs and the product, projecting the tickets only. */
-  async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[]): Promise<readonly string[]> {
+  /** B8, R3 review: through the index on the teams of the legs and the contact (or the company), projecting the tickets only. */
+  async ticketIdsEscalatedTo(teamIds: readonly string[], productIds: readonly string[], customer: EscalatedTicketsCustomer): Promise<readonly string[]> {
     const teams = [...new Set(teamIds.flatMap((teamId) => canonicalUuid(teamId) ?? []))];
     const products = [...new Set(productIds.flatMap((productId) => canonicalUuid(productId) ?? []))];
-    if (teams.length === 0 || products.length === 0) return [];
-    const docs = await this.escalations.find({ 'legs.teamId': { $in: teams.map(toBinary) }, productId: { $in: products.map(toBinary) } }, { projection: { ticketIds: 1 } });
+    const contactId = customer.contactId === undefined ? undefined : canonicalUuid(customer.contactId);
+    const companyId = customer.companyId === undefined ? undefined : canonicalUuid(customer.companyId);
+    if (teams.length === 0 || products.length === 0 || (contactId === undefined && companyId === undefined)) return []; // a history always names its customer
+    if ((customer.contactId !== undefined && contactId === undefined) || (customer.companyId !== undefined && companyId === undefined)) return []; // not an id: nobody's
+    const filter = {
+      'legs.teamId': { $in: teams.map(toBinary) },
+      productId: { $in: products.map(toBinary) },
+      ...(contactId === undefined ? {} : { contactId: toBinary(contactId) }),
+      ...(companyId === undefined ? {} : { companyId: toBinary(companyId) }),
+    };
+    const docs = await this.escalations.find(filter, { projection: { ticketIds: 1 } });
     return [...new Set(docs.flatMap((doc) => doc.ticketIds.map(fromBinary)))];
   }
 }

@@ -81,6 +81,15 @@ export interface EscalationLeg {
   readonly slaUnreadable?: boolean;
 }
 
+/**
+ * R3 review: the customer of the escalated ticket, by id, for the history of a customer or a company (ADR-0057 §4): the contact of the ticket (fixed: a contact
+ * change never rewrites a ticket's snapshot) and the company of its snapshot, kept current with the ticket. Never shown by an escalation.
+ */
+export interface EscalationCustomer {
+  readonly contactId: string | null;
+  readonly companyId: string | null;
+}
+
 /** A question of the target team to the help desk and its answer (ADR-0055 §4). Never sent to the customer. */
 export interface InformationRequest {
   readonly id: string;
@@ -142,6 +151,8 @@ export interface EscalationSnapshot {
    * every change of the escalation and by the walk that runs when the product's SLA is configured.
    */
   levelSlaSuspended: boolean;
+  /** R3 review: absent on an escalation opened without it (before it existed, or for a ticket ticketing could not read): no history finds it. */
+  customer?: EscalationCustomer;
 }
 
 /**
@@ -164,6 +175,8 @@ export interface OpenEscalationInput {
   readonly target: EscalationTarget;
   readonly reason: string;
   readonly summary: string;
+  /** The customer of the ticket (R3 review), when ticketing answered it. */
+  readonly customer?: EscalationCustomer | undefined;
 }
 
 /** A text in the one form an escalation keeps it, or `undefined`: trimmed, in NFC, 1 to `max` characters. Line breaks are allowed: people explain things. */
@@ -229,6 +242,7 @@ export class Escalation extends AggregateRoot<string> {
       notes: [],
       closure: null,
       levelSlaSuspended: false,
+      ...(input.customer === undefined ? {} : { customer: { contactId: input.customer.contactId, companyId: input.customer.companyId } }),
     });
     escalation.emit(ESCALATION_OPENED, { ticketIds: escalation.ticketIds, ownerTeamId: input.ownerTeamId, teamId: input.target.id, level: input.target.level }, ctx);
     return Ok(escalation);
@@ -494,6 +508,17 @@ export class Escalation extends AggregateRoot<string> {
     return true;
   }
 
+  /**
+   * R3 review: the company of the ticket's snapshot changed (`ticketing.ticket-company-changed`): the escalation, open or closed, keeps the new one for the history of
+   * the company. `false` when it is the same, or the escalation has no customer. No event: a fact of the ticket, recorded by ticketing.
+   */
+  followTicketCompany(companyId: string | null): boolean {
+    const { customer } = this.data;
+    if (customer === undefined || customer.companyId === companyId) return false;
+    this.data = { ...this.data, customer: { ...customer, companyId } };
+    return true;
+  }
+
   toSnapshot(): EscalationSnapshot {
     return copy({ ...this.data, version: this.version });
   }
@@ -551,5 +576,6 @@ function copy(snapshot: EscalationSnapshot): EscalationSnapshot {
     informationRequests: snapshot.informationRequests.map((request) => ({ ...request, askedAt: new Date(request.askedAt), answeredAt: copyDate(request.answeredAt) })),
     notes: snapshot.notes.map((note) => ({ ...note, createdAt: new Date(note.createdAt) })),
     closure: snapshot.closure === null ? null : { ...snapshot.closure, at: new Date(snapshot.closure.at) },
+    ...(snapshot.customer === undefined ? {} : { customer: { ...snapshot.customer } }),
   };
 }

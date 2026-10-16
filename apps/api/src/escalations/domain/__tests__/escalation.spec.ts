@@ -117,6 +117,33 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     });
   });
 
+  describe('the customer of its ticket (R3 review: the history of a customer reads only their escalations)', () => {
+    const CONTACT = '00000000-0000-7000-8000-0000000000d1';
+    const COMPANY = '00000000-0000-7000-8000-0000000000d2';
+    const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000d3';
+
+    it('keeps the contact and the company of the ticket it was opened for, ids only', () => {
+      const escalation = anEscalation({ customer: { contactId: CONTACT, companyId: COMPANY } });
+      expect(escalation.toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: COMPANY });
+      expect(Escalation.fromSnapshot(escalation.toSnapshot()).toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: COMPANY });
+    });
+
+    it('has none when it was opened without them (an escalation of before, or a ticket that could not be read)', () => {
+      expect(anEscalation().toSnapshot().customer).toBeUndefined();
+      expect(anEscalation().followTicketCompany(COMPANY)).toBe(false);
+    });
+
+    it('follows the company of its ticket, open or closed, and changes nothing for the same one', () => {
+      const escalation = anEscalation({ customer: { contactId: CONTACT, companyId: COMPANY } });
+      expect(escalation.followTicketCompany(COMPANY)).toBe(false);
+      expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
+      expect(escalation.followTicketCompany(OTHER_COMPANY)).toBe(true);
+      expect(escalation.followTicketCompany(null)).toBe(true);
+      expect(escalation.toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: null });
+      expect(escalation.peekEvents().map((event) => event.type)).toEqual(['escalations.escalation-returned']); // no event: a fact of the ticket, not of the escalation
+    });
+  });
+
   describe('take', () => {
     it('puts a PENDING escalation IN_PROGRESS with the taker on the current leg, and says so with ids', () => {
       const escalation = anEscalation();

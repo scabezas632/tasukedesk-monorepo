@@ -243,29 +243,57 @@ describe('MongoEscalationRepository', () => {
         expect([...(await inTenant(OTHER_TENANT_ID, () => reader.ticketsEscalatedTo([TECH.id], [OTHER_TICKET])))]).toEqual([]);
       });
 
-      it('answers, by team and product, every ticket an escalation took to a team on any leg, each once (B8)', async () => {
-        const redirected = anEscalation();
-        expectOk(redirected.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));
-        expectOk(await repository.save(redirected));
-        expectOk(await repository.save(anEscalation(OTHER_TICKET)));
-        expectOk(await repository.save(anEscalation(OTHER_TICKET, null, BILLING)));
-        expect([...(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT]))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
-        expect([...(await reader.ticketIdsEscalatedTo([BILLING.id, TECH.id, 'x'], [PRODUCT]))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
-        expect(await reader.ticketIdsEscalatedTo([BILLING.id], ['00000000-0000-7000-8000-0000000000bb'])).toEqual([]);
-        expect(await reader.ticketIdsEscalatedTo([], [PRODUCT])).toEqual([]);
-        expect(await reader.ticketIdsEscalatedTo([TECH.id], [])).toEqual([]);
-        expect(await inTenant(OTHER_TENANT_ID, () => reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT]))).toEqual([]);
+      const JANE = '00000000-0000-7000-8000-0000000000d1';
+      const ACME = '00000000-0000-7000-8000-0000000000d2';
+      const ofCustomer = (ticketId: string, contactId: string, companyId: string | null, target = TECH): Escalation =>
+        expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target, reason: 'Login loop', summary: 'Cannot log in', customer: { contactId, companyId } }, ctxOf(HELPER)));
+
+      it('keeps the contact and the company of the ticket on the stored escalation, and reads them back (R3 review)', async () => {
+        const escalation = ofCustomer(TICKET, JANE, ACME);
+        expectOk(await repository.save(escalation));
+        const stored = await escalations.collection.findOne({ _id: toBinary(escalation.id) });
+        expect([stored?.['contactId'], stored?.['companyId']]).toEqual([toBinary(JANE), toBinary(ACME)]);
+        expect((await repository.findById(escalation.id)).unwrap().toSnapshot().customer).toEqual({ contactId: JANE, companyId: ACME });
+        const older = anEscalation(OTHER_TICKET); // opened without them: stored as null, read as none
+        expectOk(await repository.save(older));
+        expect((await repository.findById(older.id)).unwrap().toSnapshot().customer).toBeUndefined();
       });
 
-      it('reads the tickets of a team through the index on the teams of the legs, never a scan, on data (B8)', async () => {
-        for (let i = 0; i < 40; i += 1) expectOk(await repository.save(anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 8 === 0 ? BILLING : TECH)));
-        const filter = { tenantId: toBinary(TEST_TENANT_ID), 'legs.teamId': { $in: [toBinary(BILLING.id)] }, productId: { $in: [toBinary(PRODUCT)] } };
+      it('answers, by team, product and customer, every ticket an escalation took to a team on any leg, each once (B8, R3 review)', async () => {
+        const redirected = ofCustomer(TICKET, JANE, ACME);
+        expectOk(redirected.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(redirected));
+        expectOk(await repository.save(ofCustomer(OTHER_TICKET, JANE, null)));
+        expectOk(await repository.save(ofCustomer(OTHER_TICKET, JANE, null, BILLING)));
+        expectOk(await repository.save(ofCustomer('00000000-0000-7000-8000-0000000000b3', '00000000-0000-7000-8000-0000000000d9', ACME))); // another customer of the company
+        expectOk(await repository.save(anEscalation('00000000-0000-7000-8000-0000000000b4'))); // stored without a customer: never matches
+        expect([...(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE }))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect([...(await reader.ticketIdsEscalatedTo([BILLING.id, TECH.id, 'x'], [PRODUCT], { contactId: JANE }))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect([...(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME }))].sort()).toEqual([TICKET, '00000000-0000-7000-8000-0000000000b3'].sort());
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE, companyId: ACME })).toEqual([TICKET]);
+        expect(await reader.ticketIdsEscalatedTo([BILLING.id], ['00000000-0000-7000-8000-0000000000bb'], { contactId: JANE })).toEqual([]);
+        expect(await reader.ticketIdsEscalatedTo([], [PRODUCT], { contactId: JANE })).toEqual([]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [], { contactId: JANE })).toEqual([]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], {})).toEqual([]); // no customer: nothing (a history always names one)
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: 'jane' })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE }))).toEqual([]);
+      });
+
+      // R3 review: the set a history page reads is the customer's escalated tickets, however many escalations other customers have at the same team.
+      it.each<[string, Record<string, unknown>, string]>([
+        ['a customer', { contactId: { $eq: toBinary(JANE) } }, 'tenantId_1_legs.teamId_1_contactId_1'],
+        ['a company', { companyId: { $eq: toBinary(ACME) } }, 'tenantId_1_legs.teamId_1_companyId_1'],
+      ])('reads only the escalations of %s through its index, never those of other customers, on data', async (_, customer, index) => {
+        for (let i = 0; i < 60; i += 1) expectOk(await repository.save(ofCustomer(i % 2 === 0 ? TICKET : OTHER_TICKET, i < 3 ? JANE : `00000000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`, i < 3 ? ACME : null)));
+        const ids = await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], 'contactId' in customer ? { contactId: JANE } : { companyId: ACME });
+        expect([...ids].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        const filter = { tenantId: toBinary(TEST_TENANT_ID), 'legs.teamId': { $in: [toBinary(TECH.id)] }, productId: { $in: [toBinary(PRODUCT)] }, ...customer };
         const explained = (await escalations.collection.find(filter, { projection: { ticketIds: 1 } }).explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
         const plan = JSON.stringify(explained.queryPlanner.winningPlan);
-        expect(plan).toContain('tenantId_1_legs.teamId_1_productId_1');
+        expect(plan).toContain(index);
         expect(plan).not.toContain('COLLSCAN');
-        expect(explained.executionStats.nReturned).toBe(5);
-        expect(explained.executionStats.totalDocsExamined).toBe(5);
+        expect(explained.executionStats.nReturned).toBe(3);
+        expect(explained.executionStats.totalDocsExamined).toBe(3);
       });
     });
   });

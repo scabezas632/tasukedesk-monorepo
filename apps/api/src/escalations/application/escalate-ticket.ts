@@ -74,7 +74,8 @@ export class EscalateTicket {
 
       const open = (await escalations.findByTicket(ticket.id)).filter((escalation) => escalation.isOpen);
       const windowKey = open[0]?.windowKeyOf(ticket.id) ?? null;
-      const opened = Escalation.open({ productId, ownerTeamId, ticketId: ticket.id, windowKey, target: team.unwrap(), reason: command.reason, summary: command.summary }, ctx);
+      const customer = await this.deps.ticketDigests.customerOf(ticket.id); // R3 review: for the history of the customer, ids only
+      const opened = Escalation.open({ productId, ownerTeamId, ticketId: ticket.id, windowKey, target: team.unwrap(), reason: command.reason, summary: command.summary, customer }, ctx);
       if (opened.isErr()) return opened;
       const escalation = opened.unwrap();
       await this.deps.levelSla.follow(escalation, ctx);

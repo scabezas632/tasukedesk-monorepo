@@ -1,5 +1,5 @@
 import { mongo } from 'mongoose';
-import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketPriority, EscalationTicketSlaFacts } from '../../escalations/application/ports/escalation-ticket-digests.js';
+import type { EscalationTicketCustomer, EscalationTicketDigest, EscalationTicketDigests, EscalationTicketPriority, EscalationTicketSlaFacts } from '../../escalations/application/ports/escalation-ticket-digests.js';
 import { SlaReadUnavailableError } from '../../escalations/application/ports/sla-read-unavailable.error.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
@@ -56,5 +56,16 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
     // A stored ticket without a company in its snapshot (or without the snapshot, storage we did not write) has none: never a fault for the clocks.
     const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;
     return { priority: doc.priority as EscalationTicketPriority, companyId: companyId === null ? null : fromBinary(companyId) };
+  }
+
+  /** R3 review: the contact of the ticket and the company of its snapshot, ids only, for the escalation opened on it. */
+  async customerOf(ticketId: string): Promise<EscalationTicketCustomer | undefined> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return undefined;
+    const [doc] = await this.tickets.find({ _id: toBinary(id) }, { projection: { contactId: 1, 'contact.companyId': 1 } });
+    if (doc === undefined) return undefined;
+    const contactId = (doc as Partial<Pick<TicketDoc, 'contactId'>>).contactId ?? null;
+    const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;
+    return { contactId: contactId === null ? null : fromBinary(contactId), companyId: companyId === null ? null : fromBinary(companyId) };
   }
 }

@@ -271,4 +271,16 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
     expect(await retarget()).toEqual({ retargeted: 1 });
     expect(await slaOf(id)).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, take: { targetMinutes: 240 } });
   });
+
+  it('keeps the company of every escalation of the ticket, open or closed, current with the ticket (R3 review: the history of a company)', async () => {
+    const CONTACT = '00000000-0000-7000-8000-0000000000d1';
+    const open = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday', customer: { contactId: CONTACT, companyId: null } }, agentCtx()));
+    expectOk(await escalations.save(open));
+    const closed = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday', customer: { contactId: CONTACT, companyId: null } }, agentCtx()));
+    expectOk(closed.returnToHelpDesk('Not ours', agentCtx()));
+    expectOk(await escalations.save(closed));
+    digests.setCompany(TICKET, COMPANY);
+    await new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET });
+    expect(escalations.snapshots().map((s) => s.customer)).toEqual([{ contactId: CONTACT, companyId: COMPANY }, { contactId: CONTACT, companyId: COMPANY }]);
+  });
 });

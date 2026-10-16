@@ -121,6 +121,11 @@ export class EscalationSlaKeeper {
     return true;
   }
 
+  /** R3 review: the company of the ticket's snapshot now, for the escalations of the ticket to keep; `undefined` when ticketing does not answer the ticket. */
+  async companyOfTicket(ticketId: string): Promise<string | null | undefined> {
+    return (await this.deps.tickets.slaFactsOf(ticketId))?.companyId;
+  }
+
   /** The priority and the company of the escalation's ticket (the first one: one in the pilot, ADR-0055 §8); `undefined` when ticketing does not answer them. */
   private async factsOf(escalation: Escalation): Promise<EscalationTicketSlaFacts | undefined> {
     const [ticketId] = escalation.ticketIds;
