@@ -154,4 +154,31 @@ describe('the SLA policies of a product (ADR-0060)', () => {
     expect(wrapper.find('input, select').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  // R3: an action whose call rejects (the network failed, or an error the action did not map) is said in words, never left unhandled.
+  it.each([
+    ['the network failed', new TypeError('Failed to fetch'), 'UNKNOWN'],
+    ['an error with a code the action did not map', Object.assign(new Error('gone'), { data: { data: { code: 'SLA_POLICY_NOT_FOUND' } } }), 'SLA_POLICY_NOT_FOUND'],
+  ])('says next to the list why the default could not be changed when %s', async (_label, failure, code) => {
+    const { wrapper, calls } = make();
+    calls.setDefault.mockImplementation(() => Promise.reject(failure));
+    await byLabel(wrapper, text(copy.makeDefaultOf, { name: 'Premium' })).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="sla-policies-error"]').text()).toBe(es.errors[code as 'UNKNOWN']);
+    expect(row(wrapper, 'pol-1').get('button').attributes('aria-busy')).not.toBe('true');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['the network failed', new TypeError('Failed to fetch'), 'UNKNOWN'],
+    ['an error with a code the action did not map', Object.assign(new Error('refused'), { data: { data: { code: 'DEFAULT_SLA_POLICY_NOT_DELETABLE' } } }), 'DEFAULT_SLA_POLICY_NOT_DELETABLE'],
+  ])('keeps the delete dialog open and says why when %s', async (_label, failure, code) => {
+    const { wrapper, calls } = make();
+    calls.remove.mockImplementation(() => Promise.reject(failure));
+    await byLabel(wrapper, text(copy.removeOf, { name: 'Premium' })).trigger('click');
+    await submitDialog(wrapper);
+    expect(wrapper.find('[data-part="sla-policy-delete-dialog"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="error"]').text()).toBe(es.errors[code as 'UNKNOWN']);
+    wrapper.unmount();
+  });
 });

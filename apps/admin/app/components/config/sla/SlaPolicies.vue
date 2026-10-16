@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
 import type { CreateSlaPolicyRequest, SlaPolicy } from '@tasuke/sdk';
-import { problemMessageKey } from '../../../utils/problem';
+import { problemCode, problemMessageKey } from '../../../utils/problem';
 import { MAX_POLICIES, canAddPolicy } from '../../../utils/sla-policies';
 import type { PolicyOutcome } from '../../../utils/sla-policies';
 import UiButton from '../../ui/UiButton.vue';
@@ -46,6 +46,9 @@ async function makeDefault(policy: SlaPolicy): Promise<void> {
   try {
     const outcome = await props.actions.setDefault(policy.id);
     if (!outcome.ok) notice.value = outcome.code;
+  } catch (failure) {
+    // A call that rejects (the network, an error the action did not map) is said like a refusal, by its code or as UNKNOWN.
+    notice.value = problemCode(failure);
   } finally {
     busy.value = false;
   }
@@ -67,6 +70,8 @@ async function confirmDelete(): Promise<void> {
     const outcome = await props.actions.remove(policy.id);
     if (outcome.ok) pendingDelete.value = undefined;
     else deleteError.value = outcome.code;
+  } catch (failure) {
+    deleteError.value = problemCode(failure);
   } finally {
     busy.value = false;
   }
