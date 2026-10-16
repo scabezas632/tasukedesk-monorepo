@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -15,7 +16,7 @@ import type { EscalationDoc } from './escalation.schema.js';
 /** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
 const QUEUE_PROJECTION = { productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1, 'legs.sla': 1 } as const;
 
-function queueRowOf(doc: EscalationDoc): EscalationQueueRow {
+function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueueRow {
   const leg = doc.legs[doc.legs.length - 1];
   if (leg === undefined || !isEscalationState(doc.state)) throw new Error(`The escalation ${fromBinary(doc._id)} is not one the model wrote`);
   return {
@@ -30,7 +31,7 @@ function queueRowOf(doc: EscalationDoc): EscalationQueueRow {
     redirectCount: doc.legs.length - 1,
     openedAt: doc.openedAt,
     legStartedAt: leg.startedAt,
-    levelSla: legSlaOf(fromBinary(doc._id), leg.sla),
+    levelSla: legSlaOf(fromBinary(doc._id), leg.sla, unreadable),
   };
 }
 
@@ -39,20 +40,27 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
   constructor(
     private readonly escalations: TenantScopedCollection<EscalationDoc>,
     private readonly writer: AggregateWriter,
+    /** Where stored level clocks it cannot read are reported (ids only); none in a test that does not ask. */
+    private readonly logger?: AppLogger,
   ) {}
+
+  /** R3 review: a stored escalation whose level clocks it cannot read is read without them; the warning names the escalation only. */
+  private unreadable(doc: EscalationDoc): () => void {
+    return () => this.logger?.warn('escalation_level_sla_unreadable', { escalationId: fromBinary(doc._id) });
+  }
 
   async findById(id: string): Promise<Option<Escalation>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
     const doc = await this.escalations.findOne({ _id: toBinary(canonical) });
-    return doc === null ? None : Some(toAggregate(doc));
+    return doc === null ? None : Some(toAggregate(doc, this.unreadable(doc)));
   }
 
   async findByTicket(ticketId: string): Promise<Escalation[]> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return [];
     const docs = await this.escalations.find({ ticketIds: toBinary(id) }, { sort: { _id: 1 } }); // joins the unit of work: it reads what that work wrote
-    return docs.map(toAggregate);
+    return docs.map((doc) => toAggregate(doc, this.unreadable(doc)));
   }
 
   save(escalation: Escalation): Promise<Result<void, ConcurrencyError>> {
@@ -87,7 +95,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
       ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }),
     };
     const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: -1 }, limit: query.limit + 1 });
-    return docs.map(queueRowOf);
+    return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
   }
 
   /** ADR-0056 §5: the waiting group first, then the others, each oldest first; the second group is read only when the first does not fill the page. */
@@ -100,7 +108,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     const want = query.limit + 1;
     const group = async (states: readonly EscalationState[], after: string | undefined, limit: number): Promise<EscalationQueueRow[]> => {
       const filter = { ...base, state: { $in: [...states] }, ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
-      return (await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: 1 }, limit })).map(queueRowOf);
+      return (await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: { _id: 1 }, limit })).map((doc) => queueRowOf(doc, this.unreadable(doc)));
     };
     const { after } = query;
     const waiting = after === undefined || after.awaiting ? await group([EscalationState.AWAITING_INFORMATION], after?.id, want) : [];

@@ -23,6 +23,9 @@ import type { EscalationDoc } from '../escalation.schema.js';
 import { MongoEscalationRepository } from '../mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
 import { escalationRepositoryContract } from './escalation.repository.contract.js';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { FIRST_ROUNDS } from '../../../domain/level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -71,6 +74,51 @@ describe('MongoEscalationRepository', () => {
       contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
     const anEscalation = (ticketId = TICKET, windowKey: string | null = null, target = TECH): Escalation =>
       expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target, reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' }, ctxOf(HELPER)));
+
+    describe('stored level clocks it cannot read (R3 review): one bad row never fails a page', () => {
+      const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
+      const withClocks = async (): Promise<string> => {
+        const escalation = anEscalation();
+        escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
+        expectOk(await repository.save(escalation));
+        return escalation.id;
+      };
+      const tamper = async (id: string, update: Record<string, unknown>): Promise<void> => {
+        await escalations.collection.updateOne({ _id: toBinary(id) }, update);
+      };
+
+      it.each<[string, Record<string, unknown>]>([
+        ['a clock state that is not the model\'s', { $set: { 'legs.0.sla.take.state': 'WAITING' } }],
+        ['a priority that is not the model\'s', { $set: { 'legs.0.sla.priority': 'CRITICAL' } }],
+        ['due stretches that are not the model\'s', { $set: { 'legs.0.sla.rounds': { TAKE: { AT_RISK: -1, BREACHED: 0 }, RESOLVE: { AT_RISK: 0, BREACHED: 0 } } } }],
+        ['a clock that is not an object', { $set: { 'legs.0.sla.resolve': 'RUNNING' } }],
+      ])('reads %s as no clocks, in the queue, the view and the list of a ticket, and logs the escalation id only', async (_, update) => {
+        const logger = new FakeAppLogger();
+        const tolerant = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(new EventSchemaRegistry())), logger);
+        const bad = await withClocks();
+        const good = await withClocks();
+        await tamper(bad, update);
+        const page = await tolerant.page({ teamId: TECH.id, states: ['PENDING'], limit: 10, after: undefined });
+        expect(page.map((row) => [row.id, row.levelSla === null])).toEqual([[good, false], [bad, true]]);
+        expect((await tolerant.findById(bad)).unwrap().levelSla).toBeNull();
+        expect((await tolerant.findByTicket(TICKET)).map((escalation) => escalation.levelSla === null)).toEqual([true, false]);
+        expect(logger.warnings.length).toBeGreaterThan(0);
+        expect(logger.warnings.every((line) => line.event === 'escalation_level_sla_unreadable' && JSON.stringify(line.fields) === JSON.stringify({ escalationId: bad }))).toBe(true);
+      });
+
+      it('reads a leg stored before the level clocks as one without clocks, and clocks stored before the due stretches in their first one, silently', async () => {
+        const logger = new FakeAppLogger();
+        const tolerant = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(new EventSchemaRegistry())), logger);
+        const legacy = await withClocks();
+        const older = await withClocks();
+        await tamper(legacy, { $unset: { 'legs.0.sla': '' } });
+        await tamper(older, { $unset: { 'legs.0.sla.rounds': '' } });
+        expect((await tolerant.findById(legacy)).unwrap().levelSla).toBeNull();
+        expect((await tolerant.findById(older)).unwrap().levelSla?.rounds).toEqual(FIRST_ROUNDS);
+        expect((await tolerant.page({ teamId: TECH.id, states: ['PENDING'], limit: 10, after: undefined })).map((row) => row.levelSla?.rounds ?? null)).toEqual([FIRST_ROUNDS, null]);
+        expect(logger.warnings).toEqual([]);
+      });
+    });
 
     it('writes the events with the aggregate, by ids only, and keeps every text under pii', async () => {
       const escalation = anEscalation();

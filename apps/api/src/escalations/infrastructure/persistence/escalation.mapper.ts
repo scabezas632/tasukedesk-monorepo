@@ -15,9 +15,23 @@ function clockOf(id: string, clock: LevelClockDoc): SlaClockSnapshot {
   return { targetMinutes: clock.targetMinutes, elapsedMinutes: clock.elapsedMinutes, state: clock.state as SlaClockState, since: clock.since, dueAt: clock.dueAt ?? null, breachedAt: clock.breachedAt ?? null, metAt: clock.metAt ?? null };
 }
 
-/** A leg stored before the level clocks (ADR-0058 §6) has no `sla` field: that is no clock. */
-export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined): LegSlaSnapshot | null {
+/**
+ * The level clocks of a stored leg. A leg stored before the level clocks (ADR-0058 §6) has no `sla` field: that is no clock. R3 review: clocks that are not the
+ * model's (storage we did not write) are read as no clocks too, and reported through `unreadable`, so one bad row never fails a page or a command; the next
+ * save of the escalation writes them as `null`.
+ */
+export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined, unreadable: () => void = () => undefined): LegSlaSnapshot | null {
   if (sla === null || sla === undefined) return null;
+  try {
+    return strictLegSlaOf(id, sla);
+  } catch {
+    unreadable();
+    return null;
+  }
+}
+
+function strictLegSlaOf(id: string, sla: LegSlaDoc): LegSlaSnapshot {
+  if (typeof sla !== 'object' || sla.take === null || typeof sla.take !== 'object' || sla.resolve === null || typeof sla.resolve !== 'object') throw new Error(`The escalation ${id} has level clocks that are not the model's`);
   if (!PRIORITIES.includes(sla.priority)) throw new Error(`The escalation ${id} has level clocks of a priority that is not one of the model's`);
   return { priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve), rounds: roundsOf(id, sla.rounds) };
 }
@@ -37,7 +51,7 @@ const legSlaDocOf = (sla: LegSlaSnapshot | null): LegSlaDoc | null =>
 const optionalId = (binary: EscalationDoc['openedBy'] | null | undefined): string | null => (binary === null || binary === undefined ? null : fromBinary(binary));
 
 /** A stored escalation as the aggregate. A state or a closure that is not one of the model's is storage we did not write: a fault, never an outcome. */
-export function toAggregate(doc: EscalationDoc): Escalation {
+export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => undefined): Escalation {
   if (!isEscalationState(doc.state)) throw new Error(`The escalation ${fromBinary(doc._id)} is in a state that is not one of the model's: ${doc.state}`);
   const closure = doc.closure ?? null;
   if (closure !== null && closure.kind !== 'RESOLVED' && closure.kind !== 'RETURNED') throw new Error(`The escalation ${fromBinary(doc._id)} has a closure that is not one of the model's`);
@@ -59,7 +73,7 @@ export function toAggregate(doc: EscalationDoc): Escalation {
       reason: leg.pii.reason ?? null,
       takenBy: optionalId(leg.takenBy),
       takenAt: leg.takenAt ?? null,
-      sla: legSlaOf(fromBinary(doc._id), leg.sla),
+      sla: legSlaOf(fromBinary(doc._id), leg.sla, unreadable),
     })),
     informationRequests: (doc.informationRequests ?? []).map((request) => ({
       id: fromBinary(request.id),

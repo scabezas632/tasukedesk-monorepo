@@ -1,4 +1,5 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { escalationsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
@@ -38,7 +39,7 @@ class EscalationEventRegistration implements OnModuleInit {
     { provide: ESCALATION_MODEL, useFactory: (models: TenantModels) => models.model<EscalationDoc>('Escalation', EscalationSchema), inject: [TENANT_MODELS] },
     {
       provide: ESCALATION_REPOSITORY,
-      useFactory: (model: Model<EscalationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoEscalationRepository(new TenantScopedCollection(model, tenants), writer),
+      useFactory: (model: Model<EscalationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoEscalationRepository(new TenantScopedCollection(model, tenants), writer, new NestAppLogger(MongoEscalationRepository.name)),
       inject: [ESCALATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     {
