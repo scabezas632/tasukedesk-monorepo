@@ -39,9 +39,9 @@ const KNOWN = new Set(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED
 const SLA_KINDS = new Set(['SLA_AT_RISK', 'SLA_BREACHED']);
 const SLA_CLOCKS = new Set(['FIRST_RESPONSE', 'RESOLUTION']);
 /** ADR-0058 §5: an SLA notice names its target (`slaClock`) when the item carries it; without it, the words of its kind alone. */
-const textOf = (item: BellItem & { readonly slaClock?: string | null }): string => {
+const textOf = (item: BellItem): string => {
   const params = { number: item.ticketNumber };
-  if (SLA_KINDS.has(item.kind) && typeof item.slaClock === 'string' && SLA_CLOCKS.has(item.slaClock)) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
+  if (SLA_KINDS.has(item.kind) && item.slaClock !== undefined && SLA_CLOCKS.has(item.slaClock)) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
 };
 </script>

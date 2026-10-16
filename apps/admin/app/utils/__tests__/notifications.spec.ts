@@ -32,6 +32,13 @@ describe('the bell', () => {
     ]);
   });
 
+  // ADR-0058 §5: an SLA notice keeps the target it is about, so the bell can name it.
+  it('keeps the target of an SLA notice, and adds nothing to the other kinds', () => {
+    const [sla, other] = bellItems([notice({ kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' }), notice({ id: 'n2', slaClock: null })], []);
+    expect(sla).toMatchObject({ kind: 'SLA_BREACHED', slaClock: 'RESOLUTION' });
+    expect(other).not.toHaveProperty('slaClock');
+  });
+
   it('opens the ticket of a notice in the inbox', () => {
     expect(ticketPathOf(notice())).toBe('/inbox/t1');
   });

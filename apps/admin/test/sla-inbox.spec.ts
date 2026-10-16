@@ -21,6 +21,7 @@ async function oneBreachedOneOnTime(): Promise<{ world: Workspace; breached: { i
     customerTargets: { ...sla.customerTargets, NORMAL: { ...sla.customerTargets.NORMAL, firstResponseMinutes: 1 }, LOW: { ...sla.customerTargets.LOW, firstResponseMinutes: 600 } },
   });
   const opened = await world.openTicket({ body: 'No podemos entrar al panel desde la mañana', subject: 'Sin acceso al panel' });
+  await world.asAgent.ticketsAssign(opened.id, { agentId: world.agent.id }); // the SLA notices go to the assignee (ADR-0058 §5)
   const onTime = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta cuando pueda', subject: 'Cambiar el logo', priority: 'LOW' });
   await expect
     .poll(async () => (await world.asAgent.ticketsList({ productId: world.productId, breached: 'true' })).items.map((item) => item.id), { message: 'the API reads the one-minute ticket as breached', timeout: 120_000, intervals: [5_000] })
@@ -63,6 +64,16 @@ test.describe('the SLA in the inbox', () => {
     await test.step('the open ticket shows the same badge in its header', async () => {
       await row(page, breached.number).locator('[data-part="number"]').click();
       await expect(page.locator('.head__line [data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.breached', { time: '2 h 5 min' }));
+    });
+
+    await test.step('the bell names the target the ticket breached (ADR-0058 §5)', async () => {
+      await expect
+        .poll(async () => (await world.asAgent.myNotificationsList()).items.some((notice) => notice.kind === 'SLA_BREACHED' && notice.ticketId === breached.id), { message: 'the breach notice reached the assignee', timeout: 60_000 })
+        .toBe(true);
+      await page.reload();
+      await page.locator('[data-part="bell"]').click();
+      await expect(page.locator('[data-part="notification-text"]').filter({ hasText: message('shell.notifications.slaKind.SLA_BREACHED.FIRST_RESPONSE', { number: breached.number }) })).toHaveCount(1);
+      await page.keyboard.press('Escape');
     });
 
     await test.step('on a 320 px phone the row with its badge reflows without pushing the page sideways', async () => {

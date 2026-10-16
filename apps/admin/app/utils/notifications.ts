@@ -9,6 +9,8 @@ export interface BellItem {
   readonly productName: string;
   readonly createdAt: string;
   readonly read: boolean;
+  /** ADR-0058 §5: the target an SLA notice is about; absent for every other kind. */
+  readonly slaClock?: 'FIRST_RESPONSE' | 'RESOLUTION';
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -28,6 +30,7 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
     productName: products.find((product) => product.id === notice.productId)?.name ?? '',
     createdAt: notice.createdAt,
     read: notice.readAt !== null,
+    ...(notice.slaClock == null ? {} : { slaClock: notice.slaClock }),
   }));
 }
 
