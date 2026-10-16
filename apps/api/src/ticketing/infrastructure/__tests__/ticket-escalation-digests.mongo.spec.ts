@@ -7,6 +7,7 @@ import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -107,5 +108,13 @@ describe('TicketEscalationDigests', () => {
     expect(await digests.slaFactsOf(ticket.id)).toEqual({ priority: 'NORMAL', companyId: company });
     expect(await digests.slaFactsOf('00000000-0000-7000-8000-0000000000ff')).toBeUndefined();
     expect(await digests.slaFactsOf('not-an-id')).toBeUndefined();
+  });
+
+  it('reads a stored ticket without a company in its snapshot, or without a snapshot at all, as one without company (R3)', async () => {
+    const ticket = await open('Invoice');
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'contact.companyId': '' } });
+    expect(await digests.slaFactsOf(ticket.id)).toEqual({ priority: 'NORMAL', companyId: null });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { contact: '' } });
+    expect(await digests.slaFactsOf(ticket.id)).toEqual({ priority: 'NORMAL', companyId: null });
   });
 });

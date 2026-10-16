@@ -35,7 +35,8 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
     if (id === undefined) return undefined;
     const [doc] = await this.tickets.find({ _id: toBinary(id) }, { projection: { priority: 1, 'contact.companyId': 1 } });
     if (doc === undefined) return undefined;
-    const companyId = doc.contact.companyId;
+    // A stored ticket without a company in its snapshot (or without the snapshot, storage we did not write) has none: never a fault for the clocks.
+    const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;
     return { priority: doc.priority as EscalationTicketPriority, companyId: companyId === null ? null : fromBinary(companyId) };
   }
 }
