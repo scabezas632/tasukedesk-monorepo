@@ -13,6 +13,7 @@ import type { ContactCompanyLinker } from './ports/contact-company.linker.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketListReader } from './ports/ticket-list.reader.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface LinkTicketCustomerToCompanyCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -38,7 +39,8 @@ const WALK_PAGE = 100;
  * ticket follows, and, only when the admin asked, so does the snapshot of the other open tickets of that customer in the product. Open is a status category other than SOLVED and CLOSED, and
  * not discarded: those are never rewritten. The ones the actor may see are the only ones read (the scope is part of the query). Unlinking updates the ticket it is made from and nothing else:
  * the other tickets keep the company they had when they were opened or last linked. A CLOSED or DISCARDED ticket the admin acts from is immutable, so the contact is linked and the ticket is
- * left as it is. The events carry the ticket, its product and the two companies by id.
+ * left as it is. The events carry the ticket, its product and the two companies by id. Each ticket whose company changes recomputes its SLA clocks with the policy of
+ * the new company in the same unit of work (ADR-0060 §5; its open escalations follow `ticketing.ticket-company-changed`).
  */
 export class LinkTicketCustomerToCompany {
   constructor(
@@ -49,6 +51,8 @@ export class LinkTicketCustomerToCompany {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** The customer's SLA clocks (ADR-0058), recomputed with the new company's policy (ADR-0060 §5). */
+    private readonly sla: TicketSlaKeeper,
   ) {}
 
   async execute(command: LinkTicketCustomerToCompanyCommand): Promise<Result<void, LinkTicketCustomerToCompanyError>> {
@@ -82,6 +86,7 @@ export class LinkTicketCustomerToCompany {
       return error instanceof InvalidTicketDataError ? Err(error) : Ok(undefined); // not modifiable: never rewritten
     }
     if (ticket.peekEvents().length === 0) return Ok(undefined); // the company it already has: nothing to write
+    await this.sla.retargetForCompany(ticket, ctx); // ADR-0060 §5: the policy of the new company, from the start of the clocks
     return this.tickets.save(ticket);
   }
 

@@ -12,6 +12,11 @@ export interface SlaTargets {
 
 /** What the clocks of a ticket need of its product's SLA, as configured now (§8: a running clock uses the targets in force when it is recalculated). */
 export interface TicketSlaTerms {
+  /**
+   * ADR-0060: the policy of the product the targets come from (the one of the ticket's company, or the default), kept on the clocks that take them; `null` when
+   * the caller does not know one.
+   */
+  readonly policyId: string | null;
   /** The product's business calendar (§2). */
   readonly calendar: BusinessCalendar;
   /** Whether a status of category ON_HOLD pauses the customer's clocks (§3; off by default). */
@@ -40,6 +45,11 @@ export function lastCalendarChangeOf(terms: TicketSlaTerms): Date | null {
  * SLA was off when it entered it (creation or triage), or it never entered one.
  */
 export interface TicketSlaSnapshot {
+  /**
+   * ADR-0060: the policy the targets of the clocks came from: the one of the ticket's company when they started, or when a priority or company change recomputed
+   * them (§4, §5). Kept when the policy is deleted later (§8.8). `null` for clocks started before ADR-0060, or with terms that named no policy.
+   */
+  readonly policyId: string | null;
   readonly pausedForCustomerReply: boolean;
   readonly firstResponse: SlaClockSnapshot;
   readonly resolution: SlaClockSnapshot;
@@ -175,5 +185,5 @@ export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
   return sla === null
     ? null
-    : { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended };
+    : { policyId: sla.policyId, pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended };
 }

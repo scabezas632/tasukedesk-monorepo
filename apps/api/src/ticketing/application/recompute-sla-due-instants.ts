@@ -67,7 +67,7 @@ export class RecomputeSlaDueInstants {
    * (`Ticket.followSlaSwitch`), with its notices. Idempotent: a ticket that follows it already is not answered by the store again.
    */
   private async switchAll(command: RecomputeSlaDueInstantsCommand): Promise<number> {
-    const found = await this.deps.terms.termsOf(command.productId);
+    const found = await this.deps.terms.termsOf(command.productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
     if (found.isNone()) return 0;
     const terms = found.unwrap();
     let switched = 0;
@@ -81,7 +81,7 @@ export class RecomputeSlaDueInstants {
   }
 
   private async termsWithChange(productId: string): Promise<ProductSlaTerms | undefined> {
-    const found = await this.deps.terms.termsOf(productId);
+    const found = await this.deps.terms.termsOf(productId, null);
     return found.isSome() && lastCalendarChangeOf(found.unwrap()) !== null ? found.unwrap() : undefined;
   }
 

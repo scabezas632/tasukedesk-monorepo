@@ -46,7 +46,7 @@ export class NoteSlaNotice {
         if (found.isNone()) return Ok(NONE);
         const ticket = found.unwrap();
         if (ticket.productId === null) return Ok(NONE);
-        const terms = await this.deps.terms.termsOf(ticket.productId);
+        const terms = await this.deps.terms.termsOf(ticket.productId, ticket.companyId);
         if (terms.isNone() || !terms.unwrap().enabled) return Ok(NONE);
         const outcome = ticket.noteSlaNotice(command.notice, terms.unwrap(), ctx);
         if (outcome.outcome !== 'SENT' && outcome.outcome !== 'SUPPRESSED') return Ok(outcome);

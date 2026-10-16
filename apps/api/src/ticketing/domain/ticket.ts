@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { meetClock, rebaseClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
+import { meetClock, rebaseClock, retargetStoppedClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
@@ -395,6 +395,11 @@ export class Ticket extends AggregateRoot<string> {
     return this.state.contactId;
   }
 
+  /** The company in the snapshot of the customer (ADR-0041: it follows a link made from the ticket); `null` without one. Its SLA policy depends on it (ADR-0060). */
+  get companyId(): string | null {
+    return this.state.contact.companyId;
+  }
+
   get assigneeId(): string | null {
     return this.state.assigneeId;
   }
@@ -742,6 +747,7 @@ export class Ticket extends AggregateRoot<string> {
     this.state = {
       ...this.state,
       sla: {
+        policyId: terms.policyId,
         pausedForCustomerReply: false,
         firstResponse: startedClock(from, targets.firstResponseMinutes, calendar),
         resolution: startedClock(from, targets.resolutionMinutes, calendar),
@@ -798,15 +804,32 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * ADR-0059 §2: the priority changed, an explicit act of an agent: both clocks take the targets in force NOW for the new priority, counted from their start
    * (the elapsed time does not change), and keep them from then on. A clock already met (a first response, the resolution of a SOLVED ticket) keeps its target.
-   * Then the clocks are kept as usual.
+   * `terms` are those of the policy the ticket's company has now (ADR-0060), whose id the clocks keep. Then the clocks are kept as usual.
    */
   recalculateSlaTargets(terms: TicketSlaTerms, ctx: DomainContext): void {
+    this.retargetSla(terms, false, ctx);
+  }
+
+  /**
+   * ADR-0060 §5: the company of the ticket changed (ADR-0041), so its clocks take `terms`, the policy of the new company (the default one without company), for
+   * the current priority, counted from their start, like a priority change. Unlike it, the stopped resolution of a SOLVED ticket takes the new target too
+   * (§8.9: it resumes with it if the ticket is reopened); a met first response is final and keeps its target. Then the clocks are kept as usual.
+   */
+  retargetSlaForCompany(terms: TicketSlaTerms, ctx: DomainContext): void {
+    this.retargetSla(terms, true, ctx);
+  }
+
+  private retargetSla(terms: TicketSlaTerms, stoppedResolutionToo: boolean, ctx: DomainContext): void {
     const sla = this.state.sla;
     if (sla === null) return;
     const targets = terms.targets[this.state.priority];
-    const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
-      clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, clockCalendarOf(terms));
-    this.state = { ...this.state, sla: { ...sla, firstResponse: retarget(sla.firstResponse, targets.firstResponseMinutes), resolution: retarget(sla.resolution, targets.resolutionMinutes) } };
+    const retarget = (clock: SlaClockSnapshot, targetMinutes: number, retargetMet: boolean): SlaClockSnapshot => {
+      if (clock.metAt === null) return steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, clockCalendarOf(terms));
+      return retargetMet ? retargetStoppedClock(clock, targetMinutes, ctx.now) : clock;
+    };
+    const firstResponse = retarget(sla.firstResponse, targets.firstResponseMinutes, false);
+    const resolution = retarget(sla.resolution, targets.resolutionMinutes, stoppedResolutionToo);
+    this.state = { ...this.state, sla: { ...sla, policyId: terms.policyId, firstResponse, resolution } };
     this.keepSlaClocks(terms, ctx);
   }
 

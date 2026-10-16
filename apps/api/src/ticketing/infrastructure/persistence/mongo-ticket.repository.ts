@@ -65,7 +65,8 @@ export function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   // A ticket stored before the notices of ADR-0058 §5 has handled none.
   const noticesSent = (sla.noticesSent ?? []).filter((key): key is SlaNoticeKey => SLA_NOTICE_KEYS.has(key));
   // A ticket stored before the switch of ADR-0058 §8 is not suspended.
-  return { pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true };
+  // A ticket stored before ADR-0060 knows no policy.
+  return { policyId: optionalId(sla.policyId ?? null), pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true };
 }
 
 const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
@@ -140,7 +141,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     sla:
       s.sla === null
         ? null
-        : { pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
+        : { policyId: optionalBinary(s.sla.policyId), pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

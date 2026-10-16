@@ -66,7 +66,8 @@ export interface TicketDoc extends VersionedDoc {
    * minutes, instants and closed words: nothing personal. `dueAt` is null unless the clock runs, and it is what the inbox will sort and filter by (S5).
    */
   /** `noticesSent` is absent on a ticket stored before the SLA notices (ADR-0058 §5): none handled. */
-  sla?: { pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc; noticesSent?: string[]; suspended?: boolean } | null;
+  /** `policyId` (ADR-0060) is absent on a ticket stored before the SLA policies: no policy known. */
+  sla?: { policyId?: Binary | null; pausedForCustomerReply: boolean; firstResponse: SlaClockDoc; resolution: SlaClockDoc; noticesSent?: string[]; suspended?: boolean } | null;
   /** ADR-0058 §4: the nearest due instant of a running clock, or `NO_SLA_DUE` (the `triage` order). Derived from `sla` on every save. */
   slaDueKey?: Date;
   /** ADR-0058 §4: when the ticket is or will be breached (`slaBreachAtOf`), `null` when no clock runs or waits (the «Vencidos» filter). Derived from `sla`. */
@@ -149,6 +150,7 @@ const SlaClockSchema = new Schema<SlaClockDoc>(
 
 const SlaSchema = new Schema<NonNullable<TicketDoc['sla']>>(
   {
+    policyId: { type: Schema.Types.UUID, required: false, default: null },
     pausedForCustomerReply: { type: Boolean, required: true },
     firstResponse: { type: SlaClockSchema, required: true },
     resolution: { type: SlaClockSchema, required: true },

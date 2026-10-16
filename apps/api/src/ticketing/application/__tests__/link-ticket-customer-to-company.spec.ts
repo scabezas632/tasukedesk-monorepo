@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeContactCompanyLinker } from '../../../../test/fakes/fake-contact-company-linker.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeSlaTermsDirectory, FakeStatusDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -84,7 +84,7 @@ describe('LinkTicketCustomerToCompany (ADR-0041: a PRODUCT_ADMIN links the custo
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     linker = new FakeContactCompanyLinker();
-    link = new LinkTicketCustomerToCompany(tickets, statuses, new InMemoryTicketListReader(tickets), linker, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), ids));
+    link = new LinkTicketCustomerToCompany(tickets, statuses, new InMemoryTicketListReader(tickets), linker, new TicketAccessPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), ids), slaKeeper());
     ticketId = await store();
   });
 
@@ -189,5 +189,57 @@ describe('LinkTicketCustomerToCompany (ADR-0041: a PRODUCT_ADMIN links the custo
     linker.failWith(new ConcurrencyError('Contact', JANE));
     expectErr(await link.execute({ actor: admin, ticketId, companyId: ACME }), ConcurrencyError);
     expect(tickets.outbox).toEqual([]);
+  });
+});
+
+/** ADR-0060 §5: the company of a ticket is what picks its SLA policy, so a link made from the ticket recomputes its clocks in the same unit of work. */
+describe('LinkTicketCustomerToCompany and the SLA policy of the company (ADR-0060 §5)', () => {
+  const PREMIUM = '00000000-0000-7000-8000-00000000f0a1';
+  it('recomputes the clocks of every ticket whose company changes with the policy of the new company, and of no other ticket', async () => {
+    const ids = new FakeIdGenerator();
+    const clock = new FakeClock(new Date('2026-10-15T09:00:00Z'));
+    const contexts = new DefaultDomainContextFactory(clock, ids);
+    const tickets = new InMemoryTicketRepository();
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn());
+    terms.configureCompany(PRODUCT, ACME, slaOn({ policyId: PREMIUM, targets: { ...slaOn().targets, NORMAL: { firstResponseMinutes: 60, resolutionMinutes: 240 } } }));
+    const keeper = slaKeeper(terms);
+    let number = 0;
+    const open = async (contactId: string): Promise<string> => {
+      const ticket = expectOk(
+        Ticket.open(
+          {
+            number: expectOk(TicketNumber.of('IBU', (number += 1))),
+            productId: PRODUCT,
+            ownerTeamId: TEAM,
+            statusId: STATUS,
+            workflowVersion: 1,
+            source: 'WEB',
+            contactId,
+            contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+            firstMessageId: ids.next(),
+            firstMessageBody: 'My invoice is wrong',
+          },
+          contexts.create({ actor: customer }),
+        ),
+      );
+      await keeper.start(ticket, contexts.create({ actor: customer }));
+      expectOk(await tickets.save(ticket));
+      return ticket.id;
+    };
+    const ticketId = await open(JANE);
+    const other = await open(JANE);
+    const someoneElse = await open(JOHN);
+    clock.advance({ minutes: 30 });
+    const link = new LinkTicketCustomerToCompany(tickets, statuses, new InMemoryTicketListReader(tickets), new FakeContactCompanyLinker(), new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, keeper);
+    expectOk(await link.execute({ actor: admin, ticketId, companyId: ACME, includeOtherOpenTickets: true }));
+    const slaOf = async (id: string) => (await tickets.findById(id)).unwrap().slaClocks;
+    for (const id of [ticketId, other]) expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, firstResponse: { targetMinutes: 60, elapsedMinutes: 30 }, resolution: { targetMinutes: 240 } });
+    expect(await slaOf(someoneElse)).toMatchObject({ policyId: slaOn().policyId, firstResponse: { targetMinutes: 480 } });
+    expectOk(await link.execute({ actor: admin, ticketId, companyId: null })); // unlinking: the default policy, on that ticket only
+    expect(await slaOf(ticketId)).toMatchObject({ policyId: slaOn().policyId, firstResponse: { targetMinutes: 480 } });
+    expect(await slaOf(other)).toMatchObject({ policyId: PREMIUM });
   });
 });

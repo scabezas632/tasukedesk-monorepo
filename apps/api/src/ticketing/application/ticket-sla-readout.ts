@@ -46,7 +46,7 @@ export class TicketSlaReadout {
     const at = this.clock.now();
     const calendars = new Map<string, ClockCalendar>();
     for (const productId of new Set(productIds)) {
-      const found = await this.terms.termsOf(productId);
+      const found = await this.terms.termsOf(productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
       if (found.isSome() && found.unwrap().enabled) calendars.set(productId, clockCalendarOf(found.unwrap()));
     }
     return (productId, sla) => {

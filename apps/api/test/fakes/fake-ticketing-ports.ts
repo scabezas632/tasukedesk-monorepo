@@ -326,16 +326,30 @@ export class FakeContactDirectory implements ContactDirectory {
  */
 export class FakeSlaTermsDirectory implements SlaTermsDirectory {
   private readonly terms = new Map<string, ProductSlaTerms>();
+  private readonly byCompany = new Map<string, ProductSlaTerms>();
+  /** The `(productId, companyId)` of every question, in order. */
+  readonly asked: Array<readonly [string, string | null]> = [];
 
+  /** The SLA of the product with its default policy: what a ticket without company, or of a company without assignment, gets (ADR-0060 §3). */
   configure(productId: string, terms: ProductSlaTerms): void {
     this.terms.set(productId, terms);
   }
 
-  termsOf(productId: string): Promise<Option<ProductSlaTerms>> {
-    const terms = this.terms.get(productId);
+  /** ADR-0060 §3: the SLA a ticket of `companyId` gets in the product (the policy the company is assigned). */
+  configureCompany(productId: string, companyId: string, terms: ProductSlaTerms): void {
+    this.byCompany.set(`${productId}:${companyId}`, terms);
+  }
+
+  termsOf(productId: string, companyId: string | null): Promise<Option<ProductSlaTerms>> {
+    this.asked.push([productId, companyId]);
+    const product = this.terms.get(productId);
+    const terms = product === undefined ? undefined : companyId === null ? product : (this.byCompany.get(`${productId}:${companyId}`) ?? product);
     return Promise.resolve(terms === undefined ? None : Some(terms));
   }
 }
+
+/** The id of the default policy `slaOn` answers (ADR-0060 §1). */
+export const DEFAULT_SLA_POLICY = '00000000-0000-7000-8000-00000000f0d0';
 
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
 
@@ -345,6 +359,7 @@ const ALL_DAY = [{ start: '00:00', end: '24:00' }];
  */
 export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms {
   return {
+    policyId: DEFAULT_SLA_POLICY,
     enabled: true,
     enabledAt: new Date(0), // on since long before any ticket of a test
     pauseOnHold: false,

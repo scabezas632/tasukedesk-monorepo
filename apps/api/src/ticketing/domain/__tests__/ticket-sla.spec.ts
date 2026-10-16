@@ -26,6 +26,7 @@ const at = (iso: string): Date => new Date(iso);
 const allDay = [{ start: '00:00', end: '24:00' }];
 const calendar = BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: allDay, TUESDAY: allDay, WEDNESDAY: allDay, THURSDAY: allDay, FRIDAY: allDay, SATURDAY: allDay, SUNDAY: allDay } }).unwrap();
 const terms = (override: Partial<TicketSlaTerms> = {}): TicketSlaTerms => ({
+  policyId: null,
   calendar,
   pauseOnHold: false,
   targets: {
@@ -81,8 +82,9 @@ const keep = (ticket: Ticket, iso: string, override: Partial<TicketSlaTerms> = {
 describe('startSlaClocks (ADR-0058 §8: when the ticket enters a product with its SLA on)', () => {
   it('starts both clocks from the creation of the ticket with the targets of its priority', () => {
     const ticket = opened('URGENT');
-    expect(ticket.startSlaClocks(terms(), ctx())).toBe(true);
+    expect(ticket.startSlaClocks(terms({ policyId: '00000000-0000-7000-8000-00000000f0a1' }), ctx())).toBe(true);
     expect(ticket.slaClocks).toEqual({
+      policyId: '00000000-0000-7000-8000-00000000f0a1', // ADR-0060: the policy the targets came from
       pausedForCustomerReply: false,
       firstResponse: { targetMinutes: 60, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T10:00:00Z'), breachedAt: null, metAt: null },
       resolution: { targetMinutes: 480, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z'), breachedAt: null, metAt: null },

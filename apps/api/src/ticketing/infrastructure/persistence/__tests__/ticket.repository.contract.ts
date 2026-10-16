@@ -119,6 +119,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     // ADR-0058: the clocks live in the ticket and must reload exactly (fractional minutes and every instant), running, paused and stopped.
     it('persists the SLA clocks: running with their due instants, then paused with none, with the pause of a marked reply, then met', async () => {
       const slaTerms: TicketSlaTerms = {
+        policyId: '00000000-0000-7000-8000-00000000f0a1',
         calendar: BusinessCalendar.defaultIn('America/Santiago').unwrap(),
         pauseOnHold: false,
         targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } },
@@ -147,7 +148,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     });
 
     it('persists the SLA notices a ticket already handled, so a notice is never repeated after a reload (ADR-0058 §5)', async () => {
-      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const ticket = aTicket();
       ticket.startSlaClocks(slaTerms, ctx);
       expectOk(await world.repository.save(ticket));
@@ -160,7 +161,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     });
 
     it('finds the ids of a product\'s tickets whose clocks do not follow its SLA switch yet, in id order (ADR-0058 §8)', async () => {
-      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const [on, suspended, without, elsewhere] = [aTicket(), aTicket(), aTicket(), aTicket({ productId: OTHER_PRODUCT })];
       for (const ticket of [on, suspended, elsewhere]) ticket.startSlaClocks(slaTerms, ctx);
       suspended.followSlaSwitch(false);
@@ -171,7 +172,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     });
 
     it('persists that the clocks of a ticket are suspended while its product has the SLA off (ADR-0058 §8)', async () => {
-      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const ticket = aTicket();
       ticket.startSlaClocks(slaTerms, ctx);
       expect(ticket.followSlaSwitch(false)).toBe(true);
@@ -180,7 +181,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     });
 
     it('finds the ids of a product\'s tickets with a clock running since before an instant, in id order and up to a limit (ADR-0059 §3)', async () => {
-      const slaTerms: TicketSlaTerms = { calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const running = [aTicket(), aTicket(), aTicket()];
       for (const ticket of running) ticket.startSlaClocks(slaTerms, ctx); // running since their creation (ctx.now)
       const paused = aTicket();

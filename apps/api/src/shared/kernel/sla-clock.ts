@@ -139,6 +139,17 @@ export function meetClock(clock: SlaClockSnapshot, metAt: Date, calendar: ClockC
   return { targetMinutes, elapsedMinutes: used, state: SlaClockState.STOPPED, since: new Date(end), dueAt: null, breachedAt, metAt: new Date(metAt) };
 }
 
+/**
+ * ADR-0060 §8.9: a STOPPED clock takes `targetMinutes` without running again: what it counted and whether it was met stay; it is breached when what it counted
+ * reaches the new target (at `at`, the instant the target changed, when it was not breached before: the instant is not reconstructed), and no longer breached
+ * when it does not. A clock that is not stopped is the same object: it is retargeted by `steerClock`.
+ */
+export function retargetStoppedClock(clock: SlaClockSnapshot, targetMinutes: number, at: Date): SlaClockSnapshot {
+  if (clock.state !== SlaClockState.STOPPED || clock.targetMinutes === targetMinutes) return clock;
+  const breachedAt = clock.elapsedMinutes >= targetMinutes ? (clock.breachedAt ?? new Date(at)) : null;
+  return { ...clock, targetMinutes, breachedAt };
+}
+
 /** How the clock stands at `at` (§4): met, stopped, breached (paused or not), paused, at risk (25 % or less left) or on time. */
 export function standingOf(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaStanding {
   if (clock.metAt !== null) return SlaStanding.MET;

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { DEFAULT_SLA_POLICY, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -208,5 +208,91 @@ describe('TicketSlaKeeper and the SLA notice tasks (ADR-0058 §5)', () => {
     await keeper.keep(ticket, ctx());
     expect(ticket.slaClocks?.suspended).toBe(false);
     expect(Object.keys(pendingOf(ticket))).toHaveLength(4);
+  });
+});
+
+/**
+ * ADR-0060: the clocks of a ticket take the policy of the company in its contact snapshot when they start (§4), a priority change takes the policy of the
+ * company it has now, and a change of that company (ADR-0041) recomputes them from their start with the new company's policy (§5), a SOLVED ticket's stopped
+ * resolution included (§8.9). Each ticket keeps the id of the policy its targets came from.
+ */
+describe('TicketSlaKeeper with SLA policies by company (ADR-0060)', () => {
+  const PREMIUM_COMPANY = '00000000-0000-7000-8000-00000000c0a1';
+  const PREMIUM_POLICY = '00000000-0000-7000-8000-00000000f0a1';
+  const SOLVED = '00000000-0000-7000-8000-0000000000c5';
+  const OPEN = '00000000-0000-7000-8000-0000000000c2';
+  const premium = () => slaOn({ policyId: PREMIUM_POLICY, targets: { ...slaOn().targets, NORMAL: { firstResponseMinutes: 60, resolutionMinutes: 240 } } });
+  let terms: FakeSlaTermsDirectory;
+  let keeper: TicketSlaKeeper;
+  const aTicketOf = (companyId: string | null): Ticket => {
+    const ticket = aTicket();
+    if (companyId !== null) expectOk(ticket.changeContactCompany(companyId, StatusCategory.NEW, ctx()));
+    ticket.pullEvents();
+    return ticket;
+  };
+  beforeEach(() => {
+    clock.advance({ milliseconds: new Date('2026-10-15T09:00:00Z').getTime() - clock.now().getTime() });
+    terms = new FakeSlaTermsDirectory();
+    terms.configure(PRODUCT, slaOn()); // the default policy: NORMAL 480 / 1620
+    terms.configureCompany(PRODUCT, PREMIUM_COMPANY, premium());
+    keeper = new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(new InMemoryScheduler(new FakeIdGenerator())));
+  });
+
+  it('starts the clocks with the policy of the company of the ticket, and with the default policy for a ticket without company (§3, §4)', async () => {
+    const ofPremium = aTicketOf(PREMIUM_COMPANY);
+    await keeper.start(ofPremium, ctx());
+    expect(ofPremium.slaClocks).toMatchObject({ policyId: PREMIUM_POLICY, firstResponse: { targetMinutes: 60, dueAt: new Date('2026-10-15T10:00:00Z') }, resolution: { targetMinutes: 240 } });
+    const without = aTicketOf(null);
+    await keeper.start(without, ctx());
+    expect(without.slaClocks).toMatchObject({ policyId: DEFAULT_SLA_POLICY, firstResponse: { targetMinutes: 480 }, resolution: { targetMinutes: 1620 } });
+  });
+
+  it('recalculates a priority change with the policy the company of the ticket has NOW, and keeps its id', async () => {
+    const ticket = aTicketOf(PREMIUM_COMPANY);
+    terms.configureCompany(PRODUCT, PREMIUM_COMPANY, slaOn()); // not assigned yet when the ticket opened: the default
+    await keeper.start(ticket, ctx());
+    expect(ticket.slaClocks?.policyId).toBe(DEFAULT_SLA_POLICY);
+    terms.configureCompany(PRODUCT, PREMIUM_COMPANY, premium()); // assigned since: a running clock keeps its targets (§4)...
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks).toMatchObject({ policyId: DEFAULT_SLA_POLICY, firstResponse: { targetMinutes: 480 } });
+    expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, ctx()));
+    await keeper.recalculate(ticket, ctx()); // ...until the priority changes: the current policy, for the new priority
+    expect(ticket.slaClocks).toMatchObject({ policyId: PREMIUM_POLICY, firstResponse: { targetMinutes: 60 }, resolution: { targetMinutes: 480 } });
+  });
+
+  it('recomputes the running clocks from their start with the new company policy when the company of the ticket changes, keeping the elapsed time (§5)', async () => {
+    const ticket = aTicketOf(null);
+    await keeper.start(ticket, ctx());
+    clock.advance({ minutes: 30 });
+    expectOk(ticket.changeContactCompany(PREMIUM_COMPANY, StatusCategory.NEW, ctx()));
+    await keeper.retargetForCompany(ticket, ctx());
+    expect(ticket.slaClocks).toMatchObject({
+      policyId: PREMIUM_POLICY,
+      firstResponse: { state: 'RUNNING', targetMinutes: 60, elapsedMinutes: 30, dueAt: new Date('2026-10-15T10:00:00Z') },
+      resolution: { targetMinutes: 240, elapsedMinutes: 30 },
+    });
+    expectOk(ticket.changeContactCompany(null, StatusCategory.NEW, ctx())); // unlinking is a change too: the default policy
+    await keeper.retargetForCompany(ticket, ctx());
+    expect(ticket.slaClocks).toMatchObject({ policyId: DEFAULT_SLA_POLICY, firstResponse: { targetMinutes: 480 }, resolution: { targetMinutes: 1620 } });
+  });
+
+  it('recomputes the stopped resolution of a SOLVED ticket, which resumes with it when reopened; a met first response does not change (§8.9)', async () => {
+    const ticket = aTicketOf(null);
+    await keeper.start(ticket, ctx());
+    clock.advance({ minutes: 20 });
+    ticket.replyDelivered(clock.now(), StatusCategory.NEW);
+    clock.advance({ minutes: 280 });
+    expectOk(ticket.transitionTo({ statusId: SOLVED, statusCategory: StatusCategory.SOLVED }, ctx()));
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'STOPPED', elapsedMinutes: 300, breachedAt: null });
+    const firstResponse = ticket.slaClocks?.firstResponse;
+    expectOk(ticket.changeContactCompany(PREMIUM_COMPANY, StatusCategory.SOLVED, ctx()));
+    await keeper.retargetForCompany(ticket, ctx());
+    expect(ticket.slaClocks?.firstResponse).toEqual(firstResponse);
+    expect(ticket.slaClocks).toMatchObject({ policyId: PREMIUM_POLICY, resolution: { state: 'STOPPED', targetMinutes: 240, elapsedMinutes: 300, breachedAt: clock.now() } });
+    clock.advance({ minutes: 10 });
+    expectOk(ticket.transitionTo({ statusId: OPEN, statusCategory: StatusCategory.OPEN }, ctx()));
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', targetMinutes: 240, metAt: null });
   });
 });

@@ -65,7 +65,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
-import { PRODUCT_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -91,7 +91,7 @@ import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handle
 import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
 import type { SlaTermsDirectory } from './application/ports/sla-terms.directory.js';
 import { ProductSlaTermsDirectory } from './infrastructure/product-sla-terms.directory.js';
-import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
+import type { ProductPolicySlaReader } from '../products/application/ports/product-sla.reader.js';
 import { CustomerChannelCheck } from './application/customer-channel-check.js';
 import type { MailboxModeGate } from './application/ports/mailbox-mode.gate.js';
 import { ReceiveEmail } from './application/receive-email.js';
@@ -260,7 +260,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_COUNTER_MODEL, TENANT_CONTEXT],
     },
     { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
-    { provide: TICKET_SLA_TERMS_DIRECTORY, useFactory: (reader: ProductSlaReader) => new ProductSlaTermsDirectory(reader), inject: [PRODUCT_SLA_READER] },
+    { provide: TICKET_SLA_TERMS_DIRECTORY, useFactory: (reader: ProductPolicySlaReader) => new ProductSlaTermsDirectory(reader), inject: [PRODUCT_POLICY_SLA_READER] },
     { provide: SlaNoticeTasks, useFactory: (scheduler: Scheduler) => new SlaNoticeTasks(scheduler), inject: [SCHEDULER] },
     {
       provide: TicketSlaKeeper,
@@ -379,9 +379,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: LinkTicketCustomerToCompany,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, reader: TicketListReader, linker: ContactCompanyLinker, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new LinkTicketCustomerToCompany(tickets, statuses, reader, linker, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_LIST_READER, TICKET_CONTACT_COMPANY_LINKER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, reader: TicketListReader, linker: ContactCompanyLinker, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new LinkTicketCustomerToCompany(tickets, statuses, reader, linker, policy, uow, contexts, sla),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_LIST_READER, TICKET_CONTACT_COMPANY_LINKER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: CountCustomerOpenTickets,
