@@ -1,4 +1,4 @@
-import { mongo } from 'mongoose';
+import mongoose, { mongo } from 'mongoose';
 import { levelTargetsOf } from '../../../products/application/ports/product-sla.reader.js';
 import type { PolicySla, ProductPolicySlaReader } from '../../../products/application/ports/product-sla.reader.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -6,10 +6,16 @@ import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../application/po
 import { SlaReadUnavailableError } from '../../application/ports/sla-read-unavailable.error.js';
 
 /**
- * R3 review: a failure of the store or of a transport, never a bug: an error of the MongoDB driver (unreachable, timed out, refused), or a failed fetch. The
- * adapter translates it into `SlaReadUnavailableError`, the one failure the level clocks degrade on; anything else surfaces as it is.
+ * R3 review: a failure of the store or of a transport, never a bug: an error of the MongoDB driver (unreachable, timed out, refused), Mongoose finding no
+ * server to select or giving up on an operation it buffered while disconnected (a plain `MongooseError`, told apart only by its message), or a failed fetch.
+ * The adapter translates it into `SlaReadUnavailableError`, the one failure the level clocks degrade on; anything else (a cast or validation error of Mongoose
+ * included) surfaces as it is.
  */
-const isStoreFailure = (error: unknown): boolean => error instanceof mongo.MongoError || (error instanceof TypeError && error.message === 'fetch failed');
+const isStoreFailure = (error: unknown): boolean =>
+  error instanceof mongo.MongoError ||
+  error instanceof mongoose.Error.MongooseServerSelectionError ||
+  (error instanceof mongoose.Error && error.name === 'MongooseError' && /buffering timed out/.test(error.message)) ||
+  (error instanceof TypeError && error.message === 'fetch failed');
 
 /**
  * Implements the escalations port `LevelSlaTermsDirectory` (ADR-0058 §6) with the products port `ProductPolicySlaReader` (ADR-0060): the product's SLA as

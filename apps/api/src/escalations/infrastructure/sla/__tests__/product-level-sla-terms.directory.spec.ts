@@ -3,7 +3,7 @@ import type { PolicySla, ProductPolicySlaReader } from '../../../../products/app
 import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { None, Some } from '../../../../shared/kernel/result.js';
 import type { Option } from '../../../../shared/kernel/result.js';
-import { mongo } from 'mongoose';
+import mongoose, { mongo } from 'mongoose';
 import { SlaReadUnavailableError } from '../../../application/ports/sla-read-unavailable.error.js';
 import { ProductLevelSlaTermsDirectory } from '../product-level-sla-terms.directory.js';
 
@@ -57,6 +57,8 @@ describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
       ['a store that cannot be reached', new mongo.MongoNetworkError('connection reset')],
       ['a store that answers with an error', new mongo.MongoServerError({ message: 'not primary', code: 10107 })],
       ['a failed fetch of a transport', new TypeError('fetch failed')],
+      ['a server Mongoose could not select', new mongoose.Error.MongooseServerSelectionError('Server selection timed out after 30000 ms')],
+      ['an operation Mongoose buffered until it timed out', new mongoose.Error('Operation `tickets.find()` buffering timed out after 10000ms')],
     ])('translates %s into SlaReadUnavailableError, with the cause kept and never in the message', async (_, error) => {
       const read = new ProductLevelSlaTermsDirectory(failing(error)).termsOf(PRODUCT, null);
       await expect(read).rejects.toBeInstanceOf(SlaReadUnavailableError);
@@ -69,6 +71,8 @@ describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
       ['a TypeError of a bug', new TypeError('Cannot read properties of undefined')],
       ['a RangeError', new RangeError('Invalid time value')],
       ['a plain Error', new Error('Unexpected state')],
+      ['a Mongoose cast error (a bug or storage we did not write)', new mongoose.Error.CastError('UUID', 'x', '_id')],
+      ['another Mongoose error', new mongoose.Error('Model is not defined')],
     ])('lets %s surface as it is', async (_, error) => {
       await expect(new ProductLevelSlaTermsDirectory(failing(error)).termsOf(PRODUCT, null)).rejects.toBe(error);
     });
