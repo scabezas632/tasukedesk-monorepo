@@ -35,6 +35,11 @@ describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
     expect(slaBadge(sla({ standing: 'AT_RISK', dueAt: at(-3) }), NOW)).toMatchObject({ tone: 'breached', clock: 'firstResponse', spanMs: 3 * 60_000 });
   });
 
+  it('shows no badge for a running clock whose due moment it cannot read, rather than a time it made up', () => {
+    expect(slaBadge(sla({ dueAt: 'not-a-date' }, { state: 'STOPPED', standing: 'STOPPED', dueAt: null }), NOW)).toBeUndefined();
+    expect(slaBadge(sla({ dueAt: 'not-a-date' }, { dueAt: at(90) }), NOW)).toMatchObject({ clock: 'resolution', tone: 'onTime' });
+  });
+
   it('shows the met clock only where it is asked for (the detail), the resolution first', () => {
     expect(slaBadge(sla(met, met), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'resolution', at: at(-90) });
     expect(slaBadge(sla(met, { state: 'STOPPED', standing: 'STOPPED', dueAt: null }), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'firstResponse', at: at(-90) });

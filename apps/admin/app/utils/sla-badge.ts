@@ -32,6 +32,7 @@ function badgeOf<C extends string>(clock: C, value: SlaClockLike, now: number): 
   if (value.state === 'PAUSED') return { tone: 'paused', clock };
   if (value.state !== 'RUNNING' || value.dueAt == null) return undefined;
   const due = Date.parse(value.dueAt);
+  if (Number.isNaN(due)) return undefined; // a moment it cannot read is not shown as a made-up time
   if (value.standing === 'BREACHED' || due <= now) {
     const since = value.breachedAt == null ? due : Date.parse(value.breachedAt);
     return { tone: 'breached', clock, at: value.dueAt, spanMs: Math.max(0, now - since) };
