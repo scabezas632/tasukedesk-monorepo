@@ -100,8 +100,8 @@ describe('the Slack thread events', () => {
     await new SlackThreadEventsHandler(scheduler, () => true, order).handle(event);
 
     expect(scheduler.tasks.map((task) => [task.sequence, task.payload['order']])).toEqual([
-      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0000' }, { number: 12, recordedAt: AT.toISOString() }],
-      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0001' }, { number: 12, recordedAt: AT.toISOString() }],
+      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0000' }, { number: 12 }],
+      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0001' }, { number: 12 }],
     ]);
     await order.acknowledge(TICKET, 11);
     for (let number = 1; number < 11; number += 1) await order.acknowledge(TICKET, number);
@@ -167,12 +167,12 @@ describe('the Slack post task', () => {
 
   it('fails a task whose payload is not an update for good', async () => {
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, body: 'x' }))).rejects.toThrow(PermanentHandlerError);
-    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, order: { number: 0, recordedAt: AT.toISOString() } }))).rejects.toThrow(PermanentHandlerError);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'OPENED', ticketId: TICKET, order: { number: 0 } }))).rejects.toThrow(PermanentHandlerError);
   });
 
-  // D32: number N waits for every number before it in its ticket, as a pause (no attempt), at most SLACK_THREAD_GAP_WAIT_MS after it was recorded.
+  // D32: number N waits for every number before it in its ticket, as a pause (no attempt), at most SLACK_THREAD_GAP_WAIT_MS after its first pause.
   describe('in the order of its thread', () => {
-    const numbered = (number: number) => run({ kind: 'OPENED', ticketId: TICKET, order: { number, recordedAt: AT.toISOString() } });
+    const numbered = (number: number) => run({ kind: 'OPENED', ticketId: TICKET, order: { number } });
 
     it('posts the first number and any number whose earlier ones settled', async () => {
       const order = new InMemorySlackThreadOrder();
@@ -185,14 +185,28 @@ describe('the Slack post task', () => {
       expect(seen.map(([update]) => update)).toEqual([{ kind: 'OPENED', ticketId: TICKET }, { kind: 'OPENED', ticketId: TICKET }]);
     });
 
-    it('pauses while an earlier number has not settled, never past the bound', async () => {
+    it('pauses while an earlier number has not settled, for at most the bound counted from its first pause', async () => {
       const clock = new FakeClock(AT);
       const seen: Array<[SlackThreadUpdate, string]> = [];
       const handler = new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push([update, 'x'])).then(() => ({ kind: 'DONE' }) as const) }, new InMemorySlackThreadOrder(), clock);
+      const waiting = (deferredSince: Date) => ({ ...numbered(2), deferredSince });
 
       expect(await handler.handle(numbered(2))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + SLACK_THREAD_GAP_POLL_MS) });
       clock.advance({ milliseconds: SLACK_THREAD_GAP_WAIT_MS - 500 });
-      expect(await handler.handle(numbered(2))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + SLACK_THREAD_GAP_WAIT_MS) });
+      expect(await handler.handle(waiting(AT))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + SLACK_THREAD_GAP_WAIT_MS) });
+      expect(seen).toEqual([]);
+
+      clock.advance({ milliseconds: 500 });
+      expect(await handler.handle(waiting(AT))).toEqual({ kind: 'COMPLETED' });
+      expect(seen).toHaveLength(1);
+    });
+
+    it('still waits when its event was recorded longer ago than the bound (a backlog before the consumer), since it has not waited yet', async () => {
+      const clock = new FakeClock(new Date(AT.getTime() + 5 * SLACK_THREAD_GAP_WAIT_MS));
+      const seen: Array<[SlackThreadUpdate, string]> = [];
+      const handler = new SlackThreadUpdateTaskHandler({ execute: (update: SlackThreadUpdate) => Promise.resolve(void seen.push([update, 'x'])).then(() => ({ kind: 'DONE' }) as const) }, new InMemorySlackThreadOrder(), clock);
+
+      expect(await handler.handle(numbered(2))).toEqual({ kind: 'DEFERRED', until: new Date(clock.now().getTime() + SLACK_THREAD_GAP_POLL_MS) });
       expect(seen).toEqual([]);
     });
   });

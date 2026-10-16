@@ -197,6 +197,28 @@ describe('the order of a ticket thread across replicas (D32)', () => {
     expect(await tasks.countDocuments({ status: ScheduledTaskStatus.PENDING })).toBe(0);
   });
 
+  it('keeps order after a backlog longer than the bound: the wait counts from the first pause of the post, not from when its event was recorded', async () => {
+    const podA = replica('f', 'pod-a');
+    const podB = replica('0', 'pod-b');
+    await podA.record('ticketing.internal-note-added', note(MESSAGE_1));
+    await podB.record('ticketing.internal-note-added', note(MESSAGE_2));
+    const [second, first] = await byId();
+    clock.advance({ milliseconds: 3 * SLACK_THREAD_GAP_WAIT_MS }); // the consumers fell behind: both events are older than the bound when they arrive
+
+    await podB.consume(second!);
+    await bothRun(podA, podB);
+    expect(posted).toEqual([]); // number 1 is still on its way: number 2 waits
+
+    clock.advance({ milliseconds: SLACK_THREAD_GAP_WAIT_MS / 2 });
+    await podA.consume(first!);
+    await bothRun(podA, podB);
+    clock.advance({ seconds: 2 });
+    await bothRun(podA, podB);
+
+    expect(posted).toEqual([`INTERNAL_NOTE:${MESSAGE_1}`, `INTERNAL_NOTE:${MESSAGE_2}`]);
+    expect(logs.some((line) => line.startsWith('slack_thread_gap_released'))).toBe(false);
+  });
+
   it('stops waiting for a number that never reaches the thread after a bounded wait, logs ids only, and the next ones do not wait again', async () => {
     const pod = replica('1', 'pod-a');
     await pod.record('ticketing.ticket-assigned', assigned()); // number 1: its event is lost before the consumer (it never reaches the thread)

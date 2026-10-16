@@ -72,10 +72,10 @@ const inThreadOrder = (event: EventEnvelope, update: SlackThreadUpdate, index: n
   return { key: `slack-thread:${update.ticketId}`, position: number === undefined ? `~${event.id}.${step}` : `${String(number).padStart(12, '0')}.${step}` };
 };
 
-/** What the post task needs to wait for the numbers before its own (D32): the number, and when the event was recorded (the wait is bounded from then). */
-const orderOf = (event: EventEnvelope, update: SlackThreadUpdate): { readonly order?: { readonly number: number; readonly recordedAt: string } } => {
+/** What the post task needs to wait for the numbers before its own (D32): its number in the ticket. */
+const orderOf = (event: EventEnvelope, update: SlackThreadUpdate): { readonly order?: { readonly number: number } } => {
   const number = event.ticketSequence?.[update.ticketId];
-  return number === undefined ? {} : { order: { number, recordedAt: event.occurredAt.toISOString() } };
+  return number === undefined ? {} : { order: { number } };
 };
 
 const parse = <T extends ThreadEvent>(type: T, payload: unknown): z.infer<(typeof ticketingEventSchemas)[T]> => {

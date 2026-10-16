@@ -53,10 +53,11 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   definitivamente deja pasar a la siguiente). Además, la publicación del número N espera a que todos los anteriores
   hayan llegado al consumidor del hilo: el consumidor reconoce cada número en un cursor por ticket, con o sin algo que
   publicar (por ejemplo, con Slack desconectado), y la comprobación lee ese cursor del primario. La espera es una pausa
-  que no gasta intentos y tiene un tope: 2 minutos desde que se registró el evento. Pasado ese tope (un evento anterior
-  que no llegará, porque falló antes del consumidor) se publica igual, los números que faltan se dan por perdidos y el
-  log lo deja anotado solo con ids (`slack_thread_gap_released`); el hilo se retrasa una vez, nunca para siempre. Los
-  tickets distintos se publican en paralelo.
+  que no gasta intentos y tiene un tope: 2 minutos desde que esa publicación empezó a esperar (no desde que se registró
+  el evento, así un atraso del outbox o del consumidor no suelta un hilo entero desordenado). Pasado ese tope (un
+  evento anterior que no llegará, porque falló antes del consumidor) se publica igual, los números que faltan se dan por
+  perdidos y el log lo deja anotado solo con ids (`slack_thread_gap_released`); el hilo se retrasa una vez, nunca para
+  siempre. Los tickets distintos se publican en paralelo.
 - **Publicaciones sin respuesta.** Slack no tiene clave de idempotencia. Si `chat.postMessage` no responde a tiempo (o
   responde sin `ts`), el mensaje pudo publicarse igual. El mensaje padre lleva una marca (metadatos del mensaje con el id
   del ticket, que su enlace al panel ya muestra): la reclamación del hilo se conserva con ese instante y el siguiente

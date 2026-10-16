@@ -26,19 +26,21 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const schemaMatchesUpdate: Same<z.infer<typeof updateSchema>, SlackThreadUpdate> = true;
 void schemaMatchesUpdate;
 
-/** Slack that does not answer is tried six times in about 43 minutes; a wait Slack asks for (429) or the channel's pace spends no attempt. */
 /**
- * D32: the bound of the wait for the numbers before a post's own. Counted from when its event was recorded: two minutes, far beyond the time the outbox
- * dispatcher needs to hand an event to the consumer, so only a number that will not come (its event failed for good before the consumer) reaches it. The
- * post then goes out anyway and the missing numbers are given up, so a lost event delays its thread once, never forever.
+ * D32: the bound of the wait for the numbers before a post's own. Counted from the first pause of the post (`ScheduledTaskRun.deferredSince`), not from when
+ * its event was recorded: a backlog of the outbox or of the consumers, however long, never releases a whole thread out of order at once, since every post
+ * still waits for the numbers before it once it is due. Two minutes of waiting is far beyond the time the dispatcher needs to hand the earlier events of a
+ * thread over after a later one, so only a number that will not come (its event failed for good before the consumer) reaches it. The post then goes out
+ * anyway and the missing numbers are given up, so a lost event delays its thread once, never forever.
  */
 export const SLACK_THREAD_GAP_WAIT_MS = 120_000;
 /** How often a waiting post looks again (a pause, `DEFERRED`: no attempt is spent). */
 export const SLACK_THREAD_GAP_POLL_MS = 2_000;
 
 /** The number of the update in its ticket's thread, as the consumer scheduled it (`order`, D32). Absent for an event recorded without one. */
-const orderSchema = z.strictObject({ number: z.int().positive(), recordedAt: z.iso.datetime() }).optional();
+const orderSchema = z.strictObject({ number: z.int().positive() }).optional();
 
+/** Slack that does not answer is tried six times in about 43 minutes; a wait Slack asks for (429) or the channel's pace spends no attempt. */
 export const SLACK_POST_RETRY: RetryPolicy = { maxAttempts: 6, delaysMs: [5_000, 30_000, 120_000, 600_000, 1_800_000] };
 
 /**
@@ -65,7 +67,7 @@ export class SlackThreadUpdateTaskHandler implements ScheduledTaskHandler {
     const order = orderSchema.safeParse(rawOrder);
     if (!parsed.success || !order.success) throw new PermanentHandlerError('A Slack thread update task with an invalid payload', 'INVALID_PAYLOAD');
     if (order.data !== undefined) {
-      const wait = await this.waitForEarlier(run.id, parsed.data.ticketId, order.data);
+      const wait = await this.waitForEarlier(run, parsed.data.ticketId, order.data.number);
       if (wait !== undefined) return wait;
     }
     const outcome = await this.post.execute(parsed.data, run.id);
@@ -79,15 +81,15 @@ export class SlackThreadUpdateTaskHandler implements ScheduledTaskHandler {
     }
   }
 
-  /** A pause while a number before this one has not settled and the bound has not run out; nothing (post now) otherwise. */
-  private async waitForEarlier(taskId: string, ticketId: string, order: { readonly number: number; readonly recordedAt: string }): Promise<TaskOutcome | undefined> {
+  /** A pause while a number before this one has not settled and the bound (from the first pause) has not run out; nothing (post now) otherwise. */
+  private async waitForEarlier(run: ScheduledTaskRun, ticketId: string, number: number): Promise<TaskOutcome | undefined> {
     const settled = await this.order.settledThrough(ticketId);
-    if (settled >= order.number - 1) return undefined;
+    if (settled >= number - 1) return undefined;
     const now = this.clock.now().getTime();
-    const giveUpAt = new Date(order.recordedAt).getTime() + SLACK_THREAD_GAP_WAIT_MS;
+    const giveUpAt = (run.deferredSince ?? this.clock.now()).getTime() + SLACK_THREAD_GAP_WAIT_MS;
     if (now < giveUpAt) return TaskOutcome.deferred(new Date(Math.min(now + SLACK_THREAD_GAP_POLL_MS, giveUpAt)));
-    this.logger.warn(`slack_thread_gap_released taskId=${taskId} ticketId=${ticketId} number=${order.number} settledThrough=${settled}`);
-    await this.order.giveUpThrough(ticketId, order.number - 1);
+    this.logger.warn(`slack_thread_gap_released taskId=${run.id} ticketId=${ticketId} number=${number} settledThrough=${settled}`);
+    await this.order.giveUpThrough(ticketId, number - 1);
     return undefined;
   }
 }
