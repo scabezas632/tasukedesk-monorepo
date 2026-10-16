@@ -242,8 +242,9 @@ export class Product extends AggregateRoot<string> {
     const parsed = parseSlaSettings(input);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
-    // Both are normalized the same way (every key built in one order), so equal text is the same configuration.
-    if (this.state.sla !== null && JSON.stringify(this.state.sla) === JSON.stringify(next)) return Ok(undefined);
+    // Both are normalized the same way (every key built in one order), so equal text is the same configuration. The current one is what the product reads: its
+    // targets are the default policy's (ADR-0060), which a policy edit may have changed since the settings were stored.
+    if (this.state.sla !== null && JSON.stringify(this.sla) === JSON.stringify(next)) return Ok(undefined);
     const slaTimeline = nextSlaTimeline(this.slaTimeline, this.sla, next, this.state.sla !== null, ctx.now);
     // ADR-0060: the targets of the SLA are the default policy's, so replacing them replaces that policy's targets (the other policies keep theirs).
     const set = this.slaPolicies;

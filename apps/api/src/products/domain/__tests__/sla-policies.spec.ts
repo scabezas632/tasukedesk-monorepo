@@ -192,6 +192,14 @@ describe('the SLA policies of a product (ADR-0060)', () => {
       expect(p.slaPolicies.policies.map((policy) => [policy.id, policy.customerTargets])).toEqual([[p.id, PREMIUM.customerTargets], [premium, DEFAULTS.customerTargets]]);
     });
 
+    it('records nothing when the SLA it is sent is the one it reads, after the default policy was edited', () => {
+      const p = product();
+      expectOk(p.updateSlaPolicy(p.id, { name: 'Estándar', targets: PREMIUM }, ctx));
+      p.acknowledgeEvents(p.peekEvents());
+      expectOk(p.configureSla(p.sla, ctx));
+      expect(p.peekEvents()).toEqual([]);
+    });
+
     it('keeps the policies through a snapshot', () => {
       const p = product();
       const id = expectOk(p.createSlaPolicy({ name: 'Premium', targets: PREMIUM }, ctx));
