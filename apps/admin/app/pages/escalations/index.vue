@@ -20,6 +20,8 @@ const router = useRouter();
 const api = useApi();
 const { agent, productId } = useWorkspace();
 const { directory, lookup, ready } = useDirectory();
+/** The time every SLA badge of the queue reads, so they all age together (ADR-0058 §6). */
+const now = useNow();
 useHead({ title: () => t('escalations.queue.title') });
 
 const teams = computed(() => (agent.value === undefined ? [] : queueTeams(agent.value, productId.value, directory.value.teams)));
@@ -149,6 +151,7 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
           :items="store.state.items"
           :tickets="tickets"
           :lookup="lookup"
+          :now="now"
           :has-more="store.state.hasMore"
           :loading-more="store.state.loadingMore"
           @load-more="store.loadMore()"

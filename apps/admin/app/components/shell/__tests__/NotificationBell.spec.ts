@@ -72,14 +72,32 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
-  // The level clocks of an escalation (ADR-0058 §6) have notices of their own; until the panel words them (S8) they read as news, and a target the bell does not know never breaks it.
-  it('reads the escalation SLA notices, and an SLA target it does not know, without failing', () => {
+  // ADR-0058 §6: the level clocks of an escalation have notices of their own, worded by the clock (to take it, to resolve it); a clock the bell does not know reads as the kind alone.
+  it('words the escalation SLA notices by the clock they are about', () => {
     const notices = [
-      { ...items[0], id: 'e1', kind: 'ESCALATION_SLA_BREACHED', ticketNumber: 'IBU-3', slaClock: 'TAKE' },
-      { ...items[0], id: 'e2', kind: 'SLA_AT_RISK', ticketNumber: 'IBU-4', slaClock: 'SOMETHING_NEW' },
-    ] as unknown as BellItem[];
+      { ...items[0], id: 'e1', kind: 'ESCALATION_SLA_AT_RISK', ticketNumber: 'IBU-3', slaClock: 'TAKE' },
+      { ...items[0], id: 'e2', kind: 'ESCALATION_SLA_AT_RISK', ticketNumber: 'IBU-3', slaClock: 'RESOLVE' },
+      { ...items[0], id: 'e3', kind: 'ESCALATION_SLA_BREACHED', ticketNumber: 'IBU-4', slaClock: 'TAKE' },
+      { ...items[0], id: 'e4', kind: 'ESCALATION_SLA_BREACHED', ticketNumber: 'IBU-4', slaClock: 'RESOLVE' },
+      { ...items[0], id: 'e5', kind: 'ESCALATION_SLA_BREACHED', ticketNumber: 'IBU-5' },
+      { ...items[0], id: 'e6', kind: 'ESCALATION_SLA_AT_RISK', ticketNumber: 'IBU-6', slaClock: 'FIRST_RESPONSE' },
+    ] as BellItem[];
     const wrapper = mountBell({ open: true, items: notices });
-    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual(['Novedad en IBU-3', 'El ticket IBU-4 está en riesgo de vencer su SLA']);
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'La derivación del ticket IBU-3 está en riesgo de vencer el plazo para tomarla',
+      'La derivación del ticket IBU-3 está en riesgo de vencer el plazo para resolverla',
+      'La derivación del ticket IBU-4 venció el plazo para tomarla',
+      'La derivación del ticket IBU-4 venció el plazo para resolverla',
+      'La derivación del ticket IBU-5 venció su plazo',
+      'La derivación del ticket IBU-6 está en riesgo de vencer su plazo',
+    ]);
+    wrapper.unmount();
+  });
+
+  it('reads an SLA target it does not know without failing', () => {
+    const notices = [{ ...items[0], id: 'e2', kind: 'SLA_AT_RISK', ticketNumber: 'IBU-4', slaClock: 'SOMETHING_NEW' }] as unknown as BellItem[];
+    const wrapper = mountBell({ open: true, items: notices });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual(['El ticket IBU-4 está en riesgo de vencer su SLA']);
     wrapper.unmount();
   });
 

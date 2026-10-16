@@ -404,7 +404,9 @@
     "sla": {
       "clock": {
         "firstResponse": "Primera respuesta",
-        "resolution": "Resolución"
+        "resolution": "Resolución",
+        "take": "Tomar",
+        "resolve": "Resolver"
       },
       "badge": {
         "onTime": "Vence en {time}",
@@ -499,6 +501,8 @@
         "ESCALATION_RETURNED": "Devolvieron la derivación de {number}",
         "SLA_AT_RISK": "El ticket {number} está en riesgo de vencer su SLA",
         "SLA_BREACHED": "El ticket {number} venció su SLA",
+        "ESCALATION_SLA_AT_RISK": "La derivación del ticket {number} está en riesgo de vencer su plazo",
+        "ESCALATION_SLA_BREACHED": "La derivación del ticket {number} venció su plazo",
         "other": "Novedad en {number}"
       },
       "slaKind": {
@@ -509,6 +513,14 @@
         "SLA_BREACHED": {
           "FIRST_RESPONSE": "El ticket {number} venció la primera respuesta",
           "RESOLUTION": "El ticket {number} venció la resolución"
+        },
+        "ESCALATION_SLA_AT_RISK": {
+          "TAKE": "La derivación del ticket {number} está en riesgo de vencer el plazo para tomarla",
+          "RESOLVE": "La derivación del ticket {number} está en riesgo de vencer el plazo para resolverla"
+        },
+        "ESCALATION_SLA_BREACHED": {
+          "TAKE": "La derivación del ticket {number} venció el plazo para tomarla",
+          "RESOLVE": "La derivación del ticket {number} venció el plazo para resolverla"
         }
       }
     },

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AgentMe, AgentTicketView, Escalation } from '@tasuke/sdk';
+import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
 import { escalationTargets, isOpenEscalation, pendingQuestion } from '../../utils/escalations';
@@ -21,6 +22,8 @@ import EscalationCard from './EscalationCard.vue';
 const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean }>(), { focus: false });
 const emit = defineEmits<{ changed: []; 'open-count': [count: number] }>();
 const { t, te } = useI18n();
+/** The time the SLA badges of the escalations read, so they age while the ticket stays open (ADR-0058 §6). Imported like the ticket's own, which hosts the panel. */
+const now = useNow();
 const api = useApi();
 const headingId = useId();
 const heading = useTemplateRef<HTMLElement>('heading');
@@ -183,6 +186,7 @@ const submitAction = (action: EscalationAction): void => {
           :escalation="escalation"
           :me="me"
           :lookup="lookup"
+          :now="now"
           :busy="runner.state.busy"
           :heading-level="4"
           @take="runner.run(escalation.id, { kind: 'take' })"

@@ -35,13 +35,29 @@ watch(
     if (grewFrom(before ?? null, after)) announcement.value = t('shell.notifications.announcement', { count: after ?? 0 }, after ?? 0);
   },
 );
-const KNOWN = new Set(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED']);
-const SLA_KINDS = new Set(['SLA_AT_RISK', 'SLA_BREACHED']);
-const SLA_CLOCKS = new Set(['FIRST_RESPONSE', 'RESOLUTION']);
-/** ADR-0058 §5: a customer SLA notice names its target (`slaClock`) when it is one the bell knows; otherwise the words of its kind alone. The escalation SLA kinds (§6) read as news until S8. */
+const KNOWN = new Set([
+  'TICKET_ASSIGNED',
+  'CUSTOMER_MESSAGE',
+  'ESCALATION_OPENED',
+  'ESCALATION_INFORMATION_REQUESTED',
+  'ESCALATION_RESOLVED',
+  'ESCALATION_RETURNED',
+  'SLA_AT_RISK',
+  'SLA_BREACHED',
+  'ESCALATION_SLA_AT_RISK',
+  'ESCALATION_SLA_BREACHED',
+]);
+/** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
+const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
+  SLA_AT_RISK: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
+  SLA_BREACHED: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
+  ESCALATION_SLA_AT_RISK: new Set(['TAKE', 'RESOLVE']),
+  ESCALATION_SLA_BREACHED: new Set(['TAKE', 'RESOLVE']),
+};
+/** An SLA notice names its target (`slaClock`) when it is one the bell knows for its kind; otherwise the words of its kind alone. */
 const textOf = (item: BellItem): string => {
   const params = { number: item.ticketNumber };
-  if (SLA_KINDS.has(item.kind) && item.slaClock !== undefined && SLA_CLOCKS.has(item.slaClock)) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
+  if (item.slaClock !== undefined && SLA_CLOCKS[item.kind]?.has(item.slaClock) === true) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
 };
 </script>

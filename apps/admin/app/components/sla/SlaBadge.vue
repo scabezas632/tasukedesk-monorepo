@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { TicketSla } from '@tasuke/sdk';
+import type { EscalationSla, TicketSla } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
 import { slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
 import type { Translate } from '../../utils/sla-badge';
 
 /**
- * The SLA badge of a ticket (ADR-0058 §4), presentational: the most urgent customer clock in words («Vence en 2 h 15 min», «En riesgo · vence en …», «Vencido hace …»,
+ * The SLA badge of a ticket (ADR-0058 §4) or of an escalation (§6), presentational: the most urgent clock in words («Vence en 2 h 15 min», «En riesgo · vence en …», «Vencido hace …»,
  * «En pausa», and «Cumplido» where `withMet` asks for it), the clock named for assistive technology, and the clock with its absolute moment in the viewer's zone as the title.
- * It keeps no timer of its own: the time moves with the `now` of the page, on the quiet cadence that already refreshes the inbox.
+ * A ticket has its customer clocks (first response, resolution); an escalation its level clocks (to take it, to resolve it). `null` (no clocks, or the SLA off) shows nothing.
+ * It keeps no timer of its own: the time moves with the `now` of the page, on the quiet cadence that already refreshes the list.
  */
-const props = withDefaults(defineProps<{ sla?: TicketSla | undefined; now: number; withMet?: boolean }>(), { sla: undefined, withMet: false });
+const props = withDefaults(defineProps<{ sla?: TicketSla | EscalationSla | null | undefined; now: number; withMet?: boolean }>(), { sla: undefined, withMet: false });
 const { t, locale } = useI18n();
 const translate: Translate = (key, params) => (params === undefined ? t(key) : t(key, params));
 
-/** The customer clocks of a ticket, the first target first. */
+/** The clocks of each kind, the first target first. */
 const CUSTOMER_CLOCKS = ['firstResponse', 'resolution'] as const;
-const badge = computed(() => slaBadge(props.sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS }));
+const LEVEL_CLOCKS = ['take', 'resolve'] as const;
+const badge = computed(() => {
+  const sla = props.sla ?? undefined;
+  if (sla !== undefined && 'take' in sla) return slaBadge(sla, props.now, { withMet: props.withMet, order: LEVEL_CLOCKS });
+  return slaBadge(sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS });
+});
 const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate)));
 const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value))));
 </script>

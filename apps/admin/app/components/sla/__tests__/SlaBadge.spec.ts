@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { TicketSla, TicketSlaClock } from '@tasuke/sdk';
+import type { EscalationSla, EscalationSlaClock, TicketSla, TicketSlaClock } from '@tasuke/sdk';
 import SlaBadge from '../SlaBadge.vue';
 
 // The absolute due moment of the title is written in the viewer's zone: the spec pins one.
@@ -54,5 +54,33 @@ describe('the SLA badge', () => {
     const detail = badge(sla(met, met), { withMet: true });
     expect(detail.get('[data-part="sla-text"]').text()).toBe('Cumplido');
     expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolución · cumplida el 15 oct 2026, 10:30');
+  });
+
+  // ADR-0058 §6: an escalation has two level clocks, to take it and to resolve it, worded by the same rule; the take clock is the first target.
+  describe('of an escalation', () => {
+    const running = (overrides: Partial<EscalationSlaClock> = {}): EscalationSlaClock => ({ state: 'RUNNING', standing: 'ON_TIME', dueAt: at(600), ...overrides });
+    /** A level clock that stopped when its target was met: it has no due moment any more (and no state MET: the standing says it). */
+    const metAt = (minutes: number): EscalationSlaClock => ({ state: 'STOPPED', standing: 'MET', metAt: at(minutes) });
+    const level = (take: EscalationSlaClock, resolve: EscalationSlaClock = running()): EscalationSla => ({ take, resolve });
+    const levelBadge = (value: EscalationSla | null, props: Record<string, unknown> = {}) => mount(SlaBadge, { props: { sla: value, now: NOW, ...props } });
+
+    it('names the clock to take it or to resolve it, with the most urgent one in words', () => {
+      const atRisk = levelBadge(level(running({ standing: 'AT_RISK', dueAt: at(40) })));
+      expect(atRisk.get('[data-part="sla-text"]').text()).toBe('En riesgo · vence en 40 min');
+      expect(atRisk.get('.sr-only').text()).toBe('Tomar:');
+      expect(atRisk.get('[data-part="sla-badge"]').attributes('title')).toBe('Tomar · en riesgo, vence el 15 oct 2026, 12:40');
+      const breached = levelBadge(level(metAt(-300), running({ standing: 'BREACHED', dueAt: at(-30), breachedAt: at(-30) })));
+      expect(breached.get('[data-part="sla-text"]').text()).toBe('Vencido hace 30 min');
+      expect(breached.get('.sr-only').text()).toBe('Resolver:');
+    });
+
+    it('shows nothing without clocks, and a met level target only where it is asked for', () => {
+      expect(levelBadge(null).find('[data-part="sla-badge"]').exists()).toBe(false);
+      const done = level(metAt(-300), metAt(-90));
+      expect(levelBadge(done).find('[data-part="sla-badge"]').exists()).toBe(false);
+      const detail = levelBadge(done, { withMet: true });
+      expect(detail.get('[data-part="sla-text"]').text()).toBe('Cumplido');
+      expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolver · cumplida el 15 oct 2026, 10:30');
+    });
   });
 });

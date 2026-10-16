@@ -6,14 +6,15 @@ import { cellText } from '../../utils/directory';
 import { REDIRECT_LIMIT, escalationCapabilities, pendingQuestion } from '../../utils/escalations';
 import type { TextActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
+import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 
 /**
  * One escalation in full (ADR-0055): its state, the team and level it is at, who took it, the reason and the summary, the question waiting for the help desk, its route through
- * the teams, its information requests, its notes and how it closed. The buttons are the actions the agent may take (`escalationCapabilities`); the API decides. Presentational:
+ * the teams, its information requests, its notes and how it closed, and how it stands against its level target (ADR-0058 §6) at the `now` of its parent. The buttons are the actions the agent may take (`escalationCapabilities`); the API decides. Presentational:
  * it asks its parent through events. Nothing of the customer is shown here (golden rule 7).
  */
-const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; busy?: boolean; headingLevel?: 2 | 3 | 4 }>(), { busy: false, headingLevel: 3 });
+const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; now: number; busy?: boolean; headingLevel?: 2 | 3 | 4 }>(), { busy: false, headingLevel: 3 });
 /** The headings inside the card are one level under its title. */
 const subheading = computed(() => `h${String(props.headingLevel + 1)}`);
 const emit = defineEmits<{ take: []; act: [kind: TextActionKind] }>();
@@ -42,10 +43,18 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
       >
         {{ t('escalations.card.label', { team: team(escalation.teamId) }) }}
       </component>
-      <span
-        class="escalation__state"
-        data-part="escalation-state"
-      >{{ t(`escalations.state.${escalation.state}`) }}</span>
+      <span class="escalation__standing">
+        <span
+          class="escalation__state"
+          data-part="escalation-state"
+        >{{ t(`escalations.state.${escalation.state}`) }}</span>
+        <SlaBadge
+          v-if="escalation.sla"
+          :sla="escalation.sla"
+          :now="now"
+          with-met
+        />
+      </span>
     </header>
     <p class="escalation__meta">
       <span>{{ t('escalations.card.level', { level: escalation.level }) }}</span>
@@ -270,6 +279,14 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
+}
+
+.escalation__standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
 }
 
 .escalation__title {

@@ -34,8 +34,15 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
   }));
 }
 
-/** The notices about an escalation of the ticket (ADR-0055, ADR-0056 §2): they open the ticket with its escalations in view. */
-const ESCALATION_KINDS: ReadonlySet<string> = new Set(['ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']);
+/** The notices about an escalation of the ticket (ADR-0055, ADR-0056 §2, and its level targets, ADR-0058 §6): they open the ticket with its escalations in view. */
+const ESCALATION_KINDS: ReadonlySet<string> = new Set([
+  'ESCALATION_OPENED',
+  'ESCALATION_INFORMATION_REQUESTED',
+  'ESCALATION_RESOLVED',
+  'ESCALATION_RETURNED',
+  'ESCALATION_SLA_AT_RISK',
+  'ESCALATION_SLA_BREACHED',
+]);
 
 /** Where a notice takes the agent: its ticket in the inbox; an escalation notice, the ticket with its escalations in view. */
 export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string => `/inbox/${notice.ticketId}${ESCALATION_KINDS.has(notice.kind) ? '#escalations' : ''}`;

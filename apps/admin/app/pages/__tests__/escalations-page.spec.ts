@@ -29,6 +29,13 @@ const directory: Directory = {
 
 const summary = (id: string, overrides: Partial<Escalation> = {}) => ({ id, ticketIds: ['tk1'], state: 'PENDING', teamId: 'tech', level: 2, redirectCount: 0, takerId: null, productId: 'p', ownerTeamId: 'desk', openedAt: '2026-10-13T10:00:00.000Z', legStartedAt: '2026-10-13T10:00:00.000Z', ...overrides });
 
+const NOW = Date.parse('2026-10-15T12:00:00.000Z');
+/** Level clocks (ADR-0058 §6): the clock to take it breached half an hour ago, the one to resolve it on time. */
+const levelSla = {
+  take: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-15T11:30:00.000Z', breachedAt: '2026-10-15T11:30:00.000Z' },
+  resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' },
+} as const;
+
 let route: { params: Record<string, string>; query: Record<string, string>; path: string; hash: string };
 let me: ReturnType<typeof ref<AgentMe | undefined>>;
 let calls: Array<{ url: string; query?: unknown; method: string; body?: unknown }>;
@@ -57,6 +64,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     usePolling: () => undefined,
+    useNow: () => ref(NOW),
     navigateTo: navigate,
     useWorkspace: () => ({ agent: me, productId: ref('p') }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true) }),
@@ -80,6 +88,18 @@ describe('the queue of escalations', () => {
     expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');
     expect(row.text()).toContain('Exportar obras');
     expect(row.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
+    wrapper.unmount();
+  });
+
+  it('shows how each escalation stands against its level target', async () => {
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { sla: levelSla }), summary('e2', { sla: null })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    const badge = wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]');
+    expect(badge.get('[data-part="sla-text"]').text()).toBe('Vencido hace 30 min');
+    expect(badge.attributes('data-tone')).toBe('breached');
+    expect(badge.get('.sr-only').text()).toBe(`${es.tickets.sla.clock.take}:`);
+    expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -133,6 +153,20 @@ describe('the page of one escalation', () => {
     expect(calls.map((call) => call.url)).toEqual(['/api/escalations/e1']);
     expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/escalations?teamId=tech');
     wrapper.unmount();
+  });
+
+  it('shows how the escalation stands against its level target, and a target met once nothing runs', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation({ sla: levelSla });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vencido hace 30 min');
+    answers['GET /api/escalations/e1'] = () =>
+      escalation({ state: 'RESOLVED', sla: { take: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-14T10:00:00.000Z' }, resolve: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-15T10:00:00.000Z' } } });
+    const done = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(done.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe(es.tickets.sla.badge.met);
+    wrapper.unmount();
+    done.unmount();
   });
 
   it('names an untitled ticket by its excerpt', async () => {

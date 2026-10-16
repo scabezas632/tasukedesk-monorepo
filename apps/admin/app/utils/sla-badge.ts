@@ -3,9 +3,9 @@
  * The SLA badge of a ticket (ADR-0058 §4): the most urgent of its two customer clocks, as the inbox row and the header of the ticket show it. A breached clock comes before one
  * at risk, one at risk before one on time, and a paused one last; among equals, the one due first. The time is wall-clock time to (or since) the due moment the API computed in
  * business time: the panel never recomputes a target. A running clock whose due moment passed since the last read already reads as breached. It works on any named clocks:
- * the customer clocks of a ticket (`firstResponse`, `resolution`) and, for S8, the level clocks of an escalation (`take`, `resolve`).
+ * the customer clocks of a ticket (`firstResponse`, `resolution`) and the level clocks of an escalation (`take`, `resolve`, §6), each named by `tickets.sla.clock.<name>`.
  */
-export type SlaClockName = 'firstResponse' | 'resolution';
+export type SlaClockName = 'firstResponse' | 'resolution' | 'take' | 'resolve';
 /** One clock as the API reads it, for a ticket or an escalation: the moments are `null` or absent when they do not apply. */
 export interface SlaClockLike {
   readonly state: string;

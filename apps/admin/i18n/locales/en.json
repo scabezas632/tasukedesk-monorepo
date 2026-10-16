@@ -404,7 +404,9 @@
     "sla": {
       "clock": {
         "firstResponse": "First response",
-        "resolution": "Resolution"
+        "resolution": "Resolution",
+        "take": "Take",
+        "resolve": "Resolve"
       },
       "badge": {
         "onTime": "Due in {time}",
@@ -499,6 +501,8 @@
         "ESCALATION_RETURNED": "The escalation of {number} was returned",
         "SLA_AT_RISK": "Ticket {number} is at risk of breaching its SLA",
         "SLA_BREACHED": "Ticket {number} breached its SLA",
+        "ESCALATION_SLA_AT_RISK": "The escalation of ticket {number} is at risk of breaching its target",
+        "ESCALATION_SLA_BREACHED": "The escalation of ticket {number} breached its target",
         "other": "News on {number}"
       },
       "slaKind": {
@@ -509,6 +513,14 @@
         "SLA_BREACHED": {
           "FIRST_RESPONSE": "Ticket {number} breached its first response",
           "RESOLUTION": "Ticket {number} breached its resolution"
+        },
+        "ESCALATION_SLA_AT_RISK": {
+          "TAKE": "The escalation of ticket {number} is at risk of breaching its time to take it",
+          "RESOLVE": "The escalation of ticket {number} is at risk of breaching its time to resolve it"
+        },
+        "ESCALATION_SLA_BREACHED": {
+          "TAKE": "The escalation of ticket {number} breached its time to take it",
+          "RESOLVE": "The escalation of ticket {number} breached its time to resolve it"
         }
       }
     },

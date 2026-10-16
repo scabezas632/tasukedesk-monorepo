@@ -86,6 +86,24 @@ describe('«Mis derivaciones»', () => {
     wrapper.unmount();
   });
 
+  // ADR-0058 §6: the level clocks of each escalation, by the rule of the ticket badge; a row without clocks shows none.
+  it('shows how each escalation stands against its level target, the clock to take it first', async () => {
+    const take = { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2026-10-14T12:40:00.000Z' };
+    const resolve = { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T12:00:00.000Z' };
+    answer = () => ({
+      items: [{ ...row('e1', 'PENDING', '2026-10-14T09:00:00.000Z'), sla: { take, resolve } }, { ...row('e2', 'PENDING', '2026-10-12T12:00:00.000Z'), sla: null }],
+      nextCursor: null,
+      tickets: { 'tk-e1': { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' }, 'tk-e2': { number: 'IBU-9', subject: null, priority: 'NORMAL' } },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    const badge = wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]');
+    expect(badge.get('[data-part="sla-text"]').text()).toBe('En riesgo · vence en 40 min');
+    expect(badge.get('.sr-only').text()).toBe(`${es.tickets.sla.clock.take}:`);
+    expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('lists every ticket of the agent\'s help desk teams with the filter, which the address keeps', async () => {
     const wrapper = mountPage();
     await flushPromises();

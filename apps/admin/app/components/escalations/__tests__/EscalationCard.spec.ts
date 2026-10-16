@@ -6,7 +6,8 @@ import es from '../../../../i18n/locales/es.json';
 import EscalationCard from '../EscalationCard.vue';
 import { escalation, helpDesk, lookup, question, specialist, supervisor } from './fixtures';
 
-const card = (value: Escalation, me: AgentMe = specialist) => mount(EscalationCard, { props: { escalation: value, me, lookup }, attachTo: document.body });
+const NOW = Date.parse('2026-10-15T12:00:00.000Z');
+const card = (value: Escalation, me: AgentMe = specialist) => mount(EscalationCard, { props: { escalation: value, me, lookup, now: NOW }, attachTo: document.body });
 const actionsOf = (wrapper: ReturnType<typeof card>): string[] => wrapper.findAll('[role="group"] button').map((button) => button.attributes('data-part') ?? '');
 
 afterEach(() => {
@@ -25,6 +26,20 @@ describe('an escalation as the panel shows it', () => {
     expect(wrapper.get('[data-part="reason"]').text()).toBe('Falla la exportación');
     expect(wrapper.get('[data-part="summary"]').text()).toBe('El cliente no puede exportar las obras desde ayer');
     wrapper.unmount();
+  });
+
+  // ADR-0058 §6: the most urgent level clock, and the target met once none runs; no clocks (SLA off) shows nothing.
+  it('says how it stands against its level target, as the ticket says it of its own', () => {
+    const paused = card(escalation({ state: 'AWAITING_INFORMATION', sla: { take: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'PAUSED', standing: 'PAUSED' } } }));
+    expect(paused.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe(es.tickets.sla.badge.paused);
+    expect(paused.get('[data-part="sla-badge"] .sr-only').text()).toBe(`${es.tickets.sla.clock.resolve}:`);
+    const met = card(escalation({ state: 'IN_PROGRESS', sla: { take: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'STOPPED', standing: 'STOPPED' } } }));
+    expect(met.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe(es.tickets.sla.badge.met);
+    const off = card(escalation({ sla: null }));
+    expect(off.find('[data-part="sla-badge"]').exists()).toBe(false);
+    paused.unmount();
+    met.unmount();
+    off.unmount();
   });
 
   it('shows its route through the teams once it was redirected, with the reason of each redirect', () => {

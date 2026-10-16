@@ -4,13 +4,14 @@ import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
 import { formatDateTime } from '../../utils/format';
 import type { QueueTicket } from '../../utils/escalations';
+import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 
 /**
- * The queue of a team (ADR-0055 §1), one line per escalation: the ticket it is about, which opens the escalation, its state, its level and who took it. The order is the API's
- * (newest first). Presentational: the page fetches, filters and pages.
+ * The queue of a team (ADR-0055 §1), one line per escalation: the ticket it is about, which opens the escalation, its state, how it stands against its level target (ADR-0058 §6),
+ * its level and who took it. The order is the API's (newest first). Presentational: the page fetches, filters and pages, and gives the time.
  */
-defineProps<{ items: readonly EscalationSummary[]; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; hasMore: boolean; loadingMore: boolean }>();
+defineProps<{ items: readonly EscalationSummary[]; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; hasMore: boolean; loadingMore: boolean }>();
 defineEmits<{ 'load-more': [] }>();
 const { t, locale } = useI18n();
 </script>
@@ -47,6 +48,11 @@ const { t, locale } = useI18n();
             class="queue-list__state"
             data-part="escalation-state"
           >{{ t(`escalations.state.${item.state}`) }}</span>
+          <SlaBadge
+            v-if="item.sla"
+            :sla="item.sla"
+            :now="now"
+          />
           <span>{{ t('escalations.card.level', { level: item.level }) }}</span>
           <span data-part="taker">{{ item.takerId === null ? t('escalations.card.notTaken') : t('escalations.card.takenBy', { agent: cellText(item.takerId, lookup.agentName(item.takerId)) }) }}</span>
           <span class="queue-list__muted">{{ t('escalations.queue.opened', { date: formatDateTime(item.openedAt, locale) }) }}</span>

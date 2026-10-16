@@ -21,6 +21,8 @@ const route = useRoute();
 const api = useApi();
 const { agent } = useWorkspace();
 const { lookup, ready } = useDirectory();
+/** The time the SLA badge of the escalation reads (ADR-0058 §6). */
+const now = useNow();
 useHead({ title: () => t('escalations.queue.title') });
 
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
@@ -135,6 +137,7 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         :escalation="escalation"
         :me="agent"
         :lookup="lookup"
+        :now="now"
         :busy="runner.state.busy"
         :heading-level="2"
         @take="runner.run(escalation.id, { kind: 'take' })"

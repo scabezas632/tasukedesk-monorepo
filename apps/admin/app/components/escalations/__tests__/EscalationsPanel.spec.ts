@@ -14,6 +14,7 @@ interface Call {
   readonly body?: unknown;
 }
 
+const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 let calls: Call[];
 let stored: Escalation[];
 let refuse: string | undefined;
@@ -33,6 +34,7 @@ beforeEach(() => {
   Object.assign(globalThis, { useApi: () => api });
 });
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = '';
 });
 
@@ -49,6 +51,16 @@ describe('the escalations of a ticket', () => {
     expect(wrapper.findAll('[data-escalation-id]').map((item) => item.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
     expect(wrapper.findAll('[data-part="open-escalation"]').map((link) => link.attributes('href'))).toEqual(['/escalations/e1', '/escalations/e2']);
     expect(wrapper.emitted('open-count')?.at(-1)).toEqual([1]);
+    wrapper.unmount();
+  });
+
+  // ADR-0058 §6: each escalation of the ticket says how it stands against its level target, with the time of the page.
+  it('shows how each escalation stands against its level target', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    stored = [escalation({ sla: { take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: '2026-10-15T12:40:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('En riesgo · vence en 40 min');
     wrapper.unmount();
   });
 

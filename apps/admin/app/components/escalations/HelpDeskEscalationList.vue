@@ -4,11 +4,12 @@ import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
 import type { QueueTicket } from '../../utils/escalations';
 import { waitSince } from '../../utils/triage';
+import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 
 /**
  * «Mis derivaciones» (ADR-0056 §5), one row per open escalation: the ticket (which opens the ticket with its escalations in view), its subject, the target team, the state and how
- * long it has been open. The order is the API's: those waiting for the help desk first, then the oldest. Presentational: the page fetches, filters and pages.
+ * long it has been open; next to the state, how it stands against its level target (ADR-0058 §6). The order is the API's: those waiting for the help desk first, then the oldest. Presentational: the page fetches, filters and pages.
  */
 defineProps<{ items: readonly EscalationSummary[]; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; hasMore: boolean; loadingMore: boolean }>();
 defineEmits<{ 'load-more': [] }>();
@@ -73,10 +74,17 @@ const ageOf = (openedAt: string, now: number): string => {
             {{ cellText(item.teamId, lookup.teamName(item.teamId)) }}
           </td>
           <td :data-label="t('escalations.mine.columns.state')">
-            <span
-              class="mine-list__state"
-              data-part="escalation-state"
-            >{{ t(`escalations.state.${item.state}`) }}</span>
+            <span class="mine-list__standing">
+              <span
+                class="mine-list__state"
+                data-part="escalation-state"
+              >{{ t(`escalations.state.${item.state}`) }}</span>
+              <SlaBadge
+                v-if="item.sla"
+                :sla="item.sla"
+                :now="now"
+              />
+            </span>
           </td>
           <td
             data-part="age"
@@ -128,6 +136,13 @@ const ageOf = (openedAt: string, now: number): string => {
 
 .mine-list__number {
   font-weight: 600;
+}
+
+.mine-list__standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
 }
 
 .mine-list__state {
