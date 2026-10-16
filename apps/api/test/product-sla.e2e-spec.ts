@@ -67,20 +67,22 @@ describe('products through the app: /v1/products/:productId/sla', () => {
   });
 
   it.each([
-    ['overlapping intervals', { ...UPDATE, calendar: { ...UPDATE.calendar, weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '12:00', end: '18:00' }] } } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)'],
-    ['an unknown zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: 'Nowhere/City' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)'],
-    ['a fixed offset instead of an IANA zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: '+03:00' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)'],
-    ['one level twice', { ...UPDATE, levelTargets: [...UPDATE.levelTargets, ...UPDATE.levelTargets] }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: levelTargets (DUPLICATE_LEVEL)'],
-    ['a target of zero minutes', { ...UPDATE, customerTargets: { ...customerTargets, LOW: { firstResponseMinutes: 0, resolutionMinutes: 10 } } }, 'VALIDATION_FAILED', null],
-    ['a field the setting does not have', { ...UPDATE, owner: 'Ada' }, 'VALIDATION_FAILED', null],
-  ])('refuses %s with a 422, never repeating the value', async (_, body, code, detail) => {
+    ['overlapping intervals', { ...UPDATE, calendar: { ...UPDATE.calendar, weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '12:00', end: '18:00' }] } } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (OVERLAPPING_INTERVALS)', { field: 'calendar', reason: 'OVERLAPPING_INTERVALS' }],
+    ['an unknown zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: 'Nowhere/City' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)', { field: 'calendar', reason: 'UNKNOWN_TIME_ZONE' }],
+    ['a fixed offset instead of an IANA zone', { ...UPDATE, calendar: { ...UPDATE.calendar, timeZone: '+03:00' } }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: calendar (UNKNOWN_TIME_ZONE)', { field: 'calendar', reason: 'UNKNOWN_TIME_ZONE' }],
+    ['one level twice', { ...UPDATE, levelTargets: [...UPDATE.levelTargets, ...UPDATE.levelTargets] }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: levelTargets (DUPLICATE_LEVEL)', { field: 'levelTargets', reason: 'DUPLICATE_LEVEL' }],
+    ['a target of zero minutes', { ...UPDATE, customerTargets: { ...customerTargets, LOW: { firstResponseMinutes: 0, resolutionMinutes: 10 } } }, 'VALIDATION_FAILED', null, null],
+    ['a field the setting does not have', { ...UPDATE, owner: 'Ada' }, 'VALIDATION_FAILED', null, null],
+  ])('refuses %s with a 422, never repeating the value', async (_, body, code, detail, members) => {
     const res = await update(await world.productAdminOf(w.productA), w.productA, body).expect(422);
     expect(w.problem(res).code).toBe(code);
     if (detail !== null) expect(w.problem(res).detail).toBe(detail);
-    if (detail !== null) {
-      // The field and the kind of problem also travel as structured members, so a client never parses `detail` (ADR-0014).
-      const [, field, reason] = /^Invalid SLA settings: (\w+) \((\w+)\)$/.exec(detail) ?? [];
-      expect(w.problem(res)).toMatchObject({ field, reason });
+    // The field and the kind of problem also travel as structured members, so a client never parses `detail` (ADR-0014); a validation failure has none.
+    if (members === null) {
+      expect(w.problem(res)).not.toHaveProperty('field');
+      expect(w.problem(res)).not.toHaveProperty('reason');
+    } else {
+      expect(w.problem(res)).toMatchObject(members);
     }
     expect(JSON.stringify(res.body)).not.toContain('Nowhere');
   });
