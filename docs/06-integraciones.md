@@ -232,7 +232,8 @@ Lo que sigue es el resumen.
   `bounce` ni otra casilla de la instalación; nunca en triage ni por una casilla en solo lectura; a lo sumo uno por
   ticket y 3 por dirección y producto en 24 horas (contados en Mongo, guardando solo un HMAC de la dirección con una clave
   derivada de la clave de sellado; un aviso que no sale devuelve su lugar). Los fallos se
-  reintentan como una respuesta y luego se abandonan con un log; el ticket no cambia.
+  reintentan como una respuesta y luego se abandonan con un log; el ticket no cambia. Un rebote de un aviso del sistema
+  se ignora: su `Message-ID` no es el de una respuesta ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §2).
 - **Aviso de `NOT_SUPPORT` (ADR-0035 §3-4):** un correo que llega a un ticket descartado como `NOT_SUPPORT` se guarda sin
   reabrirlo y recibe, una sola vez por ticket, un aviso de texto fijo (en el idioma del cliente, con asunto fijo, sin el
   número ni nada del ticket) por el mismo puerto y con las mismas reglas. Nunca para `SPAM` ni `AUTOMATED`.
@@ -247,6 +248,13 @@ Lo que sigue es el resumen.
   `report-type=delivery-status`) y los marcados como spam por el proveedor, tanto para tickets
   nuevos como para respuestas a un hilo existente. Se registra un log sin datos personales y una
   métrica por motivo.
+- **Rebotes del correo saliente ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md)):** un rebote se evalúa después
+  del veredicto de spam y antes que `Auto-Submitted`. Antes de ignorarse, se lee: si su remitente está autenticado (SPF
+  o DKIM alineado, como un correo entrante) y el `Message-ID` del mensaje original corresponde al envío actual de una
+  respuesta, un rebote del destinatario principal lleva la respuesta a `FAILED` (motivo `BOUNCED`), avisa en la campana
+  y marca el contacto; una demora solo guarda `deliveryDelayedAt`. Todo lo demás (no autenticado, sin correlación, de un
+  envío anterior, solo de una copia, o de un aviso del sistema) se ignora como antes. Nunca crea un ticket, y el texto
+  libre del reporte no se guarda ni se registra.
 
 ## Linear
 

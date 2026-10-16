@@ -12,6 +12,9 @@
   (ingreso idempotente y mensajes), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el
   panel como espacio de trabajo), [ADR-0049](0049-adjuntos.md) (adjuntos),
   [ADR-0050](0050-acuse-de-recibo-configurable.md) (acuse de recibo)
+- Modificada por: [ADR-0061](0061-rebotes-del-correo-saliente.md) (§8: desde el segundo envío, el `Message-ID` de una
+  respuesta lleva el número de envío; §9: un rebote autenticado se correlaciona con la respuesta y la lleva de `SENT` a
+  `FAILED`)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -205,6 +208,10 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   antes de enviar y, después del envío, guarda el que Gmail informa para el mensaje enviado. La implementación (SP-4)
   debe comprobar que `users.messages.send` conserva el `Message-ID` propio; si Gmail lo reemplaza, se guarda el que
   Gmail asignó y el hilado se apoya en él y en la subdirección.
+> Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): cada respuesta tiene un número de envío (1 en el
+> primer envío; cada reenvío lo incrementa). El `Message-ID` del primer envío no cambia; desde el segundo lleva el
+> sufijo `-{n}` antes de la arroba, de modo que un rebote de un envío anterior no afecta al reenvío. Sigue cumpliendo la
+> forma que lee el hilado.
 
 ### 9. Fallos de entrega
 - **Transitorios** (red, 5xx, 429, cuota, casilla desconectada): 3 reintentos después del primer intento, es decir, 4
@@ -214,12 +221,19 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
 - **Permanentes** (destinatario inválido, mensaje rechazado) o reintentos agotados: el mensaje pasa
   a `FAILED` y se emite `ReplyFailed`, con ids y un código de motivo de un conjunto cerrado, sin dirección ni contenido
   (regla de oro 7). No hay efectos secundarios: no hubo `ReplyDelivered`.
+  > Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): esta línea vale para los fallos del envío. Un
+  > rebote (motivo `BOUNCED`) llega después de un `ReplyDelivered`, cuyos efectos no se deshacen.
 - **Reenvío:** el panel muestra la respuesta fallida en el ticket y ofrece «Reenviar» a los miembros de la mesa de ayuda
   dueña del ticket, con la misma política que `ReplyToCustomer`. Reenviar devuelve el mismo mensaje a `SCHEDULED` con
   envío inmediato (sin ventana: el texto ya se revisó). Es una transición nueva `FAILED → SCHEDULED` del estado de
   entrega.
 - **Rebotes del correo saliente:** un rebote que llega después de un `SENT` lo ignora el filtro de ADR-0024
   (`DELIVERY_STATUS`). Correlacionarlo con la respuesta y avisar al agente es un trabajo posterior.
+  > Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): un rebote autenticado del destinatario principal se
+  > correlaciona con el envío actual de la respuesta y la lleva de `SENT` a `FAILED` con el motivo `BOUNCED`; se emite
+  > `ReplyBounced` y se avisa al autor y al asignado (`REPLY_BOUNCED`). Una demora solo guarda `deliveryDelayedAt`. Las
+  > transiciones del estado de entrega pasan a ser `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (rebote),
+  > `SCHEDULED → CANCELLED` y `FAILED → SCHEDULED`.
 
 ## Consecuencias
 - La casilla por defecto depende del triage de ADR-0018: el equipo de triage de la organización y el flujo
@@ -238,6 +252,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   la firma guardada con la respuesta, `FAILED → SCHEDULED` y `ReplyFailed`. [03](../03-modelo-de-dominio.md) ya
   incluye la transición nueva del estado de entrega. `products` gana la casilla, el nombre del
   remitente, la firma, el idioma del cliente, el estado de conexión de la casilla y la opción de subdirección.
+
+  > Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): `ticketing` gana además `SENT → FAILED` (rebote),
+  > `ReplyBounced`, `sendNumber` y `deliveryDelayedAt`.
 - El número sale del asunto (C10 resuelto como Help Scout) y viaja en el `Message-ID`, la subdirección y el pie; el
   remitente con nombre del agente pasa a ser una opción por producto; la firma es del producto, no personal.
 - Un cliente que escribe un correo nuevo con el número en el asunto abre un ticket nuevo; el panel le muestra al agente
@@ -265,6 +282,9 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
   el id que Gmail informó) y luego en los enviados por `rfc822msgid:`. Si Gmail reescribió el `Message-ID` y además se
   perdió la respuesta del envío, el reintento puede duplicar la respuesta (se registra `email_message_id_replaced` cuando
   se detecta la reescritura).
+  > Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): `email_sent_replies` guarda una fila por envío
+  > (respuesta y número de envío), con un índice por `messageIdHeader`; el reintento dudoso de un reenvío ya no encuentra
+  > el envío anterior.
 - **Archivos derivados.** El HTML original y el texto completo de un correo largo se guardan como adjuntos derivados,
   solo para agentes; el cliente nunca los ve ni los descarga.
 - **Sin métricas todavía.** Los descartados por motivo, la resincronización y las desconexiones se ven en el log.

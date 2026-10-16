@@ -3,6 +3,8 @@
 - Estado: Aceptada
 - Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§3: los relojes
   del SLA se pausan mientras el ticket está descartado)
+- Modificada por: [ADR-0061](0061-rebotes-del-correo-saliente.md) (§1: un `DELIVERY_STATUS` se lee antes de ignorarse
+  y se evalúa antes que `AUTO_SUBMITTED`)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -24,6 +26,11 @@ lo ignora si cumple alguna regla:
 | `PRECEDENCE_BULK` | Cabecera `Precedence` con valor `bulk`, `list` o `junk`. No es estándar (RFC 3834 indica que su interpretación varía y no recomienda un comportamiento); se aplica como convención de hecho |
 | `DELIVERY_STATUS` | Notificación de estado de entrega o rebote: `multipart/report` con `report-type=delivery-status` |
 | `SPAM_VERDICT` | Veredicto de spam del proveedor de correo entrante, leído a través de un puerto del adaptador |
+
+> Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): un `DELIVERY_STATUS` se evalúa antes que
+> `AUTO_SUBMITTED` (después del veredicto de spam) y, antes de ignorarse, lo lee el contexto `email`: si está
+> autenticado y se correlaciona con una respuesta, registra el rebote o la demora. Nunca crea un ticket ni agrega un
+> mensaje.
 
 - Un mensaje sin `Auto-Submitted` se trata como humano.
 - Aplica también a los mensajes de un hilo existente: una respuesta automática (ej. fuera de
@@ -72,6 +79,8 @@ La purga del contenido de los tickets descartados sigue la política de retenci�
   pierde sin dejar rastro más que la métrica y el log; conviene vigilar el volumen por motivo.
 - Los rebotes de correos que envía Tasuke Desk no generan tickets; su seguimiento, si se necesita,
   es un tema aparte.
+  > Modificado por [ADR-0061](0061-rebotes-del-correo-saliente.md): siguen sin generar tickets, pero un rebote
+  > autenticado de una respuesta se correlaciona con ella y la lleva a `FAILED`.
 - Un ticket mal descartado se recupera por 30 días sin perder su número ni su historial.
 - El descarte no consume SLA ni ensucia las métricas, pero el SLA de un ticket restaurado incluye
   el tiempo descartado.

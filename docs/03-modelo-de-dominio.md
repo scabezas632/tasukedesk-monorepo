@@ -31,6 +31,7 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `ESCALATION_RETURNED` | el agente asignado al ticket, si hay uno, salvo que sea quien la devolvió | `escalations.escalation-returned` (ADR-0056 §2) |
 | `SLA_AT_RISK` | el agente asignado al ticket o, si no tiene, los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.sla-at-risk` (ADR-0058 §5): a un reloj del cliente le queda el 25 % de la meta o menos |
 | `SLA_BREACHED` | los mismos que `SLA_AT_RISK` | `ticketing.sla-breached` (ADR-0058 §5): un reloj del cliente alcanzó su meta |
+| `REPLY_BOUNCED` | el autor de la respuesta y el agente asignado al ticket, sin duplicados; si el ticket no tiene asignado, el autor y los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.reply-bounced` ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §7): rebotó una respuesta por correo. Una demora no avisa |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
@@ -385,14 +386,24 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
 - `PUBLIC`: visible para el cliente. Solo la mesa de ayuda dueña del ticket (`ownerTeamId`) puede crearlos.
 - `INTERNAL`: nota interna; nunca sale por un canal de cliente.
 - Estado de entrega de respuestas públicas:
-  `SCHEDULED → SENDING → SENT | FAILED`, o `SCHEDULED → CANCELLED`. Una respuesta `FAILED` vuelve a `SCHEDULED`
-  cuando un miembro de la mesa de ayuda dueña la reenvía (`FAILED → SCHEDULED`, ADR-0048).
+  `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (rebote, [ADR-0061](adr/0061-rebotes-del-correo-saliente.md))
+  o `SCHEDULED → CANCELLED`. Una respuesta `FAILED` vuelve a `SCHEDULED` cuando un miembro de la mesa de ayuda dueña la
+  reenvía (`FAILED → SCHEDULED`, ADR-0048), también si rebotó.
+- Una respuesta tiene un número de envío (`sendNumber`): 1 en el primer envío; cada reenvío lo incrementa. Un rebote solo
+  aplica al envío actual de una respuesta `SENT`; uno repetido o de un envío anterior no hace nada (ADR-0061 §3). Una
+  demora informada por el servidor del cliente guarda `deliveryDelayedAt` y la respuesta sigue `SENT`; el reenvío lo
+  limpia. Los efectos de `ReplyDelivered` (primera respuesta del SLA, pase a la espera del cliente) no se deshacen con un
+  rebote, y el estado del ticket no cambia (ADR-0061 §5).
 - Una respuesta guarda, además del cuerpo, la firma resuelta y el nombre del remitente con que sale (datos personales del
   agente, bajo `pii`), el instante de envío previsto y, al entregarse, el instante real. El cliente solo lee los mensajes
   `PUBLIC` que escribió y las respuestas `SENT`; la consulta lo pide así al almacén.
 - Eventos: `ReplyScheduled`, `ReplyCancelled`, `ReplyDelivered`, `ReplyFailed` (con un motivo: `RECIPIENT_REJECTED`,
-  `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED` o `ATTACHMENTS_NOT_CLEARED`: un archivo infectado, o uno que el antivirus no
-  aprobó dentro de la hora siguiente al momento de envío, ADR-0049 §5) y `ReplyResent`; solo ids, nunca el texto, la firma ni la dirección.
+  `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED`, `ATTACHMENTS_NOT_CLEARED`: un archivo infectado, o uno que el antivirus no
+  aprobó dentro de la hora siguiente al momento de envío, ADR-0049 §5, o `MAILBOX_READ_ONLY`: la casilla está en solo
+  lectura, ADR-0048), `ReplyBounced` (`ticketing.reply-bounced`: la respuesta pasa a `FAILED` con el motivo `BOUNCED` y
+  un código de rebote: `UNKNOWN_RECIPIENT`, `MAILBOX_FULL`, `MAILBOX_UNAVAILABLE`, `REJECTED` u `OTHER`;
+  [ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §4 y §6) y `ReplyResent`; solo ids, nunca el texto, la firma ni la
+  dirección. `ReplyFailed` dice que no hubo `ReplyDelivered`; `ReplyBounced`, que sí lo hubo.
 
 ### Correo (ADR-0048)
 
@@ -470,6 +481,12 @@ identidad, y una empresa es única por nombre y por dominio (índices únicos pa
 token actualizan un contacto, un token no toma el correo de otro contacto y un claim `company` nunca crea una
 empresa. Los eventos llevan solo ids (y el dominio de una empresa). Los datos personales viven aparte, en el
 subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos después (Ley 21.719, Fase 4).
+
+**Dirección rebotada ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §8).** Cuando rebota una respuesta, `contacts`
+marca el contacto con la fecha y el código del rebote y guarda bajo `pii` la dirección marcada, solo si es el correo
+actual del contacto. La marca se borra cuando el contacto se resuelve por un correo entrante autenticado desde esa
+dirección y cuando cambia el correo del contacto; un `SENT` no la borra. El panel muestra la fecha y el motivo, nunca la
+dirección, y la marca nunca bloquea el envío. Los eventos de marca y de borrado llevan el id del contacto y el código.
 
 ## Agentes y claves de API: lectura y administración (slice 8a)
 
