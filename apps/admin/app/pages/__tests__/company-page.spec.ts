@@ -49,6 +49,13 @@ let productId: Ref<string | undefined>;
 let calls: Array<{ url: string; query?: Record<string, unknown> }>;
 let companyOutcome: Array<() => unknown>;
 let listOutcome: Array<() => unknown>;
+let policiesOutcome: Array<() => unknown>;
+const POLICIES = {
+  items: [
+    { productId: 'p2', productName: 'Producto Dos', policyId: 'pol-0', policyName: 'Estándar', assigned: false },
+    { productId: 'p', productName: 'Producto Uno', policyId: 'pol-1', policyName: 'Premium', assigned: true },
+  ],
+};
 
 beforeEach(() => {
   route = reactive({ params: { companyId: COMPANY }, path: `/companies/${COMPANY}`, query: {} });
@@ -57,8 +64,13 @@ beforeEach(() => {
   calls = [];
   companyOutcome = [];
   listOutcome = [];
+  policiesOutcome = [];
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
+    if (url.endsWith('/sla-policies')) {
+      const next = policiesOutcome.shift();
+      return Promise.resolve().then(() => (next === undefined ? POLICIES : next()));
+    }
     const queue = url === '/api/tickets' ? listOutcome : companyOutcome;
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : acme) : next()));
@@ -101,6 +113,7 @@ afterEach(() => {
 const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path"><slot /></a>' };
 const mountPage = () => mount(CompanyPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
 const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
+const policyCalls = () => calls.filter((call) => call.url.endsWith('/sla-policies'));
 
 describe('the page of a company', () => {
   // Product owner decision (2026-10-15): the history spans every product of the viewer, as the contact page does; the API scopes the list to what the agent may read.
@@ -286,6 +299,36 @@ describe('the page of a company', () => {
     await flushPromises();
     expect(wrapper.get('tbody [data-part="product"]').text()).toBe(es.common.none);
     expect(wrapper.text()).toContain('Asunto ZZZ-1');
+    wrapper.unmount();
+  });
+
+  // ADR-0060 §6: read only, the policy the company has in each product of the viewer: the assigned one by its name, or the default one said as such.
+  it('says the SLA policy of the company in each product of the viewer, the default one in words, with nothing to change', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const section = wrapper.get('[data-part="company-sla-policies"]');
+    expect(section.get('h2').text()).toBe(es.companies.slaPolicies.title);
+    expect(section.findAll('dt').map((term) => term.text())).toEqual(['Producto Dos', 'Producto Uno']);
+    expect(section.findAll('dd').map((value) => value.text())).toEqual([es.companies.slaPolicies.default.replace('{name}', 'Estándar'), 'Premium']);
+    expect(section.find('button, select, input').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the company on screen when its policies cannot be read, and says why', async () => {
+    policiesOutcome = [() => Promise.reject(problem('API_UNREACHABLE', 502))];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    expect(wrapper.get('[data-part="company-sla-policies"]').text()).toContain(es.errors.API_UNREACHABLE);
+    wrapper.unmount();
+  });
+
+  it('asks no policy for an organization admin without a role in a product', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(policyCalls()).toEqual([]);
+    expect(wrapper.find('[data-part="company-sla-policies"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
