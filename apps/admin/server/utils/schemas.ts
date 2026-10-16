@@ -84,6 +84,11 @@ const slaMinutes = z.number().int().min(1).max(525_600);
 const slaDay = z.array(z.object({ start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/) }).strict()).max(12);
 const slaPriorities = <T extends z.ZodType>(target: T) => z.object({ URGENT: target, HIGH: target, NORMAL: target, LOW: target }).strict();
 const slaLevelTargets = slaPriorities(z.object({ takeMinutes: slaMinutes, resolveMinutes: slaMinutes }).strict());
+const slaTargets = {
+  customerTargets: slaPriorities(z.object({ firstResponseMinutes: slaMinutes, resolutionMinutes: slaMinutes }).strict()),
+  defaultLevelTargets: slaLevelTargets,
+  levelTargets: z.array(z.object({ level: z.number().int().min(2), targets: slaLevelTargets }).strict()).max(20),
+};
 export const slaBody = z
   .object({
     enabled: z.boolean(),
@@ -97,11 +102,19 @@ export const slaBody = z
         holidays: z.array(z.iso.date()).max(400),
       })
       .strict(),
-    customerTargets: slaPriorities(z.object({ firstResponseMinutes: slaMinutes, resolutionMinutes: slaMinutes }).strict()),
-    defaultLevelTargets: slaLevelTargets,
-    levelTargets: z.array(z.object({ level: z.number().int().min(2), targets: slaLevelTargets }).strict()).max(20),
+    ...slaTargets,
   })
   .strict();
+/**
+ * ADR-0060: an SLA policy of a product, its name and its targets with the shape of the SLA's. The name is bounded as the API reads it (1 to 200 characters); its rules (1 to 60
+ * once trimmed, unique in the product) are the API's to say (422 INVALID_SLA_POLICY_NAME, 409 SLA_POLICY_NAME_TAKEN).
+ */
+export const slaPolicyBody = z.object({ name: z.string().min(1).max(200), ...slaTargets }).strict();
+export const slaPolicyParams = z.object({ productId: uuid, policyId: uuid });
+export const defaultSlaPolicyBody = z.object({ policyId: uuid }).strict();
+/** ADR-0060 §3: a company of the organization gets a policy of the product, or `null` for the default one. */
+export const companySlaPolicyBody = z.object({ policyId: uuid.nullable() }).strict();
+export const productCompanyParams = z.object({ productId: uuid, companyId: uuid });
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
 /** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
 export const topicBody = z.object({ topicId: uuid }).strict();
