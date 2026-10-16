@@ -107,6 +107,25 @@ describe('MongoEscalationRepository', () => {
         expect(logger.warnings.every((line) => line.event === 'escalation_level_sla_unreadable' && JSON.stringify(line.fields) === JSON.stringify({ escalationId: bad }))).toBe(true);
       });
 
+      it('keeps the stored clocks it cannot read through the next change and save, and starts no fresh ones over them (B5)', async () => {
+        const logger = new FakeAppLogger();
+        const schemas = new EventSchemaRegistry();
+        for (const [type, schema] of Object.entries(escalationsEventSchemas)) schemas.register(type, schema);
+        const tolerant = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(schemas)), logger);
+        const bad = await withClocks();
+        await tamper(bad, { $set: { 'legs.0.sla.take.state': 'WAITING' } });
+        const stored = (await escalations.collection.findOne({ _id: toBinary(bad) }))?.['legs'][0].sla;
+        const escalation = (await tolerant.findById(bad)).unwrap();
+        expect(escalation.startLevelSla({ policyId: null, priority: 'LOW', targets: { takeMinutes: 5, resolveMinutes: 10 }, calendar }, ctxOf(SPECIALIST))).toBe(false);
+        expectOk(escalation.take(ctxOf(SPECIALIST)));
+        expectOk(await tolerant.save(escalation));
+        const saved = await escalations.collection.findOne({ _id: toBinary(bad) });
+        expect(saved?.['state']).toBe('IN_PROGRESS');
+        expect(saved?.['legs'][0].sla).toEqual(stored);
+        expect((await tolerant.findById(bad)).unwrap().levelSla).toBeNull(); // still unreadable, still reported
+        expect(logger.warnings.every((line) => line.event === 'escalation_level_sla_unreadable')).toBe(true);
+      });
+
       it('reads a leg stored before the level clocks as one without clocks, and clocks stored before the due stretches in their first one, silently', async () => {
         const logger = new FakeAppLogger();
         const tolerant = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(new EventSchemaRegistry())), logger);

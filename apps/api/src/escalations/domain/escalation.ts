@@ -74,6 +74,11 @@ export interface EscalationLeg {
    * (ADR-0059 §1). A leg that ended keeps its stopped clocks, for the reports by level.
    */
   readonly sla: LegSlaSnapshot | null;
+  /**
+   * B5: the leg has stored clocks the store could not read (`sla` is `null` for this model). It never starts fresh clocks over them, so the store can keep
+   * what it has instead of overwriting it with new clocks. Absent on every leg the model wrote.
+   */
+  readonly slaUnreadable?: boolean;
 }
 
 /** A question of the target team to the help desk and its answer (ADR-0055 §4). Never sent to the customer. */
@@ -438,11 +443,11 @@ export class Escalation extends AggregateRoot<string> {
    * The escalation reached the level of its current leg (its opening, or a redirect) while the product's SLA is on: both level clocks of the leg start,
    * counting from the start of the leg with `terms` (the targets in force now for its level and the ticket's priority, ADR-0059 §2), and are brought in line
    * with where it is. Whether the clocks are due (the SLA on, and on when the escalation was opened: ADR-0059 §1) is the caller's to know. A leg that has clocks
-   * already, or a closed escalation, gets none (`false`).
+   * already, stored clocks that could not be read (B5), or a closed escalation, gets none (`false`).
    */
   startLevelSla(terms: LegSlaTerms, ctx: DomainContext): boolean {
     const leg = this.currentLeg();
-    if (!this.isOpen || leg.sla !== null) return false;
+    if (!this.isOpen || leg.sla !== null || leg.slaUnreadable === true) return false;
     this.replaceCurrentLeg({ ...leg, sla: startedLegSla(leg.startedAt, terms) });
     this.keepLevelSla(terms.calendar, ctx);
     return true;

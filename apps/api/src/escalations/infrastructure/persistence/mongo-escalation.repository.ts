@@ -12,7 +12,7 @@ import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import { legSlaOf, toAggregate, toDocument } from './escalation.mapper.js';
-import type { EscalationDoc } from './escalation.schema.js';
+import type { EscalationDoc, LegSlaDoc } from './escalation.schema.js';
 
 /** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
 export const QUEUE_PROJECTION = {
@@ -83,27 +83,48 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     private readonly logger?: AppLogger,
   ) {}
 
+  /**
+   * B5: the stored clocks of the legs of a loaded escalation that it could not read, by the position of the leg, as stored. `save` writes them back, so a
+   * change of the escalation never overwrites them (the aggregate starts no clocks over them either).
+   */
+  private readonly unreadableClocks = new WeakMap<Escalation, ReadonlyMap<number, LegSlaDoc>>();
+
   /** R3 review: a stored escalation whose level clocks it cannot read is read without them; the warning names the escalation only. */
   private unreadable(doc: EscalationDoc): () => void {
     return () => this.logger?.warn('escalation_level_sla_unreadable', { escalationId: fromBinary(doc._id) });
+  }
+
+  private aggregateOf(doc: EscalationDoc): Escalation {
+    const escalation = toAggregate(doc, this.unreadable(doc));
+    const kept = new Map<number, LegSlaDoc>();
+    escalation.toSnapshot().legs.forEach((leg, index) => {
+      const stored = doc.legs[index]?.sla;
+      if (leg.slaUnreadable === true && stored !== null && stored !== undefined) kept.set(index, stored);
+    });
+    if (kept.size > 0) this.unreadableClocks.set(escalation, kept);
+    return escalation;
   }
 
   async findById(id: string): Promise<Option<Escalation>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
     const doc = await this.escalations.findOne({ _id: toBinary(canonical) });
-    return doc === null ? None : Some(toAggregate(doc, this.unreadable(doc)));
+    return doc === null ? None : Some(this.aggregateOf(doc));
   }
 
   async findByTicket(ticketId: string): Promise<Escalation[]> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return [];
     const docs = await this.escalations.find({ ticketIds: toBinary(id) }, { sort: { _id: 1 } }); // joins the unit of work: it reads what that work wrote
-    return docs.map((doc) => toAggregate(doc, this.unreadable(doc)));
+    return docs.map((doc) => this.aggregateOf(doc));
   }
 
   save(escalation: Escalation): Promise<Result<void, ConcurrencyError>> {
-    return this.writer.saveAggregate(this.escalations, escalation, { aggregateType: 'Escalation', document: toDocument(escalation.toSnapshot()) });
+    const snapshot = escalation.toSnapshot();
+    const document = toDocument(snapshot);
+    const kept = this.unreadableClocks.get(escalation);
+    const legs = kept === undefined ? document.legs : document.legs.map((leg, index) => (snapshot.legs[index]?.slaUnreadable === true ? { ...leg, sla: kept.get(index) ?? leg.sla ?? null } : leg));
+    return this.writer.saveAggregate(this.escalations, escalation, { aggregateType: 'Escalation', document: { ...document, legs } });
   }
 
   async findIdsWithLevelSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {

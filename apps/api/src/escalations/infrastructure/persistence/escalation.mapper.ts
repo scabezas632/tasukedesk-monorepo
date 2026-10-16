@@ -1,7 +1,7 @@
 import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { Escalation, isEscalationState, levelSlaDueKeyOf } from '../../domain/escalation.js';
-import type { EscalationSnapshot } from '../../domain/escalation.js';
+import type { EscalationLeg, EscalationSnapshot } from '../../domain/escalation.js';
 import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
 import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../../shared/kernel/sla-clock.js';
@@ -17,8 +17,8 @@ function clockOf(id: string, clock: LevelClockDoc): SlaClockSnapshot {
 
 /**
  * The level clocks of a stored leg. A leg stored before the level clocks (ADR-0058 §6) has no `sla` field: that is no clock. R3 review: clocks that are not the
- * model's (storage we did not write) are read as no clocks too, and reported through `unreadable`, so one bad row never fails a page or a command; the next
- * save of the escalation writes them as `null`.
+ * model's (storage we did not write) are read as no clocks too, and reported through `unreadable`, so one bad row never fails a page or a command. B5: the
+ * aggregate marks such a leg (`slaUnreadable`) and the repository writes the stored value back as it was, so a save never overwrites it.
  */
 export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined, unreadable: () => void = () => undefined): LegSlaSnapshot | null {
   if (sla === null || sla === undefined) return null;
@@ -66,15 +66,7 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     summary: doc.pii.summary,
     openedBy: fromBinary(doc.openedBy),
     openedAt: doc.openedAt,
-    legs: doc.legs.map((leg) => ({
-      teamId: fromBinary(leg.teamId),
-      level: leg.level,
-      startedAt: leg.startedAt,
-      reason: leg.pii.reason ?? null,
-      takenBy: optionalId(leg.takenBy),
-      takenAt: leg.takenAt ?? null,
-      sla: legSlaOf(fromBinary(doc._id), leg.sla, unreadable),
-    })),
+    legs: doc.legs.map((leg) => legOf(fromBinary(doc._id), leg, unreadable)),
     informationRequests: (doc.informationRequests ?? []).map((request) => ({
       id: fromBinary(request.id),
       question: request.pii.question,
@@ -89,6 +81,16 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     levelSlaSuspended: doc.levelSlaSuspended === true,
   };
   return Escalation.fromSnapshot(snapshot);
+}
+
+function legOf(id: string, leg: EscalationDoc['legs'][number], unreadable: () => void): EscalationLeg {
+  let unreadableSla = false;
+  const sla = legSlaOf(id, leg.sla, () => {
+    unreadableSla = true;
+    unreadable();
+  });
+  const read: EscalationLeg = { teamId: fromBinary(leg.teamId), level: leg.level, startedAt: leg.startedAt, reason: leg.pii.reason ?? null, takenBy: optionalId(leg.takenBy), takenAt: leg.takenAt ?? null, sla };
+  return unreadableSla ? { ...read, slaUnreadable: true } : read;
 }
 
 const optionalBinary = (id: string | null) => (id === null ? null : toBinary(id));

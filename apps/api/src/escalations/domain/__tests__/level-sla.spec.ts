@@ -91,6 +91,18 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     expect(returned.levelSla).toBeNull();
   });
 
+  it('never starts clocks over stored ones the store could not read (B5), and a redirected leg starts its own', () => {
+    const stored = opened().toSnapshot();
+    const [leg] = stored.legs;
+    if (leg === undefined) throw new Error('opened with one leg');
+    const escalation = Escalation.fromSnapshot({ ...stored, legs: [{ ...leg, slaUnreadable: true }] });
+    expect(escalation.startLevelSla(terms(), helpDesk())).toBe(false);
+    expect(escalation.levelSla).toBeNull();
+    expect(escalation.toSnapshot().legs[0]?.slaUnreadable).toBe(true);
+    expectOk(escalation.redirect(BILLING, 'Billing owns it', specialist()));
+    expect(escalation.startLevelSla(terms(), specialist())).toBe(true);
+  });
+
   it('meets the time to take when a member takes it, and the time to resolve keeps running', () => {
     const escalation = withClocks();
     advance(20);
