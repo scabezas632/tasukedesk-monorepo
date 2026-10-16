@@ -397,6 +397,31 @@
         "TYPE_NOT_ALLOWED": "el tipo de archivo no está permitido",
         "EMPTY": "está vacío"
       }
+    },
+    "sla": {
+      "clock": {
+        "firstResponse": "Primera respuesta",
+        "resolution": "Resolución"
+      },
+      "badge": {
+        "onTime": "Vence en {time}",
+        "atRisk": "En riesgo · vence en {time}",
+        "breached": "Vencido hace {time}",
+        "paused": "En pausa",
+        "met": "Cumplido"
+      },
+      "span": {
+        "days": "{n} d",
+        "hours": "{n} h",
+        "minutes": "{n} min"
+      },
+      "title": {
+        "onTime": "{clock} · vence el {at}",
+        "atRisk": "{clock} · en riesgo, vence el {at}",
+        "breached": "{clock} · venció el {at}",
+        "paused": "{clock} · en pausa",
+        "met": "{clock} · cumplida el {at}"
+      }
     }
   },
   "common": {
@@ -528,7 +553,9 @@
       "customer": "Cliente",
       "thisCustomer": "este cliente",
       "subtopics": "Incluir subtemas",
-      "withSubtopics": "{topic} (con subtemas)"
+      "withSubtopics": "{topic} (con subtemas)",
+      "breached": "Vencidos",
+      "breachedChip": "SLA vencido"
     },
     "table": {
       "label": "Tickets",

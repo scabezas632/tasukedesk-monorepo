@@ -11,7 +11,7 @@ import UiSelect from '../ui/UiSelect.vue';
 import SortSelect from './SortSelect.vue';
 
 /**
- * The filter bar, as one compact row: the exact number and a select for each of status, assignee, priority, topic, team (and, on a phone, the order of the list). A select is named by a label only assistive
+ * The filter bar, as one compact row: the exact number, a select for each of status, assignee, priority, topic, team, the «Vencidos» toggle (ADR-0058 §4) and, on a phone, the order of the list. A select is named by a label only assistive
  * technology reads; sighted users read its name in the first option ("Status: all"). When the row does not fit (a phone, or the list beside an open ticket) the selects fold behind
  * a "Filters" button, and every filter that is on stays visible as a chip that takes it off. It holds no state beyond the number being typed: each change is a new `Filters`.
  */
@@ -36,8 +36,10 @@ const typed = ref(props.filters.number ?? '');
 const numberError = ref(false);
 watch(() => props.filters.number, (number) => (typed.value = number ?? ''));
 
-type Key = 'status' | 'assignee' | 'priority' | 'topicId' | 'teamId' | 'number' | 'contactId';
+type Key = 'status' | 'assignee' | 'priority' | 'topicId' | 'teamId' | 'number' | 'contactId' | 'breached';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
+/** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
+const showBreached = computed(() => props.view !== 'discarded');
 const count = computed(() => chips.value.length);
 
 const assigneeName = (value: string): string =>
@@ -57,6 +59,7 @@ const chips = computed(() => {
   }
   if (f.teamId !== undefined) list.push({ key: 'teamId', text: `${t('inbox.filters.team')}: ${props.teams.find((team) => team.id === f.teamId)?.name ?? '—'}` });
   if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
+  if (f.breached === true && showBreached.value) list.push({ key: 'breached', text: t('inbox.filters.breachedChip') });
   return list;
 });
 
@@ -75,7 +78,10 @@ function setSubtopics(on: boolean): void {
   emit('update:filters', (on ? { ...next, topicScope: 'subtree' } : next) as unknown as Filters);
 }
 
-function change(key: Exclude<Key, 'number' | 'contactId'>, value: string): void {
+/** «Vencidos» on or off; the sort stays what it is (the API orders the page). */
+const setBreached = (on: boolean): void => emit('update:filters', on ? { ...props.filters, breached: true } : without('breached'));
+
+function change(key: Exclude<Key, 'number' | 'contactId' | 'breached'>, value: string): void {
   if (value === '') return void emit('update:filters', without(key));
   const base = key === 'topicId' ? without('topicId') : props.filters; // another topic starts without the subtopics of the one before
   emit('update:filters', { ...base, [key]: value });
@@ -201,6 +207,17 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :placeholder="t('inbox.filters.teamAll')"
           @update:model-value="change('teamId', $event)"
         />
+        <div
+          v-if="showBreached"
+          class="filters__breached"
+          data-part="breached"
+        >
+          <UiCheckbox
+            :label="t('inbox.filters.breached')"
+            :model-value="filters.breached === true"
+            @update:model-value="setBreached"
+          />
+        </div>
         <SortSelect
           v-if="withSort"
           :sort="filters.sort"

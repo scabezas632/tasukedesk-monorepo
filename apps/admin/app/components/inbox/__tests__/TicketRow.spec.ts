@@ -170,4 +170,27 @@ describe('a row of the inbox', () => {
   it('shows no stamp for a ticket that is not discarded', () => {
     expect(row().find('[data-part="stamp"]').exists()).toBe(false);
   });
+
+  // ADR-0058 §4: the most urgent clock in words, right after the number, so the ellipsis of the subject never hides it.
+  it('shows the SLA badge of the most urgent clock right after the number, in words', () => {
+    const due = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+    const wrapper = row({
+      sla: {
+        firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: due(-125), breachedAt: due(-125), metAt: null },
+        resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(600), breachedAt: null, metAt: null },
+      },
+    });
+    const badge = wrapper.get('.row__summary [data-part="sla-badge"]');
+    expect(badge.get('[data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
+    expect(badge.attributes('data-tone')).toBe('breached');
+    const parts = [...wrapper.get('.row__summary').element.children].map((child) => child.getAttribute('data-part'));
+    expect(parts.slice(0, 2)).toEqual(['number', 'sla-badge']);
+  });
+
+  it('shows no SLA badge without clocks, nor for targets met or stopped', () => {
+    expect(row().find('[data-part="sla-badge"]').exists()).toBe(false);
+    const met = { state: 'MET', standing: 'MET', dueAt: '2026-10-08T13:00:00.000Z', breachedAt: null, metAt: '2026-10-08T11:00:00.000Z' } as const;
+    const stopped = { state: 'STOPPED', standing: 'STOPPED', dueAt: null, breachedAt: null, metAt: null } as const;
+    expect(row({ sla: { firstResponse: met, resolution: stopped } }).find('[data-part="sla-badge"]').exists()).toBe(false);
+  });
 });

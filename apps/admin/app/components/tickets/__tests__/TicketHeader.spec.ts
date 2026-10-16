@@ -278,3 +278,23 @@ describe('editing the subject', () => {
     expect(wrapper.get('input').attributes('maxlength')).toBeUndefined();
   });
 });
+
+// ADR-0058 §4: the open ticket says where its SLA stands next to its number, a target met included.
+describe('the SLA of the open ticket', () => {
+  const due = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+  it('shows the badge of the most urgent clock on the line of the number', () => {
+    const wrapper = header({
+      sla: {
+        firstResponse: { state: 'RUNNING', standing: 'AT_RISK', dueAt: due(50), breachedAt: null, metAt: null },
+        resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(900), breachedAt: null, metAt: null },
+      },
+    });
+    expect(wrapper.get('.head__line [data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('En riesgo · vence en 50 min');
+  });
+
+  it('says a target was met, which a row of the inbox leaves out, and nothing without clocks', () => {
+    const met = { state: 'MET', standing: 'MET', dueAt: due(60), breachedAt: null, metAt: due(-30) } as const;
+    expect(header({ sla: { firstResponse: met, resolution: met } }).get('[data-part="sla-text"]').text()).toBe('Cumplido');
+    expect(header().find('[data-part="sla-badge"]').exists()).toBe(false);
+  });
+});

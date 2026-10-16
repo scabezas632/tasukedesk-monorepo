@@ -9,11 +9,12 @@ import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
+import SlaBadge from '../sla/SlaBadge.vue';
 
 /**
  * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
  * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
- * id. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
+ * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
 const { t, locale } = useI18n();
@@ -66,6 +67,12 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         data-part="number"
         :to="to"
       >{{ item.number }}</NuxtLink>
+      <SlaBadge
+        v-if="item.sla"
+        class="row__sla"
+        :sla="item.sla"
+        :now="now"
+      />
       <span
         v-if="item.subject"
         class="row__subject"
@@ -194,6 +201,11 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
 .row:has(.row__number:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: -3px;
+}
+
+.row__sla {
+  margin-inline-start: var(--space-2);
+  vertical-align: middle;
 }
 
 .row__subject {

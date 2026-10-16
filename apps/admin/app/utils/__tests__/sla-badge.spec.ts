@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import type { TicketSla, TicketSlaClock } from '@tasuke/sdk';
+import { slaBadge, slaBadgeText, spanText } from '../sla-badge';
+
+const NOW = Date.parse('2026-10-15T12:00:00.000Z');
+const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+const clock = (overrides: Partial<TicketSlaClock> = {}): TicketSlaClock => ({ state: 'RUNNING', standing: 'ON_TIME', dueAt: at(120), breachedAt: null, metAt: null, ...overrides });
+const sla = (firstResponse: Partial<TicketSlaClock>, resolution: Partial<TicketSlaClock> = {}): TicketSla => ({ firstResponse: clock(firstResponse), resolution: clock({ dueAt: at(600), ...resolution }) });
+const met = { state: 'MET', standing: 'MET', dueAt: at(-60), metAt: at(-90) } as const;
+
+// A stand-in for the catalog: the key and its parameters, so the words of the badge are pinned without the locale.
+const words = (key: string, params: Record<string, unknown> = {}): string => `${key}${Object.keys(params).length === 0 ? '' : JSON.stringify(params)}`;
+
+describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
+  it('shows nothing for a ticket without clocks, or whose clocks are all met or stopped in a row', () => {
+    expect(slaBadge(undefined, NOW)).toBeUndefined();
+    expect(slaBadge(sla(met, met), NOW)).toBeUndefined();
+    expect(slaBadge(sla({ state: 'STOPPED', standing: 'STOPPED', dueAt: null }, { state: 'STOPPED', standing: 'STOPPED', dueAt: null }), NOW)).toBeUndefined();
+  });
+
+  it('lets the running clock that is due first decide, with the time left to its due moment', () => {
+    expect(slaBadge(sla({ dueAt: at(135) }, { dueAt: at(600) }), NOW)).toEqual({ tone: 'onTime', clock: 'firstResponse', at: at(135), spanMs: 135 * 60_000 });
+    expect(slaBadge(sla({ dueAt: at(700) }, { dueAt: at(300) }), NOW)).toMatchObject({ tone: 'onTime', clock: 'resolution', spanMs: 300 * 60_000 });
+  });
+
+  it('puts a breached clock before one at risk, one at risk before one on time, and a paused one last', () => {
+    expect(slaBadge(sla({ standing: 'AT_RISK', dueAt: at(20) }, { standing: 'BREACHED', dueAt: at(-30), breachedAt: at(-30) }), NOW)).toMatchObject({ tone: 'breached', clock: 'resolution', spanMs: 30 * 60_000 });
+    expect(slaBadge(sla({ dueAt: at(10) }, { standing: 'AT_RISK', dueAt: at(40) }), NOW)).toMatchObject({ tone: 'atRisk', clock: 'resolution' });
+    expect(slaBadge(sla({ state: 'PAUSED', standing: 'PAUSED', dueAt: null }, { dueAt: at(900) }), NOW)).toMatchObject({ tone: 'onTime', clock: 'resolution' });
+    expect(slaBadge(sla({ state: 'PAUSED', standing: 'PAUSED', dueAt: null }, met), NOW)).toEqual({ tone: 'paused', clock: 'firstResponse' });
+  });
+
+  // The API reads the standing when the list is read; between two reads the panel does not show a running clock as "due in -3 min".
+  it('reads a running clock whose due moment has passed as breached, from its due moment', () => {
+    expect(slaBadge(sla({ standing: 'AT_RISK', dueAt: at(-3) }), NOW)).toMatchObject({ tone: 'breached', clock: 'firstResponse', spanMs: 3 * 60_000 });
+  });
+
+  it('shows the met clock only where it is asked for (the detail), the resolution first', () => {
+    expect(slaBadge(sla(met, met), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'resolution', at: at(-90) });
+    expect(slaBadge(sla(met, { state: 'STOPPED', standing: 'STOPPED', dueAt: null }), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'firstResponse', at: at(-90) });
+    expect(slaBadge(sla(met), NOW, { withMet: true })).toMatchObject({ tone: 'onTime', clock: 'resolution' });
+  });
+
+  it('words the time in at most two units, rounding up what is left and down what has passed', () => {
+    expect(spanText(135 * 60_000, 'up', words)).toBe('tickets.sla.span.hours{"n":2} tickets.sla.span.minutes{"n":15}');
+    expect(spanText(134.2 * 60_000, 'up', words)).toBe('tickets.sla.span.hours{"n":2} tickets.sla.span.minutes{"n":15}');
+    expect(spanText(20_000, 'up', words)).toBe('tickets.sla.span.minutes{"n":1}');
+    expect(spanText(20_000, 'down', words)).toBe('tickets.sla.span.minutes{"n":1}');
+    expect(spanText(120 * 60_000, 'up', words)).toBe('tickets.sla.span.hours{"n":2}');
+    expect(spanText((3 * 24 * 60 + 4 * 60 + 59) * 60_000, 'down', words)).toBe('tickets.sla.span.days{"n":3} tickets.sla.span.hours{"n":4}');
+  });
+
+  it('says what the badge means in words, never by color alone', () => {
+    const text = (badge: Parameters<typeof slaBadgeText>[0]): string => slaBadgeText(badge, words);
+    expect(text({ tone: 'onTime', clock: 'firstResponse', at: at(45), spanMs: 45 * 60_000 })).toBe('tickets.sla.badge.onTime{"time":"tickets.sla.span.minutes{\\"n\\":45}"}');
+    expect(text({ tone: 'atRisk', clock: 'firstResponse', at: at(45), spanMs: 45 * 60_000 })).toBe('tickets.sla.badge.atRisk{"time":"tickets.sla.span.minutes{\\"n\\":45}"}');
+    expect(text({ tone: 'breached', clock: 'resolution', at: at(-45), spanMs: 45 * 60_000 })).toBe('tickets.sla.badge.breached{"time":"tickets.sla.span.minutes{\\"n\\":45}"}');
+    expect(text({ tone: 'paused', clock: 'resolution' })).toBe('tickets.sla.badge.paused');
+    expect(text({ tone: 'met', clock: 'resolution', at: at(-90) })).toBe('tickets.sla.badge.met');
+  });
+});

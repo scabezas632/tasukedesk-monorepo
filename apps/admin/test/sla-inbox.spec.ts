@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { message } from './support/messages';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+
+const row = (page: Page, number: string) => page.getByRole('row').filter({ hasText: number });
+const ALL_DAY = [{ start: '00:00', end: '24:00' }];
+
+/**
+ * A product whose clock never closes, a first response of one minute for a normal ticket and of ten hours for a low one: in a minute of real time the API holds one
+ * breached ticket and one on time, whatever the day or the hour the suite runs.
+ */
+async function oneBreachedOneOnTime(): Promise<{ world: Workspace; breached: { id: string; number: string; dueAt: string }; onTime: { id: string; number: string } }> {
+  const world = await seedWorkspace();
+  const sla = await world.asAgent.productsSla(world.productId);
+  await world.asAgent.productsConfigureSla(world.productId, {
+    ...sla,
+    enabled: true,
+    calendar: { ...sla.calendar, weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY }, holidays: [] },
+    customerTargets: { ...sla.customerTargets, NORMAL: { ...sla.customerTargets.NORMAL, firstResponseMinutes: 1 }, LOW: { ...sla.customerTargets.LOW, firstResponseMinutes: 600 } },
+  });
+  const opened = await world.openTicket({ body: 'No podemos entrar al panel desde la mañana', subject: 'Sin acceso al panel' });
+  const onTime = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta cuando pueda', subject: 'Cambiar el logo', priority: 'LOW' });
+  await expect
+    .poll(async () => (await world.asAgent.ticketsList({ productId: world.productId, breached: 'true' })).items.map((item) => item.id), { message: 'the API reads the one-minute ticket as breached', timeout: 120_000, intervals: [5_000] })
+    .toEqual([opened.id]);
+  const listed = (await world.asAgent.ticketsList({ productId: world.productId, breached: 'true' })).items[0];
+  const dueAt = listed?.sla?.firstResponse.dueAt;
+  if (dueAt == null) throw new Error('the breached ticket has no due moment');
+  return { world, breached: { ...opened, dueAt }, onTime };
+}
+
+/**
+ * The SLA in the inbox (ADR-0058 §4), on the real API: the badge of the most urgent clock in each row, and «Vencidos», which keeps only the breached tickets in the address. The
+ * browser's clock is fixed after the due moment, so the badge reads the same words on every run.
+ */
+test.describe('the SLA in the inbox', () => {
+  test('a breached ticket wears its badge, and «Vencidos» keeps only the breached ones @critical', async ({ page }) => {
+    test.setTimeout(240_000);
+    const { world, breached, onTime } = await oneBreachedOneOnTime();
+    await page.clock.setFixedTime(new Date(Date.parse(breached.dueAt) + 125 * 60_000));
+    await signIn(page, world.agent);
+
+    await test.step('each row says where its SLA stands, in words, with the clock and its due moment as the title', async () => {
+      const badge = row(page, breached.number).locator('[data-part="sla-badge"]');
+      await expect(badge.locator('[data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.breached', { time: '2 h 5 min' }));
+      await expect(badge).toHaveAttribute('title', new RegExp(`^${message('tickets.sla.clock.firstResponse')} · `));
+      await expect(row(page, onTime.number).locator('[data-part="sla-text"]')).toHaveText(new RegExp(`^${message('tickets.sla.badge.onTime', { time: '' })}`));
+    });
+
+    await test.step('«Vencidos» lives in the address and lists only the breached ticket', async () => {
+      await page.getByRole('checkbox', { name: message('inbox.filters.breached') }).check();
+      await expect(page).toHaveURL(/[?&]breached=true(&|$)/);
+      await expect(row(page, breached.number)).toBeVisible();
+      await expect(row(page, onTime.number)).toHaveCount(0);
+      await expect(page.locator('[data-part="chip"]')).toHaveText([message('inbox.filters.breachedChip')]);
+      await page.reload();
+      await expect(page.getByRole('checkbox', { name: message('inbox.filters.breached') })).toBeChecked();
+      await expect(row(page, onTime.number)).toHaveCount(0);
+    });
+
+    await test.step('the open ticket shows the same badge in its header', async () => {
+      await row(page, breached.number).locator('[data-part="number"]').click();
+      await expect(page.locator('.head__line [data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.breached', { time: '2 h 5 min' }));
+    });
+
+    await test.step('on a 320 px phone the row with its badge reflows without pushing the page sideways', async () => {
+      await page.goto('/inbox?breached=true');
+      await page.setViewportSize({ width: 320, height: 720 });
+      const target = row(page, breached.number);
+      await expect(target.locator('[data-part="sla-badge"]')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
+      const [rowBox, badgeBox] = await Promise.all([target.boundingBox(), target.locator('[data-part="sla-badge"]').boundingBox()]);
+      expect(rowBox && badgeBox && badgeBox.x + badgeBox.width <= rowBox.x + rowBox.width + 0.5, 'the badge stays inside its row').toBe(true);
+    });
+  });
+});

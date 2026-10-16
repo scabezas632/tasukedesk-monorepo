@@ -29,6 +29,16 @@ describe('the filters of the inbox in the address', () => {
     expect(filtersFromRoute({ customer: 'jane@acme.test' })).toEqual(DEFAULT_FILTERS);
   });
 
+  // ADR-0058 §4: «Vencidos» is a filter like the others, kept in the address (it names no person) and sent to the API as `breached=true`.
+  it('reads the breached filter from the address, writes it back, counts it and sends it to the API', () => {
+    expect(filtersFromRoute({ breached: 'true' })).toEqual({ ...DEFAULT_FILTERS, breached: true });
+    expect(filtersFromRoute({ breached: 'yes' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, breached: true })).toEqual({ breached: 'true' });
+    expect(hasFilters({ ...DEFAULT_FILTERS, breached: true })).toBe(true);
+    expect(listParams('inbox', { ...DEFAULT_FILTERS, breached: true }, ID)).toMatchObject({ breached: 'true', sort: 'triage' });
+    expect(listParams('inbox', DEFAULT_FILTERS, ID)).not.toHaveProperty('breached');
+  });
+
   it('ignores a value it does not know instead of passing it on', () => {
     expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
     expect(filtersFromRoute({ status: ['OPEN', 'NEW'] })).toEqual(DEFAULT_FILTERS);

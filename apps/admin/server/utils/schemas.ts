@@ -27,6 +27,8 @@ export const ticketListQuery = z
     companyId: uuid.optional(),
     contactId: uuid.optional(),
     discarded: z.literal('true').optional(),
+    /** ADR-0058 §4: «Vencidos». */
+    breached: z.literal('true').optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().min(1).max(200).optional(),
   })

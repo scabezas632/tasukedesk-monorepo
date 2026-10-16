@@ -397,6 +397,31 @@
         "TYPE_NOT_ALLOWED": "its file type is not allowed",
         "EMPTY": "it is empty"
       }
+    },
+    "sla": {
+      "clock": {
+        "firstResponse": "First response",
+        "resolution": "Resolution"
+      },
+      "badge": {
+        "onTime": "Due in {time}",
+        "atRisk": "At risk · due in {time}",
+        "breached": "Breached {time} ago",
+        "paused": "Paused",
+        "met": "Met"
+      },
+      "span": {
+        "days": "{n} d",
+        "hours": "{n} h",
+        "minutes": "{n} min"
+      },
+      "title": {
+        "onTime": "{clock} · due {at}",
+        "atRisk": "{clock} · at risk, due {at}",
+        "breached": "{clock} · breached {at}",
+        "paused": "{clock} · paused",
+        "met": "{clock} · met {at}"
+      }
     }
   },
   "common": {
@@ -528,7 +553,9 @@
       "customer": "Customer",
       "thisCustomer": "this customer",
       "subtopics": "Include subtopics",
-      "withSubtopics": "{topic} (with subtopics)"
+      "withSubtopics": "{topic} (with subtopics)",
+      "breached": "Breached",
+      "breachedChip": "SLA breached"
     },
     "table": {
       "label": "Tickets",

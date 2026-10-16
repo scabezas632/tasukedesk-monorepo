@@ -23,9 +23,11 @@ export interface Filters {
   readonly number?: string;
   /** The customer of the history (ADR-0032, updated): an id the agent got from a ticket, kept in the address as `customer`. */
   readonly contactId?: string;
+  /** ADR-0058 §4: «Vencidos», the tickets whose SLA is breached by now. Kept in the address as `breached=true`. */
+  readonly breached?: true;
 }
 
-/** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the ticket that has waited longest first. SLA ordering replaces the wait in Phase 4. */
+/** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
 export const DEFAULT_SORT: Sort = 'triage';
 export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
 export const PAGE_SIZE = 30;
@@ -56,6 +58,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
   const teamId = id(query.team);
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
   const contactId = id(query.customer);
+  const breached = query.breached === 'true' ? true : undefined;
   return {
     sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
     ...(status === undefined ? {} : { status }),
@@ -66,6 +69,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
     ...(teamId === undefined ? {} : { teamId }),
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
+    ...(breached === undefined ? {} : { breached }),
   };
 }
 
@@ -81,6 +85,7 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
     ...(filters.teamId === undefined ? {} : { team: filters.teamId }),
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
+    ...(filters.breached === true ? { breached: 'true' } : {}),
   };
 }
 
@@ -102,6 +107,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
     ...(filters.number === undefined ? {} : { number: filters.number }),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
+    ...(filters.breached === true ? { breached: 'true' as const } : {}),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
     ...(cursor === undefined ? {} : { cursor }),
   };

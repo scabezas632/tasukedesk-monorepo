@@ -215,3 +215,26 @@ describe('filtering by a topic with its subtopics', () => {
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
   });
 });
+
+// ADR-0058 §4: «Vencidos», a toggle of the bar like the others; the order stays the one the API gives the sort.
+describe('the breached filter', () => {
+  const box = (wrapper: ReturnType<typeof make>) => wrapper.find('[data-part="breached"] input[type="checkbox"]');
+
+  it('turns «Vencidos» on and off without touching the sort, and the chip takes it off', async () => {
+    const wrapper = make();
+    expect(wrapper.get('[data-part="breached"] label').text()).toBe('Vencidos');
+    await box(wrapper).setValue(true);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', breached: true });
+    const on = make({ filters: { sort: 'triage', breached: true } });
+    expect((box(on).element as HTMLInputElement).checked).toBe(true);
+    expect(on.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['SLA vencido']);
+    await on.get('[data-part="chip-remove"]').trigger('click');
+    expect(lastUpdate(on)).toEqual({ sort: 'triage' });
+    await box(on).setValue(false);
+    expect(lastUpdate(on)).toEqual({ sort: 'triage' });
+  });
+
+  it('is not offered on the discarded list, where no clock runs', () => {
+    expect(box(make({ view: 'discarded' })).exists()).toBe(false);
+  });
+});

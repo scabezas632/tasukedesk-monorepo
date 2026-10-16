@@ -69,6 +69,17 @@ describe('the ticket list', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // ADR-0058 §4: «Vencidos» reaches the API as it is; the order of the page stays the API's (triage: priority, then the SLA due first).
+  it('passes the breached filter to the API, and refuses any other value of it', async () => {
+    api.stub('GET', `/v1/tickets?productId=${PRODUCT}&sort=triage&breached=true&limit=30`, { status: 200, body: { items: [], nextCursor: null } });
+    const response = await send(jar, `/api/tickets?productId=${PRODUCT}&sort=triage&breached=true&limit=30`);
+    expect(response.status).toBe(200);
+    expect(callTo('GET', `/v1/tickets?productId=${PRODUCT}&sort=triage&breached=true&limit=30`)).toBeDefined();
+    api.clearCalls();
+    expect((await send(jar, '/api/tickets?breached=yes')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('refuses a malformed query with VALIDATION_FAILED before it reaches the API', async () => {
     const response = await send(jar, '/api/tickets?priority=URGENTE&surprise=1');
     expect(response.status).toBe(422);
