@@ -10,6 +10,7 @@ import DiscardStamp from './DiscardStamp.vue';
 import PriorityTape from './PriorityTape.vue';
 import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
+import SlaPolicy from '../sla/SlaPolicy.vue';
 
 /**
  * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
@@ -97,6 +98,10 @@ defineExpose({ settle });
           :sla="ticket.sla"
           :now="now"
           with-met
+        />
+        <SlaPolicy
+          v-if="ticket.sla"
+          :sla="ticket.sla"
         />
       </p>
       <form

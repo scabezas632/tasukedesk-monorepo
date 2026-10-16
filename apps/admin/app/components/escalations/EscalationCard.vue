@@ -8,6 +8,7 @@ import type { TextActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
 import SlaBadge from '../sla/SlaBadge.vue';
+import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiButton from '../ui/UiButton.vue';
 
 /**
@@ -59,6 +60,10 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
           :sla="escalation.sla"
           :now="now"
           with-met
+        />
+        <SlaPolicy
+          v-if="escalation.sla"
+          :sla="escalation.sla"
         />
         <span
           v-if="takenLate"

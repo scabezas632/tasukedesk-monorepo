@@ -431,6 +431,10 @@
         "breached": "{clock} · breached {at}",
         "paused": "{clock} · paused",
         "met": "{clock} · met {at}"
+      },
+      "policy": {
+        "named": "Policy: {name}",
+        "deleted": "Policy deleted"
       }
     }
   },

@@ -297,4 +297,14 @@ describe('the SLA of the open ticket', () => {
     expect(header({ sla: { firstResponse: met, resolution: met } }).get('[data-part="sla-text"]').text()).toBe('Cumplido');
     expect(header().find('[data-part="sla-badge"]').exists()).toBe(false);
   });
+
+  // ADR-0060 §8.6: next to the badge, the policy whose targets the clocks kept, or that it was deleted since; nothing without clocks.
+  it('names the SLA policy next to the badge, says when it was deleted, and nothing without clocks', () => {
+    const running = { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(900), breachedAt: null, metAt: null } as const;
+    const named = header({ sla: { firstResponse: running, resolution: running, policyId: 'p1', policyName: 'Premium', policyDeleted: false } });
+    expect(named.get('.head__line [data-part="sla-applied-policy"]').text()).toBe('Política: Premium');
+    const deleted = header({ sla: { firstResponse: running, resolution: running, policyId: 'p1', policyName: null, policyDeleted: true } });
+    expect(deleted.get('.head__line [data-part="sla-applied-policy"]').text()).toBe(es.tickets.sla.policy.deleted);
+    expect(header().find('[data-part="sla-applied-policy"]').exists()).toBe(false);
+  });
 });

@@ -60,6 +60,20 @@ describe('an escalation as the panel shows it', () => {
     onTime.unmount();
   });
 
+  // ADR-0060 §8.8: next to the badge, the policy whose targets the level clocks kept, or that it was deleted since; nothing with the SLA off.
+  it('names the SLA policy of its level clocks, says when it was deleted, and nothing with the SLA off', () => {
+    const clocks = { take: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T14:15:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T18:15:00.000Z' } } as const;
+    const named = card(escalation({ sla: { ...clocks, policyId: 'p1', policyName: 'Premium', policyDeleted: false } }));
+    expect(named.get('.escalation__standing [data-part="sla-applied-policy"]').text()).toBe('Política: Premium');
+    const deleted = card(escalation({ sla: { ...clocks, policyId: 'p1', policyName: null, policyDeleted: true } }));
+    expect(deleted.get('.escalation__standing [data-part="sla-applied-policy"]').text()).toBe(es.tickets.sla.policy.deleted);
+    const off = card(escalation({ sla: null }));
+    expect(off.find('[data-part="sla-applied-policy"]').exists()).toBe(false);
+    named.unmount();
+    deleted.unmount();
+    off.unmount();
+  });
+
   it('shows its route through the teams once it was redirected, with the reason of each redirect', () => {
     const legs = [
       { teamId: 'billing', level: 3, reason: null, startedAt: '2026-10-13T10:00:00.000Z', takenAt: null, takenBy: null },

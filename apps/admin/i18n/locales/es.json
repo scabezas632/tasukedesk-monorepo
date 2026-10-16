@@ -431,6 +431,10 @@
         "breached": "{clock} · venció el {at}",
         "paused": "{clock} · en pausa",
         "met": "{clock} · cumplida el {at}"
+      },
+      "policy": {
+        "named": "Política: {name}",
+        "deleted": "Política eliminada"
       }
     }
   },
