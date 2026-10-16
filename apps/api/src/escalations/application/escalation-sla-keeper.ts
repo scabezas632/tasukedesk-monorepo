@@ -21,6 +21,13 @@ export interface EscalationSlaKeeperDeps {
   readonly notices: LevelSlaNotices;
 }
 
+/**
+ * B6: the errors the language raises for a bug (a wrong type, an unknown name, a value out of range, bad syntax), never for a store or a directory that
+ * cannot answer. A read that throws one of them is a bug of ours: hiding it as an unavailable read would leave clocks unstarted with no trace of the cause.
+ */
+export const isProgrammingError = (error: unknown): boolean =>
+  error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError || error instanceof EvalError || error instanceof URIError;
+
 /** The calendar the level clocks of a product count with: the one in force now, and before each change the one in force then (ADR-0059 §3). */
 export const clockCalendarOf = (terms: LevelSlaTerms): ClockCalendar => calendarWithHistory(terms.calendar, terms.calendarHistory);
 
@@ -55,9 +62,10 @@ export class EscalationSlaKeeper {
   }
 
   /**
-   * What `follow` reads: the product's SLA and, for a leg that may start its clocks, the ticket's priority. R3 review: when a read throws, the clocks stay as they
-   * are and the next change (or the calendar recompute) brings them in line from the escalation's history; ids only in the log, never the error, which may echo
-   * data. `undefined` when there is nothing to follow with.
+   * What `follow` reads: the product's SLA and, for a leg that may start its clocks, the ticket's priority. R3 review: when a read fails (a store or directory
+   * that cannot answer), the clocks stay as they are and the next change (or the calendar recompute) brings them in line from the escalation's history; ids
+   * only in the log, never the error, which may echo data. B6: a programming error (`isProgrammingError`) is not such a failure and surfaces. `undefined` when
+   * there is nothing to follow with.
    */
   private async readFor(escalation: Escalation, needsStart: boolean): Promise<{ terms: LevelSlaTerms; priority: LevelSlaPriority | undefined } | undefined> {
     try {
@@ -69,7 +77,8 @@ export class EscalationSlaKeeper {
       // ADR-0060 §4: the clocks of the leg start with the policy of the ticket's company.
       const ofCompany = facts.companyId === null ? terms : await this.termsOf(escalation, facts.companyId);
       return ofCompany === undefined ? undefined : { terms: ofCompany, priority: facts.priority };
-    } catch {
+    } catch (error) {
+      if (isProgrammingError(error)) throw error; // B6: a bug of ours is never an unavailable store
       this.deps.logger.warn('escalation_sla_unavailable', { escalationId: escalation.id, productId: escalation.productId });
       return undefined;
     }

@@ -212,6 +212,18 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       expect(current(id)).toBeNull();
       expect(logger.warnings.find((line) => line.event === 'escalation_sla_unavailable')?.fields).toEqual({ escalationId: id, productId: PRODUCT });
     });
+
+    it.each([
+      ['TypeError', new TypeError('Cannot read properties of undefined')],
+      ['ReferenceError', new ReferenceError('targets is not defined')],
+      ['RangeError', new RangeError('Invalid time value')],
+    ])('lets a programming error of a read (%s) surface instead of hiding it as an unavailable store (B6)', async (_, bug) => {
+      const broken = new FakeEscalationTicketDigests();
+      broken.slaFactsOf = () => Promise.reject(bug);
+      deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: broken, logger, notices: new LevelSlaNotices(scheduler) }) };
+      await expect(escalate()).rejects.toBe(bug);
+      expect(logger.warnings.filter((line) => line.event === 'escalation_sla_unavailable')).toEqual([]);
+    });
   });
 
   it('gives no clock when the ticket priority cannot be read', async () => {
