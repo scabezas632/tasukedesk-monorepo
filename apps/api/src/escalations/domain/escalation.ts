@@ -459,12 +459,13 @@ export class Escalation extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0059 §2: the priority of the ticket changed, an explicit act of an agent: the clocks of the current leg of an open escalation take `terms` (the targets
-   * in force now for the new priority), keeping their elapsed time. `false`, and nothing changes, without clocks, once closed, or for the priority they have.
+   * ADR-0059 §2: the priority of the ticket changed, an explicit act of an agent, or its company did (ADR-0060 §5): the clocks of the current leg of an open
+   * escalation take `terms` (the targets in force now for the priority, of the policy of the ticket's company), keeping their elapsed time. `false`, and nothing
+   * changes, without clocks, once closed, or for the priority and the policy they have.
    */
   recalculateLevelSla(terms: LegSlaTerms, ctx: DomainContext): boolean {
     const leg = this.currentLeg();
-    if (!this.isOpen || leg.sla === null || leg.sla.priority === terms.priority) return false;
+    if (!this.isOpen || leg.sla === null || (leg.sla.priority === terms.priority && leg.sla.policyId === terms.policyId)) return false;
     this.keepLevelSla(terms.calendar, ctx); // the elapsed time it keeps is the one the escalation's history says
     const kept = this.currentLeg();
     if (kept.sla === null) return false; // kept above: still there

@@ -80,7 +80,7 @@ describe('MongoEscalationRepository', () => {
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
       const withClocks = async (): Promise<string> => {
         const escalation = anEscalation();
-        escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
+        escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
         expectOk(await repository.save(escalation));
         return escalation.id;
       };
@@ -128,7 +128,7 @@ describe('MongoEscalationRepository', () => {
       const seed = async (): Promise<void> => {
         for (let i = 0; i < 60; i += 1) {
           const escalation = anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 3 === 0 ? BILLING : TECH);
-          if (i % 4 !== 0) escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes: 30 + (i % 7) * 10, resolveMinutes: 1080 }, calendar }, ctxOf(HELPER));
+          if (i % 4 !== 0) escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 30 + (i % 7) * 10, resolveMinutes: 1080 }, calendar }, ctxOf(HELPER));
           if (i % 5 === 0) expectOk(escalation.take(ctxOf(SPECIALIST)));
           if (i % 10 === 0) expectOk(escalation.requestInformation('Which card?', ctxOf(SPECIALIST)));
           escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));

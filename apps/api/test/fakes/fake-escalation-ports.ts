@@ -1,5 +1,5 @@
 import type { EscalatedTicket, EscalatedTickets } from '../../src/escalations/application/ports/escalated-tickets.js';
-import type { EscalationTicketDigest, EscalationTicketDigests } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
+import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketSlaFacts } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
 import type { EscalationTeam, EscalationTeamDirectory } from '../../src/escalations/application/ports/escalation-team.directory.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../src/escalations/application/ports/level-sla-terms.directory.js';
 import type { LevelSlaPriority, LevelSlaTargets } from '../../src/escalations/domain/level-sla.js';
@@ -59,10 +59,21 @@ export class FakeEscalationTeamDirectory implements EscalationTeamDirectory {
 /** What a list shows of each ticket, set by the test. Records each batch it was asked for. */
 export class FakeEscalationTicketDigests implements EscalationTicketDigests {
   private readonly digests = new Map<string, EscalationTicketDigest>();
+  private readonly companies = new Map<string, string | null>();
   readonly asked: Array<readonly string[]> = [];
 
   put(digest: EscalationTicketDigest): void {
     this.digests.set(digest.id, digest);
+  }
+
+  /** ADR-0060: the company in the contact snapshot of a ticket (none unless set). */
+  setCompany(ticketId: string, companyId: string | null): void {
+    this.companies.set(ticketId, companyId);
+  }
+
+  slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined> {
+    const digest = this.digests.get(ticketId);
+    return Promise.resolve(digest === undefined ? undefined : { priority: digest.priority, companyId: this.companies.get(ticketId) ?? null });
   }
 
   digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>> {
@@ -74,16 +85,27 @@ export class FakeEscalationTicketDigests implements EscalationTicketDigests {
 /** The SLA of the products, set by the test (`configure`); a product it does not know has none, so its escalations get no level clock. */
 export class FakeLevelSlaTermsDirectory implements LevelSlaTermsDirectory {
   private readonly terms = new Map<string, LevelSlaTerms>();
+  private readonly byCompany = new Map<string, LevelSlaTerms>();
 
+  /** The SLA of the product with its default policy: what an escalation of a ticket without company, or of a company without assignment, gets (ADR-0060 §3). */
   configure(productId: string, terms: LevelSlaTerms): void {
     this.terms.set(productId, terms);
   }
 
-  termsOf(productId: string): Promise<Option<LevelSlaTerms>> {
-    const terms = this.terms.get(productId);
+  /** ADR-0060 §3: the SLA of the policy `companyId` is assigned in the product. */
+  configureCompany(productId: string, companyId: string, terms: LevelSlaTerms): void {
+    this.byCompany.set(`${productId}:${companyId}`, terms);
+  }
+
+  termsOf(productId: string, companyId: string | null): Promise<Option<LevelSlaTerms>> {
+    const product = this.terms.get(productId);
+    const terms = product === undefined ? undefined : companyId === null ? product : (this.byCompany.get(`${productId}:${companyId}`) ?? product);
     return Promise.resolve(terms === undefined ? None : Some(terms));
   }
 }
+
+/** The id of the default policy `levelSlaOn` answers (ADR-0060 §1). */
+export const DEFAULT_LEVEL_SLA_POLICY = '00000000-0000-7000-8000-00000000f0d0';
 
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
 
@@ -102,6 +124,7 @@ export const DEFAULT_LEVEL_TARGETS: Readonly<Record<LevelSlaPriority, LevelSlaTa
 export function levelSlaOn(override: Partial<Omit<LevelSlaTerms, 'targetsFor'>> & { targets?: Readonly<Record<LevelSlaPriority, LevelSlaTargets>>; byLevel?: Readonly<Record<number, Readonly<Record<LevelSlaPriority, LevelSlaTargets>>>> } = {}): LevelSlaTerms {
   const { targets = DEFAULT_LEVEL_TARGETS, byLevel = {}, ...rest } = override;
   return {
+    policyId: DEFAULT_LEVEL_SLA_POLICY,
     enabled: true,
     enabledAt: new Date(0),
     calendar: BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY } }).unwrap(),

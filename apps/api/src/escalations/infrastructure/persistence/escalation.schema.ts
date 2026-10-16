@@ -53,6 +53,8 @@ export interface LevelClockDoc {
 
 /** The level clocks of a leg, as `LegSlaSnapshot`: the ticket priority their targets were taken for, the time to take and the time to resolve. */
 export interface LegSlaDoc {
+  /** ADR-0060: the policy of the targets; absent on clocks stored before it (no policy known). */
+  policyId?: Binary | null;
   priority: string;
   take: LevelClockDoc;
   resolve: LevelClockDoc;
@@ -79,6 +81,7 @@ const LevelClockSchema = new Schema<LevelClockDoc>(
 
 const LegSlaSchema = new Schema<LegSlaDoc>(
   {
+    policyId: optionalUuid,
     priority: { type: String, required: true },
     take: { type: LevelClockSchema, required: true },
     resolve: { type: LevelClockSchema, required: true },

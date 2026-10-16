@@ -13,7 +13,20 @@ export interface EscalationTicketDigest {
   readonly priority: EscalationTicketPriority;
 }
 
-/** What the escalations context asks of ticketing, which implements it: the digests of the tickets of a page of escalations, in one read. Unknown ids are left out. */
+/**
+ * What the level clocks need of the escalated ticket (ADR-0058 §8, ADR-0060 §4): its priority and the company in its contact snapshot, by id (`null`: none), which
+ * picks the SLA policy. Never shown: the clocks read it, a list never does.
+ */
+export interface EscalationTicketSlaFacts {
+  readonly priority: EscalationTicketPriority;
+  readonly companyId: string | null;
+}
+
+/**
+ * What the escalations context asks of ticketing, which implements it: the digests of the tickets of a page of escalations, in one read (unknown ids are left
+ * out), and the SLA facts of one ticket (`undefined` for an unknown one).
+ */
 export interface EscalationTicketDigests {
   digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>>;
+  slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined>;
 }

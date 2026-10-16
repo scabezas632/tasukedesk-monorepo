@@ -205,7 +205,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
 
     it('opens the escalation without clocks when the ticket priority read throws, and logs ids only', async () => {
       const broken = new FakeEscalationTicketDigests();
-      broken.digestsOf = () => Promise.reject(new Error('tickets store unavailable'));
+      broken.slaFactsOf = () => Promise.reject(new Error('tickets store unavailable'));
       deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: broken, logger, notices: new LevelSlaNotices(scheduler) }) };
       const id = await escalate();
       expect(current(id)).toBeNull();

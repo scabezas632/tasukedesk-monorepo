@@ -43,7 +43,7 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     });
   const helpDesk = (): DomainContext => ctxOf(HELPER);
   const specialist = (): DomainContext => ctxOf(SPECIALIST);
-  const terms = (takeMinutes = 30, resolveMinutes = 240, priority: LegSlaTerms['priority'] = 'URGENT'): LegSlaTerms => ({ priority, targets: { takeMinutes, resolveMinutes }, calendar: EVERY_MINUTE });
+  const terms = (takeMinutes = 30, resolveMinutes = 240, priority: LegSlaTerms['priority'] = 'URGENT'): LegSlaTerms => ({ policyId: null, priority, targets: { takeMinutes, resolveMinutes }, calendar: EVERY_MINUTE });
 
   beforeEach(() => {
     clock = new FakeClock(at(0));
@@ -64,8 +64,9 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
   });
 
   it('starts both clocks of the current leg when it reached its level, with the targets of its level and the ticket priority', () => {
-    const escalation = withClocks();
+    const escalation = withClocks({ ...terms(), policyId: '00000000-0000-7000-8000-00000000f0a1' });
     expect(escalation.levelSla).toEqual({
+      policyId: '00000000-0000-7000-8000-00000000f0a1', // ADR-0060: the policy the targets came from
       priority: 'URGENT',
       take: { targetMinutes: 30, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(30), breachedAt: null, metAt: null },
       resolve: { targetMinutes: 240, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(240), breachedAt: null, metAt: null },

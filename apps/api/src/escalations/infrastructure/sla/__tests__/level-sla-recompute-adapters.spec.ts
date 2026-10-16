@@ -6,8 +6,8 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { RECOMPUTE_LEVEL_SLA_DUE_TASK } from '../../../application/level-sla-tasks.js';
-import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../../../application/recompute-level-sla.js';
-import { LevelSlaCalendarHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from '../level-sla-recompute.handlers.js';
+import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from '../../../application/recompute-level-sla.js';
+import { LevelSlaCalendarHandler, LevelSlaCompanyHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from '../level-sla-recompute.handlers.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -70,6 +70,22 @@ describe('LevelSlaPriorityHandler (ADR-0059 §2: a priority change recalculates 
   it('fails for good on a payload outside its contract', async () => {
     const handler = new LevelSlaPriorityHandler({ execute: () => Promise.resolve({ recalculated: 0 }) } as unknown as RecalculateEscalationLevelSla);
     await expect(handler.handle(envelope('ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'SOON' }))).rejects.toBeInstanceOf(PermanentHandlerError);
+  });
+});
+
+describe('LevelSlaCompanyHandler (ADR-0060 §5: a company change of a ticket retargets its open escalations)', () => {
+  it('retargets the level clocks of the ticket, in the tenant of the event, under an inbox key of its own', async () => {
+    const calls: unknown[] = [];
+    const handler = new LevelSlaCompanyHandler({ execute: (command: unknown) => (calls.push(command), Promise.resolve({ retargeted: 1 })) } as unknown as RetargetEscalationLevelSlaForCompany);
+    expect(handler.consumer).toBe('escalations-level-sla-company');
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-company-changed']);
+    await handler.handle(envelope('ticketing.ticket-company-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: '00000000-0000-7000-8000-00000000c0a1' }));
+    expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, ticketId: TICKET }]);
+  });
+
+  it('fails for good on a payload outside its contract', async () => {
+    const handler = new LevelSlaCompanyHandler({ execute: () => Promise.resolve({ retargeted: 0 }) } as unknown as RetargetEscalationLevelSlaForCompany);
+    await expect(handler.handle(envelope('ticketing.ticket-company-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: 'acme' }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });
 

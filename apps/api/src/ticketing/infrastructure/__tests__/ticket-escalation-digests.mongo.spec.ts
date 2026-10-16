@@ -94,5 +94,18 @@ describe('TicketEscalationDigests', () => {
     const ticket = await open('Invoice');
 
     expect((await inTenant(OTHER_TENANT_ID, () => digests.digestsOf([ticket.id]))).size).toBe(0);
+    expect(await inTenant(OTHER_TENANT_ID, () => digests.slaFactsOf(ticket.id))).toBeUndefined();
+  });
+
+  it('answers the priority and the company of the snapshot of a ticket for its level clocks (ADR-0060), and nothing for an unknown one', async () => {
+    const ticket = await open('Invoice');
+    expect(await digests.slaFactsOf(ticket.id.toUpperCase())).toEqual({ priority: 'NORMAL', companyId: null });
+    const company = '00000000-0000-7000-8000-00000000c0a1';
+    const linked = (await repository.findById(ticket.id)).unwrap();
+    expectOk(linked.changeContactCompany(company, 'NEW', contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(await repository.save(linked));
+    expect(await digests.slaFactsOf(ticket.id)).toEqual({ priority: 'NORMAL', companyId: company });
+    expect(await digests.slaFactsOf('00000000-0000-7000-8000-0000000000ff')).toBeUndefined();
+    expect(await digests.slaFactsOf('not-an-id')).toBeUndefined();
   });
 });

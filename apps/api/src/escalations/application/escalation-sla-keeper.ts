@@ -4,14 +4,17 @@ import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 import type { Escalation } from '../domain/escalation.js';
 import { calendarWithHistory, lastCalendarChangeOf } from '../domain/level-sla.js';
 import type { LevelSlaPriority } from '../domain/level-sla.js';
-import type { EscalationTicketDigests } from './ports/escalation-ticket-digests.js';
+import type { EscalationTicketDigests, EscalationTicketSlaFacts } from './ports/escalation-ticket-digests.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
 import { markOf } from './level-sla-notices.js';
 import type { LevelSlaNotices } from './level-sla-notices.js';
 
 export interface EscalationSlaKeeperDeps {
   readonly terms: LevelSlaTermsDirectory;
-  /** Where the priority of the escalation's ticket is read (ADR-0058 §8: an escalation counts with the priority of its ticket). */
+  /**
+   * Where the priority and the company of the escalation's ticket are read (ADR-0058 §8: an escalation counts with the priority of its ticket; ADR-0060 §4: with
+   * the policy of its company).
+   */
   readonly tickets: EscalationTicketDigests;
   readonly logger: AppLogger;
   /** The at-risk and breach notices of the clocks (ADR-0058 §5, §6), moved in the same unit of work as the clocks. */
@@ -27,8 +30,9 @@ export const clockCalendarOf = (terms: LevelSlaTerms): ClockCalendar => calendar
  *
  * - The clocks of every leg are brought in line with the escalation at `ctx.now` (met, paused, resumed, stopped), each with the target it started with.
  * - A current leg without clocks gets them when it reached its level while the product's SLA is on, and the escalation was OPENED while it was on (ADR-0059
- *   §1, as a ticket created before the activation gets no clock: `openedAt >= enabledAt`). A redirect starts new clocks with the targets in force at the
- *   redirect (ADR-0059 §2), for the level of the new team and the ticket's priority now.
+ *   §1, as a ticket created before the activation gets no clock: `openedAt >= enabledAt`), with the policy of the ticket's company then (ADR-0060 §4). A
+ *   redirect starts new clocks with the targets in force at the redirect (ADR-0059 §2), for the level of the new team, the ticket's priority and the policy of
+ *   its company now.
  * - ADR-0058 §8: the clocks follow the product's SLA switch (`followLevelSlaSwitch`): while it is off they keep counting but give the queues no due key.
  * A product whose SLA cannot be read leaves the clocks as they are (the change of the escalation goes on); the next change brings them in line.
  */
@@ -45,7 +49,7 @@ export class EscalationSlaKeeper {
     const before = markOf(escalation);
     if (escalation.hasLevelSla) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
     const targets = priority === undefined ? undefined : terms.targetsFor(escalation.level, priority);
-    if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx);
+    if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ policyId: terms.policyId, priority, targets, calendar: clockCalendarOf(terms) }, ctx);
     escalation.followLevelSlaSwitch(terms.enabled);
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
   }
@@ -57,24 +61,48 @@ export class EscalationSlaKeeper {
    */
   private async readFor(escalation: Escalation, needsStart: boolean): Promise<{ terms: LevelSlaTerms; priority: LevelSlaPriority | undefined } | undefined> {
     try {
-      const terms = await this.termsOf(escalation);
+      const terms = await this.termsOf(escalation, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
       if (terms === undefined) return undefined;
       const starts = needsStart && terms.enabled && terms.enabledAt !== null && escalation.openedAt >= terms.enabledAt;
-      return { terms, priority: starts ? await this.priorityOf(escalation) : undefined };
+      const facts = starts ? await this.factsOf(escalation) : undefined;
+      if (facts === undefined) return { terms, priority: undefined };
+      // ADR-0060 §4: the clocks of the leg start with the policy of the ticket's company.
+      const ofCompany = facts.companyId === null ? terms : await this.termsOf(escalation, facts.companyId);
+      return ofCompany === undefined ? undefined : { terms: ofCompany, priority: facts.priority };
     } catch {
       this.deps.logger.warn('escalation_sla_unavailable', { escalationId: escalation.id, productId: escalation.productId });
       return undefined;
     }
   }
 
-  /** ADR-0059 §2: the ticket's priority changed to `priority`: the open clocks of the current leg take the targets in force now for it. `false` when nothing changed. */
+  /**
+   * ADR-0059 §2: the ticket's priority changed to `priority`: the open clocks of the current leg take the targets in force now for it, of the policy the ticket's
+   * company has now (ADR-0060). `false` when nothing changed.
+   */
   async recalculate(escalation: Escalation, priority: LevelSlaPriority, ctx: DomainContext): Promise<boolean> {
     if (!escalation.isOpen || escalation.levelSla === null) return false;
-    const terms = await this.termsOf(escalation);
+    const facts = await this.factsOf(escalation);
+    return this.retarget(escalation, priority, facts?.companyId ?? null, ctx);
+  }
+
+  /**
+   * ADR-0060 §5: the company of the escalation's ticket changed: the open clocks of the current leg take the policy of the company it has now (the default one
+   * without company), for its level and the ticket's priority, keeping their elapsed time. `false` when nothing changed (the same policy and priority: a
+   * redelivered event), or the ticket cannot be read.
+   */
+  async retargetForCompany(escalation: Escalation, ctx: DomainContext): Promise<boolean> {
+    if (!escalation.isOpen || escalation.levelSla === null) return false;
+    const facts = await this.factsOf(escalation);
+    if (facts === undefined) return false;
+    return this.retarget(escalation, facts.priority, facts.companyId, ctx);
+  }
+
+  private async retarget(escalation: Escalation, priority: LevelSlaPriority, companyId: string | null, ctx: DomainContext): Promise<boolean> {
+    const terms = await this.termsOf(escalation, companyId);
     const targets = terms?.targetsFor(escalation.level, priority);
     if (terms === undefined || targets === undefined) return false;
     const before = markOf(escalation);
-    if (!escalation.recalculateLevelSla({ priority, targets, calendar: clockCalendarOf(terms) }, ctx)) return false;
+    if (!escalation.recalculateLevelSla({ policyId: terms.policyId, priority, targets, calendar: clockCalendarOf(terms) }, ctx)) return false;
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
     return true;
   }
@@ -88,17 +116,17 @@ export class EscalationSlaKeeper {
     return true;
   }
 
-  /** The priority of the escalation's ticket (the first one: one in the pilot, ADR-0055 §8); `undefined` when ticketing does not answer it. */
-  private async priorityOf(escalation: Escalation): Promise<LevelSlaPriority | undefined> {
+  /** The priority and the company of the escalation's ticket (the first one: one in the pilot, ADR-0055 §8); `undefined` when ticketing does not answer them. */
+  private async factsOf(escalation: Escalation): Promise<EscalationTicketSlaFacts | undefined> {
     const [ticketId] = escalation.ticketIds;
     if (ticketId === undefined) return undefined;
-    const digest = (await this.deps.tickets.digestsOf([ticketId])).get(ticketId);
-    if (digest === undefined) this.deps.logger.warn('escalation_sla_priority_missing', { escalationId: escalation.id, ticketId });
-    return digest?.priority;
+    const facts = await this.deps.tickets.slaFactsOf(ticketId);
+    if (facts === undefined) this.deps.logger.warn('escalation_sla_priority_missing', { escalationId: escalation.id, ticketId });
+    return facts;
   }
 
-  private async termsOf(escalation: Escalation): Promise<LevelSlaTerms | undefined> {
-    const terms = await this.deps.terms.termsOf(escalation.productId);
+  private async termsOf(escalation: Escalation, companyId: string | null): Promise<LevelSlaTerms | undefined> {
+    const terms = await this.deps.terms.termsOf(escalation.productId, companyId);
     if (terms.isSome()) return terms.unwrap();
     // The product of an escalation exists, so this is a broken directory. The change goes on: the clocks stay as they are until the next change.
     this.deps.logger.warn('escalation_sla_terms_missing', { escalationId: escalation.id, productId: escalation.productId });

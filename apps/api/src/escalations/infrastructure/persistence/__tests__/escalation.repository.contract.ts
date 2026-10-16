@@ -64,11 +64,11 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
     it('persists and reloads the level clocks of every leg (ADR-0058 §6)', async () => {
       const escalation = anEscalation();
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
-      escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
+      escalation.startLevelSla({ policyId: '00000000-0000-7000-8000-00000000f0a1', priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
       expectOk(escalation.take(ctxOf(SPECIALIST)));
       expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
       escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
-      escalation.startLevelSla({ priority: 'HIGH', targets: { takeMinutes: 60, resolveMinutes: 480 }, calendar }, ctxOf(SPECIALIST));
+      escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 60, resolveMinutes: 480 }, calendar }, ctxOf(SPECIALIST));
       // the due stretches of its notices (moved on by priority changes) are kept too
       const snapshot = escalation.toSnapshot();
       const last = snapshot.legs[1];
@@ -83,7 +83,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
 
     it('finds the ids of the escalations of a product whose level clocks run since before an instant, in id order after a cursor (ADR-0059 §3)', async () => {
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
-      const legTerms = { priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar };
+      const legTerms = { policyId: null, priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar };
       const withClocks = async (act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
         const escalation = anEscalation();
         escalation.startLevelSla(legTerms, ctxOf(HELPER));
@@ -198,7 +198,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       /** Opened at the same instant: a clock to take of `takeMinutes` is due that many minutes after the opening. */
       const withTake = (takeMinutes: number, ticketId = TICKET): Escalation => {
         const escalation = anEscalation(ticketId);
-        escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+        escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
         return escalation;
       };
       /** In the order of opening (UUIDv7): two clocks due at the same instant, rows without a running clock among them, one suspended (the SLA off). */
@@ -272,7 +272,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
     it('finds the open escalations of a product with clocks that do not follow the switch, in id order after a cursor', async () => {
       const withClocks = (act: (escalation: Escalation) => void = () => undefined): Escalation => {
         const escalation = anEscalation();
-        escalation.startLevelSla({ priority: 'NORMAL', targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+        escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
         act(escalation);
         return escalation;
       };

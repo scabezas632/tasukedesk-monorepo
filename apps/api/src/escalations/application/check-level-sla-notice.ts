@@ -50,7 +50,7 @@ export class CheckLevelSlaNotice {
     const escalation = found.unwrap();
     const sla = escalation.levelSla;
     if (!escalation.isOpen || escalation.legIndex !== notice.leg || sla === null) return STALE;
-    const terms = await this.deps.terms.termsOf(escalation.productId);
+    const terms = await this.deps.terms.termsOf(escalation.productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
     // The product of an escalation exists: a directory that cannot read it is a fault, and the task is retried.
     if (terms.isNone()) throw new Error(`The SLA of the product of the escalation ${escalation.id} cannot be read`);
     if (!terms.unwrap().enabled) return STALE;

@@ -77,6 +77,33 @@ export class RecalculateEscalationLevelSla {
   }
 }
 
+export interface RetargetEscalationLevelSlaForCompanyCommand {
+  readonly tenantId: TenantId;
+  readonly ticketId: string;
+}
+
+/**
+ * ADR-0060 §5: the company of a ticket changed (ADR-0041), so the level clocks of the current leg of its OPEN escalations take the policy of the company the
+ * ticket has NOW (read from ticketing, so a late or repeated event never applies an older company), for its level and the ticket's priority, keeping the time
+ * they counted. Run by the consumer of `ticketing.ticket-company-changed`, after the change committed. Each escalation is its own unit of work. Idempotent:
+ * clocks that already have that policy and priority do not change.
+ */
+export class RetargetEscalationLevelSlaForCompany {
+  constructor(private readonly deps: RecalculateEscalationLevelSlaDeps) {}
+
+  async execute(command: RetargetEscalationLevelSlaForCompanyCommand): Promise<{ retargeted: number }> {
+    const ticketId = canonicalUuid(command.ticketId);
+    if (ticketId === undefined) return { retargeted: 0 };
+    const open = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => escalation.isOpen && escalation.levelSla !== null);
+    let retargeted = 0;
+    for (const { id } of open) {
+      const changed = await changeEscalation(this.deps, command.tenantId, 'escalation-sla-company', id, (escalation, ctx) => this.deps.keeper.retargetForCompany(escalation, ctx));
+      if (changed) retargeted += 1;
+    }
+    return { retargeted };
+  }
+}
+
 export interface RecomputeLevelSlaDueInstantsCommand {
   readonly tenantId: TenantId;
   readonly productId: string;
@@ -126,7 +153,7 @@ export class RecomputeLevelSlaDueInstants {
 
   /** Idempotent: an escalation that follows the switch already is not answered by the store again. The switch moves no clock, so no notice moves. */
   private async switchAll(command: RecomputeLevelSlaDueInstantsCommand): Promise<number> {
-    const found = await this.deps.terms.termsOf(command.productId);
+    const found = await this.deps.terms.termsOf(command.productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
     if (found.isNone()) return 0;
     const { enabled } = found.unwrap();
     let switched = 0;
@@ -143,7 +170,7 @@ export class RecomputeLevelSlaDueInstants {
   }
 
   private async termsWithChange(productId: string): Promise<LevelSlaTerms | undefined> {
-    const found = await this.deps.terms.termsOf(productId);
+    const found = await this.deps.terms.termsOf(productId, null);
     return found.isSome() && lastCalendarChangeOf(found.unwrap().calendarHistory) !== null ? found.unwrap() : undefined;
   }
 

@@ -37,6 +37,8 @@ export interface LevelSlaTargets {
 
 /** What the clocks of a leg start with: the priority of the ticket, the targets in force now for the level of the leg and that priority, the product's calendar. */
 export interface LegSlaTerms {
+  /** ADR-0060: the policy the targets come from (the one of the ticket's company when the leg starts); `null` when the caller does not know one. */
+  readonly policyId: string | null;
   readonly priority: LevelSlaPriority;
   readonly targets: LevelSlaTargets;
   readonly calendar: ClockCalendar;
@@ -47,6 +49,11 @@ export interface LegSlaTerms {
  * target it started with (ADR-0059 §2), so the clocks of every leg stay on it for the reports by level, stopped once the leg ends.
  */
 export interface LegSlaSnapshot {
+  /**
+   * ADR-0060: the policy the targets were taken from: the one of the ticket's company when the leg started, or when a priority or company change retargeted it.
+   * Kept when the policy is deleted later (§8.8). `null` for clocks stored before ADR-0060.
+   */
+  readonly policyId: string | null;
   /** The priority of the ticket the targets were taken for. */
   readonly priority: LevelSlaPriority;
   readonly take: SlaClockSnapshot;
@@ -74,6 +81,7 @@ export function lastCalendarChangeOf(history: readonly CalendarPeriod[]): Date |
 /** Both clocks of a leg that reached its level at `from`, with nothing elapsed yet. */
 export function startedLegSla(from: Date, terms: LegSlaTerms): LegSlaSnapshot {
   return {
+    policyId: terms.policyId,
     priority: terms.priority,
     take: startedClock(from, terms.targets.takeMinutes, terms.calendar),
     resolve: startedClock(from, terms.targets.resolveMinutes, terms.calendar),
@@ -123,7 +131,8 @@ export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, cale
 }
 
 /**
- * ADR-0059 §2: the priority of the ticket changed, so the clocks of the current leg take `terms` (the targets in force now for the new priority), counted from
+ * ADR-0059 §2 (and ADR-0060 §5: the company of the ticket changed): the clocks of the current leg take `terms` (the targets in force now for the priority and
+ * the policy of the ticket's company), counted from
  * their start: the elapsed time does not change, and each stays running, paused or stopped. A met clock keeps its target.
  */
 export function retargetedLegSla(sla: LegSlaSnapshot, terms: LegSlaTerms, now: Date): LegSlaSnapshot {
@@ -137,7 +146,7 @@ export function retargetedLegSla(sla: LegSlaSnapshot, terms: LegSlaTerms, now: D
     const next = (alert: LevelSlaAlert): number => (inZone(alert, used, before.targetMinutes) && !inZone(alert, used, after.targetMinutes) ? rounds[alert] + 1 : rounds[alert]);
     return { AT_RISK: next(LevelSlaAlert.AT_RISK), BREACHED: next(LevelSlaAlert.BREACHED) };
   };
-  return { priority: terms.priority, take, resolve, rounds: { TAKE: roundsOf(LevelClock.TAKE, sla.take, take), RESOLVE: roundsOf(LevelClock.RESOLVE, sla.resolve, resolve) } };
+  return { policyId: terms.policyId, priority: terms.priority, take, resolve, rounds: { TAKE: roundsOf(LevelClock.TAKE, sla.take, take), RESOLVE: roundsOf(LevelClock.RESOLVE, sla.resolve, resolve) } };
 }
 
 /** Whether a clock that counted `used` minutes of `targetMinutes` is in the zone of a notice: at risk with a quarter or less left (breached included), breached. */
@@ -193,5 +202,5 @@ export function copyLegSla(sla: LegSlaSnapshot | null): LegSlaSnapshot | null {
   if (sla === null) return null;
   const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
   const clock = (c: SlaClockSnapshot): SlaClockSnapshot => ({ ...c, since: new Date(c.since), dueAt: date(c.dueAt), breachedAt: date(c.breachedAt), metAt: date(c.metAt) });
-  return { priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve), rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
+  return { policyId: sla.policyId, priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve), rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
 }

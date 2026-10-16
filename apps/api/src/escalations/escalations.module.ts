@@ -18,18 +18,18 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { ESCALATION_TEAM_DIRECTORY, PRODUCT_SLA_READER } from '../products/products.tokens.js';
+import { ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER } from '../products/products.tokens.js';
 import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
 import { LevelSlaNotices } from './application/level-sla-notices.js';
 import { LevelSlaViews } from './application/level-sla-views.js';
 import { LevelSlaNoticeTaskHandler } from './infrastructure/sla/level-sla-notice.task-handler.js';
-import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
+import type { ProductPolicySlaReader } from '../products/application/ports/product-sla.reader.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
-import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from './application/recompute-level-sla.js';
+import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from './application/recompute-level-sla.js';
 import type { LevelSlaTermsDirectory } from './application/ports/level-sla-terms.directory.js';
 import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
-import { LevelSlaCalendarHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from './infrastructure/sla/level-sla-recompute.handlers.js';
+import { LevelSlaCalendarHandler, LevelSlaCompanyHandler, LevelSlaPriorityHandler, RecomputeLevelSlaDueTaskHandler } from './infrastructure/sla/level-sla-recompute.handlers.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
@@ -74,6 +74,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(RecalculateEscalationLevelSla) private readonly recalculate: RecalculateEscalationLevelSla,
+    @Inject(RetargetEscalationLevelSlaForCompany) private readonly retargetForCompany: RetargetEscalationLevelSlaForCompany,
     @Inject(RecomputeLevelSlaDueInstants) private readonly recompute: RecomputeLevelSlaDueInstants,
     @Inject(CheckLevelSlaNotice) private readonly checkNotice: CheckLevelSlaNotice,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -83,6 +84,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new EscalationNotificationsHandler(this.notify, this.teams));
     // ADR-0059 §2, §3: a priority change of a ticket and a change of a product's calendar reach the level clocks of the escalations (ADR-0058 §6).
     this.registry.register(new LevelSlaPriorityHandler(this.recalculate));
+    // ADR-0060 §5: so does a change of the ticket's company (the policy of the new company).
+    this.registry.register(new LevelSlaCompanyHandler(this.retargetForCompany));
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
     // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks.
@@ -108,7 +111,7 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
       useFactory: (ticketModel: Model<TicketDoc>, tenants: TenantContext): EscalationTicketDigests => new TicketEscalationDigests(new TenantScopedCollection(ticketModel, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
-    { provide: LEVEL_SLA_TERMS, useFactory: (slas: ProductSlaReader): LevelSlaTermsDirectory => new ProductLevelSlaTermsDirectory(slas), inject: [PRODUCT_SLA_READER] },
+    { provide: LEVEL_SLA_TERMS, useFactory: (slas: ProductPolicySlaReader): LevelSlaTermsDirectory => new ProductLevelSlaTermsDirectory(slas), inject: [PRODUCT_POLICY_SLA_READER] },
     {
       provide: EscalationSlaKeeper,
       useFactory: (terms: LevelSlaTermsDirectory, tickets: EscalationTicketDigests, scheduler: Scheduler) =>
@@ -138,6 +141,11 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     {
       provide: RecalculateEscalationLevelSla,
       useFactory: (escalations: EscalationRepository, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RecalculateEscalationLevelSla({ escalations, keeper, unitOfWork, contexts }),
+      inject: [ESCALATION_REPOSITORY, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RetargetEscalationLevelSlaForCompany,
+      useFactory: (escalations: EscalationRepository, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RetargetEscalationLevelSlaForCompany({ escalations, keeper, unitOfWork, contexts }),
       inject: [ESCALATION_REPOSITORY, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {

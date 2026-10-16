@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn } from '../../../../test/fakes/fake-escalation-ports.js';
+import { DEFAULT_LEVEL_SLA_POLICY, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -18,7 +18,7 @@ import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaNotices } from '../level-sla-notices.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
-import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../recompute-level-sla.js';
+import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from '../recompute-level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -193,5 +193,71 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
       const result = await new RecomputeLevelSlaDueInstants({ escalations, terms: moving, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts, logger }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
       expect(result.complete).toBe(false);
     });
+  });
+});
+
+/**
+ * ADR-0060 §4, §5: the level clocks of a leg take the policy of the company of the escalated ticket when the leg starts, a priority change takes the policy that
+ * company has now, and a change of the ticket's company retargets the current leg of its open escalations (the consumer of `ticketing.ticket-company-changed`).
+ */
+describe('the level clocks and the SLA policy of the ticket company (ADR-0060)', () => {
+  const COMPANY = '00000000-0000-7000-8000-00000000c0a1';
+  const PREMIUM = '00000000-0000-7000-8000-00000000f0a1';
+  const premiumTargets = { URGENT: { takeMinutes: 10, resolveMinutes: 60 }, HIGH: { takeMinutes: 20, resolveMinutes: 90 }, NORMAL: { takeMinutes: 60, resolveMinutes: 300 }, LOW: { takeMinutes: 120, resolveMinutes: 600 } };
+  let clock: FakeClock;
+  let contexts: DefaultDomainContextFactory;
+  let escalations: InMemoryEscalationRepository;
+  let terms: FakeLevelSlaTermsDirectory;
+  let digests: FakeEscalationTicketDigests;
+  let keeper: EscalationSlaKeeper;
+  const agentCtx = (): DomainContext =>
+    contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: HELPER, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
+
+  beforeEach(() => {
+    clock = new FakeClock(at('2026-10-15T09:00:00Z'));
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    escalations = new InMemoryEscalationRepository();
+    terms = new FakeLevelSlaTermsDirectory();
+    terms.configure(PRODUCT, levelSlaOn()); // the default policy: NORMAL 240 / 1080
+    terms.configureCompany(PRODUCT, COMPANY, levelSlaOn({ policyId: PREMIUM, targets: premiumTargets }));
+    digests = new FakeEscalationTicketDigests();
+    digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'NORMAL' });
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+  });
+  const anEscalation = async (): Promise<string> => {
+    const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday' }, agentCtx()));
+    await keeper.follow(escalation, agentCtx());
+    expectOk(await escalations.save(escalation));
+    return escalation.id;
+  };
+  const slaOf = async (id: string): Promise<LegSlaSnapshot | null> => (await escalations.findById(id)).unwrap().levelSla;
+  const deps = () => ({ escalations, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts });
+
+  it('starts the clocks of a leg with the policy of the company of the ticket, and with the default policy without one (§4)', async () => {
+    const without = await anEscalation();
+    expect(await slaOf(without)).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, take: { targetMinutes: 240 }, resolve: { targetMinutes: 1080 } });
+    digests.setCompany(TICKET, COMPANY);
+    const ofCompany = await anEscalation();
+    expect(await slaOf(ofCompany)).toMatchObject({ policyId: PREMIUM, take: { targetMinutes: 60 }, resolve: { targetMinutes: 300 } });
+  });
+
+  it('recalculates a priority change with the policy the company of the ticket has now', async () => {
+    const id = await anEscalation();
+    digests.setCompany(TICKET, COMPANY); // linked since the leg started
+    expect(await new RecalculateEscalationLevelSla(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, priority: 'URGENT' })).toEqual({ recalculated: 1 });
+    expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'URGENT', take: { targetMinutes: 10 }, resolve: { targetMinutes: 60 } });
+  });
+
+  it('retargets the current leg of the open escalations of a ticket whose company changed, keeping the elapsed time, once (§5)', async () => {
+    const id = await anEscalation();
+    clock.advance({ minutes: 20 });
+    digests.setCompany(TICKET, COMPANY);
+    const retarget = () => new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET });
+    expect(await retarget()).toEqual({ retargeted: 1 });
+    expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'NORMAL', take: { targetMinutes: 60, elapsedMinutes: 20, dueAt: at('2026-10-15T10:00:00Z') }, resolve: { targetMinutes: 300 } });
+    expect(await retarget()).toEqual({ retargeted: 0 }); // a redelivered event changes nothing
+    digests.setCompany(TICKET, null); // unlinked: the default policy
+    expect(await retarget()).toEqual({ retargeted: 1 });
+    expect(await slaOf(id)).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, take: { targetMinutes: 240 } });
   });
 });

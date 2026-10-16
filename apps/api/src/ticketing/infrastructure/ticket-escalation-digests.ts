@@ -1,4 +1,4 @@
-import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketPriority } from '../../escalations/application/ports/escalation-ticket-digests.js';
+import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketPriority, EscalationTicketSlaFacts } from '../../escalations/application/ports/escalation-ticket-digests.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -27,5 +27,15 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
         return [[id, { id, number: doc.number, subject: doc.pii?.subject ?? null, excerpt: doc.pii?.excerpt ?? '', priority: doc.priority as EscalationTicketPriority }] as const];
       }),
     );
+  }
+
+  /** ADR-0060: the priority and the company of the snapshot of one ticket, for the level clocks of its escalations; never the contact itself. */
+  async slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return undefined;
+    const [doc] = await this.tickets.find({ _id: toBinary(id) }, { projection: { priority: 1, 'contact.companyId': 1 } });
+    if (doc === undefined) return undefined;
+    const companyId = doc.contact.companyId;
+    return { priority: doc.priority as EscalationTicketPriority, companyId: companyId === null ? null : fromBinary(companyId) };
   }
 }

@@ -8,10 +8,11 @@ import type { Scheduler } from '../../../shared/application/scheduler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { RECOMPUTE_LEVEL_SLA_DUE_TASK, recomputeLevelSlaDueFollowUpOf, recomputeLevelSlaDueTaskOf } from '../../application/level-sla-tasks.js';
-import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants } from '../../application/recompute-level-sla.js';
+import type { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from '../../application/recompute-level-sla.js';
 
 const SLA_CONFIGURED = 'products.sla-configured';
 const PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
+const COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 
 /**
  * ADR-0059 §3 for the level clocks: `products.sla-configured` schedules the recompute of the product's running level clocks, the escalations' own task (ticketing
@@ -49,6 +50,25 @@ export class LevelSlaPriorityHandler implements EventHandler {
     const parsed = ticketingEventSchemas[PRIORITY_CHANGED].safeParse(event.payload);
     if (!parsed.success) throw new PermanentHandlerError(`The payload of ${PRIORITY_CHANGED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
     await this.recalculate.execute({ tenantId: event.tenantId, ticketId: parsed.data.ticketId, priority: parsed.data.to });
+  }
+}
+
+/**
+ * ADR-0060 §5: `ticketing.ticket-company-changed`, read from the outbox once the change committed, retargets the level clocks of the ticket's open escalations with
+ * the policy of the company the ticket has now. Idempotent twice over: the inbox drops a redelivery, and clocks that already have that policy do not change. A
+ * conflict with another change of an escalation is retried by the dispatcher.
+ */
+export class LevelSlaCompanyHandler implements EventHandler {
+  /** Part of the inbox key. Never rename it. */
+  readonly consumer = 'escalations-level-sla-company';
+  readonly eventTypes = [COMPANY_CHANGED] as const;
+
+  constructor(private readonly retarget: RetargetEscalationLevelSlaForCompany) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    const parsed = ticketingEventSchemas[COMPANY_CHANGED].safeParse(event.payload);
+    if (!parsed.success) throw new PermanentHandlerError(`The payload of ${COMPANY_CHANGED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+    await this.retarget.execute({ tenantId: event.tenantId, ticketId: parsed.data.ticketId });
   }
 }
 

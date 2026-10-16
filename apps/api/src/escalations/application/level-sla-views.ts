@@ -46,7 +46,7 @@ export class LevelSlaViews {
         continue;
       }
       if (!calendars.has(row.productId)) {
-        const terms = await this.deps.terms.termsOf(row.productId);
+        const terms = await this.deps.terms.termsOf(row.productId, null);
         calendars.set(row.productId, terms.isSome() && terms.unwrap().enabled ? clockCalendarOf(terms.unwrap()) : null);
       }
       const calendar = calendars.get(row.productId) ?? null;

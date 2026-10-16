@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProductSla, ProductSlaReader } from '../../../../products/application/ports/product-sla.reader.js';
+import type { PolicySla, ProductPolicySlaReader } from '../../../../products/application/ports/product-sla.reader.js';
 import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { None, Some } from '../../../../shared/kernel/result.js';
 import type { Option } from '../../../../shared/kernel/result.js';
@@ -8,8 +8,11 @@ import { ProductLevelSlaTermsDirectory } from '../product-level-sla-terms.direct
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const calendar = BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: [{ start: '09:00', end: '18:00' }] } }).unwrap();
 const targets = (take: number) => ({ URGENT: { takeMinutes: take, resolveMinutes: 100 }, HIGH: { takeMinutes: take + 1, resolveMinutes: 101 }, NORMAL: { takeMinutes: take + 2, resolveMinutes: 102 }, LOW: { takeMinutes: take + 3, resolveMinutes: 103 } });
-const SLA: ProductSla = {
+const COMPANY = '00000000-0000-7000-8000-00000000c0a1';
+const SLA: PolicySla = {
   productId: PRODUCT,
+  policyId: '00000000-0000-7000-8000-00000000f0a1',
+  policyName: 'Premium',
   enabled: true,
   enabledAt: new Date('2026-01-01T00:00:00.000Z'),
   pauseOnHold: false,
@@ -20,18 +23,23 @@ const SLA: ProductSla = {
   levelTargets: [{ level: 3, targets: targets(50) }],
 };
 
-const reader = (sla: ProductSla | undefined): ProductSlaReader => ({ slaOf: (): Promise<Option<ProductSla>> => Promise.resolve(sla === undefined ? None : Some(sla)) });
+/** A products reader that answers `sla` and records the company of each question. */
+const reader = (sla: PolicySla | undefined, asked: Array<string | null> = []): ProductPolicySlaReader => ({
+  slaFor: (_productId: string, companyId: string | null): Promise<Option<PolicySla>> => (asked.push(companyId), Promise.resolve(sla === undefined ? None : Some(sla))),
+});
 
-describe('ProductLevelSlaTermsDirectory (ADR-0058 §6)', () => {
-  it('reads the product SLA in the terms of the level clocks: the row of a level, else the default; none for the help desk', async () => {
-    const terms = (await new ProductLevelSlaTermsDirectory(reader(SLA)).termsOf(PRODUCT)).unwrap();
-    expect(terms).toMatchObject({ enabled: true, enabledAt: SLA.enabledAt, calendar, calendarHistory: SLA.calendarHistory });
+describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
+  it('reads the SLA of the policy of the company in the terms of the level clocks: the row of a level, else the default; none for the help desk', async () => {
+    const asked: Array<string | null> = [];
+    const terms = (await new ProductLevelSlaTermsDirectory(reader(SLA, asked)).termsOf(PRODUCT, COMPANY)).unwrap();
+    expect(asked).toEqual([COMPANY]);
+    expect(terms).toMatchObject({ policyId: SLA.policyId, enabled: true, enabledAt: SLA.enabledAt, calendar, calendarHistory: SLA.calendarHistory });
     expect(terms.targetsFor(2, 'HIGH')).toEqual({ takeMinutes: 11, resolveMinutes: 101 });
     expect(terms.targetsFor(3, 'LOW')).toEqual({ takeMinutes: 53, resolveMinutes: 103 });
     expect(terms.targetsFor(1, 'URGENT')).toBeUndefined();
   });
 
   it('answers None for a product that does not exist', async () => {
-    expect((await new ProductLevelSlaTermsDirectory(reader(undefined)).termsOf(PRODUCT)).isNone()).toBe(true);
+    expect((await new ProductLevelSlaTermsDirectory(reader(undefined)).termsOf(PRODUCT, null)).isNone()).toBe(true);
   });
 });
