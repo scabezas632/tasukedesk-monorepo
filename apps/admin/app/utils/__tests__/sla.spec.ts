@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProductSla } from '@tasuke/sdk';
 import { SLA_VALIDATION_PROBLEM_BODY } from '../../../server/__tests__/support/sla-validation-problem';
-import { addHoliday, durationOf, minutesOf, nextInterval, nextLevel, saveSla, slaForm, slaRefusal, slaRequest } from '../sla';
+import { addHoliday, durationOf, minutesOf, nextInterval, nextLevel, saveSla, slaForm, slaRefusal, slaRequest, targetsForm, targetsRequest } from '../sla';
 
 const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: 422, data: { data: { code, ...extra } } });
 
@@ -114,6 +114,29 @@ describe('the SLA form of a product', () => {
     const form = slaForm(SLA);
     form.calendar.timeZone = '';
     expect(slaRequest(form)).toEqual({ ok: false, errors: { timeZone: 'config.sla.timeZoneRequired' } });
+  });
+});
+
+describe('the targets of a policy (ADR-0060)', () => {
+  const targets = { customerTargets: SLA.customerTargets, defaultLevelTargets: SLA.defaultLevelTargets, levelTargets: SLA.levelTargets };
+
+  it('turns the targets the API reads into fields and back into the same targets', () => {
+    const form = targetsForm(targets);
+    expect(form.customerTargets.URGENT.firstResponse).toEqual({ hours: '1', minutes: '0' });
+    expect(form.levelTargets).toEqual([expect.objectContaining({ level: '3' })]);
+    expect(targetsRequest(form)).toEqual({ ok: true, targets });
+  });
+
+  it('names each target that is not whole minutes and each level below 2, sending nothing', () => {
+    const form = targetsForm(targets);
+    form.customerTargets.HIGH.resolution = { hours: '', minutes: '' };
+    form.levelTargets[0]!.level = '1';
+    expect(targetsRequest(form)).toEqual({ ok: false, errors: { 'customerTargets.HIGH.resolution': 'config.sla.durationInvalid', 'levelTargets.0.level': 'config.sla.levelInvalid' } });
+  });
+
+  it('builds the same targets the whole SLA form sends', () => {
+    const result = slaRequest(slaForm(SLA));
+    expect(result.ok && { customerTargets: result.request.customerTargets, defaultLevelTargets: result.request.defaultLevelTargets, levelTargets: result.request.levelTargets }).toEqual(targets);
   });
 });
 

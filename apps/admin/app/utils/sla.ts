@@ -60,10 +60,24 @@ const levelTargetsInput = (targets: ProductSla['defaultLevelTargets']): LevelTar
   return { URGENT: row('URGENT'), HIGH: row('HIGH'), NORMAL: row('NORMAL'), LOW: row('LOW') };
 };
 
+/** The targets of an SLA policy (ADR-0060 §2): the customer's per priority and the escalation levels'. The default policy's are also those of `GET /v1/products/:id/sla`. */
+export type SlaTargets = Pick<ProductSla, 'customerTargets' | 'defaultLevelTargets' | 'levelTargets'>;
+/** The targets as the form holds them: text fields of hours and minutes. */
+export type TargetsForm = Pick<SlaForm, 'customerTargets' | 'defaultLevelTargets' | 'levelTargets'>;
+
+/** The fields of some targets the API read: a fresh copy, so editing them never changes the answer they came from. */
+export function targetsForm(targets: SlaTargets): TargetsForm {
+  const customer = (priority: SlaPriority) => ({ firstResponse: durationOf(targets.customerTargets[priority].firstResponseMinutes), resolution: durationOf(targets.customerTargets[priority].resolutionMinutes) });
+  return {
+    customerTargets: { URGENT: customer('URGENT'), HIGH: customer('HIGH'), NORMAL: customer('NORMAL'), LOW: customer('LOW') },
+    defaultLevelTargets: levelTargetsInput(targets.defaultLevelTargets),
+    levelTargets: targets.levelTargets.map((row) => ({ level: String(row.level), targets: levelTargetsInput(row.targets) })),
+  };
+}
+
 /** The form of an SLA the API read: a fresh copy, so editing it never changes the answer it came from. */
 export function slaForm(sla: ProductSla): SlaForm {
   const day = (weekday: Weekday): IntervalInput[] => sla.calendar.weeklySchedule[weekday].map(({ start, end }) => ({ start, end }));
-  const customer = (priority: SlaPriority) => ({ firstResponse: durationOf(sla.customerTargets[priority].firstResponseMinutes), resolution: durationOf(sla.customerTargets[priority].resolutionMinutes) });
   return {
     enabled: sla.enabled,
     pauseOnHold: sla.pauseOnHold,
@@ -72,9 +86,7 @@ export function slaForm(sla: ProductSla): SlaForm {
       weeklySchedule: { MONDAY: day('MONDAY'), TUESDAY: day('TUESDAY'), WEDNESDAY: day('WEDNESDAY'), THURSDAY: day('THURSDAY'), FRIDAY: day('FRIDAY'), SATURDAY: day('SATURDAY'), SUNDAY: day('SUNDAY') },
       holidays: [...sla.calendar.holidays],
     },
-    customerTargets: { URGENT: customer('URGENT'), HIGH: customer('HIGH'), NORMAL: customer('NORMAL'), LOW: customer('LOW') },
-    defaultLevelTargets: levelTargetsInput(sla.defaultLevelTargets),
-    levelTargets: sla.levelTargets.map((row) => ({ level: String(row.level), targets: levelTargetsInput(row.targets) })),
+    ...targetsForm(sla),
   };
 }
 
@@ -124,9 +136,8 @@ export type SlaErrors = Readonly<Record<string, string>>;
 
 const TIME = /^\d{2}:\d{2}$/;
 
-/** The request that replaces the whole SLA, or the fields whose shape the API would refuse. Every weekday is sent; a closed one is an empty list. */
-export function slaRequest(form: SlaForm): { readonly ok: true; readonly request: UpdateProductSlaRequest } | { readonly ok: false; readonly errors: SlaErrors } {
-  const errors: Record<string, string> = {};
+/** The targets of the fields, adding to `errors` (an i18n key per field) every value whose shape the API would refuse. */
+function targetsOf(form: TargetsForm, errors: Record<string, string>): SlaTargets {
   const minutes = (path: string, duration: DurationInput): number => {
     const value = minutesOf(duration);
     if (value === undefined) errors[path] = 'config.sla.durationInvalid';
@@ -140,6 +151,28 @@ export function slaRequest(form: SlaForm): { readonly ok: true; readonly request
     firstResponseMinutes: minutes(`customerTargets.${priority}.firstResponse`, form.customerTargets[priority].firstResponse),
     resolutionMinutes: minutes(`customerTargets.${priority}.resolution`, form.customerTargets[priority].resolution),
   });
+  return {
+    customerTargets: { URGENT: customer('URGENT'), HIGH: customer('HIGH'), NORMAL: customer('NORMAL'), LOW: customer('LOW') },
+    defaultLevelTargets: levelTargets('defaultLevelTargets', form.defaultLevelTargets),
+    levelTargets: form.levelTargets.map((row, index) => {
+      const typed = row.level.trim();
+      const level = WHOLE.test(typed) ? Number(typed) : Number.NaN;
+      if (!(level >= 2)) errors[`levelTargets.${String(index)}.level`] = 'config.sla.levelInvalid';
+      return { level, targets: levelTargets(`levelTargets.${String(index)}`, row.targets) };
+    }),
+  };
+}
+
+/** The targets of a policy form, or the fields whose shape the API would refuse. */
+export function targetsRequest(form: TargetsForm): { readonly ok: true; readonly targets: SlaTargets } | { readonly ok: false; readonly errors: SlaErrors } {
+  const errors: Record<string, string> = {};
+  const targets = targetsOf(form, errors);
+  return Object.keys(errors).length === 0 ? { ok: true, targets } : { ok: false, errors };
+}
+
+/** The request that replaces the whole SLA, or the fields whose shape the API would refuse. Every weekday is sent; a closed one is an empty list. */
+export function slaRequest(form: SlaForm): { readonly ok: true; readonly request: UpdateProductSlaRequest } | { readonly ok: false; readonly errors: SlaErrors } {
+  const errors: Record<string, string> = {};
   const day = (weekday: Weekday) => {
     const intervals = form.calendar.weeklySchedule[weekday].map(({ start, end }) => ({ start: start.trim(), end: end.trim() }));
     if (intervals.some(({ start, end }) => !TIME.test(start) || !TIME.test(end))) errors[`weeklySchedule.${weekday}`] = 'config.sla.timeInvalid';
@@ -156,14 +189,7 @@ export function slaRequest(form: SlaForm): { readonly ok: true; readonly request
       weeklySchedule: { MONDAY: day('MONDAY'), TUESDAY: day('TUESDAY'), WEDNESDAY: day('WEDNESDAY'), THURSDAY: day('THURSDAY'), FRIDAY: day('FRIDAY'), SATURDAY: day('SATURDAY'), SUNDAY: day('SUNDAY') },
       holidays: [...form.calendar.holidays],
     },
-    customerTargets: { URGENT: customer('URGENT'), HIGH: customer('HIGH'), NORMAL: customer('NORMAL'), LOW: customer('LOW') },
-    defaultLevelTargets: levelTargets('defaultLevelTargets', form.defaultLevelTargets),
-    levelTargets: form.levelTargets.map((row, index) => {
-      const typed = row.level.trim();
-      const level = WHOLE.test(typed) ? Number(typed) : Number.NaN;
-      if (!(level >= 2)) errors[`levelTargets.${String(index)}.level`] = 'config.sla.levelInvalid';
-      return { level, targets: levelTargets(`levelTargets.${String(index)}`, row.targets) };
-    }),
+    ...targetsOf(form, errors),
   };
   return Object.keys(errors).length === 0 ? { ok: true, request } : { ok: false, errors };
 }
