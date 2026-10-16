@@ -29,15 +29,35 @@ const configured = (payload: Record<string, unknown> = { productId: PRODUCT }): 
 });
 
 describe('SlaConfiguredHandler (ADR-0059 §3: a configured SLA schedules the recompute of the due instants of its product)', () => {
-  it('schedules one recompute per product at the instant of the event; a second one while it is pending is the same task', async () => {
+  it('schedules the recompute of the product at the instant of the event', async () => {
     const scheduler = new InMemoryScheduler(new FakeIdGenerator());
     const handler = new SlaConfiguredHandler(scheduler);
     expect(handler.eventTypes).toEqual(['products.sla-configured']);
     await handler.handle(configured());
-    await handler.handle({ ...configured(), id: 'e-2' });
     expect(scheduler.tasks.map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
       [RECOMPUTE_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:00:00.000Z'), `${RECOMPUTE_SLA_DUE_TASK}:${PRODUCT}`],
     ]);
+  });
+
+  it('schedules a follow-up when the product task is already there, which may be running past its last read of the calendar; never a third', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new SlaConfiguredHandler(scheduler);
+    await handler.handle(configured());
+    await handler.handle({ ...configured(), id: 'e-2', occurredAt: new Date('2026-10-15T12:05:00.000Z') });
+    await handler.handle({ ...configured(), id: 'e-3', occurredAt: new Date('2026-10-15T12:06:00.000Z') });
+    expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([
+      [RECOMPUTE_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:00:00.000Z'), `${RECOMPUTE_SLA_DUE_TASK}:${PRODUCT}`],
+      [RECOMPUTE_SLA_DUE_TASK, { productId: PRODUCT }, new Date('2026-10-15T12:05:00.000Z'), `${RECOMPUTE_SLA_DUE_TASK}:${PRODUCT}:follow-up`],
+    ]);
+  });
+
+  it('schedules only the product task again once the earlier one finished', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new SlaConfiguredHandler(scheduler);
+    await handler.handle(configured());
+    scheduler.complete(`${RECOMPUTE_SLA_DUE_TASK}:${PRODUCT}`);
+    await handler.handle({ ...configured(), id: 'e-2', occurredAt: new Date('2026-10-15T12:05:00.000Z') });
+    expect(scheduler.pending().map((task) => task.dedupeKey)).toEqual([`${RECOMPUTE_SLA_DUE_TASK}:${PRODUCT}`]);
   });
 
   it('fails for good on a payload outside its contract, never echoing it', async () => {

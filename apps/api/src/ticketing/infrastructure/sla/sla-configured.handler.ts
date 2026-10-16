@@ -3,7 +3,7 @@ import type { EventEnvelope } from '../../../shared/application/event-envelope.j
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { Scheduler } from '../../../shared/application/scheduler.js';
-import { recomputeSlaDueTaskOf } from '../../application/sla-recompute-task.js';
+import { recomputeSlaDueFollowUpOf, recomputeSlaDueTaskOf } from '../../application/sla-recompute-task.js';
 
 const EVENT = 'products.sla-configured';
 
@@ -22,6 +22,8 @@ export class SlaConfiguredHandler implements EventHandler {
   async handle(event: EventEnvelope): Promise<void> {
     const parsed = productsEventSchemas[EVENT].safeParse(event.payload);
     if (!parsed.success) throw new PermanentHandlerError('The payload of products.sla-configured breaks its contract', 'INVALID_PAYLOAD'); // never echoes it
-    await this.scheduler.schedule(recomputeSlaDueTaskOf(parsed.data.productId, event.occurredAt));
+    const scheduled = await this.scheduler.schedule(recomputeSlaDueTaskOf(parsed.data.productId, event.occurredAt));
+    // The task of the product was already there, maybe running past its last read of the calendar: a follow-up covers this change.
+    if (!scheduled.created) await this.scheduler.schedule(recomputeSlaDueFollowUpOf(parsed.data.productId, event.occurredAt));
   }
 }
