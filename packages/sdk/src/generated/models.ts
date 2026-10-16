@@ -2665,7 +2665,23 @@ export interface RenameCompanyRequest {
   name: string;
 }
 
+export interface RenameProductRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
 export interface RenameStatusRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+export interface RenameTeamRequest {
   /**
      * @minLength 1
      * @maxLength 100

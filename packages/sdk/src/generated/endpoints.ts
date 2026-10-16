@@ -117,7 +117,9 @@ import type {
   RegisterAgentRequest,
   RegisterMailboxRequest,
   RenameCompanyRequest,
+  RenameProductRequest,
   RenameStatusRequest,
+  RenameTeamRequest,
   RenameTopicRequest,
   ReplyCancelled,
   ReplyRequest,
@@ -352,6 +354,27 @@ export const agentsMarkPlatformAdmin = async (id: string, options?: Parameters<t
   {
     ...options,
     method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getAgentsReactivateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/reactivation`
+}
+
+export const agentsReactivate = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsReactivateUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }
@@ -2603,6 +2626,42 @@ return tasukeFetch<void>(getProductsConfigureEscalationNoticeUrl(productId),
 
 
 
+export const getProductsRenameUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/name`
+}
+
+export const productsRename = async (productId: string,
+    renameProductRequest: RenameProductRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsRenameUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameProductRequest)
+  }
+);}
+
+
+
 export const getProductsReplySettingsUrl = (productId: string,) => {
 
 
@@ -3467,6 +3526,42 @@ export const teamsRemoveMember = async (teamId: string,
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export const getTeamsRenameUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/name`
+}
+
+export const teamsRename = async (teamId: string,
+    renameTeamRequest: RenameTeamRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getTeamsRenameUrl(teamId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameTeamRequest)
   }
 );}
 
