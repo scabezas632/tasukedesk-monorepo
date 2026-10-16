@@ -123,6 +123,24 @@ describe('NoteSlaNotice (ADR-0058 §5)', () => {
       expect(tickets.outbox.filter((e) => e.type.startsWith('ticketing.sla-'))).toEqual([]); // the lost attempt recorded nothing
     });
 
+    /** Before each of the next `times` saves of the use case, somebody else renames the subject (the clocks do not move), so that save loses on the version. Counts the use case's saves. */
+    const renaming = (times: number): { readonly saves: () => number } => {
+      let left = times;
+      let saves = 0;
+      const save = tickets.save.bind(tickets);
+      tickets.save = async (ticket) => {
+        saves += 1;
+        if (left > 0) {
+          left -= 1;
+          const other = (await tickets.findById(ticket.id)).unwrap();
+          expectOk(other.changeSubject('Renamed', StatusCategory.NEW, system()));
+          expectOk(await save(other));
+        }
+        return save(ticket);
+      };
+      return { saves: () => saves };
+    };
+
     it('saves a SUPPRESSED notice, so the task never repeats it', async () => {
       const ticket = (await tickets.findById(ticketId)).unwrap();
       expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, system()));
@@ -133,22 +151,29 @@ describe('NoteSlaNotice (ADR-0058 §5)', () => {
       expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
     });
 
+    it('saves a SUPPRESSED notice on the attempt after a lost save, so the task never repeats it', async () => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, system()));
+      expectOk(await tickets.save(ticket));
+      clock.advance({ minutes: 600 });
+      const race = renaming(1);
+      tickets.outbox.length = 0;
+      expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'SUPPRESSED' });
+      expect(race.saves()).toBe(2);
+      const saved = (await tickets.findById(ticketId)).unwrap();
+      expect(saved.toSnapshot().subject).toBe('Renamed'); // saved over the rival write, not instead of it
+      expect(saved.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.AT_RISK']);
+      expect(tickets.outbox.filter((e) => e.type.startsWith('ticketing.sla-'))).toEqual([]); // a suppressed notice records no event
+      expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
+    });
+
     it('throws the conflict after its last attempt, writing nothing, so the scheduler runs the task again', async () => {
       clock.advance({ minutes: 360 });
       // Each rival write renames the subject (the clocks do not move), so every attempt still finds the notice due and loses its save.
-      const save = tickets.save.bind(tickets);
-      let rivals = 3;
-      tickets.save = async (ticket) => {
-        if (rivals > 0) {
-          rivals -= 1;
-          const other = (await tickets.findById(ticket.id)).unwrap();
-          expectOk(other.changeSubject('Renamed', StatusCategory.NEW, system()));
-          expectOk(await save(other));
-        }
-        return save(ticket);
-      };
+      const race = renaming(4);
       tickets.outbox.length = 0;
       await expect(note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).rejects.toBeInstanceOf(ConcurrencyError);
+      expect(race.saves()).toBe(3); // three attempts, then the scheduler's retry
       expect(tickets.outbox.filter((e) => e.type.startsWith('ticketing.sla-'))).toEqual([]);
       expect((await tickets.findById(ticketId)).unwrap().slaClocks?.noticesSent).toEqual([]);
     });
