@@ -7,10 +7,11 @@ import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { SlaClockState } from '../../../shared/kernel/sla-clock.js';
+import type { SlaClockSnapshot } from '../../../shared/kernel/sla-clock.js';
 import { Escalation, levelSlaDueKeyOf } from '../escalation.js';
 import type { EscalationTarget } from '../escalation.js';
-import { calendarWithHistory, lastCalendarChangeOf, NO_LEVEL_SLA_DUE } from '../level-sla.js';
-import type { LegSlaTerms } from '../level-sla.js';
+import { calendarWithHistory, keptLegSla, lastCalendarChangeOf, NO_LEVEL_SLA_DUE, startedLegSla } from '../level-sla.js';
+import type { LegPlace, LegSlaTerms } from '../level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -134,6 +135,31 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     expectOk(escalation.provideInformation('ACME', helpDesk()));
     escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
     expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(360) });
+  });
+
+  describe('information waits are clamped to the end of the leg (B7)', () => {
+    it.each<[string, LegPlace, Partial<SlaClockSnapshot>]>([
+      [
+        'a wait asked after the leg was resolved counts nothing past its end',
+        { takenAt: at(5), end: { kind: 'RESOLVED', at: at(100) }, awaitingInformation: false, waits: [{ from: at(120), to: at(130) }] },
+        { state: SlaClockState.STOPPED, elapsedMinutes: 100, since: at(100), metAt: at(100) },
+      ],
+      [
+        'a wait answered after a redirect pauses the leg until its end, and the clock stops at that end',
+        { takenAt: at(5), end: { kind: 'REDIRECTED', at: at(100) }, awaitingInformation: false, waits: [{ from: at(60), to: at(150) }] },
+        { state: SlaClockState.STOPPED, elapsedMinutes: 60, since: at(100), metAt: null },
+      ],
+      [
+        'a wait asked after a return is left out, and the clock stops at the return',
+        { takenAt: at(5), end: { kind: 'RETURNED', at: at(100) }, awaitingInformation: false, waits: [{ from: at(110), to: null }] },
+        { state: SlaClockState.STOPPED, elapsedMinutes: 100, since: at(100), metAt: null },
+      ],
+    ])('%s', (_, place, expected) => {
+      const sla = startedLegSla(at(0), terms(30, 240));
+      const kept = keptLegSla(sla, place, at(200), EVERY_MINUTE);
+      expect(kept.resolve).toMatchObject(expected);
+      expect(keptLegSla(kept, place, at(300), EVERY_MINUTE)).toBe(kept); // keeping twice changes nothing
+    });
   });
 
   describe('the clocks follow the history of the escalation, whenever they are kept (R3 review)', () => {

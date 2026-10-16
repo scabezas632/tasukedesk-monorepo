@@ -97,7 +97,10 @@ export interface LegPlace {
   readonly end: { readonly kind: 'REDIRECTED' | 'RETURNED' | 'RESOLVED'; readonly at: Date } | null;
   /** The current leg of an open escalation that waits for information (ADR-0055 §4). */
   readonly awaitingInformation: boolean;
-  /** The information requests of the leg, oldest first: each a span the time to resolve does not count, from the question to its answer (`null`: unanswered). */
+  /**
+   * The information requests of the leg, oldest first: each a span the time to resolve does not count, from the question to its answer (`null`: unanswered).
+   * Clamped to `end` when the clocks are kept (B7).
+   */
   readonly waits: readonly { readonly from: Date; readonly to: Date | null }[];
 }
 
@@ -119,7 +122,7 @@ export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, cale
   }
   let resolve = resolveClock;
   if (resolve.metAt === null) {
-    for (const wait of place.waits) {
+    for (const wait of waitsWithin(place)) {
       if (wait.from > resolve.since) resolve = steerClock(resolve, 'PAUSE', resolve.targetMinutes, wait.from, calendar);
       if (wait.to !== null && wait.to > resolve.since) resolve = steerClock(resolve, 'RUN', resolve.targetMinutes, wait.to, calendar);
     }
@@ -128,6 +131,16 @@ export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, cale
     else resolve = steerClock(resolve, place.awaitingInformation ? 'PAUSE' : 'RUN', resolve.targetMinutes, now, calendar);
   }
   return take === takeClock && resolve === resolveClock ? sla : { ...sla, take, resolve };
+}
+
+/**
+ * B7: the waits of a leg clamped to its end. A wait asked at or after the end is left out (the clock stops at the end anyway), and one answered after the end
+ * still waits when the leg ends (`to: null`): neither moves the clock past the end of its leg nor counts time beyond it.
+ */
+function waitsWithin(place: LegPlace): readonly { readonly from: Date; readonly to: Date | null }[] {
+  const end = place.end?.at;
+  if (end === undefined) return place.waits;
+  return place.waits.filter((wait) => wait.from < end).map((wait) => (wait.to !== null && wait.to > end ? { from: wait.from, to: null } : wait));
 }
 
 /**
