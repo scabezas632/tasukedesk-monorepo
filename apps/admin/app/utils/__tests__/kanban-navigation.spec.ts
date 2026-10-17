@@ -80,6 +80,20 @@ describe('the previous and next buttons of the detail on the board', () => {
     expect(loadMore).toHaveBeenCalledTimes(1);
     expect(await kanbanStepTarget('previous', () => PAGED, 'b2', loadMore)).toBe('b1');
   });
+
+  it('stays where it is when the open card left its column while the next page loaded', async () => {
+    let columns = PAGED;
+    const loadMore = vi.fn(() => {
+      columns = [column('new', ['a1', 'a3']), column('open', ['a2', 'b1', 'b2'], { collapsed: true })];
+      return Promise.resolve();
+    });
+    expect(await kanbanStepTarget('next', () => columns, 'a2', loadMore)).toBeUndefined();
+  });
+
+  it('stays where it is when the next page fails, without passing the failure on', async () => {
+    const loadMore = vi.fn(() => Promise.reject(new Error('offline')));
+    await expect(kanbanStepTarget('next', () => PAGED, 'a2', loadMore)).resolves.toBeUndefined();
+  });
 });
 
 describe('the columns the keyboard walks', () => {

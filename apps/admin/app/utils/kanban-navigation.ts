@@ -68,7 +68,13 @@ export async function kanbanStepTarget(
   if (at === undefined || column === undefined) return undefined;
   if (direction === 'next' && at.index === column.ids.length - 1) {
     if (!column.hasMore) return undefined;
-    await loadMore(column.statusId);
+    try {
+      await loadMore(column.statusId);
+    } catch {
+      return undefined;
+    }
+    // The card may have left its column while the page loaded; the neighbour of a card that is gone would be the first of the board.
+    if (locate(columns(), current) === undefined) return undefined;
   }
   const target = kanbanNeighbour(columns(), current, direction);
   return target === current ? undefined : target;
