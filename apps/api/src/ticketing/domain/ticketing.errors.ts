@@ -108,11 +108,14 @@ export class TransitionNotAllowedError extends DomainError {
   }
 }
 
-/** A validator of the transition refuses it (golden rule 6: a ticket with open escalations does not move to SOLVED). */
+/**
+ * A validator of the transition refuses it (golden rule 6: a ticket with open escalations does not move to SOLVED). The problem names the
+ * refused target (`statusId`) and the validator as its `reason`, so clients pick their message from it, never from `detail` (ADR-0064 §4).
+ */
 export class TransitionValidationFailedError extends DomainError {
   readonly code = 'TRANSITION_VALIDATION_FAILED';
   constructor(readonly validator: 'NO_OPEN_ESCALATIONS') {
-    super(`The transition was refused by its validator: ${validator}`);
+    super(`The transition was refused by its validator: ${validator}`, { problemField: { field: 'statusId', reason: validator } });
   }
 }
 

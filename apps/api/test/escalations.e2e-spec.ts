@@ -66,7 +66,7 @@ describe('escalations through the app', () => {
     const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
     await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.IN_PROGRESS }).expect(200); // the help desk may work on it meanwhile
     const refused = await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.SOLVED }).expect(409);
-    expect(w.problem(refused)).toMatchObject({ code: 'TRANSITION_VALIDATION_FAILED' });
+    expect(w.problem(refused)).toMatchObject({ code: 'TRANSITION_VALIDATION_FAILED', field: 'statusId', reason: 'NO_OPEN_ESCALATIONS' });
     // Out of the REOPEN status before the return, so that only the return can bring the ticket back to it.
     await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId: status.WAITING }).expect(200);
 

@@ -23,7 +23,7 @@ import { InvalidTopicDataError } from '../../../../products/domain/topic.errors.
 import { InvalidWorkflowDataError } from '../../../../products/domain/workflow.errors.js';
 import { InvalidSlackTokensError, SlackTokensRejectedError } from '../../../../slack/domain/slack.errors.js';
 import { InvalidTenantDataError } from '../../../../tenancy/domain/tenant.errors.js';
-import { InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError } from '../../../../ticketing/domain/ticketing.errors.js';
+import { InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError, TransitionValidationFailedError } from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem } from '../build-problem.js';
 import type { ProblemContext } from '../build-problem.js';
 
@@ -88,6 +88,8 @@ describe('buildProblem', () => {
       [new InvalidTicketDataError('subject'), { field: 'subject' }],
       [new InvalidMessageDataError('body'), { field: 'body' }],
       [new InvalidTicketQueryError('sort'), { field: 'sort' }],
+      // The refused target status and the validator that refused it: the panel picks its message by the reason (ADR-0064 section 4).
+      [new TransitionValidationFailedError('NO_OPEN_ESCALATIONS'), { field: 'statusId', reason: 'NO_OPEN_ESCALATIONS' }],
       [new InvalidSlackTokensError('botToken'), { field: 'botToken' }],
       [new SlackTokensRejectedError('appToken'), { field: 'appToken' }],
       [new InvalidAgentDataError('displayName'), { field: 'displayName' }],
