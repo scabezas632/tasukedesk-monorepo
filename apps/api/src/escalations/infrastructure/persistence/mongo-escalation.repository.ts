@@ -98,7 +98,6 @@ function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueue
   };
 }
 
-/** The `escalations` collection behind the tenant chokepoint (ADR-0030): the aggregate with its outbox rows in one transaction, and the queue of a team. */
 /**
  * ADR-0065 §3: the escalations an agent took on any leg that are still being worked, after an id. The taker is the equality of the takers' index
  * (`tenantId, legs.takenBy, _id`, multikey; the tenant added by the chokepoint) and the cursor a range on its last key, so the planner reads the agent's
@@ -110,6 +109,7 @@ export const takenByFilter = (agentId: string, afterId?: string): Record<string,
   ...(afterId === undefined ? {} : { _id: { $gt: toBinary(afterId) } }),
 });
 
+/** The `escalations` collection behind the tenant chokepoint (ADR-0030): the aggregate with its outbox rows in one transaction, and the queue of a team. */
 export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader {
   constructor(
     private readonly escalations: TenantScopedCollection<EscalationDoc>,

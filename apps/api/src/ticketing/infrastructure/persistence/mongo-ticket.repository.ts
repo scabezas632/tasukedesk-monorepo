@@ -236,9 +236,10 @@ export class MongoTicketRepository implements TicketRepository {
   async findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
     const id = canonicalUuid(agentId);
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);
-    if (id === undefined || (after !== undefined && afterId === undefined)) return [];
+    const cursor = after === undefined ? undefined : afterId === undefined ? null : { id: afterId, createdAt: after.createdAt }; // null: not an id of ours
+    if (id === undefined || cursor === null) return [];
     // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$lt`, and the cursor needs it on `_id`.
-    const filter = assignedToFilter(id, after === undefined || afterId === undefined ? undefined : { id: afterId, createdAt: after.createdAt });
+    const filter = assignedToFilter(id, cursor);
     const docs = await this.tickets.driver.find(filter, { projection: { _id: 1, createdAt: 1 }, sort: ASSIGNED_TO_SORT, limit });
     return docs.map((doc) => ({ id: fromBinary(doc._id), createdAt: doc.createdAt }));
   }

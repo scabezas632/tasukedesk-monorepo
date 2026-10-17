@@ -68,12 +68,13 @@ export class InMemoryTicketRepository implements TicketRepository {
   findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
     const id = canonicalUuid(agentId);
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);
-    if (id === undefined || (after !== undefined && afterId === undefined)) return Promise.resolve([]);
+    const cursor = after === undefined ? undefined : afterId === undefined ? null : { id: afterId, createdAt: after.createdAt }; // null: not an id of ours
+    if (id === undefined || cursor === null) return Promise.resolve([]);
     const newerFirst = (a: AssignedTicketPosition, b: AssignedTicketPosition): number => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
     const positions = [...this.rows.values()]
       .filter((r) => r.assigneeId === id && r.state.type === 'PRODUCT' && r.state.statusCategory !== 'CLOSED')
       .map((r) => ({ id: r.id, createdAt: new Date(r.createdAt) }))
-      .filter((p) => after === undefined || afterId === undefined || newerFirst({ id: afterId, createdAt: after.createdAt }, p) < 0)
+      .filter((p) => cursor === undefined || newerFirst(cursor, p) < 0)
       .sort(newerFirst);
     return Promise.resolve(positions.slice(0, limit));
   }
