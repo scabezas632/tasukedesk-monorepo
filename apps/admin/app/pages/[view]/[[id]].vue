@@ -46,7 +46,7 @@ const filters = computed(() => filtersFromRoute(route.query, view.value));
 const storedLayout = ref(readStoredLayout());
 const layout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, storedLayout.value)));
 /** The address of a set of filters: the filters, and the layout next to them when it is the board. */
-const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string> => ({ ...filtersToRoute(next), ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)) });
+const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string | string[]> => ({ ...filtersToRoute(next), ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)) });
 /** ADR-0058 §4: the discarded list has no «Vencidos»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
 watch(
   () => [view.value, route.query.breached] as const,
@@ -88,7 +88,7 @@ watch(
       if (!directoryReady.value) return;
       board.value = createKanbanBoard<TicketListItem>({
         statuses: () => directory.value.statuses,
-        category: selected.status,
+        categories: selected.statuses,
         fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, selected, product, statusId, cursor) }),
         fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, selected, product, statusIds) })).counts,
       });

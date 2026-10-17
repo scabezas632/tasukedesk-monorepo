@@ -1,8 +1,8 @@
-import type { Status, StatusCategory, TicketStatusCount, TicketsStatusCountsParams } from '@tasuke/sdk';
+import type { Status, StatusCategory, TicketStatusCount, TicketsListParams, TicketsStatusCountsParams } from '@tasuke/sdk';
 import type { View } from './navigation';
 import { statusGroups } from './product-config';
 import { listParams } from './ticket-query';
-import type { Filters, TicketListQuery } from './ticket-query';
+import type { Filters } from './ticket-query';
 
 /** The count of a column: `capped` when the API stopped counting at its bound (ADR-0064 §3: «1000+»). */
 export type ColumnCount = Pick<TicketStatusCount, 'count' | 'capped'>;
@@ -29,9 +29,9 @@ const isCollapsed = (status: Status, open: OpenColumns): boolean => !(open[statu
 const isCounted = (status: Status, open: OpenColumns): boolean => status.archived || !isCollapsed(status, open);
 
 /** The statuses that can have a column, in the order of the board: by category in the order a ticket travels, active by name, then archived by name (the order the panel already uses). */
-function orderedStatuses(statuses: readonly Status[], category: StatusCategory | undefined): Status[] {
+function orderedStatuses(statuses: readonly Status[], categories: readonly StatusCategory[] | undefined): Status[] {
   return statusGroups(statuses)
-    .filter((group) => category === undefined || group.category === category)
+    .filter((group) => categories === undefined || categories.includes(group.category))
     .flatMap((group) => group.statuses);
 }
 
@@ -40,8 +40,8 @@ function orderedStatuses(statuses: readonly Status[], category: StatusCategory |
  * filter of the table keeps only its own columns. A column carries its count only while the board counts it: an open one, or an archived one even collapsed. A collapsed active
  * column carries none, not even one kept from an earlier opening, since it is not counted again until it is opened and that count would go stale.
  */
-export function boardColumns(statuses: readonly Status[], options: { readonly category?: StatusCategory | undefined; readonly counts: Counts; readonly open: OpenColumns }): BoardColumn[] {
-  return orderedStatuses(statuses, options.category)
+export function boardColumns(statuses: readonly Status[], options: { readonly categories?: readonly StatusCategory[] | undefined; readonly counts: Counts; readonly open: OpenColumns }): BoardColumn[] {
+  return orderedStatuses(statuses, options.categories)
     .filter((status) => !status.archived || (options.counts[status.id]?.count ?? 0) > 0)
     .map((status) => {
       const counted = isCounted(status, options.open) ? options.counts[status.id] : undefined;
@@ -50,14 +50,14 @@ export function boardColumns(statuses: readonly Status[], options: { readonly ca
 }
 
 /** The statuses whose count the board asks for: the open columns, and every archived status (its count says whether it has a column at all). */
-export function countedStatusIds(statuses: readonly Status[], options: { readonly category?: StatusCategory | undefined; readonly open: OpenColumns }): string[] {
-  return orderedStatuses(statuses, options.category)
+export function countedStatusIds(statuses: readonly Status[], options: { readonly categories?: readonly StatusCategory[] | undefined; readonly open: OpenColumns }): string[] {
+  return orderedStatuses(statuses, options.categories)
     .filter((status) => isCounted(status, options.open))
     .map((status) => status.id);
 }
 
 /** The page of one column: the same view, filters and sort as the table, plus the column's status. */
-export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string): TicketListQuery => ({ ...listParams(view, filters, productId, cursor), statusId });
+export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string): TicketsListParams => ({ ...listParams(view, filters, productId, cursor), statusId });
 
 const NOT_COUNTED: ReadonlySet<string> = new Set(['sort', 'limit', 'cursor', 'discarded']);
 

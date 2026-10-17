@@ -11,10 +11,10 @@ const STATUSES: Status[] = [status('new', 'NEW'), status('open', 'OPEN'), status
 const page = (ids: string[], nextCursor: string | null = null) => ({ items: ids.map((id) => ({ id })), nextCursor });
 const count = (statusId: string, value: number, capped = false) => ({ statusId, count: value, capped });
 
-function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>>; category?: Status['category']; statuses?: Status[] } = {}) {
+function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>>; categories?: readonly Status['category'][]; statuses?: Status[] } = {}) {
   const fetchPage = vi.fn((statusId: string, cursor?: string) => Promise.resolve(options.pages?.[`${statusId}${cursor === undefined ? '' : `@${cursor}`}`] ?? page([])));
   const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve((options.counts ?? []).filter((entry) => statusIds.includes(entry.statusId))));
-  const board = createKanbanBoard<Card>({ statuses: () => options.statuses ?? STATUSES, category: options.category, fetchPage, fetchCounts });
+  const board = createKanbanBoard<Card>({ statuses: () => options.statuses ?? STATUSES, categories: options.categories, fetchPage, fetchCounts });
   return { board, fetchPage, fetchCounts };
 }
 const shown = (board: ReturnType<typeof setup>['board']) => board.columns.value.map((column) => column.status.id);
@@ -132,7 +132,7 @@ describe('the kanban board', () => {
     const statuses = ref<Status[]>([...STATUSES]);
     const fetchPage = vi.fn((statusId: string) => Promise.resolve(statusId === 'waiting' ? page(['t7']) : page([])));
     const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, id === 'waiting' ? 1 : 0))));
-    const board = createKanbanBoard<Card>({ statuses: () => statuses.value, category: undefined, fetchPage, fetchCounts });
+    const board = createKanbanBoard<Card>({ statuses: () => statuses.value, categories: undefined, fetchPage, fetchCounts });
     await board.start();
     fetchCounts.mockClear();
     await board.syncColumns(); // nothing new: nothing read
@@ -148,7 +148,7 @@ describe('the kanban board', () => {
   it('counts in requests of at most 50 statuses', async () => {
     const many = Array.from({ length: 60 }, (_, index) => status(`s${String(index).padStart(2, '0')}`, 'OPEN'));
     const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, 1))));
-    const board = createKanbanBoard<Card>({ statuses: () => many, category: undefined, fetchPage: () => Promise.resolve(page([])), fetchCounts });
+    const board = createKanbanBoard<Card>({ statuses: () => many, categories: undefined, fetchPage: () => Promise.resolve(page([])), fetchCounts });
     await board.start();
     expect(fetchCounts.mock.calls.map(([statusIds]) => statusIds.length)).toEqual([50, 10]);
     expect(board.columns.value.every((column) => column.count?.count === 1)).toBe(true);
@@ -177,8 +177,8 @@ describe('the kanban board', () => {
     expect(board.columns.value.find((column) => column.status.id === 'open')?.count?.count).toBe(9);
   });
 
-  it('has only the columns of the filtered category', async () => {
-    const { board, fetchPage } = setup({ category: 'SOLVED' });
+  it('has only the columns of the filtered categories', async () => {
+    const { board, fetchPage } = setup({ categories: ['SOLVED'] });
     await board.start();
     expect(shown(board)).toEqual(['solved']);
     expect(fetchPage).not.toHaveBeenCalled();

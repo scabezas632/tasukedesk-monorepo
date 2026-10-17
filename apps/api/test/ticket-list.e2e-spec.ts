@@ -295,16 +295,19 @@ describe('tickets through the app: the list', () => {
       expect(body).toEqual({ counts: [{ statusId: statusNew, count: 2, capped: false }] });
       expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
       expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
+      // Several values of a filter, as in the list: any of them.
+      expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(b).toBeDefined();
     });
 
-    // The scope of the list, in the query: an agent of another team counts none of the help desk's tickets, which they could not list either; a supervisor counts them all.
+    // The scope of the list, in the query: every count is what the same agent lists. ADR-0062: an agent of another team of the product lists (so counts) the help desk's
+    // tickets too; a product without a role counts none.
     it('never counts a ticket the agent could not list', async () => {
       await openMany(2);
       const statusNew = await statusOf('NEW');
       const query = `?productId=${w.productA}&statusIds=${statusNew}`;
-      expect(((await counts(w.agent(w.grace), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 0, capped: false }]);
-      expect(idsOf(await pageOf(w.agent(w.grace), `?productId=${w.productA}&statusId=${statusNew}`))).toEqual([]);
+      expect(((await counts(w.agent(w.grace), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 2, capped: false }]);
+      expect(idsOf(await pageOf(w.agent(w.grace), `?productId=${w.productA}&statusId=${statusNew}`))).toHaveLength(2);
       expect(((await counts(w.agent(w.sam), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), `?productId=${w.productB}&statusIds=${statusNew}`).expect(200)).body as Counts).counts[0]?.count).toBe(0); // a product without a role

@@ -53,7 +53,7 @@ async function setup(transition: (ticketId: string, statusId: string) => Promise
   const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: pages[statusId] ?? [], nextCursor: null }));
   const board = createKanbanBoard<TicketListItem>({
     statuses: () => STATUSES,
-    category: undefined,
+    categories: undefined,
     fetchPage,
     fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: pages[statusId]?.length ?? 0, capped: false }))),
   });
@@ -105,7 +105,7 @@ describe('the columns of the kanban board', () => {
   it('reads the cards of a column that a new status of the directory added', async () => {
     const statuses = ref<Status[]>([...STATUSES]);
     const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: statusId === 's-wait' ? [item('t8', 'UNO-8', 's-wait')] : [], nextCursor: null }));
-    const board = createKanbanBoard<TicketListItem>({ statuses: () => statuses.value, category: undefined, fetchPage, fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: 0, capped: false }))) });
+    const board = createKanbanBoard<TicketListItem>({ statuses: () => statuses.value, categories: undefined, fetchPage, fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: 0, capped: false }))) });
     await board.start();
     const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: () => Promise.resolve(), refresh: () => Promise.resolve() });
     const wrapper = mount(KanbanBoard, {
