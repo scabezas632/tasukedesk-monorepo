@@ -1,0 +1,194 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactive, ref } from 'vue';
+import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import type { Directory } from '../../../utils/directory';
+import { LAYOUT_STORAGE_KEY } from '../../../utils/inbox-layout';
+import QueuePage from '../[[id]].vue';
+
+/**
+ * ADR-0064 §1: the inbox page as a table or as a kanban board. The address (`layout=kanban`) wins, then the agent's last choice in this browser, then the table; the discarded list
+ * never has a board. The page is mounted outside Nuxt, so the auto-imported composables are globals the test arranges.
+ */
+const item = (id: string, number: string, statusId: string) => ({
+  id,
+  number,
+  productId: 'p',
+  ownerTeamId: 'team1',
+  priority: 'NORMAL',
+  source: 'WEB',
+  statusId,
+  statusCategory: statusId === 's-new' ? 'NEW' : 'OPEN',
+  topicId: null,
+  assigneeId: null,
+  subject: `Asunto ${number}`,
+  excerpt: '',
+  contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: null },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T08:00:00.000Z',
+  messageCount: 1,
+  discard: null,
+  workflowVersion: 1,
+});
+
+const directory: Directory = {
+  defaultNewStatusId: 's-new',
+  statuses: [
+    { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+    { id: 's-open', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
+    { id: 's-done', name: 'Resuelto', category: 'SOLVED', archived: false, syncRole: null },
+  ],
+  topics: [],
+  teams: [],
+  agents: [],
+  companies: [],
+};
+
+let route: { params: Record<string, string>; query: Record<string, string>; path: string };
+let currentView: ReturnType<typeof ref<string>>;
+let replace: ReturnType<typeof vi.fn>;
+let calls: Array<{ url: string; query: Record<string, unknown> }>;
+let poll: (() => void) | undefined;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
+  currentView = ref('inbox');
+  replace = vi.fn((next: { query: Record<string, string> }) => {
+    route.query = next.query;
+    return Promise.resolve();
+  });
+  calls = [];
+  poll = undefined;
+  const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
+    const query = options?.query ?? {};
+    calls.push({ url, query });
+    if (url === '/api/tickets/status-counts') {
+      const ids = typeof query.statusIds === 'string' ? query.statusIds.split(',') : [];
+      return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: statusId === 's-open' ? 1 : 0, capped: false })) });
+    }
+    const items = query.statusId === 's-open' || query.statusId === undefined ? [item('tk1', 'UNO-1', 's-open')] : [];
+    return Promise.resolve({ items, nextCursor: null });
+  });
+  Object.assign(globalThis, {
+    definePageMeta: () => undefined,
+    useRoute: () => route,
+    useRouter: () => ({ replace, push: vi.fn() }),
+    useApi: () => api,
+    useNow: () => ref(Date.parse('2026-10-08T12:00:00.000Z')),
+    useMediaQuery: () => ref(false),
+    usePolling: (callback: () => void) => {
+      poll = callback;
+    },
+    useTicketCache: () => ({ prefetch: vi.fn() }),
+    useWorkspace: () => ({
+      products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
+      productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
+      productId: ref('p'),
+      view: currentView,
+      agent: ref(undefined),
+    }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const mountPage = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' } } } });
+const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
+const countCalls = () => calls.filter((call) => call.url === '/api/tickets/status-counts');
+const layoutButton = (wrapper: ReturnType<typeof mountPage>, layout: string) => wrapper.find(`[data-layout="${layout}"]`);
+const board = (wrapper: ReturnType<typeof mountPage>) => wrapper.find(`[aria-label="${es.inbox.kanban.label}"]`);
+
+describe('the layout of the inbox page', () => {
+  it('is the table by default: one list request without a status, no counts, and the toggle on the table', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(true);
+    expect(board(wrapper).exists()).toBe(false);
+    expect(listCalls()).toHaveLength(1);
+    expect(listCalls()[0]?.query.statusId).toBeUndefined();
+    expect(countCalls()).toHaveLength(0);
+    expect(layoutButton(wrapper, 'table').attributes('aria-pressed')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('is the board with layout=kanban: a page per open column with its status, one count request, and no table', async () => {
+    route.query = { layout: 'kanban', sort: 'newest' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(false);
+    expect(board(wrapper).exists()).toBe(true);
+    expect(listCalls().map((call) => call.query.statusId).sort()).toEqual(['s-new', 's-open']);
+    expect(listCalls().every((call) => call.query.productId === 'p' && call.query.sort === 'newest' && call.query.limit === 30)).toBe(true);
+    expect(countCalls()).toHaveLength(1);
+    expect(countCalls()[0]?.query).toMatchObject({ productId: 'p', statusIds: 's-new,s-open' });
+    expect(wrapper.get('[data-status-id="s-open"]').text()).toContain('Asunto UNO-1');
+    expect(layoutButton(wrapper, 'kanban').attributes('aria-pressed')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('follows the last choice of this browser when the address says nothing', async () => {
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'kanban');
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(board(wrapper).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('switches to the board in the address, next to the filters, and keeps the choice', async () => {
+    route.query = { priority: 'URGENT' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await layoutButton(wrapper, 'kanban').trigger('click');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { priority: 'URGENT', layout: 'kanban' } });
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
+    await flushPromises();
+    expect(board(wrapper).exists()).toBe(true);
+    await layoutButton(wrapper, 'table').trigger('click');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { priority: 'URGENT' } });
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+    wrapper.unmount();
+  });
+
+  it('keeps layout=kanban in the address when a filter or the sort changes', async () => {
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('#filter-sort').setValue('oldest');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { sort: 'oldest', layout: 'kanban' } });
+    wrapper.unmount();
+  });
+
+  it('refreshes the pages and the counts of the board on the polling tick', async () => {
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    const before = { lists: listCalls().length, counts: countCalls().length };
+    poll?.();
+    await flushPromises();
+    expect(listCalls().length).toBe(before.lists + 2);
+    expect(countCalls().length).toBe(before.counts + 1);
+    wrapper.unmount();
+  });
+
+  it('never offers the board on the discarded list, and ignores layout=kanban there', async () => {
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'kanban');
+    currentView.value = 'discarded';
+    route.params = { view: 'discarded' };
+    route.path = '/discarded';
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(layoutButton(wrapper, 'kanban').exists()).toBe(false);
+    expect(board(wrapper).exists()).toBe(false);
+    expect(listCalls()).toHaveLength(1);
+    expect(listCalls()[0]?.query).toMatchObject({ discarded: 'true' });
+    expect(listCalls()[0]?.query.statusId).toBeUndefined();
+    expect(countCalls()).toHaveLength(0);
+    wrapper.unmount();
+  });
+});

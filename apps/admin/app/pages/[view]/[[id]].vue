@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import type { TicketList, TicketListItem } from '@tasuke/sdk';
+import type { TicketList, TicketListItem, TicketStatusCounts } from '@tasuke/sdk';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
+import KanbanBoardView from '../../components/inbox/KanbanBoard.vue';
+import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
@@ -11,6 +13,11 @@ import UiState from '../../components/ui/UiState.vue';
 import { isView } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
+import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban, readStoredLayout, storeLayout } from '../../utils/inbox-layout';
+import type { Layout } from '../../utils/inbox-layout';
+import { columnParams, countParams } from '../../utils/kanban';
+import { createKanbanBoard } from '../../utils/kanban-board';
+import type { KanbanBoard } from '../../utils/kanban-board';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { plannerDate } from '../../utils/format';
@@ -31,11 +38,16 @@ const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 const filters = computed(() => filtersFromRoute(route.query, view.value));
+/** ADR-0064 §1: «Tabla / Kanban». The address wins (`layout=kanban`), then the agent's last choice in this browser, then the table; the discarded list is always a table. */
+const storedLayout = ref(readStoredLayout());
+const layout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, storedLayout.value)));
+/** The address of a set of filters: the filters, and the layout next to them when it is the board. */
+const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string> => ({ ...filtersToRoute(next), ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)) });
 /** ADR-0058 §4: the discarded list has no «Vencidos»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
 watch(
   () => [view.value, route.query.breached] as const,
   ([current, breached]) => {
-    if (current === 'discarded' && breached !== undefined) void router.replace({ path: route.path, query: filtersToRoute(filters.value) });
+    if (current === 'discarded' && breached !== undefined) void router.replace({ path: route.path, query: queryOf(filters.value) });
   },
   { immediate: true },
 );
@@ -48,16 +60,31 @@ const activeId = computed(() => selectedId.value ?? focusedId.value);
 type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
 
-/** A new list whenever the product, the view or any filter changes; the old one is dropped with whatever it was still fetching. */
-const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value]));
+const board = shallowRef<KanbanBoard<TicketListItem>>();
+
+/**
+ * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
+ * directory, whose statuses are its columns.
+ */
+const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value]));
 watch(
   requestKey,
   () => {
     const product = productId.value;
     const current = view.value;
     const selected = filters.value;
-    if (product === undefined || current === undefined) {
-      store.value = undefined;
+    store.value = undefined;
+    board.value = undefined;
+    if (product === undefined || current === undefined) return;
+    if (layout.value === 'kanban') {
+      if (!directoryReady.value) return;
+      board.value = createKanbanBoard<TicketListItem>({
+        statuses: () => directory.value.statuses,
+        category: selected.status,
+        fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, selected, product, statusId, cursor) }),
+        fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, selected, product, statusIds) })).counts,
+      });
+      void board.value.start();
       return;
     }
     store.value = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
@@ -66,9 +93,20 @@ watch(
   { immediate: true },
 );
 
-usePolling(() => void store.value?.refresh(), 30_000);
+/** The table, or the pages and counts of the board, every 30 seconds and after an action. */
+function refreshQueue(): void {
+  void store.value?.refresh();
+  void board.value?.refresh();
+}
+usePolling(refreshQueue, 30_000);
 
-const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: filtersToRoute(next) });
+const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: queryOf(next) });
+/** Shows the other layout, writes it in the address next to the filters, and keeps it as this browser's choice. */
+function setLayout(next: Layout): Promise<unknown> {
+  storeLayout(next);
+  storedLayout.value = next;
+  return router.replace({ path: route.path, query: queryOf(filters.value, next) });
+}
 const clearFilters = (): Promise<unknown> => setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
 /** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
 const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });
@@ -151,18 +189,23 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         </p>
       </div>
       <div class="queue__tools">
+        <LayoutToggle
+          v-if="view !== undefined && offersKanban(view) && productId !== undefined"
+          :layout="layout"
+          @update:layout="setLayout"
+        />
         <SortSelect
           v-if="!phone && productId !== undefined"
           :sort="filters.sort"
           @update:sort="(sort) => setFilters({ ...filters, sort })"
         />
         <UiButton
-          v-if="store?.state.status === 'ready'"
+          v-if="store?.state.status === 'ready' || board !== undefined"
           class="queue__refresh"
           variant="quiet"
           data-part="refresh"
-          :busy="store.state.refreshing"
-          @click="store.refresh()"
+          :busy="store?.state.refreshing ?? false"
+          @click="refreshQueue()"
         >
           <UiIcon
             name="refresh"
@@ -233,88 +276,106 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           </UiButton>
         </template>
       </UiState>
-      <p
-        v-if="store?.state.refreshFailed"
-        class="queue__stale"
-        role="status"
-      >
-        {{ t('inbox.stale') }}
-      </p>
-      <UiState
-        v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
-        kind="loading"
-        :title="t('inbox.loading')"
-      />
-      <UiState
-        v-else-if="store.state.status === 'error'"
-        kind="error"
-        pose="fixing"
-        :code="problemCode(store.state.error)"
-      >
-        <template #actions>
-          <UiButton
-            variant="secondary"
-            @click="store.load()"
-          >
-            {{ t('common.retry') }}
-          </UiButton>
-        </template>
-      </UiState>
-      <UiState
-        v-else-if="store.state.items.length === 0 && filtered"
-        kind="empty"
-        pose="searching"
-        :title="t('inbox.noResults.title')"
-        :description="t('inbox.noResults.text')"
-      >
-        <template #actions>
-          <UiButton
-            variant="secondary"
-            @click="clearFilters"
-          >
-            {{ t('inbox.filters.clear') }}
-          </UiButton>
-        </template>
-      </UiState>
-      <UiState
-        v-else-if="store.state.items.length === 0 && view"
-        kind="empty"
-        :pose="view === 'discarded' ? undefined : 'inbox-zero'"
-        :title="t(`inbox.empty.${view}.title`)"
-        :description="t(`inbox.empty.${view}.text`)"
-      />
-      <template v-else-if="view">
-        <InboxTable
-          :items="store.state.items"
+      <template v-if="layout === 'kanban' && view">
+        <KanbanBoardView
+          v-if="board"
+          :board="board"
           :lookup="lookup"
           :now="now"
-          :selected-id="activeId"
           :view="view"
-          :sort="filters.sort"
           :query="route.query"
-          @toggle-priority-sort="togglePrioritySort"
+          :selected-id="activeId"
         />
-        <div class="queue__more">
-          <UiState
-            v-if="store.state.loadMoreError"
-            kind="error"
-            :code="problemCode(store.state.loadMoreError)"
+        <UiState
+          v-else-if="!directoryError"
+          kind="loading"
+          :title="t('inbox.loading')"
+        />
+      </template>
+      <template v-else>
+        <p
+          v-if="store?.state.refreshFailed"
+          class="queue__stale"
+          role="status"
+        >
+          {{ t('inbox.stale') }}
+        </p>
+        <UiState
+          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+          kind="loading"
+          :title="t('inbox.loading')"
+        />
+        <UiState
+          v-else-if="store.state.status === 'error'"
+          kind="error"
+          pose="fixing"
+          :code="problemCode(store.state.error)"
+        >
+          <template #actions>
+            <UiButton
+              variant="secondary"
+              @click="store.load()"
+            >
+              {{ t('common.retry') }}
+            </UiButton>
+          </template>
+        </UiState>
+        <UiState
+          v-else-if="store.state.items.length === 0 && filtered"
+          kind="empty"
+          pose="searching"
+          :title="t('inbox.noResults.title')"
+          :description="t('inbox.noResults.text')"
+        >
+          <template #actions>
+            <UiButton
+              variant="secondary"
+              @click="clearFilters"
+            >
+              {{ t('inbox.filters.clear') }}
+            </UiButton>
+          </template>
+        </UiState>
+        <UiState
+          v-else-if="store.state.items.length === 0 && view"
+          kind="empty"
+          :pose="view === 'discarded' ? undefined : 'inbox-zero'"
+          :title="t(`inbox.empty.${view}.title`)"
+          :description="t(`inbox.empty.${view}.text`)"
+        />
+        <template v-else-if="view">
+          <InboxTable
+            :items="store.state.items"
+            :lookup="lookup"
+            :now="now"
+            :selected-id="activeId"
+            :view="view"
+            :sort="filters.sort"
+            :query="route.query"
+            @toggle-priority-sort="togglePrioritySort"
           />
-          <UiButton
-            v-if="store.state.hasMore"
-            variant="secondary"
-            :busy="store.state.loadingMore"
-            @click="store.loadMore()"
-          >
-            {{ t('inbox.loadMore') }}
-          </UiButton>
-          <p
-            v-else
-            class="queue__end"
-          >
-            {{ t('inbox.end') }}
-          </p>
-        </div>
+          <div class="queue__more">
+            <UiState
+              v-if="store.state.loadMoreError"
+              kind="error"
+              :code="problemCode(store.state.loadMoreError)"
+            />
+            <UiButton
+              v-if="store.state.hasMore"
+              variant="secondary"
+              :busy="store.state.loadingMore"
+              @click="store.loadMore()"
+            >
+              {{ t('inbox.loadMore') }}
+            </UiButton>
+            <p
+              v-else
+              class="queue__end"
+            >
+              {{ t('inbox.end') }}
+            </p>
+          </div>
+        </template>
       </template>
     </template>
   </div>
@@ -332,7 +393,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :can-go-next="canGoNext"
       :show-back="!wide"
       :focus-escalations="route.hash === '#escalations'"
-      @changed="store?.refresh()"
+      @changed="refreshQueue()"
       @navigate="go"
       @back="closeTicket"
     />
