@@ -1,0 +1,230 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { TicketListItem } from '@tasuke/sdk';
+import type { RouteLocationRaw } from 'vue-router';
+import type { Lookup } from '../../utils/directory';
+import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
+import PriorityTape from '../tickets/PriorityTape.vue';
+import SlaBadge from '../sla/SlaBadge.vue';
+
+/**
+ * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
+ * link that opens the ticket, its hit area stretched over the card) with the SLA badge, the subject and the start of the message, the company with the contact, and the assignee.
+ * No e-mail or phone of the customer, ever (golden rule 7).
+ * For the moves (T4): `moving` marks a card whose move waits for the API, the `actions` slot holds «Mover a…», and the root carries the ticket and status ids; attributes such as
+ * `draggable` and drag listeners fall through to the root.
+ */
+const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean }>(), { moving: false });
+const { t } = useI18n();
+
+const company = computed(() => ticketCompany(props.item, props.lookup));
+const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
+</script>
+
+<template>
+  <article
+    class="card"
+    :class="{ 'card--selected': selected, 'card--moving': moving }"
+    :data-ticket-id="item.id"
+    :data-status-id="item.statusId"
+    :aria-busy="moving ? 'true' : undefined"
+  >
+    <PriorityTape
+      class="card__tape"
+      :priority="item.priority"
+      :last-message-at="item.lastMessageAt"
+      :now="now"
+    />
+    <div class="card__body">
+      <p class="card__head">
+        <NuxtLink
+          class="card__number"
+          data-part="number"
+          :to="to"
+        >{{ item.number }}</NuxtLink>
+        <SlaBadge
+          v-if="item.sla"
+          class="card__sla"
+          :sla="item.sla"
+          :now="now"
+        />
+      </p>
+      <p class="card__summary">
+        <span
+          v-if="item.subject"
+          class="card__subject"
+          data-part="subject"
+        >{{ item.subject }}</span>
+        <span
+          class="card__excerpt"
+          :class="{ 'card__excerpt--lead': !item.subject }"
+          data-part="excerpt"
+        >{{ item.excerpt }}</span>
+      </p>
+      <p class="card__client">
+        <span
+          v-if="company !== undefined"
+          class="card__company"
+          data-part="company"
+          :title="company"
+        >{{ company }}</span>
+        <span
+          class="card__contact"
+          :class="{ 'card__contact--muted': company !== undefined }"
+          data-part="contact"
+          :title="item.contact.displayName"
+        >{{ item.contact.displayName }}</span>
+      </p>
+      <p class="card__foot">
+        <span
+          class="card__assignee"
+          data-part="assignee"
+        >{{ assigneeText }}</span>
+        <slot name="actions" />
+      </p>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.card:hover {
+  background: var(--color-surface-sunken);
+}
+
+.card--selected,
+.card--selected:hover {
+  background: var(--color-selected);
+}
+
+.card--moving {
+  opacity: 0.6;
+}
+
+.card:has(.card__number:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.card__tape :deep(.tape) {
+  height: 100%;
+}
+
+.card__body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.card__number {
+  font-family: var(--font-title);
+  font-weight: 800;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+/* The link covers the whole card, so the number is the one stop for the keyboard and the card a big target for the pointer. */
+.card__number::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.card__number:focus-visible {
+  outline: none;
+}
+
+/* Two lines at most: the subject, then the start of the message in what is left. */
+.card__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.card__subject {
+  font-weight: 700;
+  margin-inline-end: var(--space-2);
+}
+
+.card__excerpt {
+  color: var(--color-ink-muted);
+}
+
+.card__excerpt--lead {
+  color: var(--color-ink);
+}
+
+.card__client {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.card__company {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__contact {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__contact--muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.card__contact--muted::before {
+  content: '\00a0·\00a0';
+}
+
+.card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.card__assignee {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An action of the card (T4: «Mover a…») stays above the link that covers the card. */
+.card__foot :slotted(*) {
+  position: relative;
+  z-index: 1;
+}
+</style>

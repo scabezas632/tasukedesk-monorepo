@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import type { Status, TicketListItem } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import type { BoardColumn } from '../../../utils/kanban';
+import type { TicketListState } from '../../../utils/ticket-list-store';
+import KanbanColumn from '../KanbanColumn.vue';
+
+const OPEN: Status = { id: 's-open', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null };
+const lookup = createLookup({ defaultNewStatusId: 's-open', statuses: [OPEN], topics: [], teams: [], agents: [], companies: [] });
+const item = (id: string, number: string): TicketListItem => ({
+  id,
+  number,
+  productId: 'p',
+  ownerTeamId: 'team',
+  priority: 'NORMAL',
+  source: 'WEB',
+  statusId: OPEN.id,
+  statusCategory: 'OPEN',
+  topicId: null,
+  assigneeId: null,
+  subject: `Asunto ${number}`,
+  excerpt: '',
+  contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T08:00:00.000Z',
+  messageCount: 1,
+  discard: null,
+  workflowVersion: 1,
+});
+const listState = (overrides: Partial<TicketListState<TicketListItem>> = {}): TicketListState<TicketListItem> => ({
+  items: [],
+  status: 'ready',
+  hasMore: false,
+  loadingMore: false,
+  refreshing: false,
+  refreshFailed: false,
+  error: undefined,
+  loadMoreError: undefined,
+  ...overrides,
+});
+const column = (overrides: Partial<BoardColumn> = {}): BoardColumn => ({ status: OPEN, archived: false, collapsed: false, count: { count: 2, capped: false }, ...overrides });
+const NuxtLink = { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' };
+const mountColumn = (props: Record<string, unknown> = {}) =>
+  mount(KanbanColumn, {
+    props: { column: column(), list: listState({ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')] }), lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: { layout: 'kanban' }, selectedId: undefined, ...props },
+    global: { stubs: { NuxtLink } },
+  });
+
+describe('a column of the kanban board', () => {
+  it('is a region named by its status, with a list of its cards named too', () => {
+    const wrapper = mountColumn();
+    const region = wrapper.get('section');
+    const heading = wrapper.get(`#${region.attributes('aria-labelledby')}`);
+    expect(heading.text()).toContain('En progreso');
+    expect(region.attributes('data-status-id')).toBe('s-open');
+    const list = wrapper.get('ol');
+    expect(list.attributes('aria-label')).toBe('Tickets en En progreso');
+    expect(list.findAll('li')).toHaveLength(2);
+  });
+
+  it('shows its count in the header, and «1000+» when the API stopped counting', () => {
+    expect(mountColumn().get('[data-part="count"]').text()).toContain('2');
+    const capped = mountColumn({ column: column({ count: { count: 1000, capped: true } }) });
+    expect(capped.get('[data-part="count"]').text()).toContain('1000+');
+  });
+
+  it('links each card to its ticket in this view, with the query of the inbox', () => {
+    const link = mountColumn().get('[data-ticket-id="t1"] [data-part="number"]');
+    expect(JSON.parse(link.attributes('href') ?? '')).toEqual({ path: '/inbox/t1', query: { layout: 'kanban' } });
+  });
+
+  it('says it is empty when the status holds no tickets', () => {
+    const wrapper = mountColumn({ list: listState(), column: column({ count: { count: 0, capped: false } }) });
+    expect(wrapper.text()).toContain(es.inbox.kanban.empty);
+  });
+
+  it('offers «Ver más» while there is a next page, and asks for it', async () => {
+    const wrapper = mountColumn({ list: listState({ items: [item('t1', 'UNO-1')], hasMore: true }) });
+    const more = wrapper.findAll('button').find((button) => button.text() === es.inbox.kanban.loadMore);
+    await more!.trigger('click');
+    expect(wrapper.emitted('load-more')).toHaveLength(1);
+    expect(mountColumn().findAll('button').some((button) => button.text() === es.inbox.kanban.loadMore)).toBe(false);
+  });
+
+  it('says why its page could not be read, and reads it again on retry', async () => {
+    const problem = Object.assign(new Error('x'), { data: { data: { code: 'RATE_LIMITED' } } });
+    const wrapper = mountColumn({ list: listState({ status: 'error', error: problem }) });
+    expect(wrapper.text()).toContain(es.errors.RATE_LIMITED);
+    await wrapper.findAll('button').find((button) => button.text() === es.common.retry)!.trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(1);
+  });
+
+  it('marks an archived status', () => {
+    const wrapper = mountColumn({ column: column({ archived: true, status: { ...OPEN, archived: true } }) });
+    expect(wrapper.get('[data-part="archived"]').text()).toBe(es.inbox.kanban.archived);
+    expect(wrapper.get('section').attributes('data-archived')).toBe('true');
+  });
+
+  it('collapsed, shows only its header with no count and no cards, and a button that opens it', async () => {
+    const wrapper = mountColumn({ column: column({ collapsed: true, count: undefined }), list: undefined });
+    expect(wrapper.find('[data-part="count"]').exists()).toBe(false);
+    expect(wrapper.find('ol').exists()).toBe(false);
+    const toggle = wrapper.get('[data-part="toggle"]');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(toggle.attributes('aria-label')).toBe('Mostrar En progreso');
+    await toggle.trigger('click');
+    expect(wrapper.emitted('toggle')).toHaveLength(1);
+  });
+
+  it('open, has a button that collapses it', () => {
+    const toggle = mountColumn().get('[data-part="toggle"]');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(toggle.attributes('aria-label')).toBe('Ocultar En progreso');
+  });
+
+  it('lets the board draw each card through a slot, with the ticket', () => {
+    const wrapper = mount(KanbanColumn, {
+      props: { column: column(), list: listState({ items: [item('t1', 'UNO-1')] }), lookup, now: 0, view: 'inbox', query: {}, selectedId: undefined },
+      slots: { card: `<template #card="{ item }"><p data-part="custom">{{ item.number }}</p></template>` },
+      global: { stubs: { NuxtLink } },
+    });
+    expect(wrapper.get('[data-part="custom"]').text()).toBe('UNO-1');
+  });
+});

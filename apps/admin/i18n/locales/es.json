@@ -614,6 +614,25 @@
       "status": "Estado",
       "client": "Cliente"
     },
+    "layout": {
+      "label": "Vista de la bandeja",
+      "table": "Tabla",
+      "kanban": "Kanban"
+    },
+    "kanban": {
+      "label": "Tablero por estado",
+      "cards": "Tickets en {name}",
+      "count": "{count} tickets",
+      "capped": "{count}+",
+      "archived": "Archivado",
+      "expand": "Mostrar {name}",
+      "collapse": "Ocultar {name}",
+      "empty": "Sin tickets",
+      "loading": "Cargando tickets…",
+      "loadMore": "Ver más",
+      "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
+      "noColumns": "No hay estados para mostrar con este filtro."
+    },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",
     "stale": "No se pudo actualizar. Estás viendo datos anteriores.",

@@ -614,6 +614,25 @@
       "status": "Status",
       "client": "Customer"
     },
+    "layout": {
+      "label": "Inbox layout",
+      "table": "Table",
+      "kanban": "Kanban"
+    },
+    "kanban": {
+      "label": "Board by status",
+      "cards": "Tickets in {name}",
+      "count": "{count} tickets",
+      "capped": "{count}+",
+      "archived": "Archived",
+      "expand": "Show {name}",
+      "collapse": "Hide {name}",
+      "empty": "No tickets",
+      "loading": "Loading tickets…",
+      "loadMore": "Show more",
+      "staleCounts": "The totals could not be updated: they may be out of date.",
+      "noColumns": "There are no statuses to show with this filter."
+    },
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",
     "stale": "Could not refresh. You are looking at older data.",

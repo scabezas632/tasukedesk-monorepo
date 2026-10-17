@@ -1,0 +1,68 @@
+<script setup lang="ts">
+import { LAYOUTS } from '../../utils/inbox-layout';
+import type { Layout } from '../../utils/inbox-layout';
+
+/** ADR-0064 §1: «Tabla / Kanban», a named group of two toggle buttons; the one of the layout on screen is pressed. Asking for the layout already shown does nothing. */
+const props = defineProps<{ layout: Layout }>();
+const emit = defineEmits<{ 'update:layout': [layout: Layout] }>();
+const { t } = useI18n();
+
+const choose = (layout: Layout): void => {
+  if (layout !== props.layout) emit('update:layout', layout);
+};
+</script>
+
+<template>
+  <div
+    class="layout-toggle"
+    role="group"
+    :aria-label="t('inbox.layout.label')"
+  >
+    <button
+      v-for="option in LAYOUTS"
+      :key="option"
+      type="button"
+      class="layout-toggle__option"
+      :data-layout="option"
+      :aria-pressed="option === layout ? 'true' : 'false'"
+      @click="choose(option)"
+    >
+      {{ t(`inbox.layout.${option}`) }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.layout-toggle {
+  display: inline-flex;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.layout-toggle__option {
+  min-block-size: var(--tap);
+  padding-inline: var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
+  border: none;
+  cursor: pointer;
+}
+
+.layout-toggle__option + .layout-toggle__option {
+  border-inline-start: 1px solid var(--color-line-strong);
+}
+
+.layout-toggle__option[aria-pressed='true'] {
+  color: var(--color-ink);
+  background: var(--color-selected);
+}
+
+.layout-toggle__option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+</style>

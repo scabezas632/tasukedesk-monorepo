@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { TicketListItem } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import KanbanCard from '../KanbanCard.vue';
+
+const zone = process.env.TZ;
+beforeAll(() => {
+  process.env.TZ = 'UTC';
+});
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
+
+const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+const lookup = createLookup({
+  defaultNewStatusId: 's1',
+  statuses: [{ id: 's1', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null }],
+  topics: [],
+  teams: [],
+  agents: [
+    { id: 'a1', displayName: 'Ada Agent', active: true },
+    { id: 'a2', displayName: 'Bruno Baja', active: false },
+  ],
+  companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+});
+const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
+  id: 'tk1',
+  number: 'IBU-1042',
+  productId: 'p',
+  ownerTeamId: 'team',
+  priority: 'URGENT',
+  source: 'WEB',
+  statusId: 's1',
+  statusCategory: 'OPEN',
+  topicId: null,
+  assigneeId: 'a1',
+  subject: 'No puedo entrar al panel',
+  excerpt: 'Hola, desde ayer no puedo iniciar sesión',
+  contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: 'c1' },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T11:48:00.000Z',
+  messageCount: 3,
+  discard: null,
+  workflowVersion: 1,
+  ...overrides,
+});
+const NuxtLink = { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' };
+const card = (overrides: Partial<TicketListItem> = {}, props: Record<string, unknown> = {}) =>
+  mount(KanbanCard, { props: { item: item(overrides), lookup, now: NOW, selected: false, to: { path: '/inbox/tk1', query: { layout: 'kanban' } }, ...props }, global: { stubs: { NuxtLink } } });
+
+// ADR-0064 §6: the card shows the row's data without the status, which the column already says, and no new personal data.
+describe('a card of the kanban board', () => {
+  it('leads with the priority tape: the priority and the time since the last message', () => {
+    const wrapper = card();
+    expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
+    expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
+  });
+
+  it('shows the number as the link that opens the ticket, keeping the query of the inbox', () => {
+    const wrapper = card();
+    const link = wrapper.get('[data-part="number"]');
+    expect(link.text()).toBe('IBU-1042');
+    expect(JSON.parse(link.attributes('href') ?? '')).toEqual({ path: '/inbox/tk1', query: { layout: 'kanban' } });
+  });
+
+  it('shows the subject and the start of the message, or the start alone when there is no subject', () => {
+    expect(card().get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');
+    expect(card().get('[data-part="excerpt"]').text()).toContain('desde ayer');
+    const bare = card({ subject: null });
+    expect(bare.find('[data-part="subject"]').exists()).toBe(false);
+    expect(bare.get('[data-part="excerpt"]').text()).toContain('desde ayer');
+  });
+
+  it('names the company, the contact and the assignee by name', () => {
+    const wrapper = card();
+    expect(wrapper.get('[data-part="company"]').text()).toBe('Acme');
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Ada Agent');
+  });
+
+  it('says in words that nobody has it, and marks an assignee who is no longer active', () => {
+    expect(card({ assigneeId: null }).get('[data-part="assignee"]').text()).toBe(es.inbox.row.unassigned);
+    expect(card({ assigneeId: 'a2' }).get('[data-part="assignee"]').text()).toBe(`Bruno Baja ${es.inbox.row.inactive}`);
+  });
+
+  it('leaves out the company of a contact without one', () => {
+    expect(card({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null } }).find('[data-part="company"]').exists()).toBe(false);
+  });
+
+  it('shows the SLA badge of a ticket whose target is breached', () => {
+    const due = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+    const wrapper = card({ sla: { firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: due(-125), breachedAt: due(-125), metAt: null }, resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(600), breachedAt: null, metAt: null } } });
+    expect(wrapper.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
+    expect(card().find('[data-part="sla-badge"]').exists()).toBe(false);
+  });
+
+  it('never shows the status, which the column already says', () => {
+    const wrapper = card();
+    expect(wrapper.text()).not.toContain('En progreso');
+    expect(wrapper.find('[data-part="status"]').exists()).toBe(false);
+  });
+
+  it('carries the ticket and its status for the board, and marks the selected and the moving card', () => {
+    const wrapper = card({}, { selected: true, moving: true });
+    expect(wrapper.attributes('data-ticket-id')).toBe('tk1');
+    expect(wrapper.attributes('data-status-id')).toBe('s1');
+    expect(wrapper.classes()).toContain('card--selected');
+    expect(wrapper.attributes('aria-busy')).toBe('true');
+    expect(card().attributes('aria-busy')).toBeUndefined();
+  });
+
+  it('offers a place for the actions of a card', () => {
+    const wrapper = mount(KanbanCard, {
+      props: { item: item(), lookup, now: NOW, selected: false, to: '/inbox/tk1' },
+      slots: { actions: '<button data-part="move">Mover</button>' },
+      global: { stubs: { NuxtLink } },
+    });
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(true);
+  });
+});
