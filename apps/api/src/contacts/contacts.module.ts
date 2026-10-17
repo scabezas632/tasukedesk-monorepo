@@ -76,6 +76,8 @@ import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
 import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
 import { ContactKnownProductsHandler } from './infrastructure/messaging/contact-known-products.handler.js';
+import { ContactBouncedAddressHandler } from './infrastructure/messaging/contact-bounced-address.handler.js';
+import { FlagBouncedAddress } from './application/flag-bounced-address.js';
 import type { ContactKnownProducts } from './application/ports/contact-known-products.js';
 
 /** Registers the payload contract of every contacts event before the dispatcher starts (ADR-0021). */
@@ -90,7 +92,7 @@ class ContactsEventRegistration implements OnModuleInit {
 
 /**
  * Registers the contacts consumers of other contexts' events before the dispatcher starts (a late registration fails the boot, see `EventHandlerRegistry`): a ticket in a
- * product makes the product know its contact (ADR-0057), which the directory reads from the contact.
+ * product makes the product know its contact (ADR-0057), which the directory reads from the contact; a bounced reply flags the contact's address (ADR-0061 §8).
  */
 @Injectable()
 class ContactsHandlerRegistration implements OnModuleInit {
@@ -98,10 +100,12 @@ class ContactsHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
     @Inject(CONTACT_KNOWN_PRODUCTS) private readonly known: ContactKnownProducts,
     @Inject(TICKET_CONTACT_PRESENCE_READER) private readonly presence: ContactTicketPresenceReader,
+    @Inject(FlagBouncedAddress) private readonly flagBounced: FlagBouncedAddress,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new ContactKnownProductsHandler(this.known, this.presence));
+    this.registry.register(new ContactBouncedAddressHandler(this.flagBounced));
   }
 }
 
@@ -201,6 +205,11 @@ class ContactsHandlerRegistration implements OnModuleInit {
       inject: [CONTACT_READER, COMPANY_READER, TICKET_CONTACT_PRESENCE_READER, HELP_DESK_DIRECTORY, ContactReadPolicy],
     },
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
+    {
+      provide: FlagBouncedAddress,
+      useFactory: (contacts: ContactRepository, tickets: ContactTicketPresenceReader, uow: UnitOfWork, contexts: DomainContextFactory) => new FlagBouncedAddress(contacts, tickets, uow, contexts),
+      inject: [CONTACT_REPOSITORY, TICKET_CONTACT_PRESENCE_READER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     ContactsEventRegistration,
     ContactsHandlerRegistration,
   ],

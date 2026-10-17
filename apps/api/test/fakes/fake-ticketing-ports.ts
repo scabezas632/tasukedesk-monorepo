@@ -289,7 +289,7 @@ export interface FakeContact {
 
 /** The contacts context as ticketing sees it: it finds or creates by address, remembers the calls and can be made to fail. */
 export class FakeContactDirectory implements ContactDirectory {
-  readonly resolveCalls: Array<{ actor: ActorRef; requester: RequesterClaims }> = [];
+  readonly resolveCalls: Array<{ actor: ActorRef; requester: RequesterClaims; senderAuthenticated: boolean }> = [];
   private readonly byEmail = new Map<string, FakeContact>();
   private readonly byId = new Map<string, FakeContact>();
   private failure: ResolveRequesterError | undefined;
@@ -306,8 +306,8 @@ export class FakeContactDirectory implements ContactDirectory {
     this.failure = error;
   }
 
-  resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
-    this.resolveCalls.push({ actor: command.actor, requester: command.requester });
+  resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly senderAuthenticated?: boolean }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
+    this.resolveCalls.push({ actor: command.actor, requester: command.requester, senderAuthenticated: command.senderAuthenticated === true });
     if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
     const email = command.requester.email.trim().toLowerCase();
     const known = this.byEmail.get(email) ?? this.add({ contactId: this.ids.next(), email, displayName: command.requester.displayName ?? email.split('@')[0] ?? email });

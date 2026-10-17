@@ -13,6 +13,24 @@ export interface ExternalIdentity {
   readonly externalUserId: string;
 }
 
+/** Why a reply to the contact bounced (ADR-0061 §6): a closed set, as the audit trail and the panel may keep it. Never the text of the report. */
+export const ContactBounceCode = {
+  UNKNOWN_RECIPIENT: 'UNKNOWN_RECIPIENT',
+  MAILBOX_FULL: 'MAILBOX_FULL',
+  MAILBOX_UNAVAILABLE: 'MAILBOX_UNAVAILABLE',
+  REJECTED: 'REJECTED',
+  OTHER: 'OTHER',
+} as const;
+export type ContactBounceCode = (typeof ContactBounceCode)[keyof typeof ContactBounceCode];
+export const CONTACT_BOUNCE_CODES: readonly ContactBounceCode[] = Object.freeze(Object.values(ContactBounceCode));
+
+/** ADR-0061 §8: a reply to the contact's current address bounced. `email` is the address flagged (personal data: stored under `pii`), `at` when the bounce was recorded. */
+export interface BouncedAddress {
+  readonly email: string;
+  readonly code: ContactBounceCode;
+  readonly at: Date;
+}
+
 export interface ContactSnapshot {
   id: string;
   version: number;
@@ -21,6 +39,9 @@ export interface ContactSnapshot {
   displayName: string;
   companyId: string | null;
   identities: ExternalIdentity[];
+  bouncedAddress: BouncedAddress | null;
+  /** When the flag was last cleared: a bounce recorded before it never flags again (a late or redelivered event). */
+  bounceClearedAt: Date | null;
 }
 
 export interface CreateContactInput {
@@ -34,6 +55,8 @@ export const CONTACT_CREATED = 'contacts.contact-created';
 export const CONTACT_IDENTITY_LINKED = 'contacts.contact-identity-linked';
 export const CONTACT_DETAILS_CHANGED = 'contacts.contact-details-changed';
 export const CONTACT_COMPANY_CHANGED = 'contacts.contact-company-changed';
+export const CONTACT_ADDRESS_BOUNCED = 'contacts.contact-address-bounced';
+export const CONTACT_ADDRESS_BOUNCE_CLEARED = 'contacts.contact-address-bounce-cleared';
 
 const MAX_NAME = 200;
 const MAX_IDENTITIES = 20;
@@ -74,7 +97,7 @@ export class Contact extends AggregateRoot<string> {
     if (companyId !== null && !isCanonicalUuid(companyId)) return Err(new InvalidContactDataError('companyId'));
     if (input.identity !== undefined && !isValidExternalIdentity(input.identity)) return Err(new InvalidContactDataError('identity'));
     const identities = input.identity === undefined ? [] : [{ productId: input.identity.productId, externalUserId: input.identity.externalUserId }];
-    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities });
+    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, bouncedAddress: null, bounceClearedAt: null });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
     if (input.identity !== undefined) contact.emit(CONTACT_IDENTITY_LINKED, { productId: input.identity.productId }, ctx);
     return Ok(contact);
@@ -90,6 +113,10 @@ export class Contact extends AggregateRoot<string> {
 
   get email(): string {
     return this.state.email;
+  }
+
+  get bouncedAddress(): BouncedAddress | null {
+    return this.state.bouncedAddress;
   }
 
   hasIdentity(identity: ExternalIdentity): boolean {
@@ -121,8 +148,10 @@ export class Contact extends AggregateRoot<string> {
     const displayName = input.displayName === undefined ? this.state.displayName : cleanDisplayName(input.displayName);
     if (displayName === undefined) return Err(new InvalidContactDataError('displayName'));
     if (email === this.state.email && displayName === this.state.displayName) return Ok({ changed: false });
+    const emailChanged = email !== this.state.email;
     this.state = { ...this.state, email, displayName };
     this.emit(CONTACT_DETAILS_CHANGED, {}, ctx);
+    if (emailChanged) this.clearBouncedAddress(ctx); // ADR-0061 §8: the flag was about the old address
     return Ok({ changed: true });
   }
 
@@ -134,6 +163,27 @@ export class Contact extends AggregateRoot<string> {
     this.state = { ...this.state, companyId };
     this.emit(CONTACT_COMPANY_CHANGED, { from, to: companyId }, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0061 §8: a reply to `email` bounced at `at`. Flags only the CURRENT address (a bounce of an old one says nothing of the new one), and only a bounce newer
+   * than both the flag it has and its last clearing: a redelivered, late or older bounce changes nothing and records nothing.
+   */
+  flagBouncedAddress(bounce: BouncedAddress, ctx: DomainContext): { flagged: boolean } {
+    if (normalizeEmail(bounce.email) !== this.state.email) return { flagged: false };
+    const settled = [this.state.bouncedAddress?.at, this.state.bounceClearedAt ?? undefined];
+    if (settled.some((at) => at !== undefined && bounce.at <= at)) return { flagged: false };
+    this.state = { ...this.state, bouncedAddress: { email: this.state.email, code: bounce.code, at: new Date(bounce.at) } };
+    this.emit(CONTACT_ADDRESS_BOUNCED, { reason: bounce.code }, ctx);
+    return { flagged: true };
+  }
+
+  /** ADR-0061 §8: the address proved to work (an authenticated e-mail from it) or is no longer the contact's. Idempotent: no flag, nothing recorded. */
+  clearBouncedAddress(ctx: DomainContext): void {
+    const flag = this.state.bouncedAddress;
+    if (flag === null) return;
+    this.state = { ...this.state, bouncedAddress: null, bounceClearedAt: ctx.now };
+    this.emit(CONTACT_ADDRESS_BOUNCE_CLEARED, { reason: flag.code }, ctx);
   }
 
   toSnapshot(): ContactSnapshot {

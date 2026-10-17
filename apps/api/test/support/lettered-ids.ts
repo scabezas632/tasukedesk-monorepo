@@ -114,5 +114,5 @@ export async function storeCompany(app: TestApp, id: string, name: string, domai
 /** Stores a contact under that id (through the real repository), known in the product it names (an identity of that product), or in none when the product is `null`. */
 export async function storeContact(app: TestApp, id: string, productId: string | null, email: string, companyId: string | null = null): Promise<void> {
   const identities = productId === null ? [] : [{ productId, externalUserId: `user-of-${id}` }];
-  expectOk(await app.get<ContactRepository>(CONTACT_REPOSITORY).save(Contact.fromSnapshot({ id, version: 0, email, displayName: 'Jane Doe', companyId, identities })));
+  expectOk(await app.get<ContactRepository>(CONTACT_REPOSITORY).save(Contact.fromSnapshot({ id, version: 0, email, displayName: 'Jane Doe', companyId, identities, bouncedAddress: null, bounceClearedAt: null })));
 }

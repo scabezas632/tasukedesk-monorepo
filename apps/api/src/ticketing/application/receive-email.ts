@@ -221,11 +221,12 @@ export class ReceiveEmail {
   private async contactOf(command: ReceiveEmailCommand): Promise<Result<string, ReceiveEmailError>> {
     const actor = { type: 'SYSTEM' as const, tenantId: command.tenantId, reason: 'email-intake' };
     const displayName = command.from.displayName?.trim();
-    const named = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address, ...(displayName === undefined || displayName === '' ? {} : { displayName }) }, correlationId: command.correlationId });
+    const { senderAuthenticated } = command; // ADR-0061 §8: an authenticated sender clears a bounced-address flag of its address
+    const named = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address, ...(displayName === undefined || displayName === '' ? {} : { displayName }) }, senderAuthenticated, correlationId: command.correlationId });
     if (named.isOk()) return Ok(named.unwrap().contactId);
     if (!(named.unwrapErr() instanceof InvalidTicketDataError) || displayName === undefined) return Err(named.unwrapErr());
     // A name a contact cannot have (control characters, too long): the address alone.
-    const plain = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address }, correlationId: command.correlationId });
+    const plain = await this.deps.contacts.resolve({ actor, requester: { email: command.from.address }, senderAuthenticated, correlationId: command.correlationId });
     return plain.isOk() ? Ok(plain.unwrap().contactId) : Err(plain.unwrapErr());
   }
 

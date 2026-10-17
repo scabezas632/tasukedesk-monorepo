@@ -119,6 +119,16 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     expect((await inTenant(OTHER_TENANT_ID, () => reader.contactOfTicket(ticketId))).isNone()).toBe(true);
   });
 
+  // ADR-0061 §8: a bounced reply went to the ticket's contact as the ticket keeps it; contacts compares that with the contact's current address.
+  it('names the address the replies of a ticket go to: None for a ticket that does not exist, a value that is not an id or another tenant', async () => {
+    await tickets.deleteMany({});
+    const ticketId = await openFor(CONTACT, PRODUCT, 1);
+    expect((await reader.replyRecipientOfTicket(ticketId)).unwrap()).toBe('jane@acme.example.com');
+    expect((await reader.replyRecipientOfTicket(OTHER_CONTACT)).isNone()).toBe(true);
+    expect((await reader.replyRecipientOfTicket('ticket')).isNone()).toBe(true);
+    expect((await inTenant(OTHER_TENANT_ID, () => reader.replyRecipientOfTicket(ticketId))).isNone()).toBe(true);
+  });
+
   it('never answers for the tickets of another tenant (ADR-0030)', async () => {
     await tickets.deleteMany({});
     await openFor(CONTACT, PRODUCT, 1);

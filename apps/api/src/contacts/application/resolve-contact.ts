@@ -33,6 +33,11 @@ export interface ResolveContactCommand {
   /** The e-mail channel and the API: an address and, when the sender gave one, a name. Used when there is no `systemUser`. */
   readonly email?: string;
   readonly displayName?: string;
+  /**
+   * The e-mail channel: the sender's domain authenticated the From address (ADR-0048 §4). Proof the address receives mail, so it clears a bounced-address flag of
+   * that address (ADR-0061 §8). Anybody can write any address in From, so an unauthenticated e-mail never does.
+   */
+  readonly senderAuthenticated?: boolean;
   readonly correlationId?: string;
 }
 
@@ -130,6 +135,7 @@ export class ResolveContact {
         const changed = contact.changeCompany(companyId, ctx);
         if (changed.isErr()) return changed;
       }
+      if (command.senderAuthenticated === true && contact.bouncedAddress?.email === email) contact.clearBouncedAddress(ctx);
       if (contact.peekEvents().length > 0) {
         const saved = await this.contacts.save(contact);
         if (saved.isErr()) return saved;

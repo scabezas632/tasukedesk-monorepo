@@ -27,4 +27,13 @@ export class TicketContactPresenceReader implements ContactTicketPresenceReader 
     const doc = await this.tickets.findOne({ _id: toBinary(id) }, { projection: { contactId: 1 } });
     return doc === null ? None : Some(fromBinary(doc.contactId));
   }
+
+  /** The `To` of the ticket's replies (its contact as the ticket keeps it), by its id: what contacts compares with a contact's address when a reply bounced. */
+  async replyRecipientOfTicket(ticketId: string): Promise<Option<string>> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return None;
+    const doc = await this.tickets.findOne({ _id: toBinary(id) }, { projection: { 'contact.pii.email': 1 } });
+    const email = doc?.contact.pii.email;
+    return typeof email === 'string' ? Some(email) : None; // an anonymized ticket keeps no address
+  }
 }

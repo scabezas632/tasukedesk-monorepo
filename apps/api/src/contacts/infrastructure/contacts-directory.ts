@@ -24,11 +24,12 @@ export class ContactsDirectory implements ContactDirectory {
     private readonly contacts: ContactRepository,
   ) {}
 
-  async resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly correlationId?: string | undefined }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
+  async resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly senderAuthenticated?: boolean; readonly correlationId?: string | undefined }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
     const resolved = await this.resolveContact.execute({
       actor: command.actor,
       email: command.requester.email,
       ...(command.requester.displayName === undefined ? {} : { displayName: command.requester.displayName }),
+      ...(command.senderAuthenticated === true ? { senderAuthenticated: true } : {}),
       ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
     });
     if (resolved.isOk()) return Ok({ contactId: resolved.unwrap().contactId });

@@ -67,11 +67,12 @@ describe('MongoContactRepository', () => {
     await reset();
     const contact = aContact(CANARY_EMAIL, CANARY_USER, CANARY_NAME);
     expectOk(contact.changeCompany(COMPANY, system()));
+    contact.flagBouncedAddress({ email: CANARY_EMAIL, code: 'MAILBOX_FULL', at: new Date('2020-01-01T00:00:00.000Z') }, system());
     expectOk(await repository.save(contact));
     const raw = await contacts.collection.findOne({});
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'companyId', 'identities', 'knownInProductIds', 'pii', 'tenantId', 'version']);
-    // The search keys of the name (ADR-0057) are derived from it, so they live with it: the tombstone of `pii` clears them too.
-    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME, nameTokens: ['canary', 'person'] });
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'bounce', 'bounceClearedAt', 'companyId', 'identities', 'knownInProductIds', 'pii', 'tenantId', 'version']);
+    // The search keys of the name (ADR-0057) are derived from it, so they live with it: the tombstone of `pii` clears them too. So is the address a bounce flagged (ADR-0061 §8).
+    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME, nameTokens: ['canary', 'person'], bouncedEmail: CANARY_EMAIL });
     const outsidePii = JSON.stringify({ ...raw, pii: undefined, identities: undefined });
     expect(outsidePii).not.toContain(CANARY_EMAIL);
     expect(outsidePii).not.toContain(CANARY_NAME);

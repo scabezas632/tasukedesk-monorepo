@@ -14,6 +14,8 @@ const valid = {
   'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },
   'contacts.contact-details-changed': { contactId: CONTACT },
   'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY },
+  'contacts.contact-address-bounced': { contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },
+  'contacts.contact-address-bounce-cleared': { contactId: CONTACT, reason: 'MAILBOX_FULL' },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -29,6 +31,10 @@ describe('contactsEventSchemas (outbox payload contracts, ADR-0021)', () => {
   it('accepts a contact without a company and a company that appears or disappears', () => {
     expect(contactsEventSchemas['contacts.contact-created'].safeParse({ contactId: CONTACT, companyId: null }).success).toBe(true);
     expect(contactsEventSchemas['contacts.contact-company-changed'].safeParse({ contactId: CONTACT, from: COMPANY, to: null }).success).toBe(true);
+  });
+
+  it('keeps the code of a bounce in a closed set: never the text of the report (ADR-0061 §6)', () => {
+    expect(contactsEventSchemas['contacts.contact-address-bounced'].safeParse({ contactId: CONTACT, reason: '550 5.1.1 jane@acme.example.com: user unknown' }).success).toBe(false);
   });
 
   // Strict on purpose (golden rule 7): personal data refuses the event instead of leaking into the outbox and the audit trail.

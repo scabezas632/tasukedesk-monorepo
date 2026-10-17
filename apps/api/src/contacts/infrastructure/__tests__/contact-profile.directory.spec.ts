@@ -33,7 +33,7 @@ describe('ContactProfileDirectory', () => {
 
   it('finds the contact by any spelling of its id', async () => {
     const id = '00000000-0000-7000-8000-00000000abcd';
-    const contact = Contact.fromSnapshot({ id, version: 0, email: SECRET_EMAIL, displayName: 'Jane Doe', companyId: null, identities: [] });
+    const contact = Contact.fromSnapshot({ id, version: 0, email: SECRET_EMAIL, displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null });
     expectOk(await contacts.save(contact));
     expect((await directory.displayNameOf(id.toUpperCase())).unwrap()).toBe('Jane Doe');
   });

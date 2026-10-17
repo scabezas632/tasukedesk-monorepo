@@ -239,6 +239,19 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expectOk(await contacts.save(loaded));
       expect(expectOk(await fromEmail('jane@elsewhere.example.org')).companyId).toBe(chosen);
     });
+
+    it('clears the bounced-address flag when an authenticated e-mail comes from that address, and only then (ADR-0061 §8)', async () => {
+      const created = expectOk(await fromEmail(JANE));
+      const loaded = (await contacts.findById(created.contactId)).unwrap();
+      loaded.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: new Date('2020-01-01T00:00:00.000Z') }, seed);
+      expectOk(await contacts.save(loaded));
+      contacts.outbox.length = 0;
+      expectOk(await fromEmail(JANE)); // not authenticated: anybody can put the address in From
+      expect((await snapshotOf(created.contactId)).bouncedAddress).not.toBeNull();
+      expectOk(await resolve.execute({ actor: SYSTEM, email: JANE.toUpperCase(), senderAuthenticated: true }));
+      expect((await snapshotOf(created.contactId)).bouncedAddress).toBeNull();
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-address-bounce-cleared', { contactId: created.contactId, reason: 'MAILBOX_FULL' }]]);
+    });
   });
 
   describe('rejections', () => {

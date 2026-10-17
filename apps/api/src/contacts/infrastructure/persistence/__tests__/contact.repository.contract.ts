@@ -40,6 +40,17 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
       expect((await stored(contact)).toSnapshot()).toEqual({ ...contact.toSnapshot(), version: 1 });
     });
 
+    it('persists the bounced-address flag and the instant it was last cleared (ADR-0061 §8)', async () => {
+      const contact = aContact('jane@acme.example.com');
+      contact.flagBouncedAddress({ email: 'jane@acme.example.com', code: 'MAILBOX_FULL', at: new Date('2020-01-01T00:00:00.000Z') }, ctx);
+      expectOk(await world.repository.save(contact));
+      const flagged = await stored(contact);
+      expect(flagged.toSnapshot()).toEqual({ ...contact.toSnapshot(), version: 1 });
+      flagged.clearBouncedAddress(ctx);
+      expectOk(await world.repository.save(flagged));
+      expect((await stored(contact)).toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: ctx.now, version: 2 });
+    });
+
     it('answers None for an unknown id, address or identity', async () => {
       expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);

@@ -117,7 +117,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
 
     it('finds or creates the contact from the address the caller gave (the API never updates a contact), and the ticket remembers it as it is', async () => {
       const { ticketId } = expectOk(await open.execute(command({ requester: { email: ' NEW.Person@Example.com ', displayName: 'New Person' } })));
-      expect(contacts.resolveCalls).toEqual([{ actor: service(), requester: { email: ' NEW.Person@Example.com ', displayName: 'New Person' } }]);
+      expect(contacts.resolveCalls).toEqual([{ actor: service(), requester: { email: ' NEW.Person@Example.com ', displayName: 'New Person' }, senderAuthenticated: false }]);
       expect((await ticketOf(ticketId)).toSnapshot().contact).toEqual({ displayName: 'New Person', email: 'new.person@example.com', companyId: null });
     });
 

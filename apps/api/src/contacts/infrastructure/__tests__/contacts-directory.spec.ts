@@ -60,6 +60,17 @@ describe('ContactsDirectory', () => {
       expect((await contacts.findById(contactId)).unwrap().toSnapshot()).toMatchObject({ displayName: 'jane', companyId: acme.id });
     });
 
+    it('tells the chain an authenticated sender, which clears a bounced-address flag of that address (ADR-0061 §8)', async () => {
+      const { contactId } = expectOk(await directory.resolve({ actor: SERVICE, requester: { email: 'jane@acme.example.com' } }));
+      const loaded = (await contacts.findById(contactId)).unwrap();
+      loaded.flagBouncedAddress({ email: 'jane@acme.example.com', code: 'REJECTED', at: new Date('2020-01-01T00:00:00.000Z') }, seed);
+      expectOk(await contacts.save(loaded));
+      expectOk(await directory.resolve({ actor: SERVICE, requester: { email: 'jane@acme.example.com' } }));
+      expect((await contacts.findById(contactId)).unwrap().toSnapshot().bouncedAddress).not.toBeNull();
+      expectOk(await directory.resolve({ actor: SERVICE, requester: { email: 'jane@acme.example.com' }, senderAuthenticated: true }));
+      expect((await contacts.findById(contactId)).unwrap().toSnapshot().bouncedAddress).toBeNull();
+    });
+
     it('answers an address that is not one as invalid ticket data about the contact, writing nothing', async () => {
       expect(expectErr(await directory.resolve({ actor: SERVICE, requester: { email: 'jane' } }), InvalidTicketDataError).field).toBe('contact');
       expect(contacts.outbox).toEqual([]);
@@ -102,7 +113,7 @@ describe('ContactsDirectory', () => {
 
     it('answers a contact without a company with none, finds it whatever the letter case of its id, and answers None for an unknown contact or an id that is not one', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
-      expectOk(await contacts.save(Contact.fromSnapshot({ id, version: 0, email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null, identities: [] })));
+      expectOk(await contacts.save(Contact.fromSnapshot({ id, version: 0, email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null })));
       expect((await directory.snapshotOf(id.toUpperCase())).unwrap().companyId).toBeNull();
       expect((await directory.snapshotOf(GHOST)).isNone()).toBe(true);
       contacts.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));

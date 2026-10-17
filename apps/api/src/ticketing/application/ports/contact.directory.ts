@@ -22,8 +22,11 @@ export type ResolveRequesterError = InvalidTicketDataError | RequesterConflictEr
  * BEFORE the ticket's transaction, never inside it.
  */
 export interface ContactDirectory {
-  /** The API (ADR-0032, steps 2 to 4): an address and, when the caller gave one, a name. Only the claims of a signed token update a contact, so this one never does. */
-  resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly correlationId?: string | undefined }): Promise<Result<{ contactId: string }, ResolveRequesterError>>;
+  /**
+   * The API and the e-mail channel (ADR-0032, steps 2 to 4): an address and, when the caller gave one, a name. Only the claims of a signed token update a contact, so
+   * this one never does. `senderAuthenticated`: an e-mail whose From was authenticated, which clears a bounced-address flag of that address (ADR-0061 §8).
+   */
+  resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly senderAuthenticated?: boolean; readonly correlationId?: string | undefined }): Promise<Result<{ contactId: string }, ResolveRequesterError>>;
   /** What the ticket keeps of the contact when it is opened; `None` for a contact that does not exist. */
   snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>>;
 }

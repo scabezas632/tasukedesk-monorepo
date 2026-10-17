@@ -73,7 +73,7 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
   describe('create', () => {
     it('keeps the normalized address and the trimmed name, and records ids only', () => {
       const contact = aContact({ email: '  Jane.Doe@ACME.example.com ', displayName: '  Jane Doe ', companyId: COMPANY });
-      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [] });
+      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null });
       expect(eventsOf(contact)).toEqual([['contacts.contact-created', { contactId: contact.id, companyId: COMPANY }]]);
       expect(contact.peekEvents()[0]).toMatchObject({ aggregateType: 'Contact', aggregateId: contact.id, productId: null });
       expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|Jane|acme/i);
@@ -185,6 +185,72 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       expectOk(contact.changeCompany(COMPANY, ctx()));
       expect(contact.peekEvents()).toEqual([]);
       expect(expectErr(contact.changeCompany('acme', ctx()), InvalidContactDataError).field).toBe('companyId');
+    });
+  });
+
+  describe('bounced address (ADR-0061 §8)', () => {
+    const T1 = new Date('2026-10-01T10:00:00.000Z');
+    const T2 = new Date('2026-10-02T10:00:00.000Z');
+    const T3 = new Date('2026-10-03T10:00:00.000Z');
+    const ctxAt = (now: Date): DomainContext => new DefaultDomainContextFactory(new FakeClock(now), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const settled = (): Contact => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      return contact;
+    };
+
+    it('flags the current address with the date and the code, recording the contact id and the code only', () => {
+      const contact = settled();
+      expect(contact.flagBouncedAddress({ email: JANE.toUpperCase(), code: 'UNKNOWN_RECIPIENT', at: T1 }, ctxAt(T2))).toEqual({ flagged: true });
+      expect(contact.toSnapshot().bouncedAddress).toEqual({ email: JANE, code: 'UNKNOWN_RECIPIENT', at: T1 });
+      expect(eventsOf(contact)).toEqual([['contacts.contact-address-bounced', { contactId: contact.id, reason: 'UNKNOWN_RECIPIENT' }]]);
+      expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane/i);
+    });
+
+    it('never flags an address that is not the current one: a bounce of an old address does not mark the new one', () => {
+      const contact = settled();
+      expect(contact.flagBouncedAddress({ email: 'old@acme.example.com', code: 'MAILBOX_FULL', at: T1 }, ctxAt(T2))).toEqual({ flagged: false });
+      expect(contact.toSnapshot().bouncedAddress).toBeNull();
+      expect(contact.peekEvents()).toEqual([]);
+    });
+
+    it('a repeated or older bounce changes nothing; a newer one replaces the date and the code', () => {
+      const contact = settled();
+      contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T2 }, ctxAt(T2));
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T2 }, ctxAt(T3))).toEqual({ flagged: false });
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'OTHER', at: T1 }, ctxAt(T3))).toEqual({ flagged: false });
+      expect(contact.peekEvents()).toEqual([]);
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'REJECTED', at: T3 }, ctxAt(T3))).toEqual({ flagged: true });
+      expect(contact.toSnapshot().bouncedAddress).toEqual({ email: JANE, code: 'REJECTED', at: T3 });
+    });
+
+    it('clears the flag once, recording the code it cleared, and never takes back a bounce from before the clearing', () => {
+      const contact = settled();
+      contact.clearBouncedAddress(ctxAt(T1));
+      expect(contact.peekEvents()).toEqual([]); // nothing to clear
+      contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T1 }, ctxAt(T1));
+      contact.acknowledgeEvents(contact.peekEvents());
+      contact.clearBouncedAddress(ctxAt(T2));
+      contact.clearBouncedAddress(ctxAt(T3));
+      expect(contact.toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: T2 });
+      expect(eventsOf(contact)).toEqual([['contacts.contact-address-bounce-cleared', { contactId: contact.id, reason: 'MAILBOX_FULL' }]]);
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'OTHER', at: T1 }, ctxAt(T3))).toEqual({ flagged: false }); // a late event of a bounce before the clearing
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'OTHER', at: T3 }, ctxAt(T3))).toEqual({ flagged: true });
+    });
+
+    it('a change of address clears the flag; a change of name alone keeps it', () => {
+      const contact = settled();
+      contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T1 }, ctxAt(T1));
+      expectOk(contact.changeDetails({ displayName: 'Jane D.' }, ctxAt(T2)));
+      expect(contact.toSnapshot().bouncedAddress).not.toBeNull();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.changeDetails({ email: 'jane@new.example.org' }, ctxAt(T2)));
+      expect(contact.toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: T2 });
+      expect(eventsOf(contact)).toEqual([
+        ['contacts.contact-details-changed', { contactId: contact.id }],
+        ['contacts.contact-address-bounce-cleared', { contactId: contact.id, reason: 'MAILBOX_FULL' }],
+      ]);
     });
   });
 

@@ -6,14 +6,22 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { Contact } from '../../domain/contact.js';
-import type { ExternalIdentity } from '../../domain/contact.js';
+import { CONTACT_BOUNCE_CODES, Contact } from '../../domain/contact.js';
+import type { BouncedAddress, ContactBounceCode, ExternalIdentity } from '../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
 import type { ContactRepository } from '../../domain/contact.repository.js';
 import { normalizeEmail } from '../../domain/email.js';
 import { searchTokens } from '../../application/contact-search.js';
 import { CONTACT_EMAIL_INDEX_KEY, CONTACT_IDENTITY_INDEX_KEY } from './contact.schema.js';
 import type { ContactDoc } from './contact.schema.js';
+
+/** The flag as the aggregate holds it: only a whole one (date, known code and address) is a flag. */
+const bouncedAddressOf = (doc: ContactDoc): BouncedAddress | null => {
+  const { bounce } = doc;
+  const email = doc.pii.bouncedEmail;
+  if (bounce === undefined || bounce === null || typeof email !== 'string' || !CONTACT_BOUNCE_CODES.includes(bounce.code as ContactBounceCode)) return null;
+  return { email, code: bounce.code as ContactBounceCode, at: bounce.at };
+};
 
 const toAggregate = (doc: ContactDoc): Contact =>
   Contact.fromSnapshot({
@@ -23,6 +31,8 @@ const toAggregate = (doc: ContactDoc): Contact =>
     displayName: doc.pii.displayName,
     companyId: doc.companyId === null ? null : fromBinary(doc.companyId),
     identities: doc.identities.map((i) => ({ productId: fromBinary(i.productId), externalUserId: i.externalUserId })),
+    bouncedAddress: bouncedAddressOf(doc),
+    bounceClearedAt: doc.bounceClearedAt ?? null,
   });
 
 // Each filter repeats the filter of the partial index that serves it: without it the planner cannot prove the index covers
@@ -74,7 +84,9 @@ export class MongoContactRepository implements ContactRepository {
       _id: toBinary(s.id),
       companyId: s.companyId === null ? null : toBinary(s.companyId),
       identities: s.identities.map((i) => ({ productId: toBinary(i.productId), externalUserId: i.externalUserId })),
-      pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName) },
+      bounce: s.bouncedAddress === null ? null : { at: s.bouncedAddress.at, code: s.bouncedAddress.code },
+      bounceClearedAt: s.bounceClearedAt,
+      pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null },
       ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };
     try {

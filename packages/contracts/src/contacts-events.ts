@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bounceCodeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 /**
@@ -26,4 +27,8 @@ export const contactsEventSchemas = {
   'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),
   'contacts.contact-details-changed': z.strictObject({ contactId: id }),
   'contacts.contact-company-changed': z.strictObject({ contactId: id, from: id.nullable(), to: id.nullable() }),
+  /** ADR-0061 §8: a reply to the contact's current address bounced. The code (`reason`) only: never the address. */
+  'contacts.contact-address-bounced': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
+  /** ADR-0061 §8: the flag was cleared (an authenticated e-mail from the address, or a new address); `reason` is the code it had. */
+  'contacts.contact-address-bounce-cleared': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
 } as const;

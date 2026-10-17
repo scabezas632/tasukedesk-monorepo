@@ -29,12 +29,18 @@ export interface ContactDoc extends VersionedDoc {
    * Optional in the type because the versioned `$set` of the repository never carries it (it would erase what the tickets added); every stored contact has it.
    */
   knownInProductIds?: Binary[];
+  /** ADR-0061 §8: a reply to the current address bounced (the date and the code; the address is under `pii.bouncedEmail`). Absent on contacts stored before it. */
+  bounce?: { at: Date; code: string } | null;
+  /** When the flag was last cleared: a bounce recorded before it never flags again. */
+  bounceClearedAt?: Date | null;
   pii: {
     /** Normalized (`normalizeEmail`): lower case, so the unique index below is case-insensitive by construction. */
     email: string;
     displayName: string;
     /** `searchTokens(displayName)`: the words of the name without accents or capitals, what the directory searches by prefix (ADR-0057). Derived on every save. */
     nameTokens: string[];
+    /** The address the bounce flag is about (ADR-0061 §8); null when there is no flag. Personal data: the anonymizer clears it with the rest of `pii`. */
+    bouncedEmail?: string | null;
   };
 }
 
@@ -51,6 +57,7 @@ const PiiSchema = new Schema<ContactDoc['pii']>(
     email: { type: String, required: true },
     displayName: { type: String, required: true },
     nameTokens: { type: [String], default: [] },
+    bouncedEmail: { type: String, required: false, default: null },
   },
   { _id: false },
 );
@@ -63,6 +70,8 @@ export const ContactSchema = new Schema<ContactDoc>(
     companyId: { type: Schema.Types.UUID, required: false, default: null },
     identities: { type: [IdentitySchema], default: [] },
     knownInProductIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    bounce: { type: new Schema({ at: { type: Date, required: true }, code: { type: String, required: true } }, { _id: false }), required: false, default: null },
+    bounceClearedAt: { type: Date, required: false, default: null },
     pii: { type: PiiSchema, required: true },
   },
   { collection: CONTACTS_COLLECTION, versionKey: false, timestamps: false },

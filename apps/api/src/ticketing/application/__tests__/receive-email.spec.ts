@@ -136,6 +136,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       const { ticketId, messageId, command } = await opened();
       expect(await ticketOf(ticketId)).toMatchObject({ number: 'IBU-1', productId: PRODUCT, source: 'EMAIL', subject: 'My order', contact: { email: 'jane@example.org', displayName: 'Jane Doe' } });
       expect(contacts.resolveCalls.map((call) => call.requester)).toEqual([{ email: 'jane@example.org', displayName: 'Jane Doe' }]);
+      expect(contacts.resolveCalls.map((call) => call.senderAuthenticated)).toEqual([true]); // ADR-0061 §8: an authenticated sender clears a bounced-address flag
       expect((await messages.findById(messageId)).unwrap().toSnapshot()).toMatchObject({ body: 'It never arrived', email: { messageId: command.messageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] } });
       expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toMatchObject({ participants: ['bo@example.org'], senderAuthenticated: true, threads: [{ mailboxId: MAILBOX, threadId: 'thread-1' }] });
       expect(tickets.outbox.map((event) => event.type)).toEqual(['ticketing.ticket-opened']); // the hook of the acknowledgement (ADR-0050, SP-5)

@@ -6,11 +6,14 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { DeliverReply } from '../src/ticketing/application/deliver-reply.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
+import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
+import { adminOf } from './support/ticketing-world.js';
 
 const SUPPORT = 'soporte@acme.example.com';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
@@ -99,6 +102,8 @@ describe('email through the app: replies', () => {
   });
 
   it('fails a SENT reply with BOUNCED when Gmail\'s authenticated report of its To is polled, and opens no ticket (ADR-0061)', async () => {
+    expectOk(await w.app.get(AddTeamMember).execute({ actor: adminOf(w.productA), teamId: w.helpDeskA, agentId: w.sam })); // Sam supervises the help desk
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.sam)).send({ agentId: w.sam }).expect(200);
     const replyId = await reply('Ya salió hoy.');
     expect(await deliver(replyId)).toEqual({ kind: 'COMPLETED' });
     const messageId = (await PostalMime.parse(google.sent(SUPPORT)[0]?.raw ?? '')).messageId ?? '';
@@ -113,6 +118,21 @@ describe('email through the app: replies', () => {
     expect(stored?.['reply']).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT' });
     expect(await w.connection.collection('outbox').countDocuments({ type: 'ticketing.reply-bounced' })).toBe(1);
     expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
+
+    await w.dispatcher.drain();
+    await w.dispatcher.drain(); // a second pass delivers nothing new: the inboxes already hold the event
+    // ADR-0061 §7: the author (Ada) and the assignee (Sam) hear of it, with the code and ids only; never the address (golden rule 7).
+    for (const agentId of [w.ada, w.sam]) {
+      const bell = await w.as(w.http.get('/v1/me/notifications'), w.agent(agentId)).expect(200);
+      expect((bell.body as { items: Array<{ kind: string; bounceCode?: string | null }> }).items.filter((n) => n.kind === 'REPLY_BOUNCED').map((n) => n.bounceCode)).toEqual(['UNKNOWN_RECIPIENT']);
+      expect(bell.text).not.toContain('jane@example.org');
+    }
+    // ADR-0061 §8: the contact's address is flagged, the address kept under `pii` only, and the flag is audited by id and code.
+    const contact = await w.connection.collection('contacts').findOne({ 'pii.email': 'jane@example.org' });
+    expect(contact?.['bounce']).toMatchObject({ code: 'UNKNOWN_RECIPIENT' });
+    expect((contact?.['pii'] as { bouncedEmail?: string }).bouncedEmail).toBe('jane@example.org');
+    const flagged = await w.connection.collection('outbox').find({ type: 'contacts.contact-address-bounced' }).toArray();
+    expect(flagged.map((event) => (event['payload'] as { reason: string }).reason)).toEqual(['UNKNOWN_RECIPIENT']);
   });
 
   it('waits without spending attempts while the mailbox is disconnected, and says the mailbox needs connecting', async () => {
