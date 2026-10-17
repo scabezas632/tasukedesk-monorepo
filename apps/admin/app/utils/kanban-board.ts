@@ -104,10 +104,13 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     await Promise.all([...loads, readCounts()]);
   }
 
-  /** The refresh after a move (ADR-0064 §4): the pages of the given columns that are open (the one the card left and the one it reached) and the counts. */
+  /**
+   * The refresh after a move (ADR-0064 §4): the pages of the given columns that are open (the one the card left and the one it reached) and the counts. A column busy with a refresh
+   * or a page reads again once that ends, since what is in flight may predate the move.
+   */
   async function refreshColumns(statusIds: readonly string[]): Promise<void> {
     const open = columns.value.filter((column) => !column.collapsed && statusIds.includes(column.status.id));
-    await Promise.all([...open.map((column) => lists.get(column.status.id)?.refresh()), readCounts()]);
+    await Promise.all([...open.map((column) => lists.get(column.status.id)?.refresh({ queue: true })), readCounts()]);
     await Promise.all(sync());
   }
 

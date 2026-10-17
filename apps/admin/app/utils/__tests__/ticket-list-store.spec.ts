@@ -128,6 +128,84 @@ describe('the ticket list store', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
+  describe('a refresh that must not be lost (the one after a kanban move, ADR-0064 §4)', () => {
+    /** A server whose answers wait until the test lets them through, in the order they were asked. */
+    function heldServer() {
+      const held: Array<() => void> = [];
+      let data = ['a'];
+      const fetchPage = vi.fn(() => {
+        const items = page(...data);
+        return new Promise<{ items: Item[]; nextCursor: null }>((resolve) => held.push(() => resolve({ items, nextCursor: null })));
+      });
+      const release = async (): Promise<void> => {
+        held.shift()?.();
+        await vi.waitFor(() => undefined);
+      };
+      return { fetchPage, release, change: (ids: string[]) => (data = ids) };
+    }
+
+    it('runs once more after the refresh in flight when it is asked while that one runs, and reads what changed since', async () => {
+      const { fetchPage, release, change } = heldServer();
+      const store = createTicketListStore<Item>(fetchPage);
+      const loading = store.load();
+      await release();
+      await loading;
+      const poll = store.refresh(); // reads ['a'] and is held
+      change(['b']); // the move happens on the server while the poll is in flight
+      const afterMove = store.refresh({ queue: true });
+      await release();
+      await poll;
+      expect(store.state.items.map((item) => item.id)).toEqual(['a']);
+      await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(3));
+      await release();
+      await afterMove;
+      expect(store.state.items.map((item) => item.id)).toEqual(['b']);
+    });
+
+    it('runs once more after a page that was being added', async () => {
+      const fetchPage = vi.fn().mockResolvedValueOnce({ items: page('a'), nextCursor: '1' });
+      const store = createTicketListStore<Item>(fetchPage);
+      await store.load();
+      fetchPage.mockResolvedValueOnce({ items: page('b'), nextCursor: null }).mockResolvedValueOnce({ items: page('a', 'c'), nextCursor: null });
+      await Promise.all([store.loadMore(), store.refresh({ queue: true })]);
+      expect(store.state.items.map((item) => item.id)).toEqual(['a', 'c']);
+      expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('is coalesced: several asked while one runs make a single refresh after it', async () => {
+      const { fetchPage, release } = heldServer();
+      const store = createTicketListStore<Item>(fetchPage);
+      const loading = store.load();
+      await release();
+      await loading;
+      const poll = store.refresh();
+      const queued = [store.refresh({ queue: true }), store.refresh({ queue: true })];
+      await release();
+      await poll;
+      await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(3));
+      await release();
+      await Promise.all(queued);
+      expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('runs at once when nothing else is running', async () => {
+      const { fetchPage } = server(['a', 'b']);
+      const store = createTicketListStore<Item>(fetchPage);
+      await store.load();
+      fetchPage.mockClear();
+      await store.refresh({ queue: true });
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('is given up when the first load fails, since there is nothing on screen to refresh', async () => {
+      const fetchPage = vi.fn().mockRejectedValueOnce(new Error('down'));
+      const store = createTicketListStore<Item>(fetchPage);
+      await Promise.all([store.load(), store.refresh({ queue: true })]);
+      expect(store.state.status).toBe('error');
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('drops the answer of a load that a newer load replaced', async () => {
     let release: (value: { items: Item[]; nextCursor: null }) => void = () => undefined;
     const slow = new Promise<{ items: Item[]; nextCursor: null }>((resolve) => (release = resolve));

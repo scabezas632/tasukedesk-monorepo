@@ -89,6 +89,25 @@ describe('the kanban board', () => {
     expect(board.list('open')?.state.items).toEqual([{ id: 't1' }]);
   });
 
+  // A 30-second refresh in flight when the move ends read the columns before the move: the refresh after the move runs once that one ends, it is not dropped.
+  it('reads a moved card in its new column even when the columns were being refreshed when the move ended', async () => {
+    const { board, fetchPage } = setup({ pages: { new: page(['t1']), open: page([]) } });
+    await board.start();
+    let releasePoll: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (releasePoll = resolve));
+    fetchPage.mockImplementation(async (statusId: string) => {
+      await held;
+      return statusId === 'new' ? page(['t1']) : page([]); // the poll read the board before the move
+    });
+    const poll = board.refresh();
+    fetchPage.mockImplementation((statusId: string) => Promise.resolve(statusId === 'open' ? page(['t1']) : page([])));
+    const afterMove = board.refreshColumns(['new', 'open']);
+    releasePoll();
+    await Promise.all([poll, afterMove]);
+    expect(board.list('new')?.state.items).toEqual([]);
+    expect(board.list('open')?.state.items).toEqual([{ id: 't1' }]);
+  });
+
   // A status added to the directory while the board is open is a new column: it reads its page and is counted without waiting for the next refresh.
   it('reads the page and the count of a column that a new status added', async () => {
     const statuses = ref<Status[]>([...STATUSES]);

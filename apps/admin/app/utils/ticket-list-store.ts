@@ -30,6 +30,15 @@ function withPage<T extends { readonly id: string }>(shown: readonly T[], page: 
   return [...shown.map((item) => newer.get(item.id) ?? item), ...page.filter((item) => !known.has(item.id) && !added.has(item.id) && added.add(item.id))];
 }
 
+export interface RefreshOptions {
+  /**
+   * A refresh asked while the list is busy is dropped (the 30-second poll just waits for the next one). With `queue`, it runs once after what is running ends instead, and the
+   * promise settles when it did: the refresh after a kanban move (ADR-0064 §4) must read what the move changed, and one in flight may have read the list before it. Several queued
+   * while one runs make a single refresh.
+   */
+  readonly queue?: boolean;
+}
+
 /**
  * The list on screen. `load` starts over; `loadMore` adds the next page; `refresh` fetches again as many pages as are shown and swaps the rows in one go, so selection and scroll stay put.
  * A failed refresh keeps the rows and says so. Only one request runs at a time, and the answer of a load that a newer load replaced is dropped.
@@ -40,6 +49,25 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
   let pages = 0;
   let generation = 0;
   const busy = (): boolean => state.status === 'loading' || state.loadingMore || state.refreshing;
+  /** The refresh queued while the list was busy, and how to tell its callers that it ran. */
+  let queued: { readonly done: Promise<void>; readonly settle: () => void } | null = null;
+
+  function queueRefresh(): Promise<void> {
+    if (queued === null) {
+      let settle: () => void = () => undefined;
+      const done = new Promise<void>((resolve) => (settle = resolve));
+      queued = { done, settle };
+    }
+    return queued.done;
+  }
+
+  /** Runs the queued refresh once nothing else runs. A list that is not ready (its load failed) has nothing to refresh: the refresh returns at once and its callers are told. */
+  function runQueued(): void {
+    if (queued === null || busy()) return;
+    const { settle } = queued;
+    queued = null;
+    void refresh().finally(settle);
+  }
 
   async function load(): Promise<void> {
     const mine = ++generation;
@@ -61,6 +89,8 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
       if (mine !== generation) return;
       state.error = error;
       state.status = 'error';
+    } finally {
+      runQueued();
     }
   }
 
@@ -80,10 +110,12 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
       if (mine === generation) state.loadMoreError = error;
     } finally {
       if (mine === generation) state.loadingMore = false;
+      runQueued();
     }
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(options: RefreshOptions = {}): Promise<void> {
+    if (busy() && options.queue === true) return queueRefresh();
     if (state.status !== 'ready' || busy()) return;
     const mine = generation;
     state.refreshing = true;
@@ -109,6 +141,7 @@ export function createTicketListStore<T extends { readonly id: string }>(fetchPa
       if (mine === generation) state.refreshFailed = true;
     } finally {
       if (mine === generation) state.refreshing = false;
+      runQueued();
     }
   }
 
