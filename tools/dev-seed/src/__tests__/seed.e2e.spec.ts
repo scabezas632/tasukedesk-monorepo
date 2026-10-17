@@ -111,7 +111,7 @@ describe('the dev seed against a real stack', () => {
     for (const desk of [deskOne!, deskTwo!]) {
       const client = await sessions.signIn(desk);
       const assigned = (await client.myEscalationsList({ scope: 'assigned', limit: 100 })).items;
-      const team = (await client.myEscalationsList({ scope: 'team', limit: 100 })).items;
+      const team = (await client.myEscalationsList({ scope: 'all', limit: 100 })).items;
       expect(assigned.length, desk.subject).toBeGreaterThan(0);
       expect(team.length, desk.subject).toBeGreaterThan(assigned.length);
     }

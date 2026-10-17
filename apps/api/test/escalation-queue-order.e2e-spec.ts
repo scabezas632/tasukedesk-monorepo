@@ -38,7 +38,7 @@ describe('escalations through the app: the queues ordered by SLA urgency', () =>
     await w.as(w.http.post(`/v1/escalations/${escalationId}/${action}`), await agent(w.grace)).send(body).expect(200);
   };
   const teamQueue = async (query = ''): Promise<Page> => (await w.as(w.http.get(`/v1/escalations?teamId=${specialists}${query}`), await agent(w.grace)).expect(200)).body as Page;
-  const mine = async (query = ''): Promise<Page> => (await w.as(w.http.get(`/v1/me/escalations?scope=team${query}`), await agent(w.ada)).expect(200)).body as Page;
+  const mine = async (query = ''): Promise<Page> => (await w.as(w.http.get(`/v1/me/escalations?scope=all${query}`), await agent(w.ada)).expect(200)).body as Page;
   const ids = (page: Page): string[] => page.items.map((row) => row.id);
   const everyPage = async (list: (query: string) => Promise<Page>): Promise<string[]> => {
     const seen: string[] = [];
@@ -94,6 +94,6 @@ describe('escalations through the app: the queues ordered by SLA urgency', () =>
     const { early } = await seed();
     const old = Buffer.from(JSON.stringify([early])).toString('base64url');
     await w.as(w.http.get(`/v1/escalations?teamId=${specialists}&cursor=${old}`), await agent(w.grace)).expect(422);
-    await w.as(w.http.get(`/v1/me/escalations?scope=team&cursor=o${old}`), await agent(w.ada)).expect(422);
+    await w.as(w.http.get(`/v1/me/escalations?scope=all&cursor=to${old}`), await agent(w.ada)).expect(422);
   });
 });

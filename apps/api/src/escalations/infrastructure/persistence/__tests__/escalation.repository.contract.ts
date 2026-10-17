@@ -32,15 +32,17 @@ const EVERY_MINUTE = { businessMinutesBetween: (from: Date, to: Date) => (to.get
 export function escalationRepositoryContract(make: () => Promise<EscalationRepositoryWorld>): void {
   let world: EscalationRepositoryWorld;
   let contexts: DefaultDomainContextFactory;
+  let clock: FakeClock;
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    clock = new FakeClock();
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   });
   const ctxOf = (agentId: string): DomainContext =>
     contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
-  const anEscalation = (ticketId = TICKET, windowKey: string | null = null): Escalation =>
-    expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target: TECH, reason: 'Login fails', summary: 'Jane cannot log in' }, ctxOf(HELPER)));
+  const anEscalation = (ticketId = TICKET, windowKey: string | null = null, openedBy = HELPER, ownerTeamId = HELP_DESK): Escalation =>
+    expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId, ticketId, windowKey, target: TECH, reason: 'Login fails', summary: 'Jane cannot log in' }, ctxOf(openedBy)));
   const saved = async (escalation: Escalation): Promise<Escalation> => {
     expectOk(await world.repository.save(escalation));
     return (await world.repository.findById(escalation.id)).unwrap();
@@ -161,7 +163,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(page.map((row) => row.id)).toEqual([b.id, a.id]);
       expect(page[0]).toEqual({
         id: b.id, productId: PRODUCT, ticketIds: [OTHER_TICKET], ownerTeamId: HELP_DESK, state: 'IN_PROGRESS', teamId: TECH.id, level: 2, takerId: SPECIALIST, redirectCount: 0,
-        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null, levelSlaDueKey: NO_LEVEL_SLA_DUE,
+        openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null, levelSlaDueKey: NO_LEVEL_SLA_DUE, closedAt: null,
       });
       expect((await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id } })).map((row) => row.id)).toEqual([a.id]);
       expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);
@@ -182,7 +184,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expectOk(closed.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
       for (const escalation of [a, b, c, closed]) await saved(escalation);
       const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
-      const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, limit: 5, after: undefined, ...query });
+      const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, limit: 5, after: undefined, ...query });
 
       expect(ids(await page({}))).toEqual([b.id, a.id, c.id]);
       expect(ids(await page({ limit: 1 }))).toEqual([b.id, a.id]);
@@ -192,6 +194,73 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(await page({ ticketIds: [] })).toEqual([]);
       expect(await page({ ownerTeamIds: [TECH.id] })).toEqual([]);
       expect(await inTenant(OTHER_TENANT_ID, () => page({}))).toEqual([]);
+    });
+
+    // ADR-0062 §1-2: «Derivé yo», the escalations an agent opened, open in the order of the help desk, closed the most recently closed first.
+    describe('the escalations an agent opened', () => {
+      const PARTNER = '00000000-0000-7000-8000-00000000a003';
+      const OTHER_DESK = '00000000-0000-7000-8000-0000000000c5';
+      const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
+      /** In the order of opening; closed 10 minutes apart: returned, resolved, returned (the last one opened first). */
+      const seed = async () => {
+        const open = anEscalation();
+        const partners = anEscalation(TICKET, null, PARTNER);
+        const waiting = anEscalation(OTHER_TICKET);
+        expectOk(waiting.take(ctxOf(SPECIALIST)));
+        expectOk(waiting.requestInformation('Which card?', ctxOf(SPECIALIST)));
+        const [closedFirst, closedSecond, closedLast, partnersClosed, otherDesk] = [anEscalation(), anEscalation(OTHER_TICKET), anEscalation(), anEscalation(TICKET, null, PARTNER), anEscalation(TICKET, null, HELPER, OTHER_DESK)];
+        for (const escalation of [open, partners, waiting]) await saved(escalation);
+        clock.advance({ minutes: 10 });
+        expectOk(closedLast.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        expectOk(partnersClosed.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        expectOk(otherDesk.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        clock.advance({ minutes: 10 });
+        expectOk(closedSecond.take(ctxOf(SPECIALIST)));
+        expectOk(closedSecond.resolve('Deployed a fix', ctxOf(SPECIALIST)));
+        clock.advance({ minutes: 10 });
+        expectOk(closedFirst.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        for (const escalation of [closedFirst, closedSecond, closedLast, partnersClosed, otherDesk]) await saved(escalation);
+        return { open: open.id, waiting: waiting.id, closedFirst: closedFirst.id, closedSecond: closedSecond.id, closedLast: closedLast.id };
+      };
+      const closed = (query: Partial<Parameters<typeof world.queue.closedPage>[0]>) => world.queue.closedPage({ ownerTeamIds: [HELP_DESK], openedBy: HELPER, limit: 5, after: undefined, ...query });
+
+      it('pages the open escalations an agent opened in the groups of the help desk, and none of another agent', async () => {
+        const { open, waiting } = await seed();
+        const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: HELPER, limit: 5, after: undefined, ...query });
+        expect(ids(await page({}))).toEqual([waiting, open]);
+        expect(ids(await page({ limit: 1 }))).toEqual([waiting, open]);
+        expect(ids(await page({ after: { awaiting: true, dueKey: NO_LEVEL_SLA_DUE, id: waiting } }))).toEqual([open]);
+        expect(await page({ openedBy: SPECIALIST })).toEqual([]);
+        expect(await page({ openedBy: 'not-an-id' })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => page({}))).toEqual([]);
+      });
+
+      it('pages the closed escalations an agent opened, the most recently closed first, with when they closed, after a cursor', async () => {
+        const { closedFirst, closedSecond, closedLast } = await seed();
+        const rows = await closed({});
+        expect(rows.map((row) => [row.id, row.state, row.closedAt])).toEqual([
+          [closedFirst, 'RETURNED', new Date('2026-01-01T00:30:00.000Z')],
+          [closedSecond, 'RESOLVED', new Date('2026-01-01T00:20:00.000Z')],
+          [closedLast, 'RETURNED', new Date('2026-01-01T00:10:00.000Z')],
+        ]);
+        expect(ids(await closed({ limit: 1 }))).toEqual([closedFirst, closedSecond]);
+        expect(ids(await closed({ after: { closedAt: new Date('2026-01-01T00:20:00.000Z'), id: closedSecond.toUpperCase() } }))).toEqual([closedLast]);
+        expect(ids(await closed({ ownerTeamIds: [HELP_DESK, OTHER_DESK] }))).toHaveLength(4);
+        expect(await closed({ ownerTeamIds: [] })).toEqual([]);
+        expect(await closed({ openedBy: SPECIALIST })).toEqual([]);
+        expect(await closed({ openedBy: 'not-an-id' })).toEqual([]);
+        expect(await closed({ after: { closedAt: new Date('2026-01-01T00:20:00.000Z'), id: 'not-an-id' } })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => closed({}))).toEqual([]);
+      });
+
+      it('breaks a tie on the closing instant by the newest id first', async () => {
+        const [a, b] = [anEscalation(), anEscalation(OTHER_TICKET)];
+        clock.advance({ minutes: 10 });
+        for (const escalation of [a, b]) expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        for (const escalation of [a, b]) await saved(escalation);
+        expect(ids(await closed({}))).toEqual([b.id, a.id]);
+        expect(ids(await closed({ after: { closedAt: new Date('2026-01-01T00:10:00.000Z'), id: b.id } }))).toEqual([a.id]);
+      });
     });
 
     describe('the order by SLA urgency (product decision of 2026-10-16)', () => {
@@ -244,10 +313,10 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
 
       it('puts each group of a help desk by the nearest running due first, the oldest first on a tie, and those without one last, oldest first', async () => {
         const { a, b, c, d, e, f, g } = await seed();
-        const page = (limit: number, after: HelpDeskPagePosition | undefined) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, limit, after });
+        const page = (limit: number, after: HelpDeskPagePosition | undefined) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, limit, after });
         expect((await page(10, undefined)).map((row) => row.id)).toEqual([g, c, a, d, b, e, f]);
         expect(await walk((after) => page(1, after))).toEqual([g, c, a, d, b, e, f]);
-        expect((await world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: [OTHER_TICKET], limit: 10, after: undefined })).map((row) => row.id)).toEqual([e]);
+        expect((await world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: [OTHER_TICKET], openedBy: undefined, limit: 10, after: undefined })).map((row) => row.id)).toEqual([e]);
       });
 
       it('rewrites the due key on the save that changes the clocks or follows the SLA switch', async () => {

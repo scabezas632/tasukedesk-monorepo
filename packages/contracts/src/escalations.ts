@@ -127,6 +127,11 @@ export const escalationSummarySchema = z
      * was opened: ADR-0059 §1). Optional on the wire only so that a client built before it still reads a row.
      */
     sla: escalationSlaSchema.nullable().optional(),
+    /**
+     * When it closed (resolved or returned), `null` while it is open (ADR-0062 §3). Never the closing text: that is read one escalation at a time. Optional on
+     * the wire only so that a client built before it still reads a row.
+     */
+    closedAt: instant.nullable().optional(),
   })
   .meta({ id: 'EscalationSummary' });
 export type EscalationSummary = z.infer<typeof escalationSummarySchema>;
@@ -138,8 +143,14 @@ export type TicketEscalationList = z.infer<typeof ticketEscalationListSchema>;
 /** `GET /v1/escalations?teamId=` (the queue of a team): the open ones by default, or one state; newest first, keyset pages (STRICT: a key it does not know is a 422). */
 export const listEscalationsQuerySchema = z.strictObject({ teamId: id, state: escalationStateSchema.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;
-/** `GET /v1/me/escalations` («Mis derivaciones», ADR-0056 §5): `assigned` (the default) or `team`, and a page (STRICT: a key it does not know is a 422). */
-export const listMyEscalationsQuerySchema = z.strictObject({ scope: z.enum(['assigned', 'team']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+/**
+ * `GET /v1/me/escalations` («Mis derivaciones», ADR-0062 §3): the view, `all` (the default: every ticket of the agent's help desk teams), `assigned` (the
+ * tickets assigned to the agent) or `opened` (the escalations the agent opened), and a page. `state` (`open` by default, or `closed`) is only for `opened`: with
+ * another view it is a 422 naming `state`. STRICT: a key it does not know is a 422.
+ */
+export const listMyEscalationsQuerySchema = z
+  .strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: z.enum(['open', 'closed']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema })
+  .refine((query) => query.state === undefined || query.scope === 'opened', { path: ['state'], error: 'validation.not_allowed' });
 export type ListMyEscalationsQuery = z.infer<typeof listMyEscalationsQuerySchema>;
 export const escalationQueueSchema = z.object({ items: z.array(escalationSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'EscalationQueue' });
 export type EscalationQueue = z.infer<typeof escalationQueueSchema>;

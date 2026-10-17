@@ -1,7 +1,7 @@
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { HelpDeskPagePosition, QueuePosition } from './ports/escalation-queue.reader.js';
+import type { ClosedPagePosition, HelpDeskPagePosition, QueuePosition } from './ports/escalation-queue.reader.js';
 
 /**
  * The cursors of the queues of escalations (product decision of 2026-10-16): where a page ended in the order of the due key and the id. Opaque and unsigned on
@@ -9,9 +9,16 @@ import type { HelpDeskPagePosition, QueuePosition } from './ports/escalation-que
  * another queue, or one made before the due key, is refused instead of being read as something it is not.
  */
 const TEAM_QUEUE = 'q';
-/** The two groups of «Mis derivaciones» (ADR-0056 §5): `w`aiting for information, or `o`ther. */
+/**
+ * The views of «Mis derivaciones» (ADR-0062 §1): `t` for every ticket of the help desk («Todas»), `a` for the assigned ones, `o` for the escalations the
+ * agent opened. Each open view has two groups (ADR-0056 §5): `w`aiting for information, or `o`ther; the closed escalations of `o` are one list (`c`). A
+ * cursor of one view or state is refused by another.
+ */
+export type HelpDeskView = 'all' | 'assigned' | 'opened';
+const VIEW_CODES: Readonly<Record<HelpDeskView, string>> = { all: 't', assigned: 'a', opened: 'o' };
 const WAITING = 'w';
 const OTHER = 'o';
+const CLOSED = 'oc';
 
 const MAX_CURSOR_LENGTH = 200;
 const MAX_INSTANT = 8.64e15; // the last instant a date can hold: the due key of a row without a running clock
@@ -41,12 +48,24 @@ export function decodeTeamQueueCursor(text: string): Option<QueuePosition> {
   return decoded.isSome() && decoded.unwrap().code === TEAM_QUEUE ? Some(decoded.unwrap().position) : None;
 }
 
-export const encodeHelpDeskCursor = (position: HelpDeskPagePosition): string => encode(position.awaiting ? WAITING : OTHER, position);
+export const encodeHelpDeskCursor = (view: HelpDeskView, position: HelpDeskPagePosition): string => encode(`${VIEW_CODES[view]}${position.awaiting ? WAITING : OTHER}`, position);
 
-/** `None` for anything that is not a cursor of «Mis derivaciones». */
-export function decodeHelpDeskCursor(text: string): Option<HelpDeskPagePosition> {
+/** `None` for anything that is not a cursor of the open escalations of this view of «Mis derivaciones». */
+export function decodeHelpDeskCursor(view: HelpDeskView, text: string): Option<HelpDeskPagePosition> {
   const decoded = decode(text);
   if (decoded.isNone()) return None;
   const { code, position } = decoded.unwrap();
-  return code === WAITING || code === OTHER ? Some({ awaiting: code === WAITING, ...position }) : None;
+  const [waiting, other] = [`${VIEW_CODES[view]}${WAITING}`, `${VIEW_CODES[view]}${OTHER}`];
+  return code === waiting || code === other ? Some({ awaiting: code === waiting, ...position }) : None;
+}
+
+/** The closed escalations an agent opened (ADR-0062 §2): the instant is when the last row closed. */
+export const encodeClosedCursor = (position: ClosedPagePosition): string => encode(CLOSED, { dueKey: position.closedAt, id: position.id });
+
+/** `None` for anything that is not a cursor of the closed escalations an agent opened. */
+export function decodeClosedCursor(text: string): Option<ClosedPagePosition> {
+  const decoded = decode(text);
+  if (decoded.isNone() || decoded.unwrap().code !== CLOSED) return None;
+  const { position } = decoded.unwrap();
+  return Some({ closedAt: position.dueKey, id: position.id });
 }

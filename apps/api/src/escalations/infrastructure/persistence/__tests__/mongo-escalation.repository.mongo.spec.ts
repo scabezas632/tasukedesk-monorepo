@@ -20,7 +20,7 @@ import type { Result } from '../../../../shared/kernel/result.js';
 import { Escalation } from '../../../domain/escalation.js';
 import { EscalationSchema } from '../escalation.schema.js';
 import type { EscalationDoc } from '../escalation.schema.js';
-import { HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, teamQueueFilter } from '../mongo-escalation.repository.js';
+import { CLOSED_QUEUE_SORT, closedFilter, HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, teamQueueFilter } from '../mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
 import { escalationRepositoryContract } from './escalation.repository.contract.js';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
@@ -73,8 +73,8 @@ describe('MongoEscalationRepository', () => {
     });
     const ctxOf = (agentId: string) =>
       contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
-    const anEscalation = (ticketId = TICKET, windowKey: string | null = null, target = TECH): Escalation =>
-      expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target, reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' }, ctxOf(HELPER)));
+    const anEscalation = (ticketId = TICKET, windowKey: string | null = null, target = TECH, openedBy = HELPER): Escalation =>
+      expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target, reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' }, ctxOf(openedBy)));
 
     describe('stored level clocks it cannot read (R3 review): one bad row never fails a page', () => {
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
@@ -146,10 +146,12 @@ describe('MongoEscalationRepository', () => {
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };
       const seed = async (): Promise<void> => {
         for (let i = 0; i < 60; i += 1) {
-          const escalation = anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 3 === 0 ? BILLING : TECH);
+          // ADR-0062 §4: a help desk of many agents, each of whom opened a few escalations, some of them closed by now.
+          const escalation = anEscalation(i % 2 === 0 ? TICKET : OTHER_TICKET, null, i % 3 === 0 ? BILLING : TECH, `00000000-0000-7000-8000-00000000b${(i % 12).toString(16).padStart(3, '0')}`);
           if (i % 4 !== 0) escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 30 + (i % 7) * 10, resolveMinutes: 1080 }, calendar }, ctxOf(HELPER));
           if (i % 5 === 0) expectOk(escalation.take(ctxOf(SPECIALIST)));
           if (i % 10 === 0) expectOk(escalation.requestInformation('Which card?', ctxOf(SPECIALIST)));
+          if (i % 7 === 3 && i % 10 !== 0) expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
           escalation.keepLevelSla(calendar, ctxOf(SPECIALIST));
           expectOk(await repository.save(escalation));
         }
@@ -159,15 +161,21 @@ describe('MongoEscalationRepository', () => {
         return JSON.stringify(explained.queryPlanner.winningPlan);
       };
       const after = { dueKey: new Date(Date.UTC(2026, 0, 1)), id: '00000000-0000-7000-8000-00000000ffff' };
+      const OPENER = '00000000-0000-7000-8000-00000000b003';
 
       it.each<[string, Record<string, unknown> | undefined, Record<string, 1 | -1>, string | null, boolean]>([
         ['the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
         ['the queue of a team, one state', teamQueueFilter({ teamId: TECH.id, states: [EscalationState.PENDING], after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
         ['the second page of the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', false],
-        ['a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', true],
+        ['a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', true],
         // The tickets assigned to one agent are few: the planner may read them by ticket and sort the handful it finds.
-        ['a group of «Mis derivaciones», the assigned tickets', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: [TICKET] }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, null, false],
-        ['the second page of a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', false],
+        ['a group of «Mis derivaciones», the assigned tickets', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: [TICKET], openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, null, false],
+        ['the second page of a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', false],
+        // ADR-0062 §4: «Derivé yo» reads by whoever opened it; the help desk teams stay a residual filter.
+        ['the open escalations an agent opened, one group', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_levelSlaDueKey_1__id_1', true],
+        ['the second page of the open escalations an agent opened', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER }, [EscalationState.AWAITING_INFORMATION], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_levelSlaDueKey_1__id_1', false],
+        ['the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], openedBy: OPENER, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', true],
+        ['the second page of the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], openedBy: OPENER, after: { closedAt: after.dueKey, id: after.id } }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', false],
       ])('%s reads through an index', async (_, filter, sort, indexName, inOrder) => {
         await seed();
         const text = await winning(filter ?? {}, sort);
@@ -176,6 +184,12 @@ describe('MongoEscalationRepository', () => {
         if (indexName !== null) expect(text).toContain(indexName);
         if (inOrder) expect(text).not.toContain('"stage":"SORT"'); // read in order: no blocking sort
       });
+    });
+
+    it('reads when an escalation closed for a row, never the closing text nor any other text (ADR-0062 §3)', () => {
+      const keys = Object.keys(QUEUE_PROJECTION);
+      expect(keys.filter((key) => key.startsWith('closure'))).toEqual(['closure.at']);
+      expect(keys.filter((key) => /pii|notes|informationRequests|reason/.test(key))).toEqual([]);
     });
 
     it('writes the events with the aggregate, by ids only, and keeps every text under pii', async () => {

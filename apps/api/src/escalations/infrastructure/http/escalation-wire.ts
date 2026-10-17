@@ -40,6 +40,7 @@ export const summaryToWire = (row: EscalationSummaryRow): EscalationSummary => (
   legStartedAt: iso(row.legStartedAt),
   tickets: ticketsToWire(row.tickets),
   sla: slaToWire(row.sla),
+  closedAt: isoOrNull(row.closedAt), // the instant only, never the closing text (ADR-0062 §3)
 });
 
 /** A whole escalation as the wire carries it. The response schema (`@ApiOk`) is an allowlist, so the two shapes cannot drift apart unnoticed. */
@@ -66,5 +67,6 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     closure: view.closure === null ? null : { ...view.closure, at: iso(view.closure.at) },
     tickets: ticketsToWire(view.tickets),
     sla: slaToWire(view.sla),
+    closedAt: view.closure === null ? null : iso(view.closure.at),
   };
 }

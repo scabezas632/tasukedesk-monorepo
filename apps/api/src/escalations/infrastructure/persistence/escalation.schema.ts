@@ -178,6 +178,10 @@ EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
+// ADR-0062 §4: «Derivé yo», the escalations an agent opened: the open ones in the order of the help desk's groups, the closed ones the most recently closed
+// first. The help desk teams are a residual filter: an agent opens few escalations.
+EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
+EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, 'closure.at': -1, _id: -1 });
 // ADR-0055 §6, B8, R3 review: the tickets an escalation took to a team (any leg, open or closed) for ONE customer or company, which their history asks once
 // per page: the read stays the size of that customer's escalations, whatever other customers have.
 EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, contactId: 1 });

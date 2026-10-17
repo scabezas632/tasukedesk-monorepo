@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { encodeIdCursor } from '../../../shared/application/page-query.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
-import { decodeHelpDeskCursor, decodeTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from '../escalation-queue-cursor.js';
+import { decodeClosedCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from '../escalation-queue-cursor.js';
+import type { HelpDeskView } from '../escalation-queue-cursor.js';
 
 const ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
 const DUE = new Date('2036-06-02T18:00:00.000Z');
@@ -16,8 +17,35 @@ describe('the cursors of the escalation queues', () => {
     expect(decodeTeamQueueCursor(encodeTeamQueueCursor({ dueKey, id: ID })).unwrap()).toEqual({ dueKey, id: ID });
   });
 
-  it.each([true, false])('reads back the position of «Mis derivaciones» in either group (waiting: %s)', (awaiting) => {
-    expect(decodeHelpDeskCursor(encodeHelpDeskCursor({ awaiting, dueKey: DUE, id: ID })).unwrap()).toEqual({ awaiting, dueKey: DUE, id: ID });
+  it.each<[HelpDeskView, boolean]>([
+    ['all', true],
+    ['all', false],
+    ['assigned', true],
+    ['assigned', false],
+    ['opened', true],
+    ['opened', false],
+  ])('reads back the position of the view %s of «Mis derivaciones» in either group (waiting: %s)', (view, awaiting) => {
+    expect(decodeHelpDeskCursor(view, encodeHelpDeskCursor(view, { awaiting, dueKey: DUE, id: ID })).unwrap()).toEqual({ awaiting, dueKey: DUE, id: ID });
+  });
+
+  it('reads back the position of the closed escalations an agent opened (ADR-0062 §2)', () => {
+    expect(decodeClosedCursor(encodeClosedCursor({ closedAt: DUE, id: ID })).unwrap()).toEqual({ closedAt: DUE, id: ID });
+  });
+
+  // ADR-0062 §3: a cursor of another view or state is a 422 `cursor`.
+  it.each<[string, HelpDeskView, HelpDeskView]>([
+    ['«Todas»', 'all', 'assigned'],
+    ['«Asignadas a mí»', 'assigned', 'opened'],
+    ['«Derivé yo»', 'opened', 'all'],
+  ])('refuses a cursor of %s in another view', (_, from, to) => {
+    expect(decodeHelpDeskCursor(to, encodeHelpDeskCursor(from, { awaiting: false, dueKey: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeHelpDeskCursor(to, encodeHelpDeskCursor(from, { awaiting: true, dueKey: DUE, id: ID })).isNone()).toBe(true);
+  });
+
+  it('refuses a cursor of the open escalations for the closed ones, and the other way round', () => {
+    expect(decodeClosedCursor(encodeHelpDeskCursor('opened', { awaiting: false, dueKey: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeHelpDeskCursor('opened', encodeClosedCursor({ closedAt: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeClosedCursor(encodeTeamQueueCursor({ dueKey: DUE, id: ID })).isNone()).toBe(true);
   });
 
   it('canonicalizes the id it reads', () => {
@@ -26,7 +54,8 @@ describe('the cursors of the escalation queues', () => {
 
   it.each([
     ['a cursor of before the due key (the id alone)', encodeIdCursor(ID)],
-    ['a cursor of «Mis derivaciones»', encodeHelpDeskCursor({ awaiting: false, dueKey: DUE, id: ID })],
+    ['a cursor of «Mis derivaciones»', encodeHelpDeskCursor('all', { awaiting: false, dueKey: DUE, id: ID })],
+    ['a cursor of the closed escalations an agent opened', encodeClosedCursor({ closedAt: DUE, id: ID })],
     ['an instant that is not one', raw(['q', 'soon', ID])],
     ['an instant past the last one a date holds', raw(['q', 8.64e15 + 1, ID])],
     ['a negative instant', raw(['q', -1, ID])],
@@ -44,8 +73,9 @@ describe('the cursors of the escalation queues', () => {
     ['the other one of before (the second group)', `o${encodeIdCursor(ID)}`],
     ['a cursor of the queue of a team', encodeTeamQueueCursor({ dueKey: DUE, id: ID })],
     ['a group that is not one', raw(['x', DUE.getTime(), ID])],
-    ['a missing instant', raw(['w', ID])],
+    ['a missing instant', raw(['tw', ID])],
+    ['a group without its view (made before ADR-0062)', raw(['w', DUE.getTime(), ID])],
   ])('refuses %s for «Mis derivaciones»', (_, text) => {
-    expect(decodeHelpDeskCursor(text).isNone()).toBe(true);
+    expect(decodeHelpDeskCursor('all', text).isNone()).toBe(true);
   });
 });

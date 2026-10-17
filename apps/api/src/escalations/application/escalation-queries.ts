@@ -9,7 +9,8 @@ import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.
 import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
-import { decodeHelpDeskCursor, decodeTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
+import { decodeClosedCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
+import type { HelpDeskView } from './escalation-queue-cursor.js';
 import type { EscalationQueueRow } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
@@ -104,7 +105,7 @@ const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets' | 'sla'>
 };
 
 const rowOf = (escalation: Escalation): EscalationQueueRow => {
-  const { legs, openedAt } = escalation.toSnapshot();
+  const { legs, openedAt, closure } = escalation.toSnapshot();
   return {
     id: escalation.id,
     productId: escalation.productId,
@@ -119,6 +120,7 @@ const rowOf = (escalation: Escalation): EscalationQueueRow => {
     legStartedAt: legs[legs.length - 1]?.startedAt ?? openedAt,
     levelSla: escalation.levelSla,
     levelSlaDueKey: escalation.levelSlaDueKey,
+    closedAt: closure?.at ?? null,
   };
 };
 
@@ -193,18 +195,27 @@ export class ListTeamEscalations {
 
 export interface ListMyHelpDeskEscalationsQuery {
   readonly actor: ActorRef;
-  /** `assigned` (the default): the tickets assigned to the agent; `team`: every ticket of the agent's help desk teams. */
-  readonly scope?: 'assigned' | 'team' | undefined;
+  /**
+   * ADR-0062 §1: `all` (the default, «Todas»): every ticket of the agent's help desk teams; `assigned`: the tickets assigned to the agent; `opened` («Derivé
+   * yo»): the escalations the agent opened, whoever the ticket is assigned to now.
+   */
+  readonly scope?: HelpDeskView | undefined;
+  /** ADR-0062 §2: only with `opened`: `open` (the default) or `closed` (`RESOLVED` and `RETURNED`). The wire schema refuses it with another view. */
+  readonly state?: 'open' | 'closed' | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
 
+type MyEscalationsPage = { readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null };
+
 /**
- * «Mis derivaciones» (ADR-0056 §5): the OPEN escalations of the tickets an agent works as help desk, those waiting for the help desk first, then the others; in
- * each group the nearest due instant of a running level clock of the current leg first (product decision of 2026-10-16), then the oldest first, those without
- * one last, a page at a time (the cursor carries the group, the due key and the id of the last row). The help desk teams are the agent's teams of level 1 in a product where they hold a role (`EscalationPolicy.
- * isHelpDesk`), so the scope is in the query and never applied after reading a page. By default only the tickets assigned to the agent (asked of ticketing);
- * `team` lists every ticket of those teams. An agent in no help desk team gets an empty page; anyone but an agent is refused.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062): the escalations of the tickets an agent works as help desk, a page at a time, in one of three views. The help desk
+ * teams are the agent's CURRENT teams of level 1 in a product where they hold a role (`EscalationPolicy.isHelpDesk`), and every view is limited to the
+ * escalations those teams own (`ownerTeamId`), in the query, never applied after reading a page: whoever leaves a help desk stops seeing what they escalated
+ * for it. The open escalations go those waiting for the help desk first, then the others; in each group the nearest due instant of a running level clock of
+ * the current leg first (product decision of 2026-10-16), then the oldest first, those without one last (the cursor carries the view, the group, the due key
+ * and the id of the last row). The closed ones an agent opened go the most recently closed first, then the newest (the cursor carries the closing instant and
+ * the id). An agent in no help desk team gets an empty page; anyone but an agent is refused.
  */
 export class ListMyHelpDeskEscalations {
   constructor(
@@ -212,13 +223,17 @@ export class ListMyHelpDeskEscalations {
     private readonly tickets: HelpDeskTickets,
   ) {}
 
-  async execute(query: ListMyHelpDeskEscalationsQuery): Promise<Result<{ readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null }, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+  async execute(query: ListMyHelpDeskEscalationsQuery): Promise<Result<MyEscalationsPage, EscalationQueueNotAllowedError | InvalidListQueryError>> {
     const { actor } = query;
     if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
+    const view = query.scope ?? 'all';
+    if (query.state !== undefined && view !== 'opened') throw new Error('The state of «Mis derivaciones» is validated at the edge'); // the wire schema refuses it
     const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const after = query.cursor === undefined ? undefined : decodeHelpDeskCursor(query.cursor);
-    if (after?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
+    const closed = view === 'opened' && query.state === 'closed';
+    const openAfter = query.cursor === undefined || closed ? undefined : decodeHelpDeskCursor(view, query.cursor);
+    const closedAfter = query.cursor === undefined || !closed ? undefined : decodeClosedCursor(query.cursor);
+    if (openAfter?.isNone() === true || closedAfter?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
     const empty = { items: [], nextCursor: null };
 
     const ownerTeamIds: string[] = [];
@@ -227,13 +242,23 @@ export class ListMyHelpDeskEscalations {
       if (team.isSome() && team.unwrap().level === 1 && this.deps.policy.isHelpDesk(actor, { productId: team.unwrap().productId, ownerTeamId: teamId })) ownerTeamIds.push(teamId);
     }
     if (ownerTeamIds.length === 0) return Ok(empty);
-    const ticketIds = (query.scope ?? 'assigned') === 'assigned' ? await this.tickets.openAssignedTo(actor) : undefined;
-    if (ticketIds?.length === 0) return Ok(empty);
 
-    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, limit: bounds.limit, after: after?.unwrap() });
-    const items = rows.slice(0, bounds.limit);
+    if (closed) {
+      const rows = await this.deps.queue.closedPage({ ownerTeamIds, openedBy: actor.agentId, limit: bounds.limit, after: closedAfter?.unwrap() });
+      return Ok(await this.pageOf(actor, rows, bounds.limit, (last) => (last.closedAt === null ? null : encodeClosedCursor({ closedAt: last.closedAt, id: last.id }))));
+    }
+    const ticketIds = view === 'assigned' ? await this.tickets.openAssignedTo(actor) : undefined;
+    if (ticketIds?.length === 0) return Ok(empty);
+    const openedBy = view === 'opened' ? actor.agentId : undefined;
+    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, openedBy, limit: bounds.limit, after: openAfter?.unwrap() });
+    return Ok(await this.pageOf(actor, rows, bounds.limit, (last) => encodeHelpDeskCursor(view, { awaiting: last.state === 'AWAITING_INFORMATION', dueKey: last.levelSlaDueKey, id: last.id })));
+  }
+
+  /** The first `limit` rows with their tickets; a cursor after the last one when the store answered one more. */
+  private async pageOf(actor: ActorRef, rows: readonly EscalationQueueRow[], limit: number, cursorOf: (last: EscalationQueueRow) => string | null): Promise<MyEscalationsPage> {
+    const items = rows.slice(0, limit);
     const last = items.at(-1);
-    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeHelpDeskCursor({ awaiting: last.state === 'AWAITING_INFORMATION', dueKey: last.levelSlaDueKey, id: last.id }) : null;
-    return Ok({ items: await withTickets(this.deps, actor, items), nextCursor });
+    const nextCursor = rows.length > limit && last !== undefined ? cursorOf(last) : null;
+    return { items: await withTickets(this.deps, actor, items), nextCursor };
   }
 }

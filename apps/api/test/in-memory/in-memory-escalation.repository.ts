@@ -1,7 +1,7 @@
-import { Escalation, isOpenEscalationState, levelSlaDueKeyOf } from '../../src/escalations/domain/escalation.js';
+import { CLOSED_ESCALATION_STATES, Escalation, isOpenEscalationState, levelSlaDueKeyOf } from '../../src/escalations/domain/escalation.js';
 import type { EscalationSnapshot } from '../../src/escalations/domain/escalation.js';
 import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../src/escalations/application/ports/escalation-queue.reader.js';
+import type { ClosedEscalationPage, EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -26,6 +26,7 @@ export const queueRowOf = (snapshot: EscalationSnapshot): EscalationQueueRow => 
     legStartedAt: leg.startedAt,
     levelSla: leg.sla,
     levelSlaDueKey: levelSlaDueKeyOf(snapshot),
+    closedAt: snapshot.closure?.at ?? null,
   };
 };
 
@@ -109,13 +110,31 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
   helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]> {
     const rank = (row: EscalationQueueRow): number => (row.state === 'AWAITING_INFORMATION' ? 0 : 1);
     const afterRank = query.after === undefined ? -1 : query.after.awaiting ? 0 : 1;
+    const openedBy = query.openedBy === undefined ? undefined : canonicalUuid(query.openedBy);
+    if (query.openedBy !== undefined && openedBy === undefined) return Promise.resolve([]);
     const rows = this.rows
       .values()
+      .filter((row) => openedBy === undefined || row.openedBy === openedBy)
       .map(queueRowOf)
       .filter((row) => query.ownerTeamIds.includes(row.ownerTeamId) && ['AWAITING_INFORMATION', 'PENDING', 'IN_PROGRESS'].includes(row.state))
       .filter((row) => query.ticketIds === undefined || row.ticketIds.some((id) => query.ticketIds?.includes(id)))
       .filter((row) => query.after === undefined || rank(row) > afterRank || (rank(row) === afterRank && isAfter(row, query.after, 1)))
       .sort((a, b) => rank(a) - rank(b) || byDueKey(1)(a, b));
+    return Promise.resolve(rows.slice(0, query.limit + 1));
+  }
+
+  closedPage(query: ClosedEscalationPage): Promise<EscalationQueueRow[]> {
+    const openedBy = canonicalUuid(query.openedBy);
+    const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
+    if (openedBy === undefined || (query.after !== undefined && afterId === undefined)) return Promise.resolve([]);
+    const closedAt = (row: EscalationQueueRow): number => row.closedAt?.getTime() ?? 0;
+    const after = query.after;
+    const rows = this.rows
+      .values()
+      .filter((row) => row.openedBy === openedBy && query.ownerTeamIds.includes(row.ownerTeamId) && CLOSED_ESCALATION_STATES.includes(row.state))
+      .map(queueRowOf)
+      .filter((row) => after === undefined || afterId === undefined || closedAt(row) < after.closedAt.getTime() || (closedAt(row) === after.closedAt.getTime() && row.id < afterId))
+      .sort((a, b) => closedAt(b) - closedAt(a) || b.id.localeCompare(a.id));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 

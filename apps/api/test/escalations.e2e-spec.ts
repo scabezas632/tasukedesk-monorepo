@@ -146,8 +146,8 @@ describe('escalations through the app', () => {
     expect(((await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]); // not to whoever escalated
   });
 
-  // ADR-0056 §5: «Mis derivaciones», the open escalations of the agent's help desk tickets, those waiting for information first.
-  it('lists the help desk its open escalations, assigned ones by default, waiting ones first, and nothing to a specialist', async () => {
+  // ADR-0062: «Mis derivaciones», every ticket of the agent's help desk teams by default, the assigned ones, or the escalations the agent opened.
+  it('lists the help desk its open escalations, every ticket by default, the assigned ones, waiting ones first, and nothing to a specialist', async () => {
     const [mine, theirs] = [await openTicket(), await openTicket()];
     await w.as(w.http.put(`/v1/tickets/${mine}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
     const first = ((await escalate(mine, 201)).body as { escalationId: string }).escalationId;
@@ -155,17 +155,51 @@ describe('escalations through the app', () => {
     await act(waiting, 'take', w.agent(w.grace)).expect(200);
     await act(waiting, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200);
 
-    const assigned = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations'), w.agent(w.ada)).expect(200)).body);
+    const all = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations'), w.agent(w.ada)).expect(200)).body);
+    expect(all.items.map((row) => [row.id, row.closedAt])).toEqual([[waiting, null], [first, null]]);
+    const assigned = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=assigned'), w.agent(w.ada)).expect(200)).body);
     expect(assigned.items.map((row) => row.id)).toEqual([first]);
-    const team = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=team&limit=1'), w.agent(w.ada)).expect(200)).body);
+    const team = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=all&limit=1'), w.agent(w.ada)).expect(200)).body);
     expect(team.items.map((row) => [row.id, row.state])).toEqual([[waiting, 'AWAITING_INFORMATION']]);
-    const next = escalationQueueSchema.parse((await w.as(w.http.get(`/v1/me/escalations?scope=team&limit=1&cursor=${team.nextCursor ?? ''}`), w.agent(w.ada)).expect(200)).body);
+    const next = escalationQueueSchema.parse((await w.as(w.http.get(`/v1/me/escalations?scope=all&limit=1&cursor=${team.nextCursor ?? ''}`), w.agent(w.ada)).expect(200)).body);
     expect(next.items.map((row) => row.id)).toEqual([first]);
-    expect(JSON.stringify([assigned, team, next])).not.toMatch(/Canary summary|Duplicated|Which card/); // no text of the escalation; the ticket digest is the help desk's own
+    expect(JSON.stringify([all, assigned, team, next])).not.toMatch(/Canary summary|Duplicated|Which card/); // no text of the escalation; the ticket digest is the help desk's own
 
-    expect((await w.as(w.http.get('/v1/me/escalations?scope=team'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
-    expect(w.problem(await w.as(w.http.get('/v1/me/escalations?scope=everyone'), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect((await w.as(w.http.get('/v1/me/escalations'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    for (const query of ['scope=everyone', 'scope=team', 'state=closed', 'scope=all&state=open', 'scope=assigned&state=closed', 'scope=opened&state=RESOLVED']) {
+      expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?${query}`), w.agent(w.ada)).expect(422)), query).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    // ADR-0062 §3: a cursor of another view is a 422 `cursor`.
+    expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=assigned&cursor=${team.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     await w.as(w.http.get('/v1/me/escalations'), await w.customer()).expect(401);
+  });
+
+  // ADR-0062 §1-2: «Derivé yo», the escalations the agent opened, open or closed, whoever has the ticket; the closed ones never carry the closing text.
+  it('lists the escalations the agent opened, open ones whoever the ticket is assigned to, and closed ones the most recently closed first', async () => {
+    const [one, two, three] = [await openTicket(), await openTicket(), await openTicket()];
+    const open = ((await escalate(one, 201)).body as { escalationId: string }).escalationId;
+    const resolved = ((await escalate(two, 201)).body as { escalationId: string }).escalationId;
+    const returned = ((await escalate(three, 201)).body as { escalationId: string }).escalationId;
+    await act(resolved, 'take', w.agent(w.grace)).expect(200);
+    await act(resolved, 'resolve', w.agent(w.grace), { resolution: 'Canary resolution: refunded' }).expect(200);
+    w.clock.advance({ minutes: 5 });
+    await act(returned, 'return', w.agent(w.grace), { reason: 'Canary return: not ours' }).expect(200);
+
+    const opened = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened'), w.agent(w.ada)).expect(200)).body);
+    expect(opened.items.map((row) => [row.id, row.closedAt])).toEqual([[open, null]]);
+    expect(escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=open'), w.agent(w.ada)).expect(200)).body)).toEqual(opened);
+    const closed = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=closed&limit=1'), w.agent(w.ada)).expect(200)).body);
+    expect(closed.items.map((row) => row.id)).toEqual([returned]);
+    const closedAt = (await w.as(w.http.get(`/v1/escalations/${returned}`), w.agent(w.ada)).expect(200)).body as { closure: { at: string } };
+    expect(closed.items[0]?.closedAt).toBe(closedAt.closure.at);
+    const rest = escalationQueueSchema.parse((await w.as(w.http.get(`/v1/me/escalations?scope=opened&state=closed&limit=1&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(200)).body);
+    expect([rest.items.map((row) => [row.id, row.state]), rest.nextCursor]).toEqual([[[resolved, 'RESOLVED']], null]);
+    expect(JSON.stringify([opened, closed, rest])).not.toMatch(/Canary resolution|Canary return|Canary summary|Duplicated/); // the ticket digest is the help desk's own
+    // ADR-0062 §3: a cursor of the other state, or of another view, is a 422 `cursor`.
+    expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=opened&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
+    expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=all&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
+    // A specialist opened nothing for a help desk: an empty page.
+    expect((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=closed'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
   });
 
   // ADR-0056 §2: the agent the ticket is assigned to hears of the question and of the end of the escalation; a ticket nobody has tells nobody.

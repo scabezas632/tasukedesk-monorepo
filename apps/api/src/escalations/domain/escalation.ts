@@ -30,6 +30,8 @@ export type EscalationState = (typeof EscalationState)[keyof typeof EscalationSt
 export const ESCALATION_STATES: readonly EscalationState[] = Object.freeze(Object.values(EscalationState));
 export const OPEN_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.PENDING, EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
 
+/** The terminal states (ADR-0055 §5): what «Derivé yo» lists as closed (ADR-0062 §2). */
+export const CLOSED_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.RESOLVED, EscalationState.RETURNED]);
 export const isEscalationState = (value: string): value is EscalationState => (ESCALATION_STATES as readonly string[]).includes(value);
 export const isOpenEscalationState = (state: EscalationState): boolean => OPEN_ESCALATION_STATES.includes(state);
 

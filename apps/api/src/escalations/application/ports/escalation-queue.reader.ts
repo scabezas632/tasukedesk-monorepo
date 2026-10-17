@@ -19,6 +19,8 @@ export interface EscalationQueueRow {
   readonly levelSla: LegSlaSnapshot | null;
   /** Where it goes in the queues (`levelSlaDueKeyOf`): the nearest due instant of a running level clock, or `NO_LEVEL_SLA_DUE`. Never on the wire. */
   readonly levelSlaDueKey: Date;
+  /** When it closed (`closure.at`), `null` while it is open (ADR-0062 §3). Never the closing text. */
+  readonly closedAt: Date | null;
 }
 
 /** Where a page of a queue ended: the due key and the id of its last row. */
@@ -45,8 +47,25 @@ export interface HelpDeskEscalationPage {
   readonly ownerTeamIds: readonly string[];
   /** Only the escalations linked to one of these tickets; `undefined` for every ticket of those teams. */
   readonly ticketIds: readonly string[] | undefined;
+  /** Only the escalations this agent opened (ADR-0062 §1, «Derivé yo»); `undefined` for whoever opened them. */
+  readonly openedBy: string | undefined;
   readonly limit: number;
   readonly after: HelpDeskPagePosition | undefined;
+}
+
+/** Where a page of closed escalations ended: the closing instant and the id of its last row. */
+export interface ClosedPagePosition {
+  readonly closedAt: Date;
+  readonly id: string;
+}
+
+export interface ClosedEscalationPage {
+  /** The help desk teams (`ownerTeamId`) whose escalations are listed. */
+  readonly ownerTeamIds: readonly string[];
+  /** The agent who opened them. */
+  readonly openedBy: string;
+  readonly limit: number;
+  readonly after: ClosedPagePosition | undefined;
 }
 
 /**
@@ -61,4 +80,9 @@ export interface EscalationQueueReader {
    * `limit + 1` rows, like `page`.
    */
   helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]>;
+  /**
+   * ADR-0062 §2: the CLOSED escalations (`RESOLVED`, `RETURNED`) an agent opened for some help desk teams, the most recently closed first, then the newest
+   * first by id. `limit + 1` rows, like `page`.
+   */
+  closedPage(query: ClosedEscalationPage): Promise<EscalationQueueRow[]>;
 }

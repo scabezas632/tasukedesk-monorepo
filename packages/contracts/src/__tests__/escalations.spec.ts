@@ -31,11 +31,39 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, productId: TEAM }).success).toBe(false);
   });
 
-  it('reads «Mis derivaciones» strictly: an optional scope and a page (ADR-0056 §5)', () => {
+  it('reads «Mis derivaciones» strictly: an optional view, a state only for «Derivé yo», and a page (ADR-0062 §3)', () => {
     expect(listMyEscalationsQuerySchema.parse({})).toEqual({});
-    expect(listMyEscalationsQuerySchema.parse({ scope: 'team', limit: '5' })).toEqual({ scope: 'team', limit: 5 });
+    expect(listMyEscalationsQuerySchema.parse({ scope: 'all', limit: '5' })).toEqual({ scope: 'all', limit: 5 });
+    expect(listMyEscalationsQuerySchema.parse({ scope: 'assigned' })).toEqual({ scope: 'assigned' });
+    expect(listMyEscalationsQuerySchema.parse({ scope: 'opened', state: 'closed' })).toEqual({ scope: 'opened', state: 'closed' });
+    expect(listMyEscalationsQuerySchema.parse({ scope: 'opened', state: 'open' })).toEqual({ scope: 'opened', state: 'open' });
     expect(listMyEscalationsQuerySchema.safeParse({ scope: 'everyone' }).success).toBe(false);
+    expect(listMyEscalationsQuerySchema.safeParse({ scope: 'team' }).success).toBe(false); // renamed to `all`, no alias
+    expect(listMyEscalationsQuerySchema.safeParse({ scope: 'opened', state: 'RESOLVED' }).success).toBe(false);
     expect(listMyEscalationsQuerySchema.safeParse({ teamId: TEAM }).success).toBe(false);
+  });
+
+  it.each([
+    ['no view (the default is «Todas»)', { state: 'closed' }],
+    ['«Todas»', { scope: 'all', state: 'open' }],
+    ['«Asignadas a mí»', { scope: 'assigned', state: 'closed' }],
+  ])('refuses a state with %s, naming the state', (_, query) => {
+    const parsed = listMyEscalationsQuerySchema.safeParse(query);
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['state']]);
+  });
+
+  it('carries when a closed escalation closed, and never the closing text (ADR-0062 §3)', () => {
+    const row = {
+      id: TEAM, productId: TEAM, ticketIds: [TEAM], ownerTeamId: TEAM, state: 'RESOLVED', teamId: TEAM, level: 2, takerId: TEAM, redirectCount: 0, openedAt: '2026-01-01T00:00:00.000Z', legStartedAt: '2026-01-01T00:00:00.000Z',
+      tickets: [], closedAt: '2026-01-02T00:00:00.000Z',
+    };
+    expect(escalationSummarySchema.parse({ ...row, closure: { text: 'Refunded' } })).toEqual(row);
+    expect(escalationSummarySchema.parse({ ...row, closedAt: null })).toEqual({ ...row, closedAt: null });
+    const before: Partial<typeof row> = { ...row };
+    delete before.closedAt;
+    expect(escalationSummarySchema.parse(before)).toEqual(before); // optional on the wire
+    expect(escalationSummarySchema.safeParse({ ...row, closedAt: 'yesterday' }).success).toBe(false);
   });
 
   it('strips a text from a row of a list (an allowlist: the texts are read one escalation at a time)', () => {

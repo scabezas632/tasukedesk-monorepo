@@ -10,20 +10,24 @@ import { ListMyHelpDeskEscalations } from '../../application/escalation-queries.
 import { summaryToWire } from './escalation-wire.js';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5) under `/v1/me`: the open escalations of the tickets the agent works as help desk, those waiting for information first, each group by SLA urgency. The agent
- * guard authenticates; the use case decides which escalations the agent's help desk teams own. Rows carry no text, like a team's queue.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062) under `/v1/me`: the escalations of the tickets the agent works as help desk, the open ones waiting for information
+ * first, each group by SLA urgency, and the closed ones the agent opened, the most recently closed first. The agent guard authenticates; the use case decides
+ * the view and which escalations the agent's CURRENT help desk teams own (golden rule 9). Rows carry no text, like a team's queue (golden rule 2).
  */
 @Controller({ path: 'me/escalations', version: '1' })
 @UseGuards(AgentAuthGuard)
 export class MyEscalationsController {
   constructor(private readonly listMine: ListMyHelpDeskEscalations) {}
 
-  /** `scope=assigned` (the default: the tickets assigned to the agent) or `team` (every ticket of the agent's help desk teams), a page at a time. */
+  /**
+   * `scope=all` (the default: every ticket of the agent's help desk teams), `assigned` (the tickets assigned to the agent) or `opened` (the escalations the
+   * agent opened, with `state=open`, the default, or `closed`), a page at a time. A state with another view, or a cursor of another view or state, is a 422.
+   */
   @Get()
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listMyEscalationsQuerySchema }) query: ListMyEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
-    const page = orProblem(await this.listMine.execute({ actor, scope: query.scope, limit: query.limit, cursor: query.cursor }));
+    const page = orProblem(await this.listMine.execute({ actor, scope: query.scope, state: query.state, limit: query.limit, cursor: query.cursor }));
     return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
   }
 }

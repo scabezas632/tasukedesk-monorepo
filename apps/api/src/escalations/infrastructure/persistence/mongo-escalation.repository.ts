@@ -6,23 +6,26 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../application/ports/escalation-queue.reader.js';
-import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import type { ClosedEscalationPage, EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../application/ports/escalation-queue.reader.js';
+import { CLOSED_ESCALATION_STATES, EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import { legSlaOf, toAggregate, toDocument } from './escalation.mapper.js';
 import type { EscalationDoc, LegSlaDoc } from './escalation.schema.js';
 
-/** What a row of a queue reads: never a text (`pii`), never the notes or the questions. */
+/** What a row of a queue reads: never a text (`pii`), never the notes or the questions; of the closure only its instant, never its text (ADR-0062 §3). */
 export const QUEUE_PROJECTION = {
   productId: 1, ticketIds: 1, ownerTeamId: 1, state: 1, teamId: 1, openedAt: 1, levelSlaDueKey: 1, 'legs.teamId': 1, 'legs.level': 1, 'legs.startedAt': 1, 'legs.takenBy': 1, 'legs.sla': 1,
+  'closure.at': 1,
 } as const;
 
 /** The queue of a team (product decision of 2026-10-16): the nearest due instant of a running level clock first, then newest first. */
 export const TEAM_QUEUE_SORT = { levelSlaDueKey: 1, _id: -1 } as const;
 /** Each group of «Mis derivaciones» (ADR-0056 §5): the nearest due instant first, then oldest first. */
 export const HELP_DESK_QUEUE_SORT = { levelSlaDueKey: 1, _id: 1 } as const;
+/** The closed escalations an agent opened (ADR-0062 §2): the most recently closed first, then newest first. */
+export const CLOSED_QUEUE_SORT = { 'closure.at': -1, _id: -1 } as const;
 
 /** The rows after `after` in the order of the due key (ascending) and then the id (`-1`: descending), as an exact keyset: a tie on the key goes on by the id. */
 function afterPosition(after: QueuePosition & { readonly canonicalId: string }, direction: 1 | -1): Record<string, unknown> {
@@ -43,15 +46,35 @@ export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Reco
   };
 }
 
-/** What one group of «Mis derivaciones» asks the store, after `after` when it ended in this group. Exported for the plan tests. */
-export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTeamIds' | 'ticketIds'>, states: readonly EscalationState[], after: QueuePosition | undefined): Record<string, unknown> {
+/**
+ * What one group of «Mis derivaciones» asks the store, after `after` when it ended in this group. Exported for the plan tests. `openedBy` must be an id already
+ * (`helpDeskPage` checks it); the help desk teams are a residual filter of «Derivé yo» (ADR-0062 §4).
+ */
+export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTeamIds' | 'ticketIds' | 'openedBy'>, states: readonly EscalationState[], after: QueuePosition | undefined): Record<string, unknown> {
   const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+  const openedBy = query.openedBy === undefined ? undefined : canonicalUuid(query.openedBy);
   return {
+    ...(openedBy === undefined ? {} : { openedBy: toBinary(openedBy) }),
     ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) },
     ...(query.ticketIds === undefined ? {} : { ticketIds: { $in: query.ticketIds.map(toBinary) } }),
     state: { $in: [...states] },
     ...(after === undefined || afterId === undefined ? {} : afterPosition({ ...after, canonicalId: afterId }, 1)),
   };
+}
+
+/**
+ * What the closed escalations an agent opened ask the store (ADR-0062 §2, §4): by the opener, the help desk teams as a residual filter, after `after` in the
+ * order of `CLOSED_QUEUE_SORT` as an exact keyset. `undefined` when an id is not one (BSON UUIDs would throw on it). Exported for the plan tests.
+ */
+export function closedFilter(query: Omit<ClosedEscalationPage, 'limit'>): Record<string, unknown> | undefined {
+  const openedBy = canonicalUuid(query.openedBy);
+  const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
+  if (openedBy === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  const after =
+    query.after === undefined || afterId === undefined
+      ? {}
+      : { $or: [{ 'closure.at': { $lt: query.after.closedAt } }, { 'closure.at': query.after.closedAt, _id: { $lt: toBinary(afterId) } }] };
+  return { openedBy: toBinary(openedBy), ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) }, state: { $in: [...CLOSED_ESCALATION_STATES] }, ...after };
 }
 
 function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueueRow {
@@ -71,6 +94,7 @@ function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueue
     legStartedAt: leg.startedAt,
     levelSla: legSlaOf(fromBinary(doc._id), leg.sla, unreadable),
     levelSlaDueKey: doc.levelSlaDueKey ?? NO_LEVEL_SLA_DUE,
+    closedAt: doc.closure?.at ?? null,
   };
 }
 
@@ -172,6 +196,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     if (query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0) return [];
     const { after } = query;
     if (after !== undefined && canonicalUuid(after.id) === undefined) return [];
+    if (query.openedBy !== undefined && canonicalUuid(query.openedBy) === undefined) return [];
     const want = query.limit + 1;
     const group = async (states: readonly EscalationState[], from: QueuePosition | undefined, limit: number): Promise<EscalationQueueRow[]> => {
       const docs = await this.escalations.driver.find(helpDeskGroupFilter(query, states, from), { projection: QUEUE_PROJECTION, sort: HELP_DESK_QUEUE_SORT, limit });
@@ -181,5 +206,13 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     if (waiting.length >= want) return waiting;
     const rest = await group([EscalationState.PENDING, EscalationState.IN_PROGRESS], after !== undefined && !after.awaiting ? after : undefined, want - waiting.length);
     return [...waiting, ...rest];
+  }
+
+  /** ADR-0062 §2: one list, the most recently closed first, through the index of the opener. */
+  async closedPage(query: ClosedEscalationPage): Promise<EscalationQueueRow[]> {
+    const filter = query.ownerTeamIds.length === 0 ? undefined : closedFilter(query);
+    if (filter === undefined) return [];
+    const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: CLOSED_QUEUE_SORT, limit: query.limit + 1 });
+    return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
   }
 }

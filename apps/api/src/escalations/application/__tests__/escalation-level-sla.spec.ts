@@ -331,7 +331,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       return { early, taken, late, waiting };
     };
     const teamQueue = (query: { limit?: number; cursor?: string } = {}) => new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH, ...query });
-    const mine = (query: { limit?: number; cursor?: string } = {}) => new ListMyHelpDeskEscalations(deps, { openAssignedTo: () => Promise.resolve([]) }).execute({ actor: HELPER, scope: 'team', ...query });
+    const mine = (query: { limit?: number; cursor?: string } = {}) => new ListMyHelpDeskEscalations(deps, { openAssignedTo: () => Promise.resolve([]) }).execute({ actor: HELPER, scope: 'all', ...query });
     const everyPage = async (list: (query: { limit?: number; cursor?: string }) => ReturnType<typeof teamQueue>): Promise<string[]> => {
       const ids: string[] = [];
       let cursor: string | undefined;
