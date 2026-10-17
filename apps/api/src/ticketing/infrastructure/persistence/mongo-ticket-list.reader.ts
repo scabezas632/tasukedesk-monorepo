@@ -62,11 +62,15 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     ? { state: 'DISCARDED', ownerTeamId: { $type: 'binData' }, 'discard.previous.statusId': { $type: 'binData' }, 'discard.previous.statusCategory': { $type: 'string' } }
     : { state: 'PRODUCT', ownerTeamId: { $type: 'binData' }, statusId: { $type: 'binData' }, statusCategory: { $type: 'string' } };
   const clauses: Clause[] = [wanted, visibleClause]; // the scope asks for the product
-  const [productId, ownerTeamId] = [criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId), criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId)];
-  if ((criteria.productId !== undefined && productId === undefined) || (criteria.ownerTeamId !== undefined && ownerTeamId === undefined)) return undefined;
+  const productId = criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId);
+  if (criteria.productId !== undefined && productId === undefined) return undefined;
   if (productId !== undefined) clauses.push({ productId: toBinary(productId) });
-  if (ownerTeamId !== undefined) clauses.push({ ownerTeamId: toBinary(ownerTeamId) });
-  if (criteria.statusCategory !== undefined) clauses.push(criteria.discarded === true ? { 'discard.previous.statusCategory': criteria.statusCategory } : { statusCategory: criteria.statusCategory });
+  // A filter of several values is any of them: one value is an equality, several an `$in`, which the same indexes answer (a point lookup per value). An empty list is none
+  // of them: nothing. Any value that is not an id makes the whole page nothing (the BSON conversion would throw on it).
+  const ownerTeamIds = criteria.ownerTeamIds === undefined ? undefined : binariesOf(criteria.ownerTeamIds);
+  if (ownerTeamIds === null) return undefined;
+  if (ownerTeamIds !== undefined) clauses.push({ ownerTeamId: anyOf(ownerTeamIds) });
+  if (criteria.statusCategories !== undefined) clauses.push({ [criteria.discarded === true ? 'discard.previous.statusCategory' : 'statusCategory']: anyOf(criteria.statusCategories) });
   if (criteria.statusId !== undefined) {
     // ADR-0064 §5: a column of the board. A value that is not an id makes the whole filter match nothing (the BSON conversion would throw on it).
     const statusId = canonicalUuid(criteria.statusId);
@@ -74,13 +78,13 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     clauses.push(criteria.discarded === true ? { 'discard.previous.statusId': toBinary(statusId) } : { statusId: toBinary(statusId) });
   }
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
-  if (criteria.priority !== undefined) clauses.push({ priorityRank: PRIORITY_RANK[criteria.priority], priority: criteria.priority });
+  // The rank is what the priority indexes hold: asking for it keeps them usable; the priority itself states what the rank means.
+  if (criteria.priorities !== undefined) clauses.push({ priorityRank: anyOf(criteria.priorities.map((priority) => PRIORITY_RANK[priority])), priority: anyOf(criteria.priorities) });
   if (criteria.topicIds !== undefined) {
-    // ADR-0042: a topic alone, or with its subtopics. Any value that is not an id makes the whole filter match nothing (the BSON conversion would throw on it).
-    const topicIds = criteria.topicIds.map((id) => canonicalUuid(id));
-    if (topicIds.some((id) => id === undefined)) return undefined;
-    const binaries = (topicIds as string[]).map((id) => toBinary(id));
-    clauses.push(binaries.length === 1 ? { topicId: binaries[0] } : { topicId: { $in: binaries } });
+    // ADR-0042: topics alone, or with their subtopics.
+    const topicIds = binariesOf(criteria.topicIds);
+    if (topicIds === null) return undefined;
+    clauses.push({ topicId: anyOf(topicIds) });
   }
   if (criteria.companyId !== undefined) {
     const companyId = canonicalUuid(criteria.companyId);
@@ -95,11 +99,11 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   }
   // ADR-0058 §4, «Vencidos»: breached by now. The partial indexes on `slaBreachAt` hold only dates, and `$lte` a date never matches `null`.
   if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
-  if (criteria.assignee === 'UNASSIGNED') clauses.push({ assigneeId: null });
-  else if (criteria.assignee !== undefined) {
-    const assignee = canonicalUuid(criteria.assignee.agentId);
-    if (assignee === undefined) return undefined;
-    clauses.push({ assigneeId: toBinary(assignee) });
+  if (criteria.assignees !== undefined) {
+    // Agents and nobody, mixed: `null` is one more value of the `$in`, which matches a ticket without an assignee as `assigneeId: null` does.
+    const agents = binariesOf(criteria.assignees.flatMap((assignee) => (assignee === 'UNASSIGNED' ? [] : [assignee.agentId])));
+    if (agents === null) return undefined;
+    clauses.push({ assigneeId: anyOf([...(criteria.assignees.includes('UNASSIGNED') ? [null] : []), ...agents]) });
   }
   if (criteria.after !== undefined) {
     const keyset = keysetAfter(criteria.sort ?? 'newest', criteria.after);
@@ -107,6 +111,15 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     clauses.push(keyset);
   }
   return { $and: clauses };
+}
+
+/** One value is an equality and several an `$in`; none is an `$in` of nothing, which matches nothing. */
+const anyOf = <T>(values: readonly T[]): T | { $in: readonly T[] } => (values.length === 1 ? (values[0] as T) : { $in: values });
+
+/** The ids as binaries, or `null` when one of them is not an id (the BSON conversion would throw on it). */
+function binariesOf(ids: readonly string[]): ReturnType<typeof toBinary>[] | null {
+  const canonical = ids.map((id) => canonicalUuid(id));
+  return canonical.every((id): id is string => id !== undefined) ? canonical.map((id) => toBinary(id)) : null;
 }
 
 /**

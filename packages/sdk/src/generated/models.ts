@@ -4580,25 +4580,41 @@ export type TicketsListParams = {
  */
 productId?: string;
 /**
- * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
-ownerTeamId?: string;
-statusCategory?: TicketsListStatusCategory;
+ownerTeamId?: string[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ */
+statusCategory?: TicketsListStatusCategoryItem[];
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 statusId?: string;
-assignee?: string | 'me' | 'unassigned';
+/**
+ * @minItems 1
+ * @maxItems 20
+ */
+assignee?: (string | 'me' | 'unassigned')[];
 sort?: TicketsListSort;
 /**
  * @pattern ^[A-Z]{2,5}-[1-9][0-9]{0,14}$
  */
 number?: string;
-priority?: TicketsListPriority;
 /**
- * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ * @minItems 1
+ * @maxItems 20
  */
-topicId?: string;
+priority?: TicketsListPriorityItem[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+topicId?: string[];
 topicScope?: TicketsListTopicScope;
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -4622,10 +4638,10 @@ limit?: number;
 cursor?: string;
 };
 
-export type TicketsListStatusCategory = typeof TicketsListStatusCategory[keyof typeof TicketsListStatusCategory];
+export type TicketsListStatusCategoryItem = typeof TicketsListStatusCategoryItem[keyof typeof TicketsListStatusCategoryItem];
 
 
-export const TicketsListStatusCategory = {
+export const TicketsListStatusCategoryItem = {
   NEW: 'NEW',
   OPEN: 'OPEN',
   WAITING_CUSTOMER: 'WAITING_CUSTOMER',
@@ -4644,10 +4660,10 @@ export const TicketsListSort = {
   triage: 'triage',
 } as const;
 
-export type TicketsListPriority = typeof TicketsListPriority[keyof typeof TicketsListPriority];
+export type TicketsListPriorityItem = typeof TicketsListPriorityItem[keyof typeof TicketsListPriorityItem];
 
 
-export const TicketsListPriority = {
+export const TicketsListPriorityItem = {
   LOW: 'LOW',
   NORMAL: 'NORMAL',
   HIGH: 'HIGH',
@@ -4684,20 +4700,36 @@ export type TicketsStatusCountsParams = {
  */
 productId: string;
 /**
- * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
-ownerTeamId?: string;
-statusCategory?: TicketsStatusCountsStatusCategory;
-assignee?: string | 'me' | 'unassigned';
+ownerTeamId?: string[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ */
+statusCategory?: TicketsStatusCountsStatusCategoryItem[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ */
+assignee?: (string | 'me' | 'unassigned')[];
 /**
  * @pattern ^[A-Z]{2,5}-[1-9][0-9]{0,14}$
  */
 number?: string;
-priority?: TicketsStatusCountsPriority;
 /**
- * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ * @minItems 1
+ * @maxItems 20
  */
-topicId?: string;
+priority?: TicketsStatusCountsPriorityItem[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+topicId?: string[];
 topicScope?: TicketsStatusCountsTopicScope;
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -4715,10 +4747,10 @@ breached?: TicketsStatusCountsBreached;
 statusIds?: string;
 };
 
-export type TicketsStatusCountsStatusCategory = typeof TicketsStatusCountsStatusCategory[keyof typeof TicketsStatusCountsStatusCategory];
+export type TicketsStatusCountsStatusCategoryItem = typeof TicketsStatusCountsStatusCategoryItem[keyof typeof TicketsStatusCountsStatusCategoryItem];
 
 
-export const TicketsStatusCountsStatusCategory = {
+export const TicketsStatusCountsStatusCategoryItem = {
   NEW: 'NEW',
   OPEN: 'OPEN',
   WAITING_CUSTOMER: 'WAITING_CUSTOMER',
@@ -4727,10 +4759,10 @@ export const TicketsStatusCountsStatusCategory = {
   CLOSED: 'CLOSED',
 } as const;
 
-export type TicketsStatusCountsPriority = typeof TicketsStatusCountsPriority[keyof typeof TicketsStatusCountsPriority];
+export type TicketsStatusCountsPriorityItem = typeof TicketsStatusCountsPriorityItem[keyof typeof TicketsStatusCountsPriorityItem];
 
 
-export const TicketsStatusCountsPriority = {
+export const TicketsStatusCountsPriorityItem = {
   LOW: 'LOW',
   NORMAL: 'NORMAL',
   HIGH: 'HIGH',

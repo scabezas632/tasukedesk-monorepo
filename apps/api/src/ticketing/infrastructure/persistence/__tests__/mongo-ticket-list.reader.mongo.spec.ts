@@ -162,7 +162,7 @@ describe('MongoTicketListReader', () => {
       const scope: TicketVisibilityScope = { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
       expect(ticketListFilter({ scope: { wholeProductIds: [], memberProductIds: [], teamIds: [] }, limit: 5 })).toBeUndefined();
       expect(ticketListFilter({ scope: { wholeProductIds: [], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 })).toBeUndefined(); // a role, but no team and no supervision: nothing is theirs
-      for (const bad of [{ productId: 'ibu' }, { ownerTeamId: 'help-desk' }, { assignee: { agentId: 'ada' } }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
+      for (const bad of [{ productId: 'ibu' }, { ownerTeamIds: ['help-desk'] }, { assignees: [{ agentId: 'ada' }] }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
     });
 
     // The rows of a page are the documents the query returns, and `rowOf` needs a product, an owner team and a status with its category. A
@@ -289,13 +289,13 @@ describe('MongoTicketListReader', () => {
       ['a supervisor\'s list', { scope: everything }],
       ['an agent\'s list of their teams', { scope: asAgent }],
       ['a scope that is both: supervisor in one product, agent of a team in another', { scope: mixed }],
-      ['one product, by category', { scope: everything, productId: PRODUCT_A, statusCategory: 'OPEN' }],
-      ['one product, by category, as an agent', { scope: asAgent, productId: PRODUCT_A, statusCategory: 'NEW' }],
-      ['the personal inbox of an agent', { scope: asAgent, assignee: { agentId: ADA } }],
-      ['the queue nobody has taken, of a team', { scope: asAgent, assignee: 'UNASSIGNED', ownerTeamId: TEAM_1 }],
-      ['the queue of a team', { scope: everything, ownerTeamId: TEAM_1 }],
+      ['one product, by category', { scope: everything, productId: PRODUCT_A, statusCategories: ['OPEN'] }],
+      ['one product, by category, as an agent', { scope: asAgent, productId: PRODUCT_A, statusCategories: ['NEW'] }],
+      ['the personal inbox of an agent', { scope: asAgent, assignees: [{ agentId: ADA }] }],
+      ['the queue nobody has taken, of a team', { scope: asAgent, assignees: ['UNASSIGNED'], ownerTeamIds: [TEAM_1] }],
+      ['the queue of a team', { scope: everything, ownerTeamIds: [TEAM_1] }],
       ['the second page of a supervisor\'s list', { scope: everything, after }],
-      ['the second page of the inbox', { scope: asAgent, assignee: { agentId: ADA }, after }],
+      ['the second page of the inbox', { scope: asAgent, assignees: [{ agentId: ADA }], after }],
       ['the second page of a mixed scope', { scope: mixed, after }],
       // A5: every sort is answered by an index too.
       ['oldest first, as a supervisor', { scope: everything, sort: 'oldest' }],
@@ -303,13 +303,13 @@ describe('MongoTicketListReader', () => {
       ['the second page of oldest first', { scope: everything, sort: 'oldest', after }],
       ['by priority, as a supervisor', { scope: everything, sort: 'priority' }],
       ['by priority, as an agent of their teams', { scope: asAgent, sort: 'priority' }],
-      ['by priority, the personal inbox', { scope: asAgent, sort: 'priority', assignee: { agentId: ADA } }],
+      ['by priority, the personal inbox', { scope: asAgent, sort: 'priority', assignees: [{ agentId: ADA }] }],
       ['by priority, one product', { scope: everything, sort: 'priority', productId: PRODUCT_A }],
       ['the second page by priority', { scope: everything, sort: 'priority', after: { ...after, priorityRank: 1 } }],
       // The inbox of the panel: by priority, the ticket that has waited longest first. Its keyset is on the last activity, so it has indexes of its own, one per scope.
       ['by triage, as a supervisor', { scope: everything, sort: 'triage' }],
       ['by triage, as an agent of their teams', { scope: asAgent, sort: 'triage' }],
-      ['by triage, the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }],
+      ['by triage, the personal inbox', { scope: asAgent, sort: 'triage', assignees: [{ agentId: ADA }] }],
       ['by triage, one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }],
       ['the second page by triage', { scope: everything, sort: 'triage', after: { ...after, priorityRank: 1, slaDueKey: NO_SLA_DUE } }],
       ['the second page by triage, as an agent of their teams', { scope: asAgent, sort: 'triage', after: { ...after, priorityRank: 2, slaDueKey: new Date(PLAN_BASE) } }],
@@ -317,12 +317,21 @@ describe('MongoTicketListReader', () => {
       ['the breached tickets, as a supervisor', { scope: everything, breachedAsOf: PLAN_NOW }],
       ['the breached tickets, as an agent of their teams', { scope: asAgent, breachedAsOf: PLAN_NOW }],
       ['the breached tickets of one product, by triage', { scope: everything, productId: PRODUCT_A, sort: 'triage', breachedAsOf: PLAN_NOW }],
-      ['the breached tickets of the personal inbox, by triage', { scope: asAgent, assignee: { agentId: ADA }, sort: 'triage', breachedAsOf: PLAN_NOW }],
+      ['the breached tickets of the personal inbox, by triage', { scope: asAgent, assignees: [{ agentId: ADA }], sort: 'triage', breachedAsOf: PLAN_NOW }],
       ['the discarded tickets by triage', { scope: everything, discarded: true, sort: 'triage' }],
-      ['the filter by priority', { scope: everything, priority: 'URGENT' }],
+      ['the filter by priority', { scope: everything, priorities: ['URGENT'] }],
       ['the filter by topic, in one product', { scope: everything, productId: PRODUCT_A, topicIds: ['00000000-0000-7000-8000-0000000000f1'] }],
       ['the filter by a topic and its subtopics, in one product', { scope: everything, productId: PRODUCT_A, topicIds: ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2'] }],
       ['the exact number', { scope: everything, number: 'IBU-7' }],
+      // Several values of a filter: an `$in` (or, for nobody with agents, an `$or`) that the same indexes answer.
+      ['several priorities', { scope: everything, priorities: ['URGENT', 'HIGH'] }],
+      ['several priorities, by priority', { scope: asAgent, sort: 'priority', priorities: ['URGENT', 'HIGH'] }],
+      ['several status categories of one product', { scope: everything, productId: PRODUCT_A, statusCategories: ['NEW', 'OPEN'] }],
+      ['the queues of several teams', { scope: everything, ownerTeamIds: [TEAM_1, TEAM_2] }],
+      ['the inboxes of several agents', { scope: asAgent, assignees: [{ agentId: ADA }, { agentId: '00000000-0000-7000-8000-0000000000e2' }] }],
+      ['the personal inbox and the queue nobody has taken', { scope: asAgent, assignees: [{ agentId: ADA }, 'UNASSIGNED'] }],
+      ['the personal inbox and the queue nobody has taken, by triage', { scope: asAgent, sort: 'triage', assignees: [{ agentId: ADA }, 'UNASSIGNED'] }],
+      ['several values of every filter, second page', { scope: asAgent, ownerTeamIds: [TEAM_1, TEAM_2], statusCategories: ['NEW', 'OPEN'], priorities: ['URGENT', 'HIGH'], assignees: [{ agentId: ADA }, 'UNASSIGNED'], after }],
       ['the discarded tickets', { scope: everything, discarded: true }],
       ['the discarded tickets of an agent, by priority', { scope: asAgent, discarded: true, sort: 'priority' }],
     ])('%s', async (_, criteria) => {
@@ -335,8 +344,8 @@ describe('MongoTicketListReader', () => {
     // The triage sort reads in order through the index of its scope, with no sort stage and, for one product, the one that leads with the product.
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
       ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'tenantId_1_productId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
-      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'tenantId_1_assigneeId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
-      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'tenantId_1_ownerTeamId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['the personal inbox', { scope: asAgent, sort: 'triage', assignees: [{ agentId: ADA }] }, 'tenantId_1_assigneeId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamIds: [TEAM_1] }, 'tenantId_1_ownerTeamId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
     ])('by triage, %s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -358,7 +367,7 @@ describe('MongoTicketListReader', () => {
       ['by triage', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
       ['by triage, as an agent of their teams', { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
       ['the second page by triage', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage', after: { ...after, priorityRank: 2, slaDueKey: NO_SLA_DUE } }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
-      ['by triage, with the category of the table too', { scope: everything, productId: PRODUCT_A, statusCategory: 'OPEN', statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['by triage, with the category of the table too', { scope: everything, productId: PRODUCT_A, statusCategories: ['OPEN'], statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
     ])('a column of the board %s: the index that names the status, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -394,8 +403,8 @@ describe('MongoTicketListReader', () => {
     // The views of the table on the board (ADR-0064 §1): the personal inbox and the queue nobody has taken, by status, in every sort. Whichever index wins, never a scan.
     it.each<[string, Omit<TicketListCriteria, 'limit'>]>(
       (['newest', 'oldest', 'priority', 'triage'] as const).flatMap((sort): Array<[string, Omit<TicketListCriteria, 'limit'>]> => [
-        [`the personal inbox, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignee: { agentId: ADA }, sort }],
-        [`the queue nobody has taken, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignee: 'UNASSIGNED', sort }],
+        [`the personal inbox, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignees: [{ agentId: ADA }], sort }],
+        [`the queue nobody has taken, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignees: ['UNASSIGNED'], sort }],
       ]),
     )('a column of the board in %s: through an index, never a scan of the collection', async (_, criteria) => {
       await seedForPlans();

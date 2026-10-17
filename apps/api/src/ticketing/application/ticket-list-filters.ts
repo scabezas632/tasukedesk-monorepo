@@ -16,25 +16,45 @@ import type { TicketSlaReadout } from './ticket-sla-readout.js';
 const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
+/** The most distinct values one filter of the list takes: a few teams, topics or agents to combine, never a way around paging. */
+export const MAX_FILTER_VALUES = 20;
+
+/**
+ * The values of a filter that takes several, each read by `read` and each once, in the order asked; `undefined` when the list is empty, longer than `MAX_FILTER_VALUES`
+ * once without repeats, or has a value `read` refuses. `key` says when two values are the same.
+ */
+function valuesOf<T>(asked: readonly string[], read: (text: string) => T | undefined, key: (value: T) => string = String): readonly T[] | undefined {
+  const values = new Map<string, T>();
+  for (const text of asked) {
+    const value = read(text);
+    if (value === undefined) return undefined;
+    values.set(key(value), values.get(key(value)) ?? value);
+  }
+  return values.size === 0 || values.size > MAX_FILTER_VALUES ? undefined : [...values.values()];
+}
 
 /** The filters of the agents' list as the caller typed them: what `GET /v1/tickets` and `GET /v1/tickets/status-counts` share (ADR-0064 §5). */
 export interface TicketListFilterQuery {
   readonly productId?: string;
-  readonly ownerTeamId?: string;
-  /** One of the six categories of status (golden rule 5: the list asks for categories, never for the name of a status). */
-  readonly statusCategory?: string;
   /**
-   * ADR-0064 §5: one status, a column of the board. With `statusCategory` too, the status must be one of that category in `productId` (which is then required to tell),
-   * or the query is refused naming `statusId`.
+   * The filters that take several values (1 to `MAX_FILTER_VALUES`, a repeated one counted once): a ticket with ANY of the values of a filter, and EVERY filter given.
+   * An empty list is refused, like a value that is not one.
+   */
+  readonly ownerTeamIds?: readonly string[];
+  /** Categories of status (golden rule 5: the list asks for categories, never for the name of a status). */
+  readonly statusCategories?: readonly string[];
+  /**
+   * ADR-0064 §5: one status, a column of the board. With `statusCategory` too, the status must be one of those categories in `productId` (which is then required to
+   * tell), or the query is refused naming `statusId`.
    */
   readonly statusId?: string;
-  /** An agent's id, `me` (the agent who asks: the personal inbox) or `unassigned` (the queue nobody has taken). */
-  readonly assignee?: string;
+  /** Agents' ids, `me` (the agent who asks: the personal inbox) and `unassigned` (the queue nobody has taken), mixed at will. */
+  readonly assignees?: readonly string[];
   /** The exact number people use (`IBU-1042`, in capitals). */
   readonly number?: string;
-  readonly priority?: string;
-  readonly topicId?: string;
-  /** ADR-0042: `subtree` lists the tickets of the topic AND of every topic under it; `topic` (the default) only the ones of that topic. Needs a `topicId`. */
+  readonly priorities?: readonly string[];
+  readonly topicIds?: readonly string[];
+  /** ADR-0042: `subtree` lists the tickets of each topic AND of every topic under it; `topic` (the default) only the ones of those topics. Needs a topic. */
   readonly topicScope?: string;
   /** The history of a company: the tickets whose snapshot has it (ADR-0032, updated). */
   readonly companyId?: string;
@@ -95,18 +115,21 @@ export class TicketListFilters {
   private filtersOf(query: TicketListFilterQuery, agentId: string): Result<Omit<ResolvedTicketFilters, 'scope'>, InvalidTicketQueryError> {
     const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidTicketQueryError('productId'));
-    const ownerTeamId = query.ownerTeamId === undefined ? undefined : canonicalUuid(query.ownerTeamId);
-    if (query.ownerTeamId !== undefined && ownerTeamId === undefined) return Err(new InvalidTicketQueryError('ownerTeamId'));
-    if (query.statusCategory !== undefined && !isStatusCategory(query.statusCategory)) return Err(new InvalidTicketQueryError('statusCategory'));
+    // The refusals name the parameter of the query string (`ownerTeamId`, not `ownerTeamIds`): that is what the client sent.
+    const ownerTeamIds = query.ownerTeamIds === undefined ? undefined : valuesOf(query.ownerTeamIds, canonicalUuid);
+    if (query.ownerTeamIds !== undefined && ownerTeamIds === undefined) return Err(new InvalidTicketQueryError('ownerTeamId'));
+    const statusCategories = query.statusCategories === undefined ? undefined : valuesOf(query.statusCategories, (text) => (isStatusCategory(text) ? text : undefined));
+    if (query.statusCategories !== undefined && statusCategories === undefined) return Err(new InvalidTicketQueryError('statusCategory'));
     const statusId = query.statusId === undefined ? undefined : canonicalUuid(query.statusId);
     if (query.statusId !== undefined && statusId === undefined) return Err(new InvalidTicketQueryError('statusId'));
-    const assignee = query.assignee === undefined ? undefined : this.assigneeOf(query.assignee, agentId);
-    if (query.assignee !== undefined && assignee === undefined) return Err(new InvalidTicketQueryError('assignee'));
+    const assignees = query.assignees === undefined ? undefined : valuesOf(query.assignees, (text) => this.assigneeOf(text, agentId), (a) => (a === 'UNASSIGNED' ? a : a.agentId));
+    if (query.assignees !== undefined && assignees === undefined) return Err(new InvalidTicketQueryError('assignee'));
     if (query.number !== undefined && !TICKET_NUMBER.test(query.number)) return Err(new InvalidTicketQueryError('number'));
-    if (query.priority !== undefined && !isTicketPriority(query.priority)) return Err(new InvalidTicketQueryError('priority'));
-    const topicId = query.topicId === undefined ? undefined : canonicalUuid(query.topicId);
-    if (query.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketQueryError('topicId'));
-    if (query.topicScope !== undefined && (topicId === undefined || !TOPIC_SCOPES.has(query.topicScope))) return Err(new InvalidTicketQueryError('topicScope'));
+    const priorities = query.priorities === undefined ? undefined : valuesOf(query.priorities, (text) => (isTicketPriority(text) ? text : undefined));
+    if (query.priorities !== undefined && priorities === undefined) return Err(new InvalidTicketQueryError('priority'));
+    const topicIds = query.topicIds === undefined ? undefined : valuesOf(query.topicIds, canonicalUuid);
+    if (query.topicIds !== undefined && topicIds === undefined) return Err(new InvalidTicketQueryError('topicId'));
+    if (query.topicScope !== undefined && (topicIds === undefined || !TOPIC_SCOPES.has(query.topicScope))) return Err(new InvalidTicketQueryError('topicScope'));
 
     const companyId = query.companyId === undefined ? undefined : canonicalUuid(query.companyId);
     if (query.companyId !== undefined && companyId === undefined) return Err(new InvalidTicketQueryError('companyId'));
@@ -115,13 +138,13 @@ export class TicketListFilters {
 
     return Ok({
       ...(productId === undefined ? {} : { productId }),
-      ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
-      ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+      ...(ownerTeamIds === undefined ? {} : { ownerTeamIds }),
+      ...(statusCategories === undefined ? {} : { statusCategories }),
       ...(statusId === undefined ? {} : { statusId }),
-      ...(assignee === undefined ? {} : { assignee }),
+      ...(assignees === undefined ? {} : { assignees }),
       ...(query.number === undefined ? {} : { number: query.number }),
-      ...(query.priority === undefined ? {} : { priority: query.priority }),
-      ...(topicId === undefined ? {} : { topicIds: [topicId] }),
+      ...(priorities === undefined ? {} : { priorities }),
+      ...(topicIds === undefined ? {} : { topicIds }),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),
       ...(query.discarded === true ? { discarded: true } : {}),
@@ -129,15 +152,16 @@ export class TicketListFilters {
   }
 
   /**
-   * ADR-0064 §5: a status asked for with a category must be a status of that category in the product asked for (archived or not: a ticket may still sit in an archived one).
-   * Without a product nothing says which catalog to read, so the pair is refused rather than answered empty. A status alone needs no check: it only takes tickets away.
+   * ADR-0064 §5: a status asked for with categories must be a status of one of those categories in the product asked for (archived or not: a ticket may still sit in an
+   * archived one). Without a product nothing says which catalog to read, so the pair is refused rather than answered empty. A status alone needs no check: it only takes
+   * tickets away.
    */
   private async checkStatus(filters: Omit<ResolvedTicketFilters, 'scope'>): Promise<Result<void, InvalidTicketQueryError>> {
-    const { statusId, statusCategory, productId } = filters;
-    if (statusId === undefined || statusCategory === undefined) return Ok(undefined);
+    const { statusId, statusCategories, productId } = filters;
+    if (statusId === undefined || statusCategories === undefined) return Ok(undefined);
     if (productId === undefined) return Err(new InvalidTicketQueryError('statusId'));
     const category = await this.statuses.categoryOf(productId, statusId);
-    return category.isSome() && category.unwrap() === statusCategory ? Ok(undefined) : Err(new InvalidTicketQueryError('statusId'));
+    return category.isSome() && statusCategories.includes(category.unwrap()) ? Ok(undefined) : Err(new InvalidTicketQueryError('statusId'));
   }
 
   /**
@@ -160,14 +184,17 @@ export class TicketListFilters {
   }
 
   /**
-   * The topics a ticket may have to be listed (ADR-0042): the one asked for, or, with `subtree`, it and every topic under it, which the products context knows. A topic the tree does
-   * not know has no subtopics: the filter stays on it alone (and finds what has it, which is nothing for a topic that never existed).
+   * The topics a ticket may have to be listed (ADR-0042): the ones asked for, or, with `subtree`, each of them and every topic under it, which the products context knows: the union,
+   * each topic once. A topic the tree does not know has no subtopics: the filter stays on it alone (and finds what has it, which is nothing for a topic that never existed).
    */
   private async topicIdsOf(asked: readonly string[] | undefined, topicScope: string | undefined): Promise<readonly string[] | undefined> {
-    const [topicId] = asked ?? [];
-    if (topicId === undefined || topicScope !== 'subtree') return asked;
-    const subtree = await this.topics.subtreeOf(topicId);
-    return subtree.length === 0 ? [topicId] : subtree;
+    if (asked === undefined || topicScope !== 'subtree') return asked;
+    const union = new Set<string>();
+    for (const topicId of asked) {
+      const subtree = await this.topics.subtreeOf(topicId);
+      for (const id of subtree.length === 0 ? [topicId] : subtree) union.add(id);
+    }
+    return [...union];
   }
 
   private assigneeOf(text: string, agentId: string): AssigneeFilter | undefined {

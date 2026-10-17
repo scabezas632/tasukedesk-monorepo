@@ -150,8 +150,9 @@ export class TicketsController {
   }
 
   /**
-   * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category or by status (a column of the board, ADR-0064), by priority or by topic, the
-   * exact number, (`discarded=true`) the discarded tickets and (`breached=true`, ADR-0058 §4) the breached ones. The order is `sort`: `newest` (the default), `oldest`, `priority`
+   * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category or by status (a column of the
+   * board, ADR-0064), by priority or by topic (each of those filters but the status takes several values, `?priority=HIGH&priority=URGENT`: any of them, and every filter
+   * given), the exact number, (`discarded=true`) the discarded tickets and (`breached=true`, ADR-0058 §4) the breached ones. The order is `sort`: `newest` (the default), `oldest`, `priority`
    * (URGENT first) or `triage` (priority, then the nearest SLA due instant, then the longest wait), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
   @Get()
@@ -163,14 +164,15 @@ export class TicketsController {
       await this.listTickets.execute({
         actor,
         ...(query.productId === undefined ? {} : { productId: query.productId }),
-        ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
-        ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+        // Several values of a filter come as the parameter repeated; the contract reads one value or several as a list.
+        ...(query.ownerTeamId === undefined ? {} : { ownerTeamIds: query.ownerTeamId }),
+        ...(query.statusCategory === undefined ? {} : { statusCategories: query.statusCategory }),
         ...(query.statusId === undefined ? {} : { statusId: query.statusId }),
-        ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
+        ...(query.assignee === undefined ? {} : { assignees: query.assignee }),
         ...(query.sort === undefined ? {} : { sort: query.sort }),
         ...(query.number === undefined ? {} : { number: query.number }),
-        ...(query.priority === undefined ? {} : { priority: query.priority }),
-        ...(query.topicId === undefined ? {} : { topicId: query.topicId }),
+        ...(query.priority === undefined ? {} : { priorities: query.priority }),
+        ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
@@ -207,12 +209,13 @@ export class TicketsController {
         actor,
         productId: query.productId,
         ...(query.statusIds === undefined ? {} : { statusIds: query.statusIds.split(',') }),
-        ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
-        ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
-        ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
+        // The filters of the list, several values each as there (ADR-0064 §5: the same tickets).
+        ...(query.ownerTeamId === undefined ? {} : { ownerTeamIds: query.ownerTeamId }),
+        ...(query.statusCategory === undefined ? {} : { statusCategories: query.statusCategory }),
+        ...(query.assignee === undefined ? {} : { assignees: query.assignee }),
         ...(query.number === undefined ? {} : { number: query.number }),
-        ...(query.priority === undefined ? {} : { priority: query.priority }),
-        ...(query.topicId === undefined ? {} : { topicId: query.topicId }),
+        ...(query.priority === undefined ? {} : { priorities: query.priority }),
+        ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),

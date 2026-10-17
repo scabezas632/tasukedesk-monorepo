@@ -329,6 +329,48 @@ describe('tickets through the app: the list', () => {
     });
   });
 
+  // Several values of a filter come as the parameter repeated (`?priority=HIGH&priority=URGENT`): a ticket with any of them, and every filter given. One value works as before.
+  describe('several values of a filter', () => {
+    it('narrows by several assignees, nobody among them, and by several status categories', async () => {
+      const [a, b, c, d] = await openMany(4);
+      const actor = await adaActor();
+      expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId: a as string, assigneeId: w.ada }));
+      expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId: c as string, assigneeId: w.sam }));
+      expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId: d as string, toStatusId: await statusOf('OPEN') }));
+      expect(idsOf(await pageOf(w.agent(w.ada), '?assignee=me&assignee=unassigned'))).toEqual([d, b, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), `?assignee=${w.sam}&assignee=me`))).toEqual([c, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?statusCategory=NEW&statusCategory=OPEN'))).toEqual([d, c, b, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?statusCategory=OPEN&statusCategory=SOLVED&assignee=unassigned&assignee=me'))).toEqual([d]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?assignee=me&assignee=me'))).toEqual([a]); // a value repeated counts once
+    });
+
+    it('narrows by several teams and priorities, and never widens what the agent sees', async () => {
+      const [a, b] = await openMany(2);
+      await open(w.serviceKeyB);
+      expect(new Set(idsOf(await pageOf(w.agent(w.sam), `?ownerTeamId=${w.helpDeskA}&ownerTeamId=${UNKNOWN}`)))).toEqual(new Set([a, b]));
+      expect(new Set(idsOf(await pageOf(w.agent(w.sam), '?priority=NORMAL&priority=URGENT')))).toEqual(new Set([a, b]));
+      expect(await pageOf(w.agent(w.sam), '?priority=HIGH&priority=URGENT')).toEqual({ items: [], nextCursor: null });
+    });
+
+    it('pages a list of several values with its cursor, every ticket once', async () => {
+      const made = await openMany(3);
+      const query = `?assignee=me&assignee=unassigned&statusCategory=NEW&statusCategory=OPEN&limit=2`;
+      const first = await pageOf(w.agent(w.ada), query);
+      const second = await pageOf(w.agent(w.ada), `${query}&cursor=${encodeURIComponent(first.nextCursor as string)}`);
+      expect([...idsOf(first), ...idsOf(second)]).toEqual([...made].reverse());
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it.each([
+      ['one value that is not valid among several', '?priority=HIGH&priority=CRITICAL'],
+      ['values separated by commas: the convention is the parameter repeated', '?priority=HIGH,URGENT'],
+      ['more than 20 distinct values of one filter', `?${Array.from({ length: 21 }, (_, i) => `topicId=00000000-0000-7000-8000-${String(i).padStart(12, '0')}`).join('&')}`],
+      ['several products: the product stays one value', `?productId=${UNKNOWN}&productId=${UNKNOWN.toUpperCase()}`],
+    ])('answers 422 for %s', async (_, query) => {
+      expect(w.problem(await list(w.agent(w.ada), query).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
+    });
+  });
+
   describe('the pages', () => {
     it('walk the list a page at a time: every ticket once, newest first, and the last page promises no more', async () => {
       const made = await openMany(5);

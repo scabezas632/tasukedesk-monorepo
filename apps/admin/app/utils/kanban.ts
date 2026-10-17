@@ -1,8 +1,8 @@
-import type { Status, StatusCategory, TicketStatusCount, TicketsListParams, TicketsStatusCountsParams } from '@tasuke/sdk';
+import type { Status, StatusCategory, TicketStatusCount, TicketsStatusCountsParams } from '@tasuke/sdk';
 import type { View } from './navigation';
 import { statusGroups } from './product-config';
 import { listParams } from './ticket-query';
-import type { Filters } from './ticket-query';
+import type { Filters, TicketListQuery } from './ticket-query';
 
 /** The count of a column: `capped` when the API stopped counting at its bound (ADR-0064 §3: «1000+»). */
 export type ColumnCount = Pick<TicketStatusCount, 'count' | 'capped'>;
@@ -57,7 +57,7 @@ export function countedStatusIds(statuses: readonly Status[], options: { readonl
 }
 
 /** The page of one column: the same view, filters and sort as the table, plus the column's status. */
-export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string): TicketsListParams => ({ ...listParams(view, filters, productId, cursor), statusId });
+export const columnParams = (view: View, filters: Filters, productId: string, statusId: string, cursor?: string): TicketListQuery => ({ ...listParams(view, filters, productId, cursor), statusId });
 
 const NOT_COUNTED: ReadonlySet<string> = new Set(['sort', 'limit', 'cursor', 'discarded']);
 

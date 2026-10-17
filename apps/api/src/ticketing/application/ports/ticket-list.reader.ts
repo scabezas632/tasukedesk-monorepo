@@ -37,17 +37,21 @@ export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
 
 export interface TicketListCriteria {
   readonly scope: TicketVisibilityScope;
-  /** Narrow the tickets the scope lets through; each one only ever takes tickets away. */
+  /**
+   * Narrow the tickets the scope lets through; each one only ever takes tickets away. A filter of several values lets through a ticket with ANY of them (OR), and
+   * the filters given all apply (AND). An empty list of a filter is none of its values: nothing.
+   */
   readonly productId?: string;
-  readonly ownerTeamId?: string;
-  readonly statusCategory?: StatusCategory;
+  readonly ownerTeamIds?: readonly string[];
+  readonly statusCategories?: readonly StatusCategory[];
   /** ADR-0064 §5: one status, a column of the board. Of a discarded ticket it reads the status it had, like the category. */
   readonly statusId?: string;
-  readonly assignee?: AssigneeFilter;
+  /** Any of these agents, or nobody (`UNASSIGNED`), mixed at will. */
+  readonly assignees?: readonly AssigneeFilter[];
   /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4). */
   readonly sort?: TicketSort;
-  readonly priority?: TicketPriority;
-  /** The tickets whose topic is one of these (ADR-0042: a topic alone, or a topic with its subtopics). Empty: none. */
+  readonly priorities?: readonly TicketPriority[];
+  /** The tickets whose topic is one of these (ADR-0042: topics alone, or with their subtopics). Empty: none. */
   readonly topicIds?: readonly string[];
   /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */
   readonly companyId?: string;

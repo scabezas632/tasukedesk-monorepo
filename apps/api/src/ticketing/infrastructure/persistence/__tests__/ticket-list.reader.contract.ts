@@ -188,12 +188,55 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
         const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page({ actor: everyone, ...criteria }));
         expect(await ofIds({ productId: PRODUCT_B })).toEqual(new Set([b1]));
-        expect(await ofIds({ ownerTeamId: TEAM_2 })).toEqual(new Set([a2]));
-        expect(await ofIds({ statusCategory: 'OPEN' })).toEqual(new Set([open]));
-        expect(await ofIds({ statusCategory: 'NEW' })).toEqual(new Set([a1, a2, b1, mine, unassigned]));
-        expect(await ofIds({ assignee: { agentId: ADA } })).toEqual(new Set([mine]));
-        expect(await ofIds({ assignee: 'UNASSIGNED' })).toEqual(new Set([a1, a2, b1, open, unassigned]));
-        expect(await ofIds({ productId: PRODUCT_A, ownerTeamId: TEAM_1, statusCategory: 'NEW', assignee: 'UNASSIGNED' })).toEqual(new Set([a1, unassigned]));
+        expect(await ofIds({ ownerTeamIds: [TEAM_2] })).toEqual(new Set([a2]));
+        expect(await ofIds({ statusCategories: ['OPEN'] })).toEqual(new Set([open]));
+        expect(await ofIds({ statusCategories: ['NEW'] })).toEqual(new Set([a1, a2, b1, mine, unassigned]));
+        expect(await ofIds({ assignees: [{ agentId: ADA }] })).toEqual(new Set([mine]));
+        expect(await ofIds({ assignees: ['UNASSIGNED'] })).toEqual(new Set([a1, a2, b1, open, unassigned]));
+        expect(await ofIds({ productId: PRODUCT_A, ownerTeamIds: [TEAM_1], statusCategories: ['NEW'], assignees: ['UNASSIGNED'] })).toEqual(new Set([a1, unassigned]));
+      });
+
+      // Several values of one filter: a ticket with any of them (OR); several filters: every one of them (AND). An empty list of a filter is none of its values.
+      it('narrows by several values of each filter: any of them within a filter, every filter at once', async () => {
+        const open = { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } as const;
+        const [urgentAda, highFree, normalAda, urgentGrace, highOpenTeam2, lowTeam3] = [
+          await seed({ priority: 'URGENT', assigneeId: ADA }),
+          await seed({ priority: 'HIGH', assigneeId: null }),
+          await seed({ priority: 'NORMAL', assigneeId: ADA }),
+          await seed({ priority: 'URGENT', assigneeId: GRACE }),
+          await seed({ priority: 'HIGH', assigneeId: null, ownerTeamId: TEAM_2, state: open }),
+          await seed({ priority: 'LOW', assigneeId: GRACE, ownerTeamId: TEAM_3 }),
+        ];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
+        expect(await ofIds({ priorities: ['URGENT', 'HIGH'] })).toEqual(new Set([urgentAda, highFree, urgentGrace, highOpenTeam2]));
+        expect(await ofIds({ statusCategories: ['NEW', 'OPEN'] })).toEqual(new Set([urgentAda, highFree, normalAda, urgentGrace, highOpenTeam2, lowTeam3]));
+        expect(await ofIds({ ownerTeamIds: [TEAM_2, TEAM_3] })).toEqual(new Set([highOpenTeam2, lowTeam3]));
+        expect(await ofIds({ assignees: [{ agentId: ADA }, { agentId: GRACE }] })).toEqual(new Set([urgentAda, normalAda, urgentGrace, lowTeam3]));
+        expect(await ofIds({ assignees: ['UNASSIGNED', { agentId: GRACE }] })).toEqual(new Set([highFree, urgentGrace, highOpenTeam2, lowTeam3]));
+        expect(await ofIds({ assignees: [{ agentId: ADA }, 'UNASSIGNED'], priorities: ['HIGH', 'NORMAL'], ownerTeamIds: [TEAM_1, TEAM_2] })).toEqual(new Set([highFree, normalAda, highOpenTeam2]));
+        expect(await ofIds({ assignees: ['UNASSIGNED'], statusCategories: ['OPEN'], priorities: ['HIGH', 'URGENT'] })).toEqual(new Set([highOpenTeam2]));
+        const none: Partial<TicketListCriteria>[] = [{ priorities: [] }, { statusCategories: [] }, { ownerTeamIds: [] }, { assignees: [] }];
+        for (const criteria of none) expect(await page(criteria)).toEqual([]);
+      });
+
+      it('pages a list filtered by several values with the cursor, every ticket once and in order', async () => {
+        const wanted: string[] = [];
+        for (let i = 0; i < 7; i += 1) {
+          const priority = (['URGENT', 'HIGH', 'LOW'] as const)[i % 3] ?? 'LOW';
+          const id = await seed({ minutes: i + 1, priority, assigneeId: i % 2 === 0 ? null : ADA });
+          if (i % 3 !== 2) wanted.unshift(id); // URGENT or HIGH, newest first
+        }
+        const criteria: Partial<TicketListCriteria> = { priorities: ['URGENT', 'HIGH'], assignees: ['UNASSIGNED', { agentId: ADA }] };
+        const seen: string[] = [];
+        let after: TicketListCriteria['after'];
+        for (;;) {
+          const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 2, ...criteria, ...(after === undefined ? {} : { after }) });
+          seen.push(...rows.map((r) => r.id));
+          const last = rows[rows.length - 1];
+          if (rows.length < 2 || last === undefined) break;
+          after = { createdAt: last.createdAt, id: last.id };
+        }
+        expect(seen).toEqual(wanted);
       });
 
       // ADR-0064 §5: a column of the board is one status; the filter only takes tickets away, like the others.
@@ -207,9 +250,9 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
         expect(await ofIds({ statusId: STATUS_NEW })).toEqual(new Set([inNew]));
         expect(await ofIds({ statusId: STATUS_OPEN })).toEqual(new Set([inOpen, otherTeam, laterVersion]));
-        expect(await ofIds({ statusId: STATUS_OPEN, ownerTeamId: TEAM_2 })).toEqual(new Set([otherTeam]));
-        expect(await ofIds({ statusId: STATUS_OPEN, statusCategory: 'NEW' })).toEqual(new Set()); // both conditions hold or nothing does
-        expect(new Set(await page({ statusId: STATUS_OPEN, actor: agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]) }))).toEqual(new Set([inOpen, laterVersion])); // never wider than the scope
+        expect(await ofIds({ statusId: STATUS_OPEN, ownerTeamIds: [TEAM_2] })).toEqual(new Set([otherTeam]));
+        expect(await ofIds({ statusId: STATUS_OPEN, statusCategories: ['NEW'] })).toEqual(new Set()); // both conditions hold or nothing does
+        expect(new Set(await page({ statusId: STATUS_OPEN, actor: agent([role(PRODUCT_B, 'AGENT')], [TEAM_1]) }))).toEqual(new Set()); // never wider than the scope
         for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) expect(new Set(await page({ statusId: STATUS_OPEN, sort }))).toEqual(new Set([inOpen, otherTeam, laterVersion]));
         const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), statusId: STATUS_OPEN, limit: 10 });
         expect(rows.find((r) => r.id === laterVersion)?.workflowVersion).toBe(3);
@@ -225,15 +268,17 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_3 });
         const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
         expect(await page({ actor: onlyA, productId: PRODUCT_B })).toEqual([]);
-        expect(await page({ actor: onlyA, ownerTeamId: TEAM_3 })).toEqual([]);
-        expect(await page({ actor: agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), assignee: 'UNASSIGNED', productId: PRODUCT_B, ownerTeamId: TEAM_3 })).toEqual([]);
+        expect(await page({ actor: onlyA, ownerTeamIds: [TEAM_3] })).toEqual([]);
+        expect(await page({ actor: agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), assignees: ['UNASSIGNED'], productId: PRODUCT_B, ownerTeamIds: [TEAM_3] })).toEqual([]);
       });
 
       it('answers nothing for a product or a team that is not an id, never a fault', async () => {
         await seed();
         expect(await page({ productId: 'ibu' })).toEqual([]);
-        expect(await page({ ownerTeamId: 'help-desk' })).toEqual([]);
-        expect(await page({ assignee: { agentId: 'ada' } })).toEqual([]);
+        expect(await page({ ownerTeamIds: ['help-desk'] })).toEqual([]);
+        expect(await page({ assignees: [{ agentId: 'ada' }] })).toEqual([]);
+        expect(await page({ ownerTeamIds: [TEAM_1, 'help-desk'] })).toEqual([]); // one value that is not an id among several: nothing, never a fault
+        expect(await page({ assignees: ['UNASSIGNED', { agentId: 'ada' }] })).toEqual([]);
       });
 
       // The use case only hands over a cursor it decoded, so this is defense in depth: a reader must never throw on what it is handed.
@@ -452,10 +497,10 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           await seed({ priority: 'NORMAL', topicId: TOPIC_1 }),
           await seed({ priority: 'NORMAL', topicId: null }),
         ];
-        expect(new Set(await ids({ priority: 'URGENT' }))).toEqual(new Set([urgent1, urgent2]));
+        expect(new Set(await ids({ priorities: ['URGENT'] }))).toEqual(new Set([urgent1, urgent2]));
         expect(new Set(await ids({ topicIds: [TOPIC_1] }))).toEqual(new Set([urgent1, normal1]));
-        expect(await ids({ priority: 'NORMAL', topicIds: [TOPIC_1] })).toEqual([normal1]);
-        expect(new Set(await ids({ priority: 'NORMAL' }))).toEqual(new Set([normal1, normal2]));
+        expect(await ids({ priorities: ['NORMAL'], topicIds: [TOPIC_1] })).toEqual([normal1]);
+        expect(new Set(await ids({ priorities: ['NORMAL'] }))).toEqual(new Set([normal1, normal2]));
         expect(await ids({ topicIds: [TOPIC_1] }, agent([], []))).toEqual([]);
         expect(await ids({ topicIds: ['billing'] })).toEqual([]); // not an id: nothing, never a fault
       });
@@ -567,11 +612,12 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN], 3)).toEqual([{ statusId: STATUS_OPEN, count: 3 }]);
       });
 
-      it('never counts a ticket the scope does not let through: a team that is not the agent\'s, a product without a role', async () => {
+      // ADR-0062: a role in the product sees every team of it whole; the scope still keeps out a product without a role.
+      it('never counts a ticket the scope does not let through: a product without a role (every team of a product with one, ADR-0062)', async () => {
         await seed({ ownerTeamId: TEAM_1, ...inOpen });
         await seed({ ownerTeamId: TEAM_2, ...inOpen });
         await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_1, ...inOpen });
-        expect(await counts(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 2 }]);
         expect(await counts(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), { productId: PRODUCT_B }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
         expect(await counts(agent([], [TEAM_1]), { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
       });
@@ -580,9 +626,9 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ assigneeId: ADA, ...inOpen });
         await seed({ assigneeId: null, ...inOpen });
         await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } });
-        expect(await counts(everyone, { productId: PRODUCT_A, assignee: { agentId: ADA } }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
-        expect(await counts(everyone, { productId: PRODUCT_A, assignee: 'UNASSIGNED' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
-        expect(await counts(everyone, { productId: PRODUCT_A, statusCategory: 'NEW' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A, assignees: [{ agentId: ADA }] }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A, assignees: ['UNASSIGNED'] }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A, statusCategories: ['NEW'] }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
         expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 2 }]); // the discarded one is not in a workflow
         expect(await counts(everyone, { productId: PRODUCT_A, discarded: true }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
       });
@@ -629,7 +675,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, sort, limit: 50 })).map((r) => r.id)).toEqual([kept]);
           expect((await world.reader.page({ scope: scopeOf(everyone), sort, limit: 50 })).map((r) => r.id)).toEqual([open]);
         }
-        expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusCategory: 'NEW', limit: 1 })).map((r) => r.id)).toEqual([kept]);
+        expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusCategories: ['NEW'], limit: 1 })).map((r) => r.id)).toEqual([kept]);
         expect(await world.reader.pageOfContact({ contactId: CONTACT, productId: PRODUCT_A, limit: 50 })).toHaveLength(1); // the customer's list: only the open one
       });
 
@@ -651,8 +697,8 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const ofIds = async (criteria: Partial<TicketListCriteria>) => (await world.reader.page({ scope: scopeOf(everyone), discarded: true, limit: 50, ...criteria })).map((r) => r.id);
         expect(await ofIds({ sort: 'priority' })).toEqual([urgent, other, low]);
         expect(await ofIds({ sort: 'oldest' })).toEqual([low, urgent, other]);
-        expect(await ofIds({ statusCategory: 'OPEN' })).toEqual([urgent]);
-        expect(await ofIds({ statusCategory: 'NEW' })).toEqual([other, low]);
+        expect(await ofIds({ statusCategories: ['OPEN'] })).toEqual([urgent]);
+        expect(await ofIds({ statusCategories: ['NEW'] })).toEqual([other, low]);
         expect(await ofIds({ limit: 2 })).toEqual([other, urgent]);
         expect(await ofIds({ limit: 2, after: { createdAt: new Date(T0 + 2 * 60_000), id: urgent } })).toEqual([low]);
       });

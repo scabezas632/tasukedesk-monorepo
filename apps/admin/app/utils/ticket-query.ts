@@ -92,8 +92,13 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
 /** Whether any filter narrows the list. The sort is not a filter. */
 export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT })).length > 0;
 
+/** The filters the API takes several values of (`?priority=HIGH&priority=URGENT`). */
+type MultiValueFilter = 'ownerTeamId' | 'statusCategory' | 'assignee' | 'priority' | 'topicId';
+/** What the panel asks `GET /api/tickets` for: the parameters of the API, one value of each multi-value filter for now; the BFF passes it on as a list of one. */
+export type TicketListQuery = Omit<TicketsListParams, MultiValueFilter> & { readonly [K in MultiValueFilter]?: NonNullable<TicketsListParams[K]>[number] };
+
 /** The query of `GET /api/tickets` for a view of the queue. The views that are about the assignee fix it; the discarded view lists the discarded tickets instead. */
-export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {
+export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketListQuery {
   const assignee = view === 'assigned' ? 'me' : view === 'unassigned' ? 'unassigned' : filters.assignee;
   return {
     productId,
