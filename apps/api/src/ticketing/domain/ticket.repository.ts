@@ -15,6 +15,12 @@ export interface ExternalTicketKey {
   readonly externalId: string;
 }
 
+/** Where a ticket sits in the walk over an agent's tickets: newest first by creation, then by id (`findPositionsAssignedTo`). */
+export interface AssignedTicketPosition {
+  readonly id: string;
+  readonly createdAt: Date;
+}
+
 export interface TicketRepository {
   /** Any spelling of a valid id finds the ticket; a value that is not an id is `None`. */
   findById(id: string): Promise<Option<Ticket>>;
@@ -40,6 +46,12 @@ export interface TicketRepository {
    * off), in id order, at most `limit`, after `afterId`.
    */
   findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
+   * ADR-0065 §1: up to `limit` positions of the tickets assigned to the agent that are neither CLOSED nor discarded (the ones a deactivation unassigns), newest
+   * first by creation and then by id, after `after` when given (a cursor: a ticket the walk passes by is never read again). A value that is not an id answers
+   * nothing. Ids and instants only; each ticket is loaded and saved in its own unit of work.
+   */
+  findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]>;
   /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
    * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split

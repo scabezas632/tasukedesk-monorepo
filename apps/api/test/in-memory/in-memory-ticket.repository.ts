@@ -1,6 +1,6 @@
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
-import type { ExternalTicketKey, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
+import type { AssignedTicketPosition, ExternalTicketKey, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../src/ticketing/domain/ticketing.errors.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
@@ -63,6 +63,19 @@ export class InMemoryTicketRepository implements TicketRepository {
     const id = canonicalUuid(productId);
     const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && r.sla.suspended === enabled).map((r) => r.id);
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
+  findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
+    const id = canonicalUuid(agentId);
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (id === undefined || (after !== undefined && afterId === undefined)) return Promise.resolve([]);
+    const newerFirst = (a: AssignedTicketPosition, b: AssignedTicketPosition): number => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+    const positions = [...this.rows.values()]
+      .filter((r) => r.assigneeId === id && r.state.type === 'PRODUCT' && r.state.statusCategory !== 'CLOSED')
+      .map((r) => ({ id: r.id, createdAt: new Date(r.createdAt) }))
+      .filter((p) => after === undefined || afterId === undefined || newerFirst({ id: afterId, createdAt: after.createdAt }, p) < 0)
+      .sort(newerFirst);
+    return Promise.resolve(positions.slice(0, limit));
   }
 
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {

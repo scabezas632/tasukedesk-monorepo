@@ -202,6 +202,40 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await world.repository.findIdsWithSlaRunningSince('not-an-id', later, 10)).toEqual([]);
     });
 
+    // ADR-0065 §1: the tickets a deactivated agent is unassigned from: assigned to them, neither CLOSED nor discarded, newest first, a page after a position.
+    it('finds the positions of the tickets assigned to an agent that are neither CLOSED nor discarded, newest first, up to a limit and after a position', async () => {
+      const OTHER_AGENT = '00000000-0000-7000-8000-0000000000e2';
+      const assigned = (category: StatusCategory = StatusCategory.NEW, agentId = AGENT, at = ctx.now): Ticket => {
+        const ticket = aTicket();
+        expectOk(ticket.assign(agentId, StatusCategory.NEW, ctx));
+        if (category !== StatusCategory.NEW) expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: category }, ctx));
+        return Ticket.fromSnapshot({ ...ticket.toSnapshot(), createdAt: at });
+      };
+      const minute = (n: number) => new Date(ctx.now.getTime() + n * 60_000);
+      const [oldest, solved, sameInstantA, sameInstantB] = [assigned(StatusCategory.NEW, AGENT, minute(0)), assigned(StatusCategory.SOLVED, AGENT, minute(1)), assigned(StatusCategory.OPEN, AGENT, minute(2)), assigned(StatusCategory.WAITING_CUSTOMER, AGENT, minute(2))];
+      const closed = assigned(StatusCategory.CLOSED, AGENT, minute(3));
+      const discarded = assigned(StatusCategory.NEW, AGENT, minute(4));
+      expectOk(discarded.discard('SPAM', ctx));
+      const someoneElses = assigned(StatusCategory.NEW, OTHER_AGENT, minute(5));
+      const nobodys = aTicket();
+      for (const ticket of [oldest, solved, sameInstantA, sameInstantB, closed, discarded, someoneElses, nobodys]) expectOk(await world.repository.save(ticket));
+
+      const tied = [sameInstantA, sameInstantB].map((ticket) => ticket.id).sort().reverse(); // the same instant: the greater id first
+      const expected = [...tied, solved.id, oldest.id];
+      const positions = await world.repository.findPositionsAssignedTo(AGENT, 10);
+      expect(positions.map((position) => position.id)).toEqual(expected);
+      expect(positions[2]).toEqual({ id: solved.id, createdAt: minute(1) });
+      expect((await world.repository.findPositionsAssignedTo(AGENT, 2)).map((position) => position.id)).toEqual(expected.slice(0, 2));
+      for (let index = 0; index < expected.length; index += 1) {
+        const after = positions[index] as (typeof positions)[number];
+        expect((await world.repository.findPositionsAssignedTo(AGENT, 10, after)).map((position) => position.id)).toEqual(expected.slice(index + 1)); // after each position, the tie included
+      }
+      expect((await world.repository.findPositionsAssignedTo(AGENT.toUpperCase(), 10)).map((position) => position.id)).toEqual(expected);
+      expect(await world.repository.findPositionsAssignedTo('not-an-id', 10)).toEqual([]);
+      expect(await world.repository.findPositionsAssignedTo(AGENT, 10, { id: 'not-an-id', createdAt: minute(0) })).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findPositionsAssignedTo(AGENT, 10))).toEqual([]);
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

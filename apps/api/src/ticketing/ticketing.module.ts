@@ -88,6 +88,8 @@ import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 import { TicketSlaReadout } from './application/ticket-sla-readout.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
+import { UNASSIGN_DEACTIVATED_AGENT_TASKS, UnassignDeactivatedAgentTickets } from './application/unassign-deactivated-agent-tickets.js';
+import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
 import { RecomputeSlaDueFollowUpTaskHandler, RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
 import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
@@ -169,6 +171,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
+    @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
     @Inject(NoteSlaNotice) private readonly slaNotice: NoteSlaNotice,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
@@ -191,6 +194,10 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.events.register(new SlaConfiguredHandler(this.scheduler));
     this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute, this.clock));
     this.tasks.register(new RecomputeSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
+    // ADR-0065: a deactivated agent's tickets are unassigned in the background, per agent, by the system.
+    this.events.register(new AgentDeactivatedWorkScheduler('ticketing-deactivated-agent-unassignment', UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler));
+    this.tasks.register(new DeactivatedAgentTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.unassignDeactivated, this.clock));
+    this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.
     this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
     this.readiness.register(this.storeReadiness);
@@ -278,6 +285,12 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, notices: SlaNoticeTasks) =>
         new RecomputeSlaDueInstants({ tickets, terms, unitOfWork, contexts, notices, logger: new NestAppLogger(RecomputeSlaDueInstants.name) }),
       inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SlaNoticeTasks],
+    },
+    {
+      provide: UnassignDeactivatedAgentTickets,
+      useFactory: (tickets: TicketRepository, agents: ProductAgentDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new UnassignDeactivatedAgentTickets({ tickets, agents, unitOfWork, contexts, logger: new NestAppLogger(UnassignDeactivatedAgentTickets.name) }),
+      inject: [TICKET_REPOSITORY, AGENT_PRODUCT_ACCESS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: NoteSlaNotice,
