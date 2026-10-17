@@ -152,9 +152,11 @@ import type {
   TicketList,
   TicketMessageRequest,
   TicketOpened,
+  TicketStatusCounts,
   TicketTransition,
   TicketView,
   TicketsListParams,
+  TicketsStatusCountsParams,
   TopicCreated,
   TopicList,
   TopicsListParams,
@@ -3703,6 +3705,34 @@ return tasukeFetch<TicketOpened>(getTicketsOpenUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(openTicketRequest)
+  }
+);}
+
+
+
+export const getTicketsStatusCountsUrl = (params: TicketsStatusCountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/tickets/status-counts?${stringifiedParams}` : `/v1/tickets/status-counts`
+}
+
+export const ticketsStatusCounts = async (params: TicketsStatusCountsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketStatusCounts> => {
+
+  return tasukeFetch<TicketStatusCounts>(getTicketsStatusCountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

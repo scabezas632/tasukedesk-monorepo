@@ -3359,6 +3359,21 @@ export interface TicketOpened {
   number: string;
 }
 
+export interface TicketStatusCount {
+  capped: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+}
+
+export interface TicketStatusCounts {
+  counts: TicketStatusCount[];
+}
+
 export type TicketTransitionStatusCategory = typeof TicketTransitionStatusCategory[keyof typeof TicketTransitionStatusCategory];
 
 
@@ -4652,6 +4667,89 @@ export type TicketsListBreached = typeof TicketsListBreached[keyof typeof Ticket
 
 
 export const TicketsListBreached = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type TicketsStatusCountsParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+ownerTeamId?: string;
+statusCategory?: TicketsStatusCountsStatusCategory;
+assignee?: string | 'me' | 'unassigned';
+/**
+ * @pattern ^[A-Z]{2,5}-[1-9][0-9]{0,14}$
+ */
+number?: string;
+priority?: TicketsStatusCountsPriority;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+topicId?: string;
+topicScope?: TicketsStatusCountsTopicScope;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+companyId?: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+contactId?: string;
+discarded?: TicketsStatusCountsDiscarded;
+breached?: TicketsStatusCountsBreached;
+/**
+ * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(,[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}){0,49}$
+ */
+statusIds?: string;
+};
+
+export type TicketsStatusCountsStatusCategory = typeof TicketsStatusCountsStatusCategory[keyof typeof TicketsStatusCountsStatusCategory];
+
+
+export const TicketsStatusCountsStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type TicketsStatusCountsPriority = typeof TicketsStatusCountsPriority[keyof typeof TicketsStatusCountsPriority];
+
+
+export const TicketsStatusCountsPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type TicketsStatusCountsTopicScope = typeof TicketsStatusCountsTopicScope[keyof typeof TicketsStatusCountsTopicScope];
+
+
+export const TicketsStatusCountsTopicScope = {
+  topic: 'topic',
+  subtree: 'subtree',
+} as const;
+
+export type TicketsStatusCountsDiscarded = typeof TicketsStatusCountsDiscarded[keyof typeof TicketsStatusCountsDiscarded];
+
+
+export const TicketsStatusCountsDiscarded = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type TicketsStatusCountsBreached = typeof TicketsStatusCountsBreached[keyof typeof TicketsStatusCountsBreached];
+
+
+export const TicketsStatusCountsBreached = {
   true: 'true',
   false: 'false',
 } as const;
