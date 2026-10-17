@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import type { Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
@@ -79,6 +80,28 @@ function drag(target: Pick<DOMWrapper<Element>, 'element'>, type: string): Event
   target.element.dispatchEvent(event);
   return event as never;
 }
+
+describe('the columns of the kanban board', () => {
+  // A status added to the directory while the board is on screen gets its column with its cards, not a column that loads until the next refresh.
+  it('reads the cards of a column that a new status of the directory added', async () => {
+    const statuses = ref<Status[]>([...STATUSES]);
+    const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: statusId === 's-wait' ? [item('t8', 'UNO-8', 's-wait')] : [], nextCursor: null }));
+    const board = createKanbanBoard<TicketListItem>({ statuses: () => statuses.value, category: undefined, fetchPage, fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: 0, capped: false }))) });
+    await board.start();
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const wrapper = mount(KanbanBoard, {
+      props: { board, moves, lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: {}, selectedId: undefined },
+      global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' } } },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    await flushPromises();
+    statuses.value = [...STATUSES, status('s-wait', 'Esperando', 'WAITING_CUSTOMER')];
+    await flushPromises();
+    expect(fetchPage).toHaveBeenCalledWith('s-wait', undefined);
+    expect(wrapper.get('section[data-status-id="s-wait"]').find('[data-ticket-id="t8"]').exists()).toBe(true);
+  });
+});
 
 describe('moving a card on the kanban board', () => {
   it('lets a card in a workflow be dragged, and not one in none, which has no «Mover a…» either', async () => {

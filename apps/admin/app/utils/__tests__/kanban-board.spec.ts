@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import type { Status } from '@tasuke/sdk';
 import { createKanbanBoard } from '../kanban-board';
 
@@ -86,6 +87,24 @@ describe('the kanban board', () => {
     expect(fetchCounts).toHaveBeenCalledTimes(1);
     expect(board.list('new')?.state.items).toEqual([]);
     expect(board.list('open')?.state.items).toEqual([{ id: 't1' }]);
+  });
+
+  // A status added to the directory while the board is open is a new column: it reads its page and is counted without waiting for the next refresh.
+  it('reads the page and the count of a column that a new status added', async () => {
+    const statuses = ref<Status[]>([...STATUSES]);
+    const fetchPage = vi.fn((statusId: string) => Promise.resolve(statusId === 'waiting' ? page(['t7']) : page([])));
+    const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, id === 'waiting' ? 1 : 0))));
+    const board = createKanbanBoard<Card>({ statuses: () => statuses.value, category: undefined, fetchPage, fetchCounts });
+    await board.start();
+    fetchCounts.mockClear();
+    await board.syncColumns(); // nothing new: nothing read
+    expect(fetchCounts).not.toHaveBeenCalled();
+    statuses.value = [...STATUSES, status('waiting', 'WAITING_CUSTOMER')];
+    await board.syncColumns();
+    expect(fetchPage).toHaveBeenCalledWith('waiting', undefined);
+    expect(board.list('waiting')?.state.items).toEqual([{ id: 't7' }]);
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+    expect(board.columns.value.find((column) => column.status.id === 'waiting')?.count?.count).toBe(1);
   });
 
   it('counts in requests of at most 50 statuses', async () => {

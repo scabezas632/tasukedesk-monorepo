@@ -94,6 +94,16 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     await Promise.all(sync());
   }
 
+  /**
+   * Follows a directory that changed while the board is open: a column a new status added reads its page at once and the counts are read again, instead of loading until the next
+   * refresh. Nothing new, nothing read.
+   */
+  async function syncColumns(): Promise<void> {
+    const loads = sync();
+    if (loads.length === 0) return;
+    await Promise.all([...loads, readCounts()]);
+  }
+
   /** The refresh after a move (ADR-0064 §4): the pages of the given columns that are open (the one the card left and the one it reached) and the counts. */
   async function refreshColumns(statusIds: readonly string[]): Promise<void> {
     const open = columns.value.filter((column) => !column.collapsed && statusIds.includes(column.status.id));
@@ -111,6 +121,7 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     toggle,
     refresh,
     refreshColumns,
+    syncColumns,
   };
 }
 

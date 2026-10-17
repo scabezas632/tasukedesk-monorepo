@@ -24,6 +24,11 @@ const { t, te } = useI18n();
 /** Every card on the board: the workflow versions of their tickets are read ahead, so a drag knows its destinations at once. */
 const cards = computed(() => props.board.columns.value.flatMap((column) => props.board.list(column.status.id)?.state.items ?? []));
 watch(cards, (items) => void props.moves.prepare(items), { immediate: true });
+/** A status added to the directory while the board is open is a column with its cards at once (the board reads the statuses every time). */
+watch(
+  () => props.board.columns.value.map((column) => column.status.id).join(),
+  () => void props.board.syncColumns(),
+);
 
 const dragging = ref<TicketListItem>();
 const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
