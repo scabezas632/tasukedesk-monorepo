@@ -63,7 +63,8 @@ export class RecordReplyDeliveryReport {
     if (command.actor.type !== 'SYSTEM') return Err(new ReplyNotAllowedError());
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     let ticketId: string | undefined; // for the log line, once the reply is known
-    // Each attempt is its own unit of work: inside one Mongo transaction (snapshot reads) a read again would hand back the same stale version.
+    // Each attempt is its own unit of work. In Mongo a lost race on the version is a WriteConflict (TransientTransactionError) and `withTransaction`
+    // re-runs the callback, so this ConcurrencyError loop serves the in-memory unit of work, where a stale save returns it.
     let recorded: Result<RecordReplyDeliveryReportOutcome, RecordReplyDeliveryReportError>;
     for (let attempt = 1; ; attempt += 1) {
       recorded = await this.deps.unitOfWork.run(async (): Promise<Result<RecordReplyDeliveryReportOutcome, RecordReplyDeliveryReportError>> => {

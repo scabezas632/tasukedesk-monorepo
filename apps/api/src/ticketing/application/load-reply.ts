@@ -38,6 +38,8 @@ const ATTEMPTS = 3;
 /**
  * Loads the reply, applies `move` and saves it; when the save loses the race on the version (`ConcurrencyError`), reads it again and decides again, so the
  * loser answers with what the winner did (a cancel that lost to the scheduler is "the reply is SENDING"), never with a bare conflict.
+ * Inside a Mongo snapshot transaction a lost race surfaces as a WriteConflict (TransientTransactionError) instead, and `withTransaction` re-runs the
+ * whole unit of work; this loop serves the in-memory unit of work and calls made outside a transaction.
  */
 export async function moveReply<E>(
   messages: MessageRepository,
