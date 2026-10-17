@@ -36,7 +36,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -61,8 +61,8 @@ function installApi(): void {
 const splitDialog = (wrapper: ReturnType<typeof mountDetail>): HTMLDialogElement => wrapper.get('[data-part="confirm-split"]').element.closest('dialog') as HTMLDialogElement;
 
 const admin: AgentMe = { ...me, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] };
-const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions) =>
-  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
+const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions, showBack = false) =>
+  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
 
 // The neighbouring ticket is prefetched (the page does it), so opening it shows at once, without the loading state that would unmount the parts of the previous ticket by itself.
 beforeEach(async () => {
@@ -93,6 +93,7 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
   it('forgets a discard that was waiting for confirmation, with the reason that was chosen: it cannot be confirmed against the next ticket', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
     await wrapper.get('[data-part="discard"]').trigger('click');
     const dialog = wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement;
     expect(dialog.open).toBe(true);
@@ -102,6 +103,7 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     await flushPromises();
     expect((wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement).open).toBe(false);
 
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
     await wrapper.get('[data-part="discard"]').trigger('click');
     expect((wrapper.get('#discard-reason').element as HTMLSelectElement).value).toBe('');
     await wrapper.get('[data-part="confirm-discard"]').trigger('click');
@@ -401,6 +403,40 @@ describe('a ticket whose fresh copy cannot be read', () => {
   });
 });
 
+// T7: each fact of the ticket once, in the header, changed in place; the actions in the top bar; nothing between the header and the conversation.
+describe('the layout of the open ticket', () => {
+  it('changes the topic, the priority, the assignee and the status in the header, each once', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const head = wrapper.get('header.head');
+    for (const id of ['#ticket-priority', '#ticket-assignee']) expect(head.findAll(id)).toHaveLength(1);
+    expect(head.findAll('[data-part="change-topic"]')).toHaveLength(1);
+    expect(head.find('[data-part="team"]').exists()).toBe(true);
+    expect(wrapper.findAll('#ticket-assignee')).toHaveLength(1);
+    expect(wrapper.find('[data-part="assignee"]').exists()).toBe(false); // the select says who has it: no second line says it again
+    wrapper.unmount();
+  });
+
+  it('puts «Derivar» and «Más acciones» in the top bar, and leaves no band of actions under the header', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const bar = wrapper.get('.detail__bar');
+    expect(bar.find('[data-part="escalate"]').exists()).toBe(true);
+    expect(bar.get('[data-part="more-actions"]').attributes('aria-label')).toBe(es.tickets.actions.more);
+    expect(wrapper.find('section.actions').exists()).toBe(false);
+    expect(wrapper.get('header.head').element.nextElementSibling?.matches('.detail__bar, section.actions')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the way back and the arrows in the bar beside the actions', async () => {
+    const wrapper = mountDetail('tk1', me, undefined, true);
+    await flushPromises();
+    const bar = wrapper.get('.detail__bar');
+    for (const part of ['back', 'previous', 'next', 'escalate', 'more-actions']) expect(bar.find(`[data-part="${part}"]`).exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
 describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
   it('opens the escalate dialog of the escalations panel', async () => {
     const wrapper = mountDetail('tk1');
@@ -414,14 +450,16 @@ describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
 });
 
 describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
-  it('is read only: it says so, and offers no reply, no note, no move and no edit', async () => {
+  it('says so, offers the topic, the priority and the assignee (ADR-0063 §1), and no reply, no note, no move and no other edit', async () => {
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
     await flushPromises();
     expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
+    expect(wrapper.find('#ticket-priority').exists()).toBe(true);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
     expect(wrapper.find('textarea').exists()).toBe(false);
-    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
-    expect(wrapper.find('#ticket-priority').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
     wrapper.unmount();
@@ -495,6 +533,87 @@ describe('the workflow version of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     expect(versionCalls()).toEqual([{ url: '/api/products/p/workflow-versions/2', method: 'GET' }]);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0063 §1-§3, §6: an agent of the product outside the owner team changes the topic, the priority and the assignee of a ticket, and nothing else.
+describe('a ticket read by an agent of its product (ADR-0063)', () => {
+  const colleague: AgentMe = { ...me, teamIds: ['tech'] };
+
+  it('offers the topic, the priority and the assignee, and no reply, note, move, subject, split or discard', async () => {
+    const wrapper = mountDetail('tk5', colleague);
+    await flushPromises();
+    expect(wrapper.find('#ticket-priority').exists()).toBe(true);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(es.tickets.actions.noMoves);
+    expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="discard"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('gives the ticket to any agent of the product, themselves included, and takes it away from who has it', async () => {
+    const wrapper = mountDetail('tk5', colleague);
+    await flushPromises();
+    const assignee = wrapper.get('#ticket-assignee');
+    expect(assignee.findAll('option').map((o) => o.text())).toEqual([es.inbox.row.unassigned, es.tickets.actions.assigneeMe.replace('{name}', 'Ada Agent'), 'Bruno Baja']);
+    await assignee.setValue('a1');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk5/assignee', method: 'PUT', body: { agentId: 'a1' } });
+    await wrapper.get('#ticket-assignee').setValue('');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk5/assignee', method: 'PUT', body: { agentId: null } });
+    wrapper.unmount();
+  });
+});
+
+// ADR-0063 §7: the current assignee outside the owner team works the ticket: notes, moves and split, never the reply or the subject.
+describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)', () => {
+  it('offers the note and the moves, and no reply or subject', async () => {
+    const wrapper = mountDetail('tk6', { ...me, teamIds: ['tech'] });
+    await flushPromises();
+    expect(wrapper.find('[data-part="reply-composer"]').exists()).toBe(false);
+    expect(wrapper.find('textarea').exists()).toBe(true);
+    expect(wrapper.text()).toContain(es.tickets.actions.noMoves); // the fake workflow has no edges: the status block is there and says so
+    expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('closing the ticket', () => {
+  it('has a close button, named «Cerrar», that leaves the ticket as Escape does, when the ticket sits beside the list', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const close = wrapper.get('[data-part="close-ticket"]');
+    expect(close.attributes('aria-label')).toBe(es.tickets.detail.close);
+    expect(wrapper.find('[data-part="back"]').exists()).toBe(false);
+    await close.trigger('click');
+    expect(wrapper.emitted('back')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is the back button on a narrow screen, where the ticket replaces the list: one way out, not two', async () => {
+    const wrapper = mountDetail('tk1', me, undefined, true);
+    await flushPromises();
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(false);
+    await wrapper.get('[data-part="back"]').trigger('click');
+    expect(wrapper.emitted('back')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is there while the ticket is still loading, and when it cannot be read', async () => {
+    failing = { ticket: 'tk1' };
+    cache = createTicketCache(async () => Promise.reject(new Error('down')), 60_000);
+    Object.assign(globalThis, { useTicketCache: () => cache });
+    const wrapper = mountDetail('tk1');
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(true);
+    await flushPromises();
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

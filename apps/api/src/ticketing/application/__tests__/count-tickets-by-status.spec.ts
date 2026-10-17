@@ -114,11 +114,12 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
   });
 
   // The rule that matters most: the scope is the list's, in the query. An agent never counts a ticket they could not list.
-  it('never counts a ticket the agent could not list: another team\'s are left out for an agent, counted for a supervisor', async () => {
+  // ADR-0063: an agent with a role in the product lists (so counts) the tickets of every team of it; a product without a role stays out.
+  it('never counts a ticket the agent could not list: another product\'s are left out, another team\'s of the product counted (ADR-0063)', async () => {
     await seed(inOpen);
     await seed({ ...inOpen, ownerTeamId: OTHER_TEAM });
     await seed({ ...inOpen, productId: OTHER_PRODUCT });
-    expect(expectOk(await run(ada, { statusIds: [OPEN] })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN] })).counts).toEqual([{ statusId: OPEN, count: 2, capped: false }]);
     expect(expectOk(await run(supervisor, { statusIds: [OPEN] })).counts).toEqual([{ statusId: OPEN, count: 2, capped: false }]);
     for (const actor of [ada, supervisor, agent(ADA, null, [TEAM])]) {
       const counted = expectOk(await run(actor)).counts;
@@ -129,9 +130,9 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
   it('takes the filters of the list: the personal inbox, the queue nobody has taken, a category', async () => {
     await seed({ ...inOpen, assigneeId: ADA });
     await seed({ ...inOpen, assigneeId: null });
-    expect(expectOk(await run(ada, { statusIds: [OPEN], assignee: 'me' })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
-    expect(expectOk(await run(ada, { statusIds: [OPEN], assignee: 'unassigned' })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
-    expect(expectOk(await run(ada, { statusIds: [OPEN], statusCategory: 'NEW' })).counts).toEqual([{ statusId: OPEN, count: 0, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN], assignees: ['me'] })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN], assignees: ['unassigned'] })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN], statusCategories: ['NEW'] })).counts).toEqual([{ statusId: OPEN, count: 0, capped: false }]);
   });
 
   it('stops at the cap of 1000 and says so', async () => {
@@ -162,7 +163,7 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
     ['a status that is not an id', { statusIds: [OPEN, 'abierto'] }, 'statusIds'],
     ['no status at all', { statusIds: [] }, 'statusIds'],
     ['more than 50 statuses', { statusIds: Array.from({ length: 51 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'statusIds'],
-    ['an assignee that is neither', { assignee: 'ada' }, 'assignee'],
+    ['an assignee that is neither', { assignees: ['ada'] }, 'assignee'],
   ])('refuses %s, reading nothing', async (_, query, field) => {
     const asked = vi.spyOn(reader, 'countByStatus');
     expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);

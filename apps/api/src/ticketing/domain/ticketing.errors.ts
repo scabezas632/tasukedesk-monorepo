@@ -77,11 +77,11 @@ export class AssignmentNotAllowedError extends DomainError {
   }
 }
 
-/** The assignee of a ticket always belongs to its owner team (ADR-0025, docs/03). */
-export class AssigneeNotInTeamError extends DomainError {
-  readonly code = 'ASSIGNEE_NOT_IN_TEAM';
+/** The assignee of a ticket is an active agent with a role in its product (ADR-0063 §3, replacing the owner-team rule of ADR-0025). */
+export class AssigneeNotInProductError extends DomainError {
+  readonly code = 'ASSIGNEE_NOT_IN_PRODUCT';
   constructor() {
-    super('The agent is not a member of the team that owns the ticket');
+    super('The agent is not an active agent of the product of the ticket');
   }
 }
 

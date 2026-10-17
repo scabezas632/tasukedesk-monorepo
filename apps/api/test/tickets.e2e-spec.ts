@@ -158,12 +158,11 @@ describe('tickets through the app: open and read', () => {
       expect(JSON.stringify(res.body)).not.toContain(SECRET_EMAIL);
     });
 
-    it('tells everybody else that the ticket does not exist: another customer, a specialist, a platform admin without a membership, an agent of another product', async () => {
+    it('tells everybody else that the ticket does not exist: another customer, a platform admin without a membership, an agent of another product', async () => {
       const ticketId = await open();
       const url = `/v1/tickets/${ticketId}`;
       const attempts: Array<[string, Record<string, string>]> = [
         ['another customer', await w.customer(JOHN)],
-        ['a specialist', w.agent(w.grace)],
         ['a platform admin without a membership', w.agent(w.root)],
         ['an agent of another product', w.agent(w.bob)],
       ];

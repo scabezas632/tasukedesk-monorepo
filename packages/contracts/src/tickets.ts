@@ -303,6 +303,17 @@ export const agentTicketViewSchema = z
      * included: golden rule 1), and without the customer's address, like every agent view.
      */
     escalationAccess: z.literal(true).optional(),
+    /**
+     * Present (true) only for an agent of the product who reads the ticket without working it (ADR-0063 §1): outside its owner team and below `SUPERVISOR`. They change
+     * its topic, priority and assignee; every other write answers 404 to them, as to a specialist, and they never reply to the customer (golden rule 1).
+     */
+    productAccess: z.literal(true).optional(),
+    /**
+     * Present (true) only for the CURRENT assignee who works the ticket only by being its assignee (ADR-0063 §7: outside its owner team and below `SUPERVISOR`), in place of
+     * `productAccess`; a specialist keeps `escalationAccess` next to it. They add internal notes, upload attachments, transition (under every workflow condition) and split;
+     * replying to the customer (golden rule 1), the subject, discarding and linking a company still answer 404. It goes as soon as the ticket is on somebody else.
+     */
+    assigneeAccess: z.literal(true).optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
@@ -388,33 +399,61 @@ export const customerOpenTicketsSchema = z.object({ count: z.number().int().min(
 export type CustomerOpenTickets = z.infer<typeof customerOpenTicketsSchema>;
 
 /**
- * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
- * Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a transition, not by an assignment.
+ * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket", ADR-0063 §3): the agent the ticket goes to (any active agent of its product, the one who asks
+ * included), or `null` to leave it without an assignee. Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a
+ * transition, not by an assignment.
  */
-export const assignTicketRequestSchema = z.strictObject({ agentId: id }).meta({ id: 'AssignTicketRequest' });
+export const assignTicketRequestSchema = z.strictObject({ agentId: id.nullable() }).meta({ id: 'AssignTicketRequest' });
 export type AssignTicketRequest = z.infer<typeof assignTicketRequestSchema>;
 
-/** Who the ticket is assigned to now. */
-export const ticketAssignmentSchema = z.object({ assigneeId: id }).meta({ id: 'TicketAssignment' });
+/** Who the ticket is assigned to now: `null` once it was left without an assignee (ADR-0063 §3). */
+export const ticketAssignmentSchema = z.object({ assigneeId: id.nullable() }).meta({ id: 'TicketAssignment' });
 export type TicketAssignment = z.infer<typeof ticketAssignmentSchema>;
+
+/** The most distinct values one filter of the list takes: a few teams, topics or agents to combine, never a way around paging. */
+export const MAX_LIST_FILTER_VALUES = 20;
+
+/**
+ * A filter of the list that takes one value or several. Several come as the parameter repeated (`?priority=HIGH&priority=URGENT`): what a query string parser
+ * reads as a list, and what OpenAPI means by a query array (`style: form`, `explode: true`). One value (`?priority=HIGH`) is still a value, so a client of
+ * before keeps working (ADR-0016). It is answered as a list without repeats, of 1 to `MAX_LIST_FILTER_VALUES` values. A value with commas is one value,
+ * and refused as such: commas are not a separator. In the document it is an array of the value. UUID text is case insensitive, so an id repeated in another
+ * case is the same value (the first spelling stays), counted once as the API counts it.
+ */
+const oneOrMany = <T extends z.ZodType>(value: T) =>
+  z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? withoutRepeats(raw as unknown[]) : [raw]), z.array(value).min(1).max(MAX_LIST_FILTER_VALUES));
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The values in the order given, each once: two UUID texts that differ only in case are one value. */
+function withoutRepeats(values: readonly unknown[]): unknown[] {
+  const seen = new Map<unknown, unknown>();
+  for (const value of values) {
+    const key = typeof value === 'string' && UUID_SHAPE.test(value) ? value.toLowerCase() : value;
+    if (!seen.has(key)) seen.set(key, value);
+  }
+  return [...seen.values()];
+}
 
 /**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
- * see, which the API decides. A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
+ * see, which the API decides. `ownerTeamId`, `statusCategory`, `assignee`, `priority` and `topicId` take several values each (`oneOrMany`): a ticket matches one of
+ * the values of a filter (OR) and every filter given (AND). A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
  * given). The order is `sort` (newest first by default) and `cursor` is whatever the previous page answered as `nextCursor`, for the same sort. STRICT: a parameter
  * nobody declared is refused, not ignored.
  */
 export const listTicketsQuerySchema = z.strictObject({
   productId: id.optional(),
-  ownerTeamId: id.optional(),
-  statusCategory: statusCategory.optional(),
+  ownerTeamId: oneOrMany(id).optional(),
+  statusCategory: oneOrMany(statusCategory).optional(),
   /**
-   * ADR-0064 §5: one status, a column of the board; of a discarded ticket, the status it had. With `statusCategory` too, the status must be of that category in `productId`
-   * (which is then needed to tell): otherwise 422 `INVALID_TICKET_QUERY` naming `statusId`. Alone it only takes tickets away.
+   * ADR-0064 §5: one status, a column of the board; of a discarded ticket, the status it had. With `statusCategory` too, the status must be of one of those categories in
+   * `productId` (which is then needed to tell): otherwise 422 `INVALID_TICKET_QUERY` naming `statusId`. Alone it only takes tickets away.
    */
   statusId: id.optional(),
-  assignee: z.union([id, z.literal('me'), z.literal('unassigned')]).optional(),
+  /** Agents (`me` is the agent who asks) and `unassigned` (nobody), mixed at will: the tickets of any of them. */
+  assignee: oneOrMany(z.union([id, z.literal('me'), z.literal('unassigned')])).optional(),
   /**
    * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each; `triage` is the order of
    * the inbox of the panel: URGENT to LOW and, within each priority, the nearest due instant of a running SLA clock first (a breached one is due in the past, so it comes first;
@@ -425,10 +464,10 @@ export const listTicketsQuerySchema = z.strictObject({
   sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
   number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
-  priority: priority.optional(),
-  topicId: id.optional(),
+  priority: oneOrMany(priority).optional(),
+  topicId: oneOrMany(id).optional(),
   /**
-   * ADR-0042: what the filter by topic takes. `topic` (the default) lists the tickets of that topic alone; `subtree` also the tickets of every topic under it (its subtopics, archived
+   * ADR-0042: what the filter by topic takes. `topic` (the default) lists the tickets of those topics alone; `subtree` also the tickets of every topic under each of them (its subtopics, archived
    * ones included). It needs a `topicId` (422 `INVALID_TICKET_QUERY` naming `topicScope` otherwise).
    */
   topicScope: z.enum(['topic', 'subtree']).optional(),

@@ -523,13 +523,13 @@ describe('posting a ticket update to its Slack thread', () => {
   // ADR-0056 §4: the steps that leave the escalation open carry the help desk's buttons, so it never needs the team channels.
   it('gives the steps that leave an escalation open the help desk buttons, «Responder» only to a request for information', async () => {
     await run({ kind: 'OPENED', ticketId: TICKET });
-    for (const event of ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const) await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event });
+    for (const event of ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED', 'RESOLVED', 'RETURNED'] as const) await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event });
 
     const replies = poster.posts.filter((posted) => posted.threadTs !== undefined);
     expect(replies.map((posted) => posted.blocks)).toEqual([
       ...['OPENED', 'TAKEN'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]),
       [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: true } }],
-      ...['INFORMATION_PROVIDED', 'REDIRECTED'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]),
+      ...['INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]), // ADR-0065: released, still open
       undefined,
       undefined,
     ]);

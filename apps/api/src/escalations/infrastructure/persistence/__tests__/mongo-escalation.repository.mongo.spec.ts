@@ -20,7 +20,7 @@ import type { Result } from '../../../../shared/kernel/result.js';
 import { Escalation } from '../../../domain/escalation.js';
 import { EscalationSchema } from '../escalation.schema.js';
 import type { EscalationDoc } from '../escalation.schema.js';
-import { CLOSED_QUEUE_SORT, closedFilter, HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, teamQueueFilter } from '../mongo-escalation.repository.js';
+import { CLOSED_QUEUE_SORT, closedFilter, HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, takenByFilter, teamQueueFilter } from '../mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
 import { escalationRepositoryContract } from './escalation.repository.contract.js';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
@@ -75,6 +75,29 @@ describe('MongoEscalationRepository', () => {
       contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
     const anEscalation = (ticketId = TICKET, windowKey: string | null = null, target = TECH, openedBy = HELPER): Escalation =>
       expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey, target, reason: 'Jane reports a login loop', summary: 'jane@example.test cannot log in' }, ctxOf(openedBy)));
+
+    // ADR-0065 §3: the walk over what a deactivated agent took reads their escalations through the index of the takers, never the tenant's escalations.
+    it('finds what an agent took through the tenant and takers index, in its order, examining only that agent\'s escalations', async () => {
+      const OTHER = '00000000-0000-7000-8000-00000000a003';
+      for (let index = 0; index < 30; index += 1) {
+        const escalation = anEscalation();
+        expectOk(escalation.take(ctxOf(index < 4 ? SPECIALIST : OTHER)));
+        expectOk(await repository.save(escalation));
+      }
+      const first = await repository.findIdsTakenBy(SPECIALIST, 2);
+      expect(first).toHaveLength(2);
+      for (const after of [undefined, first.at(-1)]) {
+        const explained = (await escalations.collection
+          .find({ ...takenByFilter(SPECIALIST, after), tenantId: toBinary(TEST_TENANT_ID) }, { projection: { _id: 1 }, sort: { _id: 1 }, limit: 2 })
+          .explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
+        const plan = JSON.stringify(explained.queryPlanner.winningPlan);
+        expect(plan).toContain('"indexName":"tenantId_1_legs.takenBy_1__id_1"');
+        expect(plan).not.toContain('COLLSCAN');
+        expect(plan).not.toContain('"stage":"SORT"'); // read in the order of the index
+        expect(explained.executionStats.nReturned).toBe(2);
+        expect(explained.executionStats.totalDocsExamined).toBe(2); // none of the 26 escalations of the other agent
+      }
+    });
 
     describe('stored level clocks it cannot read (R3 review): one bad row never fails a page', () => {
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };

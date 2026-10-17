@@ -201,6 +201,93 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     });
   });
 
+  // ADR-0065 §2: the system lets go of what a deactivated agent took, back to the queue of the team, untaken.
+  describe('release (ADR-0065)', () => {
+    const system = (): DomainContext => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } });
+
+    it('puts an IN_PROGRESS escalation back PENDING on the same leg without a taker, as the system, and names who had it', () => {
+      const escalation = taken();
+      clock.advance({ minutes: 5 });
+      expectOk(escalation.release(system()));
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.takerId).toBeNull();
+      expect(escalation.redirectCount).toBe(0);
+      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: null, takenAt: null })]);
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
+        ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST }, { type: 'SYSTEM', id: 'agent-deactivated' }],
+      ]);
+      quiet(escalation);
+      expectOk(escalation.take(ctxOf(HELPER))); // the team takes it again
+      expect(escalation.takerId).toBe(HELPER);
+    });
+
+    it('keeps an escalation that waits for information waiting, without a taker; the answer then puts it PENDING, not IN_PROGRESS', () => {
+      const escalation = taken();
+      const requestId = expectOk(escalation.requestInformation('Which browser?', specialist()));
+      quiet(escalation);
+      expectOk(escalation.release(system()));
+      expect(escalation.state).toBe(EscalationState.AWAITING_INFORMATION);
+      expect(escalation.takerId).toBeNull();
+      expect(types(escalation)).toEqual(['escalations.escalation-released']);
+      quiet(escalation);
+      expectOk(escalation.provideInformation('Firefox', helpDesk));
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
+        ['escalations.information-provided', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, requestId }],
+      ]);
+      expect(escalation.toSnapshot().informationRequests[0]).toMatchObject({ answer: 'Firefox', answeredBy: HELPER });
+    });
+
+    it('still answers a taken escalation back IN_PROGRESS', () => {
+      const escalation = taken();
+      expectOk(escalation.requestInformation('Which browser?', specialist()));
+      expectOk(escalation.provideInformation('Firefox', helpDesk));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+    });
+
+    it('refuses an escalation nobody holds (PENDING, or released already) and a closed one, recording nothing', () => {
+      const released = taken();
+      expectOk(released.release(system()));
+      quiet(released);
+      const resolved = taken();
+      expectOk(resolved.resolve('Fixed', specialist()));
+      const returned = anEscalation();
+      expectOk(returned.returnToHelpDesk('Not ours', specialist()));
+      for (const [escalation, state] of [[anEscalation(), 'PENDING'], [released, 'PENDING'], [quiet(resolved), 'RESOLVED'], [quiet(returned), 'RETURNED']] as const) {
+        expect(escalation.isReleasable).toBe(false);
+        expect(expectErr(escalation.release(system()), EscalationTransitionNotAllowedError).state).toBe(state);
+        expect(types(escalation)).toEqual([]);
+      }
+      const waitingReleased = taken();
+      expectOk(waitingReleased.requestInformation('Which browser?', specialist()));
+      expectOk(waitingReleased.release(system()));
+      quiet(waitingReleased);
+      expect(waitingReleased.isReleasable).toBe(false);
+      expect(expectErr(waitingReleased.release(system()), EscalationTransitionNotAllowedError).state).toBe('AWAITING_INFORMATION');
+    });
+
+    it('is releasable while someone holds it and it is being worked (IN_PROGRESS or AWAITING_INFORMATION)', () => {
+      const working = taken();
+      const waiting = taken();
+      expectOk(waiting.requestInformation('Which browser?', specialist()));
+      expect([working.isReleasable, waiting.isReleasable]).toEqual([true, true]);
+    });
+
+    it('is the system\'s alone: an agent never releases', () => {
+      expect(expectErr(taken().release(specialist()), InvalidEscalationDataError).field).toBe('actor');
+    });
+
+    it('releases the current leg only: a leg taken before a redirect keeps who took it', () => {
+      const escalation = taken();
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      expectOk(escalation.take(ctxOf(HELPER)));
+      quiet(escalation);
+      expectOk(escalation.release(system()));
+      expect(escalation.toSnapshot().legs.map((leg) => leg.takenBy)).toEqual([SPECIALIST, null]);
+      expect(escalation.redirectCount).toBe(1);
+    });
+  });
+
   describe('resolve', () => {
     it('closes an IN_PROGRESS escalation as RESOLVED with its note', () => {
       const escalation = taken();

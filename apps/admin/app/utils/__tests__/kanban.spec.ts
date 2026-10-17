@@ -30,8 +30,13 @@ describe('the columns of the board', () => {
     expect(columns.find((column) => column.status.id === 'open-a')?.archived).toBe(false);
   });
 
-  it('keeps only the columns of the category the filter asks for', () => {
-    expect(ids(boardColumns(STATUSES, { category: 'OPEN', counts: {}, open: {} }))).toEqual(['open-a', 'open-b']);
+  it('keeps only the columns of the categories the filter asks for', () => {
+    expect(ids(boardColumns(STATUSES, { categories: ['OPEN'], counts: {}, open: {} }))).toEqual(['open-a', 'open-b']);
+    expect(ids(boardColumns(STATUSES, { categories: ['NEW', 'OPEN'], counts: {}, open: {} }))).toEqual(['new', 'open-a', 'open-b']);
+  });
+
+  it('keeps every column when the category filter is empty, as when there is none', () => {
+    expect(ids(boardColumns(STATUSES, { categories: [], counts: {}, open: {} }))).toEqual(['new', 'open-a', 'open-b', 'wait', 'hold', 'solved', 'closed']);
   });
 
   it('starts the SOLVED and CLOSED columns collapsed, and opens one on request', () => {
@@ -78,20 +83,25 @@ describe('the statuses the board counts', () => {
     expect(countedStatusIds(STATUSES, { open: { closed: true, 'open-b': false } })).toEqual(['new', 'open-a', 'open-old', 'wait', 'hold', 'solved-old', 'closed']);
   });
 
-  it('are only those of the category the filter asks for', () => {
-    expect(countedStatusIds(STATUSES, { category: 'SOLVED', open: {} })).toEqual(['solved-old']);
+  it('are only those of the categories the filter asks for', () => {
+    expect(countedStatusIds(STATUSES, { categories: ['SOLVED'], open: {} })).toEqual(['solved-old']);
+    expect(countedStatusIds(STATUSES, { categories: ['WAITING_CUSTOMER', 'SOLVED'], open: {} })).toEqual(['wait', 'solved-old']);
+  });
+
+  it('are those of every category when the category filter is empty, as when there is none', () => {
+    expect(countedStatusIds(STATUSES, { categories: [], open: {} })).toEqual(['new', 'open-a', 'open-b', 'open-old', 'wait', 'hold', 'solved-old']);
   });
 });
 
 describe('the requests of the board', () => {
   it('asks for the page of a column with the view, the filters and the sort of the table, plus its status', () => {
-    const filters = { ...DEFAULT_FILTERS, sort: 'newest' as const, priority: 'URGENT' as const };
-    expect(columnParams('assigned', filters, 'p1', 'open-a')).toEqual({ productId: 'p1', sort: 'newest', limit: 30, assignee: 'me', priority: 'URGENT', statusId: 'open-a' });
+    const filters = { ...DEFAULT_FILTERS, sort: 'newest' as const, priorities: ['URGENT' as const] };
+    expect(columnParams('assigned', filters, 'p1', 'open-a')).toEqual({ productId: 'p1', sort: 'newest', limit: 30, assignee: ['me'], priority: ['URGENT'], statusId: 'open-a' });
     expect(columnParams('inbox', DEFAULT_FILTERS, 'p1', 'open-a', 'c2')).toMatchObject({ statusId: 'open-a', cursor: 'c2' });
   });
 
   it('asks for the counts with the same filters, without sort, limit or cursor, and the statuses comma-joined', () => {
-    const filters = { ...DEFAULT_FILTERS, status: 'OPEN' as const, breached: true as const };
-    expect(countParams('unassigned', filters, 'p1', ['open-a', 'open-b'])).toEqual({ productId: 'p1', statusCategory: 'OPEN', assignee: 'unassigned', breached: 'true', statusIds: 'open-a,open-b' });
+    const filters = { ...DEFAULT_FILTERS, statuses: ['OPEN' as const, 'ON_HOLD' as const], breached: true as const };
+    expect(countParams('unassigned', filters, 'p1', ['open-a', 'open-b'])).toEqual({ productId: 'p1', statusCategory: ['OPEN', 'ON_HOLD'], assignee: ['unassigned'], breached: 'true', statusIds: 'open-a,open-b' });
   });
 });

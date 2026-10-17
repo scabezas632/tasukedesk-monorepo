@@ -28,10 +28,14 @@ const isCollapsed = (status: Status, open: OpenColumns): boolean => !(open[statu
 /** ADR-0064 §3: the board counts the open columns and every archived status (its count says whether it has a column at all), never a collapsed active one. */
 const isCounted = (status: Status, open: OpenColumns): boolean => status.archived || !isCollapsed(status, open);
 
-/** The statuses that can have a column, in the order of the board: by category in the order a ticket travels, active by name, then archived by name (the order the panel already uses). */
-function orderedStatuses(statuses: readonly Status[], category: StatusCategory | undefined): Status[] {
+/**
+ * The statuses that can have a column, in the order of the board: by category in the order a ticket travels, active by name, then archived by name (the order the panel already uses).
+ * No category filter, or an empty one, keeps every category.
+ */
+function orderedStatuses(statuses: readonly Status[], categories: readonly StatusCategory[] | undefined): Status[] {
+  const all = categories === undefined || categories.length === 0;
   return statusGroups(statuses)
-    .filter((group) => category === undefined || group.category === category)
+    .filter((group) => all || categories.includes(group.category))
     .flatMap((group) => group.statuses);
 }
 
@@ -40,8 +44,8 @@ function orderedStatuses(statuses: readonly Status[], category: StatusCategory |
  * filter of the table keeps only its own columns. A column carries its count only while the board counts it: an open one, or an archived one even collapsed. A collapsed active
  * column carries none, not even one kept from an earlier opening, since it is not counted again until it is opened and that count would go stale.
  */
-export function boardColumns(statuses: readonly Status[], options: { readonly category?: StatusCategory | undefined; readonly counts: Counts; readonly open: OpenColumns }): BoardColumn[] {
-  return orderedStatuses(statuses, options.category)
+export function boardColumns(statuses: readonly Status[], options: { readonly categories?: readonly StatusCategory[] | undefined; readonly counts: Counts; readonly open: OpenColumns }): BoardColumn[] {
+  return orderedStatuses(statuses, options.categories)
     .filter((status) => !status.archived || (options.counts[status.id]?.count ?? 0) > 0)
     .map((status) => {
       const counted = isCounted(status, options.open) ? options.counts[status.id] : undefined;
@@ -50,8 +54,8 @@ export function boardColumns(statuses: readonly Status[], options: { readonly ca
 }
 
 /** The statuses whose count the board asks for: the open columns, and every archived status (its count says whether it has a column at all). */
-export function countedStatusIds(statuses: readonly Status[], options: { readonly category?: StatusCategory | undefined; readonly open: OpenColumns }): string[] {
-  return orderedStatuses(statuses, options.category)
+export function countedStatusIds(statuses: readonly Status[], options: { readonly categories?: readonly StatusCategory[] | undefined; readonly open: OpenColumns }): string[] {
+  return orderedStatuses(statuses, options.categories)
     .filter((status) => isCounted(status, options.open))
     .map((status) => status.id);
 }

@@ -56,12 +56,13 @@ describe('tickets through the app: downloading attachments', () => {
     expect(w.problem(await w.as(download(ticketId, pdf, '?disposition=open'), w.agent(w.ada)).expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
-  it('answers 401 without a session, and 404 to an agent of another team, as for the message itself', async () => {
+  it('answers 401 without a session, and 404 to an agent of another product, as for the message itself; an agent of another team of the product reads it (ADR-0063)', async () => {
     const ticketId = await openAsCustomer();
     const file = await uploaded(ticketId, FILES.png, 'a.png');
     await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'x', attachmentIds: [file] }).expect(201);
     await download(ticketId, file).expect(401);
-    for (const who of [w.grace, w.bob, w.root]) expect(w.problem(await w.as(download(ticketId, file), w.agent(who)).expect(404)).code).toBe('TICKET_NOT_FOUND');
+    for (const who of [w.bob, w.root]) expect(w.problem(await w.as(download(ticketId, file), w.agent(who)).expect(404)).code).toBe('TICKET_NOT_FOUND');
+    await w.as(download(ticketId, file), w.agent(w.grace)).expect(200);
   });
 
   it('answers 404 to the customer for a file of an internal note and of a reply not yet sent, and hands them the file once the reply was sent', async () => {

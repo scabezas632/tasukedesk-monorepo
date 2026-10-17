@@ -32,7 +32,7 @@ const reload = (): void => window.location.reload();
 </script>
 
 <template>
-  <main class="organization paper">
+  <main class="organization canvas">
     <div class="organization__card">
       <img
         class="organization__lockup"

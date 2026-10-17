@@ -36,7 +36,7 @@ async function rename(): Promise<void> {
 
 <template>
   <section
-    class="general"
+    class="general cfg-card"
     aria-labelledby="general-title"
   >
     <h2
@@ -99,13 +99,11 @@ async function rename(): Promise<void> {
 </template>
 
 <style scoped>
+/* A raised card on the canvas (`.cfg-card`), spaced from the teams below as the other blocks of the screen are. */
 .general {
   display: grid;
   gap: var(--space-3);
-  max-width: 44rem;
-  margin-block-end: var(--space-6);
-  padding-block-end: var(--space-5);
-  border-bottom: 1px solid var(--color-line);
+  margin-block-end: var(--space-4);
 }
 
 .general__title {

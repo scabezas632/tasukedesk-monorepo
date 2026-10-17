@@ -137,6 +137,11 @@ derivación» (`ProvideEscalationInformation`) y la derivación vuelve a `IN_PRO
 
 **Devolver:** con motivo; la derivación queda `RETURNED`, que es terminal, y si hace falta la mesa de ayuda crea otra.
 
+**Agente desactivado ([ADR-0065](adr/0065-desasignar-y-liberar-al-desactivar-un-agente.md)):** al procesarse la desactivación, el
+sistema desasigna sus tickets abiertos y libera las derivaciones que tomó: una `IN_PROGRESS` vuelve a `PENDING` en la cola del
+equipo; una `AWAITING_INFORMATION` sigue esperando la respuesta y, al responderse, pasa a `PENDING`. El equipo la toma de nuevo;
+no hay aviso por cada una, y la liberación queda en la auditoría y en el hilo del ticket. Reactivar al agente no le devuelve nada.
+
 **Conversación entre la mesa de ayuda y el especialista ([ADR-0056](adr/0056-notas-y-avisos-de-la-derivacion.md)):**
 mientras la derivación está abierta, los dos lados (la mesa de ayuda dueña del ticket y el equipo destino actual) le
 agregan notas: desde la tarjeta de la derivación en el panel del ticket, desde la página de la derivación o escribiendo

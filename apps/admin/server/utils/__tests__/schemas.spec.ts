@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, assigneeBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -19,11 +19,24 @@ describe('the query of the ticket list', () => {
       limit: '30',
       cursor: 'abc',
     });
-    expect(query).toMatchObject({ productId: ID, assignee: 'me', sort: 'priority', priority: 'URGENT', discarded: 'true', limit: 30, cursor: 'abc' });
+    expect(query).toMatchObject({ productId: ID, assignee: ['me'], sort: 'priority', priority: ['URGENT'], discarded: 'true', limit: 30, cursor: 'abc' });
+  });
+
+  // The API takes several values of these filters as the parameter repeated (`?priority=HIGH&priority=URGENT`); the BFF passes them on as a list.
+  it('accepts several values of a multi-value filter, as the parameter repeated, and one value as a list of one', () => {
+    expect(ticketListQuery.parse({ priority: ['HIGH', 'URGENT'], assignee: ['me', 'unassigned', ID], statusCategory: ['NEW', 'OPEN'], ownerTeamId: [ID], topicId: ID })).toMatchObject({
+      priority: ['HIGH', 'URGENT'],
+      assignee: ['me', 'unassigned', ID],
+      statusCategory: ['NEW', 'OPEN'],
+      ownerTeamId: [ID],
+      topicId: [ID],
+    });
+    expect(ticketListQuery.safeParse({ priority: ['HIGH', 'URGENTE'] }).success).toBe(false);
+    expect(ticketListQuery.safeParse({ priority: [] }).success).toBe(false);
   });
 
   it('accepts the scope of a topic filter (ADR-0042) and refuses one the API does not have', () => {
-    expect(ticketListQuery.parse({ topicId: ID, topicScope: 'subtree' })).toEqual({ topicId: ID, topicScope: 'subtree' });
+    expect(ticketListQuery.parse({ topicId: ID, topicScope: 'subtree' })).toEqual({ topicId: [ID], topicScope: 'subtree' });
     expect(ticketListQuery.safeParse({ topicId: ID, topicScope: 'children' }).success).toBe(false);
   });
 
@@ -32,8 +45,8 @@ describe('the query of the ticket list', () => {
   });
 
   it('accepts unassigned or an agent id as the assignee', () => {
-    expect(ticketListQuery.parse({ assignee: 'unassigned' }).assignee).toBe('unassigned');
-    expect(ticketListQuery.parse({ assignee: ID }).assignee).toBe(ID);
+    expect(ticketListQuery.parse({ assignee: 'unassigned' }).assignee).toEqual(['unassigned']);
+    expect(ticketListQuery.parse({ assignee: ID }).assignee).toEqual([ID]);
   });
 
   // ADR-0064 §3: each column of the board asks for the tickets of one status.
@@ -77,7 +90,7 @@ describe('the query of the counts by status', () => {
       breached: 'true',
       statusIds: `${ID},${OTHER}`,
     });
-    expect(query).toMatchObject({ productId: ID, statusCategory: 'OPEN', statusIds: `${ID},${OTHER}` });
+    expect(query).toMatchObject({ productId: ID, statusCategory: ['OPEN'], assignee: ['me'], statusIds: `${ID},${OTHER}` }); // several values each, as in the list
   });
 
   it('accepts up to 50 statuses and refuses more', () => {
@@ -110,7 +123,7 @@ describe('the problem of a malformed request', () => {
     const problem = validationProblem(error as ZodError);
     expect(problem.statusCode).toBe(422);
     expect(problem.data.code).toBe('VALIDATION_FAILED');
-    expect(problem.data.errors.map((e) => e.pointer).sort()).toEqual(['/limit', '/priority']);
+    expect(problem.data.errors.map((e) => e.pointer).sort()).toEqual(['/limit', '/priority/0']); // a filter of several values points at the value: the first, and only, one here
     expect(JSON.stringify(problem)).not.toContain('secret-value');
   });
 
@@ -122,6 +135,20 @@ describe('the problem of a malformed request', () => {
       error = caught;
     }
     expect(validationProblem(error as ZodError).data.errors.map((e) => e.pointer).sort()).toEqual(['/other', '/surprise']);
+  });
+});
+
+// ADR-0063 §3: `null` takes the ticket away from who has it; anything else must be an agent id.
+describe('the assignee of a ticket', () => {
+  const agentId = '0190a8f1-1e2b-7c3d-8e4f-5a6b7c8d9e0f';
+
+  it('passes an agent id, and null to unassign', () => {
+    expect(assigneeBody.parse({ agentId })).toEqual({ agentId });
+    expect(assigneeBody.parse({ agentId: null })).toEqual({ agentId: null });
+  });
+
+  it('refuses a missing, empty or malformed agent, and an unknown field', () => {
+    for (const body of [{}, { agentId: '' }, { agentId: 'me' }, { agentId, extra: true }]) expect(assigneeBody.safeParse(body).success).toBe(false);
   });
 });
 

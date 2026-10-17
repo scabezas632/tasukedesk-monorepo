@@ -100,8 +100,9 @@ test.describe('the contacts directory', () => {
   });
 
   // ADR-0057 §3 and §4: a member of the product outside its help desk sees the name, the company and the tickets they may read, never the e-mail (it is not in the answer), and a text
-  // shaped like an address is compared with nobody's, so the search never confirms that an address is a customer.
-  test('a specialist sees the name, the company and the escalated ticket, never an e-mail, and an e-mail search finds nobody @critical', async ({ page }) => {
+  // shaped like an address is compared with nobody's, so the search never confirms that an address is a customer. ADR-0063 §1: a specialist has a role in the product, so the tickets
+  // they may read are every ticket of the product, the one escalated to their team and the others alike; they still read them without the customer's e-mail.
+  test('a specialist sees the name, the company and every ticket of the product, never an e-mail, and an e-mail search finds nobody @critical', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     const registered = await (await platformAdminClient()).companiesRead(world.company);
@@ -129,14 +130,14 @@ test.describe('the contacts directory', () => {
       await expect(row(page, name)).toHaveCount(0);
     });
 
-    await test.step('the page of the contact has the name, the company and the escalated ticket only, and no e-mail anywhere', async () => {
+    await test.step('the page of the contact has the name, the company and both of their tickets (ADR-0063 §1), and no e-mail anywhere', async () => {
       await searchFor(page, 'valentina');
       await row(page, name).getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
       await expect(page.locator('[data-part="details"] [data-part="company"]')).toHaveText(company);
       await expect(page.locator('[data-part="details"]')).not.toContainText(message('contacts.detail.email'));
       await expect(row(page, escalated.number)).toContainText('Exportar obras');
-      await expect(row(page, other.number)).toHaveCount(0);
+      await expect(row(page, other.number)).toContainText('Sin derivar'); // not escalated to his team, and read all the same as an agent of the product
       await expect(page.locator('body')).not.toContainText(email);
       expect(await page.content()).not.toContain(email);
     });

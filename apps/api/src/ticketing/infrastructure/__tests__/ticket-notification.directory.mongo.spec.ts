@@ -99,7 +99,7 @@ describe('TicketNotificationDirectory', () => {
   });
 
   // The rule is TicketAccessPolicy.viewerOf, decided by ticketing: the directory must agree with it for every actor and ticket.
-  it('says which tickets an agent sees exactly as TicketAccessPolicy.viewerOf does', async () => {
+  it('says which tickets an agent sees exactly as TicketAccessPolicy.readerOf does (ADR-0063: every ticket of their products)', async () => {
     const own = await open(PRODUCT, HELP_DESK);
     const specialists = await open(PRODUCT, SPECIALISTS);
     const elsewhere = await open(OTHER_PRODUCT, HELP_DESK);
@@ -115,7 +115,7 @@ describe('TicketNotificationDirectory', () => {
     const policy = new TicketAccessPolicy();
     for (const actor of actors) {
       const visible = await directory.visibleTo(actor, all.map((ticket) => ticket.id));
-      const expected = all.filter((ticket) => policy.viewerOf(actor, ticket).isSome()).map((ticket) => ticket.id);
+      const expected = all.filter((ticket) => policy.canRead(actor, ticket)).map((ticket) => ticket.id);
       expect([...visible].sort(), JSON.stringify(actor)).toEqual(expected.sort());
     }
   });
@@ -129,14 +129,16 @@ describe('TicketNotificationDirectory', () => {
     expect((await inTenant(OTHER_TENANT_ID, () => directory.find(ticket.id))).isNone()).toBe(true);
   });
   // ADR-0055 §6: a specialist reads a ticket escalated to their team, so the notice of that escalation must not hide itself.
+  // A specialist reads every ticket of their product since ADR-0063; the escalations still answer for a ticket of a product the scope does not list (none today).
   it('also answers the tickets escalated to a team of the agent, and only with a role in the product', async () => {
-    const own = await open(PRODUCT, HELP_DESK);
-    const escalated = await open(PRODUCT, HELP_DESK);
+    const own = await open(OTHER_PRODUCT, HELP_DESK);
+    const escalated = await open(OTHER_PRODUCT, HELP_DESK);
     const escalations = { teamsOf: () => Promise.resolve([]), ticketsEscalatedTo: (teams: readonly string[], ids: readonly string[]) => Promise.resolve(new Set(teams.includes(SPECIALISTS) ? ids.filter((id) => id === escalated.id) : [])) };
     const withEscalations = new TicketNotificationDirectory(scoped(tickets), escalations);
-    const specialist = agent([{ productId: PRODUCT, role: 'AGENT' }], [SPECIALISTS]);
-    expect([...(await withEscalations.visibleTo(specialist, [own.id, escalated.id]))]).toEqual([escalated.id]);
+    const specialist = agent([{ productId: OTHER_PRODUCT, role: 'AGENT' }], [SPECIALISTS]);
+    expect([...(await withEscalations.visibleTo(specialist, [own.id, escalated.id]))].sort()).toEqual([own.id, escalated.id].sort()); // both of their product
+    expect([...(await withEscalations.visibleTo(agent([{ productId: PRODUCT, role: 'AGENT' }], [SPECIALISTS]), [own.id, escalated.id]))]).toEqual([]);
     expect([...(await withEscalations.visibleTo(agent([], [SPECIALISTS]), [own.id, escalated.id]))]).toEqual([]);
-    expect([...(await directory.visibleTo(specialist, [own.id, escalated.id]))]).toEqual([]);
+    expect([...(await directory.visibleTo(agent([{ productId: PRODUCT, role: 'AGENT' }], [SPECIALISTS]), [own.id, escalated.id]))]).toEqual([]);
   });
 });

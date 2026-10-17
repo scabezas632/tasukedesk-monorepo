@@ -11,12 +11,12 @@ const ticket = (overrides: Record<string, unknown> = {}) => ({ productId: PRODUC
 
 describe('what the panel offers on a ticket', () => {
   it('lets a member of the owner team work the ticket', () => {
-    expect(capabilitiesOf(me(), ticket())).toMatchObject({ edit: true, note: true, split: true, discard: false, restore: false });
+    expect(capabilitiesOf(me(), ticket())).toMatchObject({ subject: true, triage: true, note: true, split: true, transition: true, discard: false, restore: false });
   });
 
-  it('does not offer the help desk edits to someone outside the owner team, a supervisor included', () => {
+  it('does not offer the subject to someone outside the owner team, a supervisor included, who still triages and works the ticket', () => {
     const outsider = me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
-    expect(capabilitiesOf(outsider, ticket())).toMatchObject({ edit: false, note: true, split: true });
+    expect(capabilitiesOf(outsider, ticket())).toMatchObject({ subject: false, triage: true, note: true, split: true, transition: true });
   });
 
   it('offers to discard a new ticket and to restore a discarded one, to the owner team only', () => {
@@ -29,8 +29,8 @@ describe('what the panel offers on a ticket', () => {
 
   it('offers nothing that changes a ticket that is discarded or closed, notes and splits included: the API refuses them', () => {
     const discarded = capabilitiesOf(me(), ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }));
-    expect(discarded).toMatchObject({ edit: false, note: false, split: false, transition: false });
-    expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ edit: false, note: false, split: false, transition: false });
+    expect(discarded).toMatchObject({ subject: false, triage: false, note: false, split: false, transition: false });
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ subject: false, triage: false, note: false, split: false, transition: false });
   });
 
   it('offers the reply to the customer to the owner team only, never on a closed or discarded ticket (golden rule 1)', () => {
@@ -59,8 +59,39 @@ describe('what the panel offers on a ticket', () => {
     expect(capabilitiesOf(me({ platformAdmin: true, memberships: [] }), ticket()).linkCompany).toBe(false);
   });
 
-  it('offers to move a ticket that can be changed, to anyone who sees it (the API weighs the conditions of the edge)', () => {
-    expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM] }), ticket()).transition).toBe(true);
+  it('offers to move a ticket that can be changed, to anyone who works it (the API weighs the conditions of the edge)', () => {
+    expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), ticket()).transition).toBe(true);
+  });
+});
+
+// ADR-0063 §1-§3, §6: an agent of the product outside the owner team reads the ticket and changes its topic, priority and assignee, nothing else.
+describe('a ticket read by an agent of its product (ADR-0063)', () => {
+  const colleague = me({ teamIds: [OTHER_TEAM] });
+  const read = ticket({ productAccess: true as const });
+
+  it('offers the topic, the priority and the assignee, and nothing else', () => {
+    const offered = capabilitiesOf(colleague, read);
+    expect(offered.triage).toBe(true);
+    expect(Object.entries(offered).filter(([, value]) => value).map(([key]) => key)).toEqual(['triage']);
+  });
+
+  it('offers no triage on a ticket that is closed or discarded', () => {
+    expect(capabilitiesOf(colleague, { ...read, statusCategory: 'CLOSED' }).triage).toBe(false);
+    expect(capabilitiesOf(colleague, { ...read, discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }).triage).toBe(false);
+  });
+});
+
+// ADR-0063 §7: the current assignee outside the owner team works the ticket (notes, attachments, moves, split), and never replies, rewrites the subject or discards.
+describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)', () => {
+  const assignee = me({ teamIds: [OTHER_TEAM] });
+  const assigned = ticket({ assigneeId: 'me', statusCategory: 'NEW', assigneeAccess: true as const });
+
+  it('offers the triage, the notes, the moves and the split, and never the reply, the subject, the discard or the escalation', () => {
+    expect(capabilitiesOf(assignee, assigned)).toMatchObject({ triage: true, note: true, split: true, transition: true, reply: false, replyLocked: false, subject: false, discard: false, restore: false, escalate: false, linkCompany: false });
+  });
+
+  it('works it too when they are a specialist who also sees it through an escalation', () => {
+    expect(capabilitiesOf(assignee, { ...assigned, escalationAccess: true as const })).toMatchObject({ triage: true, note: true, split: true, transition: true, reply: false, subject: false });
   });
 });
 
@@ -68,20 +99,26 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   const specialist = me({ teamIds: [OTHER_TEAM] });
   const escalated = ticket({ escalationAccess: true as const });
 
-  it('is only read: no reply, no note, no move, no edit, no split', () => {
-    expect(Object.values(capabilitiesOf(specialist, escalated))).not.toContain(true);
+  it('offers the triage only (ADR-0063 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
+    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false });
+  });
+
+  it('offers no triage once the ticket is discarded or closed', () => {
+    expect(capabilitiesOf(specialist, { ...escalated, statusCategory: 'CLOSED' }).triage).toBe(false);
+    expect(capabilitiesOf(specialist, { ...escalated, discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }).triage).toBe(false);
   });
 
   it('is only read even by an administrator of the product, who sees it through the escalation', () => {
     expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), escalated).linkCompany).toBe(false);
   });
 
-  it('gives it to nobody', () => {
-    expect(assignTargets(specialist, escalated, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents: [], companies: [] }))).toEqual([]);
+  it('gives it to any active agent of the product, the specialist included', () => {
+    const agents = [{ id: 'me', displayName: 'Ada', active: true }, { id: 'bruno', displayName: 'Bruno', active: true }];
+    expect(assignTargets(specialist, escalated, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents, companies: [] })).map((agent) => agent.id)).toEqual(['me', 'bruno']);
   });
 });
 
-describe('who a ticket can be given to', () => {
+describe('who a ticket can be given to (ADR-0063 §3)', () => {
   const lookup = createLookup({
     defaultNewStatusId: 's',
     statuses: [],
@@ -90,27 +127,33 @@ describe('who a ticket can be given to', () => {
     agents: [
       { id: 'me', displayName: 'Ada', active: true },
       { id: 'bruno', displayName: 'Bruno', active: true },
+      { id: 'carla', displayName: 'Carla', active: true },
       { id: 'gone', displayName: 'Gone', active: false },
     ],
     companies: [],
   });
+  const ids = (agents: readonly { id: string }[]): string[] => agents.map((agent) => agent.id);
 
-  it('lets a member of the owner team take a ticket nobody has, or their own', () => {
-    expect(assignTargets(me(), ticket(), lookup).map((a) => a.id)).toEqual(['me']);
-    expect(assignTargets(me(), ticket({ assigneeId: 'me' }), lookup).map((a) => a.id)).toEqual(['me']);
+  it('is every active agent of the product, the agent included, whatever team they are in', () => {
+    expect(ids(assignTargets(me(), ticket(), lookup))).toEqual(['me', 'bruno', 'carla']);
+    expect(ids(assignTargets(me(), ticket({ assigneeId: 'bruno' }), lookup))).toEqual(['me', 'bruno', 'carla']);
   });
 
-  it('does not let them take a ticket somebody else has, or give it to someone else', () => {
-    expect(assignTargets(me(), ticket({ assigneeId: 'bruno' }), lookup)).toEqual([]);
+  it('is the same for an agent of the product outside the owner team, who may reassign it', () => {
+    expect(ids(assignTargets(me({ teamIds: [OTHER_TEAM] }), ticket({ productAccess: true as const, assigneeId: 'bruno' }), lookup))).toEqual(['me', 'bruno', 'carla']);
   });
 
-  it('lets a supervisor give it to any active member of the owner team', () => {
-    const supervisor = me({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
-    expect(assignTargets(supervisor, ticket({ assigneeId: 'bruno' }), lookup).map((a) => a.id)).toEqual(['me', 'bruno']);
+  it('keeps a deactivated current assignee, marked inactive, so the choice still says who has it', () => {
+    expect(assignTargets(me(), ticket({ assigneeId: 'gone' }), lookup)).toEqual([
+      { id: 'me', displayName: 'Ada', active: true },
+      { id: 'bruno', displayName: 'Bruno', active: true },
+      { id: 'carla', displayName: 'Carla', active: true },
+      { id: 'gone', displayName: 'Gone', active: false },
+    ]);
   });
 
   it('offers no one on a ticket that cannot be changed', () => {
     expect(assignTargets(me(), ticket({ statusCategory: 'CLOSED' }), lookup)).toEqual([]);
-    expect(assignTargets(me({ teamIds: [OTHER_TEAM] }), ticket(), lookup)).toEqual([]);
+    expect(assignTargets(me(), ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }), lookup)).toEqual([]);
   });
 });

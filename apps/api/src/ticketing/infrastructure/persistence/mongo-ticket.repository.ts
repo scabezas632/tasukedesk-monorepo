@@ -5,8 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import { isStatusCategory } from '../../../shared/kernel/status-category.js';
-import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { isStatusCategory, StatusCategory } from '../../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { SLA_CLOCK_STATES } from '../../domain/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js';
@@ -14,7 +13,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
+import type { AssignedTicketPosition, ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { isDiscardReason, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -159,6 +158,19 @@ export const externalIdFilter = (key: ExternalTicketKey) => ({
   externalId: { $eq: key.externalId, $type: 'string' as const },
 });
 
+/**
+ * ADR-0065 §3: the tickets assigned to an agent that are neither CLOSED nor discarded, after a position. The assignee is the equality of the personal inbox's index
+ * (`tenantId, assigneeId, createdAt -1, _id -1`, the tenant added by the chokepoint) and the position is a range in its order, so the planner reads the agent's
+ * tickets in order and stops at the limit (checked with explain). Canonical ids only.
+ */
+export const assignedToFilter = (agentId: string, after?: AssignedTicketPosition): Record<string, unknown> => ({
+  assigneeId: toBinary(agentId),
+  state: TicketStateType.PRODUCT,
+  statusCategory: { $ne: StatusCategory.CLOSED },
+  ...(after === undefined ? {} : { $or: [{ createdAt: { $lt: after.createdAt } }, { createdAt: after.createdAt, _id: { $lt: toBinary(after.id) } }] }),
+});
+export const ASSIGNED_TO_SORT = { createdAt: -1, _id: -1 } as const;
+
 export class MongoTicketRepository implements TicketRepository {
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
@@ -219,6 +231,17 @@ export class MongoTicketRepository implements TicketRepository {
     const pending = enabled ? { 'sla.suspended': true } : { 'sla.suspended': { $ne: true } };
     const docs = await this.tickets.driver.find({ productId: toBinary(id), sla: { $type: 'object' }, ...pending, ...cursor }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
+    const id = canonicalUuid(agentId);
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    const cursor = after === undefined ? undefined : afterId === undefined ? null : { id: afterId, createdAt: after.createdAt }; // null: not an id of ours
+    if (id === undefined || cursor === null) return [];
+    // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$lt`, and the cursor needs it on `_id`.
+    const filter = assignedToFilter(id, cursor);
+    const docs = await this.tickets.driver.find(filter, { projection: { _id: 1, createdAt: 1 }, sort: ASSIGNED_TO_SORT, limit });
+    return docs.map((doc) => ({ id: fromBinary(doc._id), createdAt: doc.createdAt }));
   }
 
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {

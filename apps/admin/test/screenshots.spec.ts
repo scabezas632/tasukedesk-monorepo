@@ -109,7 +109,7 @@ test.describe('screenshots for design review', () => {
     await expectTriageOrder(page, made);
     await page.getByRole('row').filter({ hasText: urgent.number }).getByRole('link', { name: urgent.number }).click();
     await expect(page.locator('.note')).toHaveCount(1);
-    await expect(page.locator('[data-part="move"]').first()).toBeVisible();
+    await expect(page.locator('#ticket-status')).toBeVisible();
     await page.screenshot({ path: `${directory}desktop.png` });
 
     // The inbox with the detail closed: one-line rows, the whole width of the list.
@@ -300,7 +300,7 @@ test.describe('screenshots of a discarded ticket and of the narrowest screens', 
     await expectTriageOrder(page, made);
     await page.screenshot({ path: `${directory}inbox-320.png`, fullPage: true });
     await page.getByRole('row').filter({ hasText: made[0]!.number }).getByRole('link', { name: made[0]!.number }).click();
-    await expect(page.locator('[data-part="move"]').first()).toBeVisible();
+    await expect(page.locator('#ticket-status')).toBeVisible();
     await page.screenshot({ path: `${directory}detail-320.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });

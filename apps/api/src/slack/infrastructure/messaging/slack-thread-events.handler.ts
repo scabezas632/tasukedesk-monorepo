@@ -32,6 +32,7 @@ const ESCALATION_EVENTS = {
   'escalations.escalation-redirected': 'REDIRECTED',
   'escalations.escalation-resolved': 'RESOLVED',
   'escalations.escalation-returned': 'RETURNED',
+  'escalations.escalation-released': 'RELEASED',
 } as const satisfies Record<string, EscalationStep>;
 type EscalationEvent = keyof typeof ESCALATION_EVENTS;
 const isEscalationEvent = (type: string): type is EscalationEvent => Object.hasOwn(ESCALATION_EVENTS, type);

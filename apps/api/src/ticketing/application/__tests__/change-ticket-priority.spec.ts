@@ -35,7 +35,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const ada = agent(ADA, 'AGENT', [TEAM]);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
-describe('ChangeTicketPriority (A7: the members of the owner team set how urgent a ticket is; it is internal)', () => {
+describe('ChangeTicketPriority (A7, ADR-0063: every agent of the product sets how urgent a ticket is; it is internal)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
   let change: ChangeTicketPriority;
@@ -103,9 +103,17 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
     expect(await stored()).toMatchObject({ version: 1, priority: 'NORMAL' }); // the other ticket was not touched
   });
 
+  // ADR-0063 §2: every agent with a role in the product sets the priority, whatever their team.
   it.each<[string, ActorRef]>([
-    ['a SUPERVISOR outside the owner team: they see it, and it is not theirs', agent(GRACE, 'SUPERVISOR', [])],
+    ['a SUPERVISOR outside the owner team', agent(GRACE, 'SUPERVISOR', [])],
     ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],
+    ['an AGENT of another team of the product, who only reads the ticket', agent(GRACE, 'AGENT', ['00000000-0000-7000-8000-0000000000b2'])],
+  ])('lets %s set it', async (_, actor) => {
+    expectOk(await change.execute({ actor, ticketId, priority: 'HIGH' }));
+    expect(await stored()).toMatchObject({ version: 2, priority: 'HIGH' });
+  });
+
+  it.each<[string, ActorRef]>([
     ['the customer who owns it: how urgent a ticket is for the help desk is internal', customer],
   ])('refuses %s, changing nothing', async (_, actor) => {
     expectErr(await change.execute({ actor, ticketId, priority: 'HIGH' }), PriorityChangeNotAllowedError);

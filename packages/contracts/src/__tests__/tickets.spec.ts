@@ -370,10 +370,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       expect(assignTicketRequestSchema.parse({ agentId: ID })).toEqual({ agentId: ID });
     });
 
+    it('takes null to leave the ticket without an assignee (ADR-0063 §3)', () => {
+      expect(assignTicketRequestSchema.parse({ agentId: null })).toEqual({ agentId: null });
+    });
+
     it.each([
       ['no agent', {}],
       ['an agent that is not an id', { agentId: 'ada' }],
-      ['an agent that is null: unassigning is not built', { agentId: null }],
       ['a team: the ticket belongs to its owner team for good', { agentId: ID, teamId: OTHER }],
       ['a status or a product', { agentId: ID, statusId: OTHER }],
     ])('refuses %s', (_, body) => {
@@ -382,7 +385,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
     it('answers who the ticket is assigned to, and nothing else', () => {
       expect(ticketAssignmentSchema.parse({ assigneeId: ID, email: 'ada@example.test' })).toEqual({ assigneeId: ID });
-      expect(ticketAssignmentSchema.safeParse({ assigneeId: null }).success).toBe(false);
+      expect(ticketAssignmentSchema.parse({ assigneeId: null })).toEqual({ assigneeId: null }); // unassigned (ADR-0063 §3)
+      expect(ticketAssignmentSchema.safeParse({}).success).toBe(false);
     });
   });
 
@@ -393,7 +397,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('takes the product and the filters of the list, and a list of statuses as comma-separated ids', () => {
       expect(ticketStatusCountsQuerySchema.parse({ productId: ID })).toEqual({ productId: ID });
       const query = { productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: 'me', priority: 'URGENT', topicId: OTHER, topicScope: 'subtree', companyId: OTHER, contactId: ID, discarded: 'false', breached: 'true', number: 'IBU-7', statusIds: `${ID},${OTHER}` };
-      expect(ticketStatusCountsQuerySchema.parse(query)).toEqual(query);
+      // The filters that take several values read one as a list of one, as in the list.
+      expect(ticketStatusCountsQuerySchema.parse(query)).toEqual({ ...query, ownerTeamId: [OTHER], statusCategory: ['OPEN'], assignee: ['me'], priority: ['URGENT'], topicId: [OTHER] });
       expect(ticketStatusCountsQuerySchema.parse({ productId: ID, statusIds: STATUSES.join(',') }).statusIds).toBe(STATUSES.join(','));
     });
 
@@ -434,9 +439,9 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       it('takes the filters as the text of a query string, and a limit as a number', () => {
         expect(listTicketsQuerySchema.parse({ productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: ID, limit: '50', cursor: 'abc_-1' })).toEqual({
           productId: ID,
-          ownerTeamId: OTHER,
-          statusCategory: 'OPEN',
-          assignee: ID,
+          ownerTeamId: [OTHER],
+          statusCategory: ['OPEN'],
+          assignee: [ID],
           limit: 50,
           cursor: 'abc_-1',
         });
@@ -447,15 +452,15 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ sort: 'priority', number: 'IBU-1042', priority: 'URGENT', topicId: ID, discarded: 'true' })).toEqual({
           sort: 'priority',
           number: 'IBU-1042',
-          priority: 'URGENT',
-          topicId: ID,
+          priority: ['URGENT'],
+          topicId: [ID],
           discarded: 'true',
         });
       });
 
       // ADR-0042: a topic with its subtopics; without the scope the filter keeps its meaning (only that topic).
       it.each([['topic'], ['subtree']])('takes the topic scope %s next to a topic', (topicScope) => {
-        expect(listTicketsQuerySchema.parse({ topicId: ID, topicScope })).toEqual({ topicId: ID, topicScope });
+        expect(listTicketsQuerySchema.parse({ topicId: ID, topicScope })).toEqual({ topicId: [ID], topicScope });
       });
 
       // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each.
@@ -466,7 +471,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
       // ADR-0064 §5: a column of the board is the list of one status, next to the other filters.
       it('takes a status, next to its category and product', () => {
-        expect(listTicketsQuerySchema.parse({ productId: ID, statusCategory: 'OPEN', statusId: OTHER })).toEqual({ productId: ID, statusCategory: 'OPEN', statusId: OTHER });
+        expect(listTicketsQuerySchema.parse({ productId: ID, statusCategory: 'OPEN', statusId: OTHER })).toEqual({ productId: ID, statusCategory: ['OPEN'], statusId: OTHER });
       });
 
       it('takes the company and the customer of the history', () => {
@@ -499,7 +504,48 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       });
 
       it.each([['me'], ['unassigned'], [ID]])('takes the assignee %s: an agent, the agent who asks, or nobody', (assignee) => {
-        expect(listTicketsQuerySchema.parse({ assignee }).assignee).toBe(assignee);
+        expect(listTicketsQuerySchema.parse({ assignee }).assignee).toEqual([assignee]);
+      });
+
+      // Several values of one filter (OR within it, AND across filters) come as the parameter repeated, `?priority=HIGH&priority=URGENT`, which a query string
+      // parser reads as a list. One value keeps working as before (ADR-0016: additive to /v1); either way the schema answers a list, without repeats.
+      it('takes several values of each multi-value filter, as the parameter repeated, without repeats', () => {
+        expect(
+          listTicketsQuerySchema.parse({
+            ownerTeamId: [ID, OTHER, ID],
+            statusCategory: ['NEW', 'OPEN'],
+            assignee: ['unassigned', 'me', ID, 'me'],
+            priority: ['HIGH', 'URGENT', 'HIGH'],
+            topicId: [ID, OTHER],
+          }),
+        ).toEqual({ ownerTeamId: [ID, OTHER], statusCategory: ['NEW', 'OPEN'], assignee: ['unassigned', 'me', ID], priority: ['HIGH', 'URGENT'], topicId: [ID, OTHER] });
+      });
+
+      it('takes up to 20 distinct values of one filter, and counts a repeated one once', () => {
+        const ids = Array.from({ length: 20 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+        expect(listTicketsQuerySchema.parse({ topicId: ids }).topicId).toHaveLength(20);
+        expect(listTicketsQuerySchema.parse({ topicId: [...ids, ...ids] }).topicId).toHaveLength(20);
+      });
+
+      // UUID text is case insensitive, and the API counts an id once whatever its spelling: the boundary must count it the same way, or it refuses a list the use case takes.
+      it('counts an id spelled in another case as the same value, keeping the first spelling', () => {
+        const ids = Array.from({ length: 20 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(10, '0')}ab`);
+        const query = { topicId: [...ids, ...ids.map((id) => id.toUpperCase())], ownerTeamId: ids, assignee: ['me', ...ids.slice(0, 19), ...ids.slice(0, 19).map((id) => id.toUpperCase())] };
+        expect(listTicketsQuerySchema.parse(query)).toEqual({ topicId: ids, ownerTeamId: ids, assignee: ['me', ...ids.slice(0, 19)] });
+        expect(listTicketsQuerySchema.parse({ topicId: [ids[0]?.toUpperCase(), ids[0]] }).topicId).toEqual([ids[0]?.toUpperCase()]);
+      });
+
+      it.each([
+        ['more than 20 distinct values of one filter', { topicId: Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }],
+        ['one value that is not valid among several', { priority: ['HIGH', 'CRITICAL'] }],
+        ['an assignee that is neither, among several', { assignee: ['me', 'ada'] }],
+        ['a team that is not an id, among several', { ownerTeamId: [ID, 'help-desk'] }],
+        ['a status category outside the six, among several', { statusCategory: ['OPEN', 'DISCARDED'] }],
+        ['values separated by commas: the convention is the parameter repeated', { priority: 'HIGH,URGENT' }],
+        ['an empty list', { priority: [] }],
+        ['several products: the product stays one value', { productId: [ID, OTHER] }],
+      ])('refuses %s', (_, query) => {
+        expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
       });
 
       it.each([

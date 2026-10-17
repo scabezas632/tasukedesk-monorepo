@@ -66,8 +66,9 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
   en `OpenTicket` (equipo de nivel 1 del producto) o en `TriageTicket`, y no cambia durante la
   vida del ticket. Reemplaza al antiguo `teamId`; los especialistas no son un equipo del ticket,
   trabajan en derivaciones.
-- `assigneeId`: agente asignado; pertenece a `ownerTeamId`.
-- Las políticas (responder al cliente, descartar, ver tickets) usan la pertenencia al `ownerTeamId`
+- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0063). Al
+  desactivar al agente, el sistema desasigna sus tickets que no estén `CLOSED` ni descartados (ADR-0065); quitarle un rol no lo hace.
+- Las políticas (responder al cliente, descartar, cambiar el asunto) usan la pertenencia al `ownerTeamId`
   del ticket, nunca la búsqueda de "la mesa de ayuda del producto".
 
 ### Prioridad y tema (ADR-0020)
@@ -90,7 +91,11 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
   asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API. La empresa de la instantánea sigue un vínculo hecho desde el ticket por un `PRODUCT_ADMIN` mientras el ticket está abierto (ADR-0041); el nombre y el correo no cambian.
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
-- Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
+- Ve el ticket: el contacto que lo abrió y todo agente con un rol en su producto (ADR-0063). Lo trabaja (notas, transiciones,
+  dividir, adjuntos) el agente del `ownerTeamId` o `SUPERVISOR` o más del producto; el agente del producto que solo lo lee cambia
+  únicamente el tema, la prioridad y el asignado, y las demás escrituras le responden 404, como al especialista (ADR-0055 §6). El
+  asignado actual con un rol en el producto trabaja el ticket como el equipo dueño (notas, adjuntos, transiciones, dividir), pero no
+  responde al cliente ni cambia el asunto, descarta o vincula empresa; lo pierde al dejar de ser el asignado (ADR-0063 §7). Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
 - Un ticket `CLOSED` no cambia. Según ADR-0035, un mensaje del cliente reabre un `SOLVED` y, en un `CLOSED`, abre un ticket de
   seguimiento (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).
@@ -448,6 +453,10 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - Solicitar información la pasa a `AWAITING_INFORMATION`; la mesa de ayuda contesta con «Responder a la derivación»
   (`ProvideEscalationInformation`), que la vuelve a `IN_PROGRESS`. El estado del ticket no cambia; si hay que
   preguntarle al cliente, la mesa de ayuda lo hace con `ReplyToCustomer`.
+- Al desactivar a quien la tomó, el sistema la **libera** (ADR-0065): `IN_PROGRESS` vuelve a `PENDING` en el mismo tramo, sin
+  tomar y sin redirección nueva; `AWAITING_INFORMATION` sigue esperando la respuesta, sin quien la tomó, y al responderse pasa a
+  `PENDING` en lugar de `IN_PROGRESS`. El reloj de tomar queda cumplido, el ticket no se mueve y el equipo no recibe aviso. Evento
+  `escalations.escalation-released`.
 - Redirigir mantiene la misma derivación e historial y guarda un tramo nuevo con el equipo y la instantánea de su
   nivel. Si el destino es del mismo nivel, el reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen
   las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
@@ -569,6 +578,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Derivación | `Escalation` |
 | Derivar | `EscalateTicket` |
 | Tomar derivación | `TakeEscalation` |
+| Liberar derivación (al desactivar a quien la tomó, ADR-0065) | `Escalation.release` (evento `EscalationReleased`) |
 | Redirigir derivación | `RedirectEscalation` |
 | Devolver a mesa de ayuda | `ReturnEscalation` |
 | Solicitar información | `RequestInformation` |

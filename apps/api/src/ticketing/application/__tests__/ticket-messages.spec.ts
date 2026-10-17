@@ -318,6 +318,24 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
+    // ADR-0063 §7: the current assignee works the ticket like its owner team, whatever their team, and only while they have it.
+    it('lets the current assignee of another team of the product add a note, and stops as soon as the ticket is on somebody else', async () => {
+      const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
+      const assignTo = async (agentId: string | null): Promise<void> => {
+        const ticket = (await tickets.findById(ticketId)).unwrap();
+        const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
+        expectOk(agentId === null ? ticket.unassign(StatusCategory.NEW, ctx) : ticket.assign(agentId, StatusCategory.NEW, ctx));
+        expectOk(await tickets.save(ticket));
+      };
+      await assignTo(GRACE);
+      expectOk(await addInternalNote.execute({ actor: grace, ticketId, body: SECRET_BODY }));
+      await assignTo(ADA);
+      expectErr(await addInternalNote.execute({ actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
+      await assignTo(null);
+      expectErr(await addInternalNote.execute({ actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
+      expect((await messages.findByTicket(ticketId)).map((m) => m.toSnapshot().author)).toEqual([{ type: 'AGENT', id: GRACE }]);
+    });
+
     it('tells the contact who owns the ticket that notes are not theirs: they know it exists, so this is a refusal, not "not found"', async () => {
       expectErr(await addInternalNote.execute({ actor: customer(), ticketId, body: 'x' }), NoteNotAllowedError);
       await nothingWritten();

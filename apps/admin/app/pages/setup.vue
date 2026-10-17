@@ -50,7 +50,7 @@ const message = computed(() => {
 </script>
 
 <template>
-  <main class="setup paper">
+  <main class="setup canvas">
     <div class="setup__card">
       <img
         class="setup__lockup"

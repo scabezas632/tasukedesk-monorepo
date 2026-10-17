@@ -10,15 +10,21 @@ export type StatusCategoryName = (typeof STATUS_CATEGORIES)[number];
 export type PriorityName = (typeof PRIORITIES)[number];
 export type Sort = (typeof SORTS)[number];
 
-/** What the filter bar holds. `assignee` is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory. */
+/** The most values one filter takes: what the API takes (`MAX_LIST_FILTER_VALUES` of the contracts). */
+export const MAX_FILTER_VALUES = 20;
+
+/**
+ * What the filter bar holds. Status, assignee, priority, topic and team take several values each: a ticket with any of the values of a filter, and every filter given (the API
+ * decides). A filter that is off is absent, never an empty list. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
+ */
 export interface Filters {
-  readonly status?: StatusCategoryName;
-  readonly assignee?: string;
-  readonly priority?: PriorityName;
-  readonly topicId?: string;
-  /** ADR-0042: `subtree` also lists the tickets of every topic under `topicId`. Only meaningful with a topic. */
+  readonly statuses?: readonly StatusCategoryName[];
+  readonly assignees?: readonly string[];
+  readonly priorities?: readonly PriorityName[];
+  readonly topicIds?: readonly string[];
+  /** ADR-0042: `subtree` also lists the tickets of every topic under each of `topicIds`. Only meaningful with a topic. */
   readonly topicScope?: 'subtree';
-  readonly teamId?: string;
+  readonly teamIds?: readonly string[];
   readonly sort: Sort;
   readonly number?: string;
   /** The customer of the history (ADR-0032, updated): an id the agent got from a ticket, kept in the address as `customer`. */
@@ -32,7 +38,7 @@ export const DEFAULT_SORT: Sort = 'triage';
 export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
 export const PAGE_SIZE = 30;
 
-const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The ticket number as the API wants it (`IBU-1042`) from what the agent typed (`ibu 1042`, `IBU1042`); `undefined` when it is not one. */
 export function normalizeNumber(typed: string): string | undefined {
@@ -42,47 +48,69 @@ export function normalizeNumber(typed: string): string | undefined {
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const oneOf = <T extends string>(value: unknown, options: readonly T[]): T | undefined => options.find((option) => option === value);
+/** An id as the directory has it: UUID text is case insensitive, so an id in capitals is the same id. */
 const id = (value: unknown): string | undefined => {
   const candidate = text(value);
-  return candidate !== undefined && UUID.test(candidate) ? candidate : undefined;
+  return candidate !== undefined && UUID.test(candidate) ? candidate.toLowerCase() : undefined;
 };
+const assignee = (value: unknown): string | undefined => oneOf(value, ['me', 'unassigned'] as const) ?? id(value);
+
+/**
+ * The values of a filter in the address: the parameter repeated is a list, one parameter a list of one (an address of before the lists still works). Each value is read by `read`,
+ * a value it does not know is dropped, a repeated one kept once, and at most `MAX_FILTER_VALUES` are kept. `undefined` when none is left.
+ */
+function many<T>(value: unknown, read: (value: unknown) => T | undefined): readonly T[] | undefined {
+  const values: T[] = [];
+  for (const raw of Array.isArray(value) ? value : [value]) {
+    const known = read(raw);
+    if (known !== undefined && !values.includes(known) && values.length < MAX_FILTER_VALUES) values.push(known);
+  }
+  return values.length === 0 ? undefined : values;
+}
+
+/** A list of values on: not absent, not empty. */
+const on = <T>(values: readonly T[] | undefined): values is readonly T[] => values !== undefined && values.length > 0;
 
 /** Reads the filters from the address. A value it does not know is dropped, not passed on, and so is «Vencidos» on the discarded list, where no clock runs. */
 export function filtersFromRoute(query: Record<string, unknown>, view?: View): Filters {
-  const assignee = oneOf(query.assignee, ['me', 'unassigned'] as const) ?? id(query.assignee);
   const typedNumber = text(query.q);
-  const status = oneOf(query.status, STATUS_CATEGORIES);
-  const priority = oneOf(query.priority, PRIORITIES);
-  const topicId = id(query.topic);
-  const topicScope = topicId === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
-  const teamId = id(query.team);
+  const statuses = many(query.status, (value) => oneOf(value, STATUS_CATEGORIES));
+  const assignees = many(query.assignee, assignee);
+  const priorities = many(query.priority, (value) => oneOf(value, PRIORITIES));
+  const topicIds = many(query.topic, id);
+  const topicScope = topicIds === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
+  const teamIds = many(query.team, id);
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
   return {
     sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
-    ...(status === undefined ? {} : { status }),
-    ...(assignee === undefined ? {} : { assignee }),
-    ...(priority === undefined ? {} : { priority }),
-    ...(topicId === undefined ? {} : { topicId }),
+    ...(statuses === undefined ? {} : { statuses }),
+    ...(assignees === undefined ? {} : { assignees }),
+    ...(priorities === undefined ? {} : { priorities }),
+    ...(topicIds === undefined ? {} : { topicIds }),
     ...(topicScope === undefined ? {} : { topicScope }),
-    ...(teamId === undefined ? {} : { teamId }),
+    ...(teamIds === undefined ? {} : { teamIds }),
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
     ...(breached === undefined ? {} : { breached }),
   };
 }
 
+/** A filter in the address: one value as the parameter, several as the parameter repeated (the router writes a list so); nothing when it is off. */
+const routeValue = (name: string, values: readonly string[] | undefined): Record<string, string | string[]> =>
+  !on(values) ? {} : { [name]: values.length === 1 ? (values[0] as string) : [...values] };
+
 /** Writes only what differs from the defaults. */
-export function filtersToRoute(filters: Filters): Record<string, string> {
+export function filtersToRoute(filters: Filters): Record<string, string | string[]> {
   return {
     ...(filters.sort === DEFAULT_SORT ? {} : { sort: filters.sort }),
-    ...(filters.status === undefined ? {} : { status: filters.status }),
-    ...(filters.assignee === undefined ? {} : { assignee: filters.assignee }),
-    ...(filters.priority === undefined ? {} : { priority: filters.priority }),
-    ...(filters.topicId === undefined ? {} : { topic: filters.topicId }),
-    ...(filters.topicId === undefined || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
-    ...(filters.teamId === undefined ? {} : { team: filters.teamId }),
+    ...routeValue('status', filters.statuses),
+    ...routeValue('assignee', filters.assignees),
+    ...routeValue('priority', filters.priorities),
+    ...routeValue('topic', filters.topicIds),
+    ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
+    ...routeValue('team', filters.teamIds),
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
     ...(filters.breached === true ? { breached: 'true' } : {}),
@@ -92,19 +120,22 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
 /** Whether any filter narrows the list. The sort is not a filter. */
 export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT })).length > 0;
 
-/** The query of `GET /api/tickets` for a view of the queue. The views that are about the assignee fix it; the discarded view lists the discarded tickets instead. */
+/**
+ * The query of `GET /api/tickets` for a view of the queue: the parameters of the API, each multi-value filter as a list (the BFF passes it on as the parameter repeated,
+ * `?priority=HIGH&priority=URGENT`). The views that are about the assignee fix it; the discarded view lists the discarded tickets instead.
+ */
 export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {
-  const assignee = view === 'assigned' ? 'me' : view === 'unassigned' ? 'unassigned' : filters.assignee;
+  const assignees = view === 'assigned' ? ['me'] : view === 'unassigned' ? ['unassigned'] : filters.assignees;
   return {
     productId,
     sort: filters.sort,
     limit: PAGE_SIZE,
-    ...(filters.status === undefined ? {} : { statusCategory: filters.status }),
-    ...(assignee === undefined ? {} : { assignee }),
-    ...(filters.priority === undefined ? {} : { priority: filters.priority }),
-    ...(filters.topicId === undefined ? {} : { topicId: filters.topicId }),
-    ...(filters.topicId === undefined || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
-    ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
+    ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
+    ...(on(assignees) ? { assignee: [...assignees] } : {}),
+    ...(on(filters.priorities) ? { priority: [...filters.priorities] } : {}),
+    ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
+    ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
+    ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
     ...(filters.number === undefined ? {} : { number: filters.number }),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),

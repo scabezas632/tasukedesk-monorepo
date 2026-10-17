@@ -84,8 +84,8 @@ describe('personal notifications through the app', () => {
     it('hides the notice of a ticket the agent lost access to, in the list, the count and the mark', async () => {
       const ticketId = await assignedToAda();
       const [notice] = agentNotificationListSchema.parse((await list(w.ada).expect(200)).body).items;
-      const specialists = (await w.teamIdsOf(w.grace))[0] as string;
-      await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { ownerTeamId: toBinary(specialists) } }); // as an escalation of ownership would
+      // ADR-0063: an agent sees every ticket of their product, so only a ticket of another product is gone from them (as no use case does today).
+      await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { productId: toBinary(w.productB) } });
       expect(agentNotificationListSchema.parse((await list(w.ada).expect(200)).body)).toEqual({ items: [], nextCursor: null, unreadCount: 0 });
       expect(await unread(w.ada)).toBe(0);
       await w.as(w.http.post(`/v1/me/notifications/${notice?.id as string}/read`), w.agent(w.ada)).expect(404);

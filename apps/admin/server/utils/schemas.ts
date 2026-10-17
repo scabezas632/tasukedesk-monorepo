@@ -12,19 +12,22 @@ export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 
+/** A filter of the list that takes several values: the parameter repeated (`?priority=HIGH&priority=URGENT`), one value read as a list of one. The API bounds how many. */
+const oneOrMany = <T extends z.ZodType>(value: T) => z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? (raw as unknown[]) : [raw]), z.array(value).min(1));
+
 /** `GET /api/tickets`: the filters, sort and cursor of `GET /v1/tickets`. `discarded=false` is the default, so only `true` is a filter. */
 export const ticketListQuery = z
   .object({
     productId: uuid.optional(),
-    ownerTeamId: uuid.optional(),
-    statusCategory: z.enum(STATUS_CATEGORIES).optional(),
+    ownerTeamId: oneOrMany(uuid).optional(),
+    statusCategory: oneOrMany(z.enum(STATUS_CATEGORIES)).optional(),
     /** ADR-0064 §3: the tickets of one status, a column of the board. */
     statusId: uuid.optional(),
-    assignee: z.union([z.enum(['me', 'unassigned']), uuid]).optional(),
+    assignee: oneOrMany(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
     sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
-    priority: z.enum(PRIORITIES).optional(),
-    topicId: uuid.optional(),
+    priority: oneOrMany(z.enum(PRIORITIES)).optional(),
+    topicId: oneOrMany(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
     companyId: uuid.optional(),
     contactId: uuid.optional(),
@@ -136,7 +139,8 @@ export const topicBody = z.object({ topicId: uuid }).strict();
 /** Free text is measured in characters of its NFC form, as the API counts it (product decision, 2026-10-09): the BFF never refuses what the API takes. */
 const freeText = (max: number) => z.string().trim().normalize('NFC').min(1).max(max);
 export const subjectBody = z.object({ subject: freeText(200).nullable() }).strict();
-export const assigneeBody = z.object({ agentId: uuid }).strict();
+/** ADR-0063 §3: `null` takes the ticket away from who has it. */
+export const assigneeBody = z.object({ agentId: uuid.nullable() }).strict();
 export const transitionBody = z.object({ statusId: uuid }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
 

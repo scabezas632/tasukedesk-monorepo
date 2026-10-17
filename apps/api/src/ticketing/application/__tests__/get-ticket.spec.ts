@@ -347,7 +347,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],
       ['the same contact in another product', customer(JANE, OTHER_PRODUCT)],
-      ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
+      ['a member of another team without a role in the product', agent(GRACE, null, [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
@@ -375,11 +375,62 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
 
     it.each<[string, ActorRef, readonly string[]]>([
-      ['a member of a team the ticket was never escalated to', agent(GRACE, 'AGENT', [SPECIALISTS]), [OTHER_PRODUCT]],
       ['a member of the team without a role in the product', agent(GRACE, 'AGENT', [SPECIALISTS], { productId: OTHER_PRODUCT }), [SPECIALISTS]],
       ['a customer', customer(JOHN), [SPECIALISTS]],
     ])('still tells %s the ticket does not exist', async (_, actor, teams) => {
       expectErr(await new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, escalatedTo(teams)).execute({ actor, ticketId }), TicketNotFoundError);
+    });
+  });
+
+  // ADR-0063 §1: every agent with a role in the product reads the ticket; one who does not work it reads it as a specialist does, marked so the panel knows.
+  describe('an agent of the product who does not work the ticket', () => {
+    it('reads the agent view, every message included and no address, marked with productAccess', async () => {
+      const view = expectOk(await get.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', id: ticketId, productAccess: true });
+      expect(view).not.toHaveProperty('escalationAccess');
+      expect(view.viewer === 'AGENT' && view.messages.map((message) => message.visibility)).toEqual(expect.arrayContaining(['PUBLIC']));
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+    });
+
+    it('is marked as a specialist, not as an agent of the product, when an escalation of the ticket passed through their team', async () => {
+      const reader = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, { teamsOf: () => Promise.resolve([SPECIALISTS]), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
+      const view = expectOk(await reader.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }));
+      expect(view).toMatchObject({ escalationAccess: true });
+      expect(view).not.toHaveProperty('productAccess');
+    });
+
+    // ADR-0063 §7: the current assignee works the ticket, so the panel offers them notes, attachments, transitions and splits; never the reply.
+    const assignTo = async (agentId: string): Promise<void> => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.assign(agentId, StatusCategory.OPEN, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) })));
+      expectOk(await tickets.save(ticket));
+    };
+
+    it('is marked with assigneeAccess instead of productAccess while they are its current assignee, and loses it with the assignment', async () => {
+      const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
+      await assignTo(GRACE);
+      const view = expectOk(await get.execute({ actor: grace, ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', assigneeAccess: true });
+      expect(view).not.toHaveProperty('productAccess');
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+      await assignTo(ADA);
+      const after = expectOk(await get.execute({ actor: grace, ticketId }));
+      expect(after).toMatchObject({ productAccess: true });
+      expect(after).not.toHaveProperty('assigneeAccess');
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('assigneeAccess'); // the owner team works it anyway
+    });
+
+    it('keeps escalationAccess next to assigneeAccess for a specialist who is the current assignee', async () => {
+      const reader = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, { teamsOf: () => Promise.resolve([SPECIALISTS]), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
+      await assignTo(GRACE);
+      expect(expectOk(await reader.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }))).toMatchObject({ escalationAccess: true, assigneeAccess: true });
+    });
+
+    it.each<[string, ActorRef]>([
+      ['an AGENT of the owner team', agent(ADA, 'AGENT', [TEAM])],
+      ['a SUPERVISOR outside the owner team: they work every team of the product', agent(GRACE, 'SUPERVISOR', [])],
+    ])('is not how %s reads it', async (_, actor) => {
+      expect(expectOk(await get.execute({ actor, ticketId }))).not.toHaveProperty('productAccess');
     });
   });
 

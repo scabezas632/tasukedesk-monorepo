@@ -49,6 +49,29 @@ describe('the Ui sections of the catalog', () => {
     expect(menus.findAll('[data-part="menu-panel"] button').length).toBeGreaterThanOrEqual(2);
   });
 
+  it('shows the select with a disabled option, disabled, described by a text and controlled', () => {
+    const selects = section(mount(DesignUi), 'ui-select').findAll('select');
+    expect(selects.some((select) => select.find('option:disabled').exists())).toBe(true);
+    expect(selects.some((select) => (select.element as HTMLSelectElement).disabled)).toBe(true);
+    const described = selects.find((select) => select.attributes('aria-describedby') !== undefined);
+    expect(described).toBeDefined();
+    expect(section(mount(DesignUi), 'ui-select').find(`#${described!.attributes('aria-describedby')!}`).exists()).toBe(true);
+  });
+
+  it('keeps a controlled select on its value when another option is chosen', async () => {
+    const select = section(mount(DesignUi), 'ui-select').get('[data-design-controlled] select');
+    const before = (select.element as HTMLSelectElement).value;
+    await select.setValue('access');
+    await nextTick();
+    await nextTick();
+    expect((select.element as HTMLSelectElement).value).toBe(before);
+  });
+
+  it('shows the multi-select with nothing, one and several chosen, and with the maximum chosen', () => {
+    const triggers = section(mount(DesignUi), 'ui-multi-select').findAll('[data-part="multi-select-trigger"]');
+    expect(triggers.map((trigger) => trigger.text())).toEqual(['Tema', 'Tema: Facturación', 'Tema (2)', 'Tema (2)']);
+  });
+
   it('shows the icon and rail variants of the button', () => {
     const buttons = section(mount(DesignUi), 'ui-button');
     expect(buttons.find('.btn--icon').exists()).toBe(true);

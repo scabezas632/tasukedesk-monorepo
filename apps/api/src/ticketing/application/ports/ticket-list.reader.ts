@@ -4,14 +4,14 @@ import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
- * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025). It is the same rule as
- * `TicketAccessPolicy.viewerOf`, written so that a query can apply it and nobody has to filter afterwards: a ticket is visible when its
- * product is one the agent is `SUPERVISOR` or more in (every team of it), or one they have any role in and its OWNER team is one of
- * theirs. A role in one product grants nothing in another, and a membership of a team without a role in its product shows nothing.
+ * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025, ADR-0063). It is the same rule as
+ * `TicketAccessPolicy.readerOf` without an escalation, written so that a query can apply it and nobody has to filter afterwards: a ticket is
+ * visible when its product is one the agent sees whole (ADR-0063: every product they hold a role in), or one they have any role in and its
+ * OWNER team is one of theirs. A role in one product grants nothing in another, and a membership of a team without a role in its product shows nothing.
  */
 export interface TicketVisibilityScope {
-  /** The products where the agent is at least `SUPERVISOR`. */
-  readonly supervisedProductIds: readonly string[];
+  /** The products whose every ticket the agent sees: since ADR-0063, every product where they hold a role. */
+  readonly wholeProductIds: readonly string[];
   /** The products where the agent has any role. */
   readonly memberProductIds: readonly string[];
   /** The teams the agent belongs to. */
@@ -37,17 +37,21 @@ export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
 
 export interface TicketListCriteria {
   readonly scope: TicketVisibilityScope;
-  /** Narrow the tickets the scope lets through; each one only ever takes tickets away. */
+  /**
+   * Narrow the tickets the scope lets through; each one only ever takes tickets away. A filter of several values lets through a ticket with ANY of them (OR), and
+   * the filters given all apply (AND). An empty list of a filter is none of its values: nothing.
+   */
   readonly productId?: string;
-  readonly ownerTeamId?: string;
-  readonly statusCategory?: StatusCategory;
+  readonly ownerTeamIds?: readonly string[];
+  readonly statusCategories?: readonly StatusCategory[];
   /** ADR-0064 §5: one status, a column of the board. Of a discarded ticket it reads the status it had, like the category. */
   readonly statusId?: string;
-  readonly assignee?: AssigneeFilter;
+  /** Any of these agents, or nobody (`UNASSIGNED`), mixed at will. */
+  readonly assignees?: readonly AssigneeFilter[];
   /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4). */
   readonly sort?: TicketSort;
-  readonly priority?: TicketPriority;
-  /** The tickets whose topic is one of these (ADR-0042: a topic alone, or a topic with its subtopics). Empty: none. */
+  readonly priorities?: readonly TicketPriority[];
+  /** The tickets whose topic is one of these (ADR-0042: topics alone, or with their subtopics). Empty: none. */
   readonly topicIds?: readonly string[];
   /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */
   readonly companyId?: string;

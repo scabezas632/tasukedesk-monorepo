@@ -22,4 +22,10 @@ export interface EscalationRepository {
    * suspended while it is off), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id answers nothing.
    */
   findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
+   * ADR-0065 §2: the ids of the escalations the agent took on ANY leg that are `IN_PROGRESS` or `AWAITING_INFORMATION` (what a deactivation releases; whether
+   * the agent holds the CURRENT leg is the use case's to check), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id
+   * answers nothing.
+   */
+  findIdsTakenBy(agentId: string, limit: number, afterId?: string): Promise<readonly string[]>;
 }

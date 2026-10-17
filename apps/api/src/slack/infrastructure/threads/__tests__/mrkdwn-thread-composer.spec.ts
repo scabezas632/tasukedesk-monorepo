@@ -123,10 +123,12 @@ describe('the mrkdwn of the threads', () => {
 
   it('tells each step of an escalation in a line, in both languages, with nothing a person wrote', () => {
     const en = new MrkdwnThreadComposer('en', 'https://desk.example.com');
-    const events = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;
+    const events = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
     const lines = events.map((event) => es.reply({ kind: 'ESCALATION', event }));
     expect(lines[0]).toBe(':arrow_heading_up: Ticket derivado a un equipo especialista');
     expect(en.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Escalation resolved: the help desk has something to tell the customer');
+    expect(es.reply({ kind: 'ESCALATION', event: 'RELEASED' })).toBe(':arrows_counterclockwise: La derivación volvió sin tomar a la cola del equipo especialista'); // ADR-0065: no name
+    expect(en.reply({ kind: 'ESCALATION', event: 'RELEASED' })).toBe(':arrows_counterclockwise: The escalation went back, untaken, to the specialist team queue');
     expect(new Set(lines).size).toBe(events.length);
     for (const event of events) expect(en.reply({ kind: 'ESCALATION', event })).not.toBe('');
   });

@@ -1,40 +1,31 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
-import type { AgentTicketView, ProductAgent } from '@tasuke/sdk';
-import { refusalMessageKey } from '../../utils/transitions';
-import type { Move, MoveRefusal } from '../../utils/transitions';
-import { PRIORITIES } from '../../utils/ticket-query';
-import type { PriorityName } from '../../utils/ticket-query';
+import type { AgentTicketView } from '@tasuke/sdk';
 import { restoreDeadline } from '../../utils/triage';
 import { notEscalatableReason } from '../../utils/escalations';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * What an agent can do to a ticket: priority, assignee, the moves of its workflow, discard and restore. It shows what the agent may do and nothing else; the API decides, and a move it
- * refused stays on screen blocked, hatched, with the reason in words. It does not talk to the API: it asks its parent through events.
+ * The actions of an open ticket, in the top bar of the detail: «Derivar» in sight, and the rare ones (discard, restore) behind «Más acciones». It shows what the agent may do and nothing
+ * else; the API decides. A «Derivar» that cannot be used is shown disabled, with why in words on a line of its own under the bar. It does not talk to the API: it asks its parent through
+ * events. The fields of the ticket (topic, priority, assignee, status) are the header's (`TicketFields`).
  */
 const props = defineProps<{
   ticket: AgentTicketView;
   now: number;
   capabilities: ReturnType<typeof capabilitiesOf>;
-  moves: readonly Move[];
-  /** Moves the API refused, by status id, with the code and reason of the refusal. */
-  blocked: Readonly<Record<string, MoveRefusal>>;
-  assignTargets: readonly ProductAgent[];
   busy: boolean;
 }>();
 const emit = defineEmits<{
-  'change-priority': [priority: PriorityName];
-  assign: [agentId: string];
-  transition: [statusId: string];
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
   restore: [];
   escalate: [];
 }>();
-const { t, te } = useI18n();
+const { t } = useI18n();
 const escalateWhyId = useId();
 const escalateBlocked = computed(() => notEscalatableReason(props.ticket));
 
@@ -43,7 +34,18 @@ const reason = ref('');
 /** Computed, so the labels follow the language when the agent switches it with the dialog's parent still mounted. */
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
-const takeTarget = computed(() => (props.assignTargets.length === 1 && props.assignTargets[0]?.id !== props.ticket.assigneeId ? props.assignTargets[0] : undefined));
+/** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
+const hasMore = computed(() => props.capabilities.discard || canRestoreNow.value);
+
+function askDiscard(close: () => void): void {
+  close();
+  discarding.value = true;
+}
+
+function askRestore(close: () => void): void {
+  close();
+  emit('restore');
+}
 
 function confirmDiscard(): void {
   if (reason.value === '') return;
@@ -56,135 +58,70 @@ function cancelDiscard(): void {
   discarding.value = false;
   reason.value = '';
 }
-
-/** The words of a refused move follow the reason the API gave (the validator that refused it, ADR-0064 §4), never the category of the target nor the escalations known here. */
-const reasonOf = (statusId: string): string | undefined => {
-  const refusal = props.blocked[statusId];
-  return refusal === undefined ? undefined : t(refusalMessageKey(refusal, (key) => te(key)));
-};
 </script>
 
 <template>
-  <section
+  <div
+    v-if="capabilities.escalate || hasMore"
     class="actions"
+    role="group"
     :aria-label="t('tickets.actions.label')"
   >
-    <div class="actions__row">
-      <UiSelect
-        v-if="capabilities.edit"
-        id="ticket-priority"
-        :label="t('tickets.actions.priority')"
-        :model-value="ticket.priority"
-        :options="PRIORITIES.map((value) => ({ value, label: t(`tickets.priority.${value}`) }))"
-        compact
-        @update:model-value="emit('change-priority', $event as PriorityName)"
-      />
-      <p
-        v-else
-        class="actions__read"
-        data-part="priority-read"
-      >
-        <span class="actions__read-label">{{ t('tickets.actions.priority') }}</span>
-        {{ t(`tickets.priority.${ticket.priority}`) }}
-      </p>
-
-      <UiButton
-        v-if="takeTarget"
-        variant="secondary"
-        data-part="take"
-        :busy="busy"
-        @click="emit('assign', takeTarget.id)"
-      >
-        {{ t('tickets.actions.take') }}
-      </UiButton>
-      <UiSelect
-        v-else-if="assignTargets.length > 1"
-        id="ticket-assignee"
-        :label="t('tickets.actions.assignee')"
-        :model-value="ticket.assigneeId ?? ''"
-        :options="assignTargets.map((agent) => ({ value: agent.id, label: agent.displayName }))"
-        :placeholder="ticket.assigneeId === null ? t('inbox.row.unassigned') : undefined"
-        compact
-        @update:model-value="$event !== '' && emit('assign', $event)"
-      />
-    </div>
-
-    <div
-      v-if="capabilities.transition"
-      class="actions__moves"
+    <UiButton
+      v-if="capabilities.escalate"
+      variant="secondary"
+      class="actions__escalate"
+      data-part="escalate"
+      :disabled="busy || escalateBlocked !== undefined"
+      :aria-describedby="escalateBlocked === undefined ? undefined : escalateWhyId"
+      @click="emit('escalate')"
     >
-      <h3 class="actions__heading">
-        {{ t('tickets.actions.moveTo') }}
-      </h3>
-      <p
-        v-if="moves.length === 0"
-        class="actions__none"
-      >
-        {{ t('tickets.actions.noMoves') }}
-      </p>
-      <ul
-        v-else
-        class="actions__list"
-      >
-        <li
-          v-for="move in moves"
-          :key="move.statusId"
-        >
+      {{ t('escalations.panel.escalate') }}
+    </UiButton>
+    <UiMenu
+      v-if="hasMore"
+      :label="t('tickets.actions.more')"
+      part="more-actions"
+      floating
+      panel-class="actions__panel"
+    >
+      <template #trigger>
+        <span
+          class="actions__dots"
+          aria-hidden="true"
+        >⋯</span>
+      </template>
+      <template #default="{ close }">
+        <div class="actions__list">
           <UiButton
-            variant="secondary"
-            data-part="move"
-            :busy="busy"
-            :blocked="blocked[move.statusId] !== undefined"
-            :blocked-reason="reasonOf(move.statusId)"
-            @click="emit('transition', move.statusId)"
+            v-if="capabilities.discard"
+            variant="quiet"
+            data-part="discard"
+            :disabled="busy"
+            @click="askDiscard(close)"
           >
-            {{ move.name }}
+            {{ t('tickets.actions.discard') }}
           </UiButton>
-        </li>
-      </ul>
-    </div>
-
-    <div
-      v-if="capabilities.discard || canRestoreNow || capabilities.escalate"
-      class="actions__row actions__row--end"
+          <UiButton
+            v-if="canRestoreNow"
+            variant="quiet"
+            data-part="restore"
+            :disabled="busy"
+            @click="askRestore(close)"
+          >
+            {{ t('tickets.actions.restore') }}
+          </UiButton>
+        </div>
+      </template>
+    </UiMenu>
+    <p
+      v-if="capabilities.escalate && escalateBlocked"
+      :id="escalateWhyId"
+      class="actions__why"
+      data-part="escalate-blocked"
     >
-      <UiButton
-        v-if="capabilities.escalate"
-        variant="secondary"
-        data-part="escalate"
-        :disabled="busy || escalateBlocked !== undefined"
-        :aria-describedby="escalateBlocked === undefined ? undefined : escalateWhyId"
-        @click="emit('escalate')"
-      >
-        {{ t('escalations.panel.escalate') }}
-      </UiButton>
-      <UiButton
-        v-if="capabilities.discard"
-        variant="quiet"
-        data-part="discard"
-        :disabled="busy"
-        @click="discarding = true"
-      >
-        {{ t('tickets.actions.discard') }}
-      </UiButton>
-      <UiButton
-        v-if="canRestoreNow"
-        variant="secondary"
-        data-part="restore"
-        :busy="busy"
-        @click="emit('restore')"
-      >
-        {{ t('tickets.actions.restore') }}
-      </UiButton>
-      <p
-        v-if="capabilities.escalate && escalateBlocked"
-        :id="escalateWhyId"
-        class="actions__why"
-        data-part="escalate-blocked"
-      >
-        {{ t(`escalations.panel.notEscalatable.${escalateBlocked}`) }}
-      </p>
-    </div>
+      {{ t(`escalations.panel.notEscalatable.${escalateBlocked}`) }}
+    </p>
 
     <UiDialog
       :open="discarding"
@@ -216,81 +153,48 @@ const reasonOf = (statusId: string): string | undefined => {
         </UiButton>
       </template>
     </UiDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
+/* The group lends its buttons to the bar it sits in (TicketDetail): they line up with the way back and the arrows; the reason a «Derivar» is disabled wraps to a line of its own under them. */
 .actions {
+  display: contents;
+}
+
+.actions__escalate {
+  flex: none;
+}
+
+.actions__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The menu opens under its button, against the end of the bar, as wide as its longest action. */
+.actions :deep(.actions__panel) {
+  inset-inline: auto 0;
+  min-width: 12rem;
+  padding: var(--space-1);
+}
+
+.actions__list {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-sunken);
-  border-bottom: 1px solid var(--color-line);
+  gap: var(--space-1);
 }
 
-.actions__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.actions__row :deep(.field) {
-  min-width: 9rem;
-}
-
-/* On a phone the discard button sits beside the moves instead of under them, so the first message starts higher. */
-@media (max-width: 47.99rem) {
-  .actions {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3);
-  }
-
-  .actions > :first-child {
-    grid-column: 1 / -1;
-  }
-
-  .actions__moves {
-    grid-column: 1;
-  }
-
-  .actions__row--end {
-    grid-column: 2;
-    align-self: end;
-  }
+.actions__list :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 .actions__why {
   flex: 1 1 100%;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.actions__read {
-  font-size: var(--text-sm);
-}
-
-.actions__read-label {
-  display: block;
-  font-weight: 600;
-}
-
-.actions__heading {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.actions__none {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.actions__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  order: 99;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 </style>

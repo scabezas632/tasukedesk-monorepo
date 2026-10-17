@@ -75,7 +75,7 @@ export class AddInternalNote {
         // ADR-0018, ADR-0051: a ticket without a product is worked by any agent with a team; nobody else knows it exists.
         if (!this.access.canWorkTriage(command.actor)) return Err(new TicketNotFoundError());
       } else {
-        const viewer = this.access.viewerOf(command.actor, ticket);
+        const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
         if (viewer.isNone()) return Err(new TicketNotFoundError());
         if (viewer.unwrap() !== 'AGENT') return Err(new NoteNotAllowedError());
       }

@@ -45,11 +45,8 @@ export function createLookup(directory: Directory) {
     agent: (id: MaybeId) => find(directory.agents, id),
     agentName: (id: MaybeId) => find(directory.agents, id)?.displayName,
     companyName: (id: MaybeId) => find(directory.companies, id)?.name,
-    /** The agents who can be given a ticket of this team: its members, as long as they are active. The API decides the rest (a supervisor to reassign, for instance). */
-    assignableAgents: (teamId: MaybeId): ProductAgent[] => {
-      const team = find(directory.teams, teamId);
-      return team === undefined ? [] : directory.agents.filter((agent) => agent.active && team.memberIds.includes(agent.id));
-    },
+    /** The active agents of the product by name (ADR-0063 §3: any of them can be given a ticket of the product, whatever their team). The API decides the rest. */
+    activeAgents: (): ProductAgent[] => directory.agents.filter((agent) => agent.active).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     /** Every company of the registry by name (case and accents ignored), for choosing one. */
     companies: (): Company[] => sortedCompanies(directory.companies),
     activeTopics: (): Topic[] => byName(directory.topics.filter((topic) => !topic.archived)),

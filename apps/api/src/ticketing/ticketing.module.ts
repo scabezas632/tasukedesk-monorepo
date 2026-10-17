@@ -49,6 +49,7 @@ import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { RecordReplyDeliveryReport } from './application/record-reply-delivery-report.js';
 import { ResendReply } from './application/resend-reply.js';
 import type { AgentDirectory } from './application/ports/agent.directory.js';
+import type { ProductAgentDirectory } from './application/ports/product-agent.directory.js';
 import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
@@ -66,7 +67,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
-import { PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -87,6 +88,8 @@ import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 import { TicketSlaReadout } from './application/ticket-sla-readout.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
+import { UNASSIGN_DEACTIVATED_AGENT_TASKS, UnassignDeactivatedAgentTickets } from './application/unassign-deactivated-agent-tickets.js';
+import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
 import { RecomputeSlaDueFollowUpTaskHandler, RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
 import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
@@ -168,6 +171,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
+    @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
     @Inject(NoteSlaNotice) private readonly slaNotice: NoteSlaNotice,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
@@ -190,6 +194,10 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.events.register(new SlaConfiguredHandler(this.scheduler));
     this.tasks.register(new RecomputeSlaDueTaskHandler(this.slaRecompute, this.clock));
     this.tasks.register(new RecomputeSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
+    // ADR-0065: a deactivated agent's tickets are unassigned in the background, per agent, by the system.
+    this.events.register(new AgentDeactivatedWorkScheduler('ticketing-deactivated-agent-unassignment', UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler));
+    this.tasks.register(new DeactivatedAgentTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.unassignDeactivated, this.clock));
+    this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.
     this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
     this.readiness.register(this.storeReadiness);
@@ -279,6 +287,12 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
       inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SlaNoticeTasks],
     },
     {
+      provide: UnassignDeactivatedAgentTickets,
+      useFactory: (tickets: TicketRepository, agents: ProductAgentDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new UnassignDeactivatedAgentTickets({ tickets, agents, unitOfWork, contexts, logger: new NestAppLogger(UnassignDeactivatedAgentTickets.name) }),
+      inject: [TICKET_REPOSITORY, AGENT_PRODUCT_ACCESS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: NoteSlaNotice,
       useFactory: (tickets: TicketRepository, terms: SlaTermsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new NoteSlaNotice({ tickets, terms, unitOfWork, contexts }),
       inject: [TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
@@ -360,9 +374,10 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: AssignTicket,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, teams: TeamDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      // ADR-0063 §3: whether the assignee is an active agent of the product is identity's to answer, through the adapter products already asks (`AgentProductAccessQuery`).
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, agents: ProductAgentDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new AssignTicket(tickets, statuses, agents, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, AGENT_PRODUCT_ACCESS, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: ChangeTicketSubject,

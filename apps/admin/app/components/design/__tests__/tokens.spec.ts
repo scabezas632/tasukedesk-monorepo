@@ -11,6 +11,11 @@ describe('the scales of the component catalog', () => {
     expect(names.filter((name) => scaleOf(name) === 'other')).toEqual([]);
   });
 
+  it('draws no graph paper: the work area is a plain canvas, and sections and tables separate themselves with surfaces and lines', () => {
+    expect(declaredTokenNames(css).filter((name) => name.startsWith('--paper'))).toEqual([]);
+    expect(scaleOf('--paper-grid')).toBe('other');
+  });
+
   it('sends a name of an unknown family to other', () => {
     expect(scaleOf('--chip-radius')).toBe('other');
   });
@@ -20,7 +25,7 @@ describe('the scales of the component catalog', () => {
     expect(scaleOf('--color-rail')).toBe('color');
     expect(scaleOf('--note-bg')).toBe('color');
     expect(scaleOf('--seal-solved')).toBe('triage');
-    expect(scaleOf('--paper-grid')).toBe('color');
+    expect(scaleOf('--color-ground')).toBe('color');
     expect(scaleOf('--hatch')).toBe('color');
   });
 });

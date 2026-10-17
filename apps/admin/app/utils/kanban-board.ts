@@ -13,8 +13,8 @@ export type ColumnList<T extends { readonly id: string }> = ReturnType<typeof cr
 export interface KanbanBoardOptions<T> {
   /** The statuses of the product (the directory); read every time, so the board follows a directory that changes. */
   readonly statuses: () => readonly Status[];
-  /** The category filter of the table: only its columns. */
-  readonly category: StatusCategory | undefined;
+  /** The category filter of the table (one category or several): only their columns. */
+  readonly categories: readonly StatusCategory[] | undefined;
   readonly fetchPage: (statusId: string, cursor?: string) => Promise<Page<T>>;
   readonly fetchCounts: (statusIds: readonly string[]) => Promise<readonly TicketStatusCount[]>;
 }
@@ -38,7 +38,7 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
   let generation = 0;
 
   const open = (): OpenColumns => state.open;
-  const columns = computed(() => boardColumns(options.statuses(), { category: options.category, counts: state.counts, open: open() }));
+  const columns = computed(() => boardColumns(options.statuses(), { categories: options.categories, counts: state.counts, open: open() }));
 
   /** Starts the list of every open column that has none yet, and returns their first loads. */
   function sync(): Promise<void>[] {
@@ -54,7 +54,7 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
   }
 
   async function readCounts(): Promise<void> {
-    const ids = countedStatusIds(options.statuses(), { category: options.category, open: open() });
+    const ids = countedStatusIds(options.statuses(), { categories: options.categories, open: open() });
     const mine = ++generation;
     if (ids.length === 0) return;
     const chunks: string[][] = [];

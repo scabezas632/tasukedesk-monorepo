@@ -21,6 +21,7 @@ export const TICKET_THREAD_EVENT_TYPES: readonly string[] = [
   'escalations.escalation-redirected',
   'escalations.escalation-resolved',
   'escalations.escalation-returned',
+  'escalations.escalation-released',
   'escalations.note-added',
 ];
 

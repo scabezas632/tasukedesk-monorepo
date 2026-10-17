@@ -1,0 +1,298 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue';
+import type { AgentTicketView, ProductAgent } from '@tasuke/sdk';
+import type { Lookup } from '../../utils/directory';
+import { cellText } from '../../utils/directory';
+import { refusalMessageKey } from '../../utils/transitions';
+import type { Move, MoveRefusal } from '../../utils/transitions';
+import { PRIORITIES } from '../../utils/ticket-query';
+import type { PriorityName } from '../../utils/ticket-query';
+import type { capabilitiesOf } from '../../utils/ticket-capabilities';
+import UiSelect from '../ui/UiSelect.vue';
+
+/**
+ * The facts of an open ticket, each once, as label and value rows in its header: Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control, changed in
+ * place (`triage`: topic, priority and assignee, ADR-0063; `transition`: the status, along the workflow); one they may not is text. The team is always text. The API decides: a move it
+ * refused stays in the status select, disabled, with the reason in words under it, and a select snaps back to what the ticket says until the ticket changes. It does not talk to the API.
+ */
+const props = defineProps<{
+  ticket: AgentTicketView;
+  lookup: Lookup;
+  capabilities: ReturnType<typeof capabilitiesOf>;
+  /** The name of the ticket's current status: the first choice of the status select. */
+  statusName: string;
+  /** The signed-in agent, marked as themselves among the assignees. */
+  meId: string;
+  moves: readonly Move[];
+  /** Moves the API refused, by status id, with the code and reason of the refusal. */
+  blocked: Readonly<Record<string, MoveRefusal>>;
+  /** Who the ticket can be given to (`assignTargets`): an inactive one is the current assignee, shown and not offered. */
+  assignTargets: readonly ProductAgent[];
+  busy: boolean;
+}>();
+const emit = defineEmits<{
+  /** Opens the choice of the topic (the dialog of the hierarchy, ADR-0042). */
+  'change-topic': [];
+  'change-priority': [priority: PriorityName];
+  /** `null` takes the ticket away from who has it (ADR-0063 §3). */
+  assign: [agentId: string | null];
+  transition: [statusId: string];
+}>();
+const { t, te } = useI18n();
+const topicLabelId = useId();
+const topicValueId = useId();
+const refusedId = useId();
+
+/** ADR-0042: the whole path of the topic («Aplicación Mobile › Problema de Login»). */
+const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPath(props.ticket.topicId)?.join(t('common.pathSeparator')), t('inbox.row.noTopic')));
+const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
+const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
+const priorityOptions = computed(() => PRIORITIES.map((value) => ({ value, label: t(`tickets.priority.${value}`) })));
+
+/** «Sin asignar» is the empty value of the assignee select. */
+const UNASSIGNED = '';
+const assigneeOptions = computed(() => [
+  { value: UNASSIGNED, label: t('inbox.row.unassigned') },
+  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active })),
+]);
+function pickAssignee(value: string): void {
+  if (value === (props.ticket.assigneeId ?? UNASSIGNED)) return;
+  emit('assign', value === UNASSIGNED ? null : value);
+}
+
+/** The status is a select only when it can move somewhere: the current status first, then the moves; a move the API refused is shown and not offered, and why is said under the select. */
+const movable = computed(() => props.capabilities.transition && props.moves.length > 0);
+const statusOptions = computed(() => [
+  { value: props.ticket.statusId, label: props.statusName },
+  ...props.moves
+    .filter((move) => move.statusId !== props.ticket.statusId)
+    .map((move) => (props.blocked[move.statusId] === undefined ? { value: move.statusId, label: move.name } : { value: move.statusId, label: t('tickets.actions.moveRefused', { status: move.name }), disabled: true })),
+]);
+/** The words of a refused move follow the reason the API gave (the validator that refused it, ADR-0064 §4), never the category of the target nor the escalations known here. */
+const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
+const refusedMoves = computed(() => props.moves.flatMap((move) => {
+  const refusal = props.blocked[move.statusId];
+  return refusal === undefined ? [] : [{ move, reason: reasonOf(refusal) }];
+}));
+function pickStatus(value: string): void {
+  if (value === props.ticket.statusId || props.blocked[value] !== undefined) return;
+  emit('transition', value);
+}
+</script>
+
+<template>
+  <div
+    class="fields"
+    data-part="fields"
+  >
+    <div class="fields__row">
+      <span
+        :id="topicLabelId"
+        class="fields__label"
+      >{{ t('tickets.detail.topic') }}</span>
+      <!-- The topic is a tree (ADR-0042): its choice is the dialog of the hierarchy, opened from a button that reads like a select and is named by the label and the topic. -->
+      <button
+        v-if="capabilities.triage"
+        type="button"
+        class="fields__picker"
+        data-part="change-topic"
+        aria-haspopup="dialog"
+        :aria-labelledby="`${topicLabelId} ${topicValueId}`"
+        :disabled="busy || undefined"
+        @click="emit('change-topic')"
+      >
+        <span
+          :id="topicValueId"
+          data-part="topic"
+        >{{ topic }}</span>
+      </button>
+      <span
+        v-else
+        class="fields__value"
+        data-part="topic"
+      >{{ topic }}</span>
+    </div>
+
+    <div class="fields__row">
+      <span class="fields__label">{{ t('tickets.detail.team') }}</span>
+      <span
+        class="fields__value"
+        data-part="team"
+      >{{ team }}</span>
+    </div>
+
+    <div class="fields__row">
+      <UiSelect
+        v-if="capabilities.triage"
+        id="ticket-priority"
+        :label="t('tickets.actions.priority')"
+        :model-value="ticket.priority"
+        :options="priorityOptions"
+        :disabled="busy"
+        compact
+        controlled
+        @update:model-value="emit('change-priority', $event as PriorityName)"
+      />
+      <template v-else>
+        <span class="fields__label">{{ t('tickets.actions.priority') }}</span>
+        <span
+          class="fields__value"
+          data-part="priority"
+        >{{ t(`tickets.priority.${ticket.priority}`) }}</span>
+      </template>
+    </div>
+
+    <div class="fields__row">
+      <UiSelect
+        v-if="capabilities.triage"
+        id="ticket-assignee"
+        :label="t('tickets.actions.assignee')"
+        :model-value="ticket.assigneeId ?? UNASSIGNED"
+        :options="assigneeOptions"
+        :disabled="busy"
+        compact
+        controlled
+        @update:model-value="pickAssignee"
+      />
+      <template v-else>
+        <span class="fields__label">{{ t('tickets.actions.assignee') }}</span>
+        <span
+          class="fields__value"
+          data-part="assignee"
+        >{{ assignee }}</span>
+      </template>
+    </div>
+
+    <div class="fields__row">
+      <UiSelect
+        v-if="movable"
+        id="ticket-status"
+        :label="t('tickets.actions.status')"
+        :model-value="ticket.statusId"
+        :options="statusOptions"
+        :disabled="busy"
+        :described-by="refusedMoves.length === 0 ? undefined : refusedId"
+        compact
+        controlled
+        @update:model-value="pickStatus"
+      />
+      <template v-else>
+        <span class="fields__label">{{ t('tickets.actions.status') }}</span>
+        <span
+          class="fields__value"
+          data-part="status-text"
+        >{{ statusName }}</span>
+      </template>
+    </div>
+    <p
+      v-if="capabilities.transition && moves.length === 0"
+      class="fields__note"
+    >
+      {{ t('tickets.actions.noMoves') }}
+    </p>
+    <ul
+      v-if="movable && refusedMoves.length > 0"
+      :id="refusedId"
+      class="fields__note fields__refused"
+      data-part="refused-moves"
+    >
+      <li
+        v-for="{ move, reason } in refusedMoves"
+        :key="move.statusId"
+      >
+        <span class="fields__refused-name">{{ move.name }}</span>
+        {{ reason }}
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+/*
+ * Label and value rows: one column of labels as wide as the longest, one of values. Each row and each UiSelect lend their label and control to the grid, so a select and a text line up
+ * the same way, at 390 px and in the side pane alike. A note (a refused move, no way out) sits under the value it speaks of.
+ */
+.fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.fields__row,
+.fields__row :deep(.field) {
+  display: contents;
+}
+
+.fields__label,
+.fields__row :deep(.field__label) {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-ink-muted);
+}
+
+.fields__value {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
+}
+
+/* A select keeps the width of its longest option, never wider than its column. */
+.fields__row :deep(.field__control) {
+  justify-self: start;
+  max-width: 100%;
+}
+
+/* The topic opens a dialog, but it reads like the selects beside it: the same border, height, chevron and type (assets/css/base.css). */
+.fields__picker {
+  justify-self: start;
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: 0 1.75rem 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  background: var(--color-surface) var(--chevron-down) no-repeat right 0.5rem center / 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.fields__picker:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fields__note {
+  grid-column: 2;
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+/* A refused move is hatched, as a blocked button was: the reason in words, beside the name of the move. */
+.fields__refused {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink);
+}
+
+.fields__refused li {
+  padding: var(--space-1) var(--space-2);
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.fields__refused-name {
+  font-weight: 600;
+}
+</style>

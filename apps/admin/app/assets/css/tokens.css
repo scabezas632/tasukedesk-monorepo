@@ -1,5 +1,5 @@
 /*
- * Design tokens of the admin panel. The world: a working planner. An indigo rail, white work surfaces on faint graph paper, slate ink.
+ * Design tokens of the admin panel. The world: a working planner. An indigo rail, white work surfaces with 1 px edges on a calm neutral canvas, slate ink.
  * Priority is a strip of flat washi tape and status is a round hanko seal: both families are reserved for what they mean and are never a button or an ornament.
  * Action color is indigo. Vermilion (the hanko red) is used for the solved seal and for nothing else.
  */
@@ -14,7 +14,7 @@
   --color-rail-edge: rgb(255 255 255 / 0.35); /* the edge of a control on the rail */
   --color-rail-edge-current: #ff7d61; /* the coral inset edge of the page you are on */
   --color-focus-on-rail: #ffffff; /* the focus ring where the ground is navy: the action navy would vanish */
-  --color-ground: #fbfbfd; /* graph paper: the page of the planner */
+  --color-ground: #f3f4f7; /* the canvas: the plain page under the work surfaces, a step darker than them so a section, a table or a card reads as its own block */
   --color-surface: #ffffff;
   --color-surface-sunken: #f4f5f9;
   --color-selected: #e8eefb; /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
@@ -28,14 +28,6 @@
   --brand-coral: #ff7d61;
   --brand-amber: #fbbf24;
   --brand-blue: #3b82f6;
-
-  /* Graph paper: 20 px squares, faint enough that a row of text never fights them */
-  --paper-ground: #fbfbfd;
-  --paper-line: #eef0f5;
-  --paper-size: 1.25rem;
-  --paper-grid:
-    linear-gradient(var(--paper-line) 1px, transparent 1px) 0 0 / var(--paper-size) var(--paper-size),
-    linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) 0 0 / var(--paper-size) var(--paper-size), var(--paper-ground);
 
   /* Action: indigo, only on what can be pressed */
   --color-action: #1e3a8a;
@@ -55,7 +47,7 @@
   --triage-low: #c7ddfd;
   --triage-low-ink: #1e3a8a;
 
-  /* Status seals (hanko), one per status category. The seal is ink on paper: a ring, a tint and a kanji in one color, 3:1 or more on white (graphic) and 4.5:1 or more on white, the paper, the selected row and the sunken surface for the word beside it (tests: contrast.spec.ts).
+  /* Status seals (hanko), one per status category. The seal is ink on paper: a ring, a tint and a kanji in one color, 3:1 or more on white (graphic) and 4.5:1 or more on white, the canvas, the selected row and the sunken surface for the word beside it (tests: contrast.spec.ts).
      Solved is vermilion, the red of the stamp, and no other part of the panel uses it. */
   --seal-new: #1d4fd8;
   --seal-open: #1e3a8a;

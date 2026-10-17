@@ -7,6 +7,15 @@ import type { Workspace } from './support/seed';
 const row = (page: Page, number: string) => page.getByRole('row').filter({ hasText: number });
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
 
+/** Checks the options of one multi-value filter of the bar (its button opens a group of checkboxes), then closes it with Escape. */
+async function pickFilter(page: Page, id: 'status' | 'assignee' | 'priority' | 'topic' | 'team', ...options: string[]): Promise<void> {
+  const filter = page.locator(`#filter-${id}`);
+  await filter.locator('[data-part="multi-select-trigger"]').click();
+  for (const option of options) await filter.getByRole('group').getByLabel(option, { exact: true }).check();
+  await page.keyboard.press('Escape');
+  await expect(filter.getByRole('group')).toHaveCount(0);
+}
+
 /** The SLA of the world's product off: the triage order is then priority and the longest wait (ADR-0058 §4: tickets without a clock keep that order), whatever the hour. */
 async function withoutSla(world: Workspace): Promise<void> {
   const sla = await world.asAgent.productsSla(world.productId);
@@ -134,7 +143,7 @@ test.describe('the inbox', () => {
     await expect(row(page, low.number)).toBeVisible();
 
     await test.step('a priority filter leaves only that priority and is written in the address', async () => {
-      await page.getByLabel(message('inbox.filters.priority'), { exact: true }).selectOption('URGENT');
+      await pickFilter(page, 'priority', message('tickets.priority.URGENT'));
       await expect(row(page, urgent.number)).toBeVisible();
       await expect(row(page, normal.number)).toHaveCount(0);
       await expect(page).toHaveURL(/priority=URGENT/);
@@ -147,7 +156,7 @@ test.describe('the inbox', () => {
     });
 
     await test.step('with nothing left to show it says so and offers to clear the filters', async () => {
-      await page.getByLabel(message('inbox.filters.topic'), { exact: true }).selectOption({ label: 'Acceso' });
+      await pickFilter(page, 'topic', 'Acceso');
       await expect(page.getByText(message('inbox.noResults.title'))).toBeVisible();
       await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-searching.webp');
       await page.locator('.state').getByRole('button', { name: message('inbox.filters.clear') }).click();
@@ -158,7 +167,7 @@ test.describe('the inbox', () => {
     await test.step('a topic filter can bring its subtopics in, and says so in the address', async () => {
       const onLogin = await world.openTicket({ body: 'No puedo iniciar sesión con mi clave nueva', topicId: world.topics.login });
       await page.getByRole('button', { name: message('inbox.refresh') }).click();
-      await page.getByLabel(message('inbox.filters.topic'), { exact: true }).selectOption({ label: 'Acceso' });
+      await pickFilter(page, 'topic', 'Acceso');
       await expect(row(page, normal.number)).toBeVisible();
       await expect(row(page, onLogin.number)).toHaveCount(0);
       await page.getByLabel(message('inbox.filters.subtopics')).check();
@@ -174,6 +183,34 @@ test.describe('the inbox', () => {
       await page.getByRole('button', { name: message('inbox.filters.search') }).click();
       await expect(row(page, normal.number)).toBeVisible();
       await expect(row(page, urgent.number)).toHaveCount(0);
+    });
+  });
+
+  test('combines several values of a filter: two priorities list the tickets of either, and the address keeps both @critical', async ({ page }) => {
+    const { world, urgent, normal, low } = await worldWithThreeTickets();
+    await signIn(page, world.agent);
+    await expect(row(page, normal.number)).toBeVisible();
+
+    await test.step('urgent and low leave out the normal ticket', async () => {
+      await pickFilter(page, 'priority', message('tickets.priority.URGENT'), message('tickets.priority.LOW'));
+      await expect(row(page, urgent.number)).toBeVisible();
+      await expect(row(page, low.number)).toBeVisible();
+      await expect(row(page, normal.number)).toHaveCount(0);
+      await expect(page).toHaveURL(/priority=URGENT&priority=LOW/);
+      await expect(page.locator('[data-part="chip"]')).toHaveText([
+        `${message('inbox.filters.priority')}: ${message('tickets.priority.URGENT')}`,
+        `${message('inbox.filters.priority')}: ${message('tickets.priority.LOW')}`,
+      ]);
+    });
+
+    await test.step('the address alone brings both back, and a chip takes one value off', async () => {
+      await page.reload();
+      await expect(row(page, low.number)).toBeVisible();
+      await expect(row(page, normal.number)).toHaveCount(0);
+      await page.getByRole('button', { name: message('inbox.filters.remove', { filter: `${message('inbox.filters.priority')}: ${message('tickets.priority.LOW')}` }) }).click();
+      await expect(row(page, low.number)).toHaveCount(0);
+      await expect(row(page, urgent.number)).toBeVisible();
+      await expect(page).not.toHaveURL(/priority=LOW/);
     });
   });
 

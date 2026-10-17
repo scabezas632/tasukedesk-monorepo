@@ -228,7 +228,8 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
         () => ok('tickets.toast.subjectChanged'),
         () => true, // the editor shows the reason next to the draft it keeps (`state.failure`), not a toast that would leave the draft without an explanation
       ),
-    assign: (agentId: string) => change((id) => send(id, 'assignee', 'PUT', { agentId }), () => ok('tickets.toast.assigned')),
+    /** `null` takes the ticket away from who has it (ADR-0063 §3). */
+    assign: (agentId: string | null) => change((id) => send(id, 'assignee', 'PUT', { agentId }), () => ok(agentId === null ? 'tickets.toast.unassigned' : 'tickets.toast.assigned')),
     transition: (statusId: string, statusName: string) =>
       change(
         (id) => send(id, 'transitions', 'POST', { statusId }),

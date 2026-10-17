@@ -1,6 +1,6 @@
 ---
 name: Tasuke Desk admin panel
-description: The help desk's working planner. Washi tape for priority, hanko seals for status, on graph paper.
+description: The help desk's working planner. Washi tape for priority, hanko seals for status, white surfaces on a calm canvas.
 colors:
   rail: "#1e3a8a"
   rail-ink: "#ffffff"
@@ -10,8 +10,7 @@ colors:
   action-hover: "#172e6e"
   action-ink: "#ffffff"
   focus: "#1e3a8a"
-  ground: "#fbfbfd"
-  paper-line: "#eef0f5"
+  ground: "#f3f4f7"
   surface: "#ffffff"
   surface-sunken: "#f4f5f9"
   selected: "#e8eefb"
@@ -212,15 +211,15 @@ components:
 
 **Creative North Star: "Agenda y sellos hanko"**
 
-The panel is the team's working planner. The work area is a page of faint 20 px graph paper. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.
+The panel is the team's working planner. The work area is a plain, calm canvas, and every section, table and card on it is a white surface with a 1 px line. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.
 
-The shell is a committed indigo rail with white work surfaces, slate ink and graph paper. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.
+The shell is a committed indigo rail with white work surfaces on a neutral canvas, and slate ink. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.
 
 Private content, refusals and differences are told apart by pattern and words, never by colour alone. Motion has one signature, the hanko re-stamp. Everything else is short opacity/translate for panes and toasts.
 
 **Key Characteristics:**
 - A 200 px indigo rail (torii mark, product switcher, views, role sections). The current page has a coral inset edge. Below 64rem the rail becomes an indigo top bar with a drawer.
-- Graph paper (`#eef0f5` lines every 1.25rem on `#fbfbfd`) under the work area. Rows, cards and panes on it are white.
+- A plain canvas (`#f3f4f7`) under the work area, with no pattern. Sections, tables, rows, cards and panes on it are white, edged by a 1 px line.
 - Washi tape with zig-zag cut ends, used only for priority. A round hanko with a kanji, used only for status.
 - Three faces with fixed territories: M PLUS Rounded 1c heavy for titles, Zen Kaku Gothic New for the interface, Klee One for the date line and seal kanji only.
 - Hatch plus a sentence for every refused, blocked, absent or failed state.
@@ -236,7 +235,7 @@ Indigo shell and action, a neutral cool page, and four reserved colour families:
 - **Coral Edge** (rail-edge-current): the 3 px inset leading edge of the current rail item. It is the only coral in the shell.
 
 ### Secondary: the priority tape ramp (priority only)
-One scale from solid to light. Alpha is 0.92, so the grid shows through. The ink stays ≥4.5:1 composited over white, ground, selected and sunken.
+One scale from solid to light. Alpha is 0.92, so the tape reads as laid on the surface. The ink stays ≥4.5:1 composited over white, ground, selected and sunken.
 - **URG Vermilion Tape** (triage-urgent, white ink): solid, 4.6:1.
 - **ALTA Light Coral Tape** (triage-high, ink triage-high-ink): 7.7:1.
 - **NORM Light Amber Tape** (triage-normal, ink triage-normal-ink): 8.3:1.
@@ -251,7 +250,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
 ### Neutral
-- **Graph Paper** (ground + paper-line): the page under the work area (`.paper`, `--paper-grid`).
+- **Canvas** (ground): the plain page under the work area (`.canvas`, the shell's work area, the conversation of a ticket). It is a step darker than the surface so each white block reads on its own; it never carries a pattern.
 - **Surface White** (surface): rows, cards, panes, dialogs, controls.
 - **Sunken** (surface-sunken): table heads, chips, quiet hovers.
 - **Selected Wash** (selected): the open ticket's row. It is a wash and nothing else.
@@ -285,7 +284,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Title** (800, 1.0625rem): section, dialog and h2 titles. h1–h3 use `text-wrap: balance`.
 - **Body** (400, 0.9375rem, 1.5): all running text, tabular figures app-wide. Message and note bodies are capped at 70ch.
 - **Label** (600, 0.8125rem): field labels, the seal word, chips, compact selects.
-- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, `dt` facts in the ticket header, and the PÚBLICO visibility tag.
+- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, the fact labels of the ticket header, and the PÚBLICO visibility tag.
 - **Tape code** (M PLUS 800, 0.75rem; the wait in 700 at 0.85 opacity): URG / ALTA / NORM / BAJA plus the wait, with tabular lining figures. It is 0.8125rem in the ticket header.
 
 ### Named Rules
@@ -295,6 +294,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 - **Shell:** a grid of `--rail-width` (12.5rem) plus the work area. At ≤63.99rem the rail becomes a sticky 3.5rem indigo top bar with a menu button and a drawer that slides on `--motion-pane`.
 - **Inbox + detail:** at ≥80rem the detail pane (`--detail-width`, 28.75rem) sits beside the list. Below that, the detail replaces the list (phone: list full screen, then detail full screen with back, `j`/`k` and swipe to next).
+- **Ticket detail:** a top bar, the header, then the conversation; no band of actions between them. The bar holds the way back (narrow screens), «Derivar» (secondary) and «Más acciones» (`UiMenu`, `⋯`, only when it holds something: «Descartar…», «Restaurar ticket»), then ▲ ▼ and the close X (wide screens). Below 30rem the way back shows its arrow only and keeps its words for screen readers, so the bar stays one row at 390 px. A disabled «Derivar» says why on a muted line under the bar. The header keeps each fact once (`TicketFields`): label and value rows (label caps in a column as wide as the longest, values lined up) for Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control in place (compact selects; the topic is a select-looking button that opens the topic dialog); one they may not is text. A refused move is listed hatched under the status select.
 - **Rows:** `--row-height` 2.75rem one-line rows in a fixed-layout table. Columns are tape (`--band-width` 5rem), ticket (number + subject, then the excerpt muted; the column that gives way with an ellipsis), Cliente ("Company · contact", 15rem), Estado (seal + word, 12rem) and Asignado (7rem).
 - **Container queries drop columns, not breakpoints.** The page's `queue` container decides. At ≤62rem the client narrows to 10rem, the seal to 10.5rem, and the muted contact goes. At ≤40rem the client column goes. At ≤30rem the assignee goes. Order is always contact → company → assignee. The filter bar is its own container: at ≤44rem the search takes the row.
 - **Phone (≤47.99rem):** each ticket is a three-line block (tape | seal; number + subject clamped to two lines; company · contact | assignee). The table head is kept for assistive technology only. Configuration tables reflow into labelled blocks.
@@ -303,7 +303,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 ## Elevation & Depth
 
-The world is flat paper. Depth comes from tonal layers (graph-paper ground → white surface → sunken head) and 1 px lines. Exactly one shadow exists, and it is only for layers that float above the page.
+The world is flat paper. Depth comes from tonal layers (canvas → white surface → sunken head) and 1 px lines. Exactly one shadow exists, and it is only for layers that float above the page.
 
 ### Shadow Vocabulary
 - **Pop** (`box-shadow: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)`): dialog, menu, product switcher, toasts, the login card.
@@ -312,6 +312,8 @@ Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surf
 
 ### Named Rules
 **The Pop-Only Rule.** Rows, cards and panes on the page carry no shadow. A selected row is a wash. Keyboard focus is the ring. Neither is a lift.
+
+**The Plain Canvas Rule.** The ground under the work area is one flat neutral colour (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. A section, table or card is a white surface (`--color-surface`) with a 1 px `--color-line` edge and `--radius-md` corners (`.cfg-card` for a configuration section that is not a table; the inbox list, full width, takes a line above and below instead). A table has a sunken head row (`--color-surface-sunken`), a 1 px line between rows and the sunken wash on the row under the pointer; no zebra stripes.
 
 ## Shapes
 
@@ -329,11 +331,12 @@ Gently rounded controls (10px `--radius-md`) for buttons, inputs, dialogs, rail 
 - **rail:** full-width, white on the rail.
 - **blocked:** a move the API refused. It has the hatch over blocked-bg, a dashed control edge, and the reason as a sentence under the label. It is not pressable. Disabled is 0.6 opacity. Busy is `aria-busy`.
 
-### Inputs / Fields (`UiInput`, `UiSelect`, `UiCheckbox`, `UiFieldHelp`)
+### Inputs / Fields (`UiInput`, `UiSelect`, `UiMultiSelect`, `UiCheckbox`, `UiFieldHelp`)
 - **Input:** label above (0.8125rem, 600), white, 1 px control edge, 10px radius, 44 px min-height. Hint in muted ink.
 - **Error:** a 2 px edge, the hatch behind the text, and a 600-weight sentence. Never colour alone.
 - **Select:** always a native `<select>` with `appearance: none`. It uses the icon set's chevron drawn as `--chevron-down` (`--chevron-down-on-rail` on the rail), 2.25rem high, 6px radius, and `field-sizing: content`.
 - **Help:** `UiFieldHelp` is a click/keyboard toggletip beside the label. It never opens on hover.
+- **Multi-select:** `UiMultiSelect` picks several values of one list (the inbox filters). Its button looks like a select (same height, edge, radius and chevron) and says what it filters and what is chosen: the short name, `Name: value` for one, `Name (n)` for several. It opens a white floating group of `UiCheckbox` rows with Pop, named in full, at least 14rem wide and scrolling past 18rem, with a «Quitar selección» row under a line when something is chosen. It is a `UiMenu`: arrows/Home/End move, Space checks, Escape closes and returns the focus, a press outside closes. A group of checkboxes, never a listbox. Every chosen value is also a removable chip.
 
 ### Chips (`UiChip`)
 - **Style:** sunken background, 1 px line edge, 6px radius, 1.75rem high, 0.8125rem text.

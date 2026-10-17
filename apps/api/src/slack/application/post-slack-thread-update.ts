@@ -7,7 +7,7 @@ import type { SlackChannelBindings } from './ports/slack-channels.js';
 import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
-const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED']);
+const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
 
 /** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
 const CLOCK_SKEW_MS = 5_000;

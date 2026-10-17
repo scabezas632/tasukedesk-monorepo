@@ -248,6 +248,17 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       nothingWritten();
     });
 
+    // ADR-0063 §7: the current assignee of another team of the product splits like the owner team, and only while they have the ticket.
+    it('lets the current assignee of another team of the product split, and tells them the ticket does not exist once it is on somebody else', async () => {
+      const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
+      await putOriginal({ assigneeId: ADA });
+      expectErr(await run(grace), TicketNotFoundError);
+      await putOriginal({ assigneeId: GRACE });
+      expect(expectOk(await run(grace)).created).toBe(true);
+      await putOriginal({ assigneeId: null });
+      expectErr(await run(grace, question.id), TicketNotFoundError);
+    });
+
     it('tells the customer who owns the ticket that splitting is not theirs: they know it exists, so this is a refusal, not "not found"', async () => {
       expectErr(await run(customer), SplitNotAllowedError);
       nothingWritten();

@@ -16,7 +16,7 @@ import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
-import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketAccessPolicy, TicketReader } from './ticket-access.policy.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
@@ -91,6 +91,13 @@ export interface AgentTicketView {
   /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
   readonly escalationAccess?: true;
   /**
+   * Present (true) only for an agent of the product who reads the ticket without working it (ADR-0063 §1: outside its owner team, below `SUPERVISOR`, and not reached
+   * through an escalation): they change its topic, priority and assignee, and nothing else.
+   */
+  readonly productAccess?: true;
+  /** Present (true) only for the current assignee who works the ticket only as such (ADR-0063 §7), in place of `productAccess`: notes, attachments, transitions, splits. */
+  readonly assigneeAccess?: true;
+  /**
    * ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. With the policy they kept
    * (ADR-0060 §8.6), for clocks that know it.
    */
@@ -161,14 +168,22 @@ export class GetTicket {
       return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
     }
     const view = await this.agentView(ticket);
-    return Ok(viewer.unwrap() === 'SPECIALIST' ? { ...view, escalationAccess: true } : view);
+    const reader = viewer.unwrap();
+    // ADR-0063 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
+    const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
+    if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true });
+    if (reader !== 'PRODUCT_AGENT') return Ok(view);
+    return Ok(assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true });
   }
 
-  /** Who reads the ticket: `viewerOf`, and only when it says nobody, a member of a team an escalation of the ticket passed through (ADR-0055 §6). */
-  private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<'CONTACT' | 'AGENT' | 'SPECIALIST'>> {
+  /**
+   * Who reads the ticket (`readerOf`): whoever `viewerOf` lets work it; else a member of a team an escalation of the ticket passed through (ADR-0055 §6), asked only
+   * then; else any agent with a role in its product (ADR-0063 §1).
+   */
+  private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<TicketReader>> {
     const viewer = this.access.viewerOf(actor, ticket);
-    if (viewer.isSome() || actor.type !== 'AGENT' || this.escalatedTeams === undefined) return viewer;
-    return this.access.readerOf(actor, ticket, await this.escalatedTeams.teamsOf(ticket.id));
+    if (viewer.isSome() || !this.access.canRead(actor, ticket)) return viewer;
+    return this.access.readerOf(actor, ticket, this.escalatedTeams === undefined ? [] : await this.escalatedTeams.teamsOf(ticket.id));
   }
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */

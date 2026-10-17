@@ -80,12 +80,19 @@ describe('the ticket list', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('passes several values of a filter on to the API as the parameter repeated', async () => {
+    api.stub('GET', `/v1/tickets?productId=${PRODUCT}&assignee=me&assignee=unassigned&priority=HIGH&priority=URGENT&limit=30`, { status: 200, body: { items: [], nextCursor: null } });
+    const response = await send(jar, `/api/tickets?productId=${PRODUCT}&assignee=me&assignee=unassigned&priority=HIGH&priority=URGENT&limit=30`);
+    expect(response.status).toBe(200);
+    expect(callTo('GET', `/v1/tickets?productId=${PRODUCT}&assignee=me&assignee=unassigned&priority=HIGH&priority=URGENT&limit=30`)).toBeDefined();
+  });
+
   it('refuses a malformed query with VALIDATION_FAILED before it reaches the API', async () => {
     const response = await send(jar, '/api/tickets?priority=URGENTE&surprise=1');
     expect(response.status).toBe(422);
     const body = (await response.json()) as { data: { code: string; errors: { pointer: string }[] } };
     expect(body.data.code).toBe('VALIDATION_FAILED');
-    expect(body.data.errors.map((e) => e.pointer).sort()).toEqual(['/priority', '/surprise']);
+    expect(body.data.errors.map((e) => e.pointer).sort()).toEqual(['/priority/0', '/surprise']);
     expect(api.calls).toHaveLength(0);
   });
 

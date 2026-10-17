@@ -107,7 +107,7 @@ export class SplitTicket {
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const original = loaded.unwrap();
-    const viewer = this.access.viewerOf(command.actor, original);
+    const viewer = this.access.workerOf(command.actor, original); // ADR-0063 §7: its current assignee too
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new SplitNotAllowedError()); // who may add a note may split
     const { type } = original.ticketState;

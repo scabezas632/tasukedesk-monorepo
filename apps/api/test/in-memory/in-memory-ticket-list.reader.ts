@@ -57,17 +57,16 @@ export class InMemoryTicketListReader implements TicketListReader {
   constructor(private readonly tickets: InMemoryTicketRepository) {}
 
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
-    const [product, team] = [
-      criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId),
-      criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId),
-    ];
+    const product = criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId);
+    // A filter of several values lets through any of them; one value among them that is not an id makes the page nothing, like the store that would throw on it.
+    const teams = criteria.ownerTeamIds?.map((id) => canonicalUuid(id));
     const topics = criteria.topicIds?.map((id) => canonicalUuid(id));
     const status = criteria.statusId === undefined ? undefined : canonicalUuid(criteria.statusId);
     if (criteria.statusId !== undefined && status === undefined) return Promise.resolve([]); // not an id: nothing, like the store
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
-    const assignee = criteria.assignee === undefined || criteria.assignee === 'UNASSIGNED' ? criteria.assignee : canonicalUuid(criteria.assignee.agentId);
-    if ((criteria.productId !== undefined && product === undefined) || (criteria.ownerTeamId !== undefined && team === undefined) || (topics !== undefined && topics.some((id) => id === undefined)) || (assignee === undefined && criteria.assignee !== undefined)) return Promise.resolve([]);
+    const assignees = criteria.assignees?.map((assignee) => (assignee === 'UNASSIGNED' ? null : canonicalUuid(assignee.agentId)));
+    if ((criteria.productId !== undefined && product === undefined) || [teams, topics, assignees].some((values) => values?.some((id) => id === undefined) === true)) return Promise.resolve([]);
     const { after } = criteria;
     if (after !== undefined && canonicalUuid(after.id) === undefined) return Promise.resolve([]); // a cursor whose id is not an id answers nothing, like the store
     const sort = criteria.sort ?? 'newest';
@@ -105,12 +104,12 @@ export class InMemoryTicketListReader implements TicketListReader {
       .snapshots()
       .filter((s) => s.state.type === wanted && canSeeInScope(criteria.scope, s))
       .filter((s) => product === undefined || s.productId === product)
-      .filter((s) => team === undefined || s.ownerTeamId === team)
-      .filter((s) => criteria.statusCategory === undefined || placeOf(s)?.statusCategory === criteria.statusCategory)
+      .filter((s) => teams === undefined || (s.ownerTeamId !== null && teams.includes(s.ownerTeamId)))
+      .filter((s) => criteria.statusCategories === undefined || criteria.statusCategories.some((category) => placeOf(s)?.statusCategory === category))
       .filter((s) => status === undefined || placeOf(s)?.statusId === status)
-      .filter((s) => assignee === undefined || (assignee === 'UNASSIGNED' ? s.assigneeId === null : s.assigneeId === assignee))
+      .filter((s) => assignees === undefined || assignees.includes(s.assigneeId))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
-      .filter((s) => criteria.priority === undefined || s.priority === criteria.priority)
+      .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))
       .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
       .filter((s) => company === undefined || s.contact.companyId === company)
       .filter((s) => contact === undefined || s.contactId === contact)

@@ -48,10 +48,10 @@
     "INVALID_TICKET_QUERY": "Los filtros no son válidos. Límpialos e inténtalo de nuevo.",
     "NOTE_NOT_ALLOWED": "No puedes añadir notas a este ticket.",
     "INVALID_MESSAGE_DATA": "El texto no es válido: no puede estar vacío ni pasar de 20.000 caracteres.",
-    "PRIORITY_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket puede cambiar su prioridad.",
+    "PRIORITY_CHANGE_NOT_ALLOWED": "Solo un agente del producto del ticket puede cambiar su prioridad.",
     "SUBJECT_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket puede cambiar su asunto.",
-    "ASSIGNMENT_NOT_ALLOWED": "No puedes asignar este ticket a esa persona. Reasignar a otra persona requiere ser supervisor.",
-    "ASSIGNEE_NOT_IN_TEAM": "Esa persona no pertenece al equipo dueño del ticket.",
+    "ASSIGNMENT_NOT_ALLOWED": "Solo un agente del producto del ticket puede cambiar a quién está asignado.",
+    "ASSIGNEE_NOT_IN_PRODUCT": "Esa persona no es un agente activo del producto del ticket.",
     "TICKET_DISCARD_NOT_ALLOWED": "Solo el equipo dueño del ticket puede descartarlo o restaurarlo.",
     "TICKET_NOT_DISCARDABLE": "Este ticket ya no se puede descartar: solo los tickets nuevos y sin respuesta pública.",
     "TICKET_NOT_RESTORABLE": "Este ticket ya no se puede restaurar: pasaron más de 30 días.",
@@ -116,7 +116,7 @@
     "TOPIC_HAS_ACTIVE_CHILDREN": "Ese tema tiene subtemas activos: archívalos o muévelos antes.",
     "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre.",
     "TOPIC_NOT_AVAILABLE": "Ese tema ya no está activo en este producto.",
-    "TOPIC_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket cambia su tema.",
+    "TOPIC_CHANGE_NOT_ALLOWED": "Solo un agente del producto del ticket cambia su tema.",
     "SIGN_IN_RESTART_REQUIRED": "Tu proveedor de identidad no respondió a tiempo y este inicio de sesión ya no sirve. Vuelve a empezar.",
     "IDENTITY_PROVIDER_NOT_FOUND": "Ese proveedor de identidad ya no existe. Actualiza la lista.",
     "IDENTITY_PROVIDER_SLUG_TAKEN": "Ese identificador ya está en uso en la organización (también cuenta uno de un proveedor borrado). Elige otro.",
@@ -260,6 +260,7 @@
       "team": "Equipo",
       "assignee": "Asignado a",
       "back": "Volver a la bandeja",
+      "close": "Cerrar",
       "previous": "Ticket anterior",
       "next": "Ticket siguiente",
       "loading": "Cargando ticket…",
@@ -274,10 +275,12 @@
     },
     "actions": {
       "label": "Acciones del ticket",
+      "more": "Más acciones",
       "priority": "Prioridad",
       "assignee": "Asignado a",
-      "take": "Tomar ticket",
-      "moveTo": "Mover a",
+      "assigneeMe": "{name} (yo)",
+      "status": "Estado",
+      "moveRefused": "{status} (no permitido)",
       "noMoves": "Este estado no tiene cambios disponibles.",
       "discard": "Descartar…",
       "discardTitle": "Descartar ticket",
@@ -308,6 +311,7 @@
       "priorityChanged": "Prioridad cambiada",
       "subjectChanged": "Asunto actualizado",
       "assigned": "Ticket asignado",
+      "unassigned": "Ticket sin asignar",
       "moved": "Ticket movido a {status}",
       "discarded": "Ticket descartado",
       "restored": "Ticket restaurado",
@@ -342,9 +346,7 @@
       "noSubtopic": "Ningún subtema",
       "preview": "Quedará: {path}",
       "previewNone": "Elige un tema para guardarlo: un cambio no deja el ticket sin tema.",
-      "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece.",
-      "change": "Cambiar",
-      "changeOf": "Cambiar el tema del ticket"
+      "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece."
     },
     "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
@@ -458,7 +460,10 @@
     "save": "Guardar",
     "add": "Añadir",
     "none": "—",
-    "pathSeparator": " › "
+    "pathSeparator": " › ",
+    "clearSelection": "Quitar selección",
+    "selectedOne": "{label}: {value}",
+    "selectedCount": "{label} ({count})"
   },
   "shell": {
     "nav": {
@@ -1823,7 +1828,7 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "El riel índigo, el papel cuadriculado, las superficies blancas, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
+        "text": "El riel índigo, el lienzo neutro, las superficies blancas con su borde, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
       },
       "tokens-other": {
         "title": "Otros tokens",
@@ -1859,7 +1864,11 @@
       },
       "ui-select": {
         "title": "UiSelect",
-        "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla."
+        "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla. Una opción puede estar desactivada, la lista puede estar descrita por un texto y, controlada, vuelve a su valor hasta que el modelo cambie."
+      },
+      "ui-multi-select": {
+        "title": "UiMultiSelect",
+        "text": "Varios valores de una lista, elegidos con casillas: el botón dice qué filtra y qué está elegido, y abre un grupo de casillas. Con el máximo elegido, las demás opciones esperan desactivadas."
       },
       "ui-checkbox": {
         "title": "UiCheckbox",
@@ -1972,7 +1981,12 @@
       "openFloating": "Abierto flotante bajo el botón",
       "withItems": "Con una opción desactivada y otra que lo cierra",
       "iconButton": "Icono: solo imagen, con nombre",
-      "railButton": "Rail: sobre el riel azul marino"
+      "railButton": "Rail: sobre el riel azul marino",
+      "disabledOption": "Con una opción desactivada",
+      "describedBy": "Descrita por un texto",
+      "controlled": "Controlada: vuelve a su valor",
+      "severalChosen": "Varias elegidas",
+      "maxReached": "Con el máximo elegido"
     },
     "button": {
       "label": "Guardar cambios",
@@ -1989,7 +2003,8 @@
     },
     "select": {
       "label": "Tema",
-      "placeholder": "Elige un tema"
+      "placeholder": "Elige un tema",
+      "help": "Certificados no está disponible aquí."
     },
     "options": {
       "access": "Acceso",
@@ -2393,7 +2408,7 @@
         "SOLVED": "Un ticket resuelto no se puede derivar: reábrelo antes.",
         "CLOSED": "Un ticket cerrado no se puede derivar."
       },
-      "readOnly": "Ves este ticket por una derivación de tu equipo: solo lectura. Lo que hagas va en la derivación.",
+      "readOnly": "Ves este ticket por una derivación de tu equipo: lo lees y puedes cambiar su tema, su prioridad y su asignado. Lo demás va en la derivación.",
       "solvedBlocked": "No se puede resolver: el ticket tiene derivaciones abiertas. Deben resolverse o devolverse antes."
     },
     "card": {

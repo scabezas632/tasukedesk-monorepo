@@ -22,7 +22,7 @@ import { StatusCategory } from '../../../../shared/kernel/status-category.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
-import { externalIdFilter, followUpFilter, MongoTicketRepository, splitFilter } from '../mongo-ticket.repository.js';
+import { ASSIGNED_TO_SORT, assignedToFilter, externalIdFilter, followUpFilter, MongoTicketRepository, splitFilter } from '../mongo-ticket.repository.js';
 import { COMPANY, CONTACT, PRODUCT, STATUS, TEAM, ticketRepositoryContract } from './ticket.repository.contract.js';
 import { scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
@@ -285,6 +285,31 @@ describe('MongoTicketRepository', () => {
     const plan = await tickets.find({ ...externalIdFilter({ productId: PRODUCT, source: 'API', externalId: 'ext-plan' }), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner'); // what the chokepoint sends
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+  });
+
+  // ADR-0065 §3: the walk over a deactivated agent's tickets reads them through the index of the personal inbox, in its order, examining only theirs.
+  it('pages the tickets assigned to an agent through the tenant and assignee index, in its order, examining only that agent\'s tickets', async () => {
+    await reset();
+    const AGENT = '00000000-0000-7000-8000-0000000000e1';
+    const OTHER = '00000000-0000-7000-8000-0000000000e2';
+    for (let index = 0; index < 30; index += 1) {
+      const ticket = aTicket();
+      expectOk(ticket.assign(index < 5 ? AGENT : OTHER, StatusCategory.NEW, system()));
+      expectOk(await repository.save(ticket));
+    }
+    const first = await repository.findPositionsAssignedTo(AGENT, 3);
+    expect(first).toHaveLength(3);
+    for (const after of [undefined, first.at(-1)]) {
+      const explained = (await tickets.collection
+        .find({ ...assignedToFilter(AGENT, after), tenantId: toBinary(TEST_TENANT_ID) }, { projection: { _id: 1, createdAt: 1 }, sort: ASSIGNED_TO_SORT, limit: 3 })
+        .explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
+      const winning = JSON.stringify(explained.queryPlanner.winningPlan);
+      expect(winning).toContain('"indexName":"tenantId_1_assigneeId_1_createdAt_-1__id_-1"');
+      expect(winning).not.toContain('COLLSCAN');
+      expect(winning).not.toContain('"stage":"SORT"'); // read in the order of the index, never sorted in memory
+      expect(explained.executionStats.nReturned).toBeGreaterThan(0);
+      expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(5); // the agent's tickets at most, none of the 25 others
+    }
   });
 
   // Two requests that both found the key free and both open a ticket (a client that retries on a timeout): no read-then-write

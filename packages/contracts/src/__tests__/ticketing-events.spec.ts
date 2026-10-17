@@ -18,6 +18,7 @@ const valid = {
   'ticketing.customer-message-added': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' },
   'ticketing.internal-note-added': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL' },
   'ticketing.ticket-assigned': { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT },
+  'ticketing.ticket-unassigned': { ticketId: TICKET, productId: PRODUCT, from: AGENT },
   'ticketing.ticket-status-changed': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 },
   'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
@@ -288,8 +289,14 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     });
   });
 
-  it('refuses an assignment to nobody: unassigning is not an event of this slice', () => {
+  it('refuses an assignment to nobody: unassigning is its own event (ADR-0063 §3)', () => {
     expect(ticketingEventSchemas['ticketing.ticket-assigned'].safeParse({ ...valid['ticketing.ticket-assigned'], to: null }).success).toBe(false);
+  });
+
+  it('refuses an unassignment that names nobody or names where it went', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-unassigned'];
+    expect(schema.safeParse({ ...valid['ticketing.ticket-unassigned'], from: null }).success).toBe(false);
+    expect(schema.safeParse({ ...valid['ticketing.ticket-unassigned'], to: AGENT }).success).toBe(false);
   });
 
   it('sla-at-risk and sla-breached name one of the two customer clocks, and refuse anything else (golden rule 7)', () => {

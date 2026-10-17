@@ -43,7 +43,7 @@ const agent = (memberships: readonly ProductMembership[], teamIds: readonly stri
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 
 /**
- * The scope of a list is `viewerOf` written as data so that a query can apply it (no post-filtering: what an agent may not see is never read).
+ * The scope of a list is the reading rule (`readerOf` without an escalation, ADR-0063 §1) written as data so that a query can apply it (no post-filtering: what an agent may not see is never read).
  * Two statements of one rule can drift, so this is the gate: for every actor and every ticket, the scope lets through exactly the tickets
  * the policy shows to an agent.
  */
@@ -65,7 +65,7 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
 
   it.each(actors.flatMap(([who, actor]) => tickets.map(([which, ticket]) => [who, which, actor, ticket] as const)))('%s, ticket of %s: the scope and the policy agree', (_, __, actor, ticket) => {
     const scope = policy.listScopeOf(actor);
-    const seesIt = policy.viewerOf(actor, ticket).match({ Some: (viewer) => viewer === 'AGENT', None: () => false });
+    const seesIt = policy.readerOf(actor, ticket, []).match({ Some: (reader) => reader === 'AGENT' || reader === 'PRODUCT_AGENT', None: () => false });
     expect(scope !== undefined && canSeeInScope(scope, { productId: ticket.productId, ownerTeamId: ticket.ownerTeamId })).toBe(seesIt);
   });
 
@@ -78,16 +78,16 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
     for (const actor of others) expect(policy.listScopeOf(actor)).toBeUndefined();
   });
 
-  it('writes the scope as the products where the agent is a supervisor, the products where they have a role, and their teams', () => {
+  it('writes the scope as every product where the agent has a role seen whole (ADR-0063), the same products, and their teams', () => {
     expect(policy.listScopeOf(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'AGENT'), role(PRODUCT_C, 'PRODUCT_ADMIN')], [TEAM_2]))).toEqual({
-      supervisedProductIds: [PRODUCT_A, PRODUCT_C],
+      wholeProductIds: [PRODUCT_A, PRODUCT_B, PRODUCT_C],
       memberProductIds: [PRODUCT_A, PRODUCT_B, PRODUCT_C],
       teamIds: [TEAM_2],
     });
   });
 
   it('sees nothing in a ticket without a product or an owner team (triage), whatever the scope', () => {
-    const everything = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
+    const everything = { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
     expect(canSeeInScope(everything, { productId: null, ownerTeamId: null })).toBe(false);
     expect(canSeeInScope(everything, { productId: PRODUCT_A, ownerTeamId: null })).toBe(false); // the policy asks for the owner team of the ticket: one without it is nobody's
   });

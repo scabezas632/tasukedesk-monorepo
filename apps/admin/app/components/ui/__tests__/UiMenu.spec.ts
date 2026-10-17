@@ -209,4 +209,8 @@ describe('the menu', () => {
     expect(trigger(menu()).attributes('aria-haspopup')).toBe('true');
     expect(trigger(menu({ haspopup: 'listbox' })).attributes('aria-haspopup')).toBe('listbox');
   });
+
+  it('says no popup at all with `haspopup="false"`: a group of checkboxes is not a menu', () => {
+    expect(trigger(menu({ haspopup: 'false' })).attributes()).not.toHaveProperty('aria-haspopup');
+  });
 });

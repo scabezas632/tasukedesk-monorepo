@@ -125,7 +125,7 @@ import {
 import { TicketNotInTriageError, TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
-  AssigneeNotInTeamError,
+  AssigneeNotInProductError,
   ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
@@ -325,7 +325,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AttachmentNotAvailableError, 409, 'Attachment not available'],
   [AttachmentUploadNotAllowedError, 403, 'Attachment upload not allowed'],
   [AssignmentNotAllowedError, 403, 'Assignment not allowed'],
-  [AssigneeNotInTeamError, 422, 'Assignee not in team'],
+  [AssigneeNotInProductError, 422, 'Assignee not in product'],
   [ProductNotAcceptingTicketsError, 409, 'Product not accepting tickets'],
   [TopicNotAvailableError, 422, 'Topic not available'],
   [RequesterConflictError, 409, 'Requester conflict'],

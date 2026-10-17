@@ -139,7 +139,7 @@ describe('the discarded list with «Vencidos» in the address', () => {
     route.query = { breached: 'true', priority: 'URGENT' };
     const wrapper = mountPage();
     await flushPromises();
-    expect(listQueries[0]).toMatchObject({ discarded: 'true', priority: 'URGENT' });
+    expect(listQueries[0]).toMatchObject({ discarded: 'true', priority: ['URGENT'] });
     expect(listQueries[0]).not.toHaveProperty('breached');
     expect(replace).toHaveBeenCalledWith({ path: '/discarded', query: { priority: 'URGENT' } });
     expect(wrapper.find('[data-part="breached"]').exists()).toBe(false);

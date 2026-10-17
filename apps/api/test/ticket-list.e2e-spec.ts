@@ -63,7 +63,7 @@ describe('tickets through the app: the list', () => {
     it.each([
       ['an AGENT of the owner team', () => w.ada, 2],
       ['a SUPERVISOR who is in no team (every team of the product)', () => w.sam, 2],
-      ['an AGENT of a specialist team: they work on escalations, not on the ticket', () => w.grace, 0],
+      ['an AGENT of another team of the product (ADR-0063: every ticket of their product)', () => w.grace, 2],
       ['a platform admin without a membership', () => w.root, 0],
       ['an AGENT of another product', () => w.bob, 0],
     ])('%s sees %i tickets of product A', async (_, who, expected) => {
@@ -295,19 +295,27 @@ describe('tickets through the app: the list', () => {
       expect(body).toEqual({ counts: [{ statusId: statusNew, count: 2, capped: false }] });
       expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
       expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
+      // Several values of a filter, as in the list: any of them.
+      expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(b).toBeDefined();
     });
 
-    // The scope of the list, in the query: an agent of another team counts none of the help desk's tickets, which they could not list either; a supervisor counts them all.
+    // The scope of the list, in the query: every count is what the same agent lists. ADR-0063: an agent of another team of the product lists (so counts) the help desk's
+    // tickets too; a product without a role counts none.
     it('never counts a ticket the agent could not list', async () => {
       await openMany(2);
       const statusNew = await statusOf('NEW');
       const query = `?productId=${w.productA}&statusIds=${statusNew}`;
-      expect(((await counts(w.agent(w.grace), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 0, capped: false }]);
-      expect(idsOf(await pageOf(w.agent(w.grace), `?productId=${w.productA}&statusId=${statusNew}`))).toEqual([]);
+      expect(((await counts(w.agent(w.grace), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 2, capped: false }]);
+      expect(idsOf(await pageOf(w.agent(w.grace), `?productId=${w.productA}&statusId=${statusNew}`))).toHaveLength(2);
       expect(((await counts(w.agent(w.sam), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), `?productId=${w.productB}&statusIds=${statusNew}`).expect(200)).body as Counts).counts[0]?.count).toBe(0); // a product without a role
+      // The scope still ends at the product: an agent with a role only in product B, and a platform admin without a membership, list and count none of product A.
+      for (const outsider of [w.bob, w.root]) {
+        expect(((await counts(w.agent(outsider), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 0, capped: false }]);
+        expect(idsOf(await pageOf(w.agent(outsider), `?productId=${w.productA}&statusId=${statusNew}`))).toEqual([]);
+      }
     });
 
     it.each([
@@ -326,6 +334,48 @@ describe('tickets through the app: the list', () => {
     it('answers 401 without an agent: the counts are for agents, like the list', async () => {
       await counts({}, `?productId=${w.productA}`).expect(401);
       await counts(await w.customer(), `?productId=${w.productA}`).expect(401);
+    });
+  });
+
+  // Several values of a filter come as the parameter repeated (`?priority=HIGH&priority=URGENT`): a ticket with any of them, and every filter given. One value works as before.
+  describe('several values of a filter', () => {
+    it('narrows by several assignees, nobody among them, and by several status categories', async () => {
+      const [a, b, c, d] = await openMany(4);
+      const actor = await adaActor();
+      expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId: a as string, assigneeId: w.ada }));
+      expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId: c as string, assigneeId: w.sam }));
+      expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId: d as string, toStatusId: await statusOf('OPEN') }));
+      expect(idsOf(await pageOf(w.agent(w.ada), '?assignee=me&assignee=unassigned'))).toEqual([d, b, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), `?assignee=${w.sam}&assignee=me`))).toEqual([c, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?statusCategory=NEW&statusCategory=OPEN'))).toEqual([d, c, b, a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?statusCategory=OPEN&statusCategory=SOLVED&assignee=unassigned&assignee=me'))).toEqual([d]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?assignee=me&assignee=me'))).toEqual([a]); // a value repeated counts once
+    });
+
+    it('narrows by several teams and priorities, and never widens what the agent sees', async () => {
+      const [a, b] = await openMany(2);
+      await open(w.serviceKeyB);
+      expect(new Set(idsOf(await pageOf(w.agent(w.sam), `?ownerTeamId=${w.helpDeskA}&ownerTeamId=${UNKNOWN}`)))).toEqual(new Set([a, b]));
+      expect(new Set(idsOf(await pageOf(w.agent(w.sam), '?priority=NORMAL&priority=URGENT')))).toEqual(new Set([a, b]));
+      expect(await pageOf(w.agent(w.sam), '?priority=HIGH&priority=URGENT')).toEqual({ items: [], nextCursor: null });
+    });
+
+    it('pages a list of several values with its cursor, every ticket once', async () => {
+      const made = await openMany(3);
+      const query = `?assignee=me&assignee=unassigned&statusCategory=NEW&statusCategory=OPEN&limit=2`;
+      const first = await pageOf(w.agent(w.ada), query);
+      const second = await pageOf(w.agent(w.ada), `${query}&cursor=${encodeURIComponent(first.nextCursor as string)}`);
+      expect([...idsOf(first), ...idsOf(second)]).toEqual([...made].reverse());
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it.each([
+      ['one value that is not valid among several', '?priority=HIGH&priority=CRITICAL'],
+      ['values separated by commas: the convention is the parameter repeated', '?priority=HIGH,URGENT'],
+      ['more than 20 distinct values of one filter', `?${Array.from({ length: 21 }, (_, i) => `topicId=00000000-0000-7000-8000-${String(i).padStart(12, '0')}`).join('&')}`],
+      ['several products: the product stays one value', `?productId=${UNKNOWN}&productId=${UNKNOWN.toUpperCase()}`],
+    ])('answers 422 for %s', async (_, query) => {
+      expect(w.problem(await list(w.agent(w.ada), query).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
     });
   });
 

@@ -85,9 +85,84 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     expect(policy.viewerOf(actor, ticket()).match({ Some: (viewer) => viewer, None: () => undefined })).toBe(expected);
   });
 
+  // ADR-0063 §1: reading is wider than working. Every agent with a role in the ticket's product reads it; `viewerOf` above stays who WORKS it.
+  it.each([
+    ['an AGENT of the owner team', helpDeskAgent, [], 'AGENT'],
+    ['a SUPERVISOR not in the owner team', supervisorOutside, [], 'AGENT'],
+    ['an AGENT of another team of the product, the ticket never escalated to it', specialist, [], 'PRODUCT_AGENT'],
+    ['an AGENT of a team an escalation of the ticket passed through (ADR-0055 §6)', specialist, [SPECIALISTS], 'SPECIALIST'],
+    ['a member of an escalated team without a role in the product', agent(GRACE, null, [SPECIALISTS]), [SPECIALISTS], undefined],
+    ['a platform admin without a membership', tenantAdmin, [], undefined],
+    ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, [TEAM], undefined],
+    ['the contact who opened it', contact(CONTACT), [], 'CONTACT'],
+    ['another contact', contact(OTHER_CONTACT), [], undefined],
+    ['a service', service, [], undefined],
+    ['the system', system, [], undefined],
+  ])('%s reads it as %s', (_, actor, escalatedTeamIds, expected) => {
+    expect(policy.readerOf(actor, ticket(), escalatedTeamIds).match({ Some: (reader) => reader, None: () => undefined })).toBe(expected);
+    expect(policy.canRead(actor, ticket())).toBe(expected !== undefined); // a specialist has a role in the product: they read it anyway
+  });
+
+  // ADR-0063 §5: widening the reads widens nothing else. An agent of the product who only reads the ticket works none of it but its topic, priority and assignee.
+  it('lets an agent who only reads the ticket do none of the other writes', () => {
+    const conditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+    for (const reader of [specialist, agent(GRACE, 'AGENT', [])]) {
+      expect(policy.viewerOf(reader, ticket()).isNone()).toBe(true);
+      expect(policy.canTransition(reader, ticket(), conditions)).toBe(false);
+      expect(policy.canDiscard(reader, ticket())).toBe(false);
+      expect(policy.canChangeSubject(reader, ticket())).toBe(false);
+      expect(policy.canReplyToCustomer(reader, ticket())).toBe(false);
+      expect(policy.canLinkCustomerCompany(reader, ticket())).toBe(false);
+      expect([policy.canChangeTopic(reader, ticket()), policy.canChangePriority(reader, ticket()), policy.canAssign(reader, ticket())]).toEqual([true, true, true]);
+    }
+  });
+
+  // ADR-0063 §7: the current assignee works the ticket like its owner team (notes, attachments, transitions, split), derived from the ticket, never stored.
+  describe('workerOf (viewerOf plus the current assignee with a role in the product, ADR-0063 §7)', () => {
+    it.each([
+      ['an AGENT of the owner team, whoever has the ticket', helpDeskAgent, GRACE, 'AGENT'],
+      ['a SUPERVISOR outside the owner team', supervisorOutside, null, 'AGENT'],
+      ['an AGENT of another team of the product who is the current assignee', specialist, GRACE, 'AGENT'],
+      ['an AGENT of another team of the product, the ticket on somebody else', specialist, ADA, undefined],
+      ['an AGENT of another team of the product, the ticket unassigned', specialist, null, undefined],
+      ['the assignee who lost their role in the product', agent(GRACE, null, [SPECIALISTS]), GRACE, undefined],
+      ['the assignee with a role in another product only', agent(GRACE, 'AGENT', [SPECIALISTS], { productId: OTHER_PRODUCT }), GRACE, undefined],
+      ['the contact who opened it', contact(CONTACT), GRACE, 'CONTACT'],
+      ['a service', service, GRACE, undefined],
+    ])('%s works it as %s', (_, actor, assigneeId, expected) => {
+      expect(policy.workerOf(actor, ticket({ assigneeId })).match({ Some: (worker) => worker, None: () => undefined })).toBe(expected);
+    });
+
+    it('lets the assignee of another team transition under every condition of the workflow, and loses it with the assignment', () => {
+      const open = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), open)).toBe(true);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, assigneeOnly: true })).toBe(true);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, minimumRole: 'SUPERVISOR' })).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, teamIds: [TEAM] })).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: ADA }), open)).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: null }), open)).toBe(false);
+    });
+
+    it('grants the assignee of another team no reply, subject, discard or company link', () => {
+      const assigned = ticket({ assigneeId: GRACE });
+      expect(policy.viewerOf(specialist, assigned).isNone()).toBe(true);
+      expect(policy.canReplyToCustomer(specialist, assigned)).toBe(false);
+      expect(policy.canChangeSubject(specialist, assigned)).toBe(false);
+      expect(policy.canDiscard(specialist, assigned)).toBe(false);
+      expect(policy.canLinkCustomerCompany(agent(GRACE, 'PRODUCT_ADMIN', []), ticket({ assigneeId: ADA }))).toBe(true); // the admin's own rule, untouched
+      expect(policy.canLinkCustomerCompany(specialist, assigned)).toBe(false);
+    });
+
+    it('is nobody for a ticket in triage', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null, assigneeId: GRACE });
+      expect(policy.workerOf(specialist, triage).isNone()).toBe(true);
+    });
+  });
+
   it('sees no ticket that has no product or no owner team yet (a ticket in triage: not built here), whoever asks', () => {
     const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
     for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, contact(CONTACT), tenantAdmin]) expect(policy.viewerOf(actor, triage).isNone()).toBe(true);
+    for (const actor of [helpDeskAgent, specialist, adminOutside, tenantAdmin]) expect(policy.readerOf(actor, triage, [SPECIALISTS]).isNone()).toBe(true);
   });
 
   // ADR-0024, ADR-0025: the members of the OWNER team of the ticket with at least AGENT in the product. Seeing the ticket is not enough:
@@ -115,14 +190,15 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  // A7: the priority is the help desk's to set, so the rule is the one of discarding too: the members of the owner team, at least AGENT in the product.
-  describe('canChangePriority (the members of the owner team, at least AGENT in the product)', () => {
+  // ADR-0063 §2 (amending A7): every agent with a role in the ticket's product sets its priority, whatever their team.
+  describe('canChangePriority (every agent with a role in the product, ADR-0063)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],
       ['a SUPERVISOR in the owner team', supervisorInside, true],
-      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to set', supervisorOutside, false],
-      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
-      ['an AGENT of a specialist team', specialist, false],
+      ['a SUPERVISOR outside the owner team', supervisorOutside, true],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, true],
+      ['an AGENT of another team of the product (a specialist team)', specialist, true],
+      ['a member of the owner team without a role in the product', agent(ADA, null, [TEAM]), false],
       ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket: how urgent it is for the help desk is internal', contact(CONTACT), false],
@@ -138,13 +214,14 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  describe('canChangeTopic (ADR-0042: the members of the owner team, at least AGENT in the product)', () => {
+  describe('canChangeTopic (ADR-0042 as amended by ADR-0063: every agent with a role in the product)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],
       ['a SUPERVISOR in the owner team', supervisorInside, true],
-      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to set', supervisorOutside, false],
-      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
-      ['an AGENT of a specialist team', specialist, false],
+      ['a SUPERVISOR outside the owner team', supervisorOutside, true],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, true],
+      ['an AGENT of another team of the product (a specialist team)', specialist, true],
+      ['a member of the owner team without a role in the product', agent(ADA, null, [TEAM]), false],
       ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket: the topic is a classification of the help desk', contact(CONTACT), false],
@@ -184,23 +261,27 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  describe('canAssign (docs/04: members take a ticket; reassigning to another agent needs SUPERVISOR)', () => {
+  // ADR-0063 §3: taking, reassigning and unassigning are one action, for every agent with a role in the product; no SUPERVISOR needed.
+  describe('canAssign (every agent with a role in the product, ADR-0063)', () => {
     it.each([
-      ['an AGENT takes an unassigned ticket', helpDeskAgent, null, ADA, true],
-      ['an AGENT takes a ticket they already have (idempotent)', helpDeskAgent, ADA, ADA, true],
-      ['an AGENT cannot take a ticket another agent has: that is a reassignment', helpDeskAgent, GRACE, ADA, false],
-      ['an AGENT cannot assign another agent', helpDeskAgent, null, GRACE, false],
-      ['a SUPERVISOR outside the team assigns another agent', supervisorOutside, null, ADA, true],
-      ['a SUPERVISOR reassigns a ticket another agent has', supervisorInside, ADA, GRACE, true],
-      ['a PRODUCT_ADMIN assigns another agent', adminOutside, null, ADA, true],
-      ['an AGENT of a specialist team cannot even see the ticket', specialist, null, GRACE, false],
-      ['a platform admin without a membership', tenantAdmin, null, ADA, false],
-      ['an AGENT of another product', agentOfAnotherProduct, null, GRACE, false],
-      ['the contact who opened the ticket', contact(CONTACT), null, ADA, false],
-      ['a service', service, null, ADA, false],
-      ['the system', system, null, ADA, false],
-    ])('%s', (_, actor, current, target, allowed) => {
-      expect(policy.canAssign(actor, ticket({ assigneeId: current }), target)).toBe(allowed);
+      ['an AGENT of the owner team, on an unassigned ticket', helpDeskAgent, null, true],
+      ['an AGENT of the owner team, on a ticket another agent has', helpDeskAgent, GRACE, true],
+      ['an AGENT of another team of the product', specialist, ADA, true],
+      ['a SUPERVISOR outside the team', supervisorOutside, ADA, true],
+      ['a PRODUCT_ADMIN', adminOutside, null, true],
+      ['a member of the owner team without a role in the product', agent(ADA, null, [TEAM]), null, false],
+      ['a platform admin without a membership', tenantAdmin, null, false],
+      ['an AGENT of another product', agentOfAnotherProduct, null, false],
+      ['the contact who opened the ticket', contact(CONTACT), null, false],
+      ['a service', service, null, false],
+      ['the system', system, null, false],
+    ])('%s: %s', (_, actor, current, allowed) => {
+      expect(policy.canAssign(actor, ticket({ assigneeId: current }))).toBe(allowed);
+    });
+
+    it('is no for a ticket in triage, whoever asks', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canAssign(actor, triage)).toBe(false);
     });
   });
 });

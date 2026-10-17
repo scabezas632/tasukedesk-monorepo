@@ -8,6 +8,12 @@ import type { Workspace } from './support/seed';
 
 const row = (page: Page, number: string): Locator => page.getByRole('row').filter({ hasText: number });
 const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
+const statusSelect = (page: Page): Locator => detail(page).getByLabel(message('tickets.actions.status'), { exact: true });
+const assigneeSelect = (page: Page): Locator => detail(page).getByLabel(message('tickets.actions.assignee'), { exact: true });
+/** How the signed-in agent is named among the assignees. */
+const asMe = (name: string): string => message('tickets.actions.assigneeMe', { name });
+/** The rare actions of the ticket («Descartar…», «Restaurar ticket») sit behind «Más acciones» in the top bar of the detail (T7). */
+const moreActions = (page: Page): Locator => detail(page).getByRole('button', { name: message('tickets.actions.more') });
 
 async function open(page: Page, number: string): Promise<void> {
   await row(page, number).getByRole('link', { name: number }).click();
@@ -123,6 +129,17 @@ test.describe('the ticket', () => {
     await expect(detail(page)).toHaveCount(0);
   });
 
+  test('closes the ticket beside the list with its close button, as Escape does @critical', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+    await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toHaveCount(0);
+    await detail(page).getByRole('button', { name: message('tickets.detail.close'), exact: true }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(detail(page)).toHaveCount(0);
+    await expect(row(page, number)).toBeVisible();
+  });
+
   test('does not take j or k typed into a note for a move through the queue', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
@@ -152,15 +169,22 @@ test.describe('the ticket', () => {
     await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Texto del primer mensaje del cliente');
   });
 
-  test('takes a ticket, and the list shows who has it', async ({ page }) => {
+  // ADR-0063 §3: «Asignado a» is one select with «Sin asignar» and every active agent of the product, the agent marked as themselves.
+  test('gives a ticket to the agent from «Asignado a», takes it away with «Sin asignar», and the list follows @critical', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
     await open(page, number);
-    await expect(detail(page).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
-    await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
-    await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
+    await expect(assigneeSelect(page).locator('option:checked')).toHaveText(message('inbox.row.unassigned'));
+    await assigneeSelect(page).selectOption({ label: asMe('Grace Hopper') });
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.assigned') })).toBeVisible();
     await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
-    await expect(detail(page).getByRole('button', { name: message('tickets.actions.take') })).toHaveCount(0);
+    await expect(assigneeSelect(page).locator('option:checked')).toHaveText(asMe('Grace Hopper'));
+    await expect(detail(page).locator('[data-part="assignee"]'), 'the select says who has it: no second line repeats it').toHaveCount(0);
+
+    await assigneeSelect(page).selectOption({ label: message('inbox.row.unassigned') });
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.unassigned') })).toBeVisible();
+    await expect(assigneeSelect(page).locator('option:checked')).toHaveText(message('inbox.row.unassigned'));
+    await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
   });
 
   test('moves a ticket along the workflow it was created with, and shows a refused move blocked with its reason @critical', async ({ page }) => {
@@ -183,22 +207,33 @@ test.describe('the ticket', () => {
     const { number } = await world.openTicket({ body: 'Ticket creado con la versión 2 del flujo' });
     await signIn(page, world.agent);
     await open(page, number);
-    const move = detail(page).getByRole('button', { name: restrictedName });
+    const status = statusSelect(page);
+    const move = status.locator('option', { hasText: restrictedName });
 
-    await test.step('the workflow refuses a move reserved to the assignee, and the move says so in words', async () => {
-      await move.click();
-      await expect(move).toHaveClass(/btn--blocked/);
-      await expect(move).toHaveAttribute('aria-disabled', 'true');
-      await expect(move).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+    await test.step('the status is one select, the current status first, the moves of the workflow after it', async () => {
+      await expect(detail(page).locator('[data-part="move"]')).toHaveCount(0);
+      await expect(status.locator('option')).toHaveCount(fromNew.length + 1);
+      await expect(status.locator('option').first()).toHaveText(catalog.statuses.find((entry) => entry.id === catalog.defaultNewStatusId)!.name);
+    });
+
+    await test.step('the workflow refuses a move reserved to the assignee, and the select says so in words', async () => {
+      await status.selectOption({ label: restrictedName });
+      await expect(move).toBeDisabled();
+      await expect(move).toHaveText(message('tickets.actions.moveRefused', { status: restrictedName }));
+      await expect(detail(page).locator('[data-part="refused-moves"]')).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+      await expect(status).toHaveAccessibleDescription(`${restrictedName} ${message('errors.TRANSITION_NOT_ALLOWED')}`);
+      await expect(status.locator('option:checked')).toHaveText(catalog.statuses.find((entry) => entry.id === catalog.defaultNewStatusId)!.name);
     });
 
     await test.step('once the agent has the ticket, the same move goes through', async () => {
-      await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
-      await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
-      await expect(move).not.toHaveClass(/btn--blocked/);
-      await move.click();
+      await assigneeSelect(page).selectOption({ label: asMe('Grace Hopper') });
+      await expect(assigneeSelect(page).locator('option:checked')).toHaveText(asMe('Grace Hopper'));
+      await expect(move).toBeEnabled();
+      await expect(detail(page).locator('[data-part="refused-moves"]')).toHaveCount(0);
+      await status.selectOption({ label: restrictedName });
       await expect(detail(page).locator('[data-part="status"]')).toContainText(restrictedName);
       await expect(row(page, number).locator('[data-part="status"]')).toHaveText(restrictedName);
+      await expect(status.locator('option:checked')).toHaveText(restrictedName);
     });
   });
 
@@ -207,6 +242,7 @@ test.describe('the ticket', () => {
     await signIn(page, world.agent);
     await open(page, number);
 
+    await moreActions(page).click();
     await detail(page).getByRole('button', { name: message('tickets.actions.discard') }).click();
     const dialog = page.getByRole('dialog', { name: message('tickets.actions.discardTitle') });
     await expect(dialog.getByRole('button', { name: message('tickets.actions.discardConfirm') })).toBeDisabled();
@@ -217,6 +253,7 @@ test.describe('the ticket', () => {
     await expect(row(page, number)).toHaveCount(0);
     await expect(detail(page).getByLabel(message('tickets.actions.priority'), { exact: true })).toHaveCount(0);
 
+    await moreActions(page).click();
     await detail(page).getByRole('button', { name: message('tickets.actions.restore') }).click();
     await expect(detail(page).locator('[data-part="stamp"]')).toHaveCount(0);
     await expect(row(page, number)).toBeVisible();
@@ -257,7 +294,7 @@ test.describe('the topic of the ticket', () => {
     const topic = detail(page).locator('[data-part="topic"]');
     await expect(topic).toHaveText('Acceso');
 
-    await detail(page).getByRole('button', { name: message('tickets.topic.changeOf') }).click();
+    await detail(page).getByRole('button', { name: `${message('tickets.detail.topic')} Acceso` }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(message('tickets.topic.level1'), { exact: true })).toHaveValue(world.topics.access);
     await dialog.getByLabel(message('tickets.topic.level2'), { exact: true }).selectOption({ label: 'Problema de Login' });
@@ -274,7 +311,7 @@ test.describe('the topic of the ticket', () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`/inbox/${id}`);
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(number);
-    await detail(page).getByRole('button', { name: message('tickets.topic.changeOf') }).click();
+    await detail(page).locator('[data-part="change-topic"]').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(message('tickets.topic.level2'), { exact: true })).toHaveValue(world.topics.login);
     expect((await dialog.boundingBox())?.width ?? 0).toBeLessThanOrEqual(320);
@@ -334,6 +371,7 @@ test.describe('on a phone', () => {
       await open(page, first.number); // by triage the ticket that has waited longest leads the list
       await expect(row(page, first.number)).toBeHidden();
       await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toBeVisible();
+      await expect(detail(page).getByRole('button', { name: message('tickets.detail.close'), exact: true })).toHaveCount(0); // back is the one way out here
     });
 
     await test.step('a swipe to the left opens the next ticket, one to the right the previous one', async () => {
@@ -358,9 +396,8 @@ test.describe('on a phone', () => {
     });
   });
 
-  // The first message is what the agent came for: the facts of the ticket share rows and the actions share a row, so it starts above the fold of a 844 px phone.
-  // The first message is what the agent came for: the facts of the ticket share rows and the actions share a row, so it starts in view of a 844 px phone, right under the actions.
-  test('keeps the facts in two columns and the actions on one row, so the first message starts in view', async ({ page }) => {
+  // T7: each fact once, on a label and value row of the header, changed in place; the actions in the top bar beside the way back and the arrows; nothing between the header and the conversation.
+  test('keeps each fact on its own label and value row, and the actions on the top bar of a phone @critical', async ({ page }) => {
     const viewport = { width: 390, height: 844 };
     await page.setViewportSize(viewport);
     // A first message made here, short and fixed, so that what is measured is the layout and not the length of a seed or the fonts of a machine.
@@ -374,19 +411,45 @@ test.describe('on a phone', () => {
       if (measured === null) throw new Error('the element is visible but has no box');
       return measured;
     };
-    const [topic, team, assignee] = await Promise.all(['topic', 'team', 'assignee'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
-    const contact = await box(detail(page).locator('.head__contact'));
-    expect(contact.width, 'the customer row takes the full width').toBeGreaterThan(topic!.width * 1.5);
-    expect(Math.abs(topic!.y - team!.y), 'topic and team share a row').toBeLessThan(4);
-    expect(assignee!.y, 'the assignee follows them').toBeGreaterThan(topic!.y);
-    const priority = await box(detail(page).getByLabel(message('tickets.actions.priority')));
-    const take = await box(detail(page).locator('[data-part="take"]'));
-    expect(Math.abs(priority.y + priority.height - (take.y + take.height)), 'priority and take share a row').toBeLessThan(8);
-    const actions = await box(detail(page).getByRole('region', { name: message('tickets.actions.label') }));
-    const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
-    expect(firstMessage.y - (actions.y + actions.height), 'nothing but the card of the message sits between the actions and the message').toBeLessThan(64);
-    expect(firstMessage.y, 'the first message starts inside the viewport').toBeGreaterThanOrEqual(0);
-    expect(firstMessage.y + firstMessage.height, 'the first message ends inside the viewport: all of it is in view').toBeLessThanOrEqual(viewport.height);
+    const middle = (measured: { y: number; height: number }): number => measured.y + measured.height / 2;
+
+    await test.step('the way back, «Derivar», «Más acciones» and the arrows share one row, inside the screen', async () => {
+      const bar = await Promise.all(['back', 'escalate', 'more-actions', 'previous', 'next'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
+      for (const item of bar) expect(Math.abs(middle(item) - middle(bar[0]!)), 'one row').toBeLessThan(4);
+      for (const [index, item] of bar.entries()) if (index > 0) expect(item.x, 'in this order').toBeGreaterThanOrEqual(bar[index - 1]!.x + bar[index - 1]!.width);
+      expect(bar.at(-1)!.x + bar.at(-1)!.width, 'nothing leaves the screen').toBeLessThanOrEqual(viewport.width);
+      await expect(detail(page).locator('[data-part="back"]')).toHaveAccessibleName(message('tickets.detail.back'));
+    });
+
+    await test.step('each fact is a label and its value on one row, the values lined up', async () => {
+      const labels = detail(page).locator('[data-part="fields"]').locator('.fields__label, .field__label');
+      await expect(labels).toHaveText([message('tickets.detail.topic'), message('tickets.detail.team'), message('tickets.actions.priority'), message('tickets.actions.assignee'), message('tickets.actions.status')]);
+      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
+      const valueBoxes = await Promise.all(values.map((value) => box(value)));
+      for (const [index, value] of valueBoxes.entries()) {
+        const label = await box(labels.nth(index));
+        expect(Math.abs(middle(label) - middle(value)), `row ${index}: label and value on one row`).toBeLessThan(8);
+        expect(Math.abs(value.x - valueBoxes[0]!.x), `row ${index}: the values line up`).toBeLessThan(2);
+      }
+    });
+
+    await test.step('the conversation follows the header, and the first message opens in view, under the bar', async () => {
+      await expect(detail(page).getByRole('group', { name: message('tickets.actions.label') })).toBeVisible();
+      const bar = await box(detail(page).locator('[data-part="bar"]'));
+      const header = await box(detail(page).locator('header.head'));
+      const first = detail(page).getByRole('article', { name: message('tickets.message.customerOf', { author: 'Jane Customer' }) });
+      const firstMessage = await box(first);
+      const firstBody = await box(first.locator('[data-part="body"]'));
+      expect(firstBody.y - (header.y + header.height), 'nothing but the card of the message sits between the header and the message').toBeLessThan(64);
+      // The invariant is where the first message starts, not how tall it is: it begins at or below the bar and its head (who wrote it and that it is public)
+      // is wholly on screen. The body is left out on purpose, because its height follows the text and the fonts, not the layout.
+      expect(firstMessage.y, 'the first message starts below the bar, not under it').toBeGreaterThanOrEqual(bar.y + bar.height);
+      for (const part of ['label', 'visibility']) {
+        const head = await box(first.locator(`[data-part="${part}"]`));
+        expect(head.y, `the ${part} of the first message is below the bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(head.y + head.height, `the ${part} of the first message ends inside the viewport`).toBeLessThanOrEqual(viewport.height);
+      }
+    });
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {

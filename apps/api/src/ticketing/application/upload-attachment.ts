@@ -54,7 +54,7 @@ export type UploadAttachmentError = TicketNotFoundError | AttachmentUploadNotAll
 /**
  * An agent uploads a file for a message they are about to write (ADR-0049 §1): stored PENDING, tied to them and to the ticket, until the note or the reply
  * that carries it links it in its own transaction. Whoever may write an internal note on the ticket may upload (the owner team, a supervisor of the
- * product); a customer is refused and anybody else is told the ticket does not exist.
+ * product, its current assignee: ADR-0063 §7); a customer is refused and anybody else is told the ticket does not exist.
  *
  * The type is the content's (ADR-0049 §3): sniffed from the bytes, checked against the name and the allowlist; executables, scripts, macros, HTML and SVG are
  * refused whatever they are called. The optional scanner runs before it is stored (`NOT_SCANNED` without one). The cleanup task of the organization is
@@ -68,7 +68,7 @@ export class UploadAttachment {
     const loaded = await loadTicket(tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = access.viewerOf(command.actor, ticket);
+    const viewer = access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new AttachmentUploadNotAllowedError());
 
