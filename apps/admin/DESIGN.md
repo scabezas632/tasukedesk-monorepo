@@ -312,7 +312,7 @@ Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surf
 ### Named Rules
 **The Pop-Only Rule.** Rows, cards and panes on the page carry no shadow. A selected row is a wash. Keyboard focus is the ring. Neither is a lift.
 
-**The Plain Canvas Rule.** The ground under the work area is one flat neutral colour (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. A section, table or card is a white surface (`--color-surface`) with a 1 px `--color-line` edge and `--radius-md` corners (the inbox list, full width, takes a line above and below instead). A table has a sunken head row (`--color-surface-sunken`), a 1 px line between rows and the sunken wash on the row under the pointer; no zebra stripes.
+**The Plain Canvas Rule.** The ground under the work area is one flat neutral colour (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. A section, table or card is a white surface (`--color-surface`) with a 1 px `--color-line` edge and `--radius-md` corners (`.cfg-card` for a configuration section that is not a table; the inbox list, full width, takes a line above and below instead). A table has a sunken head row (`--color-surface-sunken`), a 1 px line between rows and the sunken wash on the row under the pointer; no zebra stripes.
 
 ## Shapes
 
