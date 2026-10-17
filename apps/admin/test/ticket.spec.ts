@@ -168,7 +168,7 @@ test.describe('the ticket', () => {
   });
 
   // ADR-0062 §3: «Asignado a» is one select with «Sin asignar» and every active agent of the product, the agent marked as themselves.
-  test('gives a ticket to the agent from «Asignado a», and the list shows who has it @critical', async ({ page }) => {
+  test('gives a ticket to the agent from «Asignado a», takes it away with «Sin asignar», and the list follows @critical', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
     await open(page, number);
@@ -179,6 +179,11 @@ test.describe('the ticket', () => {
     await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
     await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
     await expect(assigneeSelect(page).locator('option:checked')).toHaveText(asMe('Grace Hopper'));
+
+    await assigneeSelect(page).selectOption({ label: message('inbox.row.unassigned') });
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.unassigned') })).toBeVisible();
+    await expect(detail(page).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
+    await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
   });
 
   test('moves a ticket along the workflow it was created with, and shows a refused move blocked with its reason @critical', async ({ page }) => {

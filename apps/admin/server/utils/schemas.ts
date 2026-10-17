@@ -139,7 +139,8 @@ export const topicBody = z.object({ topicId: uuid }).strict();
 /** Free text is measured in characters of its NFC form, as the API counts it (product decision, 2026-10-09): the BFF never refuses what the API takes. */
 const freeText = (max: number) => z.string().trim().normalize('NFC').min(1).max(max);
 export const subjectBody = z.object({ subject: freeText(200).nullable() }).strict();
-export const assigneeBody = z.object({ agentId: uuid }).strict();
+/** ADR-0062 §3: `null` takes the ticket away from who has it. */
+export const assigneeBody = z.object({ agentId: uuid.nullable() }).strict();
 export const transitionBody = z.object({ statusId: uuid }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
 
