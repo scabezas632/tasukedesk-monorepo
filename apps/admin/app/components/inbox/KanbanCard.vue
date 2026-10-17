@@ -4,6 +4,7 @@ import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
+import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 
@@ -19,24 +20,25 @@ const { t } = useI18n();
 
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
+const tone = computed(() => bandTone(props.item.priority));
 </script>
 
 <template>
   <article
     class="card"
-    :class="{ 'card--selected': selected, 'card--moving': moving }"
+    :class="[`card--${tone}`, { 'card--selected': selected, 'card--moving': moving }]"
     :data-ticket-id="item.id"
     :data-status-id="item.statusId"
     :aria-busy="moving ? 'true' : undefined"
   >
-    <PriorityTape
-      class="card__tape"
-      :priority="item.priority"
-      :last-message-at="item.lastMessageAt"
-      :now="now"
-    />
     <div class="card__body">
       <p class="card__head">
+        <PriorityTape
+          class="card__tape"
+          :priority="item.priority"
+          :last-message-at="item.lastMessageAt"
+          :now="now"
+        />
         <NuxtLink
           class="card__number"
           data-part="number"
@@ -88,14 +90,30 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
 </template>
 
 <style scoped>
+/* A card is narrow, so the tape rides in the head at its own size and the priority colour runs down the leading edge. */
 .card {
   position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
+  border-inline-start: 4px solid var(--card-tone, var(--color-line));
   border-radius: var(--radius-md);
   overflow: hidden;
+}
+
+.card--urgent {
+  --card-tone: var(--triage-urgent);
+}
+
+.card--high {
+  --card-tone: var(--triage-high);
+}
+
+.card--normal {
+  --card-tone: var(--triage-normal);
+}
+
+.card--low {
+  --card-tone: var(--triage-low);
 }
 
 .card:hover {
@@ -116,8 +134,8 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
   outline-offset: -3px;
 }
 
-.card__tape :deep(.tape) {
-  height: 100%;
+.card__tape {
+  --tape-min: 0;
 }
 
 .card__body {
