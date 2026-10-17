@@ -227,7 +227,7 @@ export class ListMyHelpDeskEscalations {
     const { actor } = query;
     if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
     const view = query.scope ?? 'all';
-    if (query.state !== undefined && view !== 'opened') throw new Error('The state of «Mis derivaciones» is validated at the edge'); // the wire schema refuses it
+    if (query.state !== undefined && view !== 'opened') return Err(new InvalidListQueryError('state')); // only «Derivé yo» has a state (ADR-0062 §3)
     const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const closed = view === 'opened' && query.state === 'closed';

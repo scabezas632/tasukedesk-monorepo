@@ -416,9 +416,9 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
           [{ scope: 'opened' }, openedClosed],
           [{ scope: 'assigned' }, openedClosed],
         ] as const) expect(expectErr(await list({ ...query, cursor }), InvalidListQueryError).field).toBe('cursor');
-        // A state with another view never reaches the use case: the wire schema answers 422 (ADR-0062 §3); reaching it is a bug.
-        await expect(list({ scope: 'all', state: 'closed' })).rejects.toThrow(/validated at the edge/);
-        await expect(list({ state: 'open' })).rejects.toThrow(/validated at the edge/);
+        // A state only goes with «Derivé yo» (ADR-0062 §3): the wire schema answers 422, and so does the use case for a caller that skips it.
+        expect(expectErr(await list({ scope: 'all', state: 'closed' }), InvalidListQueryError).field).toBe('state');
+        expect(expectErr(await list({ state: 'open' }), InvalidListQueryError).field).toBe('state');
       });
     });
 

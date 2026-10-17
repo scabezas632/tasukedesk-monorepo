@@ -42,7 +42,7 @@ export class ConcurrencyError extends DomainError {
  */
 export class InvalidListQueryError extends DomainError {
   readonly code = 'INVALID_LIST_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId') {
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'state') {
     super(`Invalid list query: ${field}`, { problemField: { field } });
   }
 }
