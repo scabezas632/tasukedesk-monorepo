@@ -2491,18 +2491,25 @@
     },
     "mine": {
       "title": "My escalations",
-      "description": "The open escalations of your tickets: first those waiting for an answer from the help desk, then the others, oldest first.",
-      "scope": "Tickets",
+      "description": "The escalations of the tickets of your help desk teams. Open ones go first those waiting for an answer from the help desk, then the others, by due time; closed ones, most recent first.",
+      "scope": "View",
       "scopes": {
+        "all": "All",
         "assigned": "Assigned to me",
-        "team": "All of my team"
+        "opened": "Escalated by me"
+      },
+      "state": "State",
+      "states": {
+        "open": "Open",
+        "closed": "Closed"
       },
       "columns": {
         "ticket": "Ticket",
         "subject": "Subject",
         "team": "Target team",
         "state": "State",
-        "age": "Age"
+        "age": "Age",
+        "closed": "Closed"
       },
       "noSubject": "(no subject)",
       "loading": "Loading your escalations…",
@@ -2511,9 +2518,14 @@
         "hour": "{n} h",
         "day": "{n} d"
       },
+      "closedOn": "Closed on {date}",
       "empty": {
         "title": "No open escalations",
         "text": "None of these tickets has an open escalation."
+      },
+      "emptyClosed": {
+        "title": "No closed escalations",
+        "text": "None of the escalations you opened has been closed yet."
       },
       "noHelpDesk": {
         "title": "You are not in the help desk",

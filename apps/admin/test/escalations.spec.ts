@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
-import { seedWorkspace, signIn } from './support/seed';
+import { agentClient, seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
 
@@ -173,6 +173,59 @@ test.describe('the escalations', () => {
       await row.getByRole('link', { name: ticket.number }).click();
       await expect(page).toHaveURL(new RegExp(`/inbox/${ticket.id}#escalations$`));
       await expect(card(panel(page), tomas.teamName).locator('[data-part="pending-question"]')).toContainText('¿Qué versión de Outlook?');
+    });
+  });
+
+  // ADR-0062 §5: «Mis derivaciones» opens on every ticket of the help desk; «Derivé yo» follows what the agent escalated until it closes.
+  test('«Mis derivaciones» opens on every ticket, and «Derivé yo» shows the closed escalations with when they closed', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const asTomas = await agentClient(tomas.subject, tomas.email);
+    const [open, resolved, returned] = [
+      await world.openTicket({ body: 'Sigue abierta', subject: 'Derivación abierta' }),
+      await world.openTicket({ body: 'Se resolvió', subject: 'Derivación resuelta' }),
+      await world.openTicket({ body: 'Se devolvió', subject: 'Derivación devuelta' }),
+    ];
+    const escalate = async (ticketId: string): Promise<string> => (await world.asAgent.ticketEscalationsEscalate(ticketId, { teamId: tomas.teamId, reason: 'Motivo', summary: 'Resumen' })).escalationId;
+    await escalate(open.id);
+    const toResolve = await escalate(resolved.id);
+    const toReturn = await escalate(returned.id);
+    await asTomas.escalationsTake(toResolve);
+    await asTomas.escalationsResolve(toResolve, { resolution: 'Corregido' });
+    await asTomas.escalationsReturn(toReturn, { reason: 'No es de Tecnología' });
+    const rows = page.locator('[data-part="my-escalations"] tbody tr');
+    const scope = page.getByLabel(message('escalations.mine.scope'));
+    const state = page.getByLabel(message('escalations.mine.state'));
+
+    await test.step('the page opens on «Todas», with the open escalation only and no state to choose', async () => {
+      await signIn(page, world.agent);
+      await page.goto('/my-escalations?scope=team'); // an old address falls back to the default
+      await expect(scope).toHaveValue('all');
+      await expect(state).toHaveCount(0);
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(open.number);
+    });
+
+    await test.step('«Derivé yo» chooses between open and closed, and the address keeps both', async () => {
+      await scope.selectOption('opened');
+      await expect(page).toHaveURL(/\/my-escalations\?scope=opened$/);
+      await expect(rows).toHaveCount(1);
+      await state.selectOption('closed');
+      await expect(page).toHaveURL(/\/my-escalations\?scope=opened&state=closed$/);
+      await expect(page.getByRole('columnheader', { name: message('escalations.mine.columns.closed') })).toBeVisible();
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toContainText(returned.number); // the most recently closed first
+      await expect(rows.nth(0).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RETURNED'));
+      await expect(rows.nth(1).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.RESOLVED'));
+      for (const index of [0, 1]) await expect(rows.nth(index).locator('[data-part="age"]')).toHaveText(new RegExp(`^${message('escalations.mine.closedOn', { date: '' })}\\S`));
+      await expect(page.locator('[data-part="my-escalations"]')).not.toContainText('Corregido'); // the closing text stays in the escalation
+    });
+
+    await test.step('the address brings the closed view back', async () => {
+      await page.reload();
+      await expect(scope).toHaveValue('opened');
+      await expect(state).toHaveValue('closed');
+      await expect(rows).toHaveCount(2);
     });
   });
 

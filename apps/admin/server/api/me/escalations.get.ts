@@ -1,8 +1,9 @@
 import type { EscalationQueue } from '@tasuke/sdk';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5): `GET /v1/me/escalations` for the agent of this request (assigned tickets by default, `scope=team` for every ticket of their help desk teams),
- * with the ticket of each escalation named from the page itself, like a team's queue.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062): `GET /v1/me/escalations` for the agent of this request (every ticket of their help desk teams by default, `scope=assigned` for the
+ * tickets assigned to them, `scope=opened` with an optional `state=open|closed` for the escalations they opened), with the ticket of each escalation named from the page itself, like
+ * a team's queue.
  */
 export default defineEventHandler((event) => {
   const query = parseShape(myEscalationsQuery, getQuery(event));

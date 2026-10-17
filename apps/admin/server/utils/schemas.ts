@@ -299,9 +299,16 @@ export const escalationQueueQuery = z
   .object({ teamId: uuid, state: z.enum(ESCALATION_STATES).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict();
 /** ADR-0056 §5: «Mis derivaciones», the tickets assigned to the agent (the default) or every one of their help desk teams, a page at a time. */
+/** ADR-0062 §3: the view, a state only for `opened`, and a page; the API refuses anything else too. */
 export const myEscalationsQuery = z
-  .object({ scope: z.enum(['assigned', 'team']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
-  .strict();
+  .object({
+    scope: z.enum(['all', 'assigned', 'opened']).optional(),
+    state: z.enum(['open', 'closed']).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(200).optional(),
+  })
+  .strict()
+  .refine((query) => query.state === undefined || query.scope === 'opened', { path: ['state'] });
 export const escalationQuestionBody = z.object({ question: freeText(5000) }).strict();
 export const escalationAnswerBody = z.object({ answer: freeText(5000) }).strict();
 export const escalationResolutionBody = z.object({ resolution: freeText(5000) }).strict();

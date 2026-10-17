@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -156,6 +156,13 @@ describe('the escalations (ADR-0055)', () => {
     expect(escalationQueueQuery.parse({ teamId: ID })).toEqual({ teamId: ID });
     expect(escalationQueueQuery.parse({ teamId: ID, state: 'AWAITING_INFORMATION', limit: '25', cursor: 'c' })).toEqual({ teamId: ID, state: 'AWAITING_INFORMATION', limit: 25, cursor: 'c' });
     for (const query of [{}, { teamId: ID, state: 'OPEN' }, { teamId: ID, limit: '0' }, { teamId: ID, productId: ID }]) expect(() => escalationQueueQuery.parse(query)).toThrow(ZodError);
+  });
+
+  it('reads «Mis derivaciones» in its three views, with a state only for «Derivé yo» (ADR-0062 §3)', () => {
+    expect(myEscalationsQuery.parse({})).toEqual({});
+    expect(myEscalationsQuery.parse({ scope: 'opened', state: 'closed', limit: '25', cursor: 'c' })).toEqual({ scope: 'opened', state: 'closed', limit: 25, cursor: 'c' });
+    expect(myEscalationsQuery.parse({ scope: 'assigned' })).toEqual({ scope: 'assigned' });
+    for (const query of [{ scope: 'team' }, { state: 'closed' }, { scope: 'all', state: 'open' }, { scope: 'opened', state: 'RESOLVED' }, { teamId: ID }]) expect(() => myEscalationsQuery.parse(query)).toThrow(ZodError);
   });
 
   it('redirects to a team by id, with a reason', () => {

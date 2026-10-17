@@ -11,8 +11,9 @@ import { problemCode } from '../utils/problem';
 import { createTicketListStore } from '../utils/ticket-list-store';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5): the open escalations of the tickets the agent works as help desk, those assigned to them by default or every ticket of their help desk teams, in
- * the API's order (waiting for the help desk first, then the oldest). The filter is in the address, so the view comes back as it was. The API decides what it lists.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5): the escalations of the tickets the agent works as help desk, in three views: every ticket of their help desk teams (the default),
+ * those assigned to them, or those they opened, open or closed. The API orders them (open ones waiting for the help desk first, then by urgency; closed ones the most recently
+ * closed first). The view and the state are in the address without their defaults, so the view comes back as it was; anything else in it falls back to the defaults.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -24,22 +25,29 @@ const { directory, lookup, ready } = useDirectory();
 useHead({ title: () => t('escalations.mine.title') });
 
 const isHelpDesk = computed(() => agent.value !== undefined && helpDeskTeams(agent.value, productId.value, directory.value.teams).length > 0);
-const scope = computed(() => (route.query.scope === 'team' ? 'team' : 'assigned'));
+const VIEWS = ['all', 'assigned', 'opened'] as const;
+const STATES = ['open', 'closed'] as const;
+type View = (typeof VIEWS)[number];
+type State = (typeof STATES)[number];
+const scope = computed<View>(() => VIEWS.find((view) => view === route.query.scope) ?? 'all');
+const state = computed<State>(() => (scope.value === 'opened' && route.query.state === 'closed' ? 'closed' : 'open'));
+/** What the address and the API are asked: only what is not a default. */
+const queryOf = (view: View, chosen: State): Record<string, string> => ({ ...(view === 'all' ? {} : { scope: view }), ...(view === 'opened' && chosen === 'closed' ? { state: chosen } : {}) });
 
 const tickets = reactive<Record<string, QueueTicket | null>>({});
 type Store = ReturnType<typeof createTicketListStore<EscalationSummary>>;
 const store = shallowRef<Store>();
 watch(
-  () => JSON.stringify([isHelpDesk.value, scope.value]),
+  () => JSON.stringify([isHelpDesk.value, scope.value, state.value]),
   () => {
     if (!isHelpDesk.value) {
       store.value = undefined;
       return;
     }
-    const chosen = scope.value;
+    const asked = queryOf(scope.value, state.value);
     store.value = createTicketListStore<EscalationSummary>(async (cursor) => {
       const page = await api<EscalationQueue & { tickets?: Record<string, QueueTicket | null> }>('/api/me/escalations', {
-        query: { ...(chosen === 'team' ? { scope: chosen } : {}), ...(cursor === undefined ? {} : { cursor }) },
+        query: { ...asked, ...(cursor === undefined ? {} : { cursor }) },
       });
       Object.assign(tickets, page.tickets ?? {});
       return page;
@@ -50,8 +58,12 @@ watch(
 );
 usePolling(() => void store.value?.refresh(), 30_000);
 
-const scopeOptions = computed(() => (['assigned', 'team'] as const).map((value) => ({ value, label: t(`escalations.mine.scopes.${value}`) })));
-const choose = (next: string): Promise<unknown> => router.replace({ path: route.path, query: next === 'team' ? { scope: 'team' } : {} });
+const scopeOptions = computed(() => VIEWS.map((value) => ({ value, label: t(`escalations.mine.scopes.${value}`) })));
+const stateOptions = computed(() => STATES.map((value) => ({ value, label: t(`escalations.mine.states.${value}`) })));
+const closed = computed(() => state.value === 'closed');
+const go = (view: View, chosen: State): Promise<unknown> => router.replace({ path: route.path, query: queryOf(view, chosen) });
+const chooseView = (next: string): Promise<unknown> => go(VIEWS.find((view) => view === next) ?? 'all', 'open');
+const chooseState = (next: string): Promise<unknown> => go(scope.value, next === 'closed' ? 'closed' : 'open');
 const code = computed(() => (store.value?.state.status === 'error' ? problemCode(store.value.state.error) : undefined));
 </script>
 
@@ -86,7 +98,16 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
           :model-value="scope"
           :options="scopeOptions"
           compact
-          @update:model-value="choose($event)"
+          @update:model-value="chooseView($event)"
+        />
+        <UiSelect
+          v-if="scope === 'opened'"
+          id="my-escalations-state"
+          :label="t('escalations.mine.state')"
+          :model-value="state"
+          :options="stateOptions"
+          compact
+          @update:model-value="chooseState($event)"
         />
       </div>
       <UiState
@@ -112,8 +133,8 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         v-else-if="store.state.items.length === 0"
         kind="empty"
         pose="inbox-zero"
-        :title="t('escalations.mine.empty.title')"
-        :description="t('escalations.mine.empty.text')"
+        :title="t(closed ? 'escalations.mine.emptyClosed.title' : 'escalations.mine.empty.title')"
+        :description="t(closed ? 'escalations.mine.emptyClosed.text' : 'escalations.mine.empty.text')"
       />
       <template v-else>
         <p
@@ -128,6 +149,7 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
           :tickets="tickets"
           :lookup="lookup"
           :now="now"
+          :closed="closed"
           :has-more="store.state.hasMore"
           :loading-more="store.state.loadingMore"
           @load-more="store.loadMore()"
@@ -155,6 +177,13 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 .my-escalations__filters,
 .my-escalations__stale {
   margin-inline: var(--space-4);
+}
+
+.my-escalations__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
 }
 
 .my-escalations__description {

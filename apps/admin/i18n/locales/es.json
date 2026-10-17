@@ -2491,18 +2491,25 @@
     },
     "mine": {
       "title": "Mis derivaciones",
-      "description": "Las derivaciones abiertas de tus tickets: primero las que esperan una respuesta de la mesa de ayuda, después las demás, de la más antigua a la más reciente.",
-      "scope": "Tickets",
+      "description": "Las derivaciones de los tickets de tus equipos de mesa de ayuda. Las abiertas van primero las que esperan una respuesta de la mesa de ayuda y después las demás, por vencimiento; las cerradas, de la más reciente a la más antigua.",
+      "scope": "Vista",
       "scopes": {
-        "assigned": "Asignados a mí",
-        "team": "Todos los de mi equipo"
+        "all": "Todas",
+        "assigned": "Asignadas a mí",
+        "opened": "Derivé yo"
+      },
+      "state": "Estado",
+      "states": {
+        "open": "Abiertas",
+        "closed": "Cerradas"
       },
       "columns": {
         "ticket": "Ticket",
         "subject": "Asunto",
         "team": "Equipo destino",
         "state": "Estado",
-        "age": "Antigüedad"
+        "age": "Antigüedad",
+        "closed": "Cerrada"
       },
       "noSubject": "(sin asunto)",
       "loading": "Cargando tus derivaciones…",
@@ -2511,9 +2518,14 @@
         "hour": "{n} h",
         "day": "{n} d"
       },
+      "closedOn": "Cerrada el {date}",
       "empty": {
         "title": "Sin derivaciones abiertas",
         "text": "Ninguno de estos tickets tiene una derivación abierta."
+      },
+      "emptyClosed": {
+        "title": "Sin derivaciones cerradas",
+        "text": "Ninguna de las derivaciones que abriste se ha cerrado todavía."
       },
       "noHelpDesk": {
         "title": "No eres de la mesa de ayuda",

@@ -10,8 +10,8 @@ import { helpDesk, specialist } from '../../components/escalations/__tests__/fix
 import MyEscalationsPage from '../my-escalations.vue';
 
 /**
- * «Mis derivaciones» (ADR-0056 §5), mounted outside Nuxt: the open escalations of the help desk's tickets, assigned ones by default or every one of the team, as the API orders them
- * (waiting for information first). Each row opens its ticket with the escalations in view.
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5), mounted outside Nuxt: the escalations of the help desk's tickets in three views, every ticket by default, the assigned ones, or those
+ * the agent opened (open or closed), as the API orders them (waiting for information first). Each row opens its ticket with the escalations in view.
  */
 const directory: Directory = {
   defaultNewStatusId: '',
@@ -69,10 +69,12 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const mountPage = () => mount(MyEscalationsPage, { attachTo: document.body, global: { stubs } });
 
 describe('«Mis derivaciones»', () => {
-  it('lists the open escalations of the tickets assigned to the agent, as the API orders them, each opening its ticket at its escalations', async () => {
+  it('opens on every ticket of the help desk, as the API orders them, each opening its ticket at its escalations', async () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(calls).toEqual([{ url: '/api/me/escalations', query: {} }]);
+    expect((wrapper.get('#my-escalations-scope').element as HTMLSelectElement).value).toBe('all');
+    expect(wrapper.find('#my-escalations-state').exists()).toBe(false); // the state is only for «Derivé yo»
     const rows = wrapper.findAll('[data-escalation-id]');
     expect(rows.map((found) => found.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
     const first = rows[0];
@@ -104,13 +106,79 @@ describe('«Mis derivaciones»', () => {
     wrapper.unmount();
   });
 
-  it('lists every ticket of the agent\'s help desk teams with the filter, which the address keeps', async () => {
+  it.each([
+    ['assigned', { scope: 'assigned' }],
+    ['opened', { scope: 'opened' }],
+    ['all', {}],
+  ])('lists the view %s, which the address keeps without its default', async (view, query) => {
+    route.query = { scope: 'assigned' };
     const wrapper = mountPage();
     await flushPromises();
-    await wrapper.get('#my-escalations-scope').setValue('team');
+    await wrapper.get('#my-escalations-scope').setValue(view);
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'team' } });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { scope: 'team' } });
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query });
+    wrapper.unmount();
+  });
+
+  it('chooses open or closed escalations in «Derivé yo» only, and the address keeps the state', async () => {
+    route.query = { scope: 'opened' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect((wrapper.get('#my-escalations-state').element as HTMLSelectElement).value).toBe('open');
+    expect(wrapper.get('#my-escalations-state').findAll('option').map((option) => option.text())).toEqual([es.escalations.mine.states.open, es.escalations.mine.states.closed]);
+    await wrapper.get('#my-escalations-state').setValue('closed');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'opened', state: 'closed' } });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { scope: 'opened', state: 'closed' } });
+    await wrapper.get('#my-escalations-state').setValue('open');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'opened' } });
+    // Leaving «Derivé yo» drops the state with it.
+    await wrapper.get('#my-escalations-scope').setValue('assigned');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'assigned' } });
+    expect(wrapper.find('#my-escalations-state').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['an old address of every ticket of the team', { scope: 'team' }, {}, 'all'],
+    ['a view that is not one', { scope: 'everyone' }, {}, 'all'],
+    ['a state outside «Derivé yo»', { scope: 'assigned', state: 'closed' }, { scope: 'assigned' }, 'assigned'],
+    ['a state that is not one', { scope: 'opened', state: 'solved' }, { scope: 'opened' }, 'opened'],
+  ])('reads %s as the default it falls back to', async (_, query, asked, view) => {
+    route.query = query;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(calls).toEqual([{ url: '/api/me/escalations', query: asked }]);
+    expect((wrapper.get('#my-escalations-scope').element as HTMLSelectElement).value).toBe(view);
+    wrapper.unmount();
+  });
+
+  // ADR-0062 §5: in the closed ones, the age gives way to when each one closed.
+  it('shows when each closed escalation closed instead of its age', async () => {
+    route.query = { scope: 'opened', state: 'closed' };
+    answer = () => ({
+      items: [{ ...row('e1', 'RESOLVED', '2026-10-01T12:00:00.000Z'), closedAt: '2026-10-13T12:00:00.000Z' }, { ...row('e2', 'RETURNED', '2026-09-20T12:00:00.000Z'), closedAt: '2026-10-02T12:00:00.000Z' }],
+      nextCursor: null,
+      tickets: { 'tk-e1': { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' }, 'tk-e2': { number: 'IBU-9', subject: null, priority: 'NORMAL' } },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.findAll('th').map((th) => th.text())).toContain(es.escalations.mine.columns.closed);
+    expect(wrapper.findAll('th').map((th) => th.text())).not.toContain(es.escalations.mine.columns.age);
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="age"]').text()).toBe(es.escalations.mine.closedOn.replace('{date}', '13 oct 2026'));
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="escalation-state"]').text()).toBe(es.escalations.state.RETURNED);
+    wrapper.unmount();
+  });
+
+  it('says when none of the escalations the agent opened is closed', async () => {
+    route.query = { scope: 'opened', state: 'closed' };
+    answer = () => ({ items: [], nextCursor: null, tickets: {} });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.escalations.mine.emptyClosed.title);
     wrapper.unmount();
   });
 
