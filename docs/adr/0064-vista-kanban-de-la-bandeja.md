@@ -65,6 +65,9 @@ Lo que existe hoy en el código:
   movimiento no es optimista.
 - Si la API rechaza el movimiento por una condición o por derivaciones abiertas, la tarjeta vuelve a su columna y se
   muestra el mensaje del error. El panel no repite en el cliente ninguna regla de autorización ni ningún validador.
+- El rechazo de un validador (`TRANSITION_VALIDATION_FAILED`) lleva en el Problem Details el miembro `reason` con el
+  nombre del validador (hoy solo `NO_OPEN_ESCALATIONS`). El tablero y el detalle eligen el mensaje específico por ese
+  `reason`, sin deducirlo de la categoría del destino ni de cuántas derivaciones abiertas conoce el cliente.
 - Si la API lo acepta, la tarjeta pasa a la columna nueva y se refrescan los conteos de las dos columnas.
 
 ### 5. API
@@ -92,6 +95,12 @@ Lo que existe hoy en el código:
 - Cada tarjeta tiene un botón «Mover a…», manejable con teclado. El botón lista solo los estados alcanzables (los
   mismos destinos del §4) y mueve la tarjeta por la misma ruta. El resultado, o el error, se anuncia en una región
   `aria-live`.
+- Navegación con teclado, igual que en la tabla (las mismas reglas: sin modificadores y nunca dentro de un campo):
+  - j/k y ↑/↓ van a la tarjeta de abajo o de arriba en la misma columna, sin dar la vuelta. Anterior/siguiente del
+    detalle siguen el mismo orden y, al llegar a la última tarjeta cargada, piden la página siguiente de esa columna.
+  - h/l y ←/→ van a la primera tarjeta de la columna expandida con tarjetas más cercana hacia ese lado; las colapsadas
+    y las vacías se saltan.
+  - Escape cierra el detalle. La tarjeta activa recibe el foco y queda visible.
 - En pantallas angostas, las columnas se desplazan en horizontal y la tarjeta se mueve con el menú, sin arrastrar.
 - Todos los textos van por claves i18n nuevas en español e inglés.
 
