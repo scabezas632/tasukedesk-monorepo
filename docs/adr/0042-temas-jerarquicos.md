@@ -1,6 +1,7 @@
 # ADR-0042: Temas jerárquicos (hasta tres niveles)
 
 - Estado: Aceptada (modifica la sección «Temas» de ADR-0027)
+- Modificada por: [ADR-0062](0062-tema-prioridad-y-asignado-para-los-agentes-del-producto.md) (`ChangeTicketTopic` es de todo agente con un rol en el producto)
 - Fecha: 2026-10-09
 
 ## Contexto

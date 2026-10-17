@@ -2,7 +2,8 @@
 
 - Estado: Aceptada
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio),
-  [ADR-0052](0052-instalacion-sin-friccion.md) (el primer administrador de la instalación propia, con un código de configuración)
+  [ADR-0052](0052-instalacion-sin-friccion.md) (el primer administrador de la instalación propia, con un código de configuración),
+  [ADR-0062](0062-tema-prioridad-y-asignado-para-los-agentes-del-producto.md) (todo agente con un rol en el producto ve sus tickets y los asigna; reasignar ya no exige `SUPERVISOR`)
 - Fecha: 2026-10-03
 
 ## Contexto

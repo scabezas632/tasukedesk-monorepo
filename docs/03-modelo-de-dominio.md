@@ -66,8 +66,8 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
   en `OpenTicket` (equipo de nivel 1 del producto) o en `TriageTicket`, y no cambia durante la
   vida del ticket. Reemplaza al antiguo `teamId`; los especialistas no son un equipo del ticket,
   trabajan en derivaciones.
-- `assigneeId`: agente asignado; pertenece a `ownerTeamId`.
-- Las políticas (responder al cliente, descartar, ver tickets) usan la pertenencia al `ownerTeamId`
+- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0062).
+- Las políticas (responder al cliente, descartar, cambiar el asunto) usan la pertenencia al `ownerTeamId`
   del ticket, nunca la búsqueda de "la mesa de ayuda del producto".
 
 ### Prioridad y tema (ADR-0020)
@@ -90,7 +90,7 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
   asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API. La empresa de la instantánea sigue un vínculo hecho desde el ticket por un `PRODUCT_ADMIN` mientras el ticket está abierto (ADR-0041); el nombre y el correo no cambian.
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
-- Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
+- Ve el ticket: el contacto que lo abrió y todo agente con un rol en su producto (ADR-0062). Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
 - Un ticket `CLOSED` no cambia. Según ADR-0035, un mensaje del cliente reabre un `SOLVED` y, en un `CLOSED`, abre un ticket de
   seguimiento (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).
