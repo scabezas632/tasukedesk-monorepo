@@ -30,34 +30,40 @@ En la operación real, los agentes de un producto se reparten la clasificación 
 pertenecen: quien ve que un ticket tiene el tema o la prioridad equivocados, o que debe atenderlo otra persona, tiene que pedírselo
 a un miembro de la mesa de ayuda o a un supervisor. El panel muestra hoy «Tomar ticket» como único control de asignación. El dueño
 del producto decidió (2026-10-17) que todo agente con un rol en el producto del ticket vea el ticket y cambie su tema, su prioridad
-y su asignado, y que un ticket pueda quedar sin asignado.
+y su asignado, y que un ticket pueda quedar sin asignado. El alcance son esos tres campos: todo lo demás que se hace sobre el
+ticket sigue como hasta ahora.
 
 ## Decisión
 
 ### 1. Ver el ticket: todo agente con un rol en su producto
 - Un agente ve un ticket de producto (detalle y listas) cuando tiene un rol en su producto (`roleIn(actor, productId)` es `Some`:
-  `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`). La pertenencia al equipo dueño deja de contar para ver; `SUPERVISOR` ya no es el único
-  camino para ver los tickets de otros equipos.
-- `viewerOf` responde `AGENT` en ese caso, y `listScopeOf` (con `canSeeInScope` y el lector de Mongo) aplica la misma regla en la
-  propia consulta: un ticket es visible cuando su producto está entre los productos donde el agente tiene un rol. El test de
-  paridad entre la política y el alcance de la lista sigue fijando que ambas digan lo mismo. Los avisos de la campana siguen la
-  visibilidad del ticket (`visibleTo`), como hasta ahora.
+  `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`). La pertenencia al equipo dueño deja de contar para **ver**; `SUPERVISOR` ya no es el
+  único camino para ver los tickets de otros equipos.
+- Ver y trabajar se separan en la política. `viewerOf` conserva su significado de hoy y sigue siendo la regla de quien **trabaja**
+  el ticket (los miembros del equipo dueño y `SUPERVISOR` o más del producto): la usan todas las escrituras de §5. La lectura pasa
+  por `readerOf`, que además de `viewerOf` y del especialista de ADR-0055 §6 responde por el agente del producto que no está en
+  ninguno de esos casos. `listScopeOf` (con `canSeeInScope` y el lector de Mongo) aplica la regla de la lectura en la propia
+  consulta: un ticket es visible cuando su producto está entre los productos donde el agente tiene un rol. El test de paridad
+  entre la política y el alcance de la lista fija que ambas digan lo mismo. Los avisos de la campana siguen la visibilidad del
+  ticket (`visibleTo`), como hasta ahora.
+- El agente del producto que no trabaja el ticket lo lee como lo lee un especialista (ADR-0055 §6): el ticket, su conversación
+  (públicos y notas internas, entre agentes: la regla de oro 2 no cambia) y sus adjuntos, sin el correo ni el teléfono del cliente.
+  `GET /v1/tickets/:id` lo marca con `productAccess` (aditivo), como marca con `escalationAccess` al especialista, para que el panel
+  muestre solo lo que puede hacer.
 - No cambia: el contacto ve solo sus tickets en el producto de su token; la marca de administrador de plataforma sin rol no ve
   nada (ADR-0017); un rol en otro producto no da nada; la cola de triage tiene su propia regla (ADR-0051).
-- **Especialistas:** un miembro de un equipo de nivel 2 o superior tiene un rol en el producto (ADR-0017 «Dónde viven los datos»),
-  así que ahora ve los tickets del producto como `AGENT`, no solo en lectura. La lectura de solo lectura por una derivación
-  (ADR-0055 §6, `readerOf`) queda sin efecto para los tickets de producto, porque exige el mismo rol; se conserva en el código
-  como respaldo y para el historial. Lo que el especialista no puede hacer sobre el ticket lo siguen impidiendo las reglas de §4:
-  no responde al cliente ni descarta.
+- **Especialistas:** un miembro de un equipo de nivel 2 o superior tiene un rol en el producto (ADR-0017 «Dónde viven los datos»).
+  Conserva la lectura de ADR-0055 §6 (`readerOf`, marcada con `escalationAccess`) y la solo lectura para todo lo demás; por tener
+  ese rol, cambia además el tema, la prioridad y el asignado (§2, §3), como cualquier agente del producto.
 
 ### 2. Cambiar el tema y la prioridad: todo agente que ve el ticket
-- `ChangeTicketTopic` y `ChangeTicketPriority` los puede ejecutar todo agente que ve el ticket como `AGENT` según §1. El resto de
-  sus reglas no cambia (cuerpo, estados `CLOSED` y descartado, temas disponibles, eventos con ids).
+- `ChangeTicketTopic` y `ChangeTicketPriority` los puede ejecutar todo agente con un rol en el producto del ticket (§1), trabaje el
+  ticket o solo lo lea. El resto de sus reglas no cambia (cuerpo, estados `CLOSED` y descartado, temas disponibles, eventos con ids).
 - Quien no ve el ticket recibe 404; `TOPIC_CHANGE_NOT_ALLOWED` y `PRIORITY_CHANGE_NOT_ALLOWED` (403) se conservan para quien lo ve
   sin poder la acción (un actor que no es agente).
 
 ### 3. Asignar: todo agente que ve el ticket, a cualquier agente activo del producto
-- `AssignTicket` lo puede ejecutar todo agente que ve el ticket según §1: tomarlo, pasarlo a otro agente o quitárselo a quien lo
+- `AssignTicket` lo puede ejecutar todo agente con un rol en el producto del ticket (§1): tomarlo, pasarlo a otro agente o quitárselo a quien lo
   tiene son la misma acción y ninguna exige `SUPERVISOR`.
 - El asignado puede ser **cualquier agente activo con un rol en el producto del ticket**, quien actúa incluido. Se elimina la
   regla de que el asignado pertenezca a `ownerTeamId`. El caso de uso lo comprueba en el contexto de identidad (los agentes que
@@ -65,7 +71,7 @@ y su asignado, y que un ticket pueda quedar sin asignado.
   asignar, para que quien no puede no aprenda quién trabaja en el producto. Un asignado que no cumple se rechaza con 422 y un
   código nuevo, `ASSIGNEE_NOT_IN_PRODUCT`; `ASSIGNEE_NOT_IN_TEAM` deja de emitirse.
 - **Sin asignar:** un ticket puede quedar sin asignado de forma explícita. El contrato de `PUT /v1/tickets/:id/assignee` acepta
-  `assigneeId: null` (cambio aditivo en `/v1`). Quitar el asignado a un ticket que no tiene no escribe nada. El evento es nuevo,
+  `agentId: null` (cambio aditivo en `/v1`) y responde `assigneeId: null`. Quitar el asignado a un ticket que no tiene no escribe nada. El evento es nuevo,
   `ticketing.ticket-unassigned` (`ticketId`, `productId`, `from`), para no cambiar la forma de `ticketing.ticket-assigned`, cuyo
   `to` sigue siendo siempre un id. Quitar el asignado no da aviso `TICKET_ASSIGNED`.
 - `CLOSED` y descartado no cambian de asignado (409), como hoy.
@@ -85,45 +91,53 @@ y su asignado, y que un ticket pueda quedar sin asignado.
   autorización se decide en las políticas de los casos de uso; el panel solo muestra u oculta controles según lo que la API
   permite.
 
-### 5. Las escrituras que hoy siguen a «ver el ticket»
-Las notas internas (y sus adjuntos), dividir un ticket (`SplitTicket`) y las transiciones piden hoy ver el ticket como `AGENT` y
-nada más que el equipo (un `SUPERVISOR` ajeno al equipo ya las hace). Con §1 alcanzan a todo agente con un rol en el producto, con
-las mismas reglas que hoy aplican a ese supervisor. Para limitar una transición a un equipo, el flujo ya tiene la condición
-«equipos» (docs/03).
+### 5. Las demás escrituras no se amplían
+Las notas internas (y sus adjuntos: subir un archivo), dividir un ticket (`SplitTicket`), las transiciones, el asunto, el descarte
+y su restauración, responder al cliente, vincular empresa y las derivaciones siguen preguntando a `viewerOf` y a sus reglas
+propias, exactamente como hoy: las hacen los miembros del equipo dueño y, donde hoy alcanza, `SUPERVISOR` o más del producto.
+Ampliar la lectura no las amplía: cada caso de uso lo comprueba con `viewerOf`, nunca con `readerOf`, y sus pruebas lo fijan.
+Para el agente del producto que solo lee el ticket, como para el especialista (ADR-0055 §6), esas escrituras responden 404, igual
+que hoy.
 
 ### 6. Panel
 - El estado del ticket es un selector con los movimientos que el flujo permite, en lugar de un botón por transición; los
   movimientos no permitidos muestran su motivo.
 - «Asignado a» es un selector con todos los agentes activos del producto (el agente actual incluido) y la opción «Sin asignar».
-- Tema y prioridad se muestran editables a todo agente del producto. Textos por claves de i18n.
+- Tema, prioridad y asignado se muestran editables a todo agente del producto; con `productAccess` o `escalationAccess` el panel
+  oculta las demás acciones. Textos por claves de i18n.
 
 ## Consecuencias
 - Un agente de cualquier equipo del producto clasifica y reparte los tickets sin intermediarios; desaparece la diferencia entre
   «tomar» y «reasignar».
-- Se amplía el acceso de escritura: más personas pueden cambiar tema, prioridad y asignado, y leen la conversación completa
-  (públicos y notas internas) de todos los tickets del producto. Lo compensa la trazabilidad: cada cambio produce su evento con el
-  actor y los ids (`ticketing.ticket-topic-changed`, `ticketing.ticket-priority-changed`, `ticketing.ticket-assigned`,
-  `ticketing.ticket-unassigned`) y queda en el historial del ticket y en la auditoría. Ningún evento lleva datos personales
-  (regla de oro 7).
-- Los especialistas pasan de leer en solo lectura los tickets que les llegaron por una derivación (ADR-0055 §6) a ver y trabajar
-  (tema, prioridad, asignado, notas, transiciones según el flujo) todos los tickets del producto. Es consecuencia directa de la
-  regla «un rol en el producto»; si se quisiera excluirlos, haría falta un criterio distinto del rol, que esta decisión no adopta.
-- Un `SUPERVISOR` conserva lo que le da su rol (estadísticas, avisos de SLA sin asignado, escalamientos); para ver tickets y
-  reasignar ya no hace falta.
-- La condición «solo el asignado» de una transición pierde fuerza como control: cualquier agente del producto puede asignarse el
-  ticket y luego ejecutarla. Un producto que necesite restringir una transición debe usar rol mínimo o equipos.
+- Se amplía la lectura: todo agente del producto lee la conversación completa (públicos y notas internas) de todos los tickets del
+  producto, como hoy la lee un especialista por una derivación. La escritura se amplía solo en tema, prioridad y asignado. Lo
+  compensa la trazabilidad: cada cambio produce su evento con el actor y los ids (`ticketing.ticket-topic-changed`,
+  `ticketing.ticket-priority-changed`, `ticketing.ticket-assigned`, `ticketing.ticket-unassigned`) y queda en el historial del
+  ticket y en la auditoría. Ningún evento lleva datos personales (regla de oro 7).
+- La política distingue leer (`readerOf`, `listScopeOf`) de trabajar (`viewerOf`). Cada escritura nueva debe elegir una de las
+  dos a propósito; por defecto, `viewerOf`.
+- Los especialistas conservan la lectura de solo lectura de ADR-0055 §6 para todo menos los tres campos, que cambian por tener un
+  rol en el producto. Lo que ya les estaba vedado (responder, notas, transiciones, dividir, descartar) sigue vedado.
+- Un `SUPERVISOR` conserva lo que le da su rol (trabajar los tickets de todos los equipos del producto, estadísticas, avisos de SLA
+  sin asignado, escalamientos); para ver tickets y reasignar ya no hace falta.
+- La condición «solo el asignado» de una transición pierde fuerza como control para quien trabaja el ticket: cualquier agente del
+  producto puede asignárselo a un miembro del equipo dueño, que luego la ejecuta. Un producto que necesite restringir una
+  transición debe usar rol mínimo o equipos.
 - Un agente que pierde su rol en el producto sigue como asignado hasta que alguien cambie el asignado; desactivar al agente sigue
   desasignando sus tickets (ADR-0017).
 - Se actualizan docs/03, docs/04 y las políticas de `ticketing` con sus pruebas; `listScopeOf`, `canSeeInScope` y el lector de
   Mongo cambian juntos. Los índices por producto ya cubren el alcance nuevo.
-- Contrato: `assigneeId: null` en la asignación, el código `ASSIGNEE_NOT_IN_PRODUCT` y el evento `ticketing.ticket-unassigned` son
-  aditivos; se regeneran OpenAPI y el SDK.
+- Contrato: `agentId: null` en la asignación (y `assigneeId: null` en su respuesta), el código `ASSIGNEE_NOT_IN_PRODUCT`, la marca
+  `productAccess` del detalle y el evento `ticketing.ticket-unassigned` son aditivos; se regeneran OpenAPI y el SDK.
 
 ## Alternativas consideradas
 - **Mantener el permiso en el equipo dueño (lo anterior):** obliga a pedir cada cambio a la mesa de ayuda o a un supervisor, que es
   lo que el dueño del producto quiere evitar.
 - **Ampliar solo la escritura y no la lectura:** un agente tendría que cambiar el tema o el asignado de un ticket que no puede
   abrir; la API respondería 404 a una acción permitida.
+- **Que ver el ticket alcance para notas, transiciones y dividir** (una versión anterior de esta decisión): más uniforme con lo
+  que hoy hace un `SUPERVISOR`, pero amplía la escritura más allá de los tres campos que se pidieron; el dueño del producto lo
+  descartó el 2026-10-17.
 - **Ampliar también el asunto y el descarte:** más uniforme, pero el descarte saca tickets de la operación y el asunto es redacción
   de la mesa de ayuda; no se pidió y se deja para una decisión propia.
 - **Un permiso nuevo configurable por producto** («quién clasifica»): más flexible, pero agrega configuración sin un caso que la pida.
