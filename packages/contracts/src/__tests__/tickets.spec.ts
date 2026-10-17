@@ -16,6 +16,8 @@ import {
   messageCreatedSchema,
   openTicketRequestSchema,
   ticketListSchema,
+  ticketStatusCountsQuerySchema,
+  ticketStatusCountsSchema,
   ticketAssignmentSchema,
   ticketDiscardSchema,
   ticketTransitionSchema,
@@ -381,6 +383,44 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('answers who the ticket is assigned to, and nothing else', () => {
       expect(ticketAssignmentSchema.parse({ assigneeId: ID, email: 'ada@example.test' })).toEqual({ assigneeId: ID });
       expect(ticketAssignmentSchema.safeParse({ assigneeId: null }).success).toBe(false);
+    });
+  });
+
+  // ADR-0064 §5: GET /v1/tickets/status-counts, the totals of the columns of the board: the list's filters with a product, capped counts, and no data of a ticket.
+  describe('the counts by status (GET /v1/tickets/status-counts)', () => {
+    const STATUSES = Array.from({ length: 50 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+
+    it('takes the product and the filters of the list, and a list of statuses as comma-separated ids', () => {
+      expect(ticketStatusCountsQuerySchema.parse({ productId: ID })).toEqual({ productId: ID });
+      const query = { productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: 'me', priority: 'URGENT', topicId: OTHER, topicScope: 'subtree', companyId: OTHER, contactId: ID, discarded: 'false', breached: 'true', number: 'IBU-7', statusIds: `${ID},${OTHER}` };
+      expect(ticketStatusCountsQuerySchema.parse(query)).toEqual(query);
+      expect(ticketStatusCountsQuerySchema.parse({ productId: ID, statusIds: STATUSES.join(',') }).statusIds).toBe(STATUSES.join(','));
+    });
+
+    it.each([
+      ['no product: a board is of one product', {}],
+      ['a product that is not an id', { productId: 'ibu' }],
+      ['a cursor: counts have no pages', { productId: ID, cursor: 'abc' }],
+      ['a sort: counts have no order', { productId: ID, sort: 'newest' }],
+      ['a limit', { productId: ID, limit: '10' }],
+      ['one status: the list of statuses is the filter', { productId: ID, statusId: OTHER }],
+      ['an empty list of statuses', { productId: ID, statusIds: '' }],
+      ['a status that is not an id', { productId: ID, statusIds: `${ID},nuevo` }],
+      ['a list with an empty entry', { productId: ID, statusIds: `${ID},` }],
+      ['a list with spaces', { productId: ID, statusIds: `${ID}, ${OTHER}` }],
+      ['more than 50 statuses', { productId: ID, statusIds: [...STATUSES, ID].join(',') }],
+      ['a parameter nobody declared', { productId: ID, statusName: 'Nuevo' }],
+    ])('refuses %s', (_, query) => {
+      expect(ticketStatusCountsQuerySchema.safeParse(query).success).toBe(false);
+    });
+
+    it('answers a capped count per status and nothing else of a ticket', () => {
+      const counts = { counts: [{ statusId: ID, count: 3, capped: false }, { statusId: OTHER, count: 1000, capped: true }] };
+      expect(ticketStatusCountsSchema.parse(counts)).toEqual(counts);
+      expect(ticketStatusCountsSchema.parse({ counts: [{ statusId: ID, count: 0, capped: false, number: 'IBU-1', subject: 'x' }], total: 9 })).toEqual({ counts: [{ statusId: ID, count: 0, capped: false }] });
+      for (const bad of [{ statusId: ID, count: -1, capped: false }, { statusId: ID, count: 1.5, capped: false }, { statusId: ID, count: 1 }, { statusId: 'nuevo', count: 1, capped: false }]) {
+        expect(ticketStatusCountsSchema.safeParse({ counts: [bad] }).success).toBe(false);
+      }
     });
   });
 

@@ -526,6 +526,59 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       });
     });
 
+    // ADR-0064 §5: the totals of the columns of the board. One capped count per status, with the scope and the filters of the list, so a count never holds a ticket the list would not show.
+    describe('the counts by status', () => {
+      const STATUS_OTHER = '00000000-0000-7000-8000-0000000000c5';
+      const inOpen = { state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } as const;
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const counts = (actor: ActorRef, criteria: Omit<Partial<TicketListCriteria>, 'sort' | 'after' | 'limit' | 'statusId'>, statusIds: readonly string[], cap = 1000) =>
+        world.reader.countByStatus({ scope: scopeOf(actor), ...criteria }, statusIds, cap);
+
+      it('counts the tickets of each status asked for, in the order asked, zero for a status with none', async () => {
+        await seed();
+        await seed(inOpen);
+        await seed(inOpen);
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN, STATUS_NEW, STATUS_OTHER])).toEqual([
+          { statusId: STATUS_OPEN, count: 2 },
+          { statusId: STATUS_NEW, count: 1 },
+          { statusId: STATUS_OTHER, count: 0 },
+        ]);
+        expect(await counts(everyone, { productId: PRODUCT_A }, [])).toEqual([]);
+      });
+
+      it('stops counting at the cap', async () => {
+        for (let i = 0; i < 3; i += 1) await seed(inOpen);
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN], 2)).toEqual([{ statusId: STATUS_OPEN, count: 2 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN], 3)).toEqual([{ statusId: STATUS_OPEN, count: 3 }]);
+      });
+
+      it('never counts a ticket the scope does not let through: a team that is not the agent\'s, a product without a role', async () => {
+        await seed({ ownerTeamId: TEAM_1, ...inOpen });
+        await seed({ ownerTeamId: TEAM_2, ...inOpen });
+        await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_1, ...inOpen });
+        expect(await counts(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), { productId: PRODUCT_B }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+        expect(await counts(agent([], [TEAM_1]), { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+      });
+
+      it('takes the filters of the list: assignee, category, discarded (by the status the ticket had)', async () => {
+        await seed({ assigneeId: ADA, ...inOpen });
+        await seed({ assigneeId: null, ...inOpen });
+        await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } });
+        expect(await counts(everyone, { productId: PRODUCT_A, assignee: { agentId: ADA } }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A, assignee: 'UNASSIGNED' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A, statusCategory: 'NEW' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 2 }]); // the discarded one is not in a workflow
+        expect(await counts(everyone, { productId: PRODUCT_A, discarded: true }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+      });
+
+      it('counts nothing for a status or a filter that is not an id, never a fault', async () => {
+        await seed(inOpen);
+        expect(await counts(everyone, { productId: PRODUCT_A }, ['abierto'])).toEqual([{ statusId: 'abierto', count: 0 }]);
+        expect(await counts(everyone, { productId: 'ibu' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+      });
+    });
+
     describe('the discarded tickets (ADR-0024): listed when asked for, with the same scope, and never in the normal list', () => {
       const gone = (statusCategory: 'NEW' | 'OPEN', reason: 'SPAM' | 'AUTOMATED' = 'SPAM') =>
         ({ state: { type: 'DISCARDED', reason, discardedAt: new Date(T0 + 3_600_000), previous: { statusId: STATUS_NEW, statusCategory, workflowVersion: 1 } } }) as const;

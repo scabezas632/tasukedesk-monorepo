@@ -23,6 +23,15 @@ export interface TicketVisibilityScope {
   readonly readableTicketIds?: readonly string[];
 }
 
+/** ADR-0064 §5: what a count by status takes: the scope and the filters of a page, without its order, its position or its size, and without one status (each count is one). */
+export type TicketCountCriteria = Omit<TicketListCriteria, 'sort' | 'after' | 'limit' | 'statusId'>;
+
+/** How many tickets one status holds, at most the cap asked for. */
+export interface TicketStatusCountRow {
+  readonly statusId: string;
+  readonly count: number;
+}
+
 /** One agent, or nobody. */
 export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
 
@@ -150,6 +159,11 @@ export interface OpenTicketsOfContactCriteria {
  */
 export interface TicketListReader {
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]>;
+  /**
+   * ADR-0064 §5: how many tickets of each status the page's query would let through (the same scope and filters, as `page` with that `statusId`), in the order of
+   * `statusIds`, each stopping at `cap`. A status that is not an id counts nothing; so does a filter that is not one.
+   */
+  countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]>;
   /**
    * The same pages for the customer: their own tickets in the product of their token, in a workflow (a discarded ticket is in no list, ADR-0024, and one in
    * triage has no product), newest first, as `CustomerTicketRow`s. The contact and the product are the query's, so the tickets of another customer, or of the

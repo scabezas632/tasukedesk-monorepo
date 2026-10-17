@@ -31,6 +31,11 @@ export interface StatusDirectory {
    * sync roles, found by role and never by name, archived or not. The customer views read a ticket in one of them as `OPEN`. Empty for an unknown product.
    */
   escalationStatusIdsOf(productId: string): Promise<readonly string[]>;
+  /**
+   * ADR-0064 §5: every status of the product, ARCHIVED ones included (a ticket may still sit in one, and the board shows that column while it holds tickets), in the
+   * catalog's order. Empty for a product without statuses, an unknown one or an id that is not one.
+   */
+  statusIdsOf(productId: string): Promise<readonly string[]>;
   /** The status exists in the product and is ACTIVE: an archived or unknown one takes no new tickets, and a discarded ticket goes back only to one that does (ADR-0024). */
   isActive(productId: string, statusId: string): Promise<boolean>;
 }

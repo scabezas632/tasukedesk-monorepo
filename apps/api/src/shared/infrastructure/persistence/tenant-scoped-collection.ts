@@ -78,11 +78,14 @@ function withTenant(projection: Clause | undefined): Clause | undefined {
  * Use-case and port signatures do not change: the tenant is the context's, never an argument.
  */
 export class TenantScopedCollection<TDoc extends object> {
-  /** The driver collection with the same scoping: `find`, `findOne` and `countDocuments` only. */
+  /**
+   * The driver collection with the same scoping: `find`, `findOne` and `countDocuments` only. `countDocuments` may stop at a `limit` (ADR-0064 §5: a capped count), which
+   * only caps what the tenant's filter matches. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter.
+   */
   readonly driver: {
     find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
     findOne(filter: Clause, options?: Pick<ScopedFindOptions, 'projection'>): Promise<TDoc | null>;
-    countDocuments(filter: Clause): Promise<number>;
+    countDocuments(filter: Clause, options?: { readonly limit?: number }): Promise<number>;
   };
 
   constructor(
@@ -104,9 +107,9 @@ export class TenantScopedCollection<TDoc extends object> {
         const doc = await this.model.collection.findOne(this.scoped(filter, tenantId) as never, projection === undefined ? {} : { projection });
         return doc === null ? null : (this.owned([doc as unknown as TDoc], tenantId)[0] ?? null);
       },
-      countDocuments: async (filter) => {
+      countDocuments: async (filter, options = {}) => {
         const tenantId = await this.located();
-        return this.model.collection.countDocuments(this.scoped(filter, tenantId));
+        return this.model.collection.countDocuments(this.scoped(filter, tenantId), options.limit === undefined ? {} : { limit: options.limit });
       },
     };
   }

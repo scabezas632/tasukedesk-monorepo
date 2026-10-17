@@ -249,7 +249,7 @@ export class TicketDiscardNotAllowedError extends DomainError {
 /** What an agent asked of the ticket list that cannot be answered: a field that is not what it says (a filter, the size of a page, the cursor). The message names the field only. */
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'assignee' | 'sort' | 'number' | 'priority' | 'topicId' | 'topicScope' | 'companyId' | 'contactId') {
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'number' | 'priority' | 'topicId' | 'topicScope' | 'companyId' | 'contactId') {
     super(`Invalid ticket query: ${field}`, { problemField: { field } });
   }
 }

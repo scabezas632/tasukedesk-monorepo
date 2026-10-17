@@ -134,6 +134,14 @@ export class ProductsStatusDirectory implements StatusDirectory {
     return catalog.unwrap().toSnapshot().statuses.filter((status) => status.syncRole === SyncRole.INTERNAL_REVIEW || status.syncRole === SyncRole.PENDING_COMMUNICATION).map((status) => status.id);
   }
 
+  /** ADR-0064 §5: every status of the product's catalog, archived ones included (a ticket may still sit in one), in the catalog's order. */
+  async statusIdsOf(productId: string): Promise<readonly string[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return [];
+    const catalog = await this.catalogs.findByProduct(product);
+    return catalog.isNone() ? [] : catalog.unwrap().toSnapshot().statuses.map((status) => status.id);
+  }
+
   /** The status exists in the product's catalog and was not archived: it takes new tickets. A ticket that was discarded in it can go back only if it still does (ADR-0024). */
   async isActive(productId: string, statusId: string): Promise<boolean> {
     const [product, status] = [canonicalUuid(productId), canonicalUuid(statusId)];

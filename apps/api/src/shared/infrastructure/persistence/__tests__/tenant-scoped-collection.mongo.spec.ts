@@ -75,6 +75,16 @@ describe('TenantScopedCollection', () => {
     expect(await inB(() => things.driver.countDocuments({}))).toBe(1);
   });
 
+  // ADR-0064 §5: a capped count (the columns of the board stop counting at a cap). The limit caps what the tenant's filter matches, never widens it.
+  it('caps a driver count at the limit asked for, still within the tenant of the context', async () => {
+    expect(await inA(() => things.driver.countDocuments({}, { limit: 1 }))).toBe(1);
+    expect(await inA(() => things.driver.countDocuments({}, { limit: 10 }))).toBe(2);
+    expect(await inB(() => things.driver.countDocuments({}, { limit: 10 }))).toBe(1); // the other tenant's two are never counted
+    expect(await inB(() => things.driver.countDocuments({ _id: toBinary(A1) }, { limit: 10 }))).toBe(0);
+    await expect(inA(() => things.driver.countDocuments({ tenantId: toBinary(OTHER_TENANT_ID) }, { limit: 10 }))).rejects.toThrow(TenantIsolationError);
+    await expect(things.driver.countDocuments({}, { limit: 10 })).rejects.toThrow(TenantContextError); // no tenant in context: fails closed
+  });
+
   it('deletes one document of the tenant of the context only, and refuses a filter that names the tenant', async () => {
     expect(await inB(() => things.deleteOne({ _id: toBinary(A1) }))).toEqual({ deletedCount: 0 });
     expect(await inA(() => things.deleteOne({ _id: toBinary(A1) }))).toEqual({ deletedCount: 1 });

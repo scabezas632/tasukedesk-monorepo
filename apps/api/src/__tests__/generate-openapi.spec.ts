@@ -85,6 +85,17 @@ describe('generateOpenApi', () => {
       );
     });
 
+    // ADR-0064 §5: the counts of the board take the list's filters (no page, no single status), the product required, and answer the named TicketStatusCounts.
+    it('documents the counts by status with the filters of the list, the product required, and a named response', async () => {
+      const { paths, components } = await documentOf();
+      const operation = paths['/v1/tickets/status-counts']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }>; responses: Record<string, { content: Record<string, { schema: { $ref?: string } }> }> };
+      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
+        [['assignee', false], ['breached', false], ['companyId', false], ['contactId', false], ['discarded', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', true], ['statusCategory', false], ['statusIds', false], ['topicId', false], ['topicScope', false]],
+      );
+      expect(operation.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/TicketStatusCounts');
+      expect(components.schemas['TicketStatusCount']).toMatchObject({ required: ['statusId', 'count', 'capped'] });
+    });
+
     // ADR-0035 section 6 and ADR-0016: the agents' list keeps the response it had (TicketList, items and nextCursor, no oneOf and no `viewer`): the customer has a route of its own.
     it('keeps the response of GET /v1/tickets as the agents\' TicketList, and gives the customer CustomerTicketList on GET /v1/me/tickets', async () => {
       const { paths, components } = await documentOf();

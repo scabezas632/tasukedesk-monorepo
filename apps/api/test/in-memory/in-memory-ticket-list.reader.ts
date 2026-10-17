@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
@@ -123,6 +123,12 @@ export class InMemoryTicketListReader implements TicketListReader {
       .sort(order)
       .slice(0, criteria.limit);
     return Promise.resolve(rows.map(rowOf));
+  }
+
+  /** ADR-0064 §5: the page's query for each status, every ticket of it, cut at the cap: the same scope and filters as `page`, so a count never holds what a page would not show. */
+  async countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]> {
+    const all = this.tickets.snapshots().length;
+    return Promise.all(statusIds.map(async (statusId) => ({ statusId, count: Math.min((await this.page({ ...criteria, statusId, limit: all })).length, cap) })));
   }
 
   /** The other open tickets of a contact in a product (ADR-0041), as the store counts them: in a workflow, neither SOLVED nor CLOSED, inside the scope; a value that is not an id counts nothing. */

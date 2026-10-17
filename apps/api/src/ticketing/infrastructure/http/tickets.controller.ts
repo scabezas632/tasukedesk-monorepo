@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -25,6 +25,7 @@ import { GetTicket } from '../../application/get-ticket.js';
 import type { AgentTicketView, TicketView } from '../../application/get-ticket.js';
 import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
+import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
 import { SplitTicket } from '../../application/split-ticket.js';
@@ -116,6 +117,7 @@ export class TicketsController {
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
     private readonly splitTicket: SplitTicket,
+    private readonly countByStatus: CountTicketsByStatus,
   ) {}
 
   /**
@@ -188,6 +190,36 @@ export class TicketsController {
       })),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /**
+   * ADR-0064 §5: the totals of the columns of the board: how many tickets of each status of the product the list would show with the same filters (the same scope, in the
+   * query), each capped at 1000 (`capped`). `statusIds` (ids separated by commas, at most 50) counts only those; without it, every status of the product, archived ones
+   * included. Nothing of a ticket is answered. Declared before `:id`, which would otherwise take `status-counts` as an id.
+   */
+  @Get('status-counts')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketStatusCountsSchema)
+  @ApiProblems(401, 403, 422, 500) // like the list: no 503
+  async statusCounts(@Query({ schema: ticketStatusCountsQuerySchema }) query: TicketStatusCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketStatusCounts> {
+    return orProblem(
+      await this.countByStatus.execute({
+        actor,
+        productId: query.productId,
+        ...(query.statusIds === undefined ? {} : { statusIds: query.statusIds.split(',') }),
+        ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
+        ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+        ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
+        ...(query.number === undefined ? {} : { number: query.number }),
+        ...(query.priority === undefined ? {} : { priority: query.priority }),
+        ...(query.topicId === undefined ? {} : { topicId: query.topicId }),
+        ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
+        ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
+        ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
+        ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
+        ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
+      }),
+    ) as TicketStatusCounts;
   }
 
   /** The customer who owns the ticket reads it with its PUBLIC messages; an agent of the product reads it with every message. Anyone else gets a 404. */

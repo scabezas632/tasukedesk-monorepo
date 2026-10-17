@@ -99,6 +99,11 @@ export class FakeStatusDirectory implements StatusDirectory {
     return Promise.resolve(category === undefined ? None : Some(category));
   }
 
+  /** Every status set for the product, archived ones too, in the order they were set. */
+  statusIdsOf(productId: string): Promise<readonly string[]> {
+    return Promise.resolve([...this.categories.keys()].filter((key) => key.startsWith(`${productId}|`)).map((key) => key.slice(productId.length + 1)));
+  }
+
   isActive(productId: string, statusId: string): Promise<boolean> {
     const key = `${productId}|${statusId}`;
     return Promise.resolve(this.categories.has(key) && !this.archived.has(key));

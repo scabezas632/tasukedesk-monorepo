@@ -278,6 +278,26 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  // ADR-0064 §5: the columns the board counts when it names none: every status of the product, archived ones too (a ticket may still sit in one).
+  describe('ProductsStatusDirectory.statusIdsOf (the counts of the board)', () => {
+    it('answers every status of the product in the catalog\'s order, archived ones included, and none for another product, an unknown one or an id that is not one', async () => {
+      const { productId } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(stored.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
+      expectOk(stored.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(stored));
+      const other = await seedProduct({ prefix: 'OTH' });
+      const directory = new ProductsStatusDirectory(catalogs);
+      const all = (await catalogs.findByProduct(productId)).unwrap().toSnapshot().statuses.map((status) => status.id);
+      expect(await directory.statusIdsOf(productId.toUpperCase())).toEqual(all);
+      expect(all).toContain(extra);
+      expect(await directory.statusIdsOf(productId)).not.toContain(other.ids.NEW);
+      expect(await directory.statusIdsOf(GHOST)).toEqual([]);
+      catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.statusIdsOf('not-a-uuid')).toEqual([]);
+    });
+  });
+
   describe('ProductsWorkflowDirectory (TransitionTicket: the edge of the version a ticket runs on)', () => {
     const directory = () => new ProductsWorkflowDirectory(workflows, catalogs);
     const noConditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };

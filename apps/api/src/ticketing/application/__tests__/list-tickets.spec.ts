@@ -12,6 +12,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
 import { ListTickets } from '../list-tickets.js';
+import { TicketListFilters } from '../ticket-list-filters.js';
 import type { EscalatedTicketsCustomer } from '../ports/escalated-tickets.reader.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -92,7 +93,8 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     escalations.asked = 0;
     escalations.sizes = [];
     escalations.questions = [];
-    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock()), statuses);
+    const sla = new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock());
+    list = new ListTickets(reader, new TicketListFilters(topics, new TicketAccessPolicy(), escalations, statuses, sla), sla);
   });
 
   /** The teams each ticket's escalations passed through (ADR-0055 §6), as the escalations context would answer. */
@@ -529,7 +531,8 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     beforeEach(() => {
       terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn()); // every minute counts
-      list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(terms, new FakeClock(NOW)), statuses);
+      const sla = new TicketSlaReadout(terms, new FakeClock(NOW));
+      list = new ListTickets(reader, new TicketListFilters(topics, new TicketAccessPolicy(), escalations, statuses, sla), sla);
     });
 
     it('reads each clock\'s standing at the instant of the request: on time, at risk, breached, paused, met', async () => {

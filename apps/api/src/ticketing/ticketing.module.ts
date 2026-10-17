@@ -113,6 +113,8 @@ import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { ListMyTickets } from './application/list-my-tickets.js';
 import { ListTickets } from './application/list-tickets.js';
+import { TicketListFilters } from './application/ticket-list-filters.js';
+import { CountTicketsByStatus } from './application/count-tickets-by-status.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
 import type { EscalatedTeamsReader } from './application/ports/escalated-teams.reader.js';
@@ -398,9 +400,20 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, sla: TicketSlaReadout, statuses: StatusDirectory) =>
-        new ListTickets(reader, topics, policy, escalations, sla, statuses),
-      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_STATUS_DIRECTORY],
+      useFactory: (reader: TicketListReader, filters: TicketListFilters, sla: TicketSlaReadout) => new ListTickets(reader, filters, sla),
+      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout],
+    },
+    {
+      // ADR-0064 §5: the totals of the columns of the board, with the list's scope and filters.
+      provide: CountTicketsByStatus,
+      useFactory: (reader: TicketListReader, filters: TicketListFilters, statuses: StatusDirectory) => new CountTicketsByStatus(reader, filters, statuses),
+      inject: [TICKET_LIST_READER, TicketListFilters, TICKET_STATUS_DIRECTORY],
+    },
+    {
+      // ADR-0064 §5: the scope and the filters of the agents' list, shared by the list and the counts of the board.
+      provide: TicketListFilters,
+      useFactory: (topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, statuses: StatusDirectory, sla: TicketSlaReadout) => new TicketListFilters(topics, policy, escalations, statuses, sla),
+      inject: [TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TICKET_STATUS_DIRECTORY, TicketSlaReadout],
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },

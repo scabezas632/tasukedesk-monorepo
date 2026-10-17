@@ -1,7 +1,7 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { customerSubjectOf } from '../../domain/ticket.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
@@ -53,7 +53,7 @@ export function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
  * cursor in the order of the list. A cursor whose id is not an id answers nothing, like a filter that is not one: the use case only hands over a cursor
  * it decoded, and the reader does not depend on that.
  */
-export function ticketListFilter(criteria: TicketListCriteria): Clause | undefined {
+export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & { readonly limit?: number }): Clause | undefined {
   const visibleClause = visibleBy(criteria.scope);
   if (visibleClause === undefined) return undefined;
 
@@ -107,6 +107,13 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     clauses.push(keyset);
   }
   return { $and: clauses };
+}
+
+/**
+ * ADR-0064 §5: the query of the count of one status: the query of a page of that status (the same scope and filters), with no position. `undefined` when nothing can match.
+ */
+export function ticketCountFilter(criteria: TicketCountCriteria, statusId: string): Clause | undefined {
+  return ticketListFilter({ ...criteria, statusId });
 }
 
 /**
@@ -245,6 +252,16 @@ export class MongoTicketListReader implements TicketListReader {
     const walk = after === undefined ? filter : { $and: [filter, { _id: { $gt: toBinary(after) } }] };
     const docs = await this.tickets.driver.find(walk, { projection: { _id: 1 }, sort: { _id: 1 }, limit: criteria.limit });
     return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  /** ADR-0064 §5: one capped count per status, in parallel; each is the page's query for that status, so the T1 indexes that lead with the product and the status serve it. */
+  async countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]> {
+    return Promise.all(
+      statusIds.map(async (statusId) => {
+        const filter = ticketCountFilter(criteria, statusId);
+        return { statusId, count: filter === undefined ? 0 : await this.tickets.driver.countDocuments(filter, { limit: cap }) };
+      }),
+    );
   }
 
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {

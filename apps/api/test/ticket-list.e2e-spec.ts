@@ -1,4 +1,4 @@
-import { customerTicketListSchema, ticketListSchema } from '@tasuke/contracts';
+import { customerTicketListSchema, problemDetailsSchema, ticketListSchema, ticketStatusCountsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
@@ -264,6 +264,68 @@ describe('tickets through the app: the list', () => {
       expect(idsOf(await pageOf(w.agent(w.sam), `?ownerTeamId=${w.helpDeskA}`))).toEqual([a]);
       expect(await pageOf(w.agent(w.sam), `?productId=${w.productB}`)).toEqual({ items: [], nextCursor: null }); // a supervisor of A asking for B
       expect(await pageOf(w.agent(w.ada), `?ownerTeamId=${UNKNOWN}`)).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
+  // ADR-0064 §5: the totals of the columns of the board. The list's scope and filters, capped counts, and no data of a ticket.
+  describe('the counts by status (GET /v1/tickets/status-counts)', () => {
+    const counts = (who: Record<string, string>, query: string) => w.as(w.http.get(`/v1/tickets/status-counts${query}`), who);
+    type Counts = { counts: Array<{ statusId: string; count: number; capped: boolean }> };
+    const countOf = (body: Counts, statusId: string) => body.counts.find((c) => c.statusId === statusId);
+
+    it('counts each status of the product, the empty ones too, as a status id, a count and whether it was capped: nothing of a ticket', async () => {
+      const [a] = await openMany(2);
+      const open = await statusOf('OPEN');
+      expectOk(await w.app.get(TransitionTicket).execute({ actor: await adaActor(), ticketId: a as string, toStatusId: open }));
+      const res = await counts(w.agent(w.ada), `?productId=${w.productA}`).expect(200);
+      expect(ticketStatusCountsSchema.parse(res.body)).toEqual(res.body);
+      const body = res.body as Counts;
+      expect(countOf(body, open)).toEqual({ statusId: open, count: 1, capped: false });
+      expect(countOf(body, await statusOf('NEW'))).toEqual({ statusId: await statusOf('NEW'), count: 1, capped: false });
+      expect(countOf(body, await statusOf('SOLVED'))).toMatchObject({ count: 0 });
+      const text = JSON.stringify(res.body);
+      for (const leaked of [SECRET_EMAIL, SECRET_NAME, 'AAA-', 'number', 'subject']) expect(text).not.toContain(leaked);
+    });
+
+    it('counts only the statuses asked for, with the filters of the list', async () => {
+      const [a, b] = await openMany(2);
+      expectOk(await w.app.get(AssignTicket).execute({ actor: await adaActor(), ticketId: a as string, assigneeId: w.ada }));
+      const statusNew = await statusOf('NEW');
+      const body = (await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}`).expect(200)).body as Counts;
+      expect(body).toEqual({ counts: [{ statusId: statusNew, count: 2, capped: false }] });
+      expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
+      expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(1);
+      expect(b).toBeDefined();
+    });
+
+    // The scope of the list, in the query: an agent of another team counts none of the help desk's tickets, which they could not list either; a supervisor counts them all.
+    it('never counts a ticket the agent could not list', async () => {
+      await openMany(2);
+      const statusNew = await statusOf('NEW');
+      const query = `?productId=${w.productA}&statusIds=${statusNew}`;
+      expect(((await counts(w.agent(w.grace), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 0, capped: false }]);
+      expect(idsOf(await pageOf(w.agent(w.grace), `?productId=${w.productA}&statusId=${statusNew}`))).toEqual([]);
+      expect(((await counts(w.agent(w.sam), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
+      expect(((await counts(w.agent(w.ada), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
+      expect(((await counts(w.agent(w.ada), `?productId=${w.productB}&statusIds=${statusNew}`).expect(200)).body as Counts).counts[0]?.count).toBe(0); // a product without a role
+    });
+
+    it.each([
+      ['no product', ''],
+      ['a status that is not an id', '?productId=PRODUCT&statusIds=abierto'],
+      ['more than 50 statuses', `?productId=PRODUCT&statusIds=${Array.from({ length: 51 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`).join(',')}`],
+      ['a cursor', '?productId=PRODUCT&cursor=abc'],
+      ['a sort', '?productId=PRODUCT&sort=newest'],
+      ['one statusId', `?productId=PRODUCT&statusId=${UNKNOWN}`],
+    ])('answers 422 VALIDATION_FAILED for %s', async (_, query) => {
+      const res = await counts(w.agent(w.ada), query.replace('PRODUCT', w.productA)).expect(422);
+      expect(problemDetailsSchema.safeParse(res.body).success).toBe(true);
+      expect(w.problem(res)).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
+    });
+
+    it('answers 401 without an agent: the counts are for agents, like the list', async () => {
+      await counts({}, `?productId=${w.productA}`).expect(401);
+      await counts(await w.customer(), `?productId=${w.productA}`).expect(401);
     });
   });
 

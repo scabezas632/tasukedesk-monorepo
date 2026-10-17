@@ -19,7 +19,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { ContactTicketListCriteria, TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
-import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, TICKET_LIST_SORTS, ticketListFilter } from '../mongo-ticket-list.reader.js';
+import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, TICKET_LIST_SORTS, ticketCountFilter, ticketListFilter } from '../mongo-ticket-list.reader.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
@@ -309,6 +309,20 @@ describe('MongoTicketListReader', () => {
       await seedForPlans();
       const text = await plan({ scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, after });
       expect(text).toContain('tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1');
+      expect(text).not.toContain('COLLSCAN');
+    });
+
+    // ADR-0064 §5: the count of a column is a capped count of one status of one product, through the index that leads with them, never a scan; a supervisor's or an agent's.
+    it.each<[string, TicketVisibilityScope]>([
+      ['a supervisor', everything],
+      ['an agent of their teams', asAgent],
+    ])('counts a column of the board for %s through the index that names the status, never a scan', async (_, scope) => {
+      await seedForPlans();
+      const filter = ticketCountFilter({ scope, productId: PRODUCT_A }, STATUS_OPEN);
+      expect(filter).toBeDefined();
+      const explained = (await db.connection.db?.command({ explain: { count: tickets.collection.collectionName, query: { ...filter, tenantId: toBinary(TEST_TENANT_ID) }, limit: 1000 }, verbosity: 'queryPlanner' })) as { queryPlanner: { winningPlan: unknown } };
+      const text = JSON.stringify(explained.queryPlanner.winningPlan);
+      expect(text).toContain('tenantId_1_productId_1_statusId_1_');
       expect(text).not.toContain('COLLSCAN');
     });
 

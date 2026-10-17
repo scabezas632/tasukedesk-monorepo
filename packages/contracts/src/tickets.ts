@@ -497,6 +497,31 @@ export type TicketListItem = z.infer<typeof ticketListItemSchema>;
 export const ticketListSchema = z.object({ items: z.array(ticketListItemSchema), nextCursor: z.string().nullable() }).meta({ id: 'TicketList' });
 export type TicketList = z.infer<typeof ticketListSchema>;
 
+/** The most statuses one request of `GET /v1/tickets/status-counts` counts (ADR-0064 §5): a board has a column per status of one product. */
+export const MAX_COUNTED_STATUSES = 50;
+const UUID_TEXT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
+/**
+ * The query of `GET /v1/tickets/status-counts` (ADR-0064 §5): the filters of `GET /v1/tickets` without its page (`cursor`, `sort`, `limit`), with the product REQUIRED (a board
+ * is of one product) and, instead of one `statusId`, `statusIds`: the statuses to count, as ids separated by commas (no spaces, at most 50). Without it every status of the
+ * product is counted, archived ones included. STRICT, like the list.
+ */
+export const ticketStatusCountsQuerySchema = listTicketsQuerySchema
+  .omit({ cursor: true, sort: true, limit: true, statusId: true })
+  .extend({
+    productId: id,
+    statusIds: z.string().regex(new RegExp(`^${UUID_TEXT}(,${UUID_TEXT}){0,${MAX_COUNTED_STATUSES - 1}}$`)).optional(),
+  }); // no component of its own, as the list's query
+export type TicketStatusCountsQuery = z.infer<typeof ticketStatusCountsQuerySchema>;
+
+/** The total of one status (ADR-0064 §5): at most the cap (1000); `capped` says the count reached it, so there may be more. */
+export const ticketStatusCountSchema = z.object({ statusId: id, count: z.number().int().min(0), capped: z.boolean() }).meta({ id: 'TicketStatusCount' });
+export type TicketStatusCount = z.infer<typeof ticketStatusCountSchema>;
+
+/** The answer of `GET /v1/tickets/status-counts`: a capped count per status, and no data of any ticket. */
+export const ticketStatusCountsSchema = z.object({ counts: z.array(ticketStatusCountSchema) }).meta({ id: 'TicketStatusCounts' });
+export type TicketStatusCounts = z.infer<typeof ticketStatusCountsSchema>;
+
 /**
  * The query of `GET /v1/me/tickets` (ADR-0035 section 6, "mis tickets"): the size of a page and where it starts, and nothing else. The filters are the agents' and are
  * not parameters of this route (the product and the contact are the token's, and a status category would reveal what the customer's view hides: conflict C14), so, as
