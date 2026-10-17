@@ -31,7 +31,7 @@ export interface ContactDoc extends VersionedDoc {
   knownInProductIds?: Binary[];
   /** ADR-0061 §8: a reply to the current address bounced (the date and the code; the address is under `pii.bouncedEmail`). Absent on contacts stored before it. */
   bounce?: { at: Date; code: string } | null;
-  /** When the flag was last cleared: a bounce recorded before it never flags again. */
+  /** When bounces were last settled (the flag cleared, or an authenticated e-mail confirmed the address with no flag): a bounce recorded at or before it never flags. */
   bounceClearedAt?: Date | null;
   pii: {
     /** Normalized (`normalizeEmail`): lower case, so the unique index below is case-insensitive by construction. */

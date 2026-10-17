@@ -252,6 +252,20 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expect((await snapshotOf(created.contactId)).bouncedAddress).toBeNull();
       expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-address-bounce-cleared', { contactId: created.contactId, reason: 'MAILBOX_FULL' }]]);
     });
+
+    it('records that an authenticated e-mail confirmed the address even with no flag, so a bounce from before it processed later flags nothing (ADR-0061 §8)', async () => {
+      const created = expectOk(await fromEmail(JANE));
+      const before = await snapshotOf(created.contactId);
+      contacts.outbox.length = 0;
+      expectOk(await fromEmail(JANE)); // not authenticated: nothing to record, nothing written
+      expect(await snapshotOf(created.contactId)).toEqual(before);
+      expectOk(await resolve.execute({ actor: SYSTEM, email: JANE, senderAuthenticated: true }));
+      const confirmed = await snapshotOf(created.contactId);
+      expect(confirmed).toMatchObject({ bouncedAddress: null, bounceClearedAt: new Date('2026-01-01T00:00:00.000Z'), version: before.version + 1 });
+      expect(contacts.outbox).toEqual([]);
+      const loaded = (await contacts.findById(created.contactId)).unwrap();
+      expect(loaded.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: new Date('2025-12-31T23:59:00.000Z') }, seed)).toEqual({ flagged: false });
+    });
   });
 
   describe('rejections', () => {

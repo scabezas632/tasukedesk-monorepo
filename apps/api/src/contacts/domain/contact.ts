@@ -40,7 +40,10 @@ export interface ContactSnapshot {
   companyId: string | null;
   identities: ExternalIdentity[];
   bouncedAddress: BouncedAddress | null;
-  /** When the flag was last cleared: a bounce recorded before it never flags again (a late or redelivered event). */
+  /**
+   * When bounces were last settled: the flag was cleared, or an authenticated e-mail confirmed the current address even with no flag. A bounce recorded at
+   * or before it never flags (a late or redelivered event, or one processed after the e-mail that proved the address works).
+   */
   bounceClearedAt: Date | null;
 }
 
@@ -176,6 +179,22 @@ export class Contact extends AggregateRoot<string> {
     this.state = { ...this.state, bouncedAddress: { email: this.state.email, code: bounce.code, at: new Date(bounce.at) } };
     this.emit(CONTACT_ADDRESS_BOUNCED, { reason: bounce.code }, ctx);
     return { flagged: true };
+  }
+
+  /**
+   * ADR-0061 §8: an authenticated e-mail from `email` proved the address receives mail. For the CURRENT address it clears the flag (`clearBouncedAddress`)
+   * or, with no flag, only advances `bounceClearedAt` to now, recording no event: a bounce from before the e-mail whose event is processed after it never
+   * flags. `changed` tells the caller whether there is anything to save; another address or the same instant changes nothing.
+   */
+  confirmAddress(email: string, ctx: DomainContext): { changed: boolean } {
+    if (normalizeEmail(email) !== this.state.email) return { changed: false };
+    if (this.state.bouncedAddress !== null) {
+      this.clearBouncedAddress(ctx);
+      return { changed: true };
+    }
+    if (this.state.bounceClearedAt !== null && ctx.now <= this.state.bounceClearedAt) return { changed: false };
+    this.state = { ...this.state, bounceClearedAt: ctx.now };
+    return { changed: true };
   }
 
   /** ADR-0061 §8: the address proved to work (an authenticated e-mail from it) or is no longer the contact's. Idempotent: no flag, nothing recorded. */

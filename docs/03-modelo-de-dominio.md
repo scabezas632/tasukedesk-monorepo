@@ -485,7 +485,8 @@ subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos 
 **Dirección rebotada ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §8).** Cuando rebota una respuesta, `contacts`
 marca el contacto con la fecha y el código del rebote y guarda bajo `pii` la dirección marcada, solo si es el correo
 actual del contacto. La marca se borra cuando el contacto se resuelve por un correo entrante autenticado desde esa
-dirección y cuando cambia el correo del contacto; un `SENT` no la borra. El panel muestra la fecha y el motivo, nunca la
+dirección y cuando cambia el correo del contacto; un `SENT` no la borra. Ese correo autenticado también deja registrada
+la confirmación aunque no haya marca, así un rebote anterior a él que se procesa después no marca el contacto. El panel muestra la fecha y el motivo, nunca la
 dirección, y la marca nunca bloquea el envío. Los eventos de marca y de borrado llevan el id del contacto y el código.
 
 ## Agentes y claves de API: lectura y administración (slice 8a)

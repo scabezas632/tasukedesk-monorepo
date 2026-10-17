@@ -115,6 +115,9 @@ solo deja una nota. Este ADR fija esas decisiones y el diseño técnico de la co
   del contacto: un rebote de una dirección anterior no marca la nueva.
 - La marca se borra cuando el contacto se resuelve por un correo entrante autenticado (ADR-0048 §4) desde esa dirección,
   y cuando cambia el correo del contacto. No se borra con un `SENT`: solo dice que Gmail aceptó el envío.
+- Ese correo autenticado deja registrada la confirmación de la dirección aunque no haya marca: un rebote registrado
+  antes de él, cuyo evento se procesa después, no marca el contacto. Cuesta una escritura del contacto por cada correo
+  autenticado, sin evento de auditoría cuando no había marca que borrar.
 - El panel muestra la marca, con fecha y motivo y sin la dirección (el agente no ve el correo del contacto), en el
   ticket y en el editor de la respuesta. **Nunca bloquea el envío:** `ReplyToCustomer` no cambia.
 - `contacts` emite eventos de marca y de borrado con el id del contacto y el código, para la auditoría.

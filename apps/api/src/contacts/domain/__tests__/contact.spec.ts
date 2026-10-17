@@ -239,6 +239,28 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       expect(contact.flagBouncedAddress({ email: JANE, code: 'OTHER', at: T3 }, ctxAt(T3))).toEqual({ flagged: true });
     });
 
+    it('an authenticated e-mail from the current address settles every bounce recorded up to then, even before any flag exists', () => {
+      const contact = settled();
+      expect(contact.confirmAddress(JANE.toUpperCase(), ctxAt(T2))).toEqual({ changed: true });
+      expect(contact.toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: T2 });
+      expect(contact.peekEvents()).toEqual([]); // no flag was cleared: nothing to audit
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T1 }, ctxAt(T3))).toEqual({ flagged: false }); // processed after the e-mail
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T2 }, ctxAt(T3))).toEqual({ flagged: false });
+      expect(contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T3 }, ctxAt(T3))).toEqual({ flagged: true });
+    });
+
+    it('confirming the address clears a flag once, and changes nothing for another address or at the same instant', () => {
+      const contact = settled();
+      expect(contact.confirmAddress('old@acme.example.com', ctxAt(T2))).toEqual({ changed: false });
+      expect(contact.toSnapshot().bounceClearedAt).toBeNull();
+      contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T1 }, ctxAt(T1));
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(contact.confirmAddress(JANE, ctxAt(T2))).toEqual({ changed: true });
+      expect(contact.confirmAddress(JANE, ctxAt(T2))).toEqual({ changed: false });
+      expect(contact.toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: T2 });
+      expect(eventsOf(contact)).toEqual([['contacts.contact-address-bounce-cleared', { contactId: contact.id, reason: 'MAILBOX_FULL' }]]);
+    });
+
     it('a change of address clears the flag; a change of name alone keeps it', () => {
       const contact = settled();
       contact.flagBouncedAddress({ email: JANE, code: 'MAILBOX_FULL', at: T1 }, ctxAt(T1));

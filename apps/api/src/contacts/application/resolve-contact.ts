@@ -35,7 +35,7 @@ export interface ResolveContactCommand {
   readonly displayName?: string;
   /**
    * The e-mail channel: the sender's domain authenticated the From address (ADR-0048 §4). Proof the address receives mail, so it clears a bounced-address flag of
-   * that address (ADR-0061 §8). Anybody can write any address in From, so an unauthenticated e-mail never does.
+   * that address and, with no flag, records the confirmation so a bounce from before it that is processed later flags nothing (ADR-0061 §8). Anybody can write any address in From, so an unauthenticated e-mail never does.
    */
   readonly senderAuthenticated?: boolean;
   readonly correlationId?: string;
@@ -135,8 +135,9 @@ export class ResolveContact {
         const changed = contact.changeCompany(companyId, ctx);
         if (changed.isErr()) return changed;
       }
-      if (command.senderAuthenticated === true && contact.bouncedAddress?.email === email) contact.clearBouncedAddress(ctx);
-      if (contact.peekEvents().length > 0) {
+      // One save per authenticated e-mail: the confirmation advances even with no flag, since a bounce event may still be on its way (ADR-0061 §8).
+      const confirmed = command.senderAuthenticated === true && contact.confirmAddress(email, ctx).changed;
+      if (confirmed || contact.peekEvents().length > 0) {
         const saved = await this.contacts.save(contact);
         if (saved.isErr()) return saved;
       }
