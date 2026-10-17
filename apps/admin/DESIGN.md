@@ -1,6 +1,6 @@
 ---
 name: Tasuke Desk admin panel
-description: The help desk's working planner. Washi tape for priority, hanko seals for status, on graph paper.
+description: The help desk's working planner. Washi tape for priority, hanko seals for status, white surfaces on a calm canvas.
 colors:
   rail: "#1e3a8a"
   rail-ink: "#ffffff"
@@ -10,8 +10,7 @@ colors:
   action-hover: "#172e6e"
   action-ink: "#ffffff"
   focus: "#1e3a8a"
-  ground: "#fbfbfd"
-  paper-line: "#eef0f5"
+  ground: "#f3f4f7"
   surface: "#ffffff"
   surface-sunken: "#f4f5f9"
   selected: "#e8eefb"
@@ -212,15 +211,15 @@ components:
 
 **Creative North Star: "Agenda y sellos hanko"**
 
-The panel is the team's working planner. The work area is a page of faint 20 px graph paper. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.
+The panel is the team's working planner. The work area is a plain, calm canvas, and every section, table and card on it is a white surface with a 1 px line. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.
 
-The shell is a committed indigo rail with white work surfaces, slate ink and graph paper. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.
+The shell is a committed indigo rail with white work surfaces on a neutral canvas, and slate ink. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.
 
 Private content, refusals and differences are told apart by pattern and words, never by colour alone. Motion has one signature, the hanko re-stamp. Everything else is short opacity/translate for panes and toasts.
 
 **Key Characteristics:**
 - A 200 px indigo rail (torii mark, product switcher, views, role sections). The current page has a coral inset edge. Below 64rem the rail becomes an indigo top bar with a drawer.
-- Graph paper (`#eef0f5` lines every 1.25rem on `#fbfbfd`) under the work area. Rows, cards and panes on it are white.
+- A plain canvas (`#f3f4f7`) under the work area, with no pattern. Sections, tables, rows, cards and panes on it are white, edged by a 1 px line.
 - Washi tape with zig-zag cut ends, used only for priority. A round hanko with a kanji, used only for status.
 - Three faces with fixed territories: M PLUS Rounded 1c heavy for titles, Zen Kaku Gothic New for the interface, Klee One for the date line and seal kanji only.
 - Hatch plus a sentence for every refused, blocked, absent or failed state.
@@ -236,7 +235,7 @@ Indigo shell and action, a neutral cool page, and four reserved colour families:
 - **Coral Edge** (rail-edge-current): the 3 px inset leading edge of the current rail item. It is the only coral in the shell.
 
 ### Secondary: the priority tape ramp (priority only)
-One scale from solid to light. Alpha is 0.92, so the grid shows through. The ink stays ≥4.5:1 composited over white, ground, selected and sunken.
+One scale from solid to light. Alpha is 0.92, so the tape reads as laid on the surface. The ink stays ≥4.5:1 composited over white, ground, selected and sunken.
 - **URG Vermilion Tape** (triage-urgent, white ink): solid, 4.6:1.
 - **ALTA Light Coral Tape** (triage-high, ink triage-high-ink): 7.7:1.
 - **NORM Light Amber Tape** (triage-normal, ink triage-normal-ink): 8.3:1.
@@ -251,7 +250,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
 ### Neutral
-- **Graph Paper** (ground + paper-line): the page under the work area (`.paper`, `--paper-grid`).
+- **Canvas** (ground): the plain page under the work area (`.canvas`, the shell's work area, the conversation of a ticket). It is a step darker than the surface so each white block reads on its own; it never carries a pattern.
 - **Surface White** (surface): rows, cards, panes, dialogs, controls.
 - **Sunken** (surface-sunken): table heads, chips, quiet hovers.
 - **Selected Wash** (selected): the open ticket's row. It is a wash and nothing else.
@@ -303,7 +302,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 ## Elevation & Depth
 
-The world is flat paper. Depth comes from tonal layers (graph-paper ground → white surface → sunken head) and 1 px lines. Exactly one shadow exists, and it is only for layers that float above the page.
+The world is flat paper. Depth comes from tonal layers (canvas → white surface → sunken head) and 1 px lines. Exactly one shadow exists, and it is only for layers that float above the page.
 
 ### Shadow Vocabulary
 - **Pop** (`box-shadow: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)`): dialog, menu, product switcher, toasts, the login card.
@@ -312,6 +311,8 @@ Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surf
 
 ### Named Rules
 **The Pop-Only Rule.** Rows, cards and panes on the page carry no shadow. A selected row is a wash. Keyboard focus is the ring. Neither is a lift.
+
+**The Plain Canvas Rule.** The ground under the work area is one flat neutral colour (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. A section, table or card is a white surface (`--color-surface`) with a 1 px `--color-line` edge and `--radius-md` corners (the inbox list, full width, takes a line above and below instead). A table has a sunken head row (`--color-surface-sunken`), a 1 px line between rows and the sunken wash on the row under the pointer; no zebra stripes.
 
 ## Shapes
 

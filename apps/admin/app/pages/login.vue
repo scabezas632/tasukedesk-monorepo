@@ -28,7 +28,7 @@ const ended = computed(() => endedOnArrival && failure.value === undefined);
 </script>
 
 <template>
-  <main class="login paper">
+  <main class="login canvas">
     <div class="login__card">
       <img
         class="login__lockup"

@@ -22,7 +22,7 @@ const GROUNDS = ['--color-surface', '--color-ground', '--color-selected', '--col
 const SEALS = ['new', 'open', 'waiting', 'hold', 'solved', 'closed'] as const;
 
 describe('the seal colors as text', () => {
-  it.each(SEALS)('keeps the word of the %s seal at 4.5:1 or more on white, the paper, the selected row and the sunken surface', (tone) => {
+  it.each(SEALS)('keeps the word of the %s seal at 4.5:1 or more on white, the canvas, the selected row and the sunken surface', (tone) => {
     const ink = token(`--seal-${tone}`);
     expect(ink).not.toBe('');
     for (const ground of GROUNDS) expect(ratio(ink, token(ground)), `${tone} on ${ground}`).toBeGreaterThanOrEqual(4.5);

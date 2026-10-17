@@ -469,14 +469,15 @@ const onTouchEnd = (event: TouchEvent): void => {
   font-size: var(--text-sm);
 }
 
-/* The conversation lies on graph paper, the cards on it are white and amber. */
+/* The conversation lies on the canvas, a step below the header: the cards on it are white and amber, each with its edge. */
 .detail__body {
   display: grid;
   flex: 1;
   align-content: start;
   gap: var(--space-4);
   padding: var(--space-4);
-  background: var(--paper-grid);
+  background: var(--color-ground);
+  border-top: 1px solid var(--color-line);
 }
 
 .detail :deep(.state) {

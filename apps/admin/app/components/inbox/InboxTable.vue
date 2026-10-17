@@ -7,7 +7,7 @@ import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import TicketRow from './TicketRow.vue';
 
-/** The inbox as a table on graph paper: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. */
+/** The inbox as a white table on the canvas: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. */
 withDefaults(defineProps<{ items: readonly TicketListItem[]; lookup: Lookup; now: number; selectedId: string | undefined; view: View; sort: Sort; query: LocationQueryRaw; hideCompany?: boolean }>(), { hideCompany: false });
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t } = useI18n();
@@ -80,6 +80,7 @@ const { t } = useI18n();
   table-layout: fixed; /* the subject is the column that gives way, with an ellipsis */
   border-collapse: collapse;
   background: var(--color-surface);
+  border-block: 1px solid var(--color-line); /* the list is its own block on the canvas: a line above its head and under its last row */
 }
 
 .inbox__head .col-tape {

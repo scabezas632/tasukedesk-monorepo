@@ -116,8 +116,12 @@
   list-style: none;
 }
 
-/* Dense rows on a desktop: a quiet action in a table needs 32 px (WCAG 2.2 AA asks 24), not the 44 px of a phone. */
+/* Dense rows on a desktop: a quiet action in a table needs 32 px (WCAG 2.2 AA asks 24), not the 44 px of a phone. The row under the pointer takes the sunken wash, so the eye follows it across the columns. */
 @media (min-width: 48rem) {
+  .cfg-table tbody tr:hover td {
+    background: var(--color-surface-sunken);
+  }
+
   .cfg-table td .btn {
     min-height: 2rem;
     padding-inline: var(--space-2);
