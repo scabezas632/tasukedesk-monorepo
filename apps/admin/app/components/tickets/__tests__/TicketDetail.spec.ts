@@ -93,6 +93,7 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
   it('forgets a discard that was waiting for confirmation, with the reason that was chosen: it cannot be confirmed against the next ticket', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
     await wrapper.get('[data-part="discard"]').trigger('click');
     const dialog = wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement;
     expect(dialog.open).toBe(true);
@@ -102,6 +103,7 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     await flushPromises();
     expect((wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement).open).toBe(false);
 
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
     await wrapper.get('[data-part="discard"]').trigger('click');
     expect((wrapper.get('#discard-reason').element as HTMLSelectElement).value).toBe('');
     await wrapper.get('[data-part="confirm-discard"]').trigger('click');
@@ -397,6 +399,40 @@ describe('a ticket whose fresh copy cannot be read', () => {
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     expect(wrapper.get('[data-part="stale"]').text()).toBe(es.inbox.stale);
+    wrapper.unmount();
+  });
+});
+
+// T7: each fact of the ticket once, in the header, changed in place; the actions in the top bar; nothing between the header and the conversation.
+describe('the layout of the open ticket', () => {
+  it('changes the topic, the priority, the assignee and the status in the header, each once', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const head = wrapper.get('header.head');
+    for (const id of ['#ticket-priority', '#ticket-assignee']) expect(head.findAll(id)).toHaveLength(1);
+    expect(head.findAll('[data-part="change-topic"]')).toHaveLength(1);
+    expect(head.find('[data-part="team"]').exists()).toBe(true);
+    expect(wrapper.findAll('#ticket-assignee')).toHaveLength(1);
+    expect(wrapper.find('[data-part="assignee"]').exists()).toBe(false); // the select says who has it: no second line says it again
+    wrapper.unmount();
+  });
+
+  it('puts «Derivar» and «Más acciones» in the top bar, and leaves no band of actions under the header', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const bar = wrapper.get('.detail__bar');
+    expect(bar.find('[data-part="escalate"]').exists()).toBe(true);
+    expect(bar.get('[data-part="more-actions"]').attributes('aria-label')).toBe(es.tickets.actions.more);
+    expect(wrapper.find('section.actions').exists()).toBe(false);
+    expect(wrapper.get('header.head').element.nextElementSibling?.matches('.detail__bar, section.actions')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the way back and the arrows in the bar beside the actions', async () => {
+    const wrapper = mountDetail('tk1', me, undefined, true);
+    await flushPromises();
+    const bar = wrapper.get('.detail__bar');
+    for (const part of ['back', 'previous', 'next', 'escalate', 'more-actions']) expect(bar.find(`[data-part="${part}"]`).exists()).toBe(true);
     wrapper.unmount();
   });
 });

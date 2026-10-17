@@ -284,7 +284,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Title** (800, 1.0625rem): section, dialog and h2 titles. h1–h3 use `text-wrap: balance`.
 - **Body** (400, 0.9375rem, 1.5): all running text, tabular figures app-wide. Message and note bodies are capped at 70ch.
 - **Label** (600, 0.8125rem): field labels, the seal word, chips, compact selects.
-- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, `dt` facts in the ticket header, and the PÚBLICO visibility tag.
+- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, the fact labels of the ticket header, and the PÚBLICO visibility tag.
 - **Tape code** (M PLUS 800, 0.75rem; the wait in 700 at 0.85 opacity): URG / ALTA / NORM / BAJA plus the wait, with tabular lining figures. It is 0.8125rem in the ticket header.
 
 ### Named Rules
@@ -294,6 +294,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 - **Shell:** a grid of `--rail-width` (12.5rem) plus the work area. At ≤63.99rem the rail becomes a sticky 3.5rem indigo top bar with a menu button and a drawer that slides on `--motion-pane`.
 - **Inbox + detail:** at ≥80rem the detail pane (`--detail-width`, 28.75rem) sits beside the list. Below that, the detail replaces the list (phone: list full screen, then detail full screen with back, `j`/`k` and swipe to next).
+- **Ticket detail:** a top bar, the header, then the conversation; no band of actions between them. The bar holds the way back (narrow screens), «Derivar» (secondary) and «Más acciones» (`UiMenu`, `⋯`, only when it holds something: «Descartar…», «Restaurar ticket»), then ▲ ▼ and the close X (wide screens). Below 30rem the way back shows its arrow only and keeps its words for screen readers, so the bar stays one row at 390 px. A disabled «Derivar» says why on a muted line under the bar. The header keeps each fact once (`TicketFields`): label and value rows (label caps in a column as wide as the longest, values lined up) for Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control in place (compact selects; the topic is a select-looking button that opens the topic dialog); one they may not is text. A refused move is listed hatched under the status select.
 - **Rows:** `--row-height` 2.75rem one-line rows in a fixed-layout table. Columns are tape (`--band-width` 5rem), ticket (number + subject, then the excerpt muted; the column that gives way with an ellipsis), Cliente ("Company · contact", 15rem), Estado (seal + word, 12rem) and Asignado (7rem).
 - **Container queries drop columns, not breakpoints.** The page's `queue` container decides. At ≤62rem the client narrows to 10rem, the seal to 10.5rem, and the muted contact goes. At ≤40rem the client column goes. At ≤30rem the assignee goes. Order is always contact → company → assignee. The filter bar is its own container: at ≤44rem the search takes the row.
 - **Phone (≤47.99rem):** each ticket is a three-line block (tape | seal; number + subject clamped to two lines; company · contact | assignee). The table head is kept for assistive technology only. Configuration tables reflow into labelled blocks.

@@ -275,6 +275,7 @@
     },
     "actions": {
       "label": "Ticket actions",
+      "more": "More actions",
       "priority": "Priority",
       "assignee": "Assigned to",
       "assigneeMe": "{name} (me)",
@@ -345,9 +346,7 @@
       "noSubtopic": "No subtopic",
       "preview": "It will be: {path}",
       "previewNone": "Choose a topic to save it: a change does not leave the ticket without a topic.",
-      "archivedCurrent": "The current topic, {path}, is archived and no longer offered.",
-      "change": "Change",
-      "changeOf": "Change the topic of the ticket"
+      "archivedCurrent": "The current topic, {path}, is archived and no longer offered."
     },
     "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",

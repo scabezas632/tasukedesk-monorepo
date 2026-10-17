@@ -275,6 +275,7 @@
     },
     "actions": {
       "label": "Acciones del ticket",
+      "more": "Más acciones",
       "priority": "Prioridad",
       "assignee": "Asignado a",
       "assigneeMe": "{name} (yo)",
@@ -345,9 +346,7 @@
       "noSubtopic": "Ningún subtema",
       "preview": "Quedará: {path}",
       "previewNone": "Elige un tema para guardarlo: un cambio no deja el ticket sin tema.",
-      "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece.",
-      "change": "Cambiar",
-      "changeOf": "Cambiar el tema del ticket"
+      "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece."
     },
     "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",

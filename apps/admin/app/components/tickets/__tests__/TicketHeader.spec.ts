@@ -17,7 +17,7 @@ const NuxtLink = defineComponent({
   },
 });
 const header = (overrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
-  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, canTriage: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
+  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
 
 // ADR-0057: the name of the customer opens their page in the contacts directory, by id; the link names who it opens and carries nothing personal in its address.
 describe('the customer of the ticket', () => {
@@ -93,35 +93,28 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="wait"]').text()).toBe('1h');
   });
 
-  it('shows the number, the subject and who and what it is about, by name', () => {
+  it('shows the number, the subject and who it is about, by name', () => {
     const wrapper = header();
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
     expect(wrapper.get('h2').text()).toBe('No puedo entrar al panel');
     expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
-    expect(wrapper.get('[data-part="topic"]').text()).toBe('Acceso');
-    expect(wrapper.get('[data-part="team"]').text()).toBe('Mesa de ayuda');
-    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Ada Agent');
     expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
   });
 
-  // Type carries the hierarchy: the contact on one row with its company and the link to change it, the history link on a row of its own, then Tema / Equipo / Asignado / Prioridad in a 2x2 grid.
-  it('lays the facts out as the contact row, the history link, and a grid of the facts', () => {
-    const wrapper = header({}, { canLinkCompany: true });
+  // T7: the facts of the ticket (topic, team, priority, assignee, status) are the page's own block, given to the header to hold: the header keeps no copy of them.
+  it('lays out the contact row, the history link, then the facts it is given, and no facts of its own', () => {
+    const wrapper = mount(TicketHeader, {
+      props: { ticket: ticket(), lookup, now: NOW, canEdit: true, saving: false, canLinkCompany: true },
+      slots: { default: '<div data-part="facts">facts</div>' },
+      global: { stubs: { NuxtLink } },
+    });
     const contactRow = wrapper.get('.head__contact');
     expect(contactRow.find('[data-part="contact"]').exists()).toBe(true);
     expect(contactRow.find('[data-part="link-company"]').exists()).toBe(true);
     expect(contactRow.find('[data-part="customer-history"]').exists()).toBe(false);
     expect(wrapper.find('.head__wide [data-part="customer-history"]').exists()).toBe(true);
-    expect(wrapper.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a']);
-  });
-
-  // Whoever can change the priority has the select under the header: the fact would say the same thing twice. Whoever cannot reads it here.
-  it('shows the priority as a fact only for who cannot change it', () => {
-    expect(header({}, { canTriage: true }).find('[data-part="priority"]').exists()).toBe(false);
-    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="priority"]').exists()).toBe(false); // an agent of the product changes the priority, not the subject (ADR-0062)
-    const readOnly = header({}, { canEdit: false, canTriage: false });
-    expect(readOnly.get('.head__grid [data-part="priority"]').text()).toBe('Alta');
-    expect(readOnly.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a', 'Prioridad']);
+    expect(wrapper.get('.head__main [data-part="facts"]').text()).toBe('facts');
+    for (const part of ['topic', 'team', 'assignee', 'priority', 'change-topic']) expect(wrapper.find(`[data-part="${part}"]`).exists()).toBe(false);
   });
 
   it('stamps the big hanko of the current status, named by its word and titled by its category', () => {
@@ -154,39 +147,12 @@ describe('the header of a ticket', () => {
     expect(header(overrides).find('[data-part="customer-subject"]').exists()).toBe(false);
   });
 
-  it('says who has it, or that nobody does', () => {
-    expect(header({ assigneeId: null }).get('[data-part="assignee"]').text()).toBe('Sin asignar');
-  });
-
-  // F58, F59: only a missing id reads as "nobody" / "no topic"; an id nobody can name is a dash.
-  it('shows a dash for a topic, a team, an assignee, a company and a status the directory does not know', () => {
-    const wrapper = header({ topicId: 'ghost', ownerTeamId: 'ghost', assigneeId: 'ghost', statusId: 'ghost', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'ghost' } });
-    expect(wrapper.get('[data-part="topic"]').text()).toBe('—');
-    expect(wrapper.get('[data-part="team"]').text()).toBe('—');
-    expect(wrapper.get('[data-part="assignee"]').text()).toBe('—');
+  // F58, F59: an id nobody can name is a dash.
+  it('shows a dash for a company and a status the directory does not know', () => {
+    const wrapper = header({ statusId: 'ghost', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'ghost' } });
     expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · —');
     expect(wrapper.get('[data-part="status"]').text()).toBe('—');
     expect(wrapper.text()).not.toContain('ghost');
-  });
-
-  // ADR-0042: the ticket shows the whole path of its topic, and the owner team changes it from there.
-  it('shows the whole path of a subtopic', () => {
-    expect(header({ topicId: 't2' }).get('[data-part="topic"]').text()).toBe(`Acceso${es.common.pathSeparator}Problema de Login`);
-  });
-
-  it('offers to change the topic to who may edit the ticket, and asks the page to open the choice', async () => {
-    const wrapper = header();
-    const button = wrapper.get('[data-part="change-topic"]');
-    expect(button.text()).toBe(es.tickets.topic.change);
-    expect(button.attributes('aria-label')).toBe(es.tickets.topic.changeOf);
-    await button.trigger('click');
-    expect(wrapper.emitted('change-topic')).toHaveLength(1);
-    expect(header({}, { canTriage: false }).find('[data-part="change-topic"]').exists()).toBe(false);
-    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="change-topic"]').exists()).toBe(true); // ADR-0062 §2: an agent of the product changes the topic, not the subject
-  });
-
-  it('says there is no topic when the ticket has none', () => {
-    expect(header({ topicId: null }).get('[data-part="topic"]').text()).toBe('Sin tema');
   });
 
   it('shows the discard stamp when the ticket is discarded', () => {
@@ -199,7 +165,6 @@ describe('editing the subject', () => {
   it('is offered only to those who can edit', () => {
     expect(header().find('[data-part="edit-subject"]').exists()).toBe(true);
     expect(header({}, { canEdit: false }).find('[data-part="edit-subject"]').exists()).toBe(false);
-    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="edit-subject"]').exists()).toBe(false);
   });
 
   it('opens a field with the current subject and saves what is typed, on Enter or the button', async () => {

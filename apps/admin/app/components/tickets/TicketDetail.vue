@@ -24,12 +24,13 @@ import { awaitsDelivery } from '../../utils/delivery';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import TicketActions from './TicketActions.vue';
+import TicketFields from './TicketFields.vue';
 import TicketHeader from './TicketHeader.vue';
 import TicketMessages from './TicketMessages.vue';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 
 /**
- * The open ticket: header with its band, the actions, the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
+ * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`), the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
@@ -203,13 +204,11 @@ const onTouchEnd = (event: TouchEvent): void => {
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <nav
-      class="detail__bar"
-      :aria-label="t('tickets.detail.navigation')"
-    >
+    <div class="detail__bar">
       <UiButton
         v-if="showBack"
         variant="quiet"
+        class="detail__back"
         data-part="back"
         @click="emit('back')"
       >
@@ -217,10 +216,26 @@ const onTouchEnd = (event: TouchEvent): void => {
           name="arrow-left"
           :size="18"
         />
-        {{ t('tickets.detail.back') }}
+        <span class="detail__back-text">{{ t('tickets.detail.back') }}</span>
       </UiButton>
       <span class="detail__spacer" />
-      <UiButton
+      <!-- T7: «Derivar» in sight and the rare actions behind «Más acciones», in the bar: nothing sits between the header and the conversation. -->
+      <TicketActions
+        v-if="ticket && capabilities && store.state.status === 'ready'"
+        :key="`actions-${ticketId}`"
+        :ticket="ticket"
+        :now="now"
+        :capabilities="capabilities"
+        :busy="store.state.busy"
+        @discard="store.discard"
+        @restore="store.restore"
+        @escalate="escalations?.openEscalate()"
+      />
+      <nav
+        class="detail__nav"
+        :aria-label="t('tickets.detail.navigation')"
+      >
+        <UiButton
         variant="quiet"
         data-part="previous"
         :disabled="!canGoPrevious"
@@ -258,7 +273,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           :size="18"
         />
       </UiButton>
-    </nav>
+      </nav>
+    </div>
 
     <UiState
       v-if="store.state.status === 'loading' || store.state.status === 'idle'"
@@ -288,31 +304,28 @@ const onTouchEnd = (event: TouchEvent): void => {
         :lookup="lookup"
         :now="now"
         :can-edit="capabilities.subject"
-        :can-triage="capabilities.triage"
         :saving="store.state.busy"
         :can-link-company="capabilities.linkCompany"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
-        @change-topic="openTopic"
-      />
-      <TicketActions
-        :key="`actions-${ticketId}`"
-        :ticket="ticket"
-        :now="now"
-        :capabilities="capabilities"
-        :status-name="statusName"
-        :me-id="me.id"
-        :moves="moves"
-        :blocked="store.state.blocked"
-        :assign-targets="targets"
-        :busy="store.state.busy"
-        @change-priority="store.changePriority"
-        @assign="store.assign"
-        @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
-        @discard="store.discard"
-        @restore="store.restore"
-        @escalate="escalations?.openEscalate()"
-      />
+      >
+        <TicketFields
+          :key="`fields-${ticketId}`"
+          :ticket="ticket"
+          :lookup="lookup"
+          :capabilities="capabilities"
+          :status-name="statusName"
+          :me-id="me.id"
+          :moves="moves"
+          :blocked="store.state.blocked"
+          :assign-targets="targets"
+          :busy="store.state.busy"
+          @change-topic="openTopic"
+          @change-priority="store.changePriority"
+          @assign="store.assign"
+          @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
+        />
+      </TicketHeader>
       <p
         v-if="store.state.stale"
         class="detail__stale"
@@ -450,11 +463,31 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 .detail__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   background: var(--color-surface-sunken);
   border-bottom: 1px solid var(--color-line);
+}
+
+.detail__nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* On a phone the way back, «Derivar», «Más acciones» and the arrows share one line: the way back keeps its arrow and says its words to a screen reader only. */
+@media (max-width: 29.99rem) {
+  .detail__back-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .detail__spacer {

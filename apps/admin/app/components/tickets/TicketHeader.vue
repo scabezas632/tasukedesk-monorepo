@@ -14,12 +14,12 @@ import SlaPolicy from '../sla/SlaPolicy.vue';
 
 /**
  * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
- * and who and what it is about. The SLA badge (ADR-0058 §4) sits on the line of the number, a target met included.
- * The subject can be rewritten by the owner team; it is internal, the customer never sees it.
+ * and who it is about. The SLA badge (ADR-0058 §4) sits on the line of the number, a target met included. The facts of the ticket (topic, team, priority, assignee, status) are given to it
+ * in its default slot (`TicketFields`), under the customer, so each is shown once and changed in place.
+ * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
  */
-/** `canEdit` is the subject (the owner team's); `canTriage` the topic and the priority, which every agent of the product changes (ADR-0062). */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; canTriage: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
-const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': []; 'change-topic': [] }>();
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
+const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
 const { t, te } = useI18n();
 
 const editing = ref(false);
@@ -39,13 +39,8 @@ const company = computed(() => (props.ticket.contact.companyId == null ? undefin
  */
 const companyName = computed(() => (props.ticket.contact.companyId == null ? undefined : props.lookup.companyName(props.ticket.contact.companyId)));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
-/** ADR-0042: the whole path of the topic («Aplicación Mobile › Problema de Login»). */
-const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPath(props.ticket.topicId)?.join(t('common.pathSeparator')), t('inbox.row.noTopic')));
-const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
-const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
 /** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
 const statusName = computed(() => cellText(props.ticket.statusId, status.value?.name));
-const priority = computed(() => t(`tickets.priority.${props.ticket.priority}`));
 const categoryText = computed(() => t(`tickets.category.${props.ticket.statusCategory}`));
 
 async function edit(): Promise<void> {
@@ -223,35 +218,7 @@ defineExpose({ settle });
           {{ t('tickets.detail.customerHistory') }}
         </NuxtLink>
       </p>
-      <dl class="head__grid">
-        <div>
-          <dt>{{ t('tickets.detail.topic') }}</dt>
-          <dd class="head__topic">
-            <span data-part="topic">{{ topic }}</span>
-            <UiButton
-              v-if="canTriage"
-              variant="link"
-              data-part="change-topic"
-              :aria-label="t('tickets.topic.changeOf')"
-              @click="emit('change-topic')"
-            >
-              {{ t('tickets.topic.change') }}
-            </UiButton>
-          </dd>
-        </div>
-        <div>
-          <dt>{{ t('tickets.detail.team') }}</dt>
-          <dd data-part="team">{{ team }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('tickets.detail.assignee') }}</dt>
-          <dd data-part="assignee">{{ assignee }}</dd>
-        </div>
-        <div v-if="!canTriage">
-          <dt>{{ t('tickets.detail.priority') }}</dt>
-          <dd data-part="priority">{{ priority }}</dd>
-        </div>
-      </dl>
+      <slot />
     </div>
     <StatusSeal
       class="head__seal"
@@ -358,7 +325,7 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
 }
 
-/* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then the facts in two columns (the priority only for who cannot change it: the select below says it to who can). */
+/* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then the facts of the slot as label and value rows. */
 .head__contact-link {
   color: var(--color-action);
   text-decoration: underline;
@@ -366,16 +333,9 @@ defineExpose({ settle });
   overflow-wrap: anywhere;
 }
 
-.head__contact,
-.head__grid {
+.head__contact {
   margin: 0;
   font-size: var(--text-sm);
-}
-
-.head__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-4);
 }
 
 .head__who {
@@ -385,19 +345,11 @@ defineExpose({ settle });
   column-gap: var(--space-3);
 }
 
-/* The path of the topic stays level with the facts beside it; the way to change it goes underneath, so its touch target never pushes the path down. */
-.head__topic {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
 .head__wide {
   margin: 0;
 }
 
-.head__contact dt,
-.head__grid dt {
+.head__contact dt {
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
@@ -405,8 +357,7 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
 }
 
-.head__contact dd,
-.head__grid dd {
+.head__contact dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
