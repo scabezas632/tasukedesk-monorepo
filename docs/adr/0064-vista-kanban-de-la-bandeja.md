@@ -49,7 +49,10 @@ Lo que existe hoy en el código:
 ### 3. Carga por columna
 - Cada columna pide su propia página de 30 tarjetas a `GET /v1/tickets`, con los filtros de la tabla más `statusId`, y
   ofrece «Ver más» con el cursor de esa columna.
-- Cada encabezado muestra el total de tickets de la columna, que se obtiene con un endpoint de conteos (§5).
+- Cada encabezado muestra el total de tickets de la columna, que se obtiene con un endpoint de conteos (§5). El conteo
+  tiene un tope de 1000; por encima se muestra «1000+».
+- Una columna colapsada no pide su conteo hasta que se expande, porque las categorías `SOLVED` y `CLOSED` crecen sin
+  límite.
 - El kanban refresca páginas y conteos cada 30 s, igual que la tabla. Como en la tabla, deduplica por id las páginas con
   orden `priority` o `triage`.
 
@@ -70,8 +73,13 @@ Lo que existe hoy en el código:
 - `TicketListItem` gana `workflowVersion`, que es nulo en un ticket que todavía no entró al flujo (triage o descartado).
   Con ese dato el panel calcula los destinos de cada tarjeta sin tener que leer cada ticket.
 - Se agrega `GET /v1/tickets/status-counts`, que acepta los mismos filtros que la lista (sin `cursor`, `sort` ni
-  `limit`) y devuelve `{ counts: [{ statusId, count }] }`. Calcula el alcance de lectura en el caso de uso con la misma
-  política que la lista, nunca filtrando después de leer, y no devuelve ningún dato del ticket.
+  `limit`), con `productId` obligatorio y `statusIds` opcional para contar solo esos estados. Devuelve
+  `{ counts: [{ statusId, count, capped }] }`.
+  - Cada estado se cuenta con su propio `countDocuments`, con un tope de 1000; `capped` indica que se llegó al tope. No se
+    usa `aggregate`: el punto único de aislamiento por tenant (`TenantScopedCollection`) solo gana un `limit` en
+    `countDocuments` y no abre pipelines, cuyas etapas (`$lookup`, `$unionWith`) podrían leer sin el filtro de tenant.
+  - El alcance de lectura se resuelve en el caso de uso con el mismo código que usa la lista, nunca filtrando después de
+    leer: un agente nunca cuenta tickets que no podría listar. La respuesta no lleva ningún dato del ticket.
 - Cada orden de la lista filtrado por `statusId` tiene un índice que lo cubre, y eso se comprueba con tests de plan,
   igual que los índices actuales del listado.
 
