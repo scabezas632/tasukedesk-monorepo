@@ -1,6 +1,10 @@
+import type { DomainContext, DomainContextFactory } from '../kernel/domain-context.js';
+import type { ConcurrencyError } from '../kernel/domain-error.js';
+import type { Result } from '../kernel/result.js';
 import type { TenantId } from '../kernel/tenant-id.js';
 import { canonicalUuid } from '../kernel/uuid.js';
 import type { ScheduleTask, TaskPayload } from './scheduler.js';
+import type { UnitOfWork } from './unit-of-work.js';
 
 /**
  * ADR-0065 §3: the work a context does over the items of a deactivated agent (ticketing unassigns their tickets, escalations releases the escalations they
@@ -34,6 +38,64 @@ export interface DeactivatedAgentWorkRunner {
 }
 
 const MAX_CORRELATION_ID = 200;
+const PAGE_SIZE = 100;
+const MAX_PAGES = 20;
+/** Attempts per item when another write of it wins in between (somebody acted on it): each attempt loads it again. */
+const MAX_ATTEMPTS = 3;
+const REASON = 'agent-deactivated';
+
+/** What a context supplies to walk a deactivated agent's items: how to read them (by a position of its own) and what to do with one. */
+export interface DeactivatedAgentWalk<Position> {
+  /** At most `limit` of the agent's items after `after` (from the first without it), in an order the positions keep. */
+  readonly page: (limit: number, after: Position | undefined) => Promise<readonly Position[]>;
+  /**
+   * One item, run in its own unit of work and decided from its CURRENT state: Ok(true) when it did the work, Ok(false) when it passed the item by (a pass-by
+   * writes nothing: the unit of work commits it). Err(ConcurrencyError) when another write won in between: the walk rolls back and runs it again.
+   */
+  readonly step: (position: Position, ctx: DomainContext) => Promise<Result<boolean, ConcurrencyError>>;
+}
+
+export interface DeactivatedAgentWalkDeps {
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+  /** How many items are read at a time; 100 by default. */
+  readonly pageSize?: number;
+  /** How many pages one run reads before it hands over to the next run of the task; 20 by default. */
+  readonly maxPages?: number;
+}
+
+/**
+ * ADR-0065 §3: walks the items of a deactivated agent, page after page up to the page budget, each item in its own unit of work (a page never holds a lock on
+ * many) as the system (reason `agent-deactivated`), caused by the deactivation and in its causal chain. `done` counts the items it did the work of; `complete`
+ * is false when it stopped at its budget with items still to read (one more is probed past the last page), so the task runs again rather than report a success
+ * it did not reach. A conflict past the last attempt of an item is thrown: the scheduler runs the task again, and what is done stays done.
+ */
+export async function walkDeactivatedAgentWork<Position>(
+  deps: DeactivatedAgentWalkDeps,
+  command: DeactivatedAgentWorkCommand,
+  walk: DeactivatedAgentWalk<Position>,
+): Promise<{ readonly done: number; readonly complete: boolean }> {
+  const pageSize = deps.pageSize ?? PAGE_SIZE;
+  let done = 0;
+  let after: Position | undefined;
+  for (let page = 0; page < (deps.maxPages ?? MAX_PAGES); page += 1) {
+    const positions = await walk.page(pageSize, after);
+    for (const position of positions) if (await stepOne(deps, command, walk, position)) done += 1;
+    if (positions.length < pageSize) return { done, complete: true };
+    after = positions.at(-1);
+  }
+  const more = await walk.page(1, after);
+  return { done, complete: more.length === 0 };
+}
+
+async function stepOne<Position>(deps: DeactivatedAgentWalkDeps, command: DeactivatedAgentWorkCommand, walk: DeactivatedAgentWalk<Position>, position: Position): Promise<boolean> {
+  for (let attempt = 1; ; attempt += 1) {
+    const ctx = deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: REASON }, correlationId: command.correlationId, causationId: command.causationId });
+    const outcome = await deps.unitOfWork.run(() => walk.step(position, ctx));
+    if (outcome.isOk()) return outcome.unwrap();
+    if (attempt >= MAX_ATTEMPTS) throw outcome.unwrapErr();
+  }
+}
 
 const payloadOf = (work: DeactivatedAgentWork): TaskPayload => ({ agentId: work.agentId, eventId: work.eventId, correlationId: work.correlationId });
 

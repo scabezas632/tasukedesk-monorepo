@@ -1,7 +1,7 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { DeactivatedAgentWorkCommand, DeactivatedAgentWorkRunner, DeactivatedAgentWorkTypes } from '../../shared/application/deactivated-agent-work.js';
-import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { walkDeactivatedAgentWork } from '../../shared/application/deactivated-agent-work.js';
+import type { DeactivatedAgentWalkDeps, DeactivatedAgentWorkCommand, DeactivatedAgentWorkRunner, DeactivatedAgentWorkTypes } from '../../shared/application/deactivated-agent-work.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -14,26 +14,12 @@ export const UNASSIGN_DEACTIVATED_AGENT_TASKS: DeactivatedAgentWorkTypes = Objec
   followUp: 'ticketing.unassign-deactivated-agent-follow-up',
 });
 
-export interface UnassignDeactivatedAgentTicketsDeps {
+export interface UnassignDeactivatedAgentTicketsDeps extends DeactivatedAgentWalkDeps {
   readonly tickets: TicketRepository;
   /** Asked of identity: the role the agent holds in a ticket's product now. A deactivated agent holds none; one reactivated before the work ran holds theirs. */
   readonly agents: ProductAgentDirectory;
-  readonly unitOfWork: UnitOfWork;
-  readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
-  /** How many tickets are read at a time; 100 by default. */
-  readonly pageSize?: number;
-  /** How many pages one run reads before it hands over to the next run of the task; 20 by default. */
-  readonly maxPages?: number;
 }
-
-const PAGE_SIZE = 100;
-const MAX_PAGES = 20;
-/** Attempts per ticket when another write of it wins in between (an agent moved it): each attempt loads it again. */
-const MAX_ATTEMPTS = 3;
-const REASON = 'agent-deactivated';
-
-type Outcome = 'UNASSIGNED' | 'PASSED_BY';
 
 /**
  * ADR-0065 §1 (ADR-0017 «Alta y baja»): after `identity.agent-deactivated`, every ticket assigned to the agent that is neither CLOSED nor discarded is left
@@ -49,41 +35,26 @@ export class UnassignDeactivatedAgentTickets implements DeactivatedAgentWorkRunn
 
   /** `complete` is false when it stopped at its page budget with tickets still to read: the task runs again rather than report a success it did not reach. */
   async execute(command: DeactivatedAgentWorkCommand): Promise<{ unassigned: number; complete: boolean }> {
-    const pageSize = this.deps.pageSize ?? PAGE_SIZE;
-    let unassigned = 0;
-    let after: AssignedTicketPosition | undefined;
-    for (let page = 0; page < (this.deps.maxPages ?? MAX_PAGES); page += 1) {
-      const positions = await this.deps.tickets.findPositionsAssignedTo(command.agentId, pageSize, after);
-      for (const position of positions) if ((await this.unassignOne(command, position.id)) === 'UNASSIGNED') unassigned += 1;
-      if (positions.length < pageSize) return { unassigned, complete: true };
-      after = positions.at(-1);
-    }
-    const more = await this.deps.tickets.findPositionsAssignedTo(command.agentId, 1, after);
-    if (more.length > 0) this.deps.logger.info('deactivated_agent_unassignment_continues', { agentId: command.agentId, unassigned });
-    return { unassigned, complete: more.length === 0 };
+    const { done: unassigned, complete } = await walkDeactivatedAgentWork(this.deps, command, {
+      page: (limit, after: AssignedTicketPosition | undefined) => this.deps.tickets.findPositionsAssignedTo(command.agentId, limit, after),
+      step: (position, ctx) => this.unassignOne(command, position.id, ctx),
+    });
+    if (!complete) this.deps.logger.info('deactivated_agent_unassignment_continues', { agentId: command.agentId, unassigned });
+    return { unassigned, complete };
   }
 
-  private async unassignOne(command: DeactivatedAgentWorkCommand, ticketId: string): Promise<Outcome> {
-    for (let attempt = 1; ; attempt += 1) {
-      const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: REASON }, correlationId: command.correlationId, causationId: command.causationId });
-      const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<Outcome, ConcurrencyError>> => {
-        const found = await this.deps.tickets.findById(ticketId);
-        if (found.isNone()) return Ok('PASSED_BY');
-        const ticket = found.unwrap();
-        const state = ticket.ticketState;
-        if (ticket.assigneeId !== command.agentId || ticket.productId === null || state.type !== 'PRODUCT') return Ok('PASSED_BY'); // no longer theirs, or no longer open
-        if ((await this.deps.agents.roleIn(command.agentId, ticket.productId)).isSome()) return Ok('PASSED_BY'); // entitled to it again
-        const done = ticket.unassign(state.statusCategory, ctx);
-        if (done.isErr()) return Ok('PASSED_BY'); // CLOSED since the read: immutable, nothing to do
-        const saved = await this.deps.tickets.save(ticket);
-        if (saved.isOk()) return Ok('UNASSIGNED');
-        const error = saved.unwrapErr();
-        if (error instanceof ConcurrencyError) return Err(error);
-        throw error; // saving an existing ticket cannot hit a key of intake: a bug of ours
-      });
-      // A conflict past the last attempt is thrown: the scheduler runs the task again, and what is done stays done.
-      if (outcome.isOk()) return outcome.unwrap();
-      if (attempt >= MAX_ATTEMPTS) throw outcome.unwrapErr();
-    }
+  private async unassignOne(command: DeactivatedAgentWorkCommand, ticketId: string, ctx: DomainContext): Promise<Result<boolean, ConcurrencyError>> {
+    const found = await this.deps.tickets.findById(ticketId);
+    if (found.isNone()) return Ok(false);
+    const ticket = found.unwrap();
+    const state = ticket.ticketState;
+    if (ticket.assigneeId !== command.agentId || ticket.productId === null || state.type !== 'PRODUCT') return Ok(false); // no longer theirs, or no longer open
+    if ((await this.deps.agents.roleIn(command.agentId, ticket.productId)).isSome()) return Ok(false); // entitled to it again
+    if (ticket.unassign(state.statusCategory, ctx).isErr()) return Ok(false); // CLOSED since the read: immutable, nothing to do
+    const saved = await this.deps.tickets.save(ticket);
+    if (saved.isOk()) return Ok(true);
+    const error = saved.unwrapErr();
+    if (error instanceof ConcurrencyError) return Err(error);
+    throw error; // saving an existing ticket cannot hit a key of intake: a bug of ours
   }
 }
