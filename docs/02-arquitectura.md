@@ -152,7 +152,7 @@ que no contienen datos personales (regla de oro 7). Detalle en
   primero el directorio y después cada ubicación, registrando cada una en la colección `migrations` de esa base (`_id`,
   `appliedAt`, `durationMs`, `appVersion`). La primera falla detiene todo y el arranque falla. Corren después de los
   índices porque Mongoose los crea al abrir la conexión; una corrección de datos que necesita un índice único nuevo sale
-  una versión antes que el índice. Operación en [14](14-operacion.md#actualizar).
+  una versión antes que el índice. Operación en [14](14-operacion/01-actualizar.md).
 
 - **Adjuntos (ADR-0049).** Los metadatos viven en la colección `attachments` (organización, ticket, mensaje, quién lo
   subió, tipo detectado, tamaño, SHA-256, estado del escaneo y, bajo `pii`, el nombre del archivo). Los bytes, en el

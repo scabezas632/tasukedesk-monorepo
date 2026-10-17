@@ -1,0 +1,161 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Copiar el kit y crear la configuración"
+description: "Paso 4: el instalador o la configuración a mano, la dirección pública, los adjuntos y un MongoDB externo."
+slug: guias/instalacion/configuracion
+sidebar:
+  order: 1.03
+---
+
+# Copiar el kit y crear la configuración
+
+El paso 4: copiar el kit al servidor y crear su configuración, con el instalador o a mano. Forma parte de la guía de [instalación autohospedada](../13-instalacion.md).
+
+Copiar la carpeta `deploy/compose` del repositorio en la misma versión que las imágenes (la etiqueta `vX.Y.Z`) al
+servidor, por ejemplo a `/opt/tasuke`. Después, el instalador (recomendado) o la configuración a mano.
+
+## Con el instalador (recomendado)
+
+```bash
+cd /opt/tasuke
+./scripts/install.sh
+```
+
+Pregunta, en orden, y ofrece entre corchetes el valor que toma con Enter:
+
+| Pregunta | Qué escribe |
+|---|---|
+| Versión a instalar (la del paso 1, sin la `v`) | `TASUKE_VERSION` en `.env` |
+| Dirección pública: `https://desk.tuempresa.com`, o `http://localhost:8080` para probar (`http` solo en `localhost` o `127.0.0.1`) | `PUBLIC_URL`, y `HTTP_PORT` o `HTTPS_PORT` si la dirección lleva puerto |
+| Correo para la autoridad de certificados (solo con `https`) | `ACME_EMAIL` |
+| MongoDB: el replica set del kit, o uno externo (Atlas o propio) con su cadena de conexión | Con uno externo, `COMPOSE_FILE` y `MONGODB_URI` en `.env` ([MongoDB externo](#mongodb-externo)) |
+| Ingreso con Google Workspace (opcional ahora): ID y secreto del cliente del paso 3 y dominios del Workspace | `AGENT_IDENTITY_PROVIDERS` y `GOOGLE_CLIENT_SECRET` en `api.env` |
+| Cliente de Gmail para la casilla (opcional) | `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` en `api.env` |
+| Adjuntos: GridFS (por defecto) o S3, con bucket, región, prefijo, clave KMS y endpoint; y, solo para un servidor fuera de AWS y si se responde que sí, las claves de un usuario de IAM | `ATTACHMENT_*` (y, con claves, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`) en `api.env` ([Adjuntos](#adjuntos)) |
+
+Los secretos se escriben sin eco y **nunca se muestran**: el resumen final dice solo si están definidos. Ninguna
+respuesta puede tener saltos de línea ni otros caracteres de control (se rechazan). El instalador **nunca toma las
+credenciales de AWS de quien lo corre** (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, perfiles): las claves de S3 se
+escriben solo si se piden explícitamente. Con las respuestas confirmadas prepara `.env`, `api.env` y `panel.env` en
+una carpeta temporal, los valida con `docker compose config` y recién entonces los pone en su lugar (permisos `600`;
+interrumpido con Ctrl+C, no reemplaza nada), corre `scripts/init.sh` para las contraseñas de MongoDB y las claves de la instalación, valida
+con `docker compose config`, pregunta si arranca el servicio (`docker compose up -d --wait`, con `docker login ghcr.io`
+hecho antes mientras los paquetes sean privados) y termina con `scripts/next-steps.sh`.
+
+Sin Google, la instalación arranca igual, pero la primera persona reclama la instalación **entrando** con Google: los
+pasos que faltan lo recuerdan, y basta completar `AGENT_IDENTITY_PROVIDERS` y `GOOGLE_CLIENT_SECRET` en `api.env` (las
+líneas quedan comentadas como modelo) y `docker compose up -d`.
+
+**Sin preguntas**, para automatizar: `--non-interactive`, los valores en opciones o variables de entorno, y los secretos
+**solo** en variables de entorno (una opción los dejaría a la vista en la lista de procesos). Las claves de S3 van en
+`--s3-access-key-id` y `TASUKE_S3_SECRET_ACCESS_KEY`, nunca en las variables `AWS_*` propias. `./scripts/install.sh --help`
+lista todo.
+
+```bash
+MONGODB_URI='mongodb+srv://tasuke:…@cluster0.abcde.mongodb.net/tasuke?retryWrites=true&w=majority' \
+GOOGLE_CLIENT_SECRET='…' \
+./scripts/install.sh --non-interactive --start \
+  --tasuke-version 1.4.2 --public-url https://desk.tuempresa.com --acme-email operaciones@tuempresa.com \
+  --mongo external --google-client-id 1234-abc.apps.googleusercontent.com --google-domains tuempresa.com
+```
+
+**No pisa una instalación.** Si ya existe `.env`, `api.env` o `panel.env`, se niega sin tocar nada (código de salida
+2). Con `--force` los vuelve a escribir a partir de las respuestas, pero conserva del `.env` anterior el nombre de la
+base, los usuarios, las contraseñas de MongoDB y la clave del replica set (la base ya los usa), `TASUKE_REGISTRY` y
+`TASUKE_EDGE_SUBNET`, y la topología de MongoDB: con una base externa, su `MONGODB_URI` y `COMPOSE_FILE` (con lo que se
+le haya agregado, como `compose.build.yaml`) siguen salvo que se elija otra (`--mongo`, `MONGODB_URI` o la respuesta a la
+pregunta, que la ofrece por defecto). Nunca reemplaza `api.secrets.env` ni `panel.secrets.env`. Lo demás que se haya editado a mano en esos tres archivos se pierde: copiarlo
+antes. Códigos de salida: 0 terminado, 1 falló un paso (por ejemplo `docker compose config` o el arranque), 2 rechazado
+(configuración existente, o un valor que falta o no es válido).
+
+`deploy/compose/ci/install-smoke.sh` prueba el instalador en una copia del kit (respuestas por tubería, sin preguntas,
+`--force` con MongoDB externo, rechazos) y corre en CI.
+
+## A mano
+
+```bash
+cd /opt/tasuke
+./scripts/init.sh
+```
+
+El script crea `.env` (lo lee Compose), `api.env` (la API) y `panel.env` (el panel) a partir de sus ejemplos, genera
+las contraseñas de MongoDB dentro de `.env` y escribe **una sola vez** las claves de la instalación en
+`api.secrets.env` y `panel.secrets.env` (permisos `600`). Nunca sobrescribe un archivo ni un valor que ya existe:
+correrlo de nuevo no cambia nada. Ninguno de estos archivos se guarda en git (el `.gitignore` del kit los excluye).
+
+Quedan por completar los valores entre `<` y `>`:
+
+- `.env`: `TASUKE_VERSION` con la versión del paso 1 (sin la `v`), `PUBLIC_URL` (solo el origen, por ejemplo
+  `https://desk.tuempresa.com`) y `ACME_EMAIL`.
+- `api.env`: en `AGENT_IDENTITY_PROVIDERS`, el `clientId` del paso 3 y el dominio del Workspace en `allowedDomains`
+  (sin `redirectUris`: la API usa `<PUBLIC_URL>/auth/oidc/callback`); en `GOOGLE_CLIENT_SECRET`, el secreto del
+  cliente.
+- `panel.env`: nada; `NUXT_AGENT_PROVIDERS` ya trae el botón de respaldo de Google.
+
+La API se niega a arrancar si un secreto conserva el valor de ejemplo, y el error nombra la variable (nunca el valor).
+
+El Compose arma lo que depende de la topología: `MONGODB_URI` (con el usuario propio de la API), `PUBLIC_URL` para la
+API y el panel, `TRUSTED_PROXIES`, `NUXT_TASUKE_API_URL` y `NUXT_TRUSTED_PROXY_HOPS`. No se escriben en los archivos.
+
+## Una sola dirección: qué se deriva y qué gana
+
+Con `PUBLIC_URL` (solo en el modo `single`; la API no arranca con ella en modo `hosted`, y el panel tampoco junto con
+`NUXT_PANEL_BASE_URL`), cuando la variable explícita no está definida:
+
+| Variable | Valor derivado |
+|---|---|
+| `API_PUBLIC_URL` (API) | `<PUBLIC_URL>` (las rutas de la API ya empiezan por `/v1`) |
+| `PROBLEM_TYPE_BASE_URI` (API) | `<PUBLIC_URL>/problems` |
+| `redirectUris` de una entrada OIDC o Google de `AGENT_IDENTITY_PROVIDERS` que no la declara | `[<PUBLIC_URL>/auth/oidc/callback]` |
+| `NUXT_PANEL_ORIGIN` (panel) | `<PUBLIC_URL>` |
+| `GMAIL_OAUTH_REDIRECT_URI` (API, casilla de correo) | `<PUBLIC_URL>/mailboxes/callback` |
+
+La variable explícita gana siempre. `PUBLIC_URL` es `https`, o `http` solo en `localhost` o `127.0.0.1`. La lista
+completa está en [09](../09-autenticacion.md#panel-en-local-appsadmin).
+
+## Adjuntos
+
+Por defecto los archivos se guardan en MongoDB (GridFS, en la base de la organización): no hace falta nada más y el
+respaldo de la base los incluye, pero el disco de MongoDB crece con ellos (hay que dimensionarlo). Para guardarlos en un
+bucket S3 privado, en `api.env`:
+
+| Variable | Valor |
+|---|---|
+| `ATTACHMENT_STORE` | `gridfs` (por defecto) o `s3` |
+| `ATTACHMENT_S3_BUCKET`, `ATTACHMENT_S3_REGION` | Obligatorias con `s3` |
+| `ATTACHMENT_S3_PREFIX` | Carpeta de la instalación en el bucket (por defecto `attachments`) |
+| `ATTACHMENT_S3_KMS_KEY_ID` | Opcional: cifrado SSE-KMS con esa clave; sin ella, SSE-S3 |
+| `ATTACHMENT_S3_ENDPOINT` | Opcional: un almacén compatible con S3 (MinIO u otro), con direcciones por ruta |
+| `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE` | Opcionales: los límites (10 MB, 25 MB, 18 MB y 10 por defecto) |
+| `ATTACHMENT_EXTRA_TYPES` | Opcional: `zip` para aceptar archivos comprimidos, bajo la responsabilidad de la instalación |
+
+No se escriben claves de acceso si el servidor tiene un rol: el SDK usa su cadena de credenciales por defecto (en EKS, el
+rol del pod por IRSA; en EC2, el perfil de instancia, con IMDSv2 y un límite de saltos de 2 para que lo alcance un
+contenedor). En un servidor fuera de AWS, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` en `api.env` (el instalador las
+pregunta), de un usuario de IAM con solo estos permisos y sin acceso a la consola. El rol (o el usuario) necesita `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `<bucket>/<prefijo>/*` (y `kms:GenerateDataKey` y
+`kms:Decrypt` con una clave KMS); no necesita listar el bucket. Si falta un permiso, `GET /v1/health/ready` responde 503 y
+el log de la API dice cuál (`attachment_store_probe_failed code=S3_PUT_OBJECT_DENIED permission=s3:PutObject`).
+
+## MongoDB externo
+
+En lugar del servicio `mongo` del kit, la API puede usar un MongoDB externo: un cluster de MongoDB Atlas (los requisitos
+del cluster, del usuario y de la red están en [15 §2](../15-despliegue-en-kubernetes/02-imagenes-atlas-y-secretos.md#2-mongodb-atlas)) o un replica set
+propio. El instalador lo configura; a mano, en `.env`:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml
+MONGODB_URI='mongodb+srv://<usuario>:<contraseña>@<cluster>.<id>.mongodb.net/tasuke?retryWrites=true&w=majority&appName=tasuke-desk'
+```
+
+- `compose.external-mongo.yaml` deja fuera el servicio `mongo` y entrega `MONGODB_URI` a la API. `COMPOSE_FILE` en `.env`
+  hace que todos los comandos de Compose lo usen; con imágenes propias, los tres:
+  `COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml:compose.build.yaml`.
+- La cadena va entre comillas simples (Compose la toma literal, aunque la contraseña tenga `$`), en una línea, y nombra
+  la base de la organización (`/tasuke`); el directorio es `<base>_directory`. El usuario necesita `readWrite` sobre las
+  dos y nada más.
+- El servidor tiene que estar permitido en el acceso de red de la base: en Atlas, su IP pública en la lista de acceso
+  (nunca `0.0.0.0/0`).
+- Los valores `MONGO_*` de `.env` quedan sin uso. `scripts/backup.sh` y `scripts/restore.sh` trabajan sobre el servicio
+  del kit: con una base externa, el respaldo es el del proveedor (en Atlas, Cloud Backup con restauración continua,
+  [15 «Respaldo»](../15-despliegue-en-kubernetes/07-operacion.md#respaldo)). Los secretos del kit se respaldan igual
+  ([14](../14-operacion/02-respaldo-y-restauracion.md#respaldo)).

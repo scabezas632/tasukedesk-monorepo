@@ -47,7 +47,7 @@ y esta sección se completará entonces con sus referencias.
 
 - Integración opcional: el panel sigue siendo el espacio de trabajo completo. La instalación se conecta con una app
   propia creada desde un manifiesto y una conexión saliente (Socket Mode): no hace falta exponer ninguna URL pública
-  ([Instalación, «Conectar Slack»](13-instalacion.md#conectar-slack)).
+  ([Instalación, «Conectar Slack»](13-instalacion/07-gmail-y-slack.md#conectar-slack)).
 - Un hilo por ticket en el canal del producto y un hilo por derivación en el canal del equipo destino, con canal de
   triage aparte. Las actualizaciones de un hilo se publican en el orden en que ocurrieron.
 - **Trabajo desde Slack**: lo escrito en el hilo de un ticket es una nota interna (en el canal de un equipo, una nota de
@@ -101,7 +101,7 @@ y esta sección se completará entonces con sus referencias.
 **Operación**
 
 - **Métricas operativas** en formato Prometheus, en un puerto propio y apagadas por defecto
-  ([Operación, «Métricas»](14-operacion.md#métricas)): scheduler, outbox, correo, respuestas, avisos del sistema,
+  ([Operación, «Métricas»](14-operacion/04-salud-y-metricas.md#métricas)): scheduler, outbox, correo, respuestas, avisos del sistema,
   adjuntos y migraciones pendientes, con alertas sugeridas.
 - La CI ya no corre en cada push a `main`: corre en las pull requests, en cada versión y a mano
   ([Versiones y publicación](16-versiones-y-publicacion.md#integración-continua)).
@@ -125,8 +125,8 @@ y esta sección se completará entonces con sus referencias.
 
 ### Actualizar desde 0.1.0
 
-Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion.md#actualizar) o
-[Kubernetes, «Actualizar»](15-despliegue-en-kubernetes.md#actualizar)). Además:
+Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-actualizar.md) o
+[Kubernetes, «Actualizar»](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md#actualizar)). Además:
 
 - **Sin variables nuevas obligatorias.** Opcionales: `METRICS_ENABLED`, `METRICS_PORT` y `METRICS_HOST` (en Kubernetes,
   los valores `api.metrics.*` del chart) y `SLACK_LOCALE` y `SLACK_SOCKET_MODE_ENABLED`. Slack se conecta desde el panel,

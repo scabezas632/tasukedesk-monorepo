@@ -26,7 +26,7 @@ Tasuke Desk sigue [SemVer 2.0](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE
 
 - **Las versiones `0.x`** (el piloto) pueden romper compatibilidad en una versión menor, como permite SemVer: leer
   siempre las notas de versión.
-- **Migraciones de datos:** solo hacia adelante ([14](14-operacion.md#actualizar)). Una versión que las tiene lo dice
+- **Migraciones de datos:** solo hacia adelante ([14](14-operacion/01-actualizar.md)). Una versión que las tiene lo dice
   en sus notas; volver a una versión anterior es restaurar el respaldo tomado antes de actualizar.
 - **No saltear versiones con pasos manuales:** las notas de cada versión dicen si los tiene. Sin pasos manuales, se
   puede ir directo de cualquier versión a la última.
@@ -122,7 +122,7 @@ instala Tasuke Desk:
    ```
 
    Mejor aún, sincronizado desde AWS Secrets Manager con el External Secrets Operator (como los Secrets de la
-   aplicación, [15 §3](15-despliegue-en-kubernetes.md#3-secretos)), con `template.type: kubernetes.io/dockerconfigjson`.
+   aplicación, [15 §3](15-despliegue-en-kubernetes/02-imagenes-atlas-y-secretos.md#3-secretos)), con `template.type: kubernetes.io/dockerconfigjson`.
    El chart se descarga con el mismo token: `helm registry login ghcr.io --username <cuenta> --password-stdin`.
 
 ### EKS: caché de extracción de ECR para GHCR
@@ -229,6 +229,6 @@ de la ejecución del flujo y en las notas de versión.
 ## Construir desde el código
 
 Quien prefiere no descargar las imágenes publicadas, o necesita una versión sin publicar, las construye desde el
-repositorio: [13](13-instalacion.md#construir-las-imágenes-desde-el-código) para Compose y
-[15 §1](15-despliegue-en-kubernetes.md#1-imágenes) para subirlas a un ECR propio. Son las mismas Dockerfiles que usa
+repositorio: [13](13-instalacion/02-imagenes-dns-y-google.md#construir-las-imágenes-desde-el-código) para Compose y
+[15 §1](15-despliegue-en-kubernetes/02-imagenes-atlas-y-secretos.md#1-imágenes) para subirlas a un ECR propio. Son las mismas Dockerfiles que usa
 la publicación.

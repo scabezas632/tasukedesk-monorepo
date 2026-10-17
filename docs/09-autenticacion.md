@@ -171,7 +171,7 @@ del botón cuando la API no da un `displayName` propio y el `ssoUrl` de un puent
 
 ### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
 
-Cómo crear el cliente OAuth de Google Workspace y configurarlo en una instalación propia: [13](13-instalacion.md#3-cliente-oauth-de-google-workspace).
+Cómo crear el cliente OAuth de Google Workspace y configurarlo en una instalación propia: [13](13-instalacion/02-imagenes-dns-y-google.md#3-cliente-oauth-de-google-workspace).
 
 Además de `BRIDGE`, una organización puede configurar proveedores `OIDC` (cualquier proveedor OpenID Connect: Entra ID, Okta, Keycloak), `GOOGLE_WORKSPACE` (cuentas de un
 Workspace, restringidas por `hd`) y `GOOGLE` (cuentas personales de Google, por ejemplo `@gmail.com`, sin `hd`; ADR-0047). En todos la API es el único cliente OIDC
@@ -288,7 +288,7 @@ dominio de correo público (`gmail.com`, `googlemail.com`, `outlook.com`, `hotma
 lista del dominio; ADR-0047): cualquiera abre una cuenta ahí, así que no prueba pertenecer a la organización. Un agente con una de esas direcciones entra solo cuando un
 administrador vincula su identidad. En una instalación propia, los «Primeros pasos» del panel ofrecen activarla con un clic para el dominio del correo del
 administrador que hace clic (`POST /v1/installation/first-steps/just-in-time`, la misma edición del proveedor; 409 `OWN_EMAIL_DOMAIN_UNKNOWN` si su cuenta no guarda un
-correo; [13](13-instalacion.md#la-lista-de-primeros-pasos)). El nombre del agente es el `name` del ID token o, si falta o está
+correo; [13](13-instalacion/06-pagina-instalacion-y-primeros-pasos.md#la-lista-de-primeros-pasos)). El nombre del agente es el `name` del ID token o, si falta o está
 en blanco, la parte local del correo. Cada decisión queda en el log como `jit_provisioning provider=<slug> outcome=<motivo>` (`PROVISIONED`, `JOINED_CONCURRENT`,
 `DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`, `INVALID_CLAIMS`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el
 401 genérico. `INVALID_CLAIMS` es un dato del ID token que un agente no admite (un correo con un espacio o demasiado largo): se rechaza así y el log nombra solo el

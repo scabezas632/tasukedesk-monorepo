@@ -1,0 +1,69 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Logs"
+description: "Leer los logs de la instalación, de las casillas de correo y de Slack."
+slug: guias/operacion/logs
+sidebar:
+  order: 2.03
+---
+
+# Logs
+
+Dónde están los logs y qué buscar en ellos. Forma parte de la guía de [operación de la instalación autohospedada](../14-operacion.md).
+
+```bash
+docker compose logs -f api               # seguir la API
+docker compose logs --since 1h panel     # la última hora del panel
+docker compose logs caddy mongo
+```
+
+- Cada contenedor guarda sus logs con el controlador `json-file` del Compose, rotados a 5 archivos de 10 MB.
+- La API escribe una línea por evento con una clave constante (por ejemplo `bootstrap_admin_created`,
+  `readiness_check_failed`, `oidc_sign_in_failed reason=…`), sin colores. Por diseño no registra correos, teléfonos,
+  nombres de clientes, cuerpos de mensajes, tokens ni secretos (regla de oro 7, [07](../07-requisitos-no-funcionales.md));
+  aun así son registros internos.
+- Caddy no guarda registros de acceso por defecto. Si hacen falta, se activa la directiva `log` en el `Caddyfile`,
+  teniendo en cuenta que registran direcciones IP.
+- Para enviar los logs a un sistema central, se cambia el controlador de logging del bloque `x-logging` del Compose
+  (por ejemplo `journald` o `syslog`).
+
+## Casillas de correo
+
+- **Casilla desconectada:** el panel la muestra como «Desconectada» (con el aviso de que Google revocó el acceso) y el
+  log tiene `mailbox_disconnected`. Se resuelve en el panel con **Reconectar**, iniciando sesión como la casilla.
+  Mientras tanto las respuestas esperan en «Enviando» sin gastar intentos.
+- **Resincronización:** `mailbox_resynchronized` (con `days: 7`) dice que Google ya no conservaba el historial y que se
+  releyó solo la bandeja de entrada de los últimos 7 días sin la etiqueta `Tasuke/Procesado`. El correo anterior que
+  nunca se procesó no se lee: una casilla desconectada por más de unos días debe revisarse a mano en Gmail.
+- **Correo ignorado:** `email_ignored` con el motivo (`AUTO_SUBMITTED`, `PRECEDENCE_BULK`, `DELIVERY_STATUS`,
+  `SPAM_VERDICT`, `OWN_MAILBOX`, `NO_SENDER`, `UNREADABLE`) y el id de Gmail; el mensaje sigue en Gmail con la etiqueta
+  `Tasuke/Procesado`. Con las [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_email_ignored_messages_total` los cuenta por motivo.
+- **Correo en cuarentena:** un correo que no se pudo convertir en ticket nunca bloquea la casilla. Si Tasuke lo rechaza
+  (una dirección inválida, la nota de un agente que no ve el ticket o en un ticket cerrado) queda en Gmail con la
+  etiqueta `Tasuke/Error` y el log `email_quarantined` (con el código). Una caída (la base o la red no responden, un
+  tiempo agotado) o un conflicto solo posterga el sondeo (`email_intake_deferred`) y no cuenta para la cuarentena. Un
+  correo que falla por sí mismo se reintenta en los sondeos siguientes (`email_intake_failed`, con el intento) y pasa a
+  cuarentena tras 5 fallos que abarquen al menos 15 minutos. Revisar la etiqueta `Tasuke/Error` en Gmail: esos correos no están en Tasuke; la resincronización
+  tampoco los vuelve a leer.
+- **Casilla en solo lectura:** sus tickets no envían nada al cliente (piloto en paralelo, decisión del 2026-10-12). Una
+  respuesta que esperaba al cambiar el modo queda «Fallida» con el motivo `MAILBOX_READ_ONLY` y no se envía al volver a
+  Activa; el agente puede reenviarla a mano después.
+- **Conexión fallida:** `mailbox_connection_failed` con el `reason` (`ADDRESS_MISMATCH`: se aceptó con otra cuenta;
+  `MAILBOX_ACCESS_REFUSED`: Gmail rechazó el acceso recién dado, por la Gmail API sin habilitar o un alcance bloqueado;
+  `SCOPE_MISSING`, `CODE_REJECTED`, `NO_REFRESH_TOKEN`). Todo acceso que Google dio en un intento fallido se revoca.
+- **`mailbox_grant_not_revoked`:** al desconectar una casilla, Google no confirmó la revocación (o el token no se pudo
+  abrir): la casilla queda desconectada en Tasuke, pero el acceso sigue en la cuenta de Google; retirarlo a mano en
+  **Cuenta de Google › Seguridad › Apps de terceros** de la casilla.
+- **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
+  subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
+
+## Slack
+
+- **Conexión:** `slack_socket_connected` y `slack_socket_closed` los escribe la réplica que tiene el lease de Socket
+  Mode ([ADR-0054](../adr/0054-modelo-de-instalacion-de-slack-autohospedado.md) §4). `slack_socket_connect_failed` (con
+  la clase del error) dice que Slack no aceptó la conexión: se reintenta cada 20 s; si sigue, revisar en la página
+  **Instalación** que los tokens sigan vigentes y que la app tenga Socket Mode.
+- **Publicaciones:** cada cambio de un ticket es una tarea `slack.post-thread-update` del scheduler. Un `429` de Slack
+  la pausa hasta su `Retry-After` sin gastar intentos; Slack sin responder se reintenta 6 veces. `slack_post_refused`
+  (con el canal y el código, por ejemplo `not_in_channel`) dice que el bot ya no está en el canal: invitarlo otra vez.
+- Los logs de Slack llevan ids (ticket, canal) y códigos; nunca tokens, nombres ni textos.

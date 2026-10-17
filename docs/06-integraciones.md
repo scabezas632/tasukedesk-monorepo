@@ -15,7 +15,7 @@ manifiesto de Tasuke, tokens sellados configurados desde el panel y una sola con
 notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App Home, recordatorios por mensaje directo y
 `/tasuke` para después ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada, modificada por
 [ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md)). Cómo conectarlo:
-[13](13-instalacion.md#conectar-slack).
+[13](13-instalacion/07-gmail-y-slack.md#conectar-slack).
 
 ### Lo construido (SP-18: configuración e hilos salientes)
 
@@ -221,7 +221,7 @@ Lo que sigue es el resumen.
   ADR-0050, el aviso de ADR-0035 y el aviso al derivar de ADR-0053 consultan la misma verificación y no salen (motivo `MAILBOX_READ_ONLY`). Sirve para un piloto en paralelo con otra mesa de
   ayuda: Tasuke lee la casilla con la API y solo agrega sus etiquetas (`Tasuke/Procesado`, o `Tasuke/Error` para un correo
   que no pudo tomar), sin archivar ni borrar
-  ([13](13-instalacion.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
+  ([13](13-instalacion/07-gmail-y-slack.md#piloto-en-paralelo-con-otra-mesa-de-ayuda-solo-lectura)).
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto; lo escribe el `PRODUCT_ADMIN` en el panel
   (Producto › Respuestas al cliente) desde un texto sugerido en el idioma del cliente, con un selector de campos
   (`{{ticket.number}}`, `{{ticket.subject}}`, `{{product.name}}`) y una vista previa. Lo dispara `TicketOpened` desde el

@@ -1,0 +1,34 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Solución de problemas"
+description: "Síntomas frecuentes de una instalación con Docker Compose, su causa probable y qué hacer."
+slug: guias/instalacion/solucion-de-problemas
+sidebar:
+  order: 1.08
+---
+
+# Solución de problemas
+
+Síntomas frecuentes de una instalación con Docker Compose, su causa probable y qué hacer. Forma parte de la guía de [instalación autohospedada](../13-instalacion.md).
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| Cualquier síntoma, para empezar | — | `docker compose run --rm api doctor`: cada problema trae su código, su causa y qué hacer ([14](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)) |
+| `api` no llega a `healthy` | Configuración inválida o un valor de ejemplo sin reemplazar | `docker compose logs api`: el error de arranque nombra la variable (`Invalid environment configuration: …`), nunca el valor |
+| `install.sh: this installation is already configured` | Ya existe `.env`, `api.env` o `panel.env`; el instalador no pisa una instalación | Editar esos archivos, o `./scripts/install.sh --force` (conserva las credenciales de MongoDB y los archivos de secretos) |
+| `install.sh: no answer for: …` | Las respuestas por tubería se terminaron antes que las preguntas | Completar las respuestas, o `--non-interactive` con opciones y variables de entorno |
+| `mongo` queda `unhealthy` después de cambiar contraseñas en `.env` | Los usuarios se crean solo con el volumen vacío: el cambio en `.env` no cambia la base | Volver al valor anterior, o cambiar la contraseña en la base con `docker compose exec mongo mongosh -u root -p` (`db.getSiblingDB("admin").changeUserPassword(…)`) y después en `.env` |
+| `mongo` no arranca: `MONGO_REPLICA_SET_KEY is not set` | Falta la clave del replica set en `.env` | Generarla (paso 5) |
+| Caddy no obtiene el certificado | El DNS no apunta al servidor, el puerto 80 está cerrado o se alcanzó el límite de Let's Encrypt | `docker compose logs caddy`; corregir el DNS o el firewall y `docker compose restart caddy` |
+| `api` no arranca: `Invalid environment configuration: PUBLIC_URL` | `PUBLIC_URL` no es un origen `https` (o `http` en `localhost`), tiene un camino, o la API corre con `TENANCY_MODE=hosted` | Dejar solo el origen, por ejemplo `https://desk.tuempresa.com` |
+| `api` no arranca: `AGENT_IDENTITY_PROVIDERS (entry N: redirectUris is required when PUBLIC_URL is not set)` | Una entrada OIDC o Google sin `redirectUris` y sin `PUBLIC_URL` | Definir `PUBLIC_URL`, o escribir `redirectUris` en la entrada |
+| `api` no arranca: `Invalid environment configuration: AGENT_TOKEN_SIGNING_KEY, AGENT_TOKEN_KEY_ID` | No se corrió `scripts/init.sh` (falta `api.secrets.env`) | Correr `./scripts/init.sh` y `docker compose up -d --wait` |
+| No aparece `installation_setup_code` en el log | Ya hay un administrador activo, o `BOOTSTRAP_ADMIN_*` está definido | `curl <PUBLIC_URL>/v1/installation/setup`: `CLAIMED` significa que ya se reclamó |
+| «Configurar Tasuke» dice que el código no es válido | Vencido (24 horas), ya usado, mal copiado o de otro arranque cuyo código se quemó | Reiniciar la API y usar el código nuevo del log |
+| «Configurar Tasuke» no ofrece ningún botón | No hay un proveedor del flujo de código (Google Workspace, Google u OIDC) | Configurar `AGENT_IDENTITY_PROVIDERS`; un proveedor puente usa `BOOTSTRAP_ADMIN_*` |
+| `Pool overlaps with other one on this address space` al arrancar | La subred interna `172.30.70.0/24` choca con otra red del servidor | Definir `TASUKE_EDGE_SUBNET` en `.env` con una subred libre (por ejemplo `172.31.70.0/24`) |
+| Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y la que usa la API: `<PUBLIC_URL>/auth/oidc/callback`, o la de `redirectUris` si la entrada la declara |
+| El ingreso vuelve a `/login` con `AUTHENTICATION_FAILED` | La cuenta no es del dominio de `allowedDomains`, o no tiene agente | Revisar el dominio; la primera persona entra por «Configurar Tasuke». El motivo está en el log de la API (`oidc_sign_in_failed reason=…`) |
+| `environment_identity_provider_discovery_failed` en el log | La API no pudo leer el descubrimiento de Google (sin salida a internet) | Permitir la salida HTTPS del servidor y reiniciar la API |
+| `ready` responde 503 con `attachment_store_probe_failed` en el log | El almacén de adjuntos no permite escribir, leer o borrar | Dar el permiso que nombra el log al rol de la API, o corregir el bucket, la región o el `ATTACHMENT_S3_ENDPOINT` |
+| El panel muestra el botón pero no responde la API | El panel usa su lista de respaldo (`NUXT_AGENT_PROVIDERS`) porque la API no contesta | `docker compose ps` y `docker compose logs api` |

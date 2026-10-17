@@ -1,0 +1,165 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Valores del chart e instalación"
+description: "Pasos 5 y 6: los valores del chart, la casilla de correo y la instalación con Helm."
+slug: guias/despliegue-en-kubernetes/valores-e-instalacion
+sidebar:
+  order: 3.04
+---
+
+# Valores del chart e instalación
+
+Los pasos 5 y 6: escribir los valores del chart e instalarlo. Forma parte de la guía de [despliegue en Kubernetes](../15-despliegue-en-kubernetes.md).
+
+## 5. Valores del chart
+
+Un archivo de valores propio (sin secretos: los valores quedan guardados en el registro de la release). Referencia
+completa y comentada: `helm show values` del chart (o `deploy/helm/tasuke-desk/values.yaml`); ejemplo mínimo, con
+las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por defecto, la versión del chart:
+
+```yaml
+publicUrl: https://desk.tuempresa.com    # un nombre: /v1 a la API, el resto al panel
+
+api:
+  image:
+    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-api
+  existingSecret: tasuke-api
+  # Subredes del ALB y subredes de las que toman dirección los pods del panel; nunca la VPC entera.
+  trustedProxies: 10.20.0.0/24,10.20.1.0/24,10.20.16.0/20,10.20.32.0/20
+  env:
+    # Sin redirectUris: la API usa https://desk.tuempresa.com/auth/oidc/callback.
+    AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"<client id>.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","allowedDomains":["<dominio del Workspace>"]}]'
+
+panel:
+  image:
+    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-panel
+  env:
+    NUXT_AGENT_PROVIDERS: '[{"name":"google","label":"Google Workspace","kind":"GOOGLE_WORKSPACE"}]'
+
+  # Adjuntos en el bucket del paso 4 (ADR-0049). Sin este bloque quedan en MongoDB (GridFS), que en Atlas cuesta más y tiene tope por nivel.
+  attachments:
+    store: s3
+    s3:
+      bucket: <bucket del paso 4>
+      region: <región>
+      prefix: attachments                 # el mismo prefijo que el módulo de Terraform
+      kmsKeyId: <ARN de la clave KMS>     # solo si el bucket usa SSE-KMS; si no, SSE-S3
+
+serviceAccount:
+  irsaRoleArn: arn:aws:iam::<cuenta>:role/<rol del paso 4>
+
+ingress:
+  scheme: internet-facing               # o internal
+  certificateArn: arn:aws:acm:<región>:<cuenta>:certificate/<id>   # salida certificate_arn de acm-certificate
+  externalDns:
+    enabled: true                       # con el módulo external-dns; si no, el registro a mano (paso 6)
+```
+
+`deploy/helm/tasuke-desk/ci/single-address-values.yaml` y `ci/port-forward-values.yaml` son ejemplos completos de los
+dos modos.
+
+El primer administrador ([13 §6](../13-instalacion/04-arranque-y-verificacion.md#6-primer-administrador): el código de configuración, o
+`BOOTSTRAP_ADMIN_*` en `api.env`) y el cliente de Google ([13 §3](../13-instalacion/02-imagenes-dns-y-google.md#3-cliente-oauth-de-google-workspace))
+son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
+`panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`) y
+`TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`), `NUXT_SESSION_PASSWORD` y
+`NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); y `ATTACHMENT_STORE` y
+`ATTACHMENT_S3_*`, que salen de `api.attachments`.
+
+**Adjuntos** ([ADR-0049](../adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
+de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
+`region`; `endpoint` solo hace falta para un almacén compatible con S3 que no es AWS. Los límites (`ATTACHMENT_MAX_*`) y
+`ATTACHMENT_EXTRA_TYPES` van en `api.env` ([13](../13-instalacion/03-configuracion.md#adjuntos)). La API prueba el almacén al arrancar y en
+cada consulta de preparación (como mucho cada cinco minutos): si al rol le falta `s3:PutObject`, `s3:GetObject` o
+`s3:DeleteObject` (o el permiso de la clave KMS), el pod no queda listo y su log dice cuál.
+
+**Proxies de confianza detrás del ALB** ([07](../07-requisitos-no-funcionales.md)). A la API llegan dos saltos que
+informan la dirección del visitante en `X-Forwarded-For`: el ALB, desde direcciones de las subredes donde vive
+(`target-type: ip`), y el servidor del panel, que llama a la API desde la IP de su pod y reenvía a propósito la
+dirección del agente para que el freno del ingreso cuente a cada persona ([09](../09-autenticacion.md)). Hay que confiar
+en esos dos y en nada más: quien esté dentro de un rango de confianza puede declarar cualquier dirección y saltarse el
+freno o falsear la dirección que queda en la auditoría.
+
+- `api.trustedProxies` (`TRUSTED_PROXIES`, obligatorio): los CIDR de las subredes del ALB (las públicas para
+  `internet-facing`, las privadas para `internal`) y los de las subredes de las que toman dirección los pods del panel
+  (las de los nodos o, con redes personalizadas del CNI, las de los pods). **Nunca el CIDR de toda la VPC.** Sin el
+  panel en la lista, todos los ingresos del panel comparten un solo freno por dirección.
+- `api.networkPolicy` (opcional, recomendado): si las subredes del panel también alojan otros pods, cualquiera de ellos
+  podría hacerse pasar por un proxy. Con `api.networkPolicy.enabled: true` y las subredes del ALB en
+  `api.networkPolicy.allowedCidrs`, a la API solo llegan el panel y el ALB. Necesita un cluster que aplique
+  NetworkPolicy (en EKS, el CNI de la VPC con las políticas de red activadas, o Calico).
+- `panel.trustedProxyHops` (`NUXT_TRUSTED_PROXY_HOPS`): `1` con el ALB solo (por defecto); `2` si hay CloudFront
+  delante del ALB.
+
+**El ALB.** `ingress.scheme` decide si es público (`internet-facing`) o solo accesible desde la red interna
+(`internal`; en ese caso el widget y los productos también deben llegar a la API por esa red). Otras opciones:
+`ingress.groupName` para compartir un ALB con otras Ingress, `ingress.inboundCidrs` para limitar quién llega,
+`ingress.sslPolicy` (por defecto TLS 1.2 y 1.3) e `ingress.annotations` para lo demás (por ejemplo
+`alb.ingress.kubernetes.io/wafv2-acl-arn`).
+
+**Actualizaciones sin 502.** Al reemplazar un pod, el controlador lo saca del grupo de destino recién cuando Kubernetes
+empieza a terminarlo, y el ALB tarda unos segundos en dejar de enviarle pedidos; después espera a que terminen los que
+están en curso (`ingress.deregistrationDelaySeconds`, 15 s; el valor de AWS por defecto, 300 s, solo hace más lentos
+los despliegues). Por eso cada contenedor sigue atendiendo `preStopSleepSeconds` (20 s) antes de recibir la señal de
+parada, y `terminationGracePeriodSeconds` deja tiempo además para el cierre ordenado. El chart se niega a renderizar si
+la espera es menor que el retraso de desregistro o si el plazo de terminación no la supera. La etiqueta
+`elbv2.k8s.aws/pod-readiness-gate-inject=enabled` del namespace (paso 6) completa el otro lado: un pod nuevo no cuenta
+como listo hasta que el ALB lo considera sano, así que el despliegue no detiene un pod viejo antes de tiempo.
+
+### Casilla de correo (ADR-0048)
+
+`api.gmail.clientId` activa la conexión de casillas; el resto está en
+[Conectar la casilla de soporte (Gmail)](05-producto-gmail-y-slack.md#conectar-la-casilla-de-soporte-gmail).
+
+## 6. Instalar
+
+```bash
+kubectl create namespace tasuke
+# Recomendado (antes del primer install: solo afecta a los pods nuevos): el controlador agrega una readiness gate y
+# el despliegue espera a que el ALB considere sano cada pod nuevo antes de detener uno viejo.
+kubectl label namespace tasuke elbv2.k8s.aws/pod-readiness-gate-inject=enabled
+# El Secret del paso 3 (ExternalSecret aplicado y sincronizado):
+kubectl get secret tasuke-api -n tasuke
+
+helm upgrade --install tasuke-desk oci://ghcr.io/scabezas632/charts/tasuke-desk --version <versión> \
+  -n tasuke -f valores.yaml --timeout 20m --wait
+```
+
+O con Terraform: `deploy/terraform/example` crea el bucket y su rol, y con `dns_zone_name` la zona, el certificado y
+external-dns (paso 4), e instala el chart publicado con `helm_release` (`chart_version`, y el token en
+`chart_registry_password`, leído de Secrets Manager) y los mismos valores.
+
+Orden: el Job de migraciones corre primero (en una base vacía aplica las migraciones iniciales), después se crean los
+Deployments y el controlador crea el ALB (uno o dos minutos). Al terminar, `helm` imprime las notas del chart: la
+dirección, cómo leer el código de configuración, si el DNS y el certificado quedan a cargo de external-dns y ACM, cómo
+correr el diagnóstico y qué falta (la dirección de retorno en Google y conectar el buzón en el panel). Luego:
+
+1. **DNS:** con external-dns, nada (el registro aparece solo en uno o dos minutos: `dig +short desk.tuempresa.com`).
+   Sin él, leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,
+   y crear un registro CNAME (o alias en Route 53) del nombre hacia él. Con `hosts.*`, uno por nombre.
+2. **Primer administrador:** `kubectl logs deploy/tasuke-desk-api -n tasuke | grep installation_setup_code` y abrir
+   `<publicUrl>/setup` ([13 §6](../13-instalacion/04-arranque-y-verificacion.md#6-primer-administrador)). Con varias réplicas de la API, cada una
+   escribe su código y cualquiera sirve.
+3. **Verificar** como en [13 §8](../13-instalacion/04-arranque-y-verificacion.md#8-verificación), cambiando `docker compose ps` por
+   `kubectl get pods -n tasuke` (todos `Running` y listos) y los logs por `kubectl logs deploy/tasuke-desk-api -n tasuke`.
+4. **Diagnosticar:** `helm test tasuke-desk -n tasuke --logs` corre el rol `doctor` de la imagen en un pod con el entorno,
+   los Secrets y la ServiceAccount de la API (su rol de IAM, para probar el bucket) e imprime el informe
+   ([14, «Diagnóstico»](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)). Falla si alguna comprobación falla; los avisos no la hacen fallar
+   (`doctor.allowWarnings`). El pod queda hasta el próximo `helm test`: `kubectl logs tasuke-desk-doctor -n tasuke`.
+   `doctor.helmTest: false` lo quita.
+   Las mismas comprobaciones están en el panel, en **Organización › Instalación**
+   ([13, «La página Instalación»](../13-instalacion/06-pagina-instalacion-y-primeros-pasos.md#la-página-instalación)).
+5. **Respaldar** el Secret `tasuke-desk-generated` (paso 3).
+
+### Sin dominio: port-forward
+
+Para probar sin DNS ni certificado: `publicUrl: http://localhost:3001` e `ingress.enabled: false`
+(`deploy/helm/tasuke-desk/ci/port-forward-values.yaml`; `panel.trustedProxyHops: 0` porque no hay proxy delante), en
+Google la dirección de retorno `http://localhost:3001/auth/oidc/callback`, y en la máquina propia:
+
+```bash
+kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
+```
+
+El panel llega a la API dentro del cluster; el widget y los backends de los productos no llegan a la API en este modo.
+El chart rechaza `http` fuera de `localhost` o `127.0.0.1`, y una dirección `http` con la Ingress encendida.
