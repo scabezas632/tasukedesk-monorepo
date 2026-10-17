@@ -144,9 +144,10 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await card(page, ticket.id).locator(`[data-part="move-target"][data-status-id="${id('Resuelto')}"]`).click();
 
     const error = page.locator(`[data-part="move-error"][data-for="${ticket.id}"]`);
-    await expect(error).toBeVisible();
-    await expect(error).not.toBeEmpty();
-    await expect(announcer(page)).toContainText(message('inbox.kanban.move.refused', { number: ticket.number, status: 'Resuelto', reason: '' }).trim());
+    // ADR-0064 §4: the API names the validator (`reason: NO_OPEN_ESCALATIONS`), so the board says the open escalations, not the general refusal.
+    const reason = message('escalations.panel.solvedBlocked');
+    await expect(error).toHaveText(reason);
+    await expect(announcer(page)).toHaveText(message('inbox.kanban.move.refused', { number: ticket.number, status: 'Resuelto', reason }));
     await expect(card(column(page, 'En progreso'), ticket.id)).toBeVisible();
     await expect(card(page, ticket.id)).not.toHaveAttribute('aria-busy', 'true');
     await statusBecomes(world, ticket.id, id('En progreso'));
