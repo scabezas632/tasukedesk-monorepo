@@ -74,7 +74,7 @@ describe('the dev seed against a real stack', () => {
     const everything = await client.ticketsList({ productId: world.productId, limit: 100 });
     expect(everything.items.length).toBeGreaterThanOrEqual(12 - first.tally.count('discarded') + first.tally.count('restored'));
     for (const statusCategory of ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const) {
-      const page = await client.ticketsList({ productId: world.productId, statusCategory, limit: 100 });
+      const page = await client.ticketsList({ productId: world.productId, statusCategory: [statusCategory], limit: 100 });
       expect(page.items.length, statusCategory).toBeGreaterThan(0);
     }
     expect(new Set(everything.items.map((t) => t.priority))).toEqual(new Set(['LOW', 'NORMAL', 'HIGH', 'URGENT']));
