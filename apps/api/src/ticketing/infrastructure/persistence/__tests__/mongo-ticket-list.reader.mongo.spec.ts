@@ -201,6 +201,38 @@ describe('MongoTicketListReader', () => {
       const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
       expect(rows.map((r) => r.id)).toEqual([good]);
     });
+
+    // ADR-0064 §5: the row's version is a number or null, never absent. A document written before the field existed has no `workflowVersion`
+    // (the contract cannot seed one: its tickets always carry it), and a ticket in triage is never listed; either way the board reads null.
+    it.each([
+      ['has no workflow version (written before the field)', { $unset: { workflowVersion: '' } }],
+      ['has a null workflow version', { $set: { workflowVersion: null } }],
+    ])('lists a product ticket that %s with a null version, never an undefined one', async (_, damage) => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ticket = expectOk(
+        Ticket.open(
+          {
+            number: expectOk(TicketNumber.of('IBU', 1)),
+            productId: PRODUCT_A,
+            ownerTeamId: TEAM_1,
+            statusId: STATUS_NEW,
+            workflowVersion: 1,
+            source: 'API',
+            contactId: CONTACT,
+            contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+            firstMessageId: ctx.nextId(),
+            firstMessageBody: 'My invoice is wrong',
+          },
+          ctx,
+        ),
+      );
+      expectOk(await repository.save(ticket));
+      await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, damage);
+      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      expect(rows.map((r) => r.id)).toEqual([ticket.id]);
+      expect(rows[0]?.workflowVersion).toBeNull();
+    });
   });
 
   // ADR-0025: the indexes of tickets by team use `ownerTeamId`. The list is a read of the newest tickets of a scope, so every index ends in the

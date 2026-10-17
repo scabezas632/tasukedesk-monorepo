@@ -166,7 +166,8 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     excerpt: doc.pii?.excerpt ?? '',
     discard: discard === null ? null : { reason: discard.reason as DiscardReason, discardedAt: discard.discardedAt },
     sla: slaOf(doc),
-    workflowVersion: discard === null ? doc.workflowVersion : null, // ADR-0064 §5: a discarded ticket is in no workflow
+    // ADR-0064 §5: only a ticket in a workflow has a version; a discarded one is in none, and a document written before the field lacks it.
+    workflowVersion: doc.state === 'PRODUCT' ? (doc.workflowVersion ?? null) : null,
   };
 };
 
