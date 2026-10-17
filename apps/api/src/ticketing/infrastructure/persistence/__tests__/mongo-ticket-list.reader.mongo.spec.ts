@@ -233,6 +233,39 @@ describe('MongoTicketListReader', () => {
       expect(rows.map((r) => r.id)).toEqual([ticket.id]);
       expect(rows[0]?.workflowVersion).toBeNull();
     });
+
+    // Review R3-discarded-version: a discarded ticket is in no workflow, so its row never carries a version, even when its document still holds the one it had, and whatever
+    // its state field says next to a discard record.
+    it.each([
+      ['discarded, still holding the version it had', { state: 'DISCARDED' }, true],
+      ['carrying a discard record next to a PRODUCT state', { state: 'PRODUCT' }, false],
+    ] as const)('lists a ticket %s with a null version', async (_, set, discardedList) => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ticket = expectOk(
+        Ticket.open(
+          {
+            number: expectOk(TicketNumber.of('IBU', 1)),
+            productId: PRODUCT_A,
+            ownerTeamId: TEAM_1,
+            statusId: STATUS_NEW,
+            workflowVersion: 4,
+            source: 'API',
+            contactId: CONTACT,
+            contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+            firstMessageId: ctx.nextId(),
+            firstMessageBody: 'My invoice is wrong',
+          },
+          ctx,
+        ),
+      );
+      expectOk(await repository.save(ticket));
+      const discard = { reason: 'SPAM', discardedAt: new Date(0), previous: { statusId: toBinary(STATUS_NEW), statusCategory: 'NEW', workflowVersion: 4 } };
+      await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { ...set, discard, workflowVersion: 4 } });
+      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, discarded: discardedList, limit: 5 });
+      expect(rows.map((r) => r.id)).toEqual([ticket.id]);
+      expect(rows[0]?.workflowVersion).toBeNull();
+    });
   });
 
   // ADR-0025: the indexes of tickets by team use `ownerTeamId`. The list is a read of the newest tickets of a scope, so every index ends in the
