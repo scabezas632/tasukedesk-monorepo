@@ -2409,7 +2409,7 @@
         "SOLVED": "A solved ticket cannot be escalated: reopen it first.",
         "CLOSED": "A closed ticket cannot be escalated."
       },
-      "readOnly": "You see this ticket through an escalation of your team: read only. Your work goes on the escalation.",
+      "readOnly": "You see this ticket through an escalation of your team: you read it and may change its topic, priority and assignee. Everything else goes on the escalation.",
       "solvedBlocked": "It cannot be solved: the ticket has open escalations. They must be resolved or returned first."
     },
     "card": {

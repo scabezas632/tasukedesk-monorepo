@@ -2409,7 +2409,7 @@
         "SOLVED": "Un ticket resuelto no se puede derivar: reábrelo antes.",
         "CLOSED": "Un ticket cerrado no se puede derivar."
       },
-      "readOnly": "Ves este ticket por una derivación de tu equipo: solo lectura. Lo que hagas va en la derivación.",
+      "readOnly": "Ves este ticket por una derivación de tu equipo: lo lees y puedes cambiar su tema, su prioridad y su asignado. Lo demás va en la derivación.",
       "solvedBlocked": "No se puede resolver: el ticket tiene derivaciones abiertas. Deben resolverse o devolverse antes."
     },
     "card": {
