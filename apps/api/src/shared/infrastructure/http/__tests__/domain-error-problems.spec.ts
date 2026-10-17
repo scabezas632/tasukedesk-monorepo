@@ -23,7 +23,7 @@ import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdminist
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import {
-  AssigneeNotInTeamError,
+  AssigneeNotInProductError,
   ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
@@ -172,7 +172,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new MessageNotAllowedError(), 403, 'Message not allowed', 'MESSAGE_NOT_ALLOWED'],
     [new NoteNotAllowedError(), 403, 'Note not allowed', 'NOTE_NOT_ALLOWED'],
     [new AssignmentNotAllowedError(), 403, 'Assignment not allowed', 'ASSIGNMENT_NOT_ALLOWED'],
-    [new AssigneeNotInTeamError(), 422, 'Assignee not in team', 'ASSIGNEE_NOT_IN_TEAM'],
+    [new AssigneeNotInProductError(), 422, 'Assignee not in product', 'ASSIGNEE_NOT_IN_PRODUCT'],
     [new ProductNotAcceptingTicketsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Product not accepting tickets', 'PRODUCT_NOT_ACCEPTING_TICKETS'],
     [new TopicNotAvailableError(), 422, 'Topic not available', 'TOPIC_NOT_AVAILABLE'],
     [new RequesterConflictError(), 409, 'Requester conflict', 'REQUESTER_CONFLICT'],

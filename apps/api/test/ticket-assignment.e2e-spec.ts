@@ -5,7 +5,7 @@ import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 
-/** Taking and assigning a ticket through the real app (docs/04 "Tomar / asignar ticket", ADR-0017, ADR-0025, ADR-0034 §7). */
+/** Taking, assigning and unassigning a ticket through the real app (docs/04 "Tomar / asignar ticket", ADR-0017, ADR-0034 §7, ADR-0062). */
 describe('tickets through the app: assignment', () => {
   const w = ticketingWorld();
 
@@ -38,25 +38,70 @@ describe('tickets through the app: assignment', () => {
     expect(await w.stored(ticketId)).toMatchObject({ version: 2 });
   });
 
-  it('lets a SUPERVISOR put the ticket on a member of the owner team, and refuses an agent that does not belong to it, saying nothing of who does', async () => {
+  // ADR-0062 §3: the assignee is any active agent of the product, whatever their team; one of another product is refused, saying nothing of who works here.
+  it('lets a SUPERVISOR put the ticket on any agent of the product, themself included, and refuses an agent of another product', async () => {
     const ticketId = await open();
     await assign(ticketId, w.agent(w.sam), { agentId: w.ada }).expect(200);
-    const res = await assign(ticketId, w.agent(w.sam), { agentId: w.grace }).expect(422);
-    expect(w.problem(res).code).toBe('ASSIGNEE_NOT_IN_TEAM');
-    expect(JSON.stringify(res.body)).not.toContain(w.grace);
-    await assign(ticketId, w.agent(w.sam), { agentId: w.sam }).expect(422); // a SUPERVISOR outside the team does not take the ticket for themselves
-    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: toBinary(w.ada) });
+    await assign(ticketId, w.agent(w.sam), { agentId: w.grace }).expect(200); // of another team of the product
+    await assign(ticketId, w.agent(w.sam), { agentId: w.sam }).expect(200);
+    const res = await assign(ticketId, w.agent(w.sam), { agentId: w.bob }).expect(422);
+    expect(w.problem(res).code).toBe('ASSIGNEE_NOT_IN_PRODUCT');
+    expect(JSON.stringify(res.body)).not.toContain(w.bob);
+    expect(w.problem(await assign(ticketId, w.agent(w.sam), { agentId: UNKNOWN }).expect(422)).code).toBe('ASSIGNEE_NOT_IN_PRODUCT');
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: toBinary(w.sam) });
   });
 
-  it('refuses an AGENT that puts the ticket on somebody else: that is a reassignment and needs a SUPERVISOR', async () => {
+  it('lets an AGENT put the ticket on somebody else and take it from them: no SUPERVISOR is needed', async () => {
     const ticketId = await open();
-    expect(w.problem(await assign(ticketId, w.agent(w.ada), { agentId: w.sam }).expect(403)).code).toBe('ASSIGNMENT_NOT_ALLOWED');
-    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null, version: 1 });
+    await assign(ticketId, w.agent(w.ada), { agentId: w.sam }).expect(200);
+    await assign(ticketId, w.agent(w.ada), { agentId: w.ada }).expect(200);
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: toBinary(w.ada), version: 3 });
   });
 
-  it('tells a specialist, a platform admin without a membership and an agent of another product that the ticket does not exist', async () => {
+  it('leaves the ticket without an assignee with null, recording ticket-unassigned, and writes nothing when it has none', async () => {
     const ticketId = await open();
-    for (const who of [w.grace, w.root, w.bob]) expect(w.problem(await assign(ticketId, w.agent(who), { agentId: who }).expect(404)).code).toBe('TICKET_NOT_FOUND');
+    await assign(ticketId, w.agent(w.ada), { agentId: null }).expect(200);
+    expect(await w.count('outbox', { type: 'ticketing.ticket-unassigned' })).toBe(0);
+    await assign(ticketId, w.agent(w.ada), { agentId: w.ada }).expect(200);
+    const res = await assign(ticketId, w.agent(w.ada), { agentId: null }).expect(200);
+    expect(ticketAssignmentSchema.parse(res.body)).toEqual({ assigneeId: null });
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null, version: 3 });
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ assigneeId: null });
+    await w.dispatcher.drain();
+    const trail = (await w.audit.listByAggregate('Ticket', ticketId)).filter((e) => e.eventType === 'ticketing.ticket-unassigned');
+    expect(trail.map((e) => [e.facts, e.actor])).toEqual([[{ ticketId, productId: w.productA, from: w.ada }, { type: 'AGENT', id: w.ada }]]);
+  });
+
+  // ADR-0062 §1, §5: an agent of another team of the product reads the ticket and works its topic, priority and assignee, and nothing else.
+  it('lets an agent of another team of the product see the ticket and assign it, and still refuses them a note, a transition and a split', async () => {
+    const ticketId = await open();
+    const detail = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200)).body as { productAccess?: boolean; messages: Array<{ id: string; body: string }> };
+    expect(detail).toMatchObject({ viewer: 'AGENT', id: ticketId, productAccess: true, messages: [{ body: SECRET_BODY }] });
+    expect(JSON.stringify(detail)).not.toContain(SECRET_EMAIL);
+    const listed = (await w.as(w.http.get('/v1/tickets'), w.agent(w.grace)).expect(200)).body as { items: Array<{ id: string }> };
+    expect(listed.items.map((item) => item.id)).toContain(ticketId);
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).not.toHaveProperty('productAccess');
+
+    await assign(ticketId, w.agent(w.grace), { agentId: w.grace }).expect(200);
+    await assign(ticketId, w.agent(w.grace), { agentId: w.ada }).expect(200);
+    await assign(ticketId, w.agent(w.grace), { agentId: null }).expect(200);
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/priority`), w.agent(w.grace)).send({ priority: 'HIGH' }).expect(204);
+
+    const firstMessage = detail.messages[0]?.id as string;
+    const refusals = [
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.grace)).send({ body: 'A note' }),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.grace)).send({ statusId: UNKNOWN }),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/messages/${firstMessage}/split`), w.agent(w.grace)),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.grace)).send({ body: 'Hello customer' }),
+      await w.as(w.http.put(`/v1/tickets/${ticketId}/subject`), w.agent(w.grace)).send({ subject: 'Rewritten' }),
+    ];
+    for (const res of refusals) expect([res.status, w.problem(res).code]).toEqual([404, 'TICKET_NOT_FOUND']); // every other write keeps viewerOf
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null, priority: 'HIGH', messageCount: 1 });
+  });
+
+  it('tells a platform admin without a membership and an agent of another product that the ticket does not exist', async () => {
+    const ticketId = await open();
+    for (const who of [w.root, w.bob]) expect(w.problem(await assign(ticketId, w.agent(who), { agentId: who }).expect(404)).code).toBe('TICKET_NOT_FOUND');
     await assign(UNKNOWN, w.agent(w.ada), { agentId: w.ada }).expect(404);
     await assign('AAA-1', w.agent(w.ada), { agentId: w.ada }).expect(404);
   });
@@ -80,7 +125,6 @@ describe('tickets through the app: assignment', () => {
   it.each([
     ['no agent', {}],
     ['an agent that is not an id', { agentId: 'ada' }],
-    ['nobody', { agentId: null }],
     ['a team or a status next to the agent', { agentId: UNKNOWN, teamId: UNKNOWN }],
   ])('answers 422 for %s, writing nothing', async (_, body) => {
     const ticketId = await open();

@@ -60,8 +60,10 @@ export const ticketingEventSchemas = {
   'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('PUBLIC') }),
   /** `productId` is null for a note of the triage team on a ticket that has no product yet (ADR-0018). */
   'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('INTERNAL') }),
-  /** `from` is the previous assignee, `null` when the ticket had none. There is no event for removing an assignee yet. */
+  /** `from` is the previous assignee, `null` when the ticket had none. Removing the assignee is `ticketing.ticket-unassigned`, so `to` is always an id. */
   'ticketing.ticket-assigned': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
+  /** ADR-0062 §3: the ticket was left without an assignee; `from` is who had it. */
+  'ticketing.ticket-unassigned': z.strictObject({ ticketId: id, productId: id, from: id }),
   /**
    * A ticket moved along its workflow (docs/04, ADR-0027). The two statuses by id, and `from` and `to` are their CATEGORIES (the same
    * pair the audit trail keeps for any change of state): analytics and automations work on categories, never on names (golden rule 5).

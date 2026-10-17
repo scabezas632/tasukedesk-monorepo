@@ -97,11 +97,14 @@ describe('tickets through the app: changing the topic', () => {
     expect(await view(ticketId)).toMatchObject({ topicId: null });
   });
 
-  it('refuses a supervisor outside the owner team (403 TOPIC_CHANGE_NOT_ALLOWED), who sees the ticket but does not classify it', async () => {
-    const topicId = await addTopic('Facturación');
+  // ADR-0062 §2: every agent with a role in the product classifies the ticket, whatever their team.
+  it('lets a supervisor outside the owner team and an agent of another team of the product change it', async () => {
+    const [billing, login] = [await addTopic('Facturación'), await addTopic('Login')];
     const ticketId = await open();
-    expect(w.problem(await setTopic(w.agent(w.sam), ticketId, { topicId }).expect(403)).code).toBe('TOPIC_CHANGE_NOT_ALLOWED');
-    expect(await view(ticketId)).toMatchObject({ topicId: null });
+    await setTopic(w.agent(w.sam), ticketId, { topicId: billing }).expect(204);
+    expect(await view(ticketId)).toMatchObject({ topicId: billing });
+    await setTopic(w.agent(w.grace), ticketId, { topicId: login }).expect(204);
+    expect(await view(ticketId)).toMatchObject({ topicId: login });
   });
 
   it('answers 404 to whoever does not see the ticket, 401 to a customer or an API key', async () => {

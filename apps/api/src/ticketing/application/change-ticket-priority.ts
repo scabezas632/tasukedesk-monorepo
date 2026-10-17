@@ -24,9 +24,8 @@ export interface ChangeTicketPriorityCommand {
 export type ChangeTicketPriorityError = TicketNotFoundError | PriorityChangeNotAllowedError | InvalidTicketDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
 
 /**
- * `ChangeTicketPriority` (A7): the help desk sets how urgent a ticket is. Who may: the members of the ticket's OWNER team with at least AGENT in the product (the policy, the same as
- * for the subject and for discarding); whoever does not see the ticket is told it does not exist, and one who sees it and may not (a SUPERVISOR outside the team, the customer) is
- * refused. It is internal: nothing is sent to the customer. A CLOSED or DISCARDED ticket takes nothing, as for a subject. The event and the audit entry carry the ticket, its product
+ * `ChangeTicketPriority` (A7): the help desk sets how urgent a ticket is. Who may: every agent with a role in the ticket's product, whatever their team (the policy, ADR-0062 §2);
+ * whoever does not see the ticket is told it does not exist, and one who sees it and may not (the customer) is refused. It is internal: nothing is sent to the customer. A CLOSED or DISCARDED ticket takes nothing, as for a subject. The event and the audit entry carry the ticket, its product
  * and the two priorities (a closed set, not personal data); setting the priority the ticket already has writes nothing. The stored rank the list sorts by follows the priority on every save.
  */
 export class ChangeTicketPriority {
@@ -46,7 +45,7 @@ export class ChangeTicketPriority {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
+      if (!this.access.canRead(command.actor, ticket)) return Err(new TicketNotFoundError()); // ADR-0062: whoever reads it, not only who works it
       if (!this.access.canChangePriority(command.actor, ticket)) return Err(new PriorityChangeNotAllowedError());
 
       const changed = ticket.changePriority(command.priority, await categoryOfTicket(this.statuses, ticket), ctx);

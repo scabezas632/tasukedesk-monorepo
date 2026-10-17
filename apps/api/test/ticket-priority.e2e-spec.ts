@@ -85,10 +85,13 @@ describe('tickets through the app: changing the priority', () => {
     expect(JSON.stringify([await view(ticketId, await w.customer()), mine])).not.toMatch(/priority|URGENT/i);
   });
 
-  it('refuses a supervisor outside the owner team (403 PRIORITY_CHANGE_NOT_ALLOWED), who sees the ticket but does not triage it', async () => {
+  // ADR-0062 §2: every agent with a role in the product sets the priority, whatever their team.
+  it('lets a supervisor outside the owner team and an agent of another team of the product set it', async () => {
     const ticketId = await open();
-    expect(w.problem(await setPriority(w.agent(w.sam), ticketId, { priority: 'URGENT' }).expect(403)).code).toBe('PRIORITY_CHANGE_NOT_ALLOWED');
-    expect(await view(ticketId)).toMatchObject({ priority: 'NORMAL' });
+    await setPriority(w.agent(w.sam), ticketId, { priority: 'URGENT' }).expect(204);
+    expect(await view(ticketId)).toMatchObject({ priority: 'URGENT' });
+    await setPriority(w.agent(w.grace), ticketId, { priority: 'LOW' }).expect(204);
+    expect(await view(ticketId)).toMatchObject({ priority: 'LOW' });
   });
 
   it('answers 404 to whoever does not see the ticket, 401 to a customer or an API key', async () => {

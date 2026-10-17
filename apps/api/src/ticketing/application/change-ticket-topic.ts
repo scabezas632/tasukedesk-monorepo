@@ -33,7 +33,7 @@ export type ChangeTicketTopicError =
 
 /**
  * `ChangeTicketTopic` (ADR-0042, docs/04): the help desk classifies a ticket with any topic of its product's tree, a root or a subtopic (the panel invites the most specific one).
- * A ticket may open without a topic, but this never takes it out (product decision, 2026-10-09). Who may: the members of the ticket's OWNER team with at least AGENT in the product (the policy, as for the priority); whoever does not see the ticket is told
+ * A ticket may open without a topic, but this never takes it out (product decision, 2026-10-09). Who may: every agent with a role in the ticket's product, whatever their team (the policy, ADR-0062 §2, as for the priority); whoever does not see the ticket is told
  * it does not exist, and one who sees it and may not is refused. The topic must be an ACTIVE topic of the ticket's product, as on intake (`TOPIC_NOT_AVAILABLE`). A CLOSED or
  * DISCARDED ticket takes nothing. The event and the audit entry carry the ticket, its product and the two topics by id (golden rule 7); the topic it already has writes nothing.
  */
@@ -53,7 +53,7 @@ export class ChangeTicketTopic {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
+      if (!this.access.canRead(command.actor, ticket)) return Err(new TicketNotFoundError()); // ADR-0062: whoever reads it, not only who works it
       if (!this.access.canChangeTopic(command.actor, ticket)) return Err(new TopicChangeNotAllowedError());
 
       // The state of the ticket and the no-op come first (review R3): a CLOSED or discarded ticket answers 409 whatever the topic, and the topic it already has writes nothing even

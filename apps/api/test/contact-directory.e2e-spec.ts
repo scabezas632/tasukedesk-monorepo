@@ -142,7 +142,7 @@ describe('contacts through the app: the directory', () => {
 
   // ADR-0057 §4 with ADR-0055 §6: the history is the ticket list with a filter, and it shows each agent the tickets it may READ: a specialist, the ones an escalation took
   // to their team, and no other. The inbox does not change: a specialist's own list still has none of them.
-  it('keeps the history of a contact to the tickets each agent may read: a specialist reads the escalated one only', async () => {
+  it('keeps the history of a contact to the tickets each agent may read: a specialist, as an agent of the product, reads them all (ADR-0062)', async () => {
     const { ticketId: plain, contactId } = await openInA();
     w.clock.advance({ minutes: 1 });
     const { ticketId: escalated } = await openInA();
@@ -152,8 +152,8 @@ describe('contacts through the app: the directory', () => {
       ((await w.as(w.http.get(`/v1/tickets${query}`), w.agent(who)).expect(200)).body as { items: Array<{ id: string }> }).items.map((t) => t.id);
     expect(await history(w.ada)).toEqual([escalated, plain]);
     expect(await history(w.sam)).toEqual([escalated, plain]);
-    expect(await history(w.grace)).toEqual([escalated]);
-    expect(await history(w.grace, '')).toEqual([]); // the inbox keeps its scope
+    expect(await history(w.grace)).toEqual([escalated, plain]);
+    expect(await history(w.grace, '')).toEqual(expect.arrayContaining([escalated, plain])); // the inbox too: every ticket of their product
     expect(await history(w.bob)).toEqual([]);
     expect(await history(w.root)).toEqual([]);
     const rows = JSON.stringify((await w.as(w.http.get(`/v1/tickets?contactId=${contactId}`), w.agent(w.grace)).expect(200)).body);

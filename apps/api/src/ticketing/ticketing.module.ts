@@ -49,6 +49,7 @@ import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { RecordReplyDeliveryReport } from './application/record-reply-delivery-report.js';
 import { ResendReply } from './application/resend-reply.js';
 import type { AgentDirectory } from './application/ports/agent.directory.js';
+import type { ProductAgentDirectory } from './application/ports/product-agent.directory.js';
 import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
@@ -66,7 +67,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
-import { PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -360,9 +361,10 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: AssignTicket,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, teams: TeamDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      // ADR-0062 §3: whether the assignee is an active agent of the product is identity's to answer, through the adapter products already asks (`AgentProductAccessQuery`).
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, agents: ProductAgentDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new AssignTicket(tickets, statuses, agents, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, AGENT_PRODUCT_ACCESS, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: ChangeTicketSubject,

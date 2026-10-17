@@ -247,9 +247,9 @@ export class TicketsController {
   }
 
   /**
-   * "Tomar / asignar ticket" (docs/04): the members of the owner team take a ticket (the agent who asks is the one it goes to); putting it on
-   * another agent, or taking it from one, needs a SUPERVISOR. The assignee always belongs to the owner team. Idempotent: the assignee a
-   * ticket already has answers 200 and writes nothing. Whoever does not see the ticket gets a 404.
+   * "Tomar / asignar ticket" (docs/04, ADR-0062 §3): every agent with a role in the ticket's product takes it, puts it on any active agent of the product
+   * or, with `agentId: null`, leaves it without an assignee. Idempotent: the assignee a ticket already has answers 200 and writes nothing. Whoever does
+   * not see the ticket gets a 404; an assignee who is not an active agent of the product, 422 `ASSIGNEE_NOT_IN_PRODUCT`.
    */
   @Put(':id/assignee')
   @UseGuards(AgentAuthGuard)

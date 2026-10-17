@@ -16,7 +16,7 @@ const PROJECTION = { number: 1, productId: 1, ownerTeamId: 1, assigneeId: 1 } as
 /**
  * Implements the notifications context's `NotifiedTicketDirectory` (SP-17) over the tickets of the tenant of the context, like `TicketTeamOwnershipReader` does for
  * products: the other context asks, ticketing answers with its own rules. Which tickets an agent sees is `TicketAccessPolicy.listScopeOf` turned into the same clause
- * the inbox applies (`visibleBy`), so a notice is hidden exactly when its ticket is gone from the agent's lists; a contract test checks it against `viewerOf`.
+ * the inbox applies (`visibleBy`), so a notice is hidden exactly when its ticket is gone from the agent's lists; a contract test checks it against `readerOf`.
  */
 export class TicketNotificationDirectory implements NotifiedTicketDirectory {
   private readonly policy = new TicketAccessPolicy();

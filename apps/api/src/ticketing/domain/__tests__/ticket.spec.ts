@@ -293,7 +293,34 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
-  describe('assign (the assignee belongs to the owner team: the use case checks it, the team is another aggregate)', () => {
+  // ADR-0062 §3: a ticket can be left without an assignee, with its own event so that `ticketing.ticket-assigned` keeps `to` an id.
+  describe('unassign', () => {
+    it('takes the assignee off the ticket and records who it was', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      expectOk(ticket.unassign(StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot().assigneeId).toBeNull();
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-unassigned', { ticketId: ticket.id, productId: PRODUCT, from: AGENT }]]);
+    });
+
+    it('is idempotent: a ticket without an assignee changes nothing and records nothing', () => {
+      const ticket = loaded();
+      expectOk(ticket.unassign(StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a CLOSED ticket and a DISCARDED one, changing nothing', () => {
+      const closed = loaded({ assigneeId: AGENT });
+      expect(expectErr(closed.unassign(StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ assigneeId: AGENT, state: DISCARDED_STATE });
+      expect(expectErr(discarded.unassign(undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      for (const ticket of [closed, discarded]) {
+        expect(ticket.toSnapshot().assigneeId).toBe(AGENT);
+        expect(ticket.peekEvents()).toEqual([]);
+      }
+    });
+  });
+
+  describe('assign (whether the assignee is an agent of the product is the use case\'s to check: agents are another context)', () => {
     it('puts an assignee on an unassigned ticket and records who it was and who it is now', () => {
       const ticket = loaded();
       expectOk(ticket.assign(AGENT, StatusCategory.NEW, ctx()));

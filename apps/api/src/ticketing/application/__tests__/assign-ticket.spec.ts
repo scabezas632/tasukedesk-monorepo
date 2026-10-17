@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeProductAgentDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -12,7 +12,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { AssigneeNotInTeamError, AssignmentNotAllowedError, InvalidTicketDataError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
+import { AssigneeNotInProductError, AssignmentNotAllowedError, InvalidTicketDataError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 import { AssignTicket } from '../assign-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -25,8 +25,9 @@ const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
-const LINUS = '00000000-0000-7000-8000-0000000000e3'; // a member of the owner team
-const MARGARET = '00000000-0000-7000-8000-0000000000e4'; // an agent that is NOT in the owner team
+const LINUS = '00000000-0000-7000-8000-0000000000e3'; // an agent of the product, in the owner team
+const MARGARET = '00000000-0000-7000-8000-0000000000e4'; // an agent of the product, in another team
+const ALAN = '00000000-0000-7000-8000-0000000000e5'; // an agent of ANOTHER product only, or an inactive one
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
@@ -39,10 +40,10 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
 
-describe('AssignTicket (docs/04: members of the owner team take a ticket; reassigning needs SUPERVISOR; the assignee belongs to the owner team)', () => {
+describe('AssignTicket (ADR-0062: every agent with a role in the product assigns, to any active agent of the product, or unassigns)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
-  let teams: FakeTeamDirectory;
+  let agents: FakeProductAgentDirectory;
   let assign: AssignTicket;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -53,9 +54,10 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
     tickets = new InMemoryTicketRepository();
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
-    teams = new FakeTeamDirectory();
-    for (const member of [ADA, LINUS]) teams.add(TEAM, member);
-    assign = new AssignTicket(tickets, statuses, teams, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    agents = new FakeProductAgentDirectory();
+    for (const member of [ADA, LINUS, MARGARET, GRACE]) agents.add(PRODUCT, member, 'AGENT');
+    agents.add(OTHER_PRODUCT, ALAN, 'SUPERVISOR');
+    assign = new AssignTicket(tickets, statuses, agents, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
     const opened = expectOk(
       Ticket.open(
         {
@@ -102,17 +104,65 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
     expect((await snapshot()).version).toBe(2);
   });
 
-  it('lets a SUPERVISOR (even outside the owner team) put the ticket on a member of the owner team, and reassign it, naming the previous assignee', async () => {
-    expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA }));
-    tickets.outbox.length = 0;
-    expectOk(await assign.execute({ actor: agent(GRACE, 'SUPERVISOR', []), ticketId, assigneeId: LINUS }));
-    expect(await snapshot()).toMatchObject({ assigneeId: LINUS });
-    expect(events()).toEqual([['ticketing.ticket-assigned', { type: 'AGENT', id: GRACE }, { ticketId, productId: PRODUCT, from: ADA, to: LINUS }]]);
+  // ADR-0062 §3: taking, reassigning and taking it off someone are one action; no SUPERVISOR is needed, and the assignee need not be in the owner team.
+  it.each<[string, ActorRef, string]>([
+    ['an AGENT of the owner team puts it on another agent of the team', agent(ADA, 'AGENT', [TEAM]), LINUS],
+    ['an AGENT of the owner team puts it on an agent of another team of the product', agent(ADA, 'AGENT', [TEAM]), MARGARET],
+    ['an AGENT of another team of the product takes it for themself', agent(MARGARET, 'AGENT', [SPECIALISTS]), MARGARET],
+    ['an AGENT of another team of the product puts it on a member of the owner team', agent(MARGARET, 'AGENT', [SPECIALISTS]), LINUS],
+    ['a SUPERVISOR outside the owner team takes it for themself', agent(GRACE, 'SUPERVISOR', []), GRACE],
+  ])('lets %s', async (_, actor, assigneeId) => {
+    expectOk(await assign.execute({ actor, ticketId, assigneeId }));
+    expect((await snapshot()).assigneeId).toBe(assigneeId);
   });
 
-  it('lets a PRODUCT_ADMIN assign another member too', async () => {
-    expectOk(await assign.execute({ actor: agent(GRACE, 'PRODUCT_ADMIN', []), ticketId, assigneeId: LINUS }));
-    expect((await snapshot()).assigneeId).toBe(LINUS);
+  it('reassigns a ticket another agent has, naming the previous assignee, whoever of the product asks', async () => {
+    expectOk(await assign.execute({ actor: agent(LINUS, 'AGENT', [TEAM]), ticketId, assigneeId: LINUS }));
+    tickets.outbox.length = 0;
+    expectOk(await assign.execute({ actor: agent(MARGARET, 'AGENT', [SPECIALISTS]), ticketId, assigneeId: ADA }));
+    expect(await snapshot()).toMatchObject({ assigneeId: ADA });
+    expect(events()).toEqual([['ticketing.ticket-assigned', { type: 'AGENT', id: MARGARET }, { ticketId, productId: PRODUCT, from: LINUS, to: ADA }]]);
+  });
+
+  describe('unassigning (ADR-0062 §3: `null`)', () => {
+    it('takes the assignee off the ticket, recording its own event and who it was', async () => {
+      expectOk(await assign.execute({ actor: agent(LINUS, 'AGENT', [TEAM]), ticketId, assigneeId: LINUS }));
+      tickets.outbox.length = 0;
+      expect(expectOk(await assign.execute({ actor: agent(MARGARET, 'AGENT', [SPECIALISTS]), ticketId, assigneeId: null, correlationId: 'corr-6' }))).toEqual({ assigneeId: null });
+      expect(await snapshot()).toMatchObject({ assigneeId: null, version: 3 });
+      expect(events()).toEqual([['ticketing.ticket-unassigned', { type: 'AGENT', id: MARGARET }, { ticketId, productId: PRODUCT, from: LINUS }]]);
+      expect(tickets.outbox[0]?.correlationId).toBe('corr-6');
+    });
+
+    it('writes nothing for a ticket that has no assignee, and answers the same', async () => {
+      expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }))).toEqual({ assigneeId: null });
+      expect(tickets.outbox).toEqual([]);
+      expect((await snapshot()).version).toBe(1);
+    });
+
+    it('asks nobody about agents', async () => {
+      const asked = vi.spyOn(agents, 'roleIn');
+      expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }));
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('refuses a CLOSED ticket: it is immutable', async () => {
+      expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA }));
+      tickets.outbox.length = 0;
+      statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+      expect(expectErr(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect((await snapshot()).assigneeId).toBe(ADA);
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it.each<[string, ActorRef, string]>([
+      ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT }), 'TICKET_NOT_FOUND'],
+      ['the contact who owns the ticket', customer, 'ASSIGNMENT_NOT_ALLOWED'],
+    ])('refuses %s', async (_, actor, code) => {
+      const result = await assign.execute({ actor, ticketId, assigneeId: null });
+      expect(result.isErr() && result.unwrapErr().code).toBe(code);
+      expect(tickets.outbox).toEqual([]);
+    });
   });
 
   describe('refusals, writing nothing', () => {
@@ -121,23 +171,8 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
       expect(await snapshot()).toMatchObject({ assigneeId: null, version: 1 });
     };
 
-    it.each([
-      ['an AGENT assigning ANOTHER agent', agent(ADA, 'AGENT', [TEAM]), LINUS],
-    ])('refuses %s: that is a reassignment, for SUPERVISOR', async (_, actor, assigneeId) => {
-      expectErr(await assign.execute({ actor, ticketId, assigneeId }), AssignmentNotAllowedError);
-      await unchanged();
-    });
-
-    it('refuses an AGENT taking a ticket another agent has: that is a reassignment too', async () => {
-      expectOk(await assign.execute({ actor: agent(LINUS, 'AGENT', [TEAM]), ticketId, assigneeId: LINUS }));
-      tickets.outbox.length = 0;
-      expectErr(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA }), AssignmentNotAllowedError);
-      expect((await snapshot()).assigneeId).toBe(LINUS);
-      expect(tickets.outbox).toEqual([]);
-    });
-
     it.each<[string, ActorRef]>([
-      ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
+      ['a member of the owner team without a role in the product', agent(GRACE, null, [TEAM])],
       ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a SUPERVISOR of another product', agent(GRACE, 'SUPERVISOR', [], { productId: OTHER_PRODUCT })],
@@ -152,25 +187,26 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
       await unchanged();
     });
 
-    // docs/03: the assignee always belongs to the owner team. The role of the agent in the product is not enough.
-    it('refuses an assignee that is not a member of the owner team, even for a PRODUCT_ADMIN, and says nothing about the agent', async () => {
-      const error = expectErr(await assign.execute({ actor: agent(GRACE, 'PRODUCT_ADMIN', []), ticketId, assigneeId: MARGARET }), AssigneeNotInTeamError);
-      expect(error.message).not.toContain(MARGARET);
+    // ADR-0062 §3: the assignee is an active agent with a role in the ticket's product; the directory answers none for an inactive or unknown one.
+    it.each([
+      ['an agent of another product only', ALAN],
+      ['an agent the organization does not have, or an inactive one', '00000000-0000-7000-8000-0000000000e9'],
+    ])('refuses as assignee %s, and says nothing about the agent', async (_, assigneeId) => {
+      const error = expectErr(await assign.execute({ actor: agent(GRACE, 'PRODUCT_ADMIN', []), ticketId, assigneeId }), AssigneeNotInProductError);
+      expect(error.code).toBe('ASSIGNEE_NOT_IN_PRODUCT');
+      expect(error.message).not.toContain(assigneeId);
       await unchanged();
     });
 
-    it('does not tell an actor who may not assign anything whether the assignee is in the team', async () => {
-      expectErr(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: MARGARET }), AssignmentNotAllowedError); // not the team error
+    it('does not tell an actor who may not assign anything whether the assignee is an agent of the product', async () => {
+      const asked = vi.spyOn(agents, 'roleIn');
+      expectErr(await assign.execute({ actor: customer, ticketId, assigneeId: ALAN }), AssignmentNotAllowedError); // not the product error
+      expect(asked).not.toHaveBeenCalled();
       await unchanged();
     });
 
-    it('refuses a SUPERVISOR outside the owner team taking the ticket for themselves: they do not belong to it', async () => {
-      expectErr(await assign.execute({ actor: agent(GRACE, 'SUPERVISOR', []), ticketId, assigneeId: GRACE }), AssigneeNotInTeamError);
-      await unchanged();
-    });
-
-    it('refuses an assignee that is not an id, without asking the team', async () => {
-      const asked = vi.spyOn(teams, 'hasMember');
+    it('refuses an assignee that is not an id, without asking about agents', async () => {
+      const asked = vi.spyOn(agents, 'roleIn');
       expect(expectErr(await assign.execute({ actor: agent(GRACE, 'SUPERVISOR', []), ticketId, assigneeId: 'ada' }), InvalidTicketDataError).field).toBe('assigneeId');
       expect(asked).not.toHaveBeenCalled();
       await unchanged();
@@ -194,6 +230,7 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
 
   it('never puts a name or an address in an event', async () => {
     expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA }));
+    expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }));
     const text = JSON.stringify(tickets.outbox);
     for (const secret of ['Jane', 'jane@', 'acme']) expect(text).not.toContain(secret);
   });

@@ -72,7 +72,7 @@ describe('tickets through the app: the history of a customer and of a company', 
     expect(w.problem(await list(w.agent(w.sam), `?companyId=${acme}&sort=oldest&cursor=${first.nextCursor}`).expect(422)).code).toBe('INVALID_TICKET_QUERY');
   });
 
-  it('keeps the visibility of the list: through a company or a customer an agent reads only the tickets of their own teams', async () => {
+  it('keeps the visibility of the list: through a company or a customer an agent reads only the tickets of their own products (ADR-0062)', async () => {
     const admin = await world.productAdminOf(w.productA);
     const mine = await openFor(jane());
     const acme = await company();
@@ -80,7 +80,7 @@ describe('tickets through the app: the history of a customer and of a company', 
     const contactId = await contactOf(mine);
     for (const query of [`?companyId=${acme}`, `?contactId=${contactId}`]) {
       expect(idsOf(await page(w.agent(w.ada), query))).toEqual([mine]); // Ada is in the help desk, the owner team
-      expect(idsOf(await page(w.agent(w.grace), query))).toEqual([]); // a specialist: not the owner team
+      expect(idsOf(await page(w.agent(w.grace), query))).toEqual([mine]); // another team of the product: they read every ticket of it
       expect(idsOf(await page(w.agent(w.bob), query))).toEqual([]); // an agent of another product
     }
   });

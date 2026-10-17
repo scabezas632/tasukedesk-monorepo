@@ -150,7 +150,7 @@ describe('MongoTicketListReader', () => {
         ),
       );
       const asked = vi.spyOn(tickets.collection, 'find');
-      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      const rows = await reader.page({ scope: { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
       expect(rows).toHaveLength(1);
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: TICKET_LIST_PROJECTION });
       expect(JSON.stringify(TICKET_LIST_PROJECTION)).toContain('contact.pii.email');
@@ -159,9 +159,9 @@ describe('MongoTicketListReader', () => {
     });
 
     it('answers no query at all when nothing can match: an empty scope, or a filter that is not an id', () => {
-      const scope: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
-      expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [], teamIds: [] }, limit: 5 })).toBeUndefined();
-      expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 })).toBeUndefined(); // a role, but no team and no supervision: nothing is theirs
+      const scope: TicketVisibilityScope = { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
+      expect(ticketListFilter({ scope: { wholeProductIds: [], memberProductIds: [], teamIds: [] }, limit: 5 })).toBeUndefined();
+      expect(ticketListFilter({ scope: { wholeProductIds: [], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 })).toBeUndefined(); // a role, but no team and no supervision: nothing is theirs
       for (const bad of [{ productId: 'ibu' }, { ownerTeamId: 'help-desk' }, { assignee: { agentId: 'ada' } }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
     });
 
@@ -198,7 +198,7 @@ describe('MongoTicketListReader', () => {
       };
       const [good, damaged] = [await open(1), await open(2)];
       await tickets.collection.updateOne({ _id: toBinary(damaged) }, { $set: damage });
-      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      const rows = await reader.page({ scope: { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
       expect(rows.map((r) => r.id)).toEqual([good]);
     });
 
@@ -229,7 +229,7 @@ describe('MongoTicketListReader', () => {
       );
       expectOk(await repository.save(ticket));
       await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, damage);
-      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      const rows = await reader.page({ scope: { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
       expect(rows.map((r) => r.id)).toEqual([ticket.id]);
       expect(rows[0]?.workflowVersion).toBeNull();
     });
@@ -262,7 +262,7 @@ describe('MongoTicketListReader', () => {
       expectOk(await repository.save(ticket));
       const discard = { reason: 'SPAM', discardedAt: new Date(0), previous: { statusId: toBinary(STATUS_NEW), statusCategory: 'NEW', workflowVersion: 4 } };
       await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { ...set, discard, workflowVersion: 4 } });
-      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, discarded: discardedList, limit: 5 });
+      const rows = await reader.page({ scope: { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, discarded: discardedList, limit: 5 });
       expect(rows.map((r) => r.id)).toEqual([ticket.id]);
       expect(rows[0]?.workflowVersion).toBeNull();
     });
@@ -271,9 +271,9 @@ describe('MongoTicketListReader', () => {
   // ADR-0025: the indexes of tickets by team use `ownerTeamId`. The list is a read of the newest tickets of a scope, so every index ends in the
   // sort `(createdAt, _id)` descending: the planner reads in order and stops at the limit instead of sorting what it found.
   describe('indexes: the queries of the list are answered by an index and never by a scan of the collection', () => {
-    const everything: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A, PRODUCT_B], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [] };
-    const asAgent: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_1, TEAM_2] };
-    const mixed: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3] };
+    const everything: TicketVisibilityScope = { wholeProductIds: [PRODUCT_A, PRODUCT_B], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [] };
+    const asAgent: TicketVisibilityScope = { wholeProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_1, TEAM_2] };
+    const mixed: TicketVisibilityScope = { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3] };
     const after = { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' };
     const PLAN_NOW = new Date(PLAN_BASE + 120 * 60_000); // the clocks of the first half-hour of tickets breached: a handful among the 122
 
@@ -462,7 +462,7 @@ describe('MongoTicketListReader', () => {
     ])('answers the history of %s for a specialist, widened with the escalated tickets, through an index', async (_, filter) => {
       await seedForPlans();
       const escalated = (await tickets.collection.find({}, { projection: { _id: 1 }, limit: 60 }).toArray()).map((doc) => fromBinary(doc._id as unknown as mongo.Binary));
-      const text = await plan({ scope: { supervisedProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3], readableTicketIds: escalated }, ...filter });
+      const text = await plan({ scope: { wholeProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3], readableTicketIds: escalated }, ...filter });
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
     });

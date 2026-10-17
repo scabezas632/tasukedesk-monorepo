@@ -152,11 +152,19 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     expect((await read(expectOk(await open(jane, file)).content)).equals(FILES.pdf)).toBe(true);
   });
 
-  it('tells whoever does not see the ticket that it does not exist: another customer, a specialist', async () => {
+  it('tells whoever does not see the ticket that it does not exist: another customer, an agent of another product', async () => {
     const file = await upload();
     await delivered(await reply([file]));
     expectErr(await open(john, file), TicketNotFoundError);
-    expectErr(await open(specialist, file), TicketNotFoundError);
+    expectErr(await open({ ...specialist, memberships: [{ productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }] } as ActorRef, file), TicketNotFoundError);
+  });
+
+  // ADR-0062 §1: an agent of the product who does not work the ticket reads its conversation like a specialist does, files included; never a pending upload.
+  it('hands an agent of another team of the product the files of the conversation, and still not a pending upload', async () => {
+    const file = await upload();
+    expectErr(await open(specialist, file), AttachmentNotFoundError);
+    await note([file]);
+    expectOk(await open(specialist, file));
   });
 
   // ADR-0055 §6: every team an escalation of the ticket passed through reads its conversation, files included, read-only: never a pending upload of somebody else.

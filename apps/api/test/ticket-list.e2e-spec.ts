@@ -63,7 +63,7 @@ describe('tickets through the app: the list', () => {
     it.each([
       ['an AGENT of the owner team', () => w.ada, 2],
       ['a SUPERVISOR who is in no team (every team of the product)', () => w.sam, 2],
-      ['an AGENT of a specialist team: they work on escalations, not on the ticket', () => w.grace, 0],
+      ['an AGENT of another team of the product (ADR-0062: every ticket of their product)', () => w.grace, 2],
       ['a platform admin without a membership', () => w.root, 0],
       ['an AGENT of another product', () => w.bob, 0],
     ])('%s sees %i tickets of product A', async (_, who, expected) => {

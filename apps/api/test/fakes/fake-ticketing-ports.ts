@@ -18,6 +18,8 @@ import { FakeIdGenerator } from './fake-id-generator.js';
 import { FakeAppLogger } from './fake-app-logger.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
+import type { ProductAgentDirectory } from '../../src/ticketing/application/ports/product-agent.directory.js';
+import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -158,6 +160,20 @@ export class FakeStatusDirectory implements StatusDirectory {
 }
 
 /** Team members, set by the test. */
+/** The active agents of each product with their role (ADR-0062 §3); any other agent has none. */
+export class FakeProductAgentDirectory implements ProductAgentDirectory {
+  private readonly roles = new Map<string, ProductRole>();
+
+  add(productId: string, agentId: string, role: ProductRole): void {
+    this.roles.set(`${productId}|${agentId}`, role);
+  }
+
+  roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
+    const role = this.roles.get(`${productId}|${agentId}`);
+    return Promise.resolve(role === undefined ? None : Some(role));
+  }
+}
+
 export class FakeTeamDirectory implements TeamDirectory {
   private readonly members = new Set<string>();
 

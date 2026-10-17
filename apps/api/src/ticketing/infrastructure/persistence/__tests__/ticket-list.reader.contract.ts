@@ -35,12 +35,20 @@ export const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const SECRET_EMAIL = 'jane.canary@acme.example.com';
 
 const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
-const noScope: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [], teamIds: [] };
+const noScope: TicketVisibilityScope = { wholeProductIds: [], memberProductIds: [], teamIds: [] };
 /** What the actor of the tests may see: the real policy decides, so the contract tests the scope the app builds. */
 const policy = new TicketAccessPolicy();
 const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships, teamIds });
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 const scopeOf = (actor: ActorRef): TicketVisibilityScope => policy.listScopeOf(actor) ?? noScope;
+/**
+ * A scope that sees whole only the products the agent supervises, and the others by the OWNER team: the team branch of the port (ADR-0025), which the policy no
+ * longer builds since ADR-0062 (it sees every product of the agent whole) but the readers still state. The tests of that branch use it, so the readers keep it exact.
+ */
+const teamScopeOf = (actor: ActorRef): TicketVisibilityScope => {
+  const scope = scopeOf(actor);
+  return actor.type !== 'AGENT' ? scope : { ...scope, wholeProductIds: actor.memberships.filter((m) => m.role !== 'AGENT').map((m) => m.productId) };
+};
 
 /** The suite both the in-memory and the Mongo list reader must pass (tdd-workflow, contract tests). */
 export function ticketListReaderContract(make: () => Promise<TicketListReaderWorld>): void {
@@ -117,8 +125,15 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       beforeEach(async () => {
         for (const [product, team] of [[PRODUCT_A, TEAM_1], [PRODUCT_A, TEAM_2], [PRODUCT_B, TEAM_1], [PRODUCT_B, TEAM_3]] as const) await seed({ productId: product, ownerTeamId: team });
       });
-      const sees = async (actor: ActorRef): Promise<string[]> =>
-        (await world.reader.page({ scope: scopeOf(actor), limit: 50 })).map((r) => `${r.productId === PRODUCT_A ? 'A' : 'B'}${r.ownerTeamId.slice(-1)}`).sort();
+      const sees = async (actor: ActorRef, scopeFor: (actor: ActorRef) => TicketVisibilityScope = teamScopeOf): Promise<string[]> =>
+        (await world.reader.page({ scope: scopeFor(actor), limit: 50 })).map((r) => `${r.productId === PRODUCT_A ? 'A' : 'B'}${r.ownerTeamId.slice(-1)}`).sort();
+
+      // ADR-0062 §1: the scope the policy builds sees every ticket of every product where the agent has a role, whatever the team.
+      it('shows an agent, through the scope of the policy, every team of the products where they have a role, and nothing of another product', async () => {
+        expect(await sees(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), scopeOf)).toEqual(['A1', 'A2']);
+        expect(await sees(agent([role(PRODUCT_B, 'AGENT')], []), scopeOf)).toEqual(['B1', 'B3']);
+        expect(await sees(agent([], [TEAM_1]), scopeOf)).toEqual([]);
+      });
 
       it('shows a SUPERVISOR every team of the products they supervise, and nothing of another product', async () => {
         expect(await sees(agent([role(PRODUCT_A, 'SUPERVISOR')], []))).toEqual(['A1', 'A2']);
@@ -154,7 +169,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const all = await world.reader.page({ scope: scopeOf(everyone), limit: 50 });
         expect(all).toHaveLength(4);
         for (const actor of actors) {
-          const expected = all.filter((row) => policy.listScopeOf(actor) !== undefined && scopeOf(actor).supervisedProductIds.includes(row.productId) || (scopeOf(actor).memberProductIds.includes(row.productId) && scopeOf(actor).teamIds.includes(row.ownerTeamId))).map((r) => r.id);
+          const expected = all.filter((row) => policy.listScopeOf(actor) !== undefined && scopeOf(actor).wholeProductIds.includes(row.productId) || (scopeOf(actor).memberProductIds.includes(row.productId) && scopeOf(actor).teamIds.includes(row.ownerTeamId))).map((r) => r.id);
           expect((await world.reader.page({ scope: scopeOf(actor), limit: 50 })).map((r) => r.id)).toEqual(expected);
         }
       });
@@ -420,7 +435,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       const TOPIC_2 = '00000000-0000-7000-8000-0000000000f2';
       const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
       const numberOf = async (id: string): Promise<string> => (await world.tickets.findById(id)).unwrap().number;
-      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: scopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: teamScopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
 
       it('finds the ticket of an exact number, and only if the scope lets it through', async () => {
         const [a, b] = [await seed({ ownerTeamId: TEAM_1 }), await seed({ ownerTeamId: TEAM_2 })];
@@ -463,7 +478,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       const JOHN = '00000000-0000-7000-8000-0000000000ca';
       const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
       const company = (companyId: string | null) => ({ contact: { companyId, displayName: 'Jane Doe', email: SECRET_EMAIL } });
-      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: scopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: teamScopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
 
       it('narrows to the tickets whose snapshot has the company, in every product the scope reaches', async () => {
         const [a1, a2, b1] = [await seed({ ...company(ACME), minutes: 1 }), await seed({ ...company(ACME), minutes: 2 }), await seed({ ...company(ACME), productId: PRODUCT_B, minutes: 3 })];
@@ -494,7 +509,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       it('lets the tickets readable through an escalation through, in a product where the agent has a role only', async () => {
         const specialist = agent([role(PRODUCT_A, 'AGENT')], [TEAM_3]);
         const [escalated, notEscalated, elsewhere] = [await seed({ minutes: 1 }), await seed({ minutes: 2 }), await seed({ productId: PRODUCT_B, minutes: 3 })];
-        const readable = (actor: ActorRef, readableTicketIds: string[]) => ({ ...scopeOf(actor), readableTicketIds });
+        const readable = (actor: ActorRef, readableTicketIds: string[]) => ({ ...teamScopeOf(actor), readableTicketIds });
         const listed = async (actor: ActorRef, readableTicketIds: string[]) => (await world.reader.page({ scope: readable(actor, readableTicketIds), contactId: CONTACT, limit: 50 })).map((r) => r.id);
         expect(await listed(specialist, [escalated, elsewhere])).toEqual([escalated]);
         expect(notEscalated).not.toBe(escalated);
@@ -597,7 +612,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       it('has the visibility of the other tickets: the scope of an agent, of a supervisor, and nothing for a triage ticket', async () => {
         const [a1, a2, b1] = [await seed({ ownerTeamId: TEAM_1, ...gone('NEW') }), await seed({ ownerTeamId: TEAM_2, ...gone('NEW') }), await seed({ productId: PRODUCT_B, ...gone('NEW') })];
         await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
-        const ofIds = async (actor: ActorRef) => new Set((await world.reader.page({ scope: scopeOf(actor), discarded: true, limit: 50 })).map((r) => r.id));
+        const ofIds = async (actor: ActorRef) => new Set((await world.reader.page({ scope: teamScopeOf(actor), discarded: true, limit: 50 })).map((r) => r.id));
         expect(await ofIds(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual(new Set([a1]));
         expect(await ofIds(agent([role(PRODUCT_A, 'SUPERVISOR')], []))).toEqual(new Set([a1, a2]));
         expect(await ofIds(everyone)).toEqual(new Set([a1, a2, b1]));
@@ -765,7 +780,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_1 });
         await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_2 });
         const member = agent([role(PRODUCT_A, 'AGENT')], [TEAM_2]);
-        expect(await world.reader.countOpenOfContact(asked({ scope: scopeOf(member) }))).toBe(1);
+        expect(await world.reader.countOpenOfContact(asked({ scope: teamScopeOf(member) }))).toBe(1);
         expect(await world.reader.countOpenOfContact(asked({ scope: noScope }))).toBe(0);
         expect(await world.reader.openIdsOfContact({ ...asked({ scope: noScope }), limit: 10 })).toEqual([]);
       });

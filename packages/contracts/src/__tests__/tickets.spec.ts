@@ -370,10 +370,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       expect(assignTicketRequestSchema.parse({ agentId: ID })).toEqual({ agentId: ID });
     });
 
+    it('takes null to leave the ticket without an assignee (ADR-0062 §3)', () => {
+      expect(assignTicketRequestSchema.parse({ agentId: null })).toEqual({ agentId: null });
+    });
+
     it.each([
       ['no agent', {}],
       ['an agent that is not an id', { agentId: 'ada' }],
-      ['an agent that is null: unassigning is not built', { agentId: null }],
       ['a team: the ticket belongs to its owner team for good', { agentId: ID, teamId: OTHER }],
       ['a status or a product', { agentId: ID, statusId: OTHER }],
     ])('refuses %s', (_, body) => {
@@ -382,7 +385,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
     it('answers who the ticket is assigned to, and nothing else', () => {
       expect(ticketAssignmentSchema.parse({ assigneeId: ID, email: 'ada@example.test' })).toEqual({ assigneeId: ID });
-      expect(ticketAssignmentSchema.safeParse({ assigneeId: null }).success).toBe(false);
+      expect(ticketAssignmentSchema.parse({ assigneeId: null })).toEqual({ assigneeId: null }); // unassigned (ADR-0062 §3)
+      expect(ticketAssignmentSchema.safeParse({}).success).toBe(false);
     });
   });
 

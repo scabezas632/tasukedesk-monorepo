@@ -6,8 +6,14 @@ import type { Ticket } from '../domain/ticket.js';
 import type { TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TransitionConditions } from './ports/workflow.directory.js';
 
-/** In what capacity somebody looks at a ticket: the customer who asked, or an agent of the product. */
+/** In what capacity somebody works a ticket: the customer who asked, or an agent of the product who works it (its owner team, a `SUPERVISOR` or more). */
 export type TicketViewer = 'CONTACT' | 'AGENT';
+
+/**
+ * In what capacity somebody READS a ticket (ADR-0062 §1): as one who works it (`TicketViewer`), as a specialist through an escalation of their team (ADR-0055 §6),
+ * or as an agent of the product who only reads it. The last two work none of it but its topic, priority and assignee (ADR-0062 §5).
+ */
+export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
 
 /**
  * Pure (ADR-0017, ADR-0025, golden rule 9): who may see a ticket and who may assign it. Roles and teams come from Tasuke (the
@@ -16,8 +22,10 @@ export type TicketViewer = 'CONTACT' | 'AGENT';
  *
  * - A CONTACT sees the tickets they opened, in the product of their token (the token of one product opens nothing of another).
  *   `companyScope` does not widen it yet: the actor does not carry its company, and looking it up is the next slice's.
- * - An AGENT sees a ticket of their product when they belong to its owner team or are `SUPERVISOR` or more, who see every team of it.
+ * - An AGENT WORKS a ticket of their product (`viewerOf`) when they belong to its owner team or are `SUPERVISOR` or more, who work every team of it.
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
+ * - ADR-0062: every AGENT with a role in the ticket's product READS it (`readerOf`, `listScopeOf`) and changes its topic, priority and assignee. Every other
+ *   write keeps asking `viewerOf`, so reading the ticket never widens notes, attachments, splits, transitions, the subject, discards or replies.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */
@@ -36,28 +44,30 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * ADR-0055 §6 (precising ADR-0017): a member of a team an escalation of the ticket passed through (`escalatedTeamIds`: every leg, open or closed) reads the ticket and its
-   * conversation, READ-ONLY, when they hold a role in its product. Only reads ask this: every write keeps `viewerOf`, so a specialist never replies to the
-   * customer (golden rule 1), notes, assigns or moves the ticket. Whoever `viewerOf` already lets see the ticket is answered as before.
+   * Who READS the ticket (ADR-0062 §1, keeping ADR-0055 §6): whoever `viewerOf` lets work it, as before; else a member of a team an escalation of the ticket passed
+   * through (`escalatedTeamIds`: every leg, open or closed) with a role in its product, as `SPECIALIST`; else any other agent with a role in its product, as
+   * `PRODUCT_AGENT`. Only reads and the three triage writes (topic, priority, assignee) ask this: every other write keeps `viewerOf`, so neither a specialist nor a
+   * product agent replies to the customer (golden rule 1), notes or moves the ticket.
    */
-  readerOf(actor: ActorRef, ticket: Ticket, escalatedTeamIds: readonly string[]): Option<TicketViewer | 'SPECIALIST'> {
+  readerOf(actor: ActorRef, ticket: Ticket, escalatedTeamIds: readonly string[]): Option<TicketReader> {
     const viewer = this.viewerOf(actor, ticket);
-    if (viewer.isSome() || actor.type !== 'AGENT' || ticket.productId === null) return viewer;
-    const inEscalatedTeam = escalatedTeamIds.some((teamId) => actor.teamIds.includes(teamId));
-    return inEscalatedTeam && roleIn(actor, ticket.productId).isSome() ? Some('SPECIALIST') : None;
+    if (viewer.isSome() || !this.isProductAgent(actor, ticket) || actor.type !== 'AGENT') return viewer;
+    return escalatedTeamIds.some((teamId) => actor.teamIds.includes(teamId)) ? Some('SPECIALIST') : Some('PRODUCT_AGENT');
+  }
+
+  /** Whether the actor reads the ticket at all (`readerOf` without escalations: a specialist has a role in the product, so they read it anyway). */
+  canRead(actor: ActorRef, ticket: Ticket): boolean {
+    return this.readerOf(actor, ticket, []).isSome();
   }
 
   /**
-   * The same rule as `viewerOf` for an agent, as data a query can apply (ADR-0017, ADR-0025): a list shows only what is in the scope, and
-   * nothing is read and then filtered. Only an agent has one: a list is for agents. A test checks it against `viewerOf` for every actor and ticket.
+   * The reading rule (`readerOf`) for an agent, as data a query can apply (ADR-0017, ADR-0062): a list shows only what is in the scope, and nothing is read and then
+   * filtered. Every product where the agent has a role is seen whole. Only an agent has one: a list is for agents. A test checks it against `readerOf` for every actor and ticket.
    */
   listScopeOf(actor: ActorRef): TicketVisibilityScope | undefined {
     if (actor.type !== 'AGENT') return undefined;
-    return {
-      supervisedProductIds: actor.memberships.filter((m) => hasAtLeast(m.role, 'SUPERVISOR')).map((m) => m.productId),
-      memberProductIds: actor.memberships.map((m) => m.productId),
-      teamIds: [...actor.teamIds],
-    };
+    const productIds = actor.memberships.map((m) => m.productId);
+    return { wholeProductIds: productIds, memberProductIds: [...productIds], teamIds: [...actor.teamIds] };
   }
 
   /**
@@ -101,19 +111,19 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Set the priority of a ticket (A7): the help desk's, so again the rule of discarding: the members of the ticket's OWNER team with at least `AGENT` in the product. A `SUPERVISOR`
-   * outside the team sees the ticket and does not set its priority, as they do not take it. The customer never does: the priority is the help desk's own triage (golden rule 2).
+   * Set the priority of a ticket (A7 as amended by ADR-0062 §2): every agent with a role in the ticket's product, whatever their team; it is triage, and the agents of
+   * a product share it. The customer never does: the priority is the help desk's own triage (golden rule 2).
    */
   canChangePriority(actor: ActorRef, ticket: Ticket): boolean {
-    return this.canDiscard(actor, ticket);
+    return this.isProductAgent(actor, ticket);
   }
 
   /**
-   * Change the topic of a ticket (ADR-0042, docs/04 `ChangeTicketTopic`): the members of the ticket's OWNER team with at least `AGENT` in the product, as for its priority. A
-   * `SUPERVISOR` outside the team sees the ticket and does not classify it. The customer never does: the topic is the help desk's classification.
+   * Change the topic of a ticket (ADR-0042 as amended by ADR-0062 §2): every agent with a role in the ticket's product, as for its priority. The customer never does:
+   * the topic is the help desk's classification.
    */
   canChangeTopic(actor: ActorRef, ticket: Ticket): boolean {
-    return this.canDiscard(actor, ticket);
+    return this.isProductAgent(actor, ticket);
   }
 
   /**
@@ -144,17 +154,16 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * "Tomar / asignar" (docs/04): the members of the owner team take a ticket (it goes to them, and it was theirs or nobody's);
-   * putting it on another agent, or taking it from one, is a reassignment and needs `SUPERVISOR`. Whether the assignee belongs
-   * to the owner team is another aggregate's to say: the use case asks.
+   * "Tomar / asignar" (docs/04, ADR-0062 §3): every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has it;
+   * no `SUPERVISOR` is needed. Whether the assignee is an active agent of the product is another context's to say: the use case asks.
    */
-  canAssign(actor: ActorRef, ticket: Ticket, assigneeId: string): boolean {
-    if (actor.type !== 'AGENT') return false;
-    const viewer = this.viewerOf(actor, ticket);
-    if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
-    const takesIt = assigneeId === actor.agentId && (ticket.assigneeId === null || ticket.assigneeId === actor.agentId);
-    if (takesIt) return true;
-    const role = roleIn(actor, ticket.productId as string); // an agent that sees the ticket has a role in its product
-    return role.map((r) => hasAtLeast(r, 'SUPERVISOR')).unwrapOr(false);
+  canAssign(actor: ActorRef, ticket: Ticket): boolean {
+    return this.isProductAgent(actor, ticket);
+  }
+
+  /** ADR-0062: an agent with a role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's, ADR-0051). */
+  private isProductAgent(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type !== 'AGENT' || ticket.productId === null || ticket.ownerTeamId === null) return false;
+    return roleIn(actor, ticket.productId).isSome();
   }
 }

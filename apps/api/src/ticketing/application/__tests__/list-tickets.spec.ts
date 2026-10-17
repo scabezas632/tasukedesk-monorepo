@@ -131,9 +131,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(JSON.stringify(page)).not.toContain('jane@acme');
     });
 
-    it('only the tickets they may see: their teams, and every team for a supervisor (the scope is the one of the policy)', async () => {
+    it('only the tickets they may see: every team of the products where they have a role (ADR-0062; the scope is the one of the policy)', async () => {
       const [mine, theirs, elsewhere] = [await seed(), await seed({ ownerTeamId: OTHER_TEAM }), await seed({ productId: OTHER_PRODUCT })];
-      expect(expectOk(await run(ada)).items.map((i) => i.id)).toEqual([mine]);
+      expect(new Set(expectOk(await run(ada)).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
       expect(new Set(expectOk(await run(supervisor)).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
       expect(expectOk(await run(agent(ADA, 'AGENT', [TEAM], OTHER_PRODUCT))).items.map((i) => i.id)).toEqual([elsewhere]); // a role in B and the team that owns B's ticket: a role in A grants nothing in B, and this one is in B
     });
@@ -253,7 +253,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
 
     // The cursor is not signed: an agent can write one. It only says where to start; what they may see is the query's.
     it('do not let a cursor of one\'s own widen what the agent sees', async () => {
-      await seed({ ownerTeamId: OTHER_TEAM });
+      await seed({ productId: OTHER_PRODUCT });
       const mine = await seed();
       const farFuture = encodeTicketCursor({ createdAt: new Date(T0 + 365 * 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' });
       expect(expectOk(await run(ada, { cursor: farFuture })).items.map((i) => i.id)).toEqual([mine]);
@@ -354,7 +354,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
 
     it('does not let a cursor of one\'s own widen what the agent sees, under any sort', async () => {
-      await seed({ ownerTeamId: OTHER_TEAM, priority: 'URGENT' });
+      await seed({ productId: OTHER_PRODUCT, priority: 'URGENT' });
       const mine = await seed({ priority: 'LOW' });
       const own = { createdAt: new Date(T0 + 365 * 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' };
       expect(expectOk(await run(ada, { sort: 'oldest', cursor: encodeListCursor({ sort: 'oldest', ...own }) })).items).toEqual([]);
@@ -380,11 +380,11 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
 
     it('finds the ticket of an exact number only if the agent may see it', async () => {
-      const [mine, theirs] = [await seed(), await seed({ ownerTeamId: OTHER_TEAM })]; // IBU-1 and IBU-2
+      const [mine, theirs] = [await seed(), await seed({ productId: OTHER_PRODUCT })]; // IBU-1 and IBU-2
       const numberOf = (id: string): string => tickets.snapshots().find((s) => s.id === id)?.number as string;
       expect(expectOk(await run(ada, { number: numberOf(mine) })).items.map((i) => i.id)).toEqual([mine]);
       expect(expectOk(await run(ada, { number: numberOf(theirs) })).items).toEqual([]); // not theirs to see: the same answer as a number that does not exist
-      expect(expectOk(await run(supervisor, { number: numberOf(theirs) })).items.map((i) => i.id)).toEqual([theirs]);
+      expect(expectOk(await run(agent(ADA, 'AGENT', [], OTHER_PRODUCT), { number: numberOf(theirs) })).items.map((i) => i.id)).toEqual([theirs]);
       expect(expectOk(await run(supervisor, { number: 'IBU-999' })).items).toEqual([]);
     });
 
@@ -461,9 +461,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(expectOk(await run(supervisor, { companyId: COMPANY, contactId: JOHN })).items.map((i) => i.id)).toEqual([acme2]);
     });
 
-    it('never widens what the agent sees: the tickets of a team that is not theirs stay out of the history', async () => {
+    it('never widens what the agent sees: the tickets of a product they have no role in stay out of the history', async () => {
       const mine = await seed(ofCompany(COMPANY));
-      await seed({ ...ofCompany(COMPANY), ownerTeamId: OTHER_TEAM });
+      await seed({ ...ofCompany(COMPANY), productId: OTHER_PRODUCT });
       expect(expectOk(await run(ada, { companyId: COMPANY })).items.map((i) => i.id)).toEqual([mine]);
     });
 
@@ -491,9 +491,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(expectOk(await run(ada)).items[0]?.discard).toBeNull();
     });
 
-    it('has the visibility of tickets: an agent sees the discarded tickets of their teams, a supervisor all of their products, nobody else\'s', async () => {
+    it('has the visibility of tickets: an agent and a supervisor see the discarded tickets of every team of their products, nobody else\'s', async () => {
       const [mine, theirs, elsewhere] = [await seed(discarded()), await seed({ ...discarded(), ownerTeamId: OTHER_TEAM }), await seed({ ...discarded(), productId: OTHER_PRODUCT })];
-      expect(expectOk(await run(ada, { discarded: true })).items.map((i) => i.id)).toEqual([mine]);
+      expect(new Set(expectOk(await run(ada, { discarded: true })).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
       expect(new Set(expectOk(await run(supervisor, { discarded: true })).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
       expect(elsewhere).not.toBe(mine);
       expect(expectOk(await run(agent(ADA, null, [TEAM]), { discarded: true }))).toEqual({ items: [], nextCursor: null });
@@ -598,33 +598,23 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
-  // ADR-0057 §4 with ADR-0055 §6: the history of a customer (or of a company) shows a specialist the tickets they may READ, the ones an escalation took to one of their
-  // teams, in a product where they hold a role. The inbox and the queues are not history: they keep the scope of `viewerOf`.
-  describe('the history of a customer for a specialist (ADR-0057 §4)', () => {
+  // ADR-0062 §1: a specialist has a role in the product, so they read every ticket of it; the history of a customer (ADR-0057 §4) needs no escalation to show
+  // them a ticket, and the escalations are not asked.
+  describe('the history of a customer for a specialist (ADR-0057 §4 with ADR-0062)', () => {
     const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
     const specialist = agent(GRACE, 'AGENT', [SPECIALISTS]);
 
-    it('lists the tickets of the customer escalated to one of their teams, and not the others', async () => {
-      const [escalated, plain] = [await seed({ minutes: 1 }), await seed({ minutes: 2 })];
+    it('lists every ticket of the customer in the product, escalated or not, without asking the escalations', async () => {
+      const [escalated, plain] = [await seed({ minutes: 1 }), await seed({ minutes: 2, ownerTeamId: OTHER_TEAM })];
       escalatedTo.set(escalated, [SPECIALISTS]);
-      expect(expectOk(await run(specialist, { contactId: JANE })).items.map((i) => i.id)).toEqual([escalated]);
-      expect(plain).not.toBe(escalated);
+      expect(expectOk(await run(specialist, { contactId: JANE })).items.map((i) => i.id)).toEqual([plain, escalated]);
+      expect(escalations.asked).toBe(0);
     });
 
-    it('keeps the inbox and every list without a customer or a company to the tickets they see, as before', async () => {
-      const escalated = await seed();
-      escalatedTo.set(escalated, [SPECIALISTS]);
-      expect(expectOk(await run(specialist)).items).toEqual([]);
-      expect(expectOk(await run(specialist, { productId: PRODUCT })).items).toEqual([]);
-    });
-
-    it('lists the escalated tickets of a company too, through the same rule', async () => {
-      const ACME = '00000000-0000-7000-8000-0000000000f1';
-      const escalated = await seed({ contact: { companyId: ACME, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
-      await seed({ contact: { companyId: ACME, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
-      escalatedTo.set(escalated, [SPECIALISTS]);
-      expect(expectOk(await run(specialist, { companyId: ACME })).items.map((i) => i.id)).toEqual([escalated]);
-      expect(escalations.questions.at(-1)?.customer).toEqual({ companyId: ACME });
+    it('shows them in the inbox and every other list too', async () => {
+      const ticket = await seed();
+      expect(expectOk(await run(specialist)).items.map((i) => i.id)).toEqual([ticket]);
+      expect(expectOk(await run(specialist, { productId: PRODUCT })).items.map((i) => i.id)).toEqual([ticket]);
     });
 
     it('needs a role in the product of the ticket: a member of the escalated team without one reads nothing', async () => {
@@ -632,51 +622,6 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       escalatedTo.set(escalated, [SPECIALISTS]);
       expect(expectOk(await run(agent(GRACE, 'AGENT', [SPECIALISTS], OTHER_PRODUCT), { contactId: JANE })).items).toEqual([]);
       expect(expectOk(await run(agent(GRACE, null, [SPECIALISTS]), { contactId: JANE })).items).toEqual([]);
-    });
-
-    it('pages the history with the same cursor, escalated and owned tickets together', async () => {
-      const both = agent(GRACE, 'AGENT', [SPECIALISTS, TEAM]);
-      const [first, second, third] = [await seed({ minutes: 1 }), await seed({ minutes: 2, ownerTeamId: OTHER_TEAM }), await seed({ minutes: 3, ownerTeamId: OTHER_TEAM })];
-      escalatedTo.set(third, [SPECIALISTS]);
-      const page1 = expectOk(await run(both, { contactId: JANE, limit: 1 }));
-      expect(page1.items.map((i) => i.id)).toEqual([third]);
-      const page2 = expectOk(await run(both, { contactId: JANE, limit: 1, cursor: page1.nextCursor as string }));
-      expect(page2.items.map((i) => i.id)).toEqual([first]);
-      expect(page2.nextCursor).toBeNull();
-      expect(second).toBeDefined();
-    });
-
-    // B8: the cost of a history page never follows the tickets of the customer. The escalations answer the tickets escalated to the agent's teams in one
-    // indexed read (by team, never by the customer's ticket ids) and the page is ONE exact query over the scope and that set, however many tickets they have.
-    it('reads one page and asks the escalations once, however many tickets of the customer were never escalated', async () => {
-      const all: string[] = [];
-      for (let i = 1; i <= 252; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
-      escalatedTo.set(all[0] as string, [SPECIALISTS]); // the oldest two: 250 newer tickets of the customer were never escalated
-      escalatedTo.set(all[1] as string, [SPECIALISTS]);
-      const pages = vi.spyOn(reader, 'page');
-      const page = expectOk(await run(specialist, { contactId: JANE, limit: 1 }));
-      expect(page.items.map((i) => i.id)).toEqual([all[1]]);
-      expect(page.nextCursor).not.toBeNull();
-      expect(pages).toHaveBeenCalledTimes(1);
-      expect(escalations.asked).toBe(1);
-      expect(escalations.sizes).toEqual([]); // never a list of the customer's ticket ids
-      expect(escalations.questions).toEqual([{ teamIds: [SPECIALISTS], productIds: [PRODUCT], customer: { contactId: JANE } }]); // R3 review: only the escalations of this customer
-    });
-
-    it('stays exact across pages: every readable ticket comes once, in order, page after page', async () => {
-      const all: string[] = [];
-      for (let i = 1; i <= 230; i += 1) all.push(await seed({ minutes: i, ownerTeamId: OTHER_TEAM }));
-      const readable = [all[229], all[120], all[5]] as string[];
-      for (const id of readable) escalatedTo.set(id, [SPECIALISTS]);
-      const seen: string[] = [];
-      let cursor: string | undefined;
-      for (let round = 0; round < 5; round += 1) {
-        const page = expectOk(await run(specialist, { contactId: JANE, limit: 1, ...(cursor === undefined ? {} : { cursor }) }));
-        seen.push(...page.items.map((i) => i.id));
-        if (page.nextCursor === null) break;
-        cursor = page.nextCursor;
-      }
-      expect(seen).toEqual(readable);
     });
 
     it('leaves a discarded escalated ticket out unless the discarded ones are asked for', async () => {

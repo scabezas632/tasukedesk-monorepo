@@ -138,6 +138,8 @@ export interface OpenInTriageInput {
 
 export const TICKET_OPENED = 'ticketing.ticket-opened';
 export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
+/** ADR-0062 §3: the ticket was left without an assignee; its own event, so that `ticketing.ticket-assigned` keeps `to` an id. */
+export const TICKET_UNASSIGNED = 'ticketing.ticket-unassigned';
 export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
 export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
@@ -451,8 +453,8 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
-   * Puts the agent on the ticket. Idempotent: the assignee it already has changes nothing and records nothing. Whether the
-   * agent belongs to `ownerTeamId` (docs/03: the assignee always does) is the use case's to check: the team is another aggregate.
+   * Puts the agent on the ticket. Idempotent: the assignee it already has changes nothing and records nothing. Whether the agent is an active agent of the
+   * ticket's product (ADR-0062 §3) is the use case's to check: agents live in another context.
    */
   assign(agentId: string, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
     if (!isCanonicalUuid(agentId)) return invalid('assigneeId');
@@ -465,6 +467,20 @@ export class Ticket extends AggregateRoot<string> {
     this.record(
       eventOf(TICKET_ASSIGNED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: agentId }, ctx),
     );
+    return Ok(undefined);
+  }
+
+  /**
+   * Leaves the ticket without an assignee (ADR-0062 §3). The rules of `assign`: a CLOSED ticket is immutable and a DISCARDED one takes nothing. Idempotent: a
+   * ticket without an assignee changes nothing and records nothing. The event names who had it, by id.
+   */
+  unassign(category: StatusCategory | undefined, ctx: DomainContext): Result<void, TicketNotModifiableError> {
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    const from = this.state.assigneeId;
+    if (from === null || this.state.productId === null) return Ok(undefined); // a ticket in triage has no assignee
+    this.state = { ...this.state, assigneeId: null };
+    this.record(eventOf(TICKET_UNASSIGNED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from }, ctx));
     return Ok(undefined);
   }
 

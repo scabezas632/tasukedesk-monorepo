@@ -143,7 +143,8 @@ export class TicketListFilters {
   /**
    * ADR-0057 §4 with ADR-0055 §6: the history of a customer or of a company is the list with a filter, and it shows a specialist what they may READ: besides what the scope
    * lets them see, the tickets an escalation took to one of their teams, in a product where they hold a role (the rule of `TicketAccessPolicy.readerOf`). Only a history
-   * widens it: the inbox and the queues keep the scope of `viewerOf`. The products the agent supervises need nothing (they see every ticket of them), so they are not asked.
+   * widens it: the inbox and the queues keep the scope of the policy. The products the agent sees whole need nothing, so they are not asked: since ADR-0062 that is every
+   * product where they hold a role, so this widens a scope only for a product it would see by team, which the policy no longer builds.
    *
    * Bounded and exact (B8, R3 review): the escalations are asked ONCE, by the agent's teams, those products and the customer or company of the history (an indexed
    * read of that customer's escalations, never a list of their tickets), and the page is one query over the scope widened with that set and every filter of the
@@ -151,7 +152,7 @@ export class TicketListFilters {
    */
   private async historyScopeOf(scope: TicketVisibilityScope, filters: Omit<ResolvedTicketFilters, 'scope'>): Promise<TicketVisibilityScope> {
     if ((filters.contactId === undefined && filters.companyId === undefined) || scope.teamIds.length === 0) return scope;
-    const productIds = scope.memberProductIds.filter((productId) => !scope.supervisedProductIds.includes(productId));
+    const productIds = scope.memberProductIds.filter((productId) => !scope.wholeProductIds.includes(productId));
     if (productIds.length === 0) return scope;
     const customer = { ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }), ...(filters.companyId === undefined ? {} : { companyId: filters.companyId }) };
     const escalated = await this.escalations.ticketIdsEscalatedTo(scope.teamIds, productIds, customer);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import {
-  AssigneeNotInTeamError,
+  AssigneeNotInProductError,
   ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
@@ -45,7 +45,7 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new MessageNotAllowedError(), 'MESSAGE_NOT_ALLOWED', 'This actor cannot write a customer message on this ticket'],
     [new NoteNotAllowedError(), 'NOTE_NOT_ALLOWED', 'This actor cannot add an internal note to this ticket'],
     [new AssignmentNotAllowedError(), 'ASSIGNMENT_NOT_ALLOWED', 'This actor cannot assign this ticket to that agent'],
-    [new AssigneeNotInTeamError(), 'ASSIGNEE_NOT_IN_TEAM', 'The agent is not a member of the team that owns the ticket'],
+    [new AssigneeNotInProductError(), 'ASSIGNEE_NOT_IN_PRODUCT', 'The agent is not an active agent of the product of the ticket'],
     [new TopicNotAvailableError(), 'TOPIC_NOT_AVAILABLE', 'The topic does not exist in this product or is archived'],
     [new RequesterConflictError(), 'REQUESTER_CONFLICT', 'The requester could not be settled because of a concurrent request'],
     // The one message that names an id: the product of the caller's own key or token, never something they typed.

@@ -36,7 +36,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const ada = agent(ADA, 'AGENT', [TEAM]);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
-describe('ChangeTicketTopic (ADR-0042, docs/04: the members of the owner team put any topic of the tree on a ticket)', () => {
+describe('ChangeTicketTopic (ADR-0042, ADR-0062: every agent of the product puts any topic of the tree on a ticket)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
   let topics: FakeTopicDirectory;
@@ -131,9 +131,17 @@ describe('ChangeTicketTopic (ADR-0042, docs/04: the members of the owner team pu
     expect(await stored()).toMatchObject({ version: 1, topicId: null });
   });
 
+  // ADR-0062 §2: every agent with a role in the product classifies the ticket, whatever their team.
   it.each<[string, ActorRef]>([
-    ['a SUPERVISOR outside the owner team: they see it, and it is not theirs', agent(GRACE, 'SUPERVISOR', [])],
+    ['a SUPERVISOR outside the owner team', agent(GRACE, 'SUPERVISOR', [])],
     ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],
+    ['an AGENT of another team of the product, who only reads the ticket', agent(GRACE, 'AGENT', ['00000000-0000-7000-8000-0000000000b2'])],
+  ])('lets %s change it', async (_, actor) => {
+    expectOk(await change.execute({ actor, ticketId, topicId: ROOT }));
+    expect(await stored()).toMatchObject({ version: 2, topicId: ROOT });
+  });
+
+  it.each<[string, ActorRef]>([
     ['the customer who owns it: the topic is the help desk\'s classification', customer],
   ])('refuses %s, changing nothing and asking no directory', async (_, actor) => {
     expectErr(await change.execute({ actor, ticketId, topicId: ROOT }), TopicChangeNotAllowedError);

@@ -303,6 +303,11 @@ export const agentTicketViewSchema = z
      * included: golden rule 1), and without the customer's address, like every agent view.
      */
     escalationAccess: z.literal(true).optional(),
+    /**
+     * Present (true) only for an agent of the product who reads the ticket without working it (ADR-0062 §1): outside its owner team and below `SUPERVISOR`. They change
+     * its topic, priority and assignee; every other write answers 404 to them, as to a specialist, and they never reply to the customer (golden rule 1).
+     */
+    productAccess: z.literal(true).optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
@@ -388,14 +393,15 @@ export const customerOpenTicketsSchema = z.object({ count: z.number().int().min(
 export type CustomerOpenTickets = z.infer<typeof customerOpenTicketsSchema>;
 
 /**
- * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
- * Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a transition, not by an assignment.
+ * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket", ADR-0062 §3): the agent the ticket goes to (any active agent of its product, the one who asks
+ * included), or `null` to leave it without an assignee. Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a
+ * transition, not by an assignment.
  */
-export const assignTicketRequestSchema = z.strictObject({ agentId: id }).meta({ id: 'AssignTicketRequest' });
+export const assignTicketRequestSchema = z.strictObject({ agentId: id.nullable() }).meta({ id: 'AssignTicketRequest' });
 export type AssignTicketRequest = z.infer<typeof assignTicketRequestSchema>;
 
-/** Who the ticket is assigned to now. */
-export const ticketAssignmentSchema = z.object({ assigneeId: id }).meta({ id: 'TicketAssignment' });
+/** Who the ticket is assigned to now: `null` once it was left without an assignee (ADR-0062 §3). */
+export const ticketAssignmentSchema = z.object({ assigneeId: id.nullable() }).meta({ id: 'TicketAssignment' });
 export type TicketAssignment = z.infer<typeof ticketAssignmentSchema>;
 
 /**
