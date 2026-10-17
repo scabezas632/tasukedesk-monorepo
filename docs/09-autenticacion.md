@@ -355,7 +355,8 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: cambian los puertos que usa la prueba (por defecto 3100 la API, 3101 el panel y 4110 el proveedor de desarrollo, distintos de los de desarrollo) o usan un MongoDB propio en vez del efímero |
 
 Pasos: con la API configurada con el proveedor `dev-idp` y un administrador inicial (`BOOTSTRAP_ADMIN_*`), ejecutar `corepack pnpm dev` desde la raíz del repositorio:
-levanta MongoDB (`docker compose up -d --wait mongo`), arranca el proveedor de desarrollo, espera a que responda su documento de descubrimiento OIDC (como máximo 60 s) y
+levanta MongoDB (`docker compose up -d --wait mongo`), construye los paquetes del espacio de trabajo de los que dependen la API y el panel
+(`corepack pnpm turbo run build --filter=api^... --filter=admin^...`; con la caché de Turborepo no hace nada si no cambiaron; si falla, se detiene ahí), arranca el proveedor de desarrollo, espera a que responda su documento de descubrimiento OIDC (como máximo 60 s) y
 después arranca la API y el panel (que escucha en el puerto 3001). Para esa espera solo usa `DEV_IDP_ISSUER` o `DEV_IDP_PORT` del entorno del proceso, no
 `tools/dev-idp/.env`: un puerto distinto de 4010 hay que exportarlo también. Ctrl+C detiene todo salvo MongoDB, que sigue en Docker (`docker compose stop mongo`).
 Si `COMPOSE_PROJECT_NAME` no está definida, usa `tasukedesk-monorepo`, así un worktree reutiliza el contenedor y el volumen de MongoDB del repositorio principal.

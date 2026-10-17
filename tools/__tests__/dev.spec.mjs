@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { composeEnv, devIdpDiscoveryUrl, labelLines, unsupportedPlatformMessage, waitUntilReady } from '../dev.mjs';
+import { buildFailureMessage, composeEnv, dependencyBuildArgs, devIdpDiscoveryUrl, labelLines, unsupportedPlatformMessage, waitUntilReady } from '../dev.mjs';
 
 // F80: dev.mjs stops its processes through POSIX process groups, which Windows does not have: it would leave them running.
 describe('unsupportedPlatformMessage', () => {
@@ -95,5 +95,25 @@ describe('composeEnv', () => {
 
   it('keeps a compose project name that is already set', () => {
     expect(composeEnv({ COMPOSE_PROJECT_NAME: 'mine' })).toEqual({ COMPOSE_PROJECT_NAME: 'mine' });
+  });
+});
+
+// `pnpm --filter api dev` and `pnpm --filter admin dev` do not build their workspace dependencies: without this build a
+// fresh checkout (or a stale packages/*/dist) starts them against a missing or outdated @tasuke/contracts or @tasuke/sdk.
+describe('dependencyBuildArgs', () => {
+  it('builds, through turbo, every workspace package the API and the panel depend on, but not the apps themselves', () => {
+    expect(dependencyBuildArgs).toEqual(['turbo', 'run', 'build', '--filter=api^...', '--filter=admin^...']);
+  });
+});
+
+describe('buildFailureMessage', () => {
+  it('names the failed exit code and the command that reproduces the failure', () => {
+    const message = buildFailureMessage(2, null);
+    expect(message).toContain('exit code 2');
+    expect(message).toContain('corepack pnpm turbo run build --filter=api^... --filter=admin^...');
+  });
+
+  it('names the signal when the build was killed', () => {
+    expect(buildFailureMessage(null, 'SIGKILL')).toContain('SIGKILL');
   });
 });

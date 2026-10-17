@@ -1,6 +1,7 @@
 // `corepack pnpm dev`: starts the whole local stack in order. MongoDB (docker compose, waits for its
-// healthcheck), then tools/dev-idp (waits for its OIDC discovery document), then the API and the panel
-// together. Ctrl+C stops every process it started; MongoDB keeps running in docker.
+// healthcheck), then the workspace packages the API and the panel depend on are built through turbo (a
+// failure stops here), then tools/dev-idp (waits for its OIDC discovery document), then the API and the
+// panel together. Ctrl+C stops every process it started; MongoDB keeps running in docker.
 // Dependency-free on purpose: node built-ins only, so it runs before anything is built.
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -39,6 +40,19 @@ export const unsupportedPlatformMessage = (platform) =>
       '`corepack pnpm --filter api dev` and `corepack pnpm --filter admin dev`, each in its own terminal.'
     : undefined;
 
+/**
+ * The `corepack pnpm` arguments that build what the API and the panel import from the workspace
+ * (`@tasuke/contracts`, `@tasuke/sdk`, ...) and not the apps themselves: `pnpm --filter api dev` and
+ * `pnpm --filter admin dev` never build their dependencies, so a fresh checkout or a stale `dist/` would
+ * start them against missing or outdated packages. Turbo's cache makes it a no-op when nothing changed.
+ */
+export const dependencyBuildArgs = ['turbo', 'run', 'build', '--filter=api^...', '--filter=admin^...'];
+
+/** Why the stack stops when that build ends with `code` or `signal`, with the command that reproduces it. */
+export const buildFailureMessage = (code, signal) =>
+  `building the packages the API and the panel depend on failed (${signal ?? `exit code ${code}`}); ` +
+  `fix it and run \`corepack pnpm ${dependencyBuildArgs.join(' ')}\` to check`;
+
 /** Prefixes every complete line of `chunk` with `label`; the unfinished tail comes back as `rest`. */
 export const labelLines = (label, previousRest, chunk) => {
   const lines = (previousRest + chunk).split('\n');
@@ -65,7 +79,7 @@ export const waitUntilReady = async ({ name, url, fetch, now, sleep, timeoutMs, 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEV_IDP_TIMEOUT_MS = 60_000;
 const STOP_GRACE_MS = 10_000;
-const COLORS = { dev: 'gray', mongo: 'green', 'dev-idp': 'magenta', api: 'cyan', admin: 'yellow' };
+const COLORS = { dev: 'gray', mongo: 'green', build: 'blue', 'dev-idp': 'magenta', api: 'cyan', admin: 'yellow' };
 const WIDTH = Math.max(...Object.keys(COLORS).map((name) => name.length)) + 2;
 
 const labelOf = (name) => styleText(COLORS[name], `[${name}]`.padEnd(WIDTH), { stream: process.stdout }) + ' ';
@@ -132,7 +146,7 @@ const main = async () => {
     process.exit(code);
   };
 
-  const run = (name, args) => {
+  const spawnPnpm = (name, args) => {
     const child = spawn('corepack', ['pnpm', ...args], {
       cwd: REPO_ROOT,
       detached: true,
@@ -142,6 +156,12 @@ const main = async () => {
     children.set(name, child);
     pipeLabelled(child.stdout, name, process.stdout);
     pipeLabelled(child.stderr, name, process.stderr);
+    return child;
+  };
+
+  // A long-running service: its exit, whatever the code, stops the stack.
+  const run = (name, args) => {
+    const child = spawnPnpm(name, args);
     child.on('error', (error) => { log(`could not start ${name}: ${error.message}`); void stopAll(1); });
     child.on('exit', (code, signal) => {
       if (stopping.signal.aborted) return;
@@ -150,6 +170,17 @@ const main = async () => {
     });
   };
 
+  // A one-off step: resolves when it exits 0, rejects otherwise. It stays in `children` while it runs, so Ctrl+C stops it too.
+  const runToCompletion = (name, args, failureMessage) => new Promise((resolve, reject) => {
+    const child = spawnPnpm(name, args);
+    child.on('error', (error) => { children.delete(name); reject(new Error(`could not start ${name}: ${error.message}`)); });
+    child.on('exit', (code, signal) => {
+      children.delete(name);
+      if (code === 0) resolve();
+      else reject(new Error(failureMessage(code, signal)));
+    });
+  });
+
   process.on('SIGINT', () => void stopAll(0));
   process.on('SIGTERM', () => void stopAll(0));
 
@@ -157,6 +188,10 @@ const main = async () => {
     log('starting MongoDB (docker compose up -d --wait mongo)');
     await startMongo();
     mongoStarted = true;
+    if (stopping.signal.aborted) return;
+
+    log(`building the packages the API and the panel depend on (corepack pnpm ${dependencyBuildArgs.join(' ')})`);
+    await runToCompletion('build', dependencyBuildArgs, buildFailureMessage);
     if (stopping.signal.aborted) return;
 
     const url = devIdpDiscoveryUrl(process.env);
