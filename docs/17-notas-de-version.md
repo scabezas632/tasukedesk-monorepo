@@ -121,7 +121,20 @@ y esta sección se completará entonces con sus referencias.
 
 **Rebotes de correo**
 
-- _Pendiente: en desarrollo; esta parte se completará cuando esté terminada._
+- Tasuke lee los avisos de entrega de Gmail que llegan a la casilla de soporte. Solo tiene en cuenta los avisos
+  autenticados sobre el destinatario principal de una respuesta. Un aviso de otro destinatario o de un envío anterior
+  no cambia nada.
+- Una respuesta **rebotada** se ve en el ticket como «No entregado», con el motivo: la dirección no existe, la casilla
+  está llena o no está disponible, el servidor del cliente la rechazó, u otro motivo. Se puede **reenviar** como
+  cualquier respuesta fallida. El rebote no deshace la primera respuesta del SLA ni cambia el estado del ticket.
+- Una respuesta con la **entrega demorada** sigue como «Enviada» y muestra «Entrega demorada» con la hora del último
+  aviso.
+- El autor de la respuesta y el agente asignado reciben un aviso en la campana con el motivo. Si el ticket no tiene
+  asignado, el aviso va a los supervisores de la mesa de ayuda.
+- El contacto queda con la **marca de dirección rebotada**: el ticket y el editor de la respuesta advierten que un
+  correo anterior rebotó, con el motivo y la fecha y sin mostrar la dirección. La advertencia nunca impide enviar. La
+  marca se borra cuando el contacto escribe desde esa dirección con un correo autenticado o cuando cambia su correo.
+- Ni los avisos, ni los registros, ni las métricas guardan la dirección del cliente ni el texto del aviso de Gmail.
 
 ### Actualizar desde 0.1.0
 
