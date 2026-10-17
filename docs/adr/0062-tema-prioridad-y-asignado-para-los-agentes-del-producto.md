@@ -54,7 +54,7 @@ ticket sigue como hasta ahora.
   nada (ADR-0017); un rol en otro producto no da nada; la cola de triage tiene su propia regla (ADR-0051).
 - **Especialistas:** un miembro de un equipo de nivel 2 o superior tiene un rol en el producto (ADR-0017 «Dónde viven los datos»).
   Conserva la lectura de ADR-0055 §6 (`readerOf`, marcada con `escalationAccess`) y la solo lectura para todo lo demás; por tener
-  ese rol, cambia además el tema, la prioridad y el asignado (§2, §3), como cualquier agente del producto.
+  ese rol, cambia además el tema, la prioridad y el asignado (§2, §3), como cualquier agente del producto, y trabaja el ticket mientras sea su asignado actual (§7).
 
 ### 2. Cambiar el tema y la prioridad: todo agente que ve el ticket
 - `ChangeTicketTopic` y `ChangeTicketPriority` los puede ejecutar todo agente con un rol en el producto del ticket (§1), trabaje el
@@ -97,7 +97,25 @@ y su restauración, responder al cliente, vincular empresa y las derivaciones si
 propias, exactamente como hoy: las hacen los miembros del equipo dueño y, donde hoy alcanza, `SUPERVISOR` o más del producto.
 Ampliar la lectura no las amplía: cada caso de uso lo comprueba con `viewerOf`, nunca con `readerOf`, y sus pruebas lo fijan.
 Para el agente del producto que solo lee el ticket, como para el especialista (ADR-0055 §6), esas escrituras responden 404, igual
-que hoy.
+que hoy. La única excepción es el asignado actual del ticket (§7).
+
+### 7. El asignado actual trabaja el ticket
+Decisión del dueño del producto del 2026-10-17, tras una revisión: como §3 permite asignar el ticket a un agente de otro equipo del
+producto, ese asignado recibía 404 en todo lo que el ticket le pide hacer. Ser el asignado actual da los permisos de trabajo del
+equipo dueño:
+
+- **Lo que se gana:** notas internas, adjuntos (subirlos y abrir los propios pendientes), transiciones y dividir el ticket. Las
+  transiciones siguen sujetas a todas las condiciones del flujo (rol mínimo, solo el asignado, equipos), sin salto.
+- **Lo que no se gana:** responder al cliente (regla de oro 1: solo la mesa de ayuda dueña, comprobado en `ReplyToCustomer`), el
+  asunto, el descarte y su restauración, vincular empresa y las derivaciones siguen exactamente como en §4 y §5. Tampoco cambia lo
+  que lee: como agente del producto, sin el correo ni el teléfono del cliente.
+- **Quién cuenta como asignado:** el agente con un rol en el producto del ticket cuyo id es hoy el `assigneeId` del ticket. El
+  permiso se deriva del ticket en cada solicitud y nunca se guarda: reasignar o quitar el asignado lo quita en el acto.
+- **Política:** `workerOf` es `viewerOf` más el asignado actual con un rol en el producto. Solo lo usan las escrituras de esta
+  lista (`AddInternalNote`, `UploadAttachment`, la descarga del propio adjunto pendiente en `OpenAttachment`, `TransitionTicket` y
+  `canTransition`, `SplitTicket`); todas las demás siguen con `viewerOf`.
+- **Panel:** `GET /v1/tickets/:id` marca a ese asignado con `assigneeAccess` (aditivo) en lugar de `productAccess` (un especialista asignado conserva además `escalationAccess` para su derivación), para que el panel
+  ofrezca notas, adjuntos, transiciones y dividir, y siga ocultando responder, asunto, descarte y vincular empresa.
 
 ### 6. Panel
 - El estado del ticket es un selector con los movimientos que el flujo permite, en lugar de un botón por transición; los
@@ -114,10 +132,12 @@ que hoy.
   compensa la trazabilidad: cada cambio produce su evento con el actor y los ids (`ticketing.ticket-topic-changed`,
   `ticketing.ticket-priority-changed`, `ticketing.ticket-assigned`, `ticketing.ticket-unassigned`) y queda en el historial del
   ticket y en la auditoría. Ningún evento lleva datos personales (regla de oro 7).
-- La política distingue leer (`readerOf`, `listScopeOf`) de trabajar (`viewerOf`). Cada escritura nueva debe elegir una de las
-  dos a propósito; por defecto, `viewerOf`.
+- La política distingue leer (`readerOf`, `listScopeOf`) de trabajar (`viewerOf`) y de trabajar como asignado (`workerOf`, §7).
+  Cada escritura nueva debe elegir una de las tres a propósito; por defecto, `viewerOf`.
+- Asignar un ticket a un agente de otro equipo del producto le da, mientras siga asignado, las notas, los adjuntos, las
+  transiciones y dividir (§7); nunca responder al cliente, el asunto, el descarte ni vincular empresa.
 - Los especialistas conservan la lectura de solo lectura de ADR-0055 §6 para todo menos los tres campos, que cambian por tener un
-  rol en el producto. Lo que ya les estaba vedado (responder, notas, transiciones, dividir, descartar) sigue vedado.
+  rol en el producto. Lo que ya les estaba vedado (responder, notas, transiciones, dividir, descartar) sigue vedado, salvo las notas, los adjuntos, las transiciones y dividir mientras sean el asignado actual (§7).
 - Un `SUPERVISOR` conserva lo que le da su rol (trabajar los tickets de todos los equipos del producto, estadísticas, avisos de SLA
   sin asignado, escalamientos); para ver tickets y reasignar ya no hace falta.
 - La condición «solo el asignado» de una transición pierde fuerza como control para quien trabaja el ticket: cualquier agente del
