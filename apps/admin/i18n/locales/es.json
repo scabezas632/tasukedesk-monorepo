@@ -631,6 +631,7 @@
       "loading": "Cargando tickets…",
       "loadMore": "Ver más",
       "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
+      "staleColumn": "No se pudo actualizar esta columna. Estás viendo datos anteriores.",
       "noColumns": "No hay estados para mostrar con este filtro.",
       "move": {
         "trigger": "Mover a…",

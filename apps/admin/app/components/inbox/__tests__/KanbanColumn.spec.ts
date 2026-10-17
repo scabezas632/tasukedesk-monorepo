@@ -124,4 +124,14 @@ describe('a column of the kanban board', () => {
     });
     expect(wrapper.get('[data-part="custom"]').text()).toBe('UNO-1');
   });
+
+  // A refresh that failed (the 30-second poll, or the one after a move) keeps the cards it had; the column says they may be old, as the table does.
+  it('says its cards may be old when its refresh failed, and nothing when it did not', () => {
+    const stale = mountColumn({ list: listState({ items: [item('t1', 'UNO-1')], refreshFailed: true }) });
+    const notice = stale.get('[data-part="stale"]');
+    expect(notice.text()).toBe(es.inbox.kanban.staleColumn);
+    expect(notice.attributes('role')).toBe('status');
+    expect(stale.find('[data-ticket-id="t1"]').exists()).toBe(true);
+    expect(mountColumn().find('[data-part="stale"]').exists()).toBe(false);
+  });
 });

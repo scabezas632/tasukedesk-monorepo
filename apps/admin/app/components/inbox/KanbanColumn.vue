@@ -91,6 +91,14 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
       :id="bodyId"
       class="column__body"
     >
+      <p
+        v-if="list !== undefined && list.status === 'ready' && list.refreshFailed"
+        class="column__stale"
+        role="status"
+        data-part="stale"
+      >
+        {{ t('inbox.kanban.staleColumn') }}
+      </p>
       <UiState
         v-if="list === undefined || list.status === 'idle' || list.status === 'loading'"
         kind="loading"
@@ -238,6 +246,16 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+/* The cards below may be old: their refresh failed. */
+.column__stale {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
 }
 
 .column__more {

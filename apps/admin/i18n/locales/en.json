@@ -631,6 +631,7 @@
       "loading": "Loading tickets…",
       "loadMore": "Show more",
       "staleCounts": "The totals could not be updated: they may be out of date.",
+      "staleColumn": "Couldn't refresh this column. You're seeing older data.",
       "noColumns": "There are no statuses to show with this filter.",
       "move": {
         "trigger": "Move to…",
