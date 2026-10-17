@@ -1,0 +1,164 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { message } from './support/messages';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+import { specialistOf } from './support/specialist';
+
+/** The statuses a product starts with, in the order of the board: by category in the order a ticket travels, by name inside one (ADR-0064 §2). */
+const BOARD_ORDER = ['Nuevo', 'En progreso', 'Pendiente de comunicar', 'Esperando cliente', 'En revisión interna', 'Resuelto', 'Cerrado'];
+
+const toggle = (page: Page, layout: 'table' | 'kanban'): Locator => page.locator(`[data-layout="${layout}"]`);
+const columns = (page: Page): Locator => page.locator('section[data-status-id]');
+const card = (scope: Page | Locator, ticketId: string): Locator => scope.locator(`[data-ticket-id="${ticketId}"]`);
+const announcer = (page: Page): Locator => page.locator('[data-part="move-announcer"]');
+
+/** A world whose board has something in it, and the ids of its statuses by name. */
+async function boardWorld(): Promise<{ world: Workspace; column: (page: Page, name: string) => Locator; id: (name: string) => string }> {
+  const world = await seedWorkspace();
+  const statuses = (await world.asAgent.statusesRead(world.productId)).statuses;
+  const id = (name: string): string => {
+    const found = statuses.find((status) => status.name === name)?.id;
+    if (found === undefined) throw new Error(`No status named ${name}`);
+    return found;
+  };
+  return { world, id, column: (page, name) => page.locator(`section[data-status-id="${id(name)}"]`) };
+}
+
+/** The status of a ticket as the API leaves it: an escalation moves it on its own, a moment after it opens (ADR-0055 §5). */
+async function statusBecomes(world: Workspace, ticketId: string, statusId: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const ticket = await world.asAgent.ticketsGet(ticketId);
+        return ticket.viewer === 'AGENT' ? ticket.statusId : undefined;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(statusId);
+}
+
+async function openBoard(page: Page): Promise<void> {
+  await toggle(page, 'kanban').click();
+  await expect(page).toHaveURL(/[?&]layout=kanban(&|$)/);
+  await expect(toggle(page, 'kanban')).toHaveAttribute('aria-pressed', 'true');
+}
+
+test.describe('the kanban board of the inbox (ADR-0064)', () => {
+  test('is a choice next to the table that the address and this browser keep, with a column per status in order and its count', async ({ page }) => {
+    const { world, column } = await boardWorld();
+    await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    await world.openTicket({ body: 'La factura sale en blanco', subject: 'Factura vacía' });
+    await signIn(page, world.agent);
+    await expect(toggle(page, 'table')).toHaveAttribute('aria-pressed', 'true'); // the table is the default
+
+    await test.step('the toggle shows the board and writes it in the address', async () => {
+      await openBoard(page);
+      await expect(page.getByRole('table')).toHaveCount(0);
+    });
+
+    await test.step('every status is a column, empty ones too, in the order a ticket travels, each open one with its count', async () => {
+      await expect(columns(page).locator('h2 .column__name')).toHaveText(BOARD_ORDER);
+      await expect(column(page, 'Nuevo').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('2');
+      await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'Nuevo').locator('[data-ticket-id]')).toHaveCount(2);
+    });
+
+    await test.step('the solved and closed columns start collapsed, with no count, and open on demand', async () => {
+      for (const name of ['Resuelto', 'Cerrado']) {
+        await expect(column(page, name).locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
+        await expect(column(page, name).locator('[data-part="count"]')).toHaveCount(0);
+      }
+      await column(page, 'Resuelto').locator('[data-part="toggle"]').click();
+      await expect(column(page, 'Resuelto').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(column(page, 'Resuelto').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'Cerrado').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    await test.step('the board survives a reload, and the inbox opens on it without the address saying so', async () => {
+      await page.reload();
+      await expect(toggle(page, 'kanban')).toHaveAttribute('aria-pressed', 'true');
+      await page.goto('/inbox');
+      await expect(toggle(page, 'kanban')).toHaveAttribute('aria-pressed', 'true');
+      await expect(columns(page)).toHaveCount(BOARD_ORDER.length);
+    });
+
+    await test.step('back to the table, which this browser keeps too', async () => {
+      await toggle(page, 'table').click();
+      await expect(toggle(page, 'table')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).not.toHaveURL(/layout=kanban/);
+      await expect(columns(page)).toHaveCount(0);
+    });
+  });
+
+  test('moves a card with «Mover a…» and by dragging it, waiting for the API, and says so aloud @critical', async ({ page }) => {
+    const { world, column, id } = await boardWorld();
+    const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    const second = await world.openTicket({ body: 'No me llega el correo de confirmación', subject: 'Sin correo' });
+    await signIn(page, world.agent);
+    await openBoard(page);
+    await expect(card(column(page, 'Nuevo'), first.id)).toBeVisible();
+
+    await test.step('«Mover a…» offers the destinations of its workflow and moves the card there', async () => {
+      await card(page, first.id).locator('[data-part="move-trigger"]').click();
+      await card(page, first.id).locator(`[data-part="move-target"][data-status-id="${id('En progreso')}"]`).click();
+      await expect(card(column(page, 'En progreso'), first.id)).toBeVisible();
+      await expect(card(column(page, 'Nuevo'), first.id)).toHaveCount(0);
+      await expect(announcer(page)).toHaveText(message('inbox.kanban.move.moved', { number: first.number, status: 'En progreso' }));
+      await statusBecomes(world, first.id, id('En progreso'));
+    });
+
+    await test.step('dragging a card highlights only its destinations, and the drop moves it', async () => {
+      // A synthetic drag with one data transfer for the whole gesture, as the browser keeps it: deterministic, unlike a mouse drag.
+      const transfer = await page.evaluateHandle(() => new DataTransfer());
+      await card(page, second.id).dispatchEvent('dragstart', { dataTransfer: transfer });
+      await expect(column(page, 'En progreso')).toHaveAttribute('data-drop-target', 'true');
+      await expect(column(page, 'Esperando cliente')).toHaveAttribute('data-drop-target', 'false'); // no edge from Nuevo
+      await column(page, 'En progreso').dispatchEvent('dragenter', { dataTransfer: transfer });
+      await column(page, 'En progreso').dispatchEvent('dragover', { dataTransfer: transfer });
+      await column(page, 'En progreso').dispatchEvent('drop', { dataTransfer: transfer });
+      await card(page, second.id).dispatchEvent('dragend', { dataTransfer: transfer });
+      await expect(card(column(page, 'En progreso'), second.id)).toBeVisible();
+      await expect(card(column(page, 'Nuevo'), second.id)).toHaveCount(0);
+      await expect(page.locator('section[data-drop-target]')).toHaveCount(0);
+      await expect(announcer(page)).toHaveText(message('inbox.kanban.move.moved', { number: second.number, status: 'En progreso' }));
+      await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('2');
+      await expect(column(page, 'Nuevo').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await statusBecomes(world, second.id, id('En progreso'));
+    });
+  });
+
+  test('keeps a card the API refuses to move where it was and says why, on the card and aloud (golden rule 6)', async ({ page }) => {
+    const { world, column, id } = await boardWorld();
+    const tomas = await specialistOf(world);
+    const ticket = await world.openTicket({ body: 'La factura sale en blanco', subject: 'Factura vacía' });
+    await world.asAgent.ticketsTransition(ticket.id, { statusId: id('En progreso') });
+    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Facturas en blanco', summary: 'El PDF sale vacío' });
+    await statusBecomes(world, ticket.id, id('En revisión interna'));
+    await world.asAgent.ticketsTransition(ticket.id, { statusId: id('En progreso') }); // taken back by hand while the escalation is still open
+
+    await signIn(page, world.agent);
+    await openBoard(page);
+    await expect(card(column(page, 'En progreso'), ticket.id)).toBeVisible();
+    await card(page, ticket.id).locator('[data-part="move-trigger"]').click();
+    await card(page, ticket.id).locator(`[data-part="move-target"][data-status-id="${id('Resuelto')}"]`).click();
+
+    const error = page.locator(`[data-part="move-error"][data-for="${ticket.id}"]`);
+    await expect(error).toBeVisible();
+    await expect(error).not.toBeEmpty();
+    await expect(announcer(page)).toContainText(message('inbox.kanban.move.refused', { number: ticket.number, status: 'Resuelto', reason: '' }).trim());
+    await expect(card(column(page, 'En progreso'), ticket.id)).toBeVisible();
+    await expect(card(page, ticket.id)).not.toHaveAttribute('aria-busy', 'true');
+    await statusBecomes(world, ticket.id, id('En progreso'));
+  });
+
+  test('is not offered on the discarded list, even when the address or this browser ask for it', async ({ page }) => {
+    const { world } = await boardWorld();
+    await signIn(page, world.agent);
+    await openBoard(page); // this browser now prefers the board
+    await page.goto('/discarded?layout=kanban');
+    await expect(page.locator('[data-part="refresh"]')).toBeVisible(); // the list read its first page: the tools of the queue are all there
+    await expect(page.locator('[data-layout]')).toHaveCount(0);
+    await expect(columns(page)).toHaveCount(0);
+  });
+});
