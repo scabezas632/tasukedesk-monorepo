@@ -97,6 +97,37 @@ describe('the ticket list', () => {
   });
 });
 
+// ADR-0064 §5: the counts of the board's columns, with the filters of the list and no paging.
+describe('the counts of the columns of the board', () => {
+  const OTHER_STATUS = '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a13';
+
+  it('passes the filters and the statuses to GET /v1/tickets/status-counts as the agent, and returns the counts as they are', async () => {
+    const counts = { counts: [{ statusId: STATUS, count: 1000, capped: true }, { statusId: OTHER_STATUS, count: 0, capped: false }] };
+    const query = `productId=${PRODUCT}&assignee=me&priority=URGENT&statusIds=${STATUS}%2C${OTHER_STATUS}`;
+    api.stub('GET', `/v1/tickets/status-counts?${query}`, { status: 200, body: counts });
+    const response = await send(jar, `/api/tickets/status-counts?${query}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(counts);
+    expect(callTo('GET', `/v1/tickets/status-counts?${query}`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a query without a product, with paging, or with statuses that are not ids, before it reaches the API', async () => {
+    for (const query of [`statusIds=${STATUS}`, `productId=${PRODUCT}&sort=newest`, `productId=${PRODUCT}&cursor=c2`, `productId=${PRODUCT}&statusIds=open,closed`]) {
+      const response = await send(jar, `/api/tickets/status-counts?${query}`);
+      expect(response.status, query).toBe(422);
+      expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the problem of the API, so the panel can pick the words by its code', async () => {
+    api.stub('GET', `/v1/tickets/status-counts?productId=${PRODUCT}`, { status: 422, code: 'STATUS_CATEGORY_MISMATCH' });
+    const response = await send(jar, `/api/tickets/status-counts?productId=${PRODUCT}`);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'STATUS_CATEGORY_MISMATCH' } });
+  });
+});
+
 // ADR-0058 §3: a reply may carry «Esperar respuesta del cliente»; the API decides whether it applies (409 REPLY_MARK_NOT_APPLICABLE without an open escalation).
 describe('a reply to the customer', () => {
   const replies = `/api/tickets/${TICKET}/replies`;
