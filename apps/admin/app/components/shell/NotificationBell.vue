@@ -223,8 +223,13 @@ const textOf = (item: BellItem): string => {
   --color-focus: var(--color-action);
 }
 
+/* In the rail the list is wider than the rail, whose scrolling (`overflow-y`) clips whatever is positioned in it: the list is fixed instead, out of that clip, and opens beside the rail,
+   level with the bell at its top. The rail has no transform where the bell lives in it (only the phone's drawer does, and there the bell is in the top bar). */
 .bell :deep(.bell__panel--start) {
-  inset-inline: 0 auto;
+  position: fixed;
+  inset-block-start: var(--space-4);
+  inset-inline: calc(var(--rail-width) + var(--space-2)) auto;
+  margin-top: 0;
 }
 
 .bell :deep(.bell__panel--end) {

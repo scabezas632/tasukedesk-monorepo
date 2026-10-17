@@ -142,9 +142,12 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   min-height: 100vh;
 }
 
+/* The rail is a stacking context of its own (sticky), painted before the main column: it is lifted above the page (the layer of the shell's chrome, the top bar's on a phone),
+   so that what opens from it over the page (the bell's list) is not painted under the page's positioned content. */
 .shell__rail {
   position: sticky;
   top: 0;
+  z-index: 30;
   height: 100vh;
   overflow-y: auto;
 }
