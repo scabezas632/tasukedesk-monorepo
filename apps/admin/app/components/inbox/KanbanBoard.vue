@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanBoard } from '../../utils/kanban-board';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { View } from '../../utils/navigation';
+import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
 import { refusalMessageKey } from '../../utils/transitions';
 import type { MoveRefusal } from '../../utils/transitions';
 import UiState from '../ui/UiState.vue';
@@ -18,6 +19,7 @@ import KanbanMoveMenu from './KanbanMoveMenu.vue';
  * column's toggle, «Ver más» and retry to it.
  * A card moves by dragging it to a column or with its «Mover a…» (§4, §7): while a card is dragged, only the columns its own workflow version reaches are highlighted and take the
  * drop; the others do not. The move waits for the API (the card is busy), a refusal stays on the card in words, and the result is announced in a polite live region.
+ * A card dragged near the left or right edge of the columns scrolls them that way, faster the closer it is, so a column out of sight can be reached without letting go.
  */
 const props = defineProps<{ board: KanbanBoard<TicketListItem>; moves: KanbanMoves; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>();
 const { t, te } = useI18n();
@@ -83,6 +85,51 @@ const endDrag = (): void => {
   dragging.value = undefined;
 };
 
+/**
+ * The scroll of the columns under a card dragged near their edges. `dragover` reaches the columns from every column, a destination or not, and keeps coming while the pointer rests, so
+ * each one sets the speed (`edge-scroll`) and one animation frame at a time scrolls by it. It stops when the pointer leaves the edge or the columns, when the board cannot go further
+ * that way, when the drag ends (a drop, `dragend`, a card that left the lists) and when the board goes away.
+ */
+const columnsElement = useTemplateRef<HTMLElement>('columns');
+let edgeSpeed = 0;
+let edgeFrame: number | undefined;
+
+function stopEdgeScroll(): void {
+  edgeSpeed = 0;
+  if (edgeFrame !== undefined) cancelAnimationFrame(edgeFrame);
+  edgeFrame = undefined;
+}
+
+function edgeScrollStep(): void {
+  edgeFrame = undefined;
+  const element = columnsElement.value;
+  if (element === null || dragging.value === undefined || !canScrollToward(edgeSpeed, element)) {
+    edgeSpeed = 0;
+    return;
+  }
+  element.scrollLeft += edgeSpeed;
+  edgeFrame = requestAnimationFrame(edgeScrollStep);
+}
+
+function onColumnsDragOver(event: DragEvent): void {
+  const element = columnsElement.value;
+  if (element === null || dragging.value === undefined || event.dataTransfer?.types.includes(CARD_FORMAT) !== true) return stopEdgeScroll();
+  edgeSpeed = edgeScrollSpeed(event.clientX, element.getBoundingClientRect());
+  if (!canScrollToward(edgeSpeed, element)) stopEdgeScroll();
+  else edgeFrame ??= requestAnimationFrame(edgeScrollStep);
+}
+
+/** Leaving the columns stops the scroll; a `dragleave` that only moves between their own children does not. The next `dragover` over them starts it again. */
+function onColumnsDragLeave(event: DragEvent): void {
+  const inside = event.relatedTarget instanceof Node && columnsElement.value?.contains(event.relatedTarget) === true;
+  if (!inside) stopEdgeScroll();
+}
+
+watch(dragging, (item) => {
+  if (item === undefined) stopEdgeScroll();
+});
+onBeforeUnmount(stopEdgeScroll);
+
 const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
 const failureOf = (item: TicketListItem): string | undefined => {
   const failure = props.moves.state.failures[item.id];
@@ -125,9 +172,13 @@ const announcement = computed(() => {
     />
     <div
       v-else
+      ref="columns"
       class="kanban__columns"
+      :class="{ 'kanban__columns--dragging': dragging !== undefined }"
       role="group"
       :aria-label="t('inbox.kanban.label')"
+      @dragover="onColumnsDragOver"
+      @dragleave="onColumnsDragLeave"
     >
       <KanbanColumn
         v-for="column in board.columns.value"
@@ -208,6 +259,11 @@ const announcement = computed(() => {
 
 .kanban__columns > :deep(.column) {
   scroll-snap-align: start;
+}
+
+/* A drag scrolls the columns by itself near their edges: no snapping pulls them back between frames. */
+.kanban__columns--dragging {
+  scroll-snap-type: none;
 }
 
 /* While a card is dragged: the columns that take it are outlined, the others step back. */

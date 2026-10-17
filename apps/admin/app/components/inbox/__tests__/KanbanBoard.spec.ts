@@ -268,3 +268,118 @@ describe('a drag that ended out of sight', () => {
     expect(column(wrapper, 's-open').attributes('data-drop-target')).toBeUndefined();
   });
 });
+
+// A board wider than the screen scrolls sideways under a dragged card that nears one of its edges, so a card reaches a column out of sight.
+describe('scrolling the board while a card is dragged near its edges', () => {
+  /** The frames the board asked for, run one at a time by the test. */
+  let frames: Array<FrameRequestCallback | undefined> = [];
+  const runFrame = (): void => {
+    const pending = frames.map((callback, index) => [index, callback] as const).filter(([, callback]) => callback !== undefined);
+    frames = frames.map(() => undefined);
+    for (const [, callback] of pending) callback?.(0);
+  };
+  const pendingFrames = (): number => frames.filter((callback) => callback !== undefined).length;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    frames = [];
+  });
+
+  async function scrollingSetup() {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void (frames[id - 1] = undefined));
+    const context = await setup();
+    const columns = context.wrapper.get('.kanban__columns');
+    const element = columns.element as HTMLElement;
+    element.getBoundingClientRect = () => ({ left: 0, right: 800, top: 0, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    Object.defineProperty(element, 'scrollWidth', { configurable: true, value: 2000 });
+    Object.defineProperty(element, 'clientWidth', { configurable: true, value: 800 });
+    element.scrollLeft = 400;
+    return { ...context, columns, element };
+  }
+
+  /** A `dragover` with the pointer at `x` over the columns, as the browser sends it over any column, a destination or not. */
+  function dragOverAt(target: Pick<DOMWrapper<Element>, 'element'>, x: number): void {
+    const event = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clientX', { value: x });
+    Object.defineProperty(event, 'dataTransfer', { value: { dropEffect: 'none', types: [...dragData.keys()] } });
+    target.element.dispatchEvent(event);
+  }
+
+  it('scrolls forward near the right edge and back near the left one, faster the closer the pointer is', async () => {
+    const { wrapper, columns, element } = await scrollingSetup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(column(wrapper, 's-hold'), 790);
+    runFrame();
+    const near = element.scrollLeft - 400;
+    expect(near).toBeGreaterThan(0);
+    dragOverAt(columns, 760);
+    const before = element.scrollLeft;
+    runFrame();
+    expect(element.scrollLeft - before).toBeGreaterThan(0);
+    expect(element.scrollLeft - before).toBeLessThan(near);
+    dragOverAt(columns, 5);
+    const back = element.scrollLeft;
+    runFrame();
+    expect(element.scrollLeft).toBeLessThan(back);
+  });
+
+  it('stops when the pointer leaves the edge zone', async () => {
+    const { wrapper, columns, element } = await scrollingSetup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(columns, 790);
+    runFrame();
+    dragOverAt(columns, 400);
+    const at = element.scrollLeft;
+    runFrame();
+    expect(element.scrollLeft).toBe(at);
+    expect(pendingFrames()).toBe(0);
+  });
+
+  it('stops on the drop, on the end of the drag and when the board goes away', async () => {
+    const { wrapper, columns } = await scrollingSetup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(columns, 790);
+    drag(column(wrapper, 's-hold'), 'drop');
+    await flushPromises();
+    expect(pendingFrames()).toBe(0);
+
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(columns, 790);
+    drag(card(wrapper, 't1'), 'dragend');
+    await flushPromises();
+    expect(pendingFrames()).toBe(0);
+
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(columns, 790);
+    expect(pendingFrames()).toBe(1);
+    wrapper.unmount();
+    mounted.splice(mounted.indexOf(wrapper), 1);
+    expect(pendingFrames()).toBe(0);
+  });
+
+  it('does not scroll for a drag that is not one of its cards, such as a file', async () => {
+    const { columns, element } = await scrollingSetup();
+    dragData = new Map([['Files', '']]);
+    dragOverAt(columns, 790);
+    runFrame();
+    expect(element.scrollLeft).toBe(400);
+    expect(pendingFrames()).toBe(0);
+  });
+
+  it('stops at the end of the board', async () => {
+    const { wrapper, columns, element } = await scrollingSetup();
+    element.scrollLeft = 1200;
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragOverAt(columns, 790);
+    runFrame();
+    expect(element.scrollLeft).toBe(1200);
+    expect(pendingFrames()).toBe(0);
+  });
+});
