@@ -311,6 +311,11 @@ describe('tickets through the app: the list', () => {
       expect(((await counts(w.agent(w.sam), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), query).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(((await counts(w.agent(w.ada), `?productId=${w.productB}&statusIds=${statusNew}`).expect(200)).body as Counts).counts[0]?.count).toBe(0); // a product without a role
+      // The scope still ends at the product: an agent with a role only in product B, and a platform admin without a membership, list and count none of product A.
+      for (const outsider of [w.bob, w.root]) {
+        expect(((await counts(w.agent(outsider), query).expect(200)).body as Counts).counts).toEqual([{ statusId: statusNew, count: 0, capped: false }]);
+        expect(idsOf(await pageOf(w.agent(outsider), `?productId=${w.productA}&statusId=${statusNew}`))).toEqual([]);
+      }
     });
 
     it.each([
