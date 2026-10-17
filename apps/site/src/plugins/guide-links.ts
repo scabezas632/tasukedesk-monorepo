@@ -12,7 +12,9 @@ const EXTERNAL_OR_ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/)/i;
  */
 export function docsRelativePath(docsRoot: string, filePath: string): string | undefined {
   const relative = path.relative(docsRoot, filePath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) return undefined;
+  // `..` alone or followed by a separator leaves docsRoot; a name like `..notes.md` does not.
+  const leaves = relative === '..' || relative.startsWith(`..${path.sep}`);
+  if (leaves || path.isAbsolute(relative)) return undefined;
   return relative.split(path.sep).join('/');
 }
 

@@ -86,4 +86,9 @@ describe('docsRelativePath', () => {
     expect(docsRelativePath(DOCS_ROOT, path.resolve(DOCS_ROOT, '..', 'README.md'))).toBeUndefined();
     expect(docsRelativePath(DOCS_ROOT, path.resolve(DOCS_ROOT, '..'))).toBeUndefined();
   });
+
+  it('treats an entry whose name starts with .. as inside the docs root', () => {
+    expect(docsRelativePath(DOCS_ROOT, path.join(DOCS_ROOT, '..notes.md'))).toBe('..notes.md');
+    expect(docsRelativePath(DOCS_ROOT, path.join(DOCS_ROOT, '..drafts', 'a.md'))).toBe('..drafts/a.md');
+  });
 });
