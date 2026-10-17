@@ -66,7 +66,7 @@ const store = shallowRef<Store>();
 
 const board = shallowRef<KanbanBoard<TicketListItem>>();
 const moves = shallowRef<KanbanMoves>();
-/** The workflow versions the cards of the board live in: a published version never changes, so the page reads each once. */
+/** The workflow versions of the page: the board's cards and the open detail share them; a published version never changes, so the page reads each once. */
 const workflows = createWorkflowVersions((product, number) => api<WorkflowVersion>(workflowVersionUrl(product, number)));
 
 /**
@@ -435,6 +435,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :can-go-next="canGoNext"
       :show-back="!wide"
       :focus-escalations="route.hash === '#escalations'"
+      :workflows="workflows"
       @changed="refreshQueue()"
       @navigate="go"
       @back="closeTicket"

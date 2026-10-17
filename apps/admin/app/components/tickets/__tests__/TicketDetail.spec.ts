@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentMe } from '@tasuke/sdk';
+import type { AgentMe, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createTicketCache } from '../../../utils/ticket-cache';
+import { createWorkflowVersions } from '../../../utils/workflow-versions';
+import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import TicketDetail from '../TicketDetail.vue';
 import { NOW, lookup, ticket } from './fixtures';
@@ -59,8 +61,8 @@ function installApi(): void {
 const splitDialog = (wrapper: ReturnType<typeof mountDetail>): HTMLDialogElement => wrapper.get('[data-part="confirm-split"]').element.closest('dialog') as HTMLDialogElement;
 
 const admin: AgentMe = { ...me, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] };
-const mountDetail = (ticketId: string, agent: AgentMe = me) =>
-  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false }, attachTo: document.body });
+const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions) =>
+  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
 
 // The neighbouring ticket is prefetched (the page does it), so opening it shows at once, without the loading state that would unmount the parts of the previous ticket by itself.
 beforeEach(async () => {
@@ -469,6 +471,30 @@ describe('a ticket whose contact has a bounced address', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     expect(wrapper.find('[data-part="address-bounced"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// One loader of workflow versions per page: the board and the detail share it, so a version the board read is not read again when the detail opens a ticket.
+describe('the workflow version of the open ticket', () => {
+  const VERSION: WorkflowVersion = { id: 'w2', number: 2, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] };
+  const versionCalls = () => calls.filter((call) => call.url.includes('/workflow-versions/'));
+
+  it('is read through the loader the page gives it, and not asked for again when the page already read it', async () => {
+    const fetchVersion = vi.fn(() => Promise.resolve(VERSION));
+    const workflows = createWorkflowVersions(fetchVersion);
+    await workflows.load('p', 2);
+    const wrapper = mountDetail('tk1', me, workflows);
+    await flushPromises();
+    expect(fetchVersion).toHaveBeenCalledTimes(1);
+    expect(versionCalls()).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('is read by the detail itself when it is mounted without a loader', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(versionCalls()).toEqual([{ url: '/api/products/p/workflow-versions/2', method: 'GET' }]);
     wrapper.unmount();
   });
 });

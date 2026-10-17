@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive, ref } from 'vue';
+import { defineComponent, reactive, ref } from 'vue';
+import type { PropType } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import type { Directory } from '../../../utils/directory';
 import { LAYOUT_STORAGE_KEY } from '../../../utils/inbox-layout';
+import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import QueuePage from '../[[id]].vue';
 
 /**
@@ -213,6 +215,31 @@ describe('the layout of the inbox page', () => {
     expect(listCalls().slice(before.lists).map((call) => call.query.statusId).sort()).toEqual(['s-new', 's-open']);
     expect(countCalls().length).toBe(before.counts + 1);
     expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('UNO-1 se movió a Nuevo.');
+    wrapper.unmount();
+  });
+
+  // One loader of workflow versions per page: the detail reads the version of its ticket through the board's, so a version the board read is not read again.
+  it('gives the open detail the workflow versions the board already read, so the same version is read once', async () => {
+    route.query = { layout: 'kanban' };
+    route.params = { view: 'inbox', id: 'tk1' };
+    const workspace = (globalThis as unknown as { useWorkspace: () => Record<string, unknown> }).useWorkspace;
+    Object.assign(globalThis, { useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1' }) }) });
+    const received: Array<WorkflowVersions | undefined> = [];
+    // The detail itself is covered by its own spec; here it only reads the version of tk1 through what the page gives it, as its store does.
+    const TicketDetail = defineComponent({
+      name: 'TicketDetail',
+      props: { workflows: { type: Object as PropType<WorkflowVersions>, default: undefined } },
+      setup(props) {
+        received.push(props.workflows);
+        void props.workflows?.load('p', 1);
+        return () => null;
+      },
+    });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs: { TicketDetail, NuxtLink: true } } });
+    await flushPromises();
+    expect(received).toHaveLength(1);
+    expect(received[0]?.peek('p', 1)).toEqual(WORKFLOW);
+    expect(calls.filter((call) => call.url === '/api/products/p/workflow-versions/1')).toHaveLength(1);
     wrapper.unmount();
   });
 

@@ -9,6 +9,7 @@ import { capabilitiesOf, assignTargets as targetsOf } from '../../utils/ticket-c
 import { createTicketDetailStore } from '../../utils/ticket-detail-store';
 import { pushToast } from '../../utils/toasts';
 import { transitionsFrom } from '../../utils/transitions';
+import type { WorkflowVersions } from '../../utils/workflow-versions';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -29,8 +30,9 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 /**
  * The open ticket: header with its band, the actions, the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
+ * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
-const props = withDefaults(defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean }>(), { focusEscalations: false });
+const props = withDefaults(defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions }>(), { focusEscalations: false, workflows: undefined });
 const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: [] }>();
 const { t, te } = useI18n();
 const api = useApi();
@@ -103,6 +105,8 @@ const store = createTicketDetailStore({
   notify: (notice) =>
     pushToast(notice.kind === 'success' ? { kind: 'success', message: t(notice.key, notice.params ?? {}) } : { kind: 'error', message: t(problemMessageKey(notice.code, (key) => te(key))) }),
   onChanged: () => emit('changed'),
+  // Read once: the page creates its loader once, for as long as it lives.
+  ...(props.workflows === undefined ? {} : { workflows: props.workflows }),
 });
 watch(
   () => props.ticketId,
