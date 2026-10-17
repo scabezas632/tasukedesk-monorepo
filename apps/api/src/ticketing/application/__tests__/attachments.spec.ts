@@ -183,6 +183,26 @@ describe('attachments of messages (ADR-0049)', () => {
       expect(scheduler.pending()).toEqual([]);
     });
 
+    // ADR-0062 §7: the current assignee of another team of the product uploads and notes like the owner team, and never replies; it ends with the assignment.
+    it('lets the current assignee of another team upload and link to a note, never to a reply, and refuses them once the ticket is on somebody else', async () => {
+      const outsider = agent(SAM, 'AGENT', ['00000000-0000-7000-8000-0000000000b2']);
+      const assignTo = async (agentId: string): Promise<void> => {
+        const ticket = (await tickets.findById(ticketId)).unwrap();
+        expectOk(ticket.assign(agentId, StatusCategory.OPEN, contexts.create({ actor: ada })));
+        expectOk(await tickets.save(ticket));
+      };
+      expectErr(await upload(outsider, 'a.png', FILES.png), TicketNotFoundError);
+      await assignTo(SAM);
+      const forNote = await uploaded(outsider);
+      expectOk(await note(outsider, '', [forNote]));
+      expect(await stateOf(forNote)).toMatchObject({ state: AttachmentState.LINKED });
+      const forReply = await uploaded(outsider);
+      expectErr(await reply(outsider, 'see attached', [forReply]), TicketNotFoundError); // golden rule 1
+      expect(await stateOf(forReply)).toMatchObject({ state: AttachmentState.PENDING });
+      await assignTo(ADA);
+      expectErr(await upload(outsider, 'a.png', FILES.png), TicketNotFoundError);
+    });
+
     it('refuses a file over the per-file limit of the installation', async () => {
       limits = { ...AttachmentLimits.DEFAULTS, maxFileBytes: FILES.png.length - 1 };
       expect(expectErr(await upload(ada, 'a.png', FILES.png), AttachmentTooLargeError).scope).toBe('FILE');

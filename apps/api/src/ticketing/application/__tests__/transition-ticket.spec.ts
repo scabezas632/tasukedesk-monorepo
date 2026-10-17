@@ -148,6 +148,19 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       await unchanged();
     });
 
+    // ADR-0062 §7: the current assignee of another team of the product moves it like the owner team, under every condition; only while they have it.
+    it('lets the current assignee of another team of the product move it, and tells them the ticket does not exist once it is on somebody else', async () => {
+      const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
+      ticketId = await store({ assigneeId: GRACE });
+      expect(expectOk(await move(grace))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+      ticketId = await store({ assigneeId: ADA });
+      expectErr(await move(grace), TicketNotFoundError);
+      await unchanged();
+      ticketId = await store({ assigneeId: GRACE });
+      workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: { ...anyone, teamIds: [TEAM] } });
+      expectErr(await move(grace), TransitionNotAllowedError); // the conditions still hold: no team the transition names
+    });
+
     it('refuses the customer who owns the ticket: they know it exists, and the status is the help desk\'s to change', async () => {
       expectErr(await move(customer()), TransitionNotAllowedError);
       await unchanged();

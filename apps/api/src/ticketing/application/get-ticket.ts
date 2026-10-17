@@ -95,6 +95,8 @@ export interface AgentTicketView {
    * through an escalation): they change its topic, priority and assignee, and nothing else.
    */
   readonly productAccess?: true;
+  /** Present (true) only for the current assignee who works the ticket only as such (ADR-0062 §7), in place of `productAccess`: notes, attachments, transitions, splits. */
+  readonly assigneeAccess?: true;
   /**
    * ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. With the policy they kept
    * (ADR-0060 §8.6), for clocks that know it.
@@ -167,8 +169,11 @@ export class GetTicket {
     }
     const view = await this.agentView(ticket);
     const reader = viewer.unwrap();
-    if (reader === 'SPECIALIST') return Ok({ ...view, escalationAccess: true });
-    return Ok(reader === 'PRODUCT_AGENT' ? { ...view, productAccess: true } : view);
+    // ADR-0062 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
+    const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
+    if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true });
+    if (reader !== 'PRODUCT_AGENT') return Ok(view);
+    return Ok(assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true });
   }
 
   /**

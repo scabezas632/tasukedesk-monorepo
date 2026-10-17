@@ -44,6 +44,18 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Who WORKS the ticket (ADR-0062 §7): whoever `viewerOf` lets work it, or its CURRENT assignee with a role in its product, whatever their team, as `AGENT`. It is
+   * derived from the ticket's `assigneeId` on every request and never stored, so reassigning or unassigning takes it away at once. Only internal notes, attachments,
+   * transitions (under every workflow condition) and splits ask this; replying to the customer (golden rule 1), the subject, discards, the company link and
+   * escalations keep `viewerOf` and their own rules.
+   */
+  workerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
+    const viewer = this.viewerOf(actor, ticket);
+    if (viewer.isSome() || actor.type !== 'AGENT' || ticket.assigneeId === null || ticket.assigneeId !== actor.agentId) return viewer;
+    return this.isProductAgent(actor, ticket) ? Some('AGENT') : None;
+  }
+
+  /**
    * Who READS the ticket (ADR-0062 §1, keeping ADR-0055 §6): whoever `viewerOf` lets work it, as before; else a member of a team an escalation of the ticket passed
    * through (`escalatedTeamIds`: every leg, open or closed) with a role in its product, as `SPECIALIST`; else any other agent with a role in its product, as
    * `PRODUCT_AGENT`. Only reads and the three triage writes (topic, priority, assignee) ask this: every other write keeps `viewerOf`, so neither a specialist nor a
@@ -136,7 +148,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * "Cambiar estado" (docs/04, ADR-0017): an agent that sees the ticket makes the transitions its conditions allow. They all must hold:
+   * "Cambiar estado" (docs/04, ADR-0017, ADR-0062 §7): an agent that works the ticket (`workerOf`) makes the transitions its conditions allow. They all must hold:
    * at least the role asked for in the product (a role includes the ones below it), only the assignee, members of some of the
    * teams named. No role replaces a membership the transition asks for, and none of them skips a condition: a `SUPERVISOR` outside
    * the owner team sees the ticket but moves it only through a transition that does not name teams. The customer who owns the ticket
@@ -144,7 +156,7 @@ export class TicketAccessPolicy {
    */
   canTransition(actor: ActorRef, ticket: Ticket, conditions: TransitionConditions): boolean {
     if (actor.type !== 'AGENT') return false;
-    const viewer = this.viewerOf(actor, ticket);
+    const viewer = this.workerOf(actor, ticket); // ADR-0062 §7: the current assignee of another team moves it too, under the same conditions
     if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
     const { minimumRole } = conditions;
     if (minimumRole !== null && !roleIn(actor, ticket.productId as string).map((role) => hasAtLeast(role, minimumRole)).unwrapOr(false)) return false;

@@ -1,9 +1,12 @@
 import { ticketAssignmentSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
+import { FILES } from './support/files.js';
+import { expectOk } from './support/result.js';
+import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 
 /** Taking, assigning and unassigning a ticket through the real app (docs/04 "Tomar / asignar ticket", ADR-0017, ADR-0034 §7, ADR-0062). */
 describe('tickets through the app: assignment', () => {
@@ -97,6 +100,55 @@ describe('tickets through the app: assignment', () => {
     ];
     for (const res of refusals) expect([res.status, w.problem(res).code]).toEqual([404, 'TICKET_NOT_FOUND']); // every other write keeps viewerOf
     expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null, priority: 'HIGH', messageCount: 1 });
+  });
+
+  // ADR-0062 §7: the current assignee of another team works the ticket like its owner team (notes, attachments, transitions, split), never more, and only while assigned.
+  it('lets the current assignee of another team note, upload, transition and split, refuses them reply, subject and discard, and takes it all back on unassign', async () => {
+    const ticketId = await open();
+    await assign(ticketId, w.agent(w.ada), { agentId: w.grace }).expect(200);
+    const detail = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200)).body as { assigneeAccess?: boolean; messages: Array<{ id: string }> };
+    expect(detail).toMatchObject({ viewer: 'AGENT', assigneeAccess: true });
+    expect(detail).not.toHaveProperty('productAccess');
+    expect(JSON.stringify(detail)).not.toContain(SECRET_EMAIL);
+    const firstMessage = detail.messages[0]?.id as string;
+
+    const refusals = [
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.grace)).send({ body: 'Hello customer' }),
+      await w.as(w.http.put(`/v1/tickets/${ticketId}/subject`), w.agent(w.grace)).send({ subject: 'Rewritten' }),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.grace)).send({ reason: 'SPAM' }),
+    ];
+    for (const res of refusals) expect([res.status, w.problem(res).code]).toEqual([404, 'TICKET_NOT_FOUND']); // golden rule 1, ADR-0024, ADR-0039: viewerOf
+
+    const file = ((await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.grace)).attach('file', Buffer.from(FILES.png), { filename: 'captura.png', contentType: 'image/png' }).expect(201)).body as { id: string }).id;
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.grace)).send({ body: 'A note', attachmentIds: [file] }).expect(201)
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages/${firstMessage}/split`), w.agent(w.grace)).expect(201);
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const inProgress = catalog.statuses.find((s) => s.category === 'OPEN' && s.syncRole === 'REOPEN')?.id as string;
+    expect((await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.grace)).send({ statusId: inProgress }).expect(200)).body).toMatchObject({ statusCategory: 'OPEN' });
+    expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN', messageCount: 2 });
+    expect((await w.stored(ticketId))?.['subject']).not.toBe('Rewritten');
+
+    await assign(ticketId, w.agent(w.ada), { agentId: null }).expect(200);
+    const afterwards = [
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.grace)).send({ body: 'Another note' }),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.grace)).send({ statusId: UNKNOWN }),
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.grace)).attach('file', Buffer.from(FILES.png), { filename: 'captura.png', contentType: 'image/png' }),
+    ];
+    for (const res of afterwards) expect([res.status, w.problem(res).code]).toEqual([404, 'TICKET_NOT_FOUND']);
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200)).body).toMatchObject({ productAccess: true });
+    expect(await w.stored(ticketId)).toMatchObject({ messageCount: 2 });
+  });
+
+  // ADR-0062 §3, through the real AGENT_PRODUCT_ACCESS adapter of identity: a deactivated agent of the product is no assignee.
+  it('refuses to assign a deactivated agent of the product with ASSIGNEE_NOT_IN_PRODUCT, naming nobody', async () => {
+    const ticketId = await open();
+    await assign(ticketId, w.agent(w.ada), { agentId: w.sam }).expect(200);
+    await assign(ticketId, w.agent(w.ada), { agentId: null }).expect(200);
+    expectOk(await w.app.get(DeactivateAgent).execute({ actor: admin, agentId: w.sam }));
+    const res = await assign(ticketId, w.agent(w.ada), { agentId: w.sam }).expect(422);
+    expect(w.problem(res).code).toBe('ASSIGNEE_NOT_IN_PRODUCT');
+    expect(JSON.stringify(res.body)).not.toContain(w.sam);
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null });
   });
 
   it('tells a platform admin without a membership and an agent of another product that the ticket does not exist', async () => {

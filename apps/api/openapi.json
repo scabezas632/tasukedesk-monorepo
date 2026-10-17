@@ -427,6 +427,12 @@
       "AgentTicketView": {
         "additionalProperties": false,
         "properties": {
+          "assigneeAccess": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
           "assigneeId": {
             "format": "uuid",
             "nullable": true,

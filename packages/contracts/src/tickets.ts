@@ -308,6 +308,12 @@ export const agentTicketViewSchema = z
      * its topic, priority and assignee; every other write answers 404 to them, as to a specialist, and they never reply to the customer (golden rule 1).
      */
     productAccess: z.literal(true).optional(),
+    /**
+     * Present (true) only for the CURRENT assignee who works the ticket only by being its assignee (ADR-0062 §7: outside its owner team and below `SUPERVISOR`), in place of
+     * `productAccess`; a specialist keeps `escalationAccess` next to it. They add internal notes, upload attachments, transition (under every workflow condition) and split;
+     * replying to the customer (golden rule 1), the subject, discarding and linking a company still answer 404. It goes as soon as the ticket is on somebody else.
+     */
+    assigneeAccess: z.literal(true).optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(

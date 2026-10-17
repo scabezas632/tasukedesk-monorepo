@@ -399,6 +399,33 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(view).not.toHaveProperty('productAccess');
     });
 
+    // ADR-0062 §7: the current assignee works the ticket, so the panel offers them notes, attachments, transitions and splits; never the reply.
+    const assignTo = async (agentId: string): Promise<void> => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.assign(agentId, StatusCategory.OPEN, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) })));
+      expectOk(await tickets.save(ticket));
+    };
+
+    it('is marked with assigneeAccess instead of productAccess while they are its current assignee, and loses it with the assignment', async () => {
+      const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
+      await assignTo(GRACE);
+      const view = expectOk(await get.execute({ actor: grace, ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', assigneeAccess: true });
+      expect(view).not.toHaveProperty('productAccess');
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+      await assignTo(ADA);
+      const after = expectOk(await get.execute({ actor: grace, ticketId }));
+      expect(after).toMatchObject({ productAccess: true });
+      expect(after).not.toHaveProperty('assigneeAccess');
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('assigneeAccess'); // the owner team works it anyway
+    });
+
+    it('keeps escalationAccess next to assigneeAccess for a specialist who is the current assignee', async () => {
+      const reader = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, { teamsOf: () => Promise.resolve([SPECIALISTS]), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
+      await assignTo(GRACE);
+      expect(expectOk(await reader.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }))).toMatchObject({ escalationAccess: true, assigneeAccess: true });
+    });
+
     it.each<[string, ActorRef]>([
       ['an AGENT of the owner team', agent(ADA, 'AGENT', [TEAM])],
       ['a SUPERVISOR outside the owner team: they work every team of the product', agent(GRACE, 'SUPERVISOR', [])],

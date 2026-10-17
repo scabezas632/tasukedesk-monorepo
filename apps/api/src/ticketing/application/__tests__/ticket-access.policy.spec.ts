@@ -117,6 +117,48 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     }
   });
 
+  // ADR-0062 §7: the current assignee works the ticket like its owner team (notes, attachments, transitions, split), derived from the ticket, never stored.
+  describe('workerOf (viewerOf plus the current assignee with a role in the product, ADR-0062 §7)', () => {
+    it.each([
+      ['an AGENT of the owner team, whoever has the ticket', helpDeskAgent, GRACE, 'AGENT'],
+      ['a SUPERVISOR outside the owner team', supervisorOutside, null, 'AGENT'],
+      ['an AGENT of another team of the product who is the current assignee', specialist, GRACE, 'AGENT'],
+      ['an AGENT of another team of the product, the ticket on somebody else', specialist, ADA, undefined],
+      ['an AGENT of another team of the product, the ticket unassigned', specialist, null, undefined],
+      ['the assignee who lost their role in the product', agent(GRACE, null, [SPECIALISTS]), GRACE, undefined],
+      ['the assignee with a role in another product only', agent(GRACE, 'AGENT', [SPECIALISTS], { productId: OTHER_PRODUCT }), GRACE, undefined],
+      ['the contact who opened it', contact(CONTACT), GRACE, 'CONTACT'],
+      ['a service', service, GRACE, undefined],
+    ])('%s works it as %s', (_, actor, assigneeId, expected) => {
+      expect(policy.workerOf(actor, ticket({ assigneeId })).match({ Some: (worker) => worker, None: () => undefined })).toBe(expected);
+    });
+
+    it('lets the assignee of another team transition under every condition of the workflow, and loses it with the assignment', () => {
+      const open = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), open)).toBe(true);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, assigneeOnly: true })).toBe(true);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, minimumRole: 'SUPERVISOR' })).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: GRACE }), { ...open, teamIds: [TEAM] })).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: ADA }), open)).toBe(false);
+      expect(policy.canTransition(specialist, ticket({ assigneeId: null }), open)).toBe(false);
+    });
+
+    it('grants the assignee of another team no reply, subject, discard or company link', () => {
+      const assigned = ticket({ assigneeId: GRACE });
+      expect(policy.viewerOf(specialist, assigned).isNone()).toBe(true);
+      expect(policy.canReplyToCustomer(specialist, assigned)).toBe(false);
+      expect(policy.canChangeSubject(specialist, assigned)).toBe(false);
+      expect(policy.canDiscard(specialist, assigned)).toBe(false);
+      expect(policy.canLinkCustomerCompany(agent(GRACE, 'PRODUCT_ADMIN', []), ticket({ assigneeId: ADA }))).toBe(true); // the admin's own rule, untouched
+      expect(policy.canLinkCustomerCompany(specialist, assigned)).toBe(false);
+    });
+
+    it('is nobody for a ticket in triage', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null, assigneeId: GRACE });
+      expect(policy.workerOf(specialist, triage).isNone()).toBe(true);
+    });
+  });
+
   it('sees no ticket that has no product or no owner team yet (a ticket in triage: not built here), whoever asks', () => {
     const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
     for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, contact(CONTACT), tenantAdmin]) expect(policy.viewerOf(actor, triage).isNone()).toBe(true);

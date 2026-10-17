@@ -59,7 +59,7 @@ export class OpenAttachment {
     const loaded = await loadTicket(tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const direct = access.viewerOf(query.actor, ticket);
+    const direct = access.workerOf(query.actor, ticket); // ADR-0062 §7: its current assignee uploads too, so they preview their own pending upload
     const escalatedTeams = direct.isNone() && this.deps.escalatedTeams !== undefined ? await this.deps.escalatedTeams.teamsOf(ticket.id) : [];
     // A specialist of an escalated team reads like an agent (every message), but never somebody's pending upload: they have none of their own here.
     const viewer = direct.isSome() ? direct : access.readerOf(query.actor, ticket, escalatedTeams);
