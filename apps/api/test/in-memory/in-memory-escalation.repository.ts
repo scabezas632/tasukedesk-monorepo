@@ -81,6 +81,20 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     return Promise.resolve(ids.slice(0, limit));
   }
 
+  findIdsTakenBy(agentId: string, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(agentId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
+    const worked = (row: EscalationSnapshot): boolean => row.state === 'IN_PROGRESS' || row.state === 'AWAITING_INFORMATION';
+    const ids = this.rows
+      .values()
+      .filter((row) => (after === undefined || row.id > after) && worked(row) && row.legs.some((leg) => leg.takenBy === id))
+      .map((row) => row.id)
+      .sort()
+      .slice(0, limit);
+    return Promise.resolve(ids);
+  }
+
   findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(productId);
     const after = afterId === undefined ? undefined : canonicalUuid(afterId);

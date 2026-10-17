@@ -82,7 +82,7 @@ export type ThreadParentView =
 
 /** A reply in a thread, already cut to its audience: an external channel never gets a text, a name, a note or an assignment. */
 /** The steps of an escalation a ticket's thread tells (ADR-0055): a closed set, as the escalations events said them. */
-export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED'] as const;
+export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
 export type EscalationStep = (typeof ESCALATION_STEPS)[number];
 
 /** ADR-0056 §4: the help desk's buttons on a step of an escalation in the ticket's thread: a note, and an answer when the step asked for information. */

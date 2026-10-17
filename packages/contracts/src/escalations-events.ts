@@ -19,7 +19,7 @@ export const escalationsEventSchemas = {
   'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
   /** The team asked the help desk for information (`AWAITING_INFORMATION`): the level clock pauses. `requestId` names the question, never its text. */
   'escalations.information-requested': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level, requestId: id }),
-  /** The help desk answered the question (`IN_PROGRESS` again): the level clock runs again. */
+  /** The help desk answered the question (`IN_PROGRESS` again, or `PENDING` when it was released meanwhile, ADR-0065): the level clock runs again. */
   'escalations.information-provided': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, requestId: id }),
   /** The escalation moved to another team of the product (ADR-0004): a new leg, without a taker, with the level of that team. `redirectCount` is 1 or 2 (ADR-0055 §3). */
   'escalations.escalation-redirected': z.strictObject({ escalationId: id, productId: id, ticketIds, fromTeamId: id, teamId: id, level, redirectCount: z.number().int().min(1).max(2) }),
@@ -27,6 +27,11 @@ export const escalationsEventSchemas = {
   'escalations.escalation-resolved': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
   /** The escalation went back to the help desk (terminal), with a reason that stays in it. */
   'escalations.escalation-returned': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
+  /**
+   * ADR-0065 §2: the system released the current leg of a deactivated agent (`agentId`, who had it): back to the queue of the team, untaken (`PENDING`, or still
+   * `AWAITING_INFORMATION`). Same leg: no redirect.
+   */
+  'escalations.escalation-released': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
   /** Somebody added a note to the escalation (ADR-0056 §1): by id, never its text; with the tickets and the team of the current leg, whose threads mirror it. */
   'escalations.note-added': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, noteId: id }),
 } as const;

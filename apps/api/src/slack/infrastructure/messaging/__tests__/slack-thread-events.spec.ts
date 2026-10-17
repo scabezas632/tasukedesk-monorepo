@@ -62,6 +62,8 @@ describe('the Slack thread events', () => {
     ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_PROVIDED' }]],
     ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RESOLVED' }]],
     ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RETURNED' }]],
+    // ADR-0065 §2: a release by the system is told in the ticket's thread like any other step.
+    ['escalations.escalation-released', { ...ESCALATION, teamId: TEAM, level: 2, agentId: AGENT }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RELEASED' }]],
     // ADR-0056 §3: a note of the escalation is mirrored into the ticket's thread of the product channel and into the one of the team channel.
     [
       'escalations.note-added',

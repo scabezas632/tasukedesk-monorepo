@@ -337,6 +337,39 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
     });
   });
 
+  // ADR-0065 §2: the escalations a deactivated agent took that are still being worked (IN_PROGRESS or AWAITING_INFORMATION): what a release walks.
+  describe('the walk over what a deactivated agent took (ADR-0065)', () => {
+    it('finds the escalations an agent took in any leg that are IN_PROGRESS or AWAITING_INFORMATION, in id order after a cursor', async () => {
+      const OTHER = '00000000-0000-7000-8000-00000000a003';
+      const takenBy = (agentId: string, act: (escalation: Escalation) => void = () => undefined): Escalation => {
+        const escalation = anEscalation();
+        expectOk(escalation.take(ctxOf(agentId)));
+        act(escalation);
+        return escalation;
+      };
+      const working = takenBy(SPECIALIST);
+      const waiting = takenBy(SPECIALIST, (escalation) => expectOk(escalation.requestInformation('Which browser?', ctxOf(SPECIALIST))));
+      const takenAgainElsewhere = takenBy(SPECIALIST, (escalation) => {
+        expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
+        expectOk(escalation.take(ctxOf(OTHER)));
+      }); // an earlier leg of theirs: still answered, the use case checks the current leg
+      const redirected = takenBy(SPECIALIST, (escalation) => expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)))); // PENDING: nobody holds it
+      const resolved = takenBy(SPECIALIST, (escalation) => expectOk(escalation.resolve('Fixed', ctxOf(SPECIALIST))));
+      const someoneElses = takenBy(OTHER);
+      for (const escalation of [working, waiting, takenAgainElsewhere, redirected, resolved, someoneElses, anEscalation()]) await saved(escalation);
+      const ids = [working, waiting, takenAgainElsewhere].map((escalation) => escalation.id).sort();
+
+      expect(await world.repository.findIdsTakenBy(SPECIALIST, 10)).toEqual(ids);
+      expect(await world.repository.findIdsTakenBy(SPECIALIST, 2)).toEqual(ids.slice(0, 2));
+      expect(await world.repository.findIdsTakenBy(SPECIALIST, 10, ids[0])).toEqual(ids.slice(1));
+      expect(await world.repository.findIdsTakenBy(SPECIALIST.toUpperCase(), 10)).toEqual(ids);
+      expect(await world.repository.findIdsTakenBy(OTHER, 10)).toEqual([takenAgainElsewhere.id, someoneElses.id].sort());
+      expect(await world.repository.findIdsTakenBy('not-an-id', 10)).toEqual([]);
+      expect(await world.repository.findIdsTakenBy(SPECIALIST, 10, 'not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsTakenBy(SPECIALIST, 10))).toEqual([]);
+    });
+  });
+
   describe('the SLA switch walk (ADR-0058 §8)', () => {
     it('finds the open escalations of a product with clocks that do not follow the switch, in id order after a cursor', async () => {
       const withClocks = (act: (escalation: Escalation) => void = () => undefined): Escalation => {

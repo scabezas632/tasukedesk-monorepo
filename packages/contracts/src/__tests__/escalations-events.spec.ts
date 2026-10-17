@@ -19,6 +19,7 @@ const valid = {
   'escalations.escalation-resolved': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, noteId: REQUEST },
+  'escalations.escalation-released': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 

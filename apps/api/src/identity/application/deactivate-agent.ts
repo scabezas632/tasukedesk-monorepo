@@ -25,7 +25,8 @@ export type DeactivateAgentError =
 /**
  * Offboarding (ADR-0017): cuts Slack and token access at once. It also revokes every open panel session of the agent in the same unit of work, each with its own event
  * (ADR-0040): the access token it holds lives out its 15 minutes, but nothing refreshes it. What the agent held is let go afterwards, by its event
- * `identity.agent-deactivated` (ADR-0065): products takes it out of its teams and ticketing unassigns its tickets.
+ * `identity.agent-deactivated` (ADR-0065): products takes it out of its teams, ticketing unassigns its tickets and escalations releases
+ * the escalations it took.
  */
 export class DeactivateAgent {
   constructor(

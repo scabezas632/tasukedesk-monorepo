@@ -48,6 +48,7 @@ const COPY = {
       REDIRECTED: ':twisted_rightwards_arrows: Derivación redirigida a otro equipo',
       RESOLVED: ':white_check_mark: Derivación resuelta: la mesa de ayuda tiene algo que contarle al cliente',
       RETURNED: ':leftwards_arrow_with_hook: Derivación devuelta a la mesa de ayuda',
+      RELEASED: ':arrows_counterclockwise: La derivación volvió sin tomar a la cola del equipo especialista',
     },
   },
   en: {
@@ -91,6 +92,7 @@ const COPY = {
       REDIRECTED: ':twisted_rightwards_arrows: Escalation redirected to another team',
       RESOLVED: ':white_check_mark: Escalation resolved: the help desk has something to tell the customer',
       RETURNED: ':leftwards_arrow_with_hook: Escalation returned to the help desk',
+      RELEASED: ':arrows_counterclockwise: The escalation went back, untaken, to the specialist team queue',
     },
   },
 } as const;

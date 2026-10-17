@@ -18,7 +18,7 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER } from '../products/products.tokens.js';
 import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
 import { LevelSlaNotices } from './application/level-sla-notices.js';
 import { LevelSlaViews } from './application/level-sla-views.js';
@@ -27,6 +27,9 @@ import type { ProductPolicySlaReader } from '../products/application/ports/produ
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
 import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from './application/recompute-level-sla.js';
+import { RELEASE_DEACTIVATED_AGENT_TASKS, ReleaseDeactivatedAgentEscalations } from './application/release-deactivated-agent-escalations.js';
+import type { EscalationAgentAccess } from './application/ports/escalation-agent-access.js';
+import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
 import type { LevelSlaTermsDirectory } from './application/ports/level-sla-terms.directory.js';
 import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
 import {
@@ -83,6 +86,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(RetargetEscalationLevelSlaForCompany) private readonly retargetForCompany: RetargetEscalationLevelSlaForCompany,
     @Inject(RecomputeLevelSlaDueInstants) private readonly recompute: RecomputeLevelSlaDueInstants,
     @Inject(CheckLevelSlaNotice) private readonly checkNotice: CheckLevelSlaNotice,
+    @Inject(ReleaseDeactivatedAgentEscalations) private readonly releaseDeactivated: ReleaseDeactivatedAgentEscalations,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -95,6 +99,10 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
     this.tasks.register(new RecomputeLevelSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
+    // ADR-0065: what a deactivated agent took goes back to the queue of its team, in the background, per agent, by the system.
+    this.registry.register(new AgentDeactivatedWorkScheduler('escalations-deactivated-agent-release', RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler));
+    this.tasks.register(new DeactivatedAgentTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.releaseDeactivated, this.clock));
+    this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks.
     this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify));
   }
@@ -154,6 +162,12 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
       provide: RetargetEscalationLevelSlaForCompany,
       useFactory: (escalations: EscalationRepository, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new RetargetEscalationLevelSlaForCompany({ escalations, keeper, unitOfWork, contexts }),
       inject: [ESCALATION_REPOSITORY, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ReleaseDeactivatedAgentEscalations,
+      useFactory: (escalations: EscalationRepository, agents: EscalationAgentAccess, keeper: EscalationSlaKeeper, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new ReleaseDeactivatedAgentEscalations({ escalations, agents, keeper, unitOfWork, contexts, logger: new NestAppLogger(ReleaseDeactivatedAgentEscalations.name) }),
+      inject: [ESCALATION_REPOSITORY, AGENT_PRODUCT_ACCESS, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: RecomputeLevelSlaDueInstants,

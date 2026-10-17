@@ -137,6 +137,47 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(360) });
   });
 
+  // ADR-0065 §2: a release takes the taker away, never the take: the time to take stays met and the time to resolve goes on as it was.
+  describe('a release (ADR-0065)', () => {
+    const system = (): DomainContext => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } });
+
+    it('keeps the time to take met and the time to resolve running, and a new take changes neither', () => {
+      const escalation = withClocks();
+      advance(20);
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      advance(100);
+      expectOk(escalation.release(system()));
+      escalation.keepLevelSla(EVERY_MINUTE, system());
+      expect(escalation.levelSla?.take).toMatchObject({ state: SlaClockState.STOPPED, metAt: at(20), breachedAt: null });
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, dueAt: at(240) });
+      advance(30);
+      expectOk(escalation.take(ctxOf(HELPER)));
+      escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
+      expect(escalation.levelSla?.take).toMatchObject({ metAt: at(20) });
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, dueAt: at(240) });
+    });
+
+    it('keeps the time to resolve paused while the released escalation waits for information, and runs it again from the answer', () => {
+      const escalation = withClocks();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      advance(50);
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      advance(30);
+      expectOk(escalation.release(system()));
+      escalation.keepLevelSla(EVERY_MINUTE, system());
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.PAUSED, elapsedMinutes: 60, dueAt: null });
+      advance(90);
+      expectOk(escalation.provideInformation('ACME', helpDesk()));
+      escalation.keepLevelSla(EVERY_MINUTE, helpDesk());
+      expect(escalation.state).toBe('PENDING');
+      expect(escalation.levelSla?.take).toMatchObject({ metAt: at(10) });
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, elapsedMinutes: 60, since: at(180), dueAt: at(360) });
+    });
+  });
+
   describe('information waits are clamped to the end of the leg (B7)', () => {
     it.each<[string, LegPlace, Partial<SlaClockSnapshot>]>([
       [
