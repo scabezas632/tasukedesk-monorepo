@@ -9,7 +9,8 @@
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
     "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro check",
-    "lint": "ASTRO_TELEMETRY_DISABLED=1 astro sync && eslint ."
+    "lint": "ASTRO_TELEMETRY_DISABLED=1 astro sync && eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "catalog:",
@@ -21,6 +22,7 @@
     "@astrojs/check": "catalog:",
     "@types/node": "catalog:",
     "starlight-links-validator": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

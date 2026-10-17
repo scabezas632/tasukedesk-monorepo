@@ -6,11 +6,20 @@ import { guideByFile, guideRoute, type PublishedGuide } from '../guides';
 /** A link that leaves the document: a URL scheme (https:, mailto:), protocol-relative, or site-absolute. */
 const EXTERNAL_OR_ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/)/i;
 
-/** The published guide stored at `filePath`, if it is inside `docsRoot` (at any depth). */
-function guideAt(docsRoot: string, filePath: string): PublishedGuide | undefined {
+/**
+ * The path of `filePath` relative to `docsRoot`, with `/` separators, or `undefined` when the file is
+ * not inside `docsRoot` (at any depth).
+ */
+export function docsRelativePath(docsRoot: string, filePath: string): string | undefined {
   const relative = path.relative(docsRoot, filePath);
   if (relative.startsWith('..') || path.isAbsolute(relative)) return undefined;
-  return guideByFile(relative.split(path.sep).join('/'));
+  return relative.split(path.sep).join('/');
+}
+
+/** The published guide stored at `filePath`, if it is inside `docsRoot` (at any depth). */
+function guideAt(docsRoot: string, filePath: string): PublishedGuide | undefined {
+  const relative = docsRelativePath(docsRoot, filePath);
+  return relative === undefined ? undefined : guideByFile(relative);
 }
 
 export interface GuideLinksOptions {
