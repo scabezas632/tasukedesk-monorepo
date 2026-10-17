@@ -61,8 +61,8 @@ function installApi(): void {
 const splitDialog = (wrapper: ReturnType<typeof mountDetail>): HTMLDialogElement => wrapper.get('[data-part="confirm-split"]').element.closest('dialog') as HTMLDialogElement;
 
 const admin: AgentMe = { ...me, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] };
-const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions) =>
-  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
+const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions, showBack = false) =>
+  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
 
 // The neighbouring ticket is prefetched (the page does it), so opening it shows at once, without the loading state that would unmount the parts of the previous ticket by itself.
 beforeEach(async () => {
@@ -545,6 +545,39 @@ describe('a ticket worked by its assignee outside the owner team (ADR-0062 §7)'
     expect(wrapper.text()).toContain(es.tickets.actions.noMoves); // the fake workflow has no edges: the status block is there and says so
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('closing the ticket', () => {
+  it('has a close button, named «Cerrar», that leaves the ticket as Escape does, when the ticket sits beside the list', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const close = wrapper.get('[data-part="close-ticket"]');
+    expect(close.attributes('aria-label')).toBe(es.tickets.detail.close);
+    expect(wrapper.find('[data-part="back"]').exists()).toBe(false);
+    await close.trigger('click');
+    expect(wrapper.emitted('back')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is the back button on a narrow screen, where the ticket replaces the list: one way out, not two', async () => {
+    const wrapper = mountDetail('tk1', me, undefined, true);
+    await flushPromises();
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(false);
+    await wrapper.get('[data-part="back"]').trigger('click');
+    expect(wrapper.emitted('back')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is there while the ticket is still loading, and when it cannot be read', async () => {
+    failing = { ticket: 'tk1' };
+    cache = createTicketCache(async () => Promise.reject(new Error('down')), 60_000);
+    Object.assign(globalThis, { useTicketCache: () => cache });
+    const wrapper = mountDetail('tk1');
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(true);
+    await flushPromises();
+    expect(wrapper.find('[data-part="close-ticket"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

@@ -260,6 +260,7 @@
       "team": "Team",
       "assignee": "Assigned to",
       "back": "Back to the inbox",
+      "close": "Close",
       "previous": "Previous ticket",
       "next": "Next ticket",
       "loading": "Loading ticket…",

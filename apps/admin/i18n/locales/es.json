@@ -260,6 +260,7 @@
       "team": "Equipo",
       "assignee": "Asignado a",
       "back": "Volver a la bandeja",
+      "close": "Cerrar",
       "previous": "Ticket anterior",
       "next": "Ticket siguiente",
       "loading": "Cargando ticket…",

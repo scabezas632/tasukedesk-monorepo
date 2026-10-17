@@ -127,6 +127,17 @@ test.describe('the ticket', () => {
     await expect(detail(page)).toHaveCount(0);
   });
 
+  test('closes the ticket beside the list with its close button, as Escape does @critical', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+    await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toHaveCount(0);
+    await detail(page).getByRole('button', { name: message('tickets.detail.close'), exact: true }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(detail(page)).toHaveCount(0);
+    await expect(row(page, number)).toBeVisible();
+  });
+
   test('does not take j or k typed into a note for a move through the queue', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
@@ -352,6 +363,7 @@ test.describe('on a phone', () => {
       await open(page, first.number); // by triage the ticket that has waited longest leads the list
       await expect(row(page, first.number)).toBeHidden();
       await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toBeVisible();
+      await expect(detail(page).getByRole('button', { name: message('tickets.detail.close'), exact: true })).toHaveCount(0); // back is the one way out here
     });
 
     await test.step('a swipe to the left opens the next ticket, one to the right the previous one', async () => {

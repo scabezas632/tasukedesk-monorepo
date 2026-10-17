@@ -34,6 +34,7 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
 const props = withDefaults(defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions }>(), { focusEscalations: false, workflows: undefined });
+/** `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). */
 const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: [] }>();
 const { t, te } = useI18n();
 const api = useApi();
@@ -240,6 +241,20 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         <UiIcon
           name="chevron-down"
+          :size="18"
+        />
+      </UiButton>
+      <!-- Beside the list the ticket closes here, as with Escape; where it replaces the list the back button above is that same way out, so it is not offered twice. -->
+      <UiButton
+        v-if="!showBack"
+        variant="quiet"
+        data-part="close-ticket"
+        :aria-label="t('tickets.detail.close')"
+        :title="t('tickets.detail.close')"
+        @click="emit('back')"
+      >
+        <UiIcon
+          name="x"
           :size="18"
         />
       </UiButton>
