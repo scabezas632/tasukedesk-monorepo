@@ -4,7 +4,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import type { DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
+import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { customerSubjectOf } from '../domain/ticket.js';
 import type { Ticket, TicketSnapshot } from '../domain/ticket.js';
@@ -13,6 +13,7 @@ import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -72,7 +73,8 @@ export interface AgentTicketView {
   readonly priority: TicketPriority;
   readonly topicId: string | null;
   readonly source: TicketSource;
-  readonly contact: { readonly contactId: string; readonly displayName: string; readonly companyId: string | null };
+  /** `addressBounce`: present only while a reply to the contact's current address bounced (ADR-0061 §8), its date and code; never the address. */
+  readonly contact: { readonly contactId: string; readonly displayName: string; readonly companyId: string | null; readonly addressBounce?: ContactAddressBounce };
   readonly createdAt: Date;
   readonly lastMessageAt: Date;
   readonly messageCount: number;
@@ -116,6 +118,10 @@ export interface AgentReplyView {
   readonly signature: string | null;
   /** Since when the reply waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9); `null` while it does not wait. */
   readonly waitingForChannelSince: Date | null;
+  /** Why a reply that FAILED with `BOUNCED` bounced (ADR-0061 §6); `null` for any other. */
+  readonly bounceCode: BounceCode | null;
+  /** When the last report that the delivery of a SENT reply is delayed arrived (ADR-0061 §4); `null` without one. */
+  readonly deliveryDelayedAt: Date | null;
 }
 
 export type TicketView = CustomerTicketView | AgentTicketView;
@@ -140,6 +146,8 @@ export class GetTicket {
     private readonly escalatedTeams?: EscalatedTeamsReader,
     /** ADR-0058 §4: the SLA badge of the detail, for agents; without it, no view shows one. */
     private readonly sla?: TicketSlaReadout,
+    /** ADR-0061 §8: the bounced-address flag of the contact, for agents; without it, no view shows one. */
+    private readonly contacts?: Pick<ContactDirectory, 'addressBounceOf'>,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -206,6 +214,7 @@ export class GetTicket {
     const files = await this.filesOf(thread, 'AGENT');
     const readOnly = await this.readOnly(snapshot);
     const sla = await this.slaOf(snapshot.productId, snapshot.sla);
+    const addressBounce = await this.addressBounceOf(snapshot);
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -219,7 +228,7 @@ export class GetTicket {
       priority: snapshot.priority,
       topicId: snapshot.topicId,
       source: snapshot.source,
-      contact: { contactId: snapshot.contactId, displayName: snapshot.contact.displayName, companyId: snapshot.contact.companyId },
+      contact: { contactId: snapshot.contactId, displayName: snapshot.contact.displayName, companyId: snapshot.contact.companyId, ...(addressBounce === undefined ? {} : { addressBounce }) },
       createdAt: snapshot.createdAt,
       lastMessageAt: snapshot.lastMessageAt,
       messageCount: snapshot.messageCount,
@@ -237,12 +246,30 @@ export class GetTicket {
           author,
           body,
           createdAt,
-          reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince },
+          reply:
+            reply === null
+              ? null
+              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt },
           attachments: files(message),
           email: email === undefined || author.type !== 'CONTACT' ? null : { senderAuthenticated: email.senderAuthenticated, quoteStart: email.quoteStart, truncated: email.truncated, rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })) },
         };
       }),
     };
+  }
+
+  /**
+   * The contact's bounced-address flag (ADR-0061 §8), for the view only, like `readOnly`: the contacts context failing to answer never takes the ticket down. The
+   * flag is then left out (logged with the ticket id); it only warns, and never blocks a reply.
+   */
+  private async addressBounceOf(ticket: Pick<TicketSnapshot, 'id' | 'contactId'>): Promise<ContactAddressBounce | undefined> {
+    if (this.contacts === undefined) return undefined;
+    try {
+      const bounce = await this.contacts.addressBounceOf(ticket.contactId);
+      return bounce.isSome() ? bounce.unwrap() : undefined;
+    } catch {
+      this.logger?.warn('ticket_contact_bounce_unavailable', { ticketId: ticket.id });
+      return undefined;
+    }
   }
 
   /**

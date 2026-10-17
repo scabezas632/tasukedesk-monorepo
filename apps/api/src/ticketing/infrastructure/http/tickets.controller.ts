@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -22,7 +22,7 @@ import { LinkTicketCustomerToCompany } from '../../application/link-ticket-custo
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
-import type { TicketView } from '../../application/get-ticket.js';
+import type { AgentTicketView, TicketView } from '../../application/get-ticket.js';
 import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
@@ -51,6 +51,12 @@ const slaDetailToWire = (sla: TicketSlaDetailView | undefined) => {
   return { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution), ...policy } };
 };
 
+/** The requester of the agent's view, with the date of its bounced-address flag as ISO text (ADR-0061 §8). */
+const contactToWire = ({ addressBounce, ...contact }: AgentTicketView['contact']): WireAgentTicketView['contact'] => ({
+  ...contact,
+  ...(addressBounce === undefined ? {} : { addressBounce: { bouncedAt: iso(addressBounce.bouncedAt), code: addressBounce.code } }),
+});
+
 /**
  * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
  * so the shapes cannot drift apart without a test noticing (golden rules 2 and 7).
@@ -65,6 +71,7 @@ function toWire(view: TicketView): WireTicketView {
     ...slaDetailToWire(sla),
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),
+    contact: contactToWire(view.contact),
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
@@ -79,6 +86,7 @@ function toWire(view: TicketView): WireTicketView {
               sendAt: iso(m.reply.sendAt),
               sentAt: m.reply.sentAt === null ? null : iso(m.reply.sentAt),
               waitingForChannelSince: m.reply.waitingForChannelSince === null ? null : iso(m.reply.waitingForChannelSince),
+              deliveryDelayedAt: m.reply.deliveryDelayedAt === null ? null : iso(m.reply.deliveryDelayedAt),
             },
     })),
   };

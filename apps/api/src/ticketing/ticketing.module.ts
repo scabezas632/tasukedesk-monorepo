@@ -450,8 +450,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         channelCheck: CustomerChannelCheck,
         escalatedTeams: EscalatedTeamsReader,
         sla: TicketSlaReadout,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout],
+        contacts: ContactDirectory,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.

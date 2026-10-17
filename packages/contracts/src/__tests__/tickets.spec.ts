@@ -656,12 +656,37 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
 
   it('describes the delivery of a reply with closed sets', async () => {
     const { replyDeliverySchema } = await import('../index.js');
-    const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme', waitingForChannelSince: null };
+    const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme', waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null };
     expect(replyDeliverySchema.safeParse(delivery).success).toBe(true);
     expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'ATTACHMENTS_NOT_CLEARED' }).success).toBe(true); // ADR-0049 §5
     expect(replyDeliverySchema.safeParse({ ...delivery, sentAt: '2026-06-01T12:00:12.000Z', failureReason: 'BOUNCED' }).success).toBe(true); // ADR-0061 §4: a SENT reply that bounced
+  });
+
+  // ADR-0061 §4, §6: why a reply bounced is a code of a closed set, never the text of the report; a delay is an instant.
+  it('carries the bounce code of a bounced reply and when its delivery was last reported delayed', async () => {
+    const { replyDeliverySchema } = await import('../index.js');
+    const bounced = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: '2026-06-01T12:00:12.000Z', failureReason: 'BOUNCED', signature: null, waitingForChannelSince: null, bounceCode: 'MAILBOX_FULL', deliveryDelayedAt: null };
+    expect(replyDeliverySchema.parse(bounced)).toEqual(bounced);
+    expect(replyDeliverySchema.safeParse({ ...bounced, bounceCode: '552 5.2.2 mailbox full' }).success).toBe(false);
+    expect(replyDeliverySchema.safeParse({ ...bounced, bounceCode: undefined }).success).toBe(false);
+    expect(replyDeliverySchema.parse({ ...bounced, status: 'SENT', failureReason: null, bounceCode: null, deliveryDelayedAt: '2026-06-01T13:00:00.000Z' }).deliveryDelayedAt).toBe('2026-06-01T13:00:00.000Z');
+    expect(replyDeliverySchema.safeParse({ ...bounced, deliveryDelayedAt: 'yesterday' }).success).toBe(false);
+  });
+});
+
+// ADR-0061 §8: the detail says that the contact's address bounced, with the date and the code, and never the address (golden rule 7, ADR-0057).
+describe('the bounced-address flag of the ticket\'s contact', () => {
+  it('is optional, carries the date and the code, and strips anything else, an address included', async () => {
+    const { agentTicketViewSchema } = await import('../index.js');
+    const contact = { contactId: '00000000-0000-7000-8000-0000000000a1', displayName: 'Jane', companyId: null };
+    const shape = agentTicketViewSchema.shape.contact;
+    expect(shape.parse(contact)).toEqual(contact);
+    const addressBounce = { bouncedAt: '2026-06-01T12:00:00.000Z', code: 'UNKNOWN_RECIPIENT' };
+    expect(shape.parse({ ...contact, addressBounce: { ...addressBounce, email: 'jane@example.org' } })).toEqual({ ...contact, addressBounce });
+    expect(shape.safeParse({ ...contact, addressBounce: { ...addressBounce, code: '550 5.1.1' } }).success).toBe(false);
+    expect(shape.safeParse({ ...contact, addressBounce: null }).success).toBe(false);
   });
 });
 

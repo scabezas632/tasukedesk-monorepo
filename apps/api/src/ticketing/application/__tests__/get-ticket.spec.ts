@@ -8,7 +8,8 @@ import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-t
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { followUpPorts } from '../../../../test/support/follow-up-ports.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { Some } from '../../../shared/kernel/result.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -210,6 +211,65 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         author: { type: 'AGENT', id: ADA },
         reply: { status: 'FAILED', sendAt: clock.now(), sentAt: null, failureReason: 'RECIPIENT_REJECTED', signature: 'Ada · Acme' },
       });
+    });
+
+    // ADR-0061 §4: the agents read why a reply bounced (a code, never the report's text) and when its delivery was last reported delayed.
+    it('tells the agents the code of a bounced reply and when the delivery of a sent one was last reported delayed, and null for any other reply', async () => {
+      const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-delivery-report' } });
+      const reported = async (body: string, report: (reply: Message) => unknown): Promise<Message> => {
+        const stored = (await messages.findById((await replyIn('SENT', body)).id)).unwrap();
+        expect(report(stored)).toEqual({ applied: true });
+        expectOk(await messages.save(stored));
+        return stored;
+      };
+      const reportedAt = new Date('2026-06-01T13:00:00.000Z');
+      const bounced = await reported('Bounced', (reply) => reply.bounce({ code: 'MAILBOX_FULL', sendNumber: 1, contactId: JANE }, ctx));
+      const delayed = await reported('Delayed', (reply) => reply.noteDeliveryDelayed(reportedAt, 1));
+      const failed = await replyIn('FAILED', 'Rejected');
+
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const replyOf = (id: string) => (view.viewer === 'AGENT' ? view.messages.find((m) => m.id === id)?.reply : undefined);
+      expect(replyOf(bounced.id)).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'MAILBOX_FULL', deliveryDelayedAt: null });
+      expect(replyOf(delayed.id)).toMatchObject({ status: 'SENT', bounceCode: null, deliveryDelayedAt: reportedAt });
+      expect(replyOf(failed.id)).toMatchObject({ failureReason: 'RECIPIENT_REJECTED', bounceCode: null, deliveryDelayedAt: null });
+    });
+  });
+
+  // ADR-0061 §8: the panel warns that the contact's address bounced, with the date and the code, never the address (the agent does not see it, ADR-0057).
+  describe('the bounced-address flag of the contact', () => {
+    const bouncedAt = new Date('2026-05-31T08:00:00.000Z');
+    const flags = (flagged: ReadonlySet<string>) => ({
+      asked: [] as string[],
+      addressBounceOf(contactId: string) {
+        this.asked.push(contactId);
+        return Promise.resolve(flagged.has(contactId) ? Some({ bouncedAt, code: 'UNKNOWN_RECIPIENT' as const }) : None);
+      },
+    });
+    const readerWith = (bounces: { addressBounceOf: (contactId: string) => Promise<Option<{ bouncedAt: Date; code: 'UNKNOWN_RECIPIENT' }>> }, logger = new FakeAppLogger()) =>
+      new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, bounces);
+
+    it('shows the agents the date and the code of the flag of the ticket\'s contact, and never its address', async () => {
+      const bounces = flags(new Set([JANE]));
+      const view = expectOk(await readerWith(bounces).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.contact).toEqual({ contactId: JANE, displayName: 'Jane Doe', companyId: COMPANY, addressBounce: { bouncedAt, code: 'UNKNOWN_RECIPIENT' } });
+      expect(bounces.asked).toEqual([JANE]);
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+    });
+
+    it('leaves the flag out for a contact without one, and never asks for the customer\'s own view', async () => {
+      const bounces = flags(new Set());
+      const view = expectOk(await readerWith(bounces).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.contact).toEqual({ contactId: JANE, displayName: 'Jane Doe', companyId: COMPANY });
+      const flagged = flags(new Set([JANE]));
+      expect(JSON.stringify(expectOk(await readerWith(flagged).execute({ actor: customer(), ticketId })))).not.toContain('addressBounce');
+      expect(flagged.asked).toEqual([]);
+    });
+
+    it('still shows the ticket when the contacts context fails to answer: the flag is left out and the failure logged with the ticket id', async () => {
+      const logger = new FakeAppLogger();
+      const view = expectOk(await readerWith({ addressBounceOf: () => Promise.reject(new Error('contacts unavailable')) }, logger).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.contact).not.toHaveProperty('addressBounce');
+      expect(logger.warnings.at(-1)).toEqual({ event: 'ticket_contact_bounce_unavailable', fields: { ticketId } });
     });
   });
 

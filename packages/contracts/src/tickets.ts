@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bounceCodeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -128,10 +129,15 @@ export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
 /** Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. `BOUNCED`: it was SENT and its delivery report said it bounced (ADR-0061 §4). */
 export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY', 'BOUNCED']).meta({ id: 'ReplyFailureReason' });
 
+/** Why a reply bounced (ADR-0061 §6), from the class and subject of the report's `Status`: a closed set, never the report's text (it may carry the customer's address). */
+export const replyBounceCodeSchema = bounceCodeSchema.meta({ id: 'ReplyBounceCode' });
+
 /**
  * A reply as the agents read it: its delivery state, when it is (or was) due, when it was delivered, why it failed, and the product signature resolved when
  * it was written (ADR-0048 §8: what the panel shows is what leaves). The signature may name the agent: agents only, like the body. `waitingForChannelSince`:
- * since when a reply that is SENDING waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9), `null` while it does not wait.
+ * since when a reply that is SENDING waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9), `null` while it does not wait. `bounceCode`: why
+ * a reply that FAILED with `BOUNCED` bounced (ADR-0061 §6), `null` for any other. `deliveryDelayedAt`: when the last report that the delivery of a SENT reply is delayed
+ * arrived (ADR-0061 §4: it stays SENT), `null` without one; a resend clears both.
  */
 export const replyDeliverySchema = z
   .object({
@@ -141,6 +147,8 @@ export const replyDeliverySchema = z
     failureReason: replyFailureReasonSchema.nullable(),
     signature: z.string().nullable(),
     waitingForChannelSince: instant.nullable(),
+    bounceCode: replyBounceCodeSchema.nullable(),
+    deliveryDelayedAt: instant.nullable(),
   })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
@@ -264,7 +272,16 @@ export const agentTicketViewSchema = z
     priority,
     topicId: id.nullable(),
     source,
-    contact: z.object({ contactId: id, displayName: z.string(), companyId: id.nullable() }),
+    contact: z.object({
+      contactId: id,
+      displayName: z.string(),
+      companyId: id.nullable(),
+      /**
+       * ADR-0061 §8: present only while a reply to the contact's current address bounced: when, and why. Never the address (the agents do not see it, ADR-0057), and it
+       * never blocks a reply.
+       */
+      addressBounce: z.object({ bouncedAt: instant, code: replyBounceCodeSchema }).meta({ id: 'ContactAddressBounce' }).optional(),
+    }),
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),

@@ -133,6 +133,12 @@ describe('email through the app: replies', () => {
     expect((contact?.['pii'] as { bouncedEmail?: string }).bouncedEmail).toBe('jane@example.org');
     const flagged = await w.connection.collection('outbox').find({ type: 'contacts.contact-address-bounced' }).toArray();
     expect(flagged.map((event) => (event['payload'] as { reason: string }).reason)).toEqual(['UNKNOWN_RECIPIENT']);
+    // The detail shows both to the panel: the reply's code and the contact's flag with its date, never the address.
+    const detail = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200);
+    const body = detail.body as { contact: { addressBounce?: unknown }; messages: Array<{ id: string; reply: unknown }> };
+    expect(body.messages.find((m) => m.id === replyId)?.reply).toMatchObject({ status: 'FAILED', failureReason: 'BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT', deliveryDelayedAt: null });
+    expect(body.contact.addressBounce).toEqual({ bouncedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, code: 'UNKNOWN_RECIPIENT' });
+    expect(detail.text).not.toContain('jane@example.org');
   });
 
   it('waits without spending attempts while the mailbox is disconnected, and says the mailbox needs connecting', async () => {

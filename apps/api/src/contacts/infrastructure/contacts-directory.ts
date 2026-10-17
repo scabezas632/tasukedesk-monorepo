@@ -4,7 +4,7 @@ import type { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../ticketing/application/ports/contact.directory.js';
+import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../ticketing/application/ports/contact.directory.js';
 import { InvalidTicketDataError, RequesterConflictError } from '../../ticketing/domain/ticketing.errors.js';
 import type { TicketContactSnapshot } from '../../ticketing/domain/ticket.js';
 import type { ResolveContact } from '../application/resolve-contact.js';
@@ -49,5 +49,13 @@ export class ContactsDirectory implements ContactDirectory {
     if (found.isNone()) return None;
     const { displayName, email, companyId } = found.unwrap().toSnapshot();
     return Some({ displayName, email, companyId });
+  }
+
+  /** ADR-0061 §8: the date and the code of the flag, never the address it flagged (that stays in this context, under `pii`). */
+  async addressBounceOf(contactId: string): Promise<Option<ContactAddressBounce>> {
+    const id = canonicalUuid(contactId);
+    if (id === undefined) return None;
+    const flag = (await this.contacts.findById(id)).map((contact) => contact.bouncedAddress).unwrapOr(null);
+    return flag === null ? None : Some({ bouncedAt: new Date(flag.at), code: flag.code });
   }
 }

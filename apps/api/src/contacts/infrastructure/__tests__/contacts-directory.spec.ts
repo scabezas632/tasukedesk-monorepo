@@ -120,4 +120,25 @@ describe('ContactsDirectory', () => {
       expect((await directory.snapshotOf('jane')).isNone()).toBe(true);
     });
   });
+
+  describe('addressBounceOf (what the ticket detail shows of a bounced address, ADR-0061 §8)', () => {
+    const at = new Date('2026-10-16T09:30:00.000Z');
+
+    it('answers the date and the code of the flag, and never the address it flagged', async () => {
+      const contact = expectOk(Contact.create({ email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null }, seed));
+      expect(contact.flagBouncedAddress({ email: 'jane@acme.example.com', code: 'MAILBOX_FULL', at }, seed)).toEqual({ flagged: true });
+      expectOk(await contacts.save(contact));
+      const bounce = (await directory.addressBounceOf(contact.id.toUpperCase())).unwrap();
+      expect(bounce).toEqual({ bouncedAt: at, code: 'MAILBOX_FULL' });
+      expect(JSON.stringify(bounce)).not.toContain('jane@acme.example.com');
+    });
+
+    it('answers None for a contact without a flag, an unknown contact and an id that is not one', async () => {
+      const contact = expectOk(Contact.create({ email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null }, seed));
+      expectOk(await contacts.save(contact));
+      expect((await directory.addressBounceOf(contact.id)).isNone()).toBe(true);
+      expect((await directory.addressBounceOf(GHOST)).isNone()).toBe(true);
+      expect((await directory.addressBounceOf('jane')).isNone()).toBe(true);
+    });
+  });
 });

@@ -6,7 +6,7 @@ import type { AgentDirectory } from '../../src/ticketing/application/ports/agent
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
 import type { ReplySettings } from '../../src/shared/kernel/reply-settings.js';
-import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
+import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
@@ -317,6 +317,14 @@ export class FakeContactDirectory implements ContactDirectory {
   snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
     const contact = this.byId.get(contactId);
     return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
+  }
+
+  /** The bounced-address flags, set by the test (ADR-0061 §8). */
+  readonly bounces = new Map<string, ContactAddressBounce>();
+
+  addressBounceOf(contactId: string): Promise<Option<ContactAddressBounce>> {
+    const bounce = this.bounces.get(contactId);
+    return Promise.resolve(bounce === undefined ? None : Some(bounce));
   }
 }
 
