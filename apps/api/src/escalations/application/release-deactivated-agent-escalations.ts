@@ -71,10 +71,12 @@ export class ReleaseDeactivatedAgentEscalations implements DeactivatedAgentWorkR
         const found = await this.deps.escalations.findById(escalationId);
         if (found.isNone()) return Ok(false);
         const escalation = found.unwrap();
-        if (escalation.takerId !== command.agentId) return Ok(false); // the current leg is not theirs (any more)
+        // Decided before any side effect: a pass-by writes nothing (no clock, no notice task), as the unit of work commits it.
+        if (escalation.takerId !== command.agentId || !escalation.isReleasable) return Ok(false); // the current leg is not theirs (any more), or closed since the read
         if ((await this.deps.agents.roleIn(command.agentId, escalation.productId)).isSome()) return Ok(false); // entitled to it again
         await this.deps.keeper.follow(escalation, ctx); // the time to take is met at the take before the taker goes
-        if (escalation.release(ctx).isErr()) return Ok(false); // nobody holds it, or closed since the read
+        const done = escalation.release(ctx);
+        if (done.isErr()) throw done.unwrapErr(); // releasable as checked, by the system: a bug of ours (the throw rolls the unit of work back)
         await this.deps.keeper.follow(escalation, ctx);
         const saved = await this.deps.escalations.save(escalation);
         return saved.isOk() ? Ok(true) : Err(saved.unwrapErr());

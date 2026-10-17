@@ -30,6 +30,9 @@ export type EscalationState = (typeof EscalationState)[keyof typeof EscalationSt
 export const ESCALATION_STATES: readonly EscalationState[] = Object.freeze(Object.values(EscalationState));
 export const OPEN_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.PENDING, EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
 
+/** The states being worked, from which the system lets go of a taker (ADR-0065 §2). */
+const RELEASABLE_STATES: readonly EscalationState[] = Object.freeze([EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
+
 /** The terminal states (ADR-0055 §5): what «Derivé yo» lists as closed (ADR-0062 §2). */
 export const CLOSED_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.RESOLVED, EscalationState.RETURNED]);
 export const isEscalationState = (value: string): value is EscalationState => (ESCALATION_STATES as readonly string[]).includes(value);
@@ -293,6 +296,11 @@ export class Escalation extends AggregateRoot<string> {
     return this.currentLeg().takenBy;
   }
 
+  /** ADR-0065 §2: whether `release` lets go of a taker now: someone holds the current leg and it is still being worked (`IN_PROGRESS`, `AWAITING_INFORMATION`). */
+  get isReleasable(): boolean {
+    return this.takerId !== null && RELEASABLE_STATES.includes(this.data.state);
+  }
+
   get redirectCount(): number {
     return this.data.legs.length - 1;
   }
@@ -323,9 +331,7 @@ export class Escalation extends AggregateRoot<string> {
   release(ctx: DomainContext): Result<void, InvalidEscalationDataError | EscalationTransitionNotAllowedError> {
     if (ctx.actor.type !== 'SYSTEM') return invalid('actor');
     const agentId = this.takerId;
-    const allowed = this.allowedFrom([EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
-    if (allowed.isErr()) return allowed;
-    if (agentId === null) return Err(new EscalationTransitionNotAllowedError(this.data.state)); // released already
+    if (agentId === null || !this.isReleasable) return Err(new EscalationTransitionNotAllowedError(this.data.state)); // nobody holds it, or closed
     this.replaceCurrentLeg({ ...this.currentLeg(), takenBy: null, takenAt: null });
     if (this.data.state === EscalationState.IN_PROGRESS) this.data = { ...this.data, state: EscalationState.PENDING };
     this.emit(ESCALATION_RELEASED, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, agentId }, ctx);

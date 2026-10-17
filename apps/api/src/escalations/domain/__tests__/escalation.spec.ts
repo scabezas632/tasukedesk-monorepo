@@ -254,6 +254,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       const returned = anEscalation();
       expectOk(returned.returnToHelpDesk('Not ours', specialist()));
       for (const [escalation, state] of [[anEscalation(), 'PENDING'], [released, 'PENDING'], [quiet(resolved), 'RESOLVED'], [quiet(returned), 'RETURNED']] as const) {
+        expect(escalation.isReleasable).toBe(false);
         expect(expectErr(escalation.release(system()), EscalationTransitionNotAllowedError).state).toBe(state);
         expect(types(escalation)).toEqual([]);
       }
@@ -261,7 +262,15 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expectOk(waitingReleased.requestInformation('Which browser?', specialist()));
       expectOk(waitingReleased.release(system()));
       quiet(waitingReleased);
+      expect(waitingReleased.isReleasable).toBe(false);
       expect(expectErr(waitingReleased.release(system()), EscalationTransitionNotAllowedError).state).toBe('AWAITING_INFORMATION');
+    });
+
+    it('is releasable while someone holds it and it is being worked (IN_PROGRESS or AWAITING_INFORMATION)', () => {
+      const working = taken();
+      const waiting = taken();
+      expectOk(waiting.requestInformation('Which browser?', specialist()));
+      expect([working.isReleasable, waiting.isReleasable]).toEqual([true, true]);
     });
 
     it('is the system\'s alone: an agent never releases', () => {

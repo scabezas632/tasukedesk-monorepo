@@ -40,6 +40,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
   let agents: FakeProductAgentDirectory;
   let keeper: EscalationSlaKeeper;
   let logger: FakeAppLogger;
+  let scheduler: InMemoryScheduler;
 
   const agentCtx = (agentId: string): DomainContext =>
     contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
@@ -57,7 +58,8 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     const digests = new FakeEscalationTicketDigests();
     digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'NORMAL' });
     logger = new FakeAppLogger();
-    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) });
   });
 
   /** An escalation with its level clocks, after `act`, kept as a use case keeps it. */
@@ -125,6 +127,37 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     const id = await anEscalation(takenBy(AGENT));
     agents.add(PRODUCT, AGENT, 'AGENT');
     expect(await make().execute(command)).toEqual({ released: 0, complete: true });
+    expect((await stored(id)).takerId).toBe(AGENT);
+  });
+
+  it('passes by, with no side effect, an escalation the agent still names that was closed after the page was read', async () => {
+    const id = await anEscalation(takenBy(AGENT));
+    const read = escalations.findIdsTakenBy.bind(escalations);
+    let follows = 0;
+    let tasks: unknown;
+    escalations.findIdsTakenBy = async (agentId, limit, after) => {
+      const ids = await read(agentId, limit, after);
+      const escalation = (await escalations.findById(id)).unwrap();
+      if (escalation.state !== EscalationState.IN_PROGRESS) return ids;
+      expectOk(escalation.resolve('Fixed', agentCtx(AGENT))); // the taker resolves it in between: RESOLVED, still naming them
+      await keeper.follow(escalation, agentCtx(AGENT));
+      expectOk(await escalations.save(escalation));
+      escalations.outbox.length = 0;
+      tasks = structuredClone(scheduler.tasks);
+      const follow = keeper.follow.bind(keeper);
+      keeper.follow = (...args) => {
+        follows += 1;
+        return follow(...args);
+      };
+      return ids;
+    };
+
+    expect(await make().execute(command)).toEqual({ released: 0, complete: true });
+
+    expect(follows).toBe(0);
+    expect(scheduler.tasks).toEqual(tasks);
+    expect(escalations.outbox).toEqual([]);
+    expect((await stored(id)).state).toBe(EscalationState.RESOLVED);
     expect((await stored(id)).takerId).toBe(AGENT);
   });
 
