@@ -73,6 +73,10 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
       await expect(column(page, 'Resuelto').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'true');
       await expect(column(page, 'Resuelto').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
       await expect(column(page, 'Cerrado').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
+      // Collapsed again it is no longer counted (ADR-0064 §3), so the count it had would go stale: it is gone.
+      await column(page, 'Resuelto').locator('[data-part="toggle"]').click();
+      await expect(column(page, 'Resuelto').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(column(page, 'Resuelto').locator('[data-part="count"]')).toHaveCount(0);
     });
 
     await test.step('the board survives a reload, and the inbox opens on it without the address saying so', async () => {

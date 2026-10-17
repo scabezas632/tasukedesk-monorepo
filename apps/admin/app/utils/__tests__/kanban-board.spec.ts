@@ -11,10 +11,10 @@ const STATUSES: Status[] = [status('new', 'NEW'), status('open', 'OPEN'), status
 const page = (ids: string[], nextCursor: string | null = null) => ({ items: ids.map((id) => ({ id })), nextCursor });
 const count = (statusId: string, value: number, capped = false) => ({ statusId, count: value, capped });
 
-function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>>; category?: Status['category'] } = {}) {
+function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>>; category?: Status['category']; statuses?: Status[] } = {}) {
   const fetchPage = vi.fn((statusId: string, cursor?: string) => Promise.resolve(options.pages?.[`${statusId}${cursor === undefined ? '' : `@${cursor}`}`] ?? page([])));
   const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve((options.counts ?? []).filter((entry) => statusIds.includes(entry.statusId))));
-  const board = createKanbanBoard<Card>({ statuses: () => STATUSES, category: options.category, fetchPage, fetchCounts });
+  const board = createKanbanBoard<Card>({ statuses: () => options.statuses ?? STATUSES, category: options.category, fetchPage, fetchCounts });
   return { board, fetchPage, fetchCounts };
 }
 const shown = (board: ReturnType<typeof setup>['board']) => board.columns.value.map((column) => column.status.id);
@@ -54,6 +54,25 @@ describe('the kanban board', () => {
     expect(board.columns.value.find((column) => column.status.id === 'solved')).toMatchObject({ collapsed: false, count: { count: 1500, capped: true } });
     await board.toggle('solved');
     expect(board.columns.value.find((column) => column.status.id === 'solved')?.collapsed).toBe(true);
+  });
+
+  it('shows the count of a collapsed archived column, which every count request includes', async () => {
+    const statuses = [...STATUSES, status('solved-old', 'SOLVED', true)];
+    const { board, fetchPage, fetchCounts } = setup({ statuses, counts: [count('solved-old', 1000, true)] });
+    await board.start();
+    expect(fetchCounts).toHaveBeenCalledWith(['new', 'open', 'old', 'solved-old']);
+    expect(board.columns.value.find((column) => column.status.id === 'solved-old')).toMatchObject({ collapsed: true, count: { count: 1000, capped: true } });
+    expect(fetchPage).not.toHaveBeenCalledWith('solved-old', undefined);
+  });
+
+  it('hides the count of an active column collapsed again, and stops counting it', async () => {
+    const { board, fetchCounts } = setup({ counts: [count('solved', 7)] });
+    await board.start();
+    await board.toggle('solved');
+    await board.toggle('solved');
+    expect(board.columns.value.find((column) => column.status.id === 'solved')).toMatchObject({ collapsed: true, count: undefined });
+    await board.refresh();
+    expect(fetchCounts).toHaveBeenLastCalledWith(['new', 'open', 'old']);
   });
 
   it('adds the next page of one column with its own cursor', async () => {

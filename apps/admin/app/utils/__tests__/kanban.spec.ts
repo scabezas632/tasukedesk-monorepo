@@ -54,6 +54,21 @@ describe('the columns of the board', () => {
     expect(columns.find((column) => column.status.id === 'closed')?.count).toBeUndefined();
     expect(columns.find((column) => column.status.id === 'new')?.count).toBeUndefined();
   });
+
+  // ADR-0064 §3: an archived status is always counted, so its count is fresh even while its column is collapsed.
+  it('carries the count of a collapsed archived column, which the board always counts', () => {
+    const counts = { 'solved-old': { statusId: 'solved-old', count: 1000, capped: true }, 'open-old': { statusId: 'open-old', count: 2, capped: false } };
+    const columns = boardColumns(STATUSES, { counts, open: { 'open-old': false } });
+    expect(columns.find((column) => column.status.id === 'solved-old')).toMatchObject({ collapsed: true, count: { count: 1000, capped: true } });
+    expect(columns.find((column) => column.status.id === 'open-old')).toMatchObject({ collapsed: true, count: { count: 2, capped: false } });
+  });
+
+  it('drops the count kept from an earlier opening once an active column is collapsed again, since it is no longer counted', () => {
+    const counts = { 'open-a': { statusId: 'open-a', count: 4, capped: false }, solved: { statusId: 'solved', count: 9, capped: false } };
+    const columns = boardColumns(STATUSES, { counts, open: { 'open-a': false, solved: false } });
+    expect(columns.find((column) => column.status.id === 'open-a')).toMatchObject({ collapsed: true, count: undefined });
+    expect(columns.find((column) => column.status.id === 'solved')).toMatchObject({ collapsed: true, count: undefined });
+  });
 });
 
 // ADR-0064 §3: a collapsed column is not counted until it is opened; the archived ones are counted to know whether they have a column.

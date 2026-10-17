@@ -110,6 +110,12 @@ describe('a column of the kanban board', () => {
     expect(wrapper.emitted('toggle')).toHaveLength(1);
   });
 
+  it('collapsed, still shows the count the board holds for it, and «1000+» when the API stopped counting', () => {
+    const wrapper = mountColumn({ column: column({ collapsed: true, count: { count: 1000, capped: true } }), list: undefined });
+    expect(wrapper.get('[data-part="count"]').text()).toContain('1000+');
+    expect(wrapper.find('ol').exists()).toBe(false);
+  });
+
   it('open, has a button that collapses it', () => {
     const toggle = mountColumn().get('[data-part="toggle"]');
     expect(toggle.attributes('aria-expanded')).toBe('true');
