@@ -3,7 +3,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import { defineConfig, passthroughImageService } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
-import { GUIDES_SECTION } from './src/guides';
+import { guidesSidebar } from './src/guides';
 import { guideLinks } from './src/plugins/guide-links';
 
 const docsDir = fileURLToPath(new URL('../../docs/', import.meta.url));
@@ -32,7 +32,7 @@ export default defineConfig({
       locales: {
         root: { label: 'Español', lang: 'es' },
       },
-      sidebar: [{ label: 'Guías', items: [{ autogenerate: { directory: GUIDES_SECTION } }] }],
+      sidebar: [{ label: 'Guías', items: guidesSidebar() }],
       // Starlight's Markdown transforms (heading ids and anchor links, asides) only run on the docs
       // collection directory unless the guides' real directory is listed here.
       markdown: { processedDirs: [docsDir] },

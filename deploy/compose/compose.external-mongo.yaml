@@ -1,5 +1,6 @@
 # Optional override: the API uses an external MongoDB (Atlas or a replica set of the company's own) instead of the
-# bundled `mongo` service (docs/13-instalacion.md, "MongoDB externo"). `scripts/install.sh` sets it up; by hand, in `.env`:
+# bundled `mongo` service (docs/13-instalacion/03-configuracion.md, "MongoDB externo").
+# `scripts/install.sh` sets it up; by hand, in `.env`:
 #
 #   COMPOSE_FILE=compose.yaml:compose.external-mongo.yaml
 #   MONGODB_URI='mongodb+srv://<user>:<password>@<cluster>/<database>?retryWrites=true&w=majority&appName=tasuke-desk'

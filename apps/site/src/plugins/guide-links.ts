@@ -1,10 +1,17 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineMdastPlugin, type MdastPluginEntry } from 'satteri';
-import { guideByFile, guideRoute } from '../guides';
+import { guideByFile, guideRoute, type PublishedGuide } from '../guides';
 
 /** A link that leaves the document: a URL scheme (https:, mailto:), protocol-relative, or site-absolute. */
 const EXTERNAL_OR_ABSOLUTE = /^(?:[a-z][a-z\d+.-]*:|\/)/i;
+
+/** The published guide stored at `filePath`, if it is inside `docsRoot` (at any depth). */
+function guideAt(docsRoot: string, filePath: string): PublishedGuide | undefined {
+  const relative = path.relative(docsRoot, filePath);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) return undefined;
+  return guideByFile(relative.split(path.sep).join('/'));
+}
 
 export interface GuideLinksOptions {
   /** Absolute path of the repository's docs/ directory. */
@@ -15,7 +22,8 @@ export interface GuideLinksOptions {
  * Markdown (Sätteri mdast) plugin for the guides read from the repository's docs/ directory.
  *
  * The guides are written to be read on GitHub too, so they link to each other, to ADRs and to
- * internal design docs with relative paths. On the site:
+ * internal design docs with relative paths. A guide may sit in a subdirectory of docs/ (the pages of a
+ * split guide). On the site:
  * - a link to another published guide becomes its site route, keeping the `#fragment`;
  * - a link to anything that is not published (ADRs, design docs, files outside docs/) keeps its
  *   text but loses the link, so the site never ships a broken or internal link;
@@ -29,7 +37,7 @@ export function guideLinks({ docsDir }: GuideLinksOptions): MdastPluginEntry {
   return ({ fileURL }) => {
     if (!fileURL) return null;
     const filePath = fileURLToPath(fileURL);
-    if (path.dirname(filePath) !== docsRoot || !guideByFile(path.basename(filePath))) return null;
+    if (!guideAt(docsRoot, filePath)) return null;
     const fileDir = path.dirname(filePath);
 
     return defineMdastPlugin({
@@ -45,7 +53,7 @@ export function guideLinks({ docsDir }: GuideLinksOptions): MdastPluginEntry {
         const target = hashAt === -1 ? href : href.slice(0, hashAt);
         const fragment = hashAt === -1 ? '' : href.slice(hashAt);
         const targetPath = path.resolve(fileDir, decodeURIComponent(target));
-        const guide = path.dirname(targetPath) === docsRoot ? guideByFile(path.basename(targetPath)) : undefined;
+        const guide = guideAt(docsRoot, targetPath);
 
         if (guide) {
           ctx.setProperty(node, 'url', `${guideRoute(guide)}${fragment}`);

@@ -1,5 +1,6 @@
 # Optional override: build the API and panel images from the source instead of pulling the published ones
-# (docs/13-instalacion.md, "Construir las imágenes desde el código"). Use it with every command, for example:
+# (docs/13-instalacion/02-imagenes-dns-y-google.md, "Construir las imágenes desde el código").
+# Use it with every command, for example:
 #
 #   docker compose -f compose.yaml -f compose.build.yaml build
 #   docker compose -f compose.yaml -f compose.build.yaml up -d --wait
