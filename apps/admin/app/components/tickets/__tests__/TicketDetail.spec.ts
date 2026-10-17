@@ -36,7 +36,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -419,9 +419,11 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     await flushPromises();
     expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
     expect(wrapper.find('textarea').exists()).toBe(false);
-    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
+    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
     wrapper.unmount();
@@ -495,6 +497,54 @@ describe('the workflow version of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     expect(versionCalls()).toEqual([{ url: '/api/products/p/workflow-versions/2', method: 'GET' }]);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0062 §1-§3, §6: an agent of the product outside the owner team changes the topic, the priority and the assignee of a ticket, and nothing else.
+describe('a ticket read by an agent of its product (ADR-0062)', () => {
+  const colleague: AgentMe = { ...me, teamIds: ['tech'] };
+
+  it('offers the topic, the priority and the assignee, and no reply, note, move, subject, split or discard', async () => {
+    const wrapper = mountDetail('tk5', colleague);
+    await flushPromises();
+    expect(wrapper.find('#ticket-priority').exists()).toBe(true);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(es.tickets.actions.noMoves);
+    expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="discard"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('gives the ticket to any agent of the product, themselves included, and takes it away from who has it', async () => {
+    const wrapper = mountDetail('tk5', colleague);
+    await flushPromises();
+    const assignee = wrapper.get('#ticket-assignee');
+    expect(assignee.findAll('option').map((o) => o.text())).toEqual([es.inbox.row.unassigned, es.tickets.actions.assigneeMe.replace('{name}', 'Ada Agent'), 'Bruno Baja']);
+    await assignee.setValue('a1');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk5/assignee', method: 'PUT', body: { agentId: 'a1' } });
+    await wrapper.get('#ticket-assignee').setValue('');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk5/assignee', method: 'PUT', body: { agentId: null } });
+    wrapper.unmount();
+  });
+});
+
+// ADR-0062 §7: the current assignee outside the owner team works the ticket: notes, moves and split, never the reply or the subject.
+describe('a ticket worked by its assignee outside the owner team (ADR-0062 §7)', () => {
+  it('offers the note and the moves, and no reply or subject', async () => {
+    const wrapper = mountDetail('tk6', { ...me, teamIds: ['tech'] });
+    await flushPromises();
+    expect(wrapper.find('[data-part="reply-composer"]').exists()).toBe(false);
+    expect(wrapper.find('textarea').exists()).toBe(true);
+    expect(wrapper.text()).toContain(es.tickets.actions.noMoves); // the fake workflow has no edges: the status block is there and says so
+    expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
     wrapper.unmount();
   });
 });

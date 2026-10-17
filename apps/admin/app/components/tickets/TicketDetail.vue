@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { AgentMe } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
+import { UNKNOWN, cellText } from '../../utils/directory';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
@@ -138,6 +139,7 @@ const escalationChanged = (): void => {
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
 const moves = computed(() => (ticket.value === undefined ? [] : transitionsFrom(store.state.workflow, ticket.value.statusId, props.lookup)));
 const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(props.me, ticket.value, props.lookup)));
+const statusName = computed(() => (ticket.value === undefined ? UNKNOWN : cellText(ticket.value.statusId, props.lookup.statusName(ticket.value.statusId))));
 
 const composer = useTemplateRef<{ clear: () => void }>('composer');
 const header = useTemplateRef<{ settle: (code?: string) => void }>('header');
@@ -270,7 +272,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :ticket="ticket"
         :lookup="lookup"
         :now="now"
-        :can-edit="capabilities.edit"
+        :can-edit="capabilities.subject"
+        :can-triage="capabilities.triage"
         :saving="store.state.busy"
         :can-link-company="capabilities.linkCompany"
         @change-subject="changeSubject"
@@ -282,6 +285,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :ticket="ticket"
         :now="now"
         :capabilities="capabilities"
+        :status-name="statusName"
+        :me-id="me.id"
         :moves="moves"
         :blocked="store.state.blocked"
         :assign-targets="targets"

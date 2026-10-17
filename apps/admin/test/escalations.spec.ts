@@ -66,7 +66,8 @@ test.describe('the escalations', () => {
       await expect(detail(specialist).locator('[data-part="escalation-access"]')).toHaveText(message('escalations.panel.readOnly'));
       await expect(detail(specialist)).toContainText('No puedo exportar las obras');
       await expect(detail(specialist).getByRole('textbox')).toHaveCount(0); // no reply, no note
-      await expect(detail(specialist).locator('[data-part="move"]')).toHaveCount(0);
+      await expect(detail(specialist).getByLabel(message('tickets.actions.status'), { exact: true })).toHaveCount(0);
+      await expect(detail(specialist).getByLabel(message('tickets.actions.assignee'), { exact: true })).toHaveCount(0);
       await expect(specialist.locator('body')).not.toContainText(requester);
       await specialist.goBack();
     });
@@ -243,10 +244,10 @@ test.describe('the escalations', () => {
     await signIn(page, world.agent);
     await page.goto(`/inbox/${ticket.id}`);
     await expect(card(panel(page), tomas.teamName).locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.PENDING'));
-    const solve = detail(page).locator('[data-part="move"]').filter({ hasText: 'Resuelto' });
-    await solve.click();
-    await expect(solve).toHaveAttribute('aria-disabled', 'true');
-    await expect(solve).toContainText(message('escalations.panel.solvedBlocked'));
+    const status = detail(page).getByLabel(message('tickets.actions.status'), { exact: true });
+    await status.selectOption({ label: 'Resuelto' });
+    await expect(status.locator('option', { hasText: 'Resuelto' })).toBeDisabled();
+    await expect(detail(page).locator('[data-part="refused-moves"]')).toContainText(message('escalations.panel.solvedBlocked'));
     await expect.poll(async () => {
       const current = await world.asAgent.ticketsGet(ticket.id);
       return current.viewer === 'AGENT' ? current.statusId : undefined;

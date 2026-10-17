@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { capabilitiesOf } from '../../../utils/ticket-capabilities';
 import TicketActions from '../TicketActions.vue';
 import en from '../../../../i18n/locales/en.json';
+import es from '../../../../i18n/locales/es.json';
 import { setLocale } from '../../../test-support/setup';
 import { NOW, ticket } from './fixtures';
 
@@ -17,7 +18,7 @@ const moves = [
 function actions(ticketOverrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) {
   const t = ticket(ticketOverrides);
   return mount(TicketActions, {
-    props: { ticket: t, now: NOW, capabilities: capabilitiesOf(me, t), moves, blocked: {}, assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }], busy: false, ...props },
+    props: { ticket: t, now: NOW, capabilities: capabilitiesOf(me, t), statusName: 'Nuevo', meId: 'a1', moves, blocked: {}, assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }, { id: 'a2', displayName: 'Bruno Baja', active: true }], busy: false, ...props },
     attachTo: document.body,
   });
 }
@@ -34,91 +35,151 @@ describe('the priority', () => {
   });
 
   it('is only read, not changed, by someone who cannot edit the ticket', () => {
-    const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), edit: false } });
+    const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), triage: false } });
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
     expect(wrapper.get('[data-part="priority-read"]').text()).toContain('Alta');
     wrapper.unmount();
   });
 });
 
-describe('the moves from the workflow of the ticket', () => {
-  it('are buttons named by where they go, with their category, that ask for the move when pressed', async () => {
+describe('the status, moved along the workflow of the ticket', () => {
+  const status = (wrapper: ReturnType<typeof actions>) => wrapper.get('#ticket-status');
+  const options = (wrapper: ReturnType<typeof actions>) => status(wrapper).findAll('option');
+
+  it('is one select labelled «Estado», with the current status chosen and the moves after it, that asks for the move chosen', async () => {
     const wrapper = actions();
-    const buttons = wrapper.findAll('[data-part="move"]');
-    expect(buttons.map((b) => b.text())).toEqual(['En progreso', 'Esperando cliente']);
-    await buttons[1]!.trigger('click');
+    expect(wrapper.get('label[for="ticket-status"]').text()).toBe(es.tickets.actions.status);
+    expect(options(wrapper).map((o) => o.text())).toEqual(['Nuevo', 'En progreso', 'Esperando cliente']);
+    expect((status(wrapper).element as HTMLSelectElement).value).toBe('s-new');
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    await status(wrapper).setValue('s-wait');
     expect(wrapper.emitted('transition')).toEqual([['s-wait']]);
     wrapper.unmount();
   });
 
-  it('show a refused move blocked, hatched, with the reason in words, and do not ask for it again', async () => {
+  it('keeps showing the current status after a choice, until the ticket has moved', async () => {
+    const wrapper = actions();
+    await status(wrapper).setValue('s-prog');
+    await nextTick();
+    expect((status(wrapper).element as HTMLSelectElement).value).toBe('s-new');
+    await wrapper.setProps({ ticket: ticket({ statusId: 's-prog' }), statusName: 'En progreso', moves: [{ statusId: 's-new', name: 'Nuevo', category: 'NEW' }] });
+    expect((status(wrapper).element as HTMLSelectElement).value).toBe('s-prog');
+    expect(options(wrapper).map((o) => o.text())).toEqual(['En progreso', 'Nuevo']);
+    wrapper.unmount();
+  });
+
+  it('cannot be used while a change is on its way', () => {
+    const wrapper = actions({}, { busy: true });
+    expect(status(wrapper).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('shows a refused move disabled, says why under the select, ties the reason to it, and does not ask for it again', async () => {
     const wrapper = actions({}, { blocked: { 's-wait': { code: 'TRANSITION_NOT_ALLOWED', reason: undefined } } });
-    const blocked = wrapper.findAll('[data-part="move"]')[1]!;
-    expect(blocked.classes()).toContain('btn--blocked');
-    expect(blocked.attributes('aria-disabled')).toBe('true');
-    expect(blocked.text()).toContain('No puedes hacer este cambio');
-    await blocked.trigger('click');
+    const refused = options(wrapper)[2]!;
+    expect(refused.attributes('disabled')).toBeDefined();
+    expect(refused.text()).toBe(es.tickets.actions.moveRefused.replace('{status}', 'Esperando cliente'));
+    expect(options(wrapper)[1]!.attributes('disabled')).toBeUndefined();
+    const reasons = wrapper.get('[data-part="refused-moves"]');
+    expect(reasons.text()).toContain('Esperando cliente');
+    expect(reasons.text()).toContain('No puedes hacer este cambio');
+    expect(status(wrapper).attributes('aria-describedby')).toBe(reasons.attributes('id'));
+    await status(wrapper).setValue('s-new');
     expect(wrapper.emitted('transition')).toBeUndefined();
     wrapper.unmount();
   });
 
+  it('describes nothing when no move was refused', () => {
+    const wrapper = actions();
+    expect(wrapper.find('[data-part="refused-moves"]').exists()).toBe(false);
+    expect(status(wrapper).attributes('aria-describedby')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   // ADR-0064 §4: the API names the validator that refused the move, so the words follow its `reason`, not the category of the target nor a count the client knows.
-  it('say a move refused by the NO_OPEN_ESCALATIONS validator is because of the open escalations (golden rule 6)', () => {
+  it('says a move refused by the NO_OPEN_ESCALATIONS validator is because of the open escalations (golden rule 6)', () => {
     const toSolved = [...moves, { statusId: 's-done', name: 'Resuelto', category: 'SOLVED' }];
     const wrapper = actions({}, { moves: toSolved, blocked: { 's-done': { code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' } } });
-    expect(wrapper.findAll('[data-part="move"]')[2]!.text()).toContain('el ticket tiene derivaciones abiertas');
+    expect(wrapper.get('[data-part="refused-moves"]').text()).toContain('el ticket tiene derivaciones abiertas');
     wrapper.unmount();
   });
 
-  it('keep the reason of the workflow for a validator refusal that does not name the open escalations, even to SOLVED', () => {
+  it('keeps the reason of the workflow for a validator refusal that does not name the open escalations, even to SOLVED', () => {
     const toSolved = [...moves, { statusId: 's-done', name: 'Resuelto', category: 'SOLVED' }];
     const wrapper = actions({}, { moves: toSolved, blocked: { 's-done': { code: 'TRANSITION_VALIDATION_FAILED', reason: undefined } } });
-    expect(wrapper.findAll('[data-part="move"]')[2]!.text()).toContain('no se cumple una condición del flujo');
-    expect(wrapper.findAll('[data-part="move"]')[2]!.text()).not.toContain('No se puede resolver');
+    expect(wrapper.get('[data-part="refused-moves"]').text()).toContain('no se cumple una condición del flujo');
+    expect(wrapper.get('[data-part="refused-moves"]').text()).not.toContain('No se puede resolver');
     wrapper.unmount();
   });
 
-  it('say so when the status has no way out', () => {
+  it('says so when the status has no way out', () => {
     const wrapper = actions({}, { moves: [] });
-    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
     expect(wrapper.text()).toContain('Este estado no tiene cambios disponibles');
     wrapper.unmount();
   });
 
-  it('are not offered on a ticket that cannot be changed', () => {
+  it('is not offered on a ticket that cannot be changed', () => {
     const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), transition: false } });
-    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Este estado no tiene cambios disponibles');
     wrapper.unmount();
   });
 });
 
-describe('the assignee', () => {
-  it('is taken with one button when the agent can only take it for themselves', async () => {
+describe('«Asignado a» (ADR-0062 §3)', () => {
+  const assignee = (wrapper: ReturnType<typeof actions>) => wrapper.get('#ticket-assignee');
+
+  it('is one select with «Sin asignar» first and every agent offered, the agent marked as themselves, with who has it chosen', () => {
+    const wrapper = actions({ assigneeId: 'a2' });
+    expect(wrapper.get('label[for="ticket-assignee"]').text()).toBe(es.tickets.actions.assignee);
+    expect(assignee(wrapper).findAll('option').map((o) => o.text())).toEqual([es.inbox.row.unassigned, es.tickets.actions.assigneeMe.replace('{name}', 'Ada Agent'), 'Bruno Baja']);
+    expect((assignee(wrapper).element as HTMLSelectElement).value).toBe('a2');
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows «Sin asignar» chosen on a ticket nobody has, and gives it to the agent chosen', async () => {
     const wrapper = actions({ assigneeId: null });
-    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
-    await wrapper.get('[data-part="take"]').trigger('click');
+    expect((assignee(wrapper).element as HTMLSelectElement).value).toBe('');
+    await assignee(wrapper).setValue('a1');
     expect(wrapper.emitted('assign')).toEqual([['a1']]);
     wrapper.unmount();
   });
 
-  it('is not offered again to who already has the ticket', () => {
-    const wrapper = actions({ assigneeId: 'a1' });
-    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+  it('takes the ticket away from who has it with «Sin asignar»', async () => {
+    const wrapper = actions({ assigneeId: 'a2' });
+    await assignee(wrapper).setValue('');
+    expect(wrapper.emitted('assign')).toEqual([[null]]);
     wrapper.unmount();
   });
 
-  it('is chosen from the members when the agent can give the ticket to anyone', async () => {
-    const wrapper = actions({ assigneeId: 'a2' }, { assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }, { id: 'a2', displayName: 'Bruno Baja', active: true }] });
-    const select = wrapper.get('#ticket-assignee');
-    expect(select.findAll('option').map((o) => o.text())).toEqual(['Ada Agent', 'Bruno Baja']);
-    await select.setValue('a1');
-    expect(wrapper.emitted('assign')).toEqual([['a1']]);
+  it('asks nothing when the agent chooses who already has it, and keeps showing who has it until the ticket changes', async () => {
+    const wrapper = actions({ assigneeId: 'a2' });
+    await assignee(wrapper).setValue('a2');
+    expect(wrapper.emitted('assign')).toBeUndefined();
+    await assignee(wrapper).setValue('a1');
+    await nextTick();
+    expect((assignee(wrapper).element as HTMLSelectElement).value).toBe('a2');
     wrapper.unmount();
   });
 
-  it('offers nothing when the agent cannot give the ticket to anyone', () => {
-    const wrapper = actions({ assigneeId: 'a2' }, { assignTargets: [] });
-    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+  it('shows a deactivated assignee as who has it, but not as a choice', () => {
+    const wrapper = actions({ assigneeId: 'gone' }, { assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }, { id: 'gone', displayName: 'Gone', active: false }] });
+    const option = assignee(wrapper).findAll('option').find((o) => o.attributes('value') === 'gone')!;
+    expect(option.attributes('disabled')).toBeDefined();
+    expect((assignee(wrapper).element as HTMLSelectElement).value).toBe('gone');
+    wrapper.unmount();
+  });
+
+  it('cannot be used while a change is on its way', () => {
+    const wrapper = actions({}, { busy: true });
+    expect(assignee(wrapper).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('is not offered to who cannot triage the ticket', () => {
+    const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), triage: false } });
     expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -180,7 +241,8 @@ describe('restoring', () => {
     await wrapper.get('[data-part="restore"]').trigger('click');
     expect(wrapper.emitted('restore')).toHaveLength(1);
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
-    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
+    expect(wrapper.find('#ticket-status').exists()).toBe(false);
     wrapper.unmount();
   });
 

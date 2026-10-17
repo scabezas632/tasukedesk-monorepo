@@ -1,5 +1,6 @@
 import type { AgentMe, ProductAgent } from '@tasuke/sdk';
 import type { Lookup } from './directory';
+import { UNKNOWN } from './directory';
 import { administersProduct } from './navigation';
 
 /** The facts of a ticket the panel needs to decide what to offer. */
@@ -13,44 +14,55 @@ export interface TicketFacts {
   readonly mailboxReadOnly?: true;
   /** Present (true) when the agent sees the ticket only through an escalation of their team (ADR-0055 §6): they read it and change nothing. */
   readonly escalationAccess?: true;
+  /** Present (true) when the agent reads the ticket as an agent of its product outside the owner team (ADR-0062 §1): they change its topic, priority and assignee only. */
+  readonly productAccess?: true;
+  /** Present (true) when the agent is the current assignee outside the owner team (ADR-0062 §7): they also add notes and attachments, move and split the ticket. */
+  readonly assigneeAccess?: true;
 }
 
 /**
- * What the panel OFFERS on a ticket, from `GET /v1/me` and the ticket itself (docs/04, ADR-0017): the help desk edits (subject, priority, discard, restore) are the owner team's,
- * a ticket that is discarded or closed offers no change, and everything else is offered to whoever sees the ticket. This only hides what the API would refuse; the API decides,
- * and a refusal is shown as what it is.
+ * What the panel OFFERS on a ticket, from `GET /v1/me` and the ticket itself (docs/04, ADR-0017, ADR-0062): a ticket that is discarded or closed offers no change; the topic, the priority
+ * and the assignee (`triage`) are offered to every agent of the product who sees it; the notes, the moves and the split to whoever works it (the owner team, a supervisor, the current
+ * assignee); the help desk edits (subject, discard, restore, reply, escalate) stay the owner team's. This only hides what the API would refuse; the API decides, and a refusal is shown
+ * as what it is.
  */
 export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   const discarded = ticket.discard !== null;
-  // ADR-0055 §6: the target team of an escalation reads the ticket and its conversation, and works on the escalation, never on the ticket.
-  const readOnly = ticket.escalationAccess === true;
-  const modifiable = !readOnly && !discarded && ticket.statusCategory !== 'CLOSED';
-  const ownerTeam = me.teamIds.includes(ticket.ownerTeamId);
+  const open = !discarded && ticket.statusCategory !== 'CLOSED';
+  // ADR-0055 §6 and ADR-0062 §1: through an escalation, or as an agent of the product, the ticket is read; the owner team and a supervisor work it (`viewerOf` of the API).
+  const viewer = ticket.escalationAccess !== true && ticket.productAccess !== true;
+  // ADR-0062 §7: the current assignee works it too, whatever their team (`workerOf`).
+  const worker = viewer || ticket.assigneeAccess === true;
+  const ownerTeam = viewer && me.teamIds.includes(ticket.ownerTeamId);
+  const modifiable = open && worker;
   return {
-    edit: modifiable && ownerTeam,
+    /** The subject is the help desk's wording (ADR-0039, ADR-0062 §4): the owner team's only. */
+    subject: open && ownerTeam,
+    /** Topic, priority and assignee (ADR-0062 §1-§3): every agent of the product who sees the ticket, the target team of an escalation excepted (ADR-0055 §6) unless it holds the ticket. */
+    triage: open && (worker || ticket.productAccess === true),
     /** Golden rule 1: only the members of the owner help desk team write to the customer, whatever their role. The API decides; this hides what it would refuse. */
-    reply: modifiable && ownerTeam && ticket.mailboxReadOnly !== true,
+    reply: open && ownerTeam && ticket.mailboxReadOnly !== true,
     /** The owner team would reply, but the ticket's mailbox is READ_ONLY: the composer is shown locked, with why. The API refuses (409 `MAILBOX_READ_ONLY`). */
-    replyLocked: modifiable && ownerTeam && ticket.mailboxReadOnly === true,
+    replyLocked: open && ownerTeam && ticket.mailboxReadOnly === true,
     note: modifiable,
     split: modifiable,
     transition: modifiable,
-    discard: modifiable && ownerTeam && ticket.statusCategory === 'NEW',
-    restore: !readOnly && discarded && ownerTeam,
+    discard: open && ownerTeam && ticket.statusCategory === 'NEW',
+    restore: discarded && ownerTeam,
     /** «Derivar» (ADR-0055 §1): offered to the owner help desk; on a ticket that takes no escalation it is shown disabled, with why (`notEscalatableReason`). */
-    escalate: !readOnly && ownerTeam,
+    escalate: ownerTeam,
     // The customer belongs to the product, not to this ticket: the administrator of the product links them whatever the state of the ticket.
-    linkCompany: !readOnly && administersProduct(me, ticket.productId),
+    linkCompany: viewer && administersProduct(me, ticket.productId),
   };
 }
 
-/** The agents the ticket can be given to by this agent: they take it for themselves when it is nobody's or theirs; a supervisor gives it to any active member of the owner team. */
+/**
+ * Who the ticket can be given to (ADR-0062 §3): every active agent with a role in its product, the agent included, whatever their team; nobody when the agent cannot triage it. A current
+ * assignee who is no longer active stays in the list, marked inactive, so the choice still says who has the ticket.
+ */
 export function assignTargets(me: AgentMe, ticket: TicketFacts, lookup: Lookup): ProductAgent[] {
-  if (!capabilitiesOf(me, ticket).note) return [];
-  const members = lookup.assignableAgents(ticket.ownerTeamId);
-  const supervisor = me.memberships.some((membership) => membership.productId === ticket.productId && (membership.role === 'SUPERVISOR' || membership.role === 'PRODUCT_ADMIN'));
-  if (supervisor) return members;
-  const takesIt = me.teamIds.includes(ticket.ownerTeamId) && (ticket.assigneeId === null || ticket.assigneeId === me.id);
-  if (!takesIt) return [];
-  return [members.find((agent) => agent.id === me.id) ?? { id: me.id, displayName: me.displayName, active: true }];
+  if (!capabilitiesOf(me, ticket).triage) return [];
+  const agents = lookup.activeAgents();
+  if (ticket.assigneeId === null || agents.some((agent) => agent.id === ticket.assigneeId)) return agents;
+  return [...agents, { id: ticket.assigneeId, displayName: lookup.agentName(ticket.assigneeId) ?? UNKNOWN, active: false }];
 }

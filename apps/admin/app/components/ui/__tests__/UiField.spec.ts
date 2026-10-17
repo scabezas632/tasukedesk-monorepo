@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 import UiCheckbox from '../UiCheckbox.vue';
 import UiInput from '../UiInput.vue';
@@ -52,6 +53,36 @@ describe('the select', () => {
     const wrapper = mount(UiSelect, { props: { label: 'Tema', modelValue: '', options, placeholder: 'Todos' } });
     expect(wrapper.findAll('option')[0]?.text()).toBe('Todos');
     expect(wrapper.findAll('option')[0]?.attributes('value')).toBe('');
+  });
+
+  it('shows a disabled option without offering it, and can be disabled as a whole', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 'a', options: [options[0]!, { ...options[1]!, disabled: true }], disabled: true } });
+    expect(wrapper.findAll('option').map((o) => o.attributes('disabled'))).toEqual([undefined, '']);
+    expect(wrapper.get('select').attributes('disabled')).toBeDefined();
+  });
+
+  it('is tied to the text that explains it', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 'a', options, describedBy: 'why' } });
+    expect(wrapper.get('select').attributes('aria-describedby')).toBe('why');
+    expect(mount(UiSelect, { props: { label: 'Estado', modelValue: 'a', options } }).get('select').attributes('aria-describedby')).toBeUndefined();
+  });
+
+  it('goes back to its model after a choice when it is controlled, and follows the model when it changes', async () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 'a', options, controlled: true } });
+    const select = wrapper.get('select').element as HTMLSelectElement;
+    await wrapper.get('select').setValue('b');
+    expect(wrapper.emitted('update:modelValue')).toEqual([['b']]);
+    await nextTick();
+    expect(select.value).toBe('a');
+    await wrapper.setProps({ modelValue: 'b' });
+    expect(select.value).toBe('b');
+  });
+
+  it('keeps the choice of the user when it is not controlled', async () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Prioridad', modelValue: 'a', options } });
+    await wrapper.get('select').setValue('b');
+    await nextTick();
+    expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('b');
   });
 });
 

@@ -17,7 +17,7 @@ const NuxtLink = defineComponent({
   },
 });
 const header = (overrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
-  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
+  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, canTriage: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
 
 // ADR-0057: the name of the customer opens their page in the contacts directory, by id; the link names who it opens and carries nothing personal in its address.
 describe('the customer of the ticket', () => {
@@ -117,8 +117,9 @@ describe('the header of a ticket', () => {
 
   // Whoever can change the priority has the select under the header: the fact would say the same thing twice. Whoever cannot reads it here.
   it('shows the priority as a fact only for who cannot change it', () => {
-    expect(header({}, { canEdit: true }).find('[data-part="priority"]').exists()).toBe(false);
-    const readOnly = header({}, { canEdit: false });
+    expect(header({}, { canTriage: true }).find('[data-part="priority"]').exists()).toBe(false);
+    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="priority"]').exists()).toBe(false); // an agent of the product changes the priority, not the subject (ADR-0062)
+    const readOnly = header({}, { canEdit: false, canTriage: false });
     expect(readOnly.get('.head__grid [data-part="priority"]').text()).toBe('Alta');
     expect(readOnly.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a', 'Prioridad']);
   });
@@ -180,7 +181,8 @@ describe('the header of a ticket', () => {
     expect(button.attributes('aria-label')).toBe(es.tickets.topic.changeOf);
     await button.trigger('click');
     expect(wrapper.emitted('change-topic')).toHaveLength(1);
-    expect(header({}, { canEdit: false }).find('[data-part="change-topic"]').exists()).toBe(false);
+    expect(header({}, { canTriage: false }).find('[data-part="change-topic"]').exists()).toBe(false);
+    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="change-topic"]').exists()).toBe(true); // ADR-0062 §2: an agent of the product changes the topic, not the subject
   });
 
   it('says there is no topic when the ticket has none', () => {
@@ -197,6 +199,7 @@ describe('editing the subject', () => {
   it('is offered only to those who can edit', () => {
     expect(header().find('[data-part="edit-subject"]').exists()).toBe(true);
     expect(header({}, { canEdit: false }).find('[data-part="edit-subject"]').exists()).toBe(false);
+    expect(header({}, { canEdit: false, canTriage: true }).find('[data-part="edit-subject"]').exists()).toBe(false);
   });
 
   it('opens a field with the current subject and saves what is typed, on Enter or the button', async () => {

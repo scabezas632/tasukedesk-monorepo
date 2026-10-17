@@ -17,7 +17,8 @@ import SlaPolicy from '../sla/SlaPolicy.vue';
  * and who and what it is about. The SLA badge (ADR-0058 §4) sits on the line of the number, a target met included.
  * The subject can be rewritten by the owner team; it is internal, the customer never sees it.
  */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
+/** `canEdit` is the subject (the owner team's); `canTriage` the topic and the priority, which every agent of the product changes (ADR-0062). */
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; canTriage: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
 const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': []; 'change-topic': [] }>();
 const { t, te } = useI18n();
 
@@ -228,7 +229,7 @@ defineExpose({ settle });
           <dd class="head__topic">
             <span data-part="topic">{{ topic }}</span>
             <UiButton
-              v-if="canEdit"
+              v-if="canTriage"
               variant="link"
               data-part="change-topic"
               :aria-label="t('tickets.topic.changeOf')"
@@ -246,7 +247,7 @@ defineExpose({ settle });
           <dt>{{ t('tickets.detail.assignee') }}</dt>
           <dd data-part="assignee">{{ assignee }}</dd>
         </div>
-        <div v-if="!canEdit">
+        <div v-if="!canTriage">
           <dt>{{ t('tickets.detail.priority') }}</dt>
           <dd data-part="priority">{{ priority }}</dd>
         </div>

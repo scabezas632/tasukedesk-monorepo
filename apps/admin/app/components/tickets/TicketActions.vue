@@ -13,22 +13,28 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * What an agent can do to a ticket: priority, assignee, the moves of its workflow, discard and restore. It shows what the agent may do and nothing else; the API decides, and a move it
- * refused stays on screen blocked, hatched, with the reason in words. It does not talk to the API: it asks its parent through events.
+ * What an agent can do to a ticket: priority, assignee, status (the moves of its workflow), discard and restore. It shows what the agent may do and nothing else; the API decides, and
+ * a move it refused stays in the status select, disabled, with the reason in words under it. It does not talk to the API: it asks its parent through events.
  */
 const props = defineProps<{
   ticket: AgentTicketView;
   now: number;
   capabilities: ReturnType<typeof capabilitiesOf>;
+  /** The name of the ticket's current status: the first choice of the status select. */
+  statusName: string;
+  /** The signed-in agent, marked as themselves among the assignees. */
+  meId: string;
   moves: readonly Move[];
   /** Moves the API refused, by status id, with the code and reason of the refusal. */
   blocked: Readonly<Record<string, MoveRefusal>>;
+  /** Who the ticket can be given to (`assignTargets`): an inactive one is the current assignee, shown and not offered. */
   assignTargets: readonly ProductAgent[];
   busy: boolean;
 }>();
 const emit = defineEmits<{
   'change-priority': [priority: PriorityName];
-  assign: [agentId: string];
+  /** `null` takes the ticket away from who has it (ADR-0062 §3). */
+  assign: [agentId: string | null];
   transition: [statusId: string];
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
   restore: [];
@@ -36,6 +42,7 @@ const emit = defineEmits<{
 }>();
 const { t, te } = useI18n();
 const escalateWhyId = useId();
+const refusedId = useId();
 const escalateBlocked = computed(() => notEscalatableReason(props.ticket));
 
 const discarding = ref(false);
@@ -43,7 +50,30 @@ const reason = ref('');
 /** Computed, so the labels follow the language when the agent switches it with the dialog's parent still mounted. */
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
-const takeTarget = computed(() => (props.assignTargets.length === 1 && props.assignTargets[0]?.id !== props.ticket.assigneeId ? props.assignTargets[0] : undefined));
+
+/** «Sin asignar» is the empty value of the assignee select. */
+const UNASSIGNED = '';
+const assigneeOptions = computed(() => [
+  { value: UNASSIGNED, label: t('inbox.row.unassigned') },
+  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active })),
+]);
+function pickAssignee(value: string): void {
+  if (value === (props.ticket.assigneeId ?? UNASSIGNED)) return;
+  emit('assign', value === UNASSIGNED ? null : value);
+}
+
+/** The current status first, then the moves; a move the API refused is shown and not offered, and why is said under the select. */
+const statusOptions = computed(() => [
+  { value: props.ticket.statusId, label: props.statusName },
+  ...props.moves
+    .filter((move) => move.statusId !== props.ticket.statusId)
+    .map((move) => (props.blocked[move.statusId] === undefined ? { value: move.statusId, label: move.name } : { value: move.statusId, label: t('tickets.actions.moveRefused', { status: move.name }), disabled: true })),
+]);
+const refusedMoves = computed(() => props.moves.filter((move) => props.blocked[move.statusId] !== undefined).map((move) => ({ move, reason: reasonOf(move.statusId) })));
+function pickStatus(value: string): void {
+  if (value === props.ticket.statusId || props.blocked[value] !== undefined) return;
+  emit('transition', value);
+}
 
 function confirmDiscard(): void {
   if (reason.value === '') return;
@@ -71,7 +101,7 @@ const reasonOf = (statusId: string): string | undefined => {
   >
     <div class="actions__row">
       <UiSelect
-        v-if="capabilities.edit"
+        v-if="capabilities.triage"
         id="ticket-priority"
         :label="t('tickets.actions.priority')"
         :model-value="ticket.priority"
@@ -88,58 +118,53 @@ const reasonOf = (statusId: string): string | undefined => {
         {{ t(`tickets.priority.${ticket.priority}`) }}
       </p>
 
-      <UiButton
-        v-if="takeTarget"
-        variant="secondary"
-        data-part="take"
-        :busy="busy"
-        @click="emit('assign', takeTarget.id)"
-      >
-        {{ t('tickets.actions.take') }}
-      </UiButton>
       <UiSelect
-        v-else-if="assignTargets.length > 1"
+        v-if="capabilities.triage"
         id="ticket-assignee"
         :label="t('tickets.actions.assignee')"
-        :model-value="ticket.assigneeId ?? ''"
-        :options="assignTargets.map((agent) => ({ value: agent.id, label: agent.displayName }))"
-        :placeholder="ticket.assigneeId === null ? t('inbox.row.unassigned') : undefined"
+        :model-value="ticket.assigneeId ?? UNASSIGNED"
+        :options="assigneeOptions"
+        :disabled="busy"
         compact
-        @update:model-value="$event !== '' && emit('assign', $event)"
+        controlled
+        @update:model-value="pickAssignee"
       />
     </div>
 
     <div
       v-if="capabilities.transition"
-      class="actions__moves"
+      class="actions__status"
     >
-      <h3 class="actions__heading">
-        {{ t('tickets.actions.moveTo') }}
-      </h3>
       <p
         v-if="moves.length === 0"
         class="actions__none"
       >
         {{ t('tickets.actions.noMoves') }}
       </p>
-      <ul
+      <UiSelect
         v-else
-        class="actions__list"
+        id="ticket-status"
+        :label="t('tickets.actions.status')"
+        :model-value="ticket.statusId"
+        :options="statusOptions"
+        :disabled="busy"
+        :described-by="refusedMoves.length === 0 ? undefined : refusedId"
+        compact
+        controlled
+        @update:model-value="pickStatus"
+      />
+      <ul
+        v-if="refusedMoves.length > 0"
+        :id="refusedId"
+        class="actions__refused"
+        data-part="refused-moves"
       >
         <li
-          v-for="move in moves"
+          v-for="{ move, reason } in refusedMoves"
           :key="move.statusId"
         >
-          <UiButton
-            variant="secondary"
-            data-part="move"
-            :busy="busy"
-            :blocked="blocked[move.statusId] !== undefined"
-            :blocked-reason="reasonOf(move.statusId)"
-            @click="emit('transition', move.statusId)"
-          >
-            {{ move.name }}
-          </UiButton>
+          <span class="actions__refused-name">{{ move.name }}</span>
+          {{ reason }}
         </li>
       </ul>
     </div>
@@ -239,7 +264,7 @@ const reasonOf = (statusId: string): string | undefined => {
   min-width: 9rem;
 }
 
-/* On a phone the discard button sits beside the moves instead of under them, so the first message starts higher. */
+/* On a phone the discard button sits beside the status instead of under it, so the first message starts higher. */
 @media (max-width: 47.99rem) {
   .actions {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -250,7 +275,7 @@ const reasonOf = (statusId: string): string | undefined => {
     grid-column: 1 / -1;
   }
 
-  .actions__moves {
+  .actions__status {
     grid-column: 1;
   }
 
@@ -275,22 +300,39 @@ const reasonOf = (statusId: string): string | undefined => {
   font-weight: 600;
 }
 
-.actions__heading {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-}
-
 .actions__none {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
 
-.actions__list {
-  display: flex;
-  flex-wrap: wrap;
+.actions__status {
+  display: grid;
   gap: var(--space-2);
+  justify-items: start;
+}
+
+.actions__status :deep(.field) {
+  min-width: 9rem;
+}
+
+/* A refused move is hatched, as a blocked button was: the reason in words, beside the name of the move. */
+.actions__refused {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+  font-size: var(--text-sm);
+}
+
+.actions__refused li {
+  padding: var(--space-1) var(--space-2);
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.actions__refused-name {
+  font-weight: 600;
 }
 </style>

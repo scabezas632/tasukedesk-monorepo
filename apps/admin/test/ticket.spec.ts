@@ -8,6 +8,10 @@ import type { Workspace } from './support/seed';
 
 const row = (page: Page, number: string): Locator => page.getByRole('row').filter({ hasText: number });
 const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
+const statusSelect = (page: Page): Locator => detail(page).getByLabel(message('tickets.actions.status'), { exact: true });
+const assigneeSelect = (page: Page): Locator => detail(page).getByLabel(message('tickets.actions.assignee'), { exact: true });
+/** How the signed-in agent is named among the assignees. */
+const asMe = (name: string): string => message('tickets.actions.assigneeMe', { name });
 
 async function open(page: Page, number: string): Promise<void> {
   await row(page, number).getByRole('link', { name: number }).click();
@@ -152,15 +156,18 @@ test.describe('the ticket', () => {
     await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Texto del primer mensaje del cliente');
   });
 
-  test('takes a ticket, and the list shows who has it', async ({ page }) => {
+  // ADR-0062 §3: «Asignado a» is one select with «Sin asignar» and every active agent of the product, the agent marked as themselves.
+  test('gives a ticket to the agent from «Asignado a», and the list shows who has it @critical', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
     await open(page, number);
     await expect(detail(page).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
-    await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
+    await expect(assigneeSelect(page).locator('option:checked')).toHaveText(message('inbox.row.unassigned'));
+    await assigneeSelect(page).selectOption({ label: asMe('Grace Hopper') });
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.assigned') })).toBeVisible();
     await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
     await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
-    await expect(detail(page).getByRole('button', { name: message('tickets.actions.take') })).toHaveCount(0);
+    await expect(assigneeSelect(page).locator('option:checked')).toHaveText(asMe('Grace Hopper'));
   });
 
   test('moves a ticket along the workflow it was created with, and shows a refused move blocked with its reason @critical', async ({ page }) => {
@@ -183,22 +190,33 @@ test.describe('the ticket', () => {
     const { number } = await world.openTicket({ body: 'Ticket creado con la versión 2 del flujo' });
     await signIn(page, world.agent);
     await open(page, number);
-    const move = detail(page).getByRole('button', { name: restrictedName });
+    const status = statusSelect(page);
+    const move = status.locator('option', { hasText: restrictedName });
 
-    await test.step('the workflow refuses a move reserved to the assignee, and the move says so in words', async () => {
-      await move.click();
-      await expect(move).toHaveClass(/btn--blocked/);
-      await expect(move).toHaveAttribute('aria-disabled', 'true');
-      await expect(move).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+    await test.step('the status is one select, the current status first, the moves of the workflow after it', async () => {
+      await expect(detail(page).locator('[data-part="move"]')).toHaveCount(0);
+      await expect(status.locator('option')).toHaveCount(fromNew.length + 1);
+      await expect(status.locator('option').first()).toHaveText(catalog.statuses.find((entry) => entry.id === catalog.defaultNewStatusId)!.name);
+    });
+
+    await test.step('the workflow refuses a move reserved to the assignee, and the select says so in words', async () => {
+      await status.selectOption({ label: restrictedName });
+      await expect(move).toBeDisabled();
+      await expect(move).toHaveText(message('tickets.actions.moveRefused', { status: restrictedName }));
+      await expect(detail(page).locator('[data-part="refused-moves"]')).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+      await expect(status).toHaveAccessibleDescription(`${restrictedName} ${message('errors.TRANSITION_NOT_ALLOWED')}`);
+      await expect(status.locator('option:checked')).toHaveText(catalog.statuses.find((entry) => entry.id === catalog.defaultNewStatusId)!.name);
     });
 
     await test.step('once the agent has the ticket, the same move goes through', async () => {
-      await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
+      await assigneeSelect(page).selectOption({ label: asMe('Grace Hopper') });
       await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
-      await expect(move).not.toHaveClass(/btn--blocked/);
-      await move.click();
+      await expect(move).toBeEnabled();
+      await expect(detail(page).locator('[data-part="refused-moves"]')).toHaveCount(0);
+      await status.selectOption({ label: restrictedName });
       await expect(detail(page).locator('[data-part="status"]')).toContainText(restrictedName);
       await expect(row(page, number).locator('[data-part="status"]')).toHaveText(restrictedName);
+      await expect(status.locator('option:checked')).toHaveText(restrictedName);
     });
   });
 
@@ -380,8 +398,8 @@ test.describe('on a phone', () => {
     expect(Math.abs(topic!.y - team!.y), 'topic and team share a row').toBeLessThan(4);
     expect(assignee!.y, 'the assignee follows them').toBeGreaterThan(topic!.y);
     const priority = await box(detail(page).getByLabel(message('tickets.actions.priority')));
-    const take = await box(detail(page).locator('[data-part="take"]'));
-    expect(Math.abs(priority.y + priority.height - (take.y + take.height)), 'priority and take share a row').toBeLessThan(8);
+    const assigned = await box(assigneeSelect(page));
+    expect(Math.abs(priority.y + priority.height - (assigned.y + assigned.height)), 'priority and assignee share a row').toBeLessThan(8);
     const actions = await box(detail(page).getByRole('region', { name: message('tickets.actions.label') }));
     const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
     expect(firstMessage.y - (actions.y + actions.height), 'nothing but the card of the message sits between the actions and the message').toBeLessThan(64);
