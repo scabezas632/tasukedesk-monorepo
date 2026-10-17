@@ -6,12 +6,26 @@ const record = (value: unknown): Record<string, unknown> | undefined => (typeof 
  * An error that already is the problem (`error.data.code`) reads too.
  */
 export function problemCode(error: unknown): string {
-  const body = record(record(error)?.data);
-  const code = record(body?.data)?.code ?? body?.code;
+  const code = problemMember(error, 'code');
   return typeof code === 'string' ? code : 'UNKNOWN';
 }
 
 const CODE = /^[A-Z][A-Z0-9_]*$/;
+
+/** A member of the problem a failed BFF call forwarded, read where `problemCode` reads the code. */
+function problemMember(error: unknown, member: string): unknown {
+  const body = record(record(error)?.data);
+  return record(body?.data)?.[member] ?? body?.[member];
+}
+
+/**
+ * The `reason` of a failed BFF call: the fixed code the API adds to some refusals (the validator that refused a move, ADR-0064 §4), read instead of `detail`.
+ * `undefined` when the problem has none, or when it is not a SCREAMING_SNAKE_CASE code.
+ */
+export function problemReason(error: unknown): string | undefined {
+  const reason = problemMember(error, 'reason');
+  return typeof reason === 'string' && CODE.test(reason) ? reason : undefined;
+}
 
 /** `errors.<code>` when the catalog has copy for it, else `errors.UNKNOWN`. Only an API code shape can build a key, so a message of the catalog (`retryAfter`) is never taken for a reason. */
 export function problemMessageKey(code: string, hasMessage: (key: string) => boolean): string {

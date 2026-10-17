@@ -40,7 +40,7 @@ const item = (id: string, number: string, statusId: string, workflowVersion: num
   discard: null,
   workflowVersion,
 });
-const refusal = (code: string) => Object.assign(new Error(code), { data: { statusCode: 409, data: { code } } });
+const refusal = (code: string, reason?: string) => Object.assign(new Error(code), { data: { statusCode: 409, data: { code, ...(reason !== undefined && { reason }) } } });
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 afterEach(() => {
@@ -189,6 +189,16 @@ describe('moving a card on the kanban board', () => {
     expect(column(wrapper, 's-new').find('[data-ticket-id="t1"]').exists()).toBe(true);
     expect(card(wrapper, 't1').attributes('aria-busy')).toBeUndefined();
     const reason = es.errors.TRANSITION_VALIDATION_FAILED;
+    expect(wrapper.get('[data-part="move-error"][data-for="t1"]').text()).toBe(reason);
+    expect(announcer(wrapper).text()).toBe(`UNO-1 no se movió a En progreso: ${reason}`);
+  });
+
+  it('says the open escalations when the validator that refused the move is NO_OPEN_ESCALATIONS, on the card and aloud', async () => {
+    const { wrapper } = await setup(() => Promise.reject(refusal('TRANSITION_VALIDATION_FAILED', 'NO_OPEN_ESCALATIONS')));
+    drag(card(wrapper, 't1'), 'dragstart');
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    const reason = es.escalations.panel.solvedBlocked;
     expect(wrapper.get('[data-part="move-error"][data-for="t1"]').text()).toBe(reason);
     expect(announcer(wrapper).text()).toBe(`UNO-1 no se movió a En progreso: ${reason}`);
   });

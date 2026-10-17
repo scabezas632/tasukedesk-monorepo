@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemCode, problemMessageKey } from '../problem';
+import { problemCode, problemMessageKey, problemReason } from '../problem';
 
 const catalog = new Set(['errors.TICKET_NOT_FOUND', 'errors.UNKNOWN', 'errors.VALIDATION_FAILED']);
 const has = (key: string): boolean => catalog.has(key);
@@ -19,6 +19,22 @@ describe('the code of a failed call', () => {
     expect(problemCode(new Error('boom'))).toBe('UNKNOWN');
     expect(problemCode(undefined)).toBe('UNKNOWN');
     expect(problemCode({ data: { code: 42 } })).toBe('UNKNOWN');
+  });
+});
+
+describe('the reason of a failed call', () => {
+  it('is the `reason` member of the Problem Details the BFF forwarded, next to its code', () => {
+    const fetchError = { statusCode: 409, data: { statusCode: 409, data: { code: 'TRANSITION_VALIDATION_FAILED', field: 'statusId', reason: 'NO_OPEN_ESCALATIONS' } } };
+    expect(problemReason(fetchError)).toBe('NO_OPEN_ESCALATIONS');
+    expect(problemReason({ data: { code: 'INVALID_SLA_SETTINGS', reason: 'INVALID_HOLIDAY' } })).toBe('INVALID_HOLIDAY');
+  });
+
+  it('is nothing when the problem has none, or something that is not a reason code', () => {
+    expect(problemReason({ data: { data: { code: 'TRANSITION_NOT_ALLOWED' } } })).toBeUndefined();
+    expect(problemReason(new Error('boom'))).toBeUndefined();
+    expect(problemReason(undefined)).toBeUndefined();
+    expect(problemReason({ data: { reason: 42 } })).toBeUndefined();
+    expect(problemReason({ data: { reason: 'not a code' } })).toBeUndefined();
   });
 });
 

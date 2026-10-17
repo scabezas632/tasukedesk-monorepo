@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLookup } from '../directory';
-import { BLOCKING_CODES, transitionsFrom } from '../transitions';
+import { BLOCKING_CODES, refusalMessageKey, transitionsFrom } from '../transitions';
 import type { WorkflowVersion } from '@tasuke/sdk';
 
 const lookup = createLookup({
@@ -55,5 +55,20 @@ describe('the moves of a ticket', () => {
 describe('the refusals that block a move', () => {
   it('are the three codes the API gives when the workflow says no', () => {
     expect([...BLOCKING_CODES].sort()).toEqual(['INVALID_TRANSITION', 'TRANSITION_NOT_ALLOWED', 'TRANSITION_VALIDATION_FAILED']);
+  });
+});
+
+describe('the words of a refused move', () => {
+  const has = (key: string): boolean => ['errors.TRANSITION_VALIDATION_FAILED', 'errors.TRANSITION_NOT_ALLOWED', 'errors.UNKNOWN'].includes(key);
+
+  it('say the open escalations when the validator that refused it is NO_OPEN_ESCALATIONS (golden rule 6, ADR-0064 §4)', () => {
+    expect(refusalMessageKey({ code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' }, has)).toBe('escalations.panel.solvedBlocked');
+  });
+
+  it('keep the words of the code for any other refusal, the same reason under another code included', () => {
+    expect(refusalMessageKey({ code: 'TRANSITION_VALIDATION_FAILED', reason: undefined }, has)).toBe('errors.TRANSITION_VALIDATION_FAILED');
+    expect(refusalMessageKey({ code: 'TRANSITION_VALIDATION_FAILED', reason: 'SOMETHING_NEW' }, has)).toBe('errors.TRANSITION_VALIDATION_FAILED');
+    expect(refusalMessageKey({ code: 'TRANSITION_NOT_ALLOWED', reason: 'NO_OPEN_ESCALATIONS' }, has)).toBe('errors.TRANSITION_NOT_ALLOWED');
+    expect(refusalMessageKey({ code: 'SOMETHING_NEW', reason: undefined }, has)).toBe('errors.UNKNOWN');
   });
 });

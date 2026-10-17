@@ -1,24 +1,24 @@
 import { reactive } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { Lookup } from './directory';
-import { problemCode } from './problem';
+import { problemCode, problemReason } from './problem';
 import { transitionsFrom } from './transitions';
-import type { Move } from './transitions';
+import type { Move, MoveRefusal } from './transitions';
 import type { WorkflowVersions } from './workflow-versions';
 
 /** What a move needs of a card: the ticket, where it is, and the workflow version it lives in (`null` outside a workflow, ADR-0064 §5). */
 export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'>;
 
-/** What the board says aloud after a move: it went through, or the API refused it with a code. `id` changes every time, so the same words said twice are announced twice. */
+/** What the board says aloud after a move: it went through, or the API refused it with a code (and a reason, when it names one). `id` changes every time, so the same words said twice are announced twice. */
 export type MoveAnnouncement =
   | { readonly id: number; readonly kind: 'moved'; readonly ticketId: string; readonly number: string; readonly status: string }
-  | { readonly id: number; readonly kind: 'refused'; readonly ticketId: string; readonly number: string; readonly status: string; readonly code: string };
+  | ({ readonly id: number; readonly kind: 'refused'; readonly ticketId: string; readonly number: string; readonly status: string } & MoveRefusal);
 
 export interface KanbanMovesState {
   /** The cards whose move waits for the API, by ticket id, with the status they were sent to. */
   moving: Record<string, string>;
-  /** The last refused move of a card, by ticket id, with the code of the refusal; cleared when that card is moved again. */
-  failures: Record<string, { readonly statusId: string; readonly code: string }>;
+  /** The last refused move of a card, by ticket id, with the code and reason of the refusal; cleared when that card is moved again. */
+  failures: Record<string, { readonly statusId: string } & MoveRefusal>;
   /** The workflow versions the board asked for, by `productId:number`. */
   versions: Record<string, 'loading' | 'ready' | 'error'>;
   announcement: MoveAnnouncement | undefined;
@@ -87,9 +87,9 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
     try {
       await transition(item.id, statusId);
     } catch (error) {
-      const code = problemCode(error);
-      state.failures = { ...state.failures, [item.id]: { statusId, code } };
-      announce({ kind: 'refused', ticketId: item.id, number: item.number, status: target.name, code });
+      const refusal: MoveRefusal = { code: problemCode(error), reason: problemReason(error) };
+      state.failures = { ...state.failures, [item.id]: { statusId, ...refusal } };
+      announce({ kind: 'refused', ticketId: item.id, number: item.number, status: target.name, ...refusal });
       settle(item.id);
       return false;
     }

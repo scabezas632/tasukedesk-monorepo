@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
 import type { AgentTicketView, ProductAgent } from '@tasuke/sdk';
-import type { Move } from '../../utils/transitions';
-import { problemMessageKey } from '../../utils/problem';
+import { refusalMessageKey } from '../../utils/transitions';
+import type { Move, MoveRefusal } from '../../utils/transitions';
 import { PRIORITIES } from '../../utils/ticket-query';
 import type { PriorityName } from '../../utils/ticket-query';
 import { restoreDeadline } from '../../utils/triage';
@@ -21,11 +21,11 @@ const props = defineProps<{
   now: number;
   capabilities: ReturnType<typeof capabilitiesOf>;
   moves: readonly Move[];
-  /** Moves the API refused, by status id, with the code of the refusal. */
-  blocked: Readonly<Record<string, string>>;
+  /** Moves the API refused, by status id, with the code and reason of the refusal. */
+  blocked: Readonly<Record<string, MoveRefusal>>;
   assignTargets: readonly ProductAgent[];
   busy: boolean;
-  /** How many escalations of the ticket are open: a move to SOLVED refused by its validator is then said to be because of them (golden rule 6, ADR-0055 §8). */
+  /** How many escalations of the ticket are open. No longer weighed for the words of a refused move: the API names the validator (ADR-0064 §4). */
   openEscalations?: number;
 }>();
 const emit = defineEmits<{
@@ -59,11 +59,11 @@ function cancelDiscard(): void {
   reason.value = '';
 }
 
-/** The Problem of a refused move does not name its validator, so only a refused move to SOLVED with open escalations is said to be because of them; any other keeps the general reason. */
-const reasonOf = (move: Move, code: string | undefined): string =>
-  code === 'TRANSITION_VALIDATION_FAILED' && move.category === 'SOLVED' && (props.openEscalations ?? 0) > 0
-    ? t('escalations.panel.solvedBlocked')
-    : t(problemMessageKey(code ?? 'UNKNOWN', (key) => te(key)));
+/** The words of a refused move follow the reason the API gave (the validator that refused it, ADR-0064 §4), never the category of the target nor the escalations known here. */
+const reasonOf = (statusId: string): string | undefined => {
+  const refusal = props.blocked[statusId];
+  return refusal === undefined ? undefined : t(refusalMessageKey(refusal, (key) => te(key)));
+};
 </script>
 
 <template>
@@ -137,7 +137,7 @@ const reasonOf = (move: Move, code: string | undefined): string =>
             data-part="move"
             :busy="busy"
             :blocked="blocked[move.statusId] !== undefined"
-            :blocked-reason="blocked[move.statusId] === undefined ? undefined : reasonOf(move, blocked[move.statusId])"
+            :blocked-reason="reasonOf(move.statusId)"
             @click="emit('transition', move.statusId)"
           >
             {{ move.name }}

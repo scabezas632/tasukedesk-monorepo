@@ -52,7 +52,7 @@ describe('the moves from the workflow of the ticket', () => {
   });
 
   it('show a refused move blocked, hatched, with the reason in words, and do not ask for it again', async () => {
-    const wrapper = actions({}, { blocked: { 's-wait': 'TRANSITION_NOT_ALLOWED' } });
+    const wrapper = actions({}, { blocked: { 's-wait': { code: 'TRANSITION_NOT_ALLOWED', reason: undefined } } });
     const blocked = wrapper.findAll('[data-part="move"]')[1]!;
     expect(blocked.classes()).toContain('btn--blocked');
     expect(blocked.attributes('aria-disabled')).toBe('true');
@@ -62,20 +62,19 @@ describe('the moves from the workflow of the ticket', () => {
     wrapper.unmount();
   });
 
-  it('say a move to SOLVED refused by its validator is because of the open escalations, when the ticket has some (golden rule 6)', () => {
+  // ADR-0064 §4: the API names the validator that refused the move, so the words follow its `reason`, not the category of the target nor a count the client knows.
+  it('say a move refused by the NO_OPEN_ESCALATIONS validator is because of the open escalations (golden rule 6)', () => {
     const toSolved = [...moves, { statusId: 's-done', name: 'Resuelto', category: 'SOLVED' }];
-    const wrapper = actions({}, { moves: toSolved, blocked: { 's-done': 'TRANSITION_VALIDATION_FAILED' }, openEscalations: 1 });
+    const wrapper = actions({}, { moves: toSolved, blocked: { 's-done': { code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' } } });
     expect(wrapper.findAll('[data-part="move"]')[2]!.text()).toContain('el ticket tiene derivaciones abiertas');
     wrapper.unmount();
-    const without = actions({}, { moves: toSolved, blocked: { 's-done': 'TRANSITION_VALIDATION_FAILED' }, openEscalations: 0 });
-    expect(without.findAll('[data-part="move"]')[2]!.text()).toContain('no se cumple una condición del flujo');
-    without.unmount();
   });
 
-  it('keep the reason of the workflow for a refused move that does not go to SOLVED, even with open escalations', () => {
-    const wrapper = actions({}, { blocked: { 's-wait': 'TRANSITION_VALIDATION_FAILED' }, openEscalations: 1 });
-    expect(wrapper.findAll('[data-part="move"]')[1]!.text()).toContain('no se cumple una condición del flujo');
-    expect(wrapper.findAll('[data-part="move"]')[1]!.text()).not.toContain('No se puede resolver');
+  it('keep the reason of the workflow for a validator refusal that does not name the open escalations, even to SOLVED', () => {
+    const toSolved = [...moves, { statusId: 's-done', name: 'Resuelto', category: 'SOLVED' }];
+    const wrapper = actions({}, { moves: toSolved, blocked: { 's-done': { code: 'TRANSITION_VALIDATION_FAILED', reason: undefined } } });
+    expect(wrapper.findAll('[data-part="move"]')[2]!.text()).toContain('no se cumple una condición del flujo');
+    expect(wrapper.findAll('[data-part="move"]')[2]!.text()).not.toContain('No se puede resolver');
     wrapper.unmount();
   });
 

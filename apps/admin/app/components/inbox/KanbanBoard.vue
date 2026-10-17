@@ -6,7 +6,8 @@ import type { Lookup } from '../../utils/directory';
 import type { KanbanBoard } from '../../utils/kanban-board';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { View } from '../../utils/navigation';
-import { problemMessageKey } from '../../utils/problem';
+import { refusalMessageKey } from '../../utils/transitions';
+import type { MoveRefusal } from '../../utils/transitions';
 import UiState from '../ui/UiState.vue';
 import KanbanCard from './KanbanCard.vue';
 import KanbanColumn from './KanbanColumn.vue';
@@ -82,17 +83,17 @@ const endDrag = (): void => {
   dragging.value = undefined;
 };
 
-const reasonOf = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
 const failureOf = (item: TicketListItem): string | undefined => {
   const failure = props.moves.state.failures[item.id];
-  return failure === undefined ? undefined : reasonOf(failure.code);
+  return failure === undefined ? undefined : reasonOf(failure);
 };
 const announcement = computed(() => {
   const said = props.moves.state.announcement;
   if (said === undefined) return '';
   return said.kind === 'moved'
     ? t('inbox.kanban.move.moved', { number: said.number, status: said.status })
-    : t('inbox.kanban.move.refused', { number: said.number, status: said.status, reason: reasonOf(said.code) });
+    : t('inbox.kanban.move.refused', { number: said.number, status: said.status, reason: reasonOf(said) });
 });
 </script>
 

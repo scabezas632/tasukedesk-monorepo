@@ -6,7 +6,7 @@ import type { AgentTicketView, WorkflowVersion } from '@tasuke/sdk';
 const view = (overrides: Partial<AgentTicketView> = {}): AgentTicketView =>
   ({ id: 't1', number: 'IBU-1', productId: 'p', ownerTeamId: 'team', priority: 'NORMAL', statusId: 's-new', statusCategory: 'NEW', assigneeId: null, subject: null, originalSubject: null, excerpt: 'x', workflowVersion: 2, messages: [], discard: null, viewer: 'AGENT', ...overrides }) as AgentTicketView;
 const workflow: WorkflowVersion = { id: 'w', number: 2, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] };
-const problem = (code: string) => Object.assign(new Error(code), { statusCode: 409, data: { code } });
+const problem = (code: string, reason?: string) => Object.assign(new Error(code), { statusCode: 409, data: { code, ...(reason !== undefined && { reason }) } });
 
 function setup(initial: AgentTicketView = view()) {
   let current = initial;
@@ -231,12 +231,12 @@ describe('moving the ticket to another status', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a move the workflow refused blocked, with its code, and does not make a toast of it', async () => {
+  it('keeps a move the workflow refused blocked, with its code and reason, and does not make a toast of it', async () => {
     const { store, api, notify } = setup();
     await store.open('t1');
-    api.mockRejectedValueOnce(problem('TRANSITION_VALIDATION_FAILED'));
+    api.mockRejectedValueOnce(problem('TRANSITION_VALIDATION_FAILED', 'NO_OPEN_ESCALATIONS'));
     await store.transition('s-done', 'Resuelto');
-    expect(store.state.blocked).toEqual({ 's-done': 'TRANSITION_VALIDATION_FAILED' });
+    expect(store.state.blocked).toEqual({ 's-done': { code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' } });
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -269,7 +269,7 @@ describe('a blocked move', () => {
     await ctx.store.open('t1');
     ctx.api.mockRejectedValueOnce(problem('TRANSITION_NOT_ALLOWED'));
     await ctx.store.transition('s-prog', 'En progreso');
-    expect(ctx.store.state.blocked).toEqual({ 's-prog': 'TRANSITION_NOT_ALLOWED' });
+    expect(ctx.store.state.blocked).toEqual({ 's-prog': { code: 'TRANSITION_NOT_ALLOWED' } });
   };
 
   // What was refused may be allowed now: the conditions of a move depend on the ticket, so any change that went through lifts the blocks, not only a change of status or assignee.
@@ -289,7 +289,7 @@ describe('a blocked move', () => {
     await refuseMove(ctx);
     ctx.api.mockRejectedValueOnce(problem('NOTE_NOT_ALLOWED'));
     await ctx.store.addNote('x');
-    expect(ctx.store.state.blocked).toEqual({ 's-prog': 'TRANSITION_NOT_ALLOWED' });
+    expect(ctx.store.state.blocked).toEqual({ 's-prog': { code: 'TRANSITION_NOT_ALLOWED' } });
   });
 
   it('is forgotten when a ticket is opened, the same one again or another', async () => {
@@ -319,10 +319,10 @@ describe('a change that ends after the agent moved to another ticket', () => {
     ctx.api.mockImplementationOnce((() => ctx.pending) as never);
     const changing = ctx.store.addNote('Para el ticket uno');
     await ctx.store.open('t2');
-    ctx.store.state.blocked = { 's-done': 'TRANSITION_VALIDATION_FAILED' }; // what the new ticket has learned by now
+    ctx.store.state.blocked = { 's-done': { code: 'TRANSITION_VALIDATION_FAILED' } }; // what the new ticket has learned by now
     ctx.finish('ok');
     await changing;
-    expect(ctx.store.state.blocked).toEqual({ 's-done': 'TRANSITION_VALIDATION_FAILED' });
+    expect(ctx.store.state.blocked).toEqual({ 's-done': { code: 'TRANSITION_VALIDATION_FAILED' } });
     expect(ctx.store.state.id).toBe('t2');
   });
 

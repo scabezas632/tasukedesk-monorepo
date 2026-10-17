@@ -1,9 +1,10 @@
 import { reactive } from 'vue';
 import type { AgentTicketView, MessageCreated, ReplyCancelled, ReplyScheduled, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
-import { problemCode } from './problem';
+import { problemCode, problemReason } from './problem';
 import type { createTicketCache } from './ticket-cache';
 import type { PriorityName } from './ticket-query';
 import { BLOCKING_CODES } from './transitions';
+import type { MoveRefusal } from './transitions';
 import { createWorkflowVersions, workflowVersionUrl } from './workflow-versions';
 import type { WorkflowVersions } from './workflow-versions';
 
@@ -27,8 +28,8 @@ export interface TicketDetailState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   error: unknown;
   workflowError: unknown;
-  /** Moves the workflow refused, by status id, with the code of the refusal. They stay blocked until the ticket changes status. */
-  blocked: Record<string, string>;
+  /** Moves the workflow refused, by status id, with the code and reason of the refusal. They stay blocked until the ticket changes status. */
+  blocked: Record<string, MoveRefusal>;
   busy: boolean;
   /** The code of the last change the API refused and the store did not announce itself (the screen shows it where it was asked); cleared when the next change starts. */
   failure: string | undefined;
@@ -103,7 +104,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
   }
 
   /** Runs one change: one at a time, announced, followed by a fresh read of the ticket and of the list. */
-  async function change<T>(call: (id: string) => Promise<T>, success: (result: T) => Notice, onRefused?: (code: string) => boolean): Promise<boolean> {
+  async function change<T>(call: (id: string) => Promise<T>, success: (result: T) => Notice, onRefused?: (code: string, error: unknown) => boolean): Promise<boolean> {
     const id = state.id;
     if (id === undefined || state.busy) return false;
     state.busy = true;
@@ -122,7 +123,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
       const code = problemCode(error);
       if (stillOpen()) {
         state.failure = code;
-        if (onRefused?.(code) !== true) notify({ kind: 'error', code });
+        if (onRefused?.(code, error) !== true) notify({ kind: 'error', code });
       } else {
         notify({ kind: 'error', code });
       }
@@ -232,9 +233,10 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
       change(
         (id) => send(id, 'transitions', 'POST', { statusId }),
         () => ok('tickets.toast.moved', { status: statusName }),
-        (code) => {
+        (code, error) => {
           if (!BLOCKING_CODES.has(code)) return false;
-          state.blocked = { ...state.blocked, [statusId]: code };
+          const reason = problemReason(error);
+          state.blocked = { ...state.blocked, [statusId]: reason === undefined ? { code } : { code, reason } };
           return true; // shown on the move itself, with its reason, not as a toast
         },
       ),

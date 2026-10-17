@@ -94,6 +94,16 @@ describe('the moves of a card on the kanban board', () => {
     expect(moves.state.announcement).toMatchObject({ kind: 'refused', ticketId: 't1', number: 'UNO-1', status: 'En progreso', code });
   });
 
+  it('keeps the reason of a refusal with its code, for the board to choose its words by it (ADR-0064 §4)', async () => {
+    const refused = Object.assign(new Error('refused'), { data: { statusCode: 409, data: { code: 'TRANSITION_VALIDATION_FAILED', field: 'statusId', reason: 'NO_OPEN_ESCALATIONS' } } });
+    const { moves } = setup(() => Promise.reject(refused));
+    const item = ticket();
+    await moves.prepare([item]);
+    await moves.move(item, 'open');
+    expect(moves.state.failures).toEqual({ t1: { statusId: 'open', code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' } });
+    expect(moves.state.announcement).toMatchObject({ kind: 'refused', code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' });
+  });
+
   it('clears the refusal of a card when it is moved again', async () => {
     const { moves, transition } = setup(() => Promise.reject(refusal(409, 'INVALID_TRANSITION')));
     const item = ticket();
