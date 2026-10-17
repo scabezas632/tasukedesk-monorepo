@@ -28,10 +28,14 @@ const isCollapsed = (status: Status, open: OpenColumns): boolean => !(open[statu
 /** ADR-0064 §3: the board counts the open columns and every archived status (its count says whether it has a column at all), never a collapsed active one. */
 const isCounted = (status: Status, open: OpenColumns): boolean => status.archived || !isCollapsed(status, open);
 
-/** The statuses that can have a column, in the order of the board: by category in the order a ticket travels, active by name, then archived by name (the order the panel already uses). */
+/**
+ * The statuses that can have a column, in the order of the board: by category in the order a ticket travels, active by name, then archived by name (the order the panel already uses).
+ * No category filter, or an empty one, keeps every category.
+ */
 function orderedStatuses(statuses: readonly Status[], categories: readonly StatusCategory[] | undefined): Status[] {
+  const all = categories === undefined || categories.length === 0;
   return statusGroups(statuses)
-    .filter((group) => categories === undefined || categories.includes(group.category))
+    .filter((group) => all || categories.includes(group.category))
     .flatMap((group) => group.statuses);
 }
 
