@@ -142,9 +142,13 @@ test.describe('the support mailbox', () => {
     });
 
     await test.step('the author hears of it in the bell, with the reason and never the address', async () => {
-      await page.locator('[data-part="bell"]').click();
+      // The notice comes from its own consumer of the bounce event, so it is not ordered with the contact flag the previous step waited for.
       const notice = page.locator('[data-part="notification"]').filter({ hasText: ticketNumber });
-      await expect(notice.locator('[data-part="notification-text"]')).toHaveText(message('shell.notifications.bouncedWith', { number: ticketNumber, reason }));
+      await expect(async () => {
+        await page.goto(ticketUrl);
+        await page.locator('[data-part="bell"]').click();
+        await expect(notice.locator('[data-part="notification-text"]')).toHaveText(message('shell.notifications.bouncedWith', { number: ticketNumber, reason }), { timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
       await expect(page.locator('[data-part="menu-panel"]')).not.toContainText('jane@example.org');
     });
   });

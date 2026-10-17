@@ -141,6 +141,17 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.emitted('resend')).toEqual([['m3']]);
   });
 
+  // A report without a code, or with one a newer API added, still reads as not delivered, with no reason rather than a raw key.
+  it.each([
+    ['no code', null],
+    ['an unknown code', 'SOMETHING_NEW'],
+  ] as const)('says only that a bounced reply was not delivered when it has %s', (_, bounceCode) => {
+    const delivery = replyOf(withReply({ status: 'FAILED', sentAt: '2026-10-08T10:00:10.000Z', failureReason: 'BOUNCED', bounceCode: bounceCode as Reply['bounceCode'] })).get('[data-part="delivery"]');
+    expect(delivery.attributes('data-bounced')).toBe('true');
+    expect(delivery.get('.delivery__state').text()).toBe('No entregado');
+    expect(delivery.text()).not.toContain('tickets.delivery');
+  });
+
   it('says that the delivery of a sent reply is delayed, with when it was last reported, and nothing of it otherwise', () => {
     const delayed = replyOf(withReply({ status: 'SENT', sentAt: '2026-10-08T10:00:10.000Z', deliveryDelayedAt: '2026-10-08T11:30:00.000Z' }));
     expect(delayed.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
