@@ -12,7 +12,7 @@ export interface TicketFacts {
   readonly discard: unknown;
   /** Present (true) when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer. */
   readonly mailboxReadOnly?: true;
-  /** Present (true) when the agent sees the ticket only through an escalation of their team (ADR-0055 §6): they read it and change nothing. */
+  /** Present (true) when the agent sees the ticket through an escalation of their team (ADR-0055 §6): they read it and change only its topic, priority and assignee (ADR-0062 §1). */
   readonly escalationAccess?: true;
   /** Present (true) when the agent reads the ticket as an agent of its product outside the owner team (ADR-0062 §1): they change its topic, priority and assignee only. */
   readonly productAccess?: true;
@@ -38,8 +38,11 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   return {
     /** The subject is the help desk's wording (ADR-0039, ADR-0062 §4): the owner team's only. */
     subject: open && ownerTeam,
-    /** Topic, priority and assignee (ADR-0062 §1-§3): every agent of the product who sees the ticket, the target team of an escalation excepted (ADR-0055 §6) unless it holds the ticket. */
-    triage: open && (worker || ticket.productAccess === true),
+    /**
+     * Topic, priority and assignee (ADR-0062 §1-§3): every agent of the product who sees the ticket, a specialist who sees it through an escalation included (they always have a role in
+     * the product, ADR-0055 §6; docs/04 «Ver el ticket derivado»).
+     */
+    triage: open && (worker || ticket.productAccess === true || ticket.escalationAccess === true),
     /** Golden rule 1: only the members of the owner help desk team write to the customer, whatever their role. The API decides; this hides what it would refuse. */
     reply: open && ownerTeam && ticket.mailboxReadOnly !== true,
     /** The owner team would reply, but the ticket's mailbox is READ_ONLY: the composer is shown locked, with why. The API refuses (409 `MAILBOX_READ_ONLY`). */

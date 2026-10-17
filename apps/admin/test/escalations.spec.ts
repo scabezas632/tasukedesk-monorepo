@@ -61,13 +61,13 @@ test.describe('the escalations', () => {
       await expect(escalation.locator('[data-part="taker"]')).toHaveText(message('escalations.card.takenBy', { agent: 'Tomás Técnico' }));
     });
 
-    await test.step('the specialist reads the ticket, only read, without the customer\'s address (golden rule 7)', async () => {
+    await test.step('the specialist reads the ticket, changes only its triage (ADR-0062 §1), without the customer\'s address (golden rule 7)', async () => {
       await specialist.locator('[data-part="ticket-link"]').click();
       await expect(detail(specialist).locator('[data-part="escalation-access"]')).toHaveText(message('escalations.panel.readOnly'));
       await expect(detail(specialist)).toContainText('No puedo exportar las obras');
       await expect(detail(specialist).getByRole('textbox')).toHaveCount(0); // no reply, no note
       await expect(detail(specialist).getByLabel(message('tickets.actions.status'), { exact: true })).toHaveCount(0);
-      await expect(detail(specialist).getByLabel(message('tickets.actions.assignee'), { exact: true })).toHaveCount(0);
+      await expect(detail(specialist).getByLabel(message('tickets.actions.assignee'), { exact: true })).toHaveCount(1);
       await expect(specialist.locator('body')).not.toContainText(requester);
       await specialist.goBack();
     });

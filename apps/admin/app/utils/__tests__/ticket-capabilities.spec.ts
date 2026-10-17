@@ -99,16 +99,22 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   const specialist = me({ teamIds: [OTHER_TEAM] });
   const escalated = ticket({ escalationAccess: true as const });
 
-  it('is only read: no reply, no note, no move, no edit, no split', () => {
-    expect(Object.values(capabilitiesOf(specialist, escalated))).not.toContain(true);
+  it('offers the triage only (ADR-0062 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
+    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false });
+  });
+
+  it('offers no triage once the ticket is discarded or closed', () => {
+    expect(capabilitiesOf(specialist, { ...escalated, statusCategory: 'CLOSED' }).triage).toBe(false);
+    expect(capabilitiesOf(specialist, { ...escalated, discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }).triage).toBe(false);
   });
 
   it('is only read even by an administrator of the product, who sees it through the escalation', () => {
     expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), escalated).linkCompany).toBe(false);
   });
 
-  it('gives it to nobody', () => {
-    expect(assignTargets(specialist, escalated, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents: [], companies: [] }))).toEqual([]);
+  it('gives it to any active agent of the product, the specialist included', () => {
+    const agents = [{ id: 'me', displayName: 'Ada', active: true }, { id: 'bruno', displayName: 'Bruno', active: true }];
+    expect(assignTargets(specialist, escalated, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents, companies: [] })).map((agent) => agent.id)).toEqual(['me', 'bruno']);
   });
 });
 

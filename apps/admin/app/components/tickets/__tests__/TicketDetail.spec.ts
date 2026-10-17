@@ -414,16 +414,16 @@ describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
 });
 
 describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
-  it('is read only: it says so, and offers no reply, no note, no move and no edit', async () => {
+  it('says so, offers the topic, the priority and the assignee (ADR-0062 §1), and no reply, no note, no move and no other edit', async () => {
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
     await flushPromises();
     expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
+    expect(wrapper.find('#ticket-priority').exists()).toBe(true);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
+    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
     expect(wrapper.find('textarea').exists()).toBe(false);
     expect(wrapper.find('#ticket-status').exists()).toBe(false);
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
-    expect(wrapper.find('#ticket-priority').exists()).toBe(false);
-    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
-    expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
     wrapper.unmount();
