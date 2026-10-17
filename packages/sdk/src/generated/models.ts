@@ -3331,6 +3331,12 @@ export interface TicketListItem {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   topicId: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  workflowVersion: number | null;
 }
 
 export interface TicketList {
@@ -4556,6 +4562,10 @@ productId?: string;
  */
 ownerTeamId?: string;
 statusCategory?: TicketsListStatusCategory;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+statusId?: string;
 assignee?: string | 'me' | 'unassigned';
 sort?: TicketsListSort;
 /**
