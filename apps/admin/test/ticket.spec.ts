@@ -40,6 +40,7 @@ test.describe('the ticket', () => {
     });
 
     await test.step('a note is added without leaving the screen', async () => {
+      await detail(page).locator('[data-part="open-note"]').click();
       await detail(page).getByRole('textbox', { name: message('tickets.note.label') }).fill('Pedir los logs al cliente antes de escalar');
       await detail(page).getByRole('button', { name: message('tickets.composer.submit') }).click();
       const note = detail(page).getByRole('article', { name: /Nota interna de Grace Hopper/ });
@@ -48,8 +49,8 @@ test.describe('the ticket', () => {
       await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.noteAdded') })).toBeVisible();
     });
 
-    await test.step('the composer is empty again and a note is not a public message', async () => {
-      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.label') })).toHaveValue('');
+    await test.step('the composer closes and a note is not a public message', async () => {
+      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.label') })).toHaveCount(0);
       await expect(detail(page).locator('.message--customer')).toHaveCount(1);
       await expect(detail(page).locator('.note')).toHaveCount(1);
     });
@@ -144,6 +145,7 @@ test.describe('the ticket', () => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);
     await open(page, number);
+    await detail(page).locator('[data-part="open-note"]').click();
     const field = detail(page).getByRole('textbox', { name: message('tickets.note.label') });
     await field.click();
     await page.keyboard.type('jjkk');

@@ -304,7 +304,10 @@
     },
     "composer": {
       "hint": "Ctrl+Enter to add the note",
-      "submit": "Add note"
+      "submit": "Add note",
+      "openNote": "Internal note",
+      "openReply": "Reply to customer",
+      "close": "Cancel"
     },
     "toast": {
       "noteAdded": "Note added",

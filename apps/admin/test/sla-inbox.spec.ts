@@ -109,7 +109,9 @@ test.describe('the SLA in the inbox', () => {
     });
     await signIn(page, world.agent);
     await page.goto(`/inbox/${ticket.id}`);
+    const openReply = (): Promise<void> => page.locator('[data-part="open-reply"]').click();
     const composer = page.locator('[data-part="reply-composer"]');
+    await openReply();
     const mark = composer.getByRole('checkbox', { name: message('tickets.replyComposer.awaitCustomerReply') });
     await expect(mark).toBeVisible();
     await expect(mark).not.toBeChecked();
@@ -121,6 +123,8 @@ test.describe('the SLA in the inbox', () => {
     expect(request.postDataJSON()).toEqual({ body: '¿Nos envías el archivo que exportaste?', awaitCustomerReply: true });
     expect((await request.response())?.ok(), 'the API took the marked reply').toBe(true);
     await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.replyScheduled') })).toBeVisible();
+    await expect(composer).toHaveCount(0); // a sent reply closes its composer
+    await openReply();
     await expect(mark).not.toBeChecked(); // the next reply starts without it
 
     await test.step('the escalation closes meanwhile: the API refuses the mark, and the agent sends the same text without it', async () => {

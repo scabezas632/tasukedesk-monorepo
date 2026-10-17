@@ -3,7 +3,10 @@ import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
 
-/** Where an internal note is written. It says, next to the field, that the note does not reach the customer. The parent empties it with `clear()` once the note was added. */
+/**
+ * Where an internal note is written. It says, next to the field, that the note does not reach the customer. The parent empties it with `clear()` once the note was added, and puts the
+ * focus in its field with `focus()` when it opens it.
+ */
 const props = defineProps<{ busy: boolean; ticketId: string }>();
 /** The text and the files that go with it (ADR-0049: as internal as the note; with a file, the text may be empty). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[]] }>();
@@ -11,6 +14,7 @@ const { t } = useI18n();
 
 const id = useId();
 const body = ref('');
+const field = useTemplateRef<HTMLTextAreaElement>('field');
 const picker = useTemplateRef<{ clear: () => void }>('picker');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** Nothing to send: no text and no file, or a file still on its way. */
@@ -45,12 +49,14 @@ defineExpose({
     sent.value = false;
     picker.value?.clear();
   },
+  focus: (): void => field.value?.focus(),
 });
 </script>
 
 <template>
   <form
     class="composer"
+    data-part="note-composer"
     @submit.prevent="send"
   >
     <span
@@ -65,6 +71,7 @@ defineExpose({
     </div>
     <textarea
       :id="id"
+      ref="field"
       v-model="body"
       class="composer__field"
       rows="3"

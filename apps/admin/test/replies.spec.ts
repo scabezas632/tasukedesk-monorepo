@@ -34,14 +34,15 @@ test.describe('replying to the customer', () => {
     await test.step('a reply is scheduled: the agent sees the countdown, the customer does not see it yet', async () => {
       await page.goto('/inbox');
       await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+      await detail(page).locator('[data-part="open-reply"]').click();
       await composer(page).fill('Ya devolvimos el cobro duplicado');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       await expect(delivery(replies(page).first())).toHaveAttribute('data-status', 'SCHEDULED');
       await expect(replies(page).first().locator('[data-part="signature"]')).toHaveText(`Grace Hopper · Producto ${world.prefix}`);
-      await expect(composer(page)).toHaveValue('');
+      await expect(composer(page)).toHaveCount(0); // a sent reply closes its composer
     });
 
-    await test.step('the undo puts the text back in the composer and the reply never leaves', async () => {
+    await test.step('the undo opens the composer with the text back in it, and the reply never leaves', async () => {
       await replies(page).first().getByRole('button', { name: message('tickets.delivery.undo') }).click();
       await expect(delivery(replies(page).first())).toHaveAttribute('data-status', 'CANCELLED');
       await expect(composer(page)).toHaveValue('Ya devolvimos el cobro duplicado');

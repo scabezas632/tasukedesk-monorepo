@@ -63,6 +63,8 @@ defineExpose({
     sent.value = false;
     field.value?.focus();
   },
+  /** The parent opened the composer: the agent writes at once. */
+  focus: (): void => field.value?.focus(),
 });
 </script>
 

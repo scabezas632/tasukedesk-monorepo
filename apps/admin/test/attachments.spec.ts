@@ -24,6 +24,7 @@ test.describe('attachments', () => {
     await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
 
     await test.step('the file is uploaded as soon as it is chosen', async () => {
+      await detail(page).locator('[data-part="open-reply"]').click();
       await replyComposer(page).locator('[data-part="attachment-input"]').setInputFiles({ name: 'captura.png', mimeType: 'image/png', buffer: PIXEL });
       await expect(replyComposer(page).locator('[data-part="attachment-item"]')).toHaveAttribute('data-state', 'ready');
       await expect(replyComposer(page)).toContainText(message('tickets.attachments.notScanned'));
@@ -41,7 +42,7 @@ test.describe('attachments', () => {
       const reply = replies(page).filter({ hasText: 'Te adjunto la captura' });
       await expect(reply.locator('[data-part="attachment-download"]')).toHaveText('captura.png');
       await expect(reply.locator('[data-part="attachment-thumbnail"]')).toHaveJSProperty('naturalWidth', 1);
-      await expect(replyComposer(page).locator('[data-part="attachment-item"]')).toHaveCount(0);
+      await expect(replyComposer(page)).toHaveCount(0); // a sent reply closes its composer
     });
 
     await test.step('the download comes through the BFF, as a file that cannot run', async () => {

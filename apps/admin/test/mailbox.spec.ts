@@ -65,6 +65,7 @@ test.describe('the support mailbox', () => {
     });
 
     await test.step('the reply leaves from the mailbox, in the customer\'s language, without the number in the subject nor a subaddress', async () => {
+      await detail(page).locator('[data-part="open-reply"]').click();
       await composer(page).fill('Sale mañana');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       await expect(detail(page).locator('[data-part="delivery"]').first()).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
@@ -83,8 +84,10 @@ test.describe('the support mailbox', () => {
       await expect(page.getByRole('row').filter({ hasText: mailbox }).locator('[data-part="mode"]')).toHaveText(message('mailboxes.mode.READ_ONLY'));
       await page.goto(ticketUrl);
       await expect(detail(page).locator('[data-part="read-only"]')).toHaveText(message('tickets.readOnlyMailbox'));
+      await detail(page).locator('[data-part="open-reply"]').click();
       await expect(composer(page)).toBeDisabled();
       await expect(detail(page).locator('[data-part="send-reply"]')).toBeDisabled();
+      await detail(page).locator('[data-part="open-note"]').click();
       await expect(detail(page).getByRole('textbox', { name: message('tickets.note.heading') })).toBeEnabled();
     });
   });
@@ -104,6 +107,7 @@ test.describe('the support mailbox', () => {
     const ticketNumber = (await detail(page).locator('[data-part="number"]').first().textContent()) ?? '';
 
     await test.step('the reply leaves from the mailbox', async () => {
+      await detail(page).locator('[data-part="open-reply"]').click();
       await composer(page).fill('Sale mañana');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       await expect(detail(page).locator('[data-part="delivery"]').first()).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
@@ -131,6 +135,7 @@ test.describe('the support mailbox', () => {
     await test.step('the ticket and the composer warn that the address bounced, without the address, and sending stays enabled', async () => {
       await expect(async () => {
         await page.goto(ticketUrl);
+        await detail(page).locator('[data-part="open-reply"]').click();
         await expect(detail(page).locator('[data-part="reply-composer"] [data-part="address-bounced"]')).toBeVisible({ timeout: 2_000 });
       }).toPass({ timeout: 30_000 });
       const warnings = detail(page).locator('[data-part="address-bounced"]');
