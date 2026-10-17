@@ -1,0 +1,164 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import type { DOMWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import { createKanbanBoard } from '../../../utils/kanban-board';
+import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { createWorkflowVersions } from '../../../utils/workflow-versions';
+import KanbanBoard from '../KanbanBoard.vue';
+
+/**
+ * ADR-0064 §4 and §7: a card moves by dragging it to a column or with «Mover a…». Only the destinations of the ticket's own workflow version take the drop, the card waits for the API,
+ * a refusal leaves it where it was with the reason in words, and the result is announced.
+ */
+const status = (id: string, name: string, category: Status['category'], archived = false): Status => ({ id, name, category, archived, syncRole: null });
+const STATUSES = [status('s-new', 'Nuevo', 'NEW'), status('s-open', 'En progreso', 'OPEN'), status('s-hold', 'En espera', 'ON_HOLD'), status('s-old', 'Antiguo', 'OPEN', true)];
+const lookup = createLookup({ defaultNewStatusId: 's-new', statuses: STATUSES, topics: [], teams: [], agents: [], companies: [] });
+const edge = (fromStatusId: string, toStatusId: string) => ({ fromStatusId, toStatusId, conditions: {}, validators: [] });
+const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [edge('s-new', 's-open'), edge('s-new', 's-old')] } as unknown as WorkflowVersion;
+const item = (id: string, number: string, statusId: string, workflowVersion: number | null = 1): TicketListItem => ({
+  id,
+  number,
+  productId: 'p',
+  ownerTeamId: 'team',
+  priority: 'NORMAL',
+  source: 'WEB',
+  statusId,
+  statusCategory: 'NEW',
+  topicId: null,
+  assigneeId: null,
+  subject: `Asunto ${number}`,
+  excerpt: '',
+  contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T08:00:00.000Z',
+  messageCount: 1,
+  discard: null,
+  workflowVersion,
+});
+const refusal = (code: string) => Object.assign(new Error(code), { data: { statusCode: 409, data: { code } } });
+
+const mounted: Array<ReturnType<typeof mount>> = [];
+afterEach(() => {
+  for (const wrapper of mounted.splice(0)) wrapper.unmount();
+  document.body.innerHTML = '';
+});
+
+async function setup(transition: (ticketId: string, statusId: string) => Promise<unknown> = () => Promise.resolve(undefined)) {
+  const pages: Record<string, TicketListItem[]> = { 's-new': [item('t1', 'UNO-1', 's-new'), item('t2', 'UNO-2', 's-new', null)], 's-old': [item('t3', 'UNO-3', 's-old')] };
+  const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: pages[statusId] ?? [], nextCursor: null }));
+  const board = createKanbanBoard<TicketListItem>({
+    statuses: () => STATUSES,
+    category: undefined,
+    fetchPage,
+    fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: pages[statusId]?.length ?? 0, capped: false }))),
+  });
+  await board.start();
+  const transitionSpy = vi.fn(transition);
+  const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: transitionSpy, refresh: (ids) => board.refreshColumns(ids) });
+  const wrapper = mount(KanbanBoard, {
+    props: { board, moves, lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: { layout: 'kanban' }, selectedId: undefined },
+    global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' } } },
+    attachTo: document.body,
+  });
+  mounted.push(wrapper);
+  await flushPromises();
+  return { wrapper, board, pages, fetchPage, transition: transitionSpy };
+}
+
+const card = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], id: string) => wrapper.get(`[data-ticket-id="${id}"]`);
+const column = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], statusId: string) => wrapper.get(`section[data-status-id="${statusId}"]`);
+const announcer = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper']) => wrapper.get('[data-part="move-announcer"]');
+/** A drag event as the browser sends it: cancelable, with a data transfer the board writes its effect into. */
+function drag(target: Pick<DOMWrapper<Element>, 'element'>, type: string): Event & { dataTransfer: { dropEffect: string; effectAllowed: string; setData: ReturnType<typeof vi.fn> } } {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { dropEffect: 'none', effectAllowed: 'uninitialized', setData: vi.fn() } });
+  target.element.dispatchEvent(event);
+  return event as never;
+}
+
+describe('moving a card on the kanban board', () => {
+  it('lets a card in a workflow be dragged, and not one in none, which has no «Mover a…» either', async () => {
+    const { wrapper } = await setup();
+    expect(card(wrapper, 't1').attributes('draggable')).toBe('true');
+    expect(card(wrapper, 't1').find('[data-part="move-trigger"]').exists()).toBe(true);
+    expect(card(wrapper, 't2').attributes('draggable')).toBe('false');
+    expect(card(wrapper, 't2').find('[data-part="move-trigger"]').exists()).toBe(false);
+  });
+
+  it('highlights while dragging only the columns its workflow version reaches, never an archived one, and only those take the drop', async () => {
+    const { wrapper } = await setup();
+    const started = drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    expect(started.dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'UNO-1');
+    expect(started.dataTransfer.effectAllowed).toBe('move');
+    expect(column(wrapper, 's-open').attributes('data-drop-target')).toBe('true');
+    for (const other of ['s-new', 's-hold', 's-old']) expect(column(wrapper, other).attributes('data-drop-target')).toBe('false');
+
+    const over = drag(column(wrapper, 's-open'), 'dragover');
+    expect(over.defaultPrevented).toBe(true);
+    expect(over.dataTransfer.dropEffect).toBe('move');
+    for (const other of ['s-hold', 's-old', 's-new']) expect(drag(column(wrapper, other), 'dragover').defaultPrevented).toBe(false);
+
+    drag(card(wrapper, 't1'), 'dragend');
+    await flushPromises();
+    expect(column(wrapper, 's-open').attributes('data-drop-target')).toBeUndefined();
+  });
+
+  it('moves the card dropped on a destination through the API, busy until it answers, then reads both columns again and announces it', async () => {
+    let answer: () => void = () => undefined;
+    const { wrapper, pages, fetchPage, transition } = await setup(() => new Promise<void>((resolve) => (answer = resolve)));
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    expect(transition).toHaveBeenCalledWith('t1', 's-open');
+    expect(card(wrapper, 't1').attributes('aria-busy')).toBe('true');
+    expect(column(wrapper, 's-new').find('[data-ticket-id="t1"]').exists()).toBe(true); // not optimistic
+    pages['s-open'] = [item('t1', 'UNO-1', 's-open')];
+    pages['s-new'] = [item('t2', 'UNO-2', 's-new', null)];
+    fetchPage.mockClear();
+    answer();
+    await flushPromises();
+    expect(fetchPage.mock.calls.map(([statusId]) => statusId).sort()).toEqual(['s-new', 's-open']);
+    expect(column(wrapper, 's-open').find('[data-ticket-id="t1"]').exists()).toBe(true);
+    expect(column(wrapper, 's-new').find('[data-ticket-id="t1"]').exists()).toBe(false);
+    expect(announcer(wrapper).attributes('aria-live')).toBe('polite');
+    expect(announcer(wrapper).text()).toBe('UNO-1 se movió a En progreso.');
+  });
+
+  it('ignores a drop on a column that is not a destination', async () => {
+    const { wrapper, transition } = await setup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    drag(column(wrapper, 's-hold'), 'drop');
+    await flushPromises();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('leaves a refused card where it was and says why, on the card and aloud', async () => {
+    const { wrapper } = await setup(() => Promise.reject(refusal('TRANSITION_VALIDATION_FAILED')));
+    drag(card(wrapper, 't1'), 'dragstart');
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    expect(column(wrapper, 's-new').find('[data-ticket-id="t1"]').exists()).toBe(true);
+    expect(card(wrapper, 't1').attributes('aria-busy')).toBeUndefined();
+    const reason = es.errors.TRANSITION_VALIDATION_FAILED;
+    expect(wrapper.get('[data-part="move-error"][data-for="t1"]').text()).toBe(reason);
+    expect(announcer(wrapper).text()).toBe(`UNO-1 no se movió a En progreso: ${reason}`);
+  });
+
+  it('moves a card with «Mover a…», which lists the same destinations', async () => {
+    const { wrapper, transition } = await setup();
+    await card(wrapper, 't1').get('[data-part="move-trigger"]').trigger('click');
+    const targets = card(wrapper, 't1').findAll('[data-part="move-target"]');
+    expect(targets.map((target) => target.text())).toEqual(['En progreso']);
+    await targets[0]?.trigger('click');
+    await flushPromises();
+    expect(transition).toHaveBeenCalledWith('t1', 's-open');
+    expect(announcer(wrapper).text()).toBe('UNO-1 se movió a En progreso.');
+  });
+});

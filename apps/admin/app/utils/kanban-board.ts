@@ -30,7 +30,7 @@ export interface KanbanBoardState {
 /**
  * The kanban board of the inbox (ADR-0064 §3): one list per open column, each with its own page of 30, cursor and «Ver más» (the same store as the table, which shows a ticket once
  * by its id), and the counts of the open columns and the archived statuses in requests of at most 50. A collapsed column reads nothing until it is opened. The answer of a count request
- * that a newer one replaced is dropped. Moving a card is not here (T4): `list(statusId)` is the seam a move refreshes.
+ * that a newer one replaced is dropped. Moving a card is not here (`kanban-moves`): after a move, `refreshColumns` reads the two columns again.
  */
 export function createKanbanBoard<T extends { readonly id: string }>(options: KanbanBoardOptions<T>) {
   const state = reactive<KanbanBoardState>({ counts: {}, open: {}, countsFailed: false });
@@ -94,6 +94,13 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     await Promise.all(sync());
   }
 
+  /** The refresh after a move (ADR-0064 §4): the pages of the given columns that are open (the one the card left and the one it reached) and the counts. */
+  async function refreshColumns(statusIds: readonly string[]): Promise<void> {
+    const open = columns.value.filter((column) => !column.collapsed && statusIds.includes(column.status.id));
+    await Promise.all([...open.map((column) => lists.get(column.status.id)?.refresh()), readCounts()]);
+    await Promise.all(sync());
+  }
+
   return {
     state,
     columns,
@@ -103,6 +110,7 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     start,
     toggle,
     refresh,
+    refreshColumns,
   };
 }
 

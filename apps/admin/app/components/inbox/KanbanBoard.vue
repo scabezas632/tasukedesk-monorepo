@@ -1,22 +1,92 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanBoard } from '../../utils/kanban-board';
+import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { View } from '../../utils/navigation';
+import { problemMessageKey } from '../../utils/problem';
 import UiState from '../ui/UiState.vue';
+import KanbanCard from './KanbanCard.vue';
 import KanbanColumn from './KanbanColumn.vue';
+import KanbanMoveMenu from './KanbanMoveMenu.vue';
 
 /**
  * The inbox as a kanban board (ADR-0064): a named group of columns, one per status, that scrolls sideways on a narrow screen. It draws the board the page created and wires each
- * column's toggle, «Ver más» and retry to it. Moving cards (T4) hooks into the `KanbanColumn` slot and attributes, and refreshes `board.list(statusId)` after a move.
+ * column's toggle, «Ver más» and retry to it.
+ * A card moves by dragging it to a column or with its «Mover a…» (§4, §7): while a card is dragged, only the columns its own workflow version reaches are highlighted and take the
+ * drop; the others do not. The move waits for the API (the card is busy), a refusal stays on the card in words, and the result is announced in a polite live region.
  */
-defineProps<{ board: KanbanBoard<TicketListItem>; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>();
-const { t } = useI18n();
+const props = defineProps<{ board: KanbanBoard<TicketListItem>; moves: KanbanMoves; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>();
+const { t, te } = useI18n();
+
+/** Every card on the board: the workflow versions of their tickets are read ahead, so a drag knows its destinations at once. */
+const cards = computed(() => props.board.columns.value.flatMap((column) => props.board.list(column.status.id)?.state.items ?? []));
+watch(cards, (items) => void props.moves.prepare(items), { immediate: true });
+
+const dragging = ref<TicketListItem>();
+const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
+/** While a card is dragged, the columns that take it: its destinations, never an archived status. */
+const dropTargets = computed(() => {
+  const item = dragging.value;
+  if (item === undefined) return undefined;
+  return new Set((props.moves.targets(item) ?? []).map((move) => move.statusId).filter((statusId) => !archived.value.has(statusId)));
+});
+const accepts = (statusId: string): boolean => dropTargets.value?.has(statusId) === true;
+const busy = (item: TicketListItem): boolean => props.moves.state.moving[item.id] !== undefined;
+const draggable = (item: TicketListItem): 'true' | 'false' => (props.moves.movable(item) && !busy(item) ? 'true' : 'false');
+
+function onDragStart(item: TicketListItem, event: DragEvent): void {
+  if (draggable(item) === 'false') {
+    event.preventDefault();
+    return;
+  }
+  dragging.value = item;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', item.number); // some browsers start no drag without data
+  }
+}
+
+/** A column that takes the card says so by cancelling the event; one that does not leaves it, and the browser shows no drop. */
+function onDragOver(statusId: string, event: DragEvent): void {
+  if (!accepts(statusId)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+}
+
+function onDrop(statusId: string, event: DragEvent): void {
+  const item = dragging.value;
+  if (item === undefined || !accepts(statusId)) return;
+  event.preventDefault();
+  dragging.value = undefined;
+  void props.moves.move(item, statusId);
+}
+
+const reasonOf = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+const failureOf = (item: TicketListItem): string | undefined => {
+  const failure = props.moves.state.failures[item.id];
+  return failure === undefined ? undefined : reasonOf(failure.code);
+};
+const announcement = computed(() => {
+  const said = props.moves.state.announcement;
+  if (said === undefined) return '';
+  return said.kind === 'moved'
+    ? t('inbox.kanban.move.moved', { number: said.number, status: said.status })
+    : t('inbox.kanban.move.refused', { number: said.number, status: said.status, reason: reasonOf(said.code) });
+});
 </script>
 
 <template>
   <div class="kanban">
+    <p
+      class="sr-only"
+      aria-live="polite"
+      data-part="move-announcer"
+    >
+      {{ announcement }}
+    </p>
     <p
       v-if="board.state.countsFailed"
       class="kanban__stale"
@@ -45,10 +115,49 @@ const { t } = useI18n();
         :view="view"
         :query="query"
         :selected-id="selectedId"
+        :class="{ 'column--target': accepts(column.status.id), 'column--refused': dropTargets !== undefined && !accepts(column.status.id) }"
+        :data-drop-target="dropTargets === undefined ? undefined : String(accepts(column.status.id))"
         @toggle="board.toggle(column.status.id)"
         @load-more="board.loadMore(column.status.id)"
         @retry="board.list(column.status.id)?.load()"
-      />
+        @dragenter="onDragOver(column.status.id, $event)"
+        @dragover="onDragOver(column.status.id, $event)"
+        @drop="onDrop(column.status.id, $event)"
+      >
+        <template #card="{ item, to }">
+          <KanbanCard
+            :item="item"
+            :lookup="lookup"
+            :now="now"
+            :selected="item.id === selectedId"
+            :to="to"
+            :moving="busy(item)"
+            :draggable="draggable(item)"
+            @dragstart="onDragStart(item, $event)"
+            @dragend="dragging = undefined"
+          >
+            <template
+              v-if="moves.movable(item)"
+              #actions
+            >
+              <KanbanMoveMenu
+                :number="item.number"
+                :targets="moves.targets(item)"
+                :failed="moves.targetsFailed(item)"
+                @move="(statusId) => moves.move(item, statusId)"
+              />
+            </template>
+          </KanbanCard>
+          <p
+            v-if="failureOf(item) !== undefined"
+            class="kanban__failure"
+            data-part="move-error"
+            :data-for="item.id"
+          >
+            {{ failureOf(item) }}
+          </p>
+        </template>
+      </KanbanColumn>
     </div>
   </div>
 </template>
@@ -75,6 +184,26 @@ const { t } = useI18n();
 
 .kanban__columns > :deep(.column) {
   scroll-snap-align: start;
+}
+
+/* While a card is dragged: the columns that take it are outlined, the others step back. */
+.column--target {
+  outline: 2px dashed var(--color-ink);
+  outline-offset: -2px;
+}
+
+.column--refused {
+  opacity: 0.55;
+}
+
+/* A refused move, in words, under the card that stayed where it was. */
+.kanban__failure {
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
 }
 
 .kanban__stale {

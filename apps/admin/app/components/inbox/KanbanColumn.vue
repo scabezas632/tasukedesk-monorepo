@@ -15,7 +15,7 @@ import KanbanCard from './KanbanCard.vue';
 /**
  * One column of the kanban board (ADR-0064 §2, §3), presentational: a region named by its status, with the count in its header («1000+» when the API stopped counting), the cards
  * as a named list, «Ver más» while there is a next page, and a button that collapses or opens it. A collapsed column is only its header: no count, no cards.
- * For the moves (T4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
+ * For the moves (ADR-0064 §4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
  * and the `card` slot lets the board draw each card (with its «Mover a…» and drag handlers).
  */
 const props = defineProps<{

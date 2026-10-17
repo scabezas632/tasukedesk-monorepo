@@ -631,7 +631,16 @@
       "loading": "Cargando tickets…",
       "loadMore": "Ver más",
       "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
-      "noColumns": "No hay estados para mostrar con este filtro."
+      "noColumns": "No hay estados para mostrar con este filtro.",
+      "move": {
+        "trigger": "Mover a…",
+        "label": "Mover {number} a otro estado",
+        "loading": "Cargando destinos…",
+        "failed": "No se pudieron leer los destinos.",
+        "none": "No hay estados a los que moverlo.",
+        "moved": "{number} se movió a {status}.",
+        "refused": "{number} no se movió a {status}: {reason}"
+      }
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",

@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Status, WorkflowVersion } from '@tasuke/sdk';
+import { createLookup } from '../directory';
+import { createKanbanMoves } from '../kanban-moves';
+import type { MovableTicket } from '../kanban-moves';
+import { createWorkflowVersions } from '../workflow-versions';
+
+const status = (id: string, name: string, category: Status['category'], archived = false): Status => ({ id, name, category, archived, syncRole: null });
+const STATUSES = [status('new', 'Nuevo', 'NEW'), status('open', 'En progreso', 'OPEN'), status('old', 'Antiguo', 'OPEN', true), status('done', 'Resuelto', 'SOLVED')];
+const lookup = createLookup({ defaultNewStatusId: 'new', statuses: STATUSES, topics: [], teams: [], agents: [], companies: [] });
+const edge = (fromStatusId: string, toStatusId: string) => ({ fromStatusId, toStatusId, conditions: {}, validators: [] });
+/** Version 1 moves a new ticket to open (or to the archived status); version 2 also lets it go straight to done. */
+const VERSIONS: Record<number, WorkflowVersion> = {
+  1: { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [edge('new', 'open'), edge('new', 'old'), edge('open', 'done')] },
+  2: { id: 'w2', number: 2, productId: 'p', publishedAt: '2026-10-02T00:00:00.000Z', transitions: [edge('new', 'open'), edge('new', 'done')] },
+} as unknown as Record<number, WorkflowVersion>;
+const ticket = (overrides: Partial<MovableTicket> = {}): MovableTicket => ({ id: 't1', number: 'UNO-1', productId: 'p', statusId: 'new', workflowVersion: 1, ...overrides });
+const refusal = (status: number, code: string) => Object.assign(new Error(code), { data: { statusCode: status, data: { code } } });
+
+function setup(transition: (ticketId: string, statusId: string) => Promise<unknown> = () => Promise.resolve(undefined)) {
+  const fetchVersion = vi.fn((_productId: string, number: number) => Promise.resolve(VERSIONS[number] as WorkflowVersion));
+  const refresh = vi.fn<(statusIds: readonly string[]) => Promise<void>>(() => Promise.resolve());
+  const transitionSpy = vi.fn(transition);
+  const moves = createKanbanMoves({ workflows: createWorkflowVersions(fetchVersion), lookup: () => lookup, transition: transitionSpy, refresh });
+  return { moves, fetchVersion, refresh, transition: transitionSpy };
+}
+const names = (moves: ReturnType<typeof setup>['moves'], item: MovableTicket) => moves.targets(item)?.map((move) => move.name);
+
+describe('the moves of a card on the kanban board', () => {
+  it('are the edges of the ticket OWN workflow version that leave its status, never to an archived status', async () => {
+    const { moves, fetchVersion } = setup();
+    const [first, second] = [ticket(), ticket({ id: 't2', workflowVersion: 2 })];
+    await moves.prepare([first, second, ticket({ id: 't3' })]);
+    expect(names(moves, first)).toEqual(['En progreso']);
+    expect(names(moves, second)).toEqual(['En progreso', 'Resuelto']);
+    expect(names(moves, ticket({ statusId: 'open' }))).toEqual(['Resuelto']);
+    expect(fetchVersion.mock.calls).toEqual([
+      ['p', 1],
+      ['p', 2],
+    ]); // one read per version, however many cards
+  });
+
+  it('are unknown until the version is read, and none for a ticket in no workflow, which is not movable', async () => {
+    const { moves, fetchVersion } = setup();
+    expect(moves.targets(ticket())).toBeUndefined();
+    const outside = ticket({ id: 't9', workflowVersion: null });
+    expect(moves.movable(outside)).toBe(false);
+    expect(moves.movable(ticket())).toBe(true);
+    await moves.prepare([outside]);
+    expect(moves.targets(outside)).toEqual([]);
+    expect(fetchVersion).not.toHaveBeenCalled();
+  });
+
+  it('says when the version could not be read, and reads it again on the next prepare', async () => {
+    const { moves, fetchVersion } = setup();
+    fetchVersion.mockRejectedValueOnce(new Error('offline'));
+    await moves.prepare([ticket()]);
+    expect(moves.targetsFailed(ticket())).toBe(true);
+    expect(moves.targets(ticket())).toBeUndefined();
+    await moves.prepare([ticket()]);
+    expect(moves.targetsFailed(ticket())).toBe(false);
+    expect(names(moves, ticket())).toEqual(['En progreso']);
+  });
+
+  it('asks the API for the transition, keeps the card moving until it answers, then refreshes both columns and announces it', async () => {
+    let answer: () => void = () => undefined;
+    const { moves, transition, refresh } = setup(() => new Promise<void>((resolve) => (answer = resolve)));
+    const item = ticket();
+    await moves.prepare([item]);
+    const moving = moves.move(item, 'open');
+    expect(transition).toHaveBeenCalledWith('t1', 'open');
+    expect(moves.state.moving).toEqual({ t1: 'open' });
+    expect(refresh).not.toHaveBeenCalled(); // not optimistic: nothing moves before the API says so
+    answer();
+    expect(await moving).toBe(true);
+    expect(refresh).toHaveBeenCalledWith(['new', 'open']);
+    expect(moves.state.moving).toEqual({});
+    expect(moves.state.announcement).toMatchObject({ kind: 'moved', ticketId: 't1', number: 'UNO-1', status: 'En progreso' });
+  });
+
+  it.each([
+    [403, 'TRANSITION_NOT_ALLOWED'],
+    [409, 'INVALID_TRANSITION'],
+    [409, 'TRANSITION_VALIDATION_FAILED'],
+    [500, 'UNKNOWN'],
+  ])('leaves the card where it was when the API refuses with %i %s, and keeps the code to say why', async (statusCode, code) => {
+    const { moves, refresh } = setup(() => Promise.reject(refusal(statusCode, code)));
+    const item = ticket();
+    await moves.prepare([item]);
+    expect(await moves.move(item, 'open')).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(moves.state.moving).toEqual({});
+    expect(moves.state.failures).toEqual({ t1: { statusId: 'open', code } });
+    expect(moves.state.announcement).toMatchObject({ kind: 'refused', ticketId: 't1', number: 'UNO-1', status: 'En progreso', code });
+  });
+
+  it('clears the refusal of a card when it is moved again', async () => {
+    const { moves, transition } = setup(() => Promise.reject(refusal(409, 'INVALID_TRANSITION')));
+    const item = ticket();
+    await moves.prepare([item]);
+    await moves.move(item, 'open');
+    transition.mockResolvedValueOnce(undefined);
+    await moves.move(item, 'open');
+    expect(moves.state.failures).toEqual({});
+  });
+
+  it('never asks for a move that is not an edge of the ticket, nor a second move of a card on its way', async () => {
+    let answer: () => void = () => undefined;
+    const { moves, transition } = setup(() => new Promise<void>((resolve) => (answer = resolve)));
+    const item = ticket();
+    await moves.prepare([item]);
+    expect(await moves.move(item, 'done')).toBe(false); // version 1 has no edge new → done
+    expect(await moves.move(item, 'old')).toBe(false); // archived: never a destination
+    expect(await moves.move(ticket({ workflowVersion: null }), 'open')).toBe(false);
+    const first = moves.move(item, 'open');
+    expect(await moves.move(item, 'open')).toBe(false);
+    answer();
+    await first;
+    expect(transition).toHaveBeenCalledTimes(1);
+  });
+
+  it('numbers each announcement, so the same words said twice are announced twice', async () => {
+    const { moves } = setup(() => Promise.reject(refusal(409, 'INVALID_TRANSITION')));
+    const item = ticket();
+    await moves.prepare([item]);
+    await moves.move(item, 'open');
+    const first = moves.state.announcement?.id;
+    await moves.move(item, 'open');
+    expect(moves.state.announcement?.id).not.toBe(first);
+  });
+});

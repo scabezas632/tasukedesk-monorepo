@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import type { TicketList, TicketListItem, TicketStatusCounts } from '@tasuke/sdk';
+import type { TicketList, TicketListItem, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
@@ -18,6 +18,9 @@ import type { Layout } from '../../utils/inbox-layout';
 import { columnParams, countParams } from '../../utils/kanban';
 import { createKanbanBoard } from '../../utils/kanban-board';
 import type { KanbanBoard } from '../../utils/kanban-board';
+import { createKanbanMoves } from '../../utils/kanban-moves';
+import type { KanbanMoves } from '../../utils/kanban-moves';
+import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { plannerDate } from '../../utils/format';
@@ -61,6 +64,9 @@ type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
 
 const board = shallowRef<KanbanBoard<TicketListItem>>();
+const moves = shallowRef<KanbanMoves>();
+/** The workflow versions the cards of the board live in: a published version never changes, so the page reads each once. */
+const workflows = createWorkflowVersions((product, number) => api<WorkflowVersion>(workflowVersionUrl(product, number)));
 
 /**
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
@@ -75,6 +81,7 @@ watch(
     const selected = filters.value;
     store.value = undefined;
     board.value = undefined;
+    moves.value = undefined;
     if (product === undefined || current === undefined) return;
     if (layout.value === 'kanban') {
       if (!directoryReady.value) return;
@@ -84,7 +91,15 @@ watch(
         fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, selected, product, statusId, cursor) }),
         fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, selected, product, statusIds) })).counts,
       });
-      void board.value.start();
+      const created = board.value;
+      // ADR-0064 §4: a move is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9); then the two columns and the counts are read again.
+      moves.value = createKanbanMoves({
+        workflows,
+        lookup: () => lookup.value,
+        transition: (ticketId, statusId) => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } }),
+        refresh: (statusIds) => created.refreshColumns(statusIds),
+      });
+      void created.start();
       return;
     }
     store.value = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
@@ -278,8 +293,9 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       </UiState>
       <template v-if="layout === 'kanban' && view">
         <KanbanBoardView
-          v-if="board"
+          v-if="board && moves"
           :board="board"
+          :moves="moves"
           :lookup="lookup"
           :now="now"
           :view="view"

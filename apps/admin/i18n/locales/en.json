@@ -631,7 +631,16 @@
       "loading": "Loading tickets…",
       "loadMore": "Show more",
       "staleCounts": "The totals could not be updated: they may be out of date.",
-      "noColumns": "There are no statuses to show with this filter."
+      "noColumns": "There are no statuses to show with this filter.",
+      "move": {
+        "trigger": "Move to…",
+        "label": "Move {number} to another status",
+        "loading": "Loading destinations…",
+        "failed": "Couldn't load the destinations.",
+        "none": "There is no status to move it to.",
+        "moved": "{number} moved to {status}.",
+        "refused": "{number} was not moved to {status}: {reason}"
+      }
     },
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",

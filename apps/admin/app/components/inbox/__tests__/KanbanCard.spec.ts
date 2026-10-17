@@ -113,6 +113,11 @@ describe('a card of the kanban board', () => {
     expect(card().attributes('aria-busy')).toBeUndefined();
   });
 
+  // The link covers the whole card; a link is draggable by itself, so it gives the drag to the card (ADR-0064 §4) instead of dragging its address.
+  it('lets the card be dragged, not the link that covers it', () => {
+    expect(card().get('[data-part="number"]').attributes('draggable')).toBe('false');
+  });
+
   it('offers a place for the actions of a card', () => {
     const wrapper = mount(KanbanCard, {
       props: { item: item(), lookup, now: NOW, selected: false, to: '/inbox/tk1' },

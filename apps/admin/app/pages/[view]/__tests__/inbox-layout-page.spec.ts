@@ -46,10 +46,14 @@ const directory: Directory = {
   companies: [],
 };
 
+/** Version 1 of the workflow: a new ticket can move to «En progreso». */
+const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [{ fromStatusId: 's-open', toStatusId: 's-new', conditions: {}, validators: [] }] };
+
 let route: { params: Record<string, string>; query: Record<string, string>; path: string };
 let currentView: ReturnType<typeof ref<string>>;
 let replace: ReturnType<typeof vi.fn>;
-let calls: Array<{ url: string; query: Record<string, unknown> }>;
+let calls: Array<{ url: string; query: Record<string, unknown>; method?: string; body?: unknown }>;
+let transitionAnswer: () => Promise<unknown>;
 let poll: (() => void) | undefined;
 
 beforeEach(() => {
@@ -62,9 +66,12 @@ beforeEach(() => {
   });
   calls = [];
   poll = undefined;
-  const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
+  transitionAnswer = () => Promise.resolve(undefined);
+  const api = vi.fn((url: string, options?: { query?: Record<string, unknown>; method?: string; body?: unknown }) => {
     const query = options?.query ?? {};
-    calls.push({ url, query });
+    calls.push({ url, query, method: options?.method, body: options?.body });
+    if (options?.method === 'POST') return transitionAnswer();
+    if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
     if (url === '/api/tickets/status-counts') {
       const ids = typeof query.statusIds === 'string' ? query.statusIds.split(',') : [];
       return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: statusId === 's-open' ? 1 : 0, capped: false })) });
@@ -172,6 +179,29 @@ describe('the layout of the inbox page', () => {
     await flushPromises();
     expect(listCalls().length).toBe(before.lists + 2);
     expect(countCalls().length).toBe(before.counts + 1);
+    wrapper.unmount();
+  });
+
+  // ADR-0064 §4: dropping a card is the detail's transition, through the same BFF route; then the two columns and the counts are read again.
+  it('moves a dropped card through POST /api/tickets/:id/transitions, then reads its two columns and the counts again', async () => {
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(calls.some((call) => call.url === '/api/products/p/workflow-versions/1')).toBe(true);
+    const before = { lists: listCalls().length, counts: countCalls().length };
+    const dispatch = (selector: string, type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { dropEffect: 'none', effectAllowed: 'uninitialized', setData: () => undefined } });
+      wrapper.get(selector).element.dispatchEvent(event);
+    };
+    dispatch('[data-ticket-id="tk1"]', 'dragstart');
+    await flushPromises();
+    dispatch('section[data-status-id="s-new"]', 'drop');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([{ url: '/api/tickets/tk1/transitions', query: {}, method: 'POST', body: { statusId: 's-new' } }]);
+    expect(listCalls().slice(before.lists).map((call) => call.query.statusId).sort()).toEqual(['s-new', 's-open']);
+    expect(countCalls().length).toBe(before.counts + 1);
+    expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('UNO-1 se movió a Nuevo.');
     wrapper.unmount();
   });
 

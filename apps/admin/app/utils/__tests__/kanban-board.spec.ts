@@ -74,6 +74,20 @@ describe('the kanban board', () => {
     expect(fetchCounts).toHaveBeenCalledTimes(1);
   });
 
+  // ADR-0064 §4: after a move, the column it left and the one it reached are read again with the counts; the other columns wait for the next refresh.
+  it('refreshes after a move only the pages of the given columns that are open, and the counts', async () => {
+    const { board, fetchPage, fetchCounts } = setup({ pages: { new: page(['t1']), open: page([]) } });
+    await board.start();
+    fetchPage.mockClear();
+    fetchCounts.mockClear();
+    fetchPage.mockImplementation((statusId: string) => Promise.resolve(statusId === 'open' ? page(['t1']) : page([])));
+    await board.refreshColumns(['new', 'open', 'solved']);
+    expect(fetchPage.mock.calls.map(([statusId]) => statusId).sort()).toEqual(['new', 'open']); // solved is collapsed: nothing to read
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+    expect(board.list('new')?.state.items).toEqual([]);
+    expect(board.list('open')?.state.items).toEqual([{ id: 't1' }]);
+  });
+
   it('counts in requests of at most 50 statuses', async () => {
     const many = Array.from({ length: 60 }, (_, index) => status(`s${String(index).padStart(2, '0')}`, 'OPEN'));
     const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, 1))));

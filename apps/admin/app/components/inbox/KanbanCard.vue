@@ -11,8 +11,8 @@ import SlaBadge from '../sla/SlaBadge.vue';
  * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
  * link that opens the ticket, its hit area stretched over the card) with the SLA badge, the subject and the start of the message, the company with the contact, and the assignee.
  * No e-mail or phone of the customer, ever (golden rule 7).
- * For the moves (T4): `moving` marks a card whose move waits for the API, the `actions` slot holds «Mover a…», and the root carries the ticket and status ids; attributes such as
- * `draggable` and drag listeners fall through to the root.
+ * For the moves (ADR-0064 §4, §7): `moving` marks a card whose move waits for the API, the `actions` slot holds «Mover a…», and the root carries the ticket and status ids; attributes
+ * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean }>(), { moving: false });
 const { t } = useI18n();
@@ -40,6 +40,7 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
         <NuxtLink
           class="card__number"
           data-part="number"
+          draggable="false"
           :to="to"
         >{{ item.number }}</NuxtLink>
         <SlaBadge
@@ -75,13 +76,13 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
           :title="item.contact.displayName"
         >{{ item.contact.displayName }}</span>
       </p>
-      <p class="card__foot">
+      <div class="card__foot">
         <span
           class="card__assignee"
           data-part="assignee"
         >{{ assigneeText }}</span>
         <slot name="actions" />
-      </p>
+      </div>
     </div>
   </article>
 </template>
@@ -208,6 +209,7 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
 
 .card__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -222,7 +224,7 @@ const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t))
   white-space: nowrap;
 }
 
-/* An action of the card (T4: «Mover a…») stays above the link that covers the card. */
+/* An action of the card («Mover a…») stays above the link that covers the card. */
 .card__foot :slotted(*) {
   position: relative;
   z-index: 1;
