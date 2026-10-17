@@ -27,6 +27,8 @@ export interface ProductWorld {
   readonly topicIds: readonly string[];
   readonly statuses: StatusIds;
   readonly agents: readonly AgentRef[];
+  /** The specialist teams (level 2 and up), in the order of the blueprint. Its PRODUCT_ADMIN is a member of every one of them. */
+  readonly specialistTeamIds: readonly string[];
   /** The key of the product's backend: it opens the tickets. Never printed. */
   readonly serviceKey: string;
   readonly keyIds: readonly string[];
@@ -126,8 +128,10 @@ export async function seedProduct(context: ConfigContext, blueprint: ProductBlue
     tally.add('teamMembers');
   }
   const specialistMembers: readonly (readonly AgentRef[])[] = [[productAdmin, supervisor], [productAdmin, agentTwo]];
+  const specialistTeamIds: string[] = [];
   for (const [index, name] of blueprint.specialistTeams.entries()) {
     const { id: teamId } = await configurer.teamsCreate(productId, { name, level: index + 2 });
+    specialistTeamIds.push(teamId);
     tally.add('teams');
     for (const member of specialistMembers[index] ?? [productAdmin]) {
       await configurer.teamsAddMember(teamId, { agentId: member.id });
@@ -170,5 +174,5 @@ export async function seedProduct(context: ConfigContext, blueprint: ProductBlue
   tally.add('apiKeys', 2);
 
   context.log(`product ${identity.prefix}: ${productId}`);
-  return { blueprint, identity, productId, topicIds, statuses, agents, serviceKey: backend.key, keyIds: [backend.id, analytics.id] };
+  return { blueprint, identity, productId, topicIds, statuses, agents, specialistTeamIds, serviceKey: backend.key, keyIds: [backend.id, analytics.id] };
 }

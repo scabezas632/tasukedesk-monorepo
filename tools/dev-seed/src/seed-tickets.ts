@@ -41,10 +41,16 @@ export interface TicketContext {
 }
 
 /** The agents of a product, signed in as they are now (after the teams were made). */
-interface Workers {
+export interface Workers {
   readonly desk: readonly [{ agent: AgentRef; client: TasukeClient }, { agent: AgentRef; client: TasukeClient }];
   readonly supervisor: { agent: AgentRef; client: TasukeClient };
-  readonly productAdmin: TasukeClient;
+  readonly productAdmin: { agent: AgentRef; client: TasukeClient };
+}
+
+/** The tickets of a product the seed opened, by the index of their plan, and the agents who worked them. */
+export interface SeededTickets {
+  readonly workers: Workers;
+  readonly tickets: readonly { readonly plan: TicketPlan; readonly id: string }[];
 }
 
 async function signInWorkers(sessions: Sessions, world: ProductWorld): Promise<Workers> {
@@ -55,7 +61,7 @@ async function signInWorkers(sessions: Sessions, world: ProductWorld): Promise<W
       { agent: two, client: await sessions.signIn(two) },
     ],
     supervisor: { agent: supervisor, client: await sessions.signIn(supervisor) },
-    productAdmin: await sessions.signIn(productAdmin),
+    productAdmin: { agent: productAdmin, client: await sessions.signIn(productAdmin) },
   };
 }
 
@@ -63,13 +69,14 @@ async function signInWorkers(sessions: Sessions, world: ProductWorld): Promise<W
  * `count` tickets of one product, the way the product works them: the customers' requests come in through the product's API key (so the
  * contacts are created by it), and the help desk agents of the product do the rest. Everything the API refuses is counted and skipped.
  */
-export async function seedTickets(context: TicketContext, world: ProductWorld, count: number, withSplit: boolean): Promise<void> {
-  if (count === 0) return;
+export async function seedTickets(context: TicketContext, world: ProductWorld, count: number, withSplit: boolean): Promise<SeededTickets | undefined> {
+  if (count === 0) return undefined;
   const { tally, random, tag } = context;
   const workers = await signInWorkers(context.sessions, world);
   const service = context.sessions.asService(world.serviceKey);
   const contacts = buildContacts(random, tag, context.companies, CONTACTS_PER_PRODUCT);
   const offset = Math.floor(random() * world.blueprint.templates.length);
+  const tickets: { plan: TicketPlan; id: string }[] = [];
 
   for (const plan of planTickets(count, withSplit)) {
     const content = ticketContent(plan, world.blueprint, offset);
@@ -83,11 +90,13 @@ export async function seedTickets(context: TicketContext, world: ProductWorld, c
       ...(topicId === undefined ? {} : { topicId }),
     });
     tally.add('tickets');
+    tickets.push({ plan, id: opened.id });
     const turn = workers.desk[plan.index % 2] as Workers['desk'][number];
     const other = workers.desk[(plan.index + 1) % 2] as Workers['desk'][number];
     await work(context, world, workers, plan, opened.id, { turn, other, companyId: contact.companyIndex === null ? undefined : context.companyIds[contact.companyIndex] });
   }
   context.log(`tickets ${world.identity.prefix}: ${String(count)}`);
+  return { workers, tickets };
 }
 
 async function work(
@@ -131,7 +140,7 @@ async function work(
   if (plan.linkCompany !== 'none' && who.companyId !== undefined) {
     const companyId = who.companyId;
     const includeOtherOpenTickets = plan.linkCompany === 'ticket-and-others';
-    if (await tally.succeeded('company link', () => workers.productAdmin.ticketsLinkCompany(ticketId, { companyId, includeOtherOpenTickets }))) tally.add('companyLinks');
+    if (await tally.succeeded('company link', () => workers.productAdmin.client.ticketsLinkCompany(ticketId, { companyId, includeOtherOpenTickets }))) tally.add('companyLinks');
   }
 
   if (plan.outcome.kind === 'state') {

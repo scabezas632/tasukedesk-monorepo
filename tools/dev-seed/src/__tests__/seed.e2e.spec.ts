@@ -88,6 +88,36 @@ describe('the dev seed against a real stack', () => {
     expect(first.tally.count('splits')).toBe(1);
   });
 
+  it('escalates tickets to the specialist teams, leaving escalations in every state (ADR-0055, ADR-0056)', async () => {
+    const world = first.products[0]!;
+    const [deskOne, deskTwo, supervisorRef, productAdmin] = world.agents;
+    const supervisor = await sessions.signIn(supervisorRef!);
+    const byState = new Map<string, { id: string; redirectCount: number }[]>();
+    for (const state of ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'] as const) {
+      const rows = [];
+      for (const teamId of world.specialistTeamIds) rows.push(...(await supervisor.escalationsList({ teamId, state, limit: 100 })).items);
+      expect(rows.length, state).toBeGreaterThan(0);
+      byState.set(state, rows);
+    }
+    expect(byState.get('PENDING')!.some((row) => row.redirectCount === 1)).toBe(true);
+
+    const details = await Promise.all([...byState.values()].flat().map((row) => supervisor.escalationsGet(row.id)));
+    expect(details.some((escalation) => escalation.informationRequests.some((request) => request.answer !== null))).toBe(true);
+    const authors = new Set(details.flatMap((escalation) => escalation.notes.map((note) => note.authorId)));
+    expect(authors.has(productAdmin!.id)).toBe(true);
+    expect([deskOne!.id, deskTwo!.id].some((id) => authors.has(id))).toBe(true);
+
+    // «Mis derivaciones»: each help desk agent sees open escalations of tickets assigned to them, and more of the whole help desk.
+    for (const desk of [deskOne!, deskTwo!]) {
+      const client = await sessions.signIn(desk);
+      const assigned = (await client.myEscalationsList({ scope: 'assigned', limit: 100 })).items;
+      const team = (await client.myEscalationsList({ scope: 'team', limit: 100 })).items;
+      expect(assigned.length, desk.subject).toBeGreaterThan(0);
+      expect(team.length, desk.subject).toBeGreaterThan(assigned.length);
+    }
+    expect(first.tally.count('escalations')).toBe(7);
+  });
+
   it('can run again: a second batch adds a new product and tickets without failing on the first', async () => {
     const second = await runSeed(options(), seededRandom(12), () => undefined);
     expect(second.tag).not.toBe(first.tag);

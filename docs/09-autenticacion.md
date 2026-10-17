@@ -457,6 +457,12 @@ Qué crea un lote (los nombres y los correos son inventados; los dominios son `.
 - Los tickets del lote, con contactos de dominios de empresas y de correo gratuito (`gmail.com`), cada prioridad, cada categoría de estado (`NEW`, `OPEN`, `WAITING_CUSTOMER`,
   `ON_HOLD`, `SOLVED`, `CLOSED`), notas internas, asignaciones y reasignaciones, cambios de prioridad, descartados por cada motivo (y uno restaurado), la división de un mensaje en un ticket
   nuevo y vínculos de contactos con empresas desde el ticket (también «vincular los demás tickets abiertos»).
+- Derivaciones (ADR-0055, ADR-0056), por producto y por cada 20 tickets suyos (al menos una ronda si hay tickets que las admitan): 7 derivaciones si el producto tiene 2
+  equipos de especialistas y 6 si tiene 1 (sin redirección). Quedan en `PENDING` una sin tomar y, con 2 equipos, otra redirigida del primero al segundo; 2 en `IN_PROGRESS` (una con notas de los dos lados, otra con una pregunta respondida por la mesa de ayuda), 1 en `AWAITING_INFORMATION`, 1 en
+  `RESOLVED` y 1 en `RETURNED`. Deriva el agente de la mesa de ayuda que tiene el ticket; toma, pregunta, resuelve, devuelve y redirige el `PRODUCT_ADMIN`,
+  que es miembro de todos los equipos de especialistas y de ninguna mesa de ayuda. Solo se derivan tickets que el lote deja en `OPEN` o `ON_HOLD`, después
+  de moverlos, nunca uno resuelto, cerrado o descartado (regla de oro 6); las abiertas van en tickets de los dos agentes de la mesa de ayuda (así «Mis
+  derivaciones» muestra filas en «Asignados a mí» y en «Mi equipo») y las cerradas, en otro ticket, que vuelve a `OPEN`.
 
 Un lote nuevo agrega datos y nunca falla por los anteriores: los nombres que deben ser únicos llevan una etiqueta corta del lote (por ejemplo `agente-obr-1-k3x9`), y un producto cuyo
 nombre o prefijo ya existe recibe otros. La salida imprime solo conteos e identificadores (nada de nombres ni correos, regla de oro 7), lo que la API rechazó (estado y código) y las
@@ -474,10 +480,10 @@ PRODUCT_ADMIN   OBR    admin-obr-k3x9
 ```
 
 Lo que no se siembra, porque la API aún no lo permite a un agente o necesita algo que un script local no tiene: mensajes del cliente a un ticket existente (los firma el producto con
-su propio token de cliente) y respuestas de la mesa de ayuda al cliente, y escalaciones. Cuando existan, se agregan aquí.
+su propio token de cliente) y respuestas de la mesa de ayuda al cliente. Cuando existan, se agregan aquí.
 
 Prueba: las funciones puras (datos, etiquetas, opciones) se prueban con `corepack pnpm test`; `corepack pnpm turbo run test:e2e --filter=dev-seed` levanta un MongoDB efímero, la API y el
-proveedor de desarrollo, ejecuta el lote con poco volumen y comprueba, preguntándole a la API, productos, agentes que entran, estados, prioridades y un segundo lote.
+proveedor de desarrollo, ejecuta el lote con poco volumen y comprueba, preguntándole a la API, productos, agentes que entran, estados, prioridades, derivaciones en cada estado (con «Mis derivaciones» de cada agente de la mesa de ayuda) y un segundo lote.
 
 ### Primer administrador de la instalación propia (ADR-0052)
 

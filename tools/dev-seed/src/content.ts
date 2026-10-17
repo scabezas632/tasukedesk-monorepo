@@ -136,3 +136,52 @@ export const COMPANY_NAMES: readonly string[] = [
   'Clínica Valle Verde',
   'Fundación Horizonte',
 ];
+
+/** The words of an escalation between the help desk and a specialist team (ADR-0055): internal, never seen by the customer. */
+export interface EscalationWords {
+  readonly reason: string;
+  readonly summary: string;
+  readonly question: string;
+  readonly answer: string;
+  readonly specialistNote: string;
+  readonly deskNote: string;
+  readonly resolution: string;
+  readonly returnReason: string;
+  readonly redirectReason: string;
+}
+
+export const ESCALATION_WORDS: readonly EscalationWords[] = [
+  {
+    reason: 'Error que no podemos resolver desde la mesa de ayuda.',
+    summary: 'El cliente reporta un error al guardar. Lo reproduje en pruebas y no es un problema de configuración.',
+    question: '¿Desde qué fecha ocurre y en qué navegador?',
+    answer: 'Desde el lunes, en Chrome y en Edge. El cliente lo confirmó por teléfono.',
+    specialistNote: 'Revisando los registros del servicio; parece un cambio del último despliegue.',
+    deskNote: 'El cliente pide una estimación de cuándo estará resuelto.',
+    resolution: 'Se corrigió la validación que fallaba. El cliente ya puede guardar.',
+    returnReason: 'Es un tema de permisos que la mesa de ayuda puede ajustar desde el panel.',
+    redirectReason: 'Corresponde a la integración de datos, no a la aplicación.',
+  },
+  {
+    reason: 'Necesitamos que revisen los datos en la base.',
+    summary: 'Hay registros duplicados después de una importación. El cliente necesita corregirlos antes del cierre.',
+    question: '¿El cliente tiene el archivo original de la importación?',
+    answer: 'Sí, lo envió por correo y lo dejé en el ticket como nota interna.',
+    specialistNote: 'Encontré el origen de los duplicados; preparo la corrección.',
+    deskNote: 'Agrego contexto: el cliente ya intentó importar dos veces.',
+    resolution: 'Se eliminaron los duplicados y se ajustó la importación para que no se repita.',
+    returnReason: 'El caso se resuelve con la guía de importación; no requiere cambios.',
+    redirectReason: 'La importación la mantiene el otro equipo.',
+  },
+  {
+    reason: 'Posible falla del servicio en horas de alta carga.',
+    summary: 'Varios clientes reportan lentitud por las tardes. Adjunto los horarios aproximados en el ticket.',
+    question: '¿Hay más clientes afectados además de este?',
+    answer: 'Dos clientes más reportaron lo mismo esta semana.',
+    specialistNote: 'Estamos midiendo los tiempos de respuesta en ese horario.',
+    deskNote: 'Avisé al cliente que el equipo técnico lo está revisando.',
+    resolution: 'Se ajustó la capacidad del servicio en el horario de mayor uso.',
+    returnReason: 'No logramos reproducirlo; pedir más detalles al cliente y derivar de nuevo si sigue.',
+    redirectReason: 'La lentitud viene de la sincronización con sistemas externos.',
+  },
+];

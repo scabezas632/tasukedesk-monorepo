@@ -6,6 +6,7 @@ import { runTag } from './random.js';
 import type { Random } from './random.js';
 import { createPlatformAdmin, seedProduct } from './seed-config.js';
 import type { ConfigContext, ProductWorld } from './seed-config.js';
+import { seedEscalations } from './seed-escalations.js';
 import { seedTickets } from './seed-tickets.js';
 import { Sessions, SignInError } from './session.js';
 import { Tally } from './tally.js';
@@ -86,7 +87,8 @@ export async function runSeed(options: Options, random: Random, log: (line: stri
 
   const shares = shareTickets(options.tickets, worlds.length);
   for (const [index, world] of worlds.entries()) {
-    await seedTickets({ sessions, tally, random, tag, companies: companies.specs, companyIds: companies.ids, log }, world, shares[index] ?? 0, index === 0);
+    const seeded = await seedTickets({ sessions, tally, random, tag, companies: companies.specs, companyIds: companies.ids, log }, world, shares[index] ?? 0, index === 0);
+    if (seeded !== undefined) await seedEscalations({ tally, random, log }, world, seeded);
   }
 
   const signIn = [
