@@ -433,12 +433,15 @@ test.describe('on a phone', () => {
       }
     });
 
-    await test.step('the conversation follows the header, and the first message starts in view', async () => {
+    await test.step('the conversation follows the header, and the whole first message is in view, under the bar', async () => {
       await expect(detail(page).getByRole('group', { name: message('tickets.actions.label') })).toBeVisible();
+      const bar = await box(detail(page).locator('.detail__bar'));
       const header = await box(detail(page).locator('header.head'));
-      const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
-      expect(firstMessage.y - (header.y + header.height), 'nothing but the card of the message sits between the header and the message').toBeLessThan(64);
-      expect(firstMessage.y, 'the first message starts inside the viewport').toBeLessThan(viewport.height);
+      const firstMessage = await box(detail(page).locator('article.message').first());
+      const firstBody = await box(detail(page).locator('[data-part="body"]').first());
+      expect(firstBody.y - (header.y + header.height), 'nothing but the card of the message sits between the header and the message').toBeLessThan(64);
+      expect(firstMessage.y, 'the first message starts below the bar, not under it').toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(firstMessage.y + firstMessage.height, 'the first message ends inside the viewport: all of it is in view').toBeLessThanOrEqual(viewport.height);
     });
   });
 

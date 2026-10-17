@@ -92,6 +92,23 @@ describe('the priority', () => {
     wrapper.unmount();
   });
 
+  it('keeps showing the priority of the ticket after a choice, until the ticket changes', async () => {
+    const wrapper = fields();
+    const select = wrapper.get('#ticket-priority');
+    await select.setValue('LOW');
+    await nextTick();
+    expect((select.element as HTMLSelectElement).value, 'a refused change snaps back').toBe('HIGH');
+    await wrapper.setProps({ ticket: ticket({ priority: 'LOW' }) });
+    expect((select.element as HTMLSelectElement).value).toBe('LOW');
+    wrapper.unmount();
+  });
+
+  it('cannot be used while a change is on its way', () => {
+    const wrapper = fields({}, { busy: true });
+    expect(wrapper.get('#ticket-priority').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('is only read, not changed, by someone who cannot triage the ticket', () => {
     const wrapper = fields({}, { capabilities: { ...capabilitiesOf(me, ticket()), triage: false } });
     expect(wrapper.find('#ticket-priority').exists()).toBe(false);
