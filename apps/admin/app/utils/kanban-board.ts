@@ -1,0 +1,109 @@
+import { computed, reactive, shallowReactive } from 'vue';
+import type { Status, StatusCategory, TicketStatusCount } from '@tasuke/sdk';
+import { boardColumns, countedStatusIds } from './kanban';
+import type { OpenColumns } from './kanban';
+import { createTicketListStore } from './ticket-list-store';
+
+/** The API counts at most this many statuses per request (ADR-0064 §5). */
+export const COUNTS_PER_REQUEST = 50;
+
+type Page<T> = { readonly items: readonly T[]; readonly nextCursor: string | null };
+export type ColumnList<T extends { readonly id: string }> = ReturnType<typeof createTicketListStore<T>>;
+
+export interface KanbanBoardOptions<T> {
+  /** The statuses of the product (the directory); read every time, so the board follows a directory that changes. */
+  readonly statuses: () => readonly Status[];
+  /** The category filter of the table: only its columns. */
+  readonly category: StatusCategory | undefined;
+  readonly fetchPage: (statusId: string, cursor?: string) => Promise<Page<T>>;
+  readonly fetchCounts: (statusIds: readonly string[]) => Promise<readonly TicketStatusCount[]>;
+}
+
+export interface KanbanBoardState {
+  counts: Record<string, TicketStatusCount>;
+  /** What the agent opened (true) or collapsed (false) by hand. */
+  open: Record<string, boolean>;
+  /** The last count request failed: the counts on screen are the previous ones. */
+  countsFailed: boolean;
+}
+
+/**
+ * The kanban board of the inbox (ADR-0064 §3): one list per open column, each with its own page of 30, cursor and «Ver más» (the same store as the table, which shows a ticket once
+ * by its id), and the counts of the open columns and the archived statuses in requests of at most 50. A collapsed column reads nothing until it is opened. The answer of a count request
+ * that a newer one replaced is dropped. Moving a card is not here (T4): `list(statusId)` is the seam a move refreshes.
+ */
+export function createKanbanBoard<T extends { readonly id: string }>(options: KanbanBoardOptions<T>) {
+  const state = reactive<KanbanBoardState>({ counts: {}, open: {}, countsFailed: false });
+  const lists = shallowReactive(new Map<string, ColumnList<T>>());
+  let generation = 0;
+
+  const open = (): OpenColumns => state.open;
+  const columns = computed(() => boardColumns(options.statuses(), { category: options.category, counts: state.counts, open: open() }));
+
+  /** Starts the list of every open column that has none yet, and returns their first loads. */
+  function sync(): Promise<void>[] {
+    const loads: Promise<void>[] = [];
+    for (const column of columns.value) {
+      if (column.collapsed || lists.has(column.status.id)) continue;
+      const statusId = column.status.id;
+      const list = createTicketListStore<T>((cursor) => options.fetchPage(statusId, cursor));
+      lists.set(statusId, list);
+      loads.push(list.load());
+    }
+    return loads;
+  }
+
+  async function readCounts(): Promise<void> {
+    const ids = countedStatusIds(options.statuses(), { category: options.category, open: open() });
+    const mine = ++generation;
+    if (ids.length === 0) return;
+    const chunks: string[][] = [];
+    for (let start = 0; start < ids.length; start += COUNTS_PER_REQUEST) chunks.push(ids.slice(start, start + COUNTS_PER_REQUEST));
+    try {
+      const answers = await Promise.all(chunks.map((chunk) => options.fetchCounts(chunk)));
+      if (mine !== generation) return;
+      const counts: Record<string, TicketStatusCount> = { ...state.counts };
+      for (const entry of answers.flat()) counts[entry.statusId] = entry;
+      state.counts = counts;
+      state.countsFailed = false;
+    } catch {
+      if (mine === generation) state.countsFailed = true;
+    }
+  }
+
+  /** The first read: the open columns' pages and the counts, then the pages of the archived columns the counts revealed. */
+  async function start(): Promise<void> {
+    await Promise.all([...sync(), readCounts()]);
+    await Promise.all(sync());
+  }
+
+  /** Opens a collapsed column (reading its page and counting it) or collapses an open one (its list is kept for when it opens again). */
+  async function toggle(statusId: string): Promise<void> {
+    const column = columns.value.find((candidate) => candidate.status.id === statusId);
+    if (column === undefined) return;
+    state.open = { ...state.open, [statusId]: column.collapsed };
+    if (!column.collapsed) return;
+    const existing = lists.get(statusId);
+    await Promise.all([...sync(), readCounts(), ...(existing === undefined ? [] : [existing.refresh()])]);
+  }
+
+  /** The 30-second refresh, and the one after an action: the pages of the open columns and the counts. */
+  async function refresh(): Promise<void> {
+    const refreshes = columns.value.filter((column) => !column.collapsed).map((column) => lists.get(column.status.id)?.refresh());
+    await Promise.all([...refreshes, readCounts()]);
+    await Promise.all(sync());
+  }
+
+  return {
+    state,
+    columns,
+    /** The list of a column, once it was opened. */
+    list: (statusId: string): ColumnList<T> | undefined => lists.get(statusId),
+    loadMore: (statusId: string): Promise<void> => lists.get(statusId)?.loadMore() ?? Promise.resolve(),
+    start,
+    toggle,
+    refresh,
+  };
+}
+
+export type KanbanBoard<T extends { readonly id: string }> = ReturnType<typeof createKanbanBoard<T>>;

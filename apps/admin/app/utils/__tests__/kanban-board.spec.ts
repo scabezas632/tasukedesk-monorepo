@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Status } from '@tasuke/sdk';
+import { createKanbanBoard } from '../kanban-board';
+
+interface Card {
+  readonly id: string;
+}
+const status = (id: string, category: Status['category'], archived = false): Status => ({ id, name: id, category, archived, syncRole: null });
+const STATUSES: Status[] = [status('new', 'NEW'), status('open', 'OPEN'), status('old', 'OPEN', true), status('solved', 'SOLVED')];
+const page = (ids: string[], nextCursor: string | null = null) => ({ items: ids.map((id) => ({ id })), nextCursor });
+const count = (statusId: string, value: number, capped = false) => ({ statusId, count: value, capped });
+
+function setup(options: { pages?: Record<string, ReturnType<typeof page>>; counts?: Array<ReturnType<typeof count>>; category?: Status['category'] } = {}) {
+  const fetchPage = vi.fn((statusId: string, cursor?: string) => Promise.resolve(options.pages?.[`${statusId}${cursor === undefined ? '' : `@${cursor}`}`] ?? page([])));
+  const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve((options.counts ?? []).filter((entry) => statusIds.includes(entry.statusId))));
+  const board = createKanbanBoard<Card>({ statuses: () => STATUSES, category: options.category, fetchPage, fetchCounts });
+  return { board, fetchPage, fetchCounts };
+}
+const shown = (board: ReturnType<typeof setup>['board']) => board.columns.value.map((column) => column.status.id);
+
+describe('the kanban board', () => {
+  it('reads one page per open column and one count request for the open columns and the archived statuses, never the collapsed ones', async () => {
+    const { board, fetchPage, fetchCounts } = setup({ pages: { open: page(['t1', 't2'], 'c2') }, counts: [count('open', 2)] });
+    await board.start();
+    expect(fetchPage.mock.calls.map(([statusId]) => statusId).sort()).toEqual(['new', 'open']);
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+    expect(fetchCounts).toHaveBeenCalledWith(['new', 'open', 'old']);
+    expect(board.list('open')?.state.items.map((card) => card.id)).toEqual(['t1', 't2']);
+    expect(board.list('solved')).toBeUndefined();
+    expect(board.columns.value.find((column) => column.status.id === 'open')?.count).toEqual({ count: 2, capped: false });
+  });
+
+  it('adds the column of an archived status that holds tickets, and reads its page', async () => {
+    const { board, fetchPage } = setup({ counts: [count('old', 4)], pages: { old: page(['t9']) } });
+    await board.start();
+    expect(shown(board)).toEqual(['new', 'open', 'old', 'solved']);
+    expect(fetchPage).toHaveBeenCalledWith('old', undefined);
+    expect(board.list('old')?.state.items).toEqual([{ id: 't9' }]);
+  });
+
+  it('leaves out an archived status without tickets', async () => {
+    const { board } = setup({ counts: [count('old', 0)] });
+    await board.start();
+    expect(shown(board)).toEqual(['new', 'open', 'solved']);
+  });
+
+  it('reads the page and the count of a collapsed column when it is opened, and keeps them when it is closed again', async () => {
+    const { board, fetchPage, fetchCounts } = setup({ pages: { solved: page(['t5']) }, counts: [count('solved', 1500, true)] });
+    await board.start();
+    await board.toggle('solved');
+    expect(fetchPage).toHaveBeenCalledWith('solved', undefined);
+    expect(fetchCounts).toHaveBeenLastCalledWith(['new', 'open', 'old', 'solved']);
+    expect(board.columns.value.find((column) => column.status.id === 'solved')).toMatchObject({ collapsed: false, count: { count: 1500, capped: true } });
+    await board.toggle('solved');
+    expect(board.columns.value.find((column) => column.status.id === 'solved')?.collapsed).toBe(true);
+  });
+
+  it('adds the next page of one column with its own cursor', async () => {
+    const { board, fetchPage } = setup({ pages: { open: page(['t1'], 'c2'), 'open@c2': page(['t1', 't3']) } });
+    await board.start();
+    await board.loadMore('open');
+    expect(fetchPage).toHaveBeenLastCalledWith('open', 'c2');
+    expect(board.list('open')?.state.items.map((card) => card.id)).toEqual(['t1', 't3']);
+    expect(board.list('open')?.state.hasMore).toBe(false);
+  });
+
+  it('refreshes the pages of the open columns and the counts', async () => {
+    const { board, fetchPage, fetchCounts } = setup({ pages: { open: page(['t1']) } });
+    await board.start();
+    fetchPage.mockClear();
+    fetchCounts.mockClear();
+    await board.refresh();
+    expect(fetchPage.mock.calls.map(([statusId]) => statusId).sort()).toEqual(['new', 'open']);
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts in requests of at most 50 statuses', async () => {
+    const many = Array.from({ length: 60 }, (_, index) => status(`s${String(index).padStart(2, '0')}`, 'OPEN'));
+    const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, 1))));
+    const board = createKanbanBoard<Card>({ statuses: () => many, category: undefined, fetchPage: () => Promise.resolve(page([])), fetchCounts });
+    await board.start();
+    expect(fetchCounts.mock.calls.map(([statusIds]) => statusIds.length)).toEqual([50, 10]);
+    expect(board.columns.value.every((column) => column.count?.count === 1)).toBe(true);
+  });
+
+  it('says the counts could not be read, keeps the last ones, and clears it on the next success', async () => {
+    const { board, fetchCounts } = setup({ counts: [count('open', 2)] });
+    await board.start();
+    fetchCounts.mockRejectedValueOnce(new Error('down'));
+    await board.refresh();
+    expect(board.state.countsFailed).toBe(true);
+    expect(board.columns.value.find((column) => column.status.id === 'open')?.count?.count).toBe(2);
+    await board.refresh();
+    expect(board.state.countsFailed).toBe(false);
+  });
+
+  it('drops the answer of a count request that a newer one replaced', async () => {
+    let release: (value: Array<ReturnType<typeof count>>) => void = () => undefined;
+    const { board, fetchCounts } = setup();
+    fetchCounts.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const first = board.start();
+    fetchCounts.mockResolvedValueOnce([count('open', 9)]);
+    await board.refresh();
+    release([count('open', 1)]);
+    await first;
+    expect(board.columns.value.find((column) => column.status.id === 'open')?.count?.count).toBe(9);
+  });
+
+  it('has only the columns of the filtered category', async () => {
+    const { board, fetchPage } = setup({ category: 'SOLVED' });
+    await board.start();
+    expect(shown(board)).toEqual(['solved']);
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+});
