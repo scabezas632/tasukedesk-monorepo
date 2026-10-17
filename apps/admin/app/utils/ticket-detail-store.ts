@@ -4,6 +4,8 @@ import { problemCode } from './problem';
 import type { createTicketCache } from './ticket-cache';
 import type { PriorityName } from './ticket-query';
 import { BLOCKING_CODES } from './transitions';
+import { createWorkflowVersions, workflowVersionUrl } from './workflow-versions';
+import type { WorkflowVersions } from './workflow-versions';
 
 export type Notice = { readonly kind: 'success'; readonly key: string; readonly params?: Record<string, unknown> } | { readonly kind: 'error'; readonly code: string };
 type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
@@ -14,6 +16,8 @@ export interface TicketDetailDeps {
   readonly notify: (notice: Notice) => void;
   /** The ticket changed on the server: the list should be read again. */
   readonly onChanged: () => void;
+  /** The workflow versions already read, shared with other screens; by default the store reads its own through `api`. */
+  readonly workflows?: WorkflowVersions;
 }
 
 export interface TicketDetailState {
@@ -40,21 +44,13 @@ export interface TicketDetailState {
 /** The body of a note or a reply: its text, and its files when it has some (ADR-0049). */
 const withFiles = (body: string, attachmentIds: readonly string[]): { body: string; attachmentIds?: string[] } => (attachmentIds.length === 0 ? { body } : { body, attachmentIds: [...attachmentIds] });
 
-export function createTicketDetailStore({ api, cache, notify, onChanged }: TicketDetailDeps) {
+export function createTicketDetailStore({ api, cache, notify, onChanged, workflows = createWorkflowVersions((productId, number) => api<WorkflowVersion>(workflowVersionUrl(productId, number))) }: TicketDetailDeps) {
   const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false });
-  const workflows = new Map<string, Promise<WorkflowVersion>>();
   let generation = 0;
 
   async function loadWorkflow(ticket: AgentTicketView, mine: number): Promise<void> {
-    const key = `${ticket.productId}:${String(ticket.workflowVersion)}`;
-    let pending = workflows.get(key);
-    if (pending === undefined) {
-      pending = api<WorkflowVersion>(`/api/products/${ticket.productId}/workflow-versions/${String(ticket.workflowVersion)}`);
-      workflows.set(key, pending);
-      pending.catch(() => workflows.delete(key)); // a failure is not kept
-    }
     try {
-      const workflow = await pending;
+      const workflow = await workflows.load(ticket.productId, ticket.workflowVersion);
       if (mine !== generation) return;
       state.workflow = workflow;
       state.workflowError = undefined;
