@@ -28,9 +28,12 @@ export function ticketNumberSequenceContract(make: () => Promise<TicketNumberSeq
       expect(await world.sequence.next('TRI')).toBe(2);
     });
 
-    // Two requests that both ask first on a fresh prefix, and thirty at once afterwards: nobody is handed the same number twice.
+    // Thirty requests at once on a fresh prefix, the first ones racing to create its counter: every one succeeds and nobody is handed the same number twice.
+    // `allSettled` waits for all of them, so a failure is reported here instead of leaving increments in flight for the next test.
     it('never hands out the same number twice under concurrency, the first request of a prefix included', async () => {
-      const numbers = await Promise.all(Array.from({ length: 30 }, () => world.sequence.next('IBU')));
+      const settled = await Promise.allSettled(Array.from({ length: 30 }, () => world.sequence.next('IBU')));
+      expect(settled.filter((outcome) => outcome.status === 'rejected')).toEqual([]);
+      const numbers = settled.flatMap((outcome) => (outcome.status === 'fulfilled' ? [outcome.value] : []));
       expect([...numbers].sort((a, b) => a - b)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
     });
 

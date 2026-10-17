@@ -54,4 +54,48 @@ describe('MongoTicketNumberSequence', () => {
     ).rejects.toThrow('the ticket aborted');
     expect(await sequence.next('IBU')).toBe(2); // 1 is a gap, which is accepted and expected
   });
+
+  // The filter the server receives is `{ _id, tenantId }` and the only unique index is `_id`, so MongoDB does not retry an upsert that loses the race to
+  // insert the first counter of a prefix: it answers E11000. These tests force that loss deterministically with a real server error. A document of another
+  // tenant under the same `_id` makes the upsert miss its filter and collide on insert; for the race, the collection then swaps it for the winner's counter.
+  describe('when the first upsert of a prefix loses the insert race', () => {
+    const key = `${TEST_TENANT_ID}:IBU`;
+    const raw = () => db.connection.collection<{ _id: string; tenantId: unknown; seq: number }>('counters');
+
+    const losingOnce = (attempts: { count: number }, afterLoss: () => Promise<void>): MongoTicketNumberSequence => {
+      const inner = scoped(counters);
+      const racing = Object.create(inner) as typeof inner;
+      racing.findOneAndUpdate = async (...args) => {
+        attempts.count += 1;
+        if (attempts.count > 1) return inner.findOneAndUpdate(...args);
+        await raw().insertOne({ _id: key, tenantId: toBinary(OTHER_TENANT_ID), seq: 41 });
+        try {
+          return await inner.findOneAndUpdate(...args);
+        } finally {
+          await afterLoss();
+        }
+      };
+      return new MongoTicketNumberSequence(racing);
+    };
+
+    it('retries once and counts on the counter the winner inserted', async () => {
+      await counters.deleteMany({});
+      const attempts = { count: 0 };
+      const loser = losingOnce(attempts, async () => {
+        await raw().deleteOne({ _id: key });
+        await raw().insertOne({ _id: key, tenantId: toBinary(TEST_TENANT_ID), seq: 1 }); // the winner took 1
+      });
+      expect(await loser.next('IBU')).toBe(2);
+      expect(attempts.count).toBe(2);
+    });
+
+    it('lets a second duplicate key propagate instead of retrying forever', async () => {
+      await counters.deleteMany({});
+      const attempts = { count: 0 };
+      const loser = losingOnce(attempts, () => Promise.resolve()); // the colliding document stays, so the retry collides too
+      await expect(loser.next('IBU')).rejects.toMatchObject({ code: 11000 });
+      expect(attempts.count).toBe(2);
+      await counters.deleteMany({});
+    });
+  });
 });
