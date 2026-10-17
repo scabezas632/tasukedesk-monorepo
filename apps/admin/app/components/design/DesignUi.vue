@@ -9,6 +9,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiState from '../ui/UiState.vue';
@@ -30,6 +31,7 @@ const note = ref('');
 const select = ref('');
 const chosen = ref('billing');
 const checks = ref({ on: true, off: false });
+const many = ref({ none: [] as string[], one: ['billing'], several: ['access', 'billing'], full: ['access', 'billing'] });
 const tab = ref('one');
 const dialogOpen = ref(false);
 const sort = ref<'ascending' | 'descending' | 'none'>('descending');
@@ -42,6 +44,8 @@ const options = computed(() => [
   { value: 'billing', label: t('design.options.billing') },
   { value: 'certificates', label: t('design.options.certificates') },
 ]);
+/** The same list with an option that cannot be chosen: shown, not offered. */
+const withDisabled = computed(() => options.value.map((option) => (option.value === 'certificates' ? { ...option, disabled: true } : option)));
 const tabs = computed(() => [
   { id: 'one', label: t('design.tabs.one') },
   { id: 'two', label: t('design.tabs.two') },
@@ -140,6 +144,69 @@ const cycle = (): void => {
         :options="options"
         compact
         hide-label
+      /></DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.disabledOption')"><UiSelect
+        v-model="chosen"
+        :label="t('design.select.label')"
+        :options="withDisabled"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.disabled')"><UiSelect
+        v-model="chosen"
+        :label="t('design.select.label')"
+        :options="options"
+        disabled
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.describedBy')">
+        <UiSelect
+          v-model="chosen"
+          :label="t('design.select.label')"
+          :options="withDisabled"
+          described-by="design-select-help"
+        />
+        <p
+          id="design-select-help"
+          class="help"
+        >
+          {{ t('design.select.help') }}
+        </p>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.controlled')">
+        <div data-design-controlled>
+          <UiSelect
+            model-value="billing"
+            :label="t('design.select.label')"
+            :options="options"
+            controlled
+          />
+        </div>
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-multi-select">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.empty')"><UiMultiSelect
+        v-model="many.none"
+        :label="t('design.select.label')"
+        :options="options"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.chosen')"><UiMultiSelect
+        v-model="many.one"
+        :label="t('design.select.label')"
+        :options="options"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.severalChosen')"><UiMultiSelect
+        v-model="many.several"
+        :label="t('design.select.label')"
+        :options="options"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.maxReached')"><UiMultiSelect
+        v-model="many.full"
+        :label="t('design.select.label')"
+        :options="options"
+        :max="2"
       /></DesignSpecimen>
     </DesignRow>
   </DesignSection>
@@ -394,6 +461,13 @@ const cycle = (): void => {
 </template>
 
 <style scoped>
+.help {
+  max-inline-size: 16rem;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
 .rail-stage {
   padding: var(--space-3);
   background: var(--color-rail);

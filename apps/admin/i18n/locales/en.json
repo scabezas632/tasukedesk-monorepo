@@ -1829,7 +1829,7 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "The indigo rail, the graph paper, the white surfaces, the ink, the action color, the internal note and the blocked states. Action is indigo and only goes on what can be pressed; the vermilion of the seal is used for nothing else."
+        "text": "The indigo rail, the neutral canvas, the white surfaces with their edge, the ink, the action color, the internal note and the blocked states. Action is indigo and only goes on what can be pressed; the vermilion of the seal is used for nothing else."
       },
       "tokens-other": {
         "title": "Other tokens",
@@ -1865,7 +1865,11 @@
       },
       "ui-select": {
         "title": "UiSelect",
-        "text": "A native list with its label; the compact variant hides the label visually and keeps it for screen readers."
+        "text": "A native list with its label; the compact variant hides the label visually and keeps it for screen readers. An option can be disabled, the list can be described by a text and, controlled, it goes back to its value until the model changes."
+      },
+      "ui-multi-select": {
+        "title": "UiMultiSelect",
+        "text": "Several values of one list, chosen with checkboxes: the button says what it filters and what is chosen, and opens a group of checkboxes. With the maximum chosen, the other options wait, disabled."
       },
       "ui-checkbox": {
         "title": "UiCheckbox",
@@ -1978,7 +1982,12 @@
       "openFloating": "Open, floating under the button",
       "withItems": "With a disabled item and one that closes it",
       "iconButton": "Icon: only a picture, with a name",
-      "railButton": "Rail: on the navy rail"
+      "railButton": "Rail: on the navy rail",
+      "disabledOption": "With a disabled option",
+      "describedBy": "Described by a text",
+      "controlled": "Controlled: goes back to its value",
+      "severalChosen": "Several chosen",
+      "maxReached": "With the maximum chosen"
     },
     "button": {
       "label": "Save changes",
@@ -1995,7 +2004,8 @@
     },
     "select": {
       "label": "Topic",
-      "placeholder": "Choose a topic"
+      "placeholder": "Choose a topic",
+      "help": "Certificates is not available here."
     },
     "options": {
       "access": "Access",

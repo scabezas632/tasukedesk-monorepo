@@ -64,6 +64,7 @@ const SECTIONS = [
   'ui-button',
   'ui-input',
   'ui-select',
+  'ui-multi-select',
   'ui-checkbox',
   'ui-dialog',
   'ui-tabs',

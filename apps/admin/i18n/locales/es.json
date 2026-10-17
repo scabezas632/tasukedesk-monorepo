@@ -1829,7 +1829,7 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "El riel índigo, el papel cuadriculado, las superficies blancas, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
+        "text": "El riel índigo, el lienzo neutro, las superficies blancas con su borde, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
       },
       "tokens-other": {
         "title": "Otros tokens",
@@ -1865,7 +1865,11 @@
       },
       "ui-select": {
         "title": "UiSelect",
-        "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla."
+        "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla. Una opción puede estar desactivada, la lista puede estar descrita por un texto y, controlada, vuelve a su valor hasta que el modelo cambie."
+      },
+      "ui-multi-select": {
+        "title": "UiMultiSelect",
+        "text": "Varios valores de una lista, elegidos con casillas: el botón dice qué filtra y qué está elegido, y abre un grupo de casillas. Con el máximo elegido, las demás opciones esperan desactivadas."
       },
       "ui-checkbox": {
         "title": "UiCheckbox",
@@ -1978,7 +1982,12 @@
       "openFloating": "Abierto flotante bajo el botón",
       "withItems": "Con una opción desactivada y otra que lo cierra",
       "iconButton": "Icono: solo imagen, con nombre",
-      "railButton": "Rail: sobre el riel azul marino"
+      "railButton": "Rail: sobre el riel azul marino",
+      "disabledOption": "Con una opción desactivada",
+      "describedBy": "Descrita por un texto",
+      "controlled": "Controlada: vuelve a su valor",
+      "severalChosen": "Varias elegidas",
+      "maxReached": "Con el máximo elegido"
     },
     "button": {
       "label": "Guardar cambios",
@@ -1995,7 +2004,8 @@
     },
     "select": {
       "label": "Tema",
-      "placeholder": "Elige un tema"
+      "placeholder": "Elige un tema",
+      "help": "Certificados no está disponible aquí."
     },
     "options": {
       "access": "Acceso",
