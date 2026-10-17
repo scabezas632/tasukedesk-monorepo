@@ -226,6 +226,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/teams/{teamId}/members/{agentId}': (_, b) => [probe('attacker', 'DELETE', `/v1/teams/${b.helpDeskId}/members/${b.bobId}`, NOT_FOUND)],
   // Tickets.
   'GET /v1/tickets': (_, b) => [probe('attacker', 'GET', '/v1/tickets', 200), probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}`, 200)],
+  'GET /v1/tickets/status-counts': (_, b) => [
+    probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}`, 200),
+    probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&statusIds=${b.statusId}`, 200),
+  ],
   'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
   // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
   'POST /v1/tickets/{id}/escalations': (a, b) => [
