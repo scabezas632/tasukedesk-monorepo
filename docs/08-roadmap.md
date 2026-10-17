@@ -60,10 +60,11 @@ panel. El widget para clientes va después del correo. Lo rigen
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas.
-- Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel: las columnas son los estados
-  del producto (las categorías cuando se ven varios productos). Arrastrar una tarjeta **es** una
-  transición del flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla
-  de oro 6).
+- Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
+  ([ADR-0064](adr/0064-vista-kanban-de-la-bandeja.md), implementada): una columna por estado del producto, con su
+  conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Mover a…» **es** una transición del
+  flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla de oro 6). Las columnas de
+  una bandeja de varios productos se decidirán cuando esa bandeja exista.
 - Firma de mensaje por producto, con campos inteligentes (nombre del agente, producto, equipo y número de ticket; sin
   firmas personales), junto con `ReplyToCustomer` ([ADR-0048](adr/0048-canal-de-correo.md)): se aplica solo a las
   respuestas al cliente, nunca a las notas internas.
