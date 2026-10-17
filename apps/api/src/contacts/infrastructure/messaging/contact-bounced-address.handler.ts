@@ -3,6 +3,7 @@ import type { EventEnvelope } from '../../../shared/application/event-envelope.j
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { FlagBouncedAddress } from '../../application/flag-bounced-address.js';
+import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
 
 const BOUNCED = 'ticketing.reply-bounced';
 const REASON = 'contacts-bounced-address';
@@ -10,7 +11,8 @@ const REASON = 'contacts-bounced-address';
 /**
  * Contacts' reaction to a bounced reply (ADR-0061 §8): flags the contact's address, dated when ticketing recorded the bounce. It only translates the event into a
  * command of the system (golden rule 3); `FlagBouncedAddress` decides. The inbox keeps one effect per event, and the aggregate ignores a bounce it already has. A
- * payload that breaks its contract fails for good, without echoing it; anything else (a lost race) is retried.
+ * payload that breaks its contract, or a contact that conflicts with another one (no retry changes that), fails for good, without echoing it; a conflict (a lost race) is
+ * thrown so that the dispatcher retries.
  */
 export class ContactBouncedAddressHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
@@ -32,6 +34,9 @@ export class ContactBouncedAddressHandler implements EventHandler {
       correlationId: event.correlationId,
       causationId: event.id,
     });
-    if (result.isErr()) throw result.unwrapErr(); // a lost race: retried
+    if (result.isOk()) return;
+    const error = result.unwrapErr();
+    if (error instanceof ContactAlreadyExistsError) throw new PermanentHandlerError('The bounced contact conflicts with another contact', error.code);
+    throw error;
   }
 }

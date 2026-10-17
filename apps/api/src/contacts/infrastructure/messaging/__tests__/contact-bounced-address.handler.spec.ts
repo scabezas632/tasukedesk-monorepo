@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
-import { Ok } from '../../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import type { FlagBouncedAddress, FlagBouncedAddressCommand } from '../../../application/flag-bounced-address.js';
 import { ContactBouncedAddressHandler } from '../contact-bounced-address.handler.js';
 
@@ -18,9 +21,10 @@ const envelope = (payload: Record<string, unknown>): EventEnvelope => ({
 
 /** ADR-0061 §8: contacts' reaction to a bounced reply is to flag the address; the handler only translates the event into a command of the system. */
 describe('ContactBouncedAddressHandler', () => {
-  const make = () => {
+  type Outcome = Result<{ flagged: boolean }, ConcurrencyError | ContactAlreadyExistsError>;
+  const make = (outcome: Outcome = Ok({ flagged: true })) => {
     const calls: FlagBouncedAddressCommand[] = [];
-    const flag = { execute: (command: FlagBouncedAddressCommand) => { calls.push(command); return Promise.resolve(Ok({ flagged: true })); } } as unknown as FlagBouncedAddress;
+    const flag = { execute: (command: FlagBouncedAddressCommand) => { calls.push(command); return Promise.resolve(outcome); } } as unknown as FlagBouncedAddress;
     return { calls, handler: new ContactBouncedAddressHandler(flag) };
   };
 
@@ -41,5 +45,20 @@ describe('ContactBouncedAddressHandler', () => {
     const failure = handler.handle(envelope({ ticketId: TICKET, contactId: CONTACT, reason: 'MAILBOX_FULL', to: 'jane@acme.example.com' }));
     await expect(failure).rejects.toBeInstanceOf(PermanentHandlerError);
     await expect(failure).rejects.not.toThrow(/jane/);
+  });
+
+  const bounced = () => envelope({ ticketId: TICKET, productId: ID, messageId: ID, authorId: ID, contactId: CONTACT, reason: 'MAILBOX_FULL' });
+
+  it('throws a conflict as it is, so that the dispatcher retries it (a lost race)', async () => {
+    const conflict = new ConcurrencyError('Contact', CONTACT);
+    const { handler } = make(Err(conflict));
+    await expect(handler.handle(bounced())).rejects.toBe(conflict);
+  });
+
+  it('fails for good when the contact conflicts with another one, which no retry changes', async () => {
+    const { handler } = make(Err(new ContactAlreadyExistsError('EMAIL')));
+    const failure = handler.handle(bounced());
+    await expect(failure).rejects.toBeInstanceOf(PermanentHandlerError);
+    await expect(failure).rejects.toMatchObject({ code: 'CONTACT_ALREADY_EXISTS' });
   });
 });
