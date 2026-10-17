@@ -13,7 +13,8 @@ const props = withDefaults(
     label?: string;
     open?: boolean;
     variant?: 'action' | 'secondary' | 'quiet' | 'link' | 'icon' | 'rail';
-    haspopup?: 'true' | 'menu' | 'listbox' | 'dialog';
+    /** `false` for a disclosure of form controls (checkboxes), which is neither a menu nor a listbox. */
+    haspopup?: 'true' | 'false' | 'menu' | 'listbox' | 'dialog';
     /** Move the focus to the first thing in the panel when it opens (a search box, say); otherwise it stays on the button. */
     focusOnOpen?: boolean;
     floating?: boolean;
@@ -119,7 +120,7 @@ onBeforeUnmount(() => {
       :aria-label="label"
       :aria-expanded="isOpen ? 'true' : 'false'"
       :aria-controls="`${id}-panel`"
-      :aria-haspopup="haspopup"
+      :aria-haspopup="haspopup === 'false' ? undefined : haspopup"
       @click="toggle"
       @keydown="onTriggerKey"
     >

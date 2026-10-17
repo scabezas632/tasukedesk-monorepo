@@ -461,7 +461,10 @@
     "save": "Save",
     "add": "Add",
     "none": "—",
-    "pathSeparator": " › "
+    "pathSeparator": " › ",
+    "clearSelection": "Clear selection",
+    "selectedOne": "{label}: {value}",
+    "selectedCount": "{label} ({count})"
   },
   "shell": {
     "nav": {

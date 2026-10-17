@@ -329,11 +329,12 @@ Gently rounded controls (10px `--radius-md`) for buttons, inputs, dialogs, rail 
 - **rail:** full-width, white on the rail.
 - **blocked:** a move the API refused. It has the hatch over blocked-bg, a dashed control edge, and the reason as a sentence under the label. It is not pressable. Disabled is 0.6 opacity. Busy is `aria-busy`.
 
-### Inputs / Fields (`UiInput`, `UiSelect`, `UiCheckbox`, `UiFieldHelp`)
+### Inputs / Fields (`UiInput`, `UiSelect`, `UiMultiSelect`, `UiCheckbox`, `UiFieldHelp`)
 - **Input:** label above (0.8125rem, 600), white, 1 px control edge, 10px radius, 44 px min-height. Hint in muted ink.
 - **Error:** a 2 px edge, the hatch behind the text, and a 600-weight sentence. Never colour alone.
 - **Select:** always a native `<select>` with `appearance: none`. It uses the icon set's chevron drawn as `--chevron-down` (`--chevron-down-on-rail` on the rail), 2.25rem high, 6px radius, and `field-sizing: content`.
 - **Help:** `UiFieldHelp` is a click/keyboard toggletip beside the label. It never opens on hover.
+- **Multi-select:** `UiMultiSelect` picks several values of one list (the inbox filters). Its button looks like a select (same height, edge, radius and chevron) and says what it filters and what is chosen: the short name, `Name: value` for one, `Name (n)` for several. It opens a white floating group of `UiCheckbox` rows with Pop, named in full, at least 14rem wide and scrolling past 18rem, with a «Quitar selección» row under a line when something is chosen. It is a `UiMenu`: arrows/Home/End move, Space checks, Escape closes and returns the focus, a press outside closes. A group of checkboxes, never a listbox. Every chosen value is also a removable chip.
 
 ### Chips (`UiChip`)
 - **Style:** sunken background, 1 px line edge, 6px radius, 1.75rem high, 0.8125rem text.
