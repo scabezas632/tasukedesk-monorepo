@@ -11,6 +11,17 @@ describe('the reply composer (ADR-0008)', () => {
     expect(wrapper.classes()).not.toContain('composer');
   });
 
+  // ADR-0061 §8: the warning never blocks the reply, and never shows the address.
+  it('warns that an earlier e-mail to the contact bounced, with the reason and the date, and still sends', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'MAILBOX_FULL' } } });
+    expect(wrapper.get('[data-part="address-bounced"]').text()).toMatch(/^Un correo anterior a este contacto rebotó \(la casilla del cliente está llena, .*2026\)/);
+    await wrapper.get('textarea').setValue('Hola Jane');
+    expect(wrapper.get('[data-part="send-reply"]').attributes('disabled')).toBeUndefined();
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Hola Jane', [], false]]);
+    expect(mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } }).find('[data-part="address-bounced"]').exists()).toBe(false);
+  });
+
   it('sends the trimmed text once, and takes an undone reply back to edit', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
     await wrapper.get('textarea').setValue('  Hola Jane  ');

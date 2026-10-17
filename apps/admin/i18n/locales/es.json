@@ -347,6 +347,7 @@
       "changeOf": "Cambiar el tema del ticket"
     },
     "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
+    "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
       "locked": "Respuestas desactivadas: la casilla de este ticket está en solo lectura.",
@@ -361,6 +362,7 @@
       "SENDING": "Enviando…",
       "SENT": "Enviada",
       "FAILED": "No se pudo enviar",
+      "BOUNCED": "No entregado",
       "CANCELLED": "Deshecha",
       "undo": "Deshacer",
       "resend": "Reenviar",
@@ -370,8 +372,17 @@
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
         "RETRIES_EXHAUSTED": "se agotaron los reintentos",
         "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo",
-        "MAILBOX_READ_ONLY": "la casilla pasó a solo lectura antes de enviarla"
+        "MAILBOX_READ_ONLY": "la casilla pasó a solo lectura antes de enviarla",
+        "BOUNCED": "rebotó"
       },
+      "bounce": {
+        "UNKNOWN_RECIPIENT": "la dirección del cliente no existe",
+        "MAILBOX_FULL": "la casilla del cliente está llena",
+        "MAILBOX_UNAVAILABLE": "la casilla del cliente no está disponible",
+        "REJECTED": "el servidor del cliente la rechazó",
+        "OTHER": "el servidor del cliente no la aceptó"
+      },
+      "delayed": "Entrega demorada · último aviso {at}",
       "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
     },
     "attachments": {
@@ -512,8 +523,10 @@
         "SLA_BREACHED": "El ticket {number} venció su SLA",
         "ESCALATION_SLA_AT_RISK": "La derivación del ticket {number} está en riesgo de vencer su plazo",
         "ESCALATION_SLA_BREACHED": "La derivación del ticket {number} venció su plazo",
+        "REPLY_BOUNCED": "Una respuesta de {number} no se entregó",
         "other": "Novedad en {number}"
       },
+      "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "El ticket {number} está en riesgo de vencer la primera respuesta",

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import { bounceReasonKey } from '../../utils/delivery';
 import { badgeText, grewFrom } from '../../utils/notifications';
 import type { BellItem } from '../../utils/notifications';
 import { formatDateTime } from '../../utils/format';
@@ -46,6 +47,7 @@ const KNOWN = new Set([
   'SLA_BREACHED',
   'ESCALATION_SLA_AT_RISK',
   'ESCALATION_SLA_BREACHED',
+  'REPLY_BOUNCED',
 ]);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
 const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -54,10 +56,13 @@ const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
   ESCALATION_SLA_AT_RISK: new Set(['TAKE', 'RESOLVE']),
   ESCALATION_SLA_BREACHED: new Set(['TAKE', 'RESOLVE']),
 };
-/** An SLA notice names its target (`slaClock`) when it is one the bell knows for its kind; otherwise the words of its kind alone. */
+/** An SLA notice names its target (`slaClock`) and a bounce notice its reason (`bounceCode`) when the bell knows them; otherwise the words of its kind alone. */
 const textOf = (item: BellItem): string => {
   const params = { number: item.ticketNumber };
   if (item.slaClock !== undefined && SLA_CLOCKS[item.kind]?.has(item.slaClock) === true) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
+  // ADR-0061 §7: a bounce notice says why, by its code, when the bell knows the code.
+  const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;
+  if (reason !== undefined) return t('shell.notifications.bouncedWith', { ...params, reason: t(reason) });
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
 };
 </script>

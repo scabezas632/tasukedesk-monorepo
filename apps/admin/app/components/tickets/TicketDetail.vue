@@ -16,6 +16,7 @@ import UiState from '../ui/UiState.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import TopicDialog from './TopicDialog.vue';
 import NoteComposer from './NoteComposer.vue';
+import AddressBounceNotice from './AddressBounceNotice.vue';
 import ReplyComposer from './ReplyComposer.vue';
 import { awaitsDelivery } from '../../utils/delivery';
 import { useNow } from '../../composables/useNow';
@@ -313,6 +314,10 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         {{ t('tickets.readOnlyMailbox') }}
       </p>
+      <AddressBounceNotice
+        v-if="ticket.contact.addressBounce"
+        :bounce="ticket.contact.addressBounce"
+      />
       <UiState
         v-if="store.state.workflowError"
         kind="error"
@@ -350,6 +355,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :ticket-id="ticket.id"
           :locked="capabilities.replyLocked"
           :offer-await-mark="openEscalations > 0"
+          :address-bounce="ticket.contact.addressBounce"
           :busy="store.state.busy"
           @submit="reply"
         />

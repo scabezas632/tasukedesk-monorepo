@@ -2,7 +2,7 @@
 import type { AgentTicketView } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
-import { secondsUntil } from '../../utils/delivery';
+import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
 import { formatBytes } from '../../utils/attachments';
 import { splitQuote } from '../../utils/email-message';
@@ -39,8 +39,15 @@ defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [me
 const { t, locale } = useI18n();
 
 type Message = AgentTicketView['messages'][number];
+const isBounced = (reply: NonNullable<Message['reply']>): boolean => reply.status === 'FAILED' && reply.failureReason === 'BOUNCED';
 /** The words of a delivery state; a scheduled reply whose time has come is already being sent, whatever the last read said. */
 const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string => {
+  if (isBounced(reply)) {
+    // ADR-0061 §4: the reply left and did not arrive, which is not «could not be sent»; the reason is the bounce code, worded here.
+    const reason = bounceReasonKey(reply.bounceCode);
+    return reason === undefined ? t('tickets.delivery.BOUNCED') : `${t('tickets.delivery.BOUNCED')}: ${t(reason)}`;
+  }
+  if (reply.status === 'FAILED' && reply.failureReason) return `${t('tickets.delivery.FAILED')}: ${t(`tickets.delivery.failure.${reply.failureReason}`)}`;
   if (reply.status !== 'SCHEDULED') return t(`tickets.delivery.${reply.status}`);
   const seconds = secondsUntil(reply.sendAt, now);
   return seconds === 0 ? t('tickets.delivery.SCHEDULED_DUE') : t('tickets.delivery.SCHEDULED', { seconds });
@@ -141,9 +148,15 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           data-part="delivery"
           :data-status="message.reply.status"
           :data-waiting="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince ? 'channel' : undefined"
+          :data-bounced="isBounced(message.reply) ? 'true' : undefined"
           role="status"
         >
-          <span class="delivery__state">{{ deliveryText(message.reply, now) }}<template v-if="message.reply.status === 'FAILED' && message.reply.failureReason">: {{ t(`tickets.delivery.failure.${message.reply.failureReason}`) }}</template></span>
+          <span class="delivery__state">{{ deliveryText(message.reply, now) }}</span>
+          <span
+            v-if="message.reply.status === 'SENT' && message.reply.deliveryDelayedAt"
+            class="delivery__wait"
+            data-part="delivery-delayed"
+          >{{ t('tickets.delivery.delayed', { at: formatDateTime(message.reply.deliveryDelayedAt, locale) }) }}</span>
           <span
             v-if="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince"
             class="delivery__wait"

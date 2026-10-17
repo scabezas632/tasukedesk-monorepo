@@ -73,6 +73,21 @@ describe('the notification bell', () => {
   });
 
   // ADR-0058 §6: the level clocks of an escalation have notices of their own, worded by the clock (to take it, to resolve it); a clock the bell does not know reads as the kind alone.
+  it('words a bounce notice with why the reply bounced, and without it when the code is unknown', () => {
+    const notices = [
+      { ...items[0], id: 'b1', kind: 'REPLY_BOUNCED', ticketNumber: 'IBU-3', bounceCode: 'UNKNOWN_RECIPIENT' },
+      { ...items[0], id: 'b2', kind: 'REPLY_BOUNCED', ticketNumber: 'IBU-4' },
+      { ...items[0], id: 'b3', kind: 'REPLY_BOUNCED', ticketNumber: 'IBU-5', bounceCode: 'SOMETHING_NEW' },
+    ] as BellItem[];
+    const wrapper = mountBell({ open: true, items: notices });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'Una respuesta de IBU-3 no se entregó: la dirección del cliente no existe',
+      'Una respuesta de IBU-4 no se entregó',
+      'Una respuesta de IBU-5 no se entregó',
+    ]);
+    wrapper.unmount();
+  });
+
   it('words the escalation SLA notices by the clock they are about', () => {
     const notices = [
       { ...items[0], id: 'e1', kind: 'ESCALATION_SLA_AT_RISK', ticketNumber: 'IBU-3', slaClock: 'TAKE' },

@@ -40,6 +40,13 @@ describe('the bell', () => {
     expect(bellItems([notice({ kind: 'ESCALATION_SLA_AT_RISK', slaClock: 'TAKE' })], [])[0]).toMatchObject({ kind: 'ESCALATION_SLA_AT_RISK', slaClock: 'TAKE' });
   });
 
+  // ADR-0061 §7: a bounce notice keeps its code, so the bell can say why.
+  it('keeps the code of a bounce notice, and adds none to the other kinds', () => {
+    const [bounced, other] = bellItems([notice({ kind: 'REPLY_BOUNCED', bounceCode: 'MAILBOX_FULL' }), notice({ id: 'n2', bounceCode: null })], []);
+    expect(bounced).toMatchObject({ kind: 'REPLY_BOUNCED', bounceCode: 'MAILBOX_FULL' });
+    expect(other).not.toHaveProperty('bounceCode');
+  });
+
   it('opens the ticket of a notice in the inbox', () => {
     expect(ticketPathOf(notice())).toBe('/inbox/t1');
   });

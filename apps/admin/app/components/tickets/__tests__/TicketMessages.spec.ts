@@ -91,7 +91,7 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
   const NOW = Date.parse('2026-10-08T10:00:03.000Z');
   type Reply = NonNullable<ReturnType<typeof ticket>['messages'][number]['reply']>;
   const withReply = (reply: Partial<Reply>, authorId = 'a2') => {
-    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, ...reply } } : m));
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, ...reply } } : m));
     return make({ messages, now: NOW, meId: 'a2', canReply: true });
   };
   const replyOf = (wrapper: ReturnType<typeof make>) => wrapper.findAll('article')[2]!;
@@ -120,8 +120,32 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('No se pudo enviar: se agotaron los reintentos');
     await replyOf(wrapper).get('[data-part="resend"]').trigger('click');
     expect(wrapper.emitted('resend')).toEqual([['m3']]);
-    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, reply: { status: 'FAILED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null } } : m));
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, reply: { status: 'FAILED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null } } : m));
     expect(make({ messages, canReply: false }).findAll('article')[2]!.find('[data-part="resend"]').exists()).toBe(false);
+  });
+
+  // ADR-0061 §4, §6: a bounce is not a failure to send: the reply left and did not arrive, and the reason is a code the panel words.
+  it.each([
+    ['UNKNOWN_RECIPIENT', 'la dirección del cliente no existe'],
+    ['MAILBOX_FULL', 'la casilla del cliente está llena'],
+    ['MAILBOX_UNAVAILABLE', 'la casilla del cliente no está disponible'],
+    ['REJECTED', 'el servidor del cliente la rechazó'],
+    ['OTHER', 'el servidor del cliente no la aceptó'],
+  ] as const)('says that a bounced reply was not delivered, and why (%s), and still offers the resend', async (bounceCode, reason) => {
+    const wrapper = withReply({ status: 'FAILED', sentAt: '2026-10-08T10:00:10.000Z', failureReason: 'BOUNCED', bounceCode });
+    const delivery = replyOf(wrapper).get('[data-part="delivery"]');
+    expect(delivery.attributes('data-bounced')).toBe('true');
+    expect(delivery.get('.delivery__state').text()).toBe(`No entregado: ${reason}`);
+    expect(delivery.text()).not.toContain('No se pudo enviar');
+    await replyOf(wrapper).get('[data-part="resend"]').trigger('click');
+    expect(wrapper.emitted('resend')).toEqual([['m3']]);
+  });
+
+  it('says that the delivery of a sent reply is delayed, with when it was last reported, and nothing of it otherwise', () => {
+    const delayed = replyOf(withReply({ status: 'SENT', sentAt: '2026-10-08T10:00:10.000Z', deliveryDelayedAt: '2026-10-08T11:30:00.000Z' }));
+    expect(delayed.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
+    expect(delayed.get('[data-part="delivery-delayed"]').text()).toMatch(/^Entrega demorada · último aviso .*2026/);
+    expect(replyOf(withReply({ status: 'SENT' })).find('[data-part="delivery-delayed"]').exists()).toBe(false);
   });
 
   it('says that a reply being sent waits for its channel (no mailbox yet, a disconnected one), and nothing of it once it does not', () => {

@@ -4,7 +4,7 @@ import { awaitsDelivery, secondsUntil } from '../delivery';
 
 type Message = AgentTicketView['messages'][number];
 const message = (reply: Message['reply']): Message => ({ id: 'm', visibility: 'PUBLIC', author: { type: 'AGENT', id: 'a' }, body: 'x', createdAt: '2026-10-08T10:00:00.000Z', reply, attachments: [], email: null });
-const delivery = (status: NonNullable<Message['reply']>['status']): Message['reply'] => ({ status, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null });
+const delivery = (status: NonNullable<Message['reply']>['status']): Message['reply'] => ({ status, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null });
 
 describe('the delivery of replies, as the panel follows it', () => {
   it('waits while a reply is scheduled or being sent, and not once every one has left, failed or was undone', () => {

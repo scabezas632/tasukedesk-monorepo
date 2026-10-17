@@ -347,6 +347,7 @@
       "changeOf": "Change the topic of the ticket"
     },
     "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
+    "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
       "locked": "Replies are off: this ticket's mailbox is read-only.",
@@ -361,6 +362,7 @@
       "SENDING": "Sending…",
       "SENT": "Sent",
       "FAILED": "Could not be sent",
+      "BOUNCED": "Not delivered",
       "CANCELLED": "Undone",
       "undo": "Undo",
       "resend": "Resend",
@@ -370,8 +372,17 @@
         "MESSAGE_REJECTED": "the mail server rejected it",
         "RETRIES_EXHAUSTED": "every retry failed",
         "ATTACHMENTS_NOT_CLEARED": "the antivirus did not clear an attached file in time",
-        "MAILBOX_READ_ONLY": "the mailbox became read-only before it was sent"
+        "MAILBOX_READ_ONLY": "the mailbox became read-only before it was sent",
+        "BOUNCED": "it bounced"
       },
+      "bounce": {
+        "UNKNOWN_RECIPIENT": "the customer's address does not exist",
+        "MAILBOX_FULL": "the customer's mailbox is full",
+        "MAILBOX_UNAVAILABLE": "the customer's mailbox is unavailable",
+        "REJECTED": "the customer's mail server rejected it",
+        "OTHER": "the customer's mail server did not accept it"
+      },
+      "delayed": "Delivery delayed · last notice {at}",
       "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected."
     },
     "attachments": {
@@ -512,8 +523,10 @@
         "SLA_BREACHED": "Ticket {number} breached its SLA",
         "ESCALATION_SLA_AT_RISK": "The escalation of ticket {number} is at risk of breaching its target",
         "ESCALATION_SLA_BREACHED": "The escalation of ticket {number} breached its target",
+        "REPLY_BOUNCED": "A reply on {number} was not delivered",
         "other": "News on {number}"
       },
+      "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "Ticket {number} is at risk of breaching its first response",

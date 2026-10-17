@@ -34,7 +34,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -445,6 +445,30 @@ describe('the reply that waits for the customer', () => {
     openCount(wrapper, 0);
     await flushPromises();
     expect(wrapper.find('[data-part="await-customer-reply"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0061 §8: the ticket and its composer say that an earlier e-mail to the contact bounced (reason and date, never the address), and the reply is still sent.
+describe('a ticket whose contact has a bounced address', () => {
+  it('warns on the ticket and in the reply composer, and still sends the reply', async () => {
+    const wrapper = mountDetail('tk4');
+    await flushPromises();
+    const warnings = wrapper.findAll('[data-part="address-bounced"]');
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) expect(warning.text()).toMatch(/^Un correo anterior a este contacto rebotó \(la dirección del cliente no existe, .*2026\)/);
+    expect(wrapper.text()).not.toContain('@');
+    await wrapper.get('[data-part="reply-composer"] textarea').setValue('Hola Jane');
+    await wrapper.get('[data-part="reply-composer"]').trigger('submit');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk4/replies', method: 'POST', body: { body: 'Hola Jane' } });
+    wrapper.unmount();
+  });
+
+  it('says nothing of it for a contact without the flag', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="address-bounced"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

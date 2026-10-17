@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import type { ContactAddressBounce } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
+import AddressBounceNotice from './AddressBounceNotice.vue';
 
 /**
  * Where a reply to the customer is written (ADR-0008). It is drawn like a public message, never like the amber internal note, and says next to the field that the customer
@@ -10,8 +12,9 @@ import AttachmentPicker from './AttachmentPicker.vue';
 /**
  * `locked`: the ticket's mailbox is READ_ONLY (decision of 2026-10-12): the composer stays visible, disabled, and says why. `offerAwaitMark`: the ticket has open escalations, so the
  * composer offers «Esperar respuesta del cliente» (ADR-0058 §3): the customer's SLA clock pauses from the delivery of the marked reply until the customer writes again.
+ * `addressBounce`: an earlier e-mail to the contact bounced (ADR-0061 §8): the composer says so, and sending stays as it is.
  */
-const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean }>();
+const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean; addressBounce?: ContactAddressBounce }>();
 /** The text, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
 const { t } = useI18n();
@@ -73,6 +76,10 @@ defineExpose({
       class="reply__label"
       :for="id"
     >{{ t('tickets.replyComposer.heading') }}</label>
+    <AddressBounceNotice
+      v-if="addressBounce"
+      :bounce="addressBounce"
+    />
     <textarea
       :id="id"
       ref="field"
