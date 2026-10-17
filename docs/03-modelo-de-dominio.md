@@ -66,7 +66,8 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
   en `OpenTicket` (equipo de nivel 1 del producto) o en `TriageTicket`, y no cambia durante la
   vida del ticket. Reemplaza al antiguo `teamId`; los especialistas no son un equipo del ticket,
   trabajan en derivaciones.
-- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0063).
+- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0063). Al
+  desactivar al agente, el sistema desasigna sus tickets que no estén `CLOSED` ni descartados (ADR-0065); quitarle un rol no lo hace.
 - Las políticas (responder al cliente, descartar, cambiar el asunto) usan la pertenencia al `ownerTeamId`
   del ticket, nunca la búsqueda de "la mesa de ayuda del producto".
 
@@ -452,6 +453,10 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - Solicitar información la pasa a `AWAITING_INFORMATION`; la mesa de ayuda contesta con «Responder a la derivación»
   (`ProvideEscalationInformation`), que la vuelve a `IN_PROGRESS`. El estado del ticket no cambia; si hay que
   preguntarle al cliente, la mesa de ayuda lo hace con `ReplyToCustomer`.
+- Al desactivar a quien la tomó, el sistema la **libera** (ADR-0065): `IN_PROGRESS` vuelve a `PENDING` en el mismo tramo, sin
+  tomar y sin redirección nueva; `AWAITING_INFORMATION` sigue esperando la respuesta, sin quien la tomó, y al responderse pasa a
+  `PENDING` en lugar de `IN_PROGRESS`. El reloj de tomar queda cumplido, el ticket no se mueve y el equipo no recibe aviso. Evento
+  `escalations.escalation-released`.
 - Redirigir mantiene la misma derivación e historial y guarda un tramo nuevo con el equipo y la instantánea de su
   nivel. Si el destino es del mismo nivel, el reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen
   las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
@@ -573,6 +578,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Derivación | `Escalation` |
 | Derivar | `EscalateTicket` |
 | Tomar derivación | `TakeEscalation` |
+| Liberar derivación (al desactivar a quien la tomó, ADR-0065) | `Escalation.release` (evento `EscalationReleased`) |
 | Redirigir derivación | `RedirectEscalation` |
 | Devolver a mesa de ayuda | `ReturnEscalation` |
 | Solicitar información | `RequestInformation` |
