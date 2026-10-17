@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber } from '../ticket-query';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+const OTHER = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
 describe('the filters of the inbox in the address', () => {
   it('reads what the address says, and the defaults when it says nothing', () => {
@@ -10,15 +11,47 @@ describe('the filters of the inbox in the address', () => {
     expect(filtersFromRoute({})).toEqual(DEFAULT_FILTERS);
     expect(filtersFromRoute({ sort: 'triage' })).toEqual(DEFAULT_FILTERS);
     expect(filtersFromRoute({ sort: 'newest' })).toEqual({ sort: 'newest' });
+    // An address of before the multi-value filters (one value each) still opens the same list: one value is a list of one.
     expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority', q: 'IBU-1042' })).toEqual({
-      status: 'OPEN',
-      assignee: 'me',
-      priority: 'URGENT',
-      topicId: ID,
-      teamId: ID,
+      statuses: ['OPEN'],
+      assignees: ['me'],
+      priorities: ['URGENT'],
+      topicIds: [ID],
+      teamIds: [ID],
       sort: 'priority',
       number: 'IBU-1042',
     });
+  });
+
+  // Several values of one filter (OR within it, AND across filters) live in the address as the parameter repeated, which the router reads as a list.
+  it('reads several values of a filter from the parameter repeated, each once, dropping the ones it does not know', () => {
+    expect(filtersFromRoute({ status: ['OPEN', 'NEW', 'OPEN', 'DONE'], priority: ['HIGH', 'URGENT'], assignee: ['me', 'unassigned', ID, 'someone'], topic: [ID, OTHER], team: [OTHER, 'x'] })).toEqual({
+      ...DEFAULT_FILTERS,
+      statuses: ['OPEN', 'NEW'],
+      priorities: ['HIGH', 'URGENT'],
+      assignees: ['me', 'unassigned', ID],
+      topicIds: [ID, OTHER],
+      teamIds: [OTHER],
+    });
+    expect(filtersFromRoute({ status: ['DONE', null] })).toEqual(DEFAULT_FILTERS);
+  });
+
+  it('reads an id in capitals as the same id, and keeps at most the 20 values the API takes', () => {
+    expect(filtersFromRoute({ topic: [ID.toUpperCase(), ID] })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID] });
+    const ids = Array.from({ length: 25 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    expect(filtersFromRoute({ team: ids }).teamIds).toEqual(ids.slice(0, 20));
+  });
+
+  it('writes one value as the parameter and several as the parameter repeated', () => {
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, priorities: ['HIGH'] })).toEqual({ priority: 'HIGH' });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, statuses: ['NEW', 'OPEN'], assignees: ['me', ID], priorities: ['HIGH', 'URGENT'], topicIds: [ID, OTHER], teamIds: [ID, OTHER] })).toEqual({
+      status: ['NEW', 'OPEN'],
+      assignee: ['me', ID],
+      priority: ['HIGH', 'URGENT'],
+      topic: [ID, OTHER],
+      team: [ID, OTHER],
+    });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, statuses: [] })).toEqual({});
   });
 
   // ADR-0032 (updated): the history of one customer, opened from a ticket. The address carries the id the agent already sees, never an address or a name.
@@ -40,19 +73,18 @@ describe('the filters of the inbox in the address', () => {
   });
 
   it('drops «Vencidos» on the discarded list, where no clock runs, from the filters and from the query', () => {
-    expect(filtersFromRoute({ breached: 'true', status: 'OPEN' }, 'discarded')).toEqual({ ...DEFAULT_FILTERS, status: 'OPEN' });
+    expect(filtersFromRoute({ breached: 'true', status: 'OPEN' }, 'discarded')).toEqual({ ...DEFAULT_FILTERS, statuses: ['OPEN'] });
     expect(filtersFromRoute({ breached: 'true' }, 'inbox')).toEqual({ ...DEFAULT_FILTERS, breached: true });
     expect(listParams('discarded', { ...DEFAULT_FILTERS, breached: true }, ID)).not.toHaveProperty('breached');
   });
 
   it('ignores a value it does not know instead of passing it on', () => {
     expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
-    expect(filtersFromRoute({ status: ['OPEN', 'NEW'] })).toEqual(DEFAULT_FILTERS);
   });
 
   it('writes only what differs from the defaults, so the address stays short and the inbox has one address', () => {
     expect(filtersToRoute(DEFAULT_FILTERS)).toEqual({});
-    expect(filtersToRoute({ ...DEFAULT_FILTERS, status: 'OPEN', sort: 'oldest', number: 'IBU-7' })).toEqual({ status: 'OPEN', sort: 'oldest', q: 'IBU-7' });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, statuses: ['OPEN'], sort: 'oldest', number: 'IBU-7' })).toEqual({ status: 'OPEN', sort: 'oldest', q: 'IBU-7' });
     expect(filtersToRoute({ ...DEFAULT_FILTERS, sort: 'newest' })).toEqual({ sort: 'newest' }); // the creation order is a choice now, and the address says so
   });
 
@@ -60,8 +92,9 @@ describe('the filters of the inbox in the address', () => {
     expect(hasFilters(DEFAULT_FILTERS)).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'priority' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'newest' })).toBe(false);
-    expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID })).toBe(true);
-    expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' })).toBe(true);
+    expect(hasFilters({ ...DEFAULT_FILTERS, topicIds: [ID] })).toBe(true);
+    expect(hasFilters({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' })).toBe(true);
+    expect(hasFilters({ ...DEFAULT_FILTERS, priorities: [] })).toBe(false);
   });
 });
 
@@ -72,9 +105,15 @@ describe('the request to the BFF for a view', () => {
     expect(listParams('inbox', DEFAULT_FILTERS, productId)).toEqual({ productId, sort: 'triage', limit: 30 });
   });
 
-  it('turns every filter into the parameter the API knows', () => {
-    const filters = { ...DEFAULT_FILTERS, status: 'OPEN' as const, assignee: ID, priority: 'HIGH' as const, topicId: ID, teamId: ID, sort: 'priority' as const, number: 'IBU-1' };
-    expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: 'OPEN', assignee: ID, priority: 'HIGH', topicId: ID, ownerTeamId: ID, sort: 'priority', number: 'IBU-1', limit: 30, cursor: 'next' });
+  it('turns every filter into the parameter the API knows, each multi-value filter as a list', () => {
+    const filters = { ...DEFAULT_FILTERS, statuses: ['OPEN'] as const, assignees: [ID], priorities: ['HIGH'] as const, topicIds: [ID], teamIds: [ID], sort: 'priority' as const, number: 'IBU-1' };
+    expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: ['OPEN'], assignee: [ID], priority: ['HIGH'], topicId: [ID], ownerTeamId: [ID], sort: 'priority', number: 'IBU-1', limit: 30, cursor: 'next' });
+  });
+
+  it('asks for several values of each filter at once', () => {
+    const filters = { ...DEFAULT_FILTERS, statuses: ['NEW', 'OPEN'] as const, assignees: ['me', 'unassigned'], priorities: ['HIGH', 'URGENT'] as const, topicIds: [ID, OTHER], teamIds: [ID, OTHER] };
+    expect(listParams('inbox', filters, productId)).toMatchObject({ statusCategory: ['NEW', 'OPEN'], assignee: ['me', 'unassigned'], priority: ['HIGH', 'URGENT'], topicId: [ID, OTHER], ownerTeamId: [ID, OTHER] });
+    expect(listParams('inbox', { ...DEFAULT_FILTERS, priorities: [] }, productId)).not.toHaveProperty('priority');
   });
 
   it('asks for the tickets of the customer of the history', () => {
@@ -82,9 +121,9 @@ describe('the request to the BFF for a view', () => {
   });
 
   it('fixes the assignee in the views that are about it, whatever the filter says', () => {
-    const filters = { ...DEFAULT_FILTERS, assignee: ID };
-    expect(listParams('assigned', filters, productId).assignee).toBe('me');
-    expect(listParams('unassigned', filters, productId).assignee).toBe('unassigned');
+    const filters = { ...DEFAULT_FILTERS, assignees: [ID, 'unassigned'] };
+    expect(listParams('assigned', filters, productId).assignee).toEqual(['me']);
+    expect(listParams('unassigned', filters, productId).assignee).toEqual(['unassigned']);
   });
 
   it('lists the discarded tickets in their own view', () => {
@@ -110,14 +149,16 @@ describe('the ticket number the agent types', () => {
   // ADR-0042: the filter by topic can take the subtopics too; without a topic the scope means nothing and is dropped.
   describe('a topic with its subtopics', () => {
     it('reads and writes the scope in the address, next to its topic only', () => {
-      expect(filtersFromRoute({ topic: ID, topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' });
+      expect(filtersFromRoute({ topic: ID, topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' });
+      expect(filtersFromRoute({ topic: [ID, OTHER], topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID, OTHER], topicScope: 'subtree' });
       expect(filtersFromRoute({ topicScope: 'subtree' })).toEqual(DEFAULT_FILTERS);
-      expect(filtersFromRoute({ topic: ID, topicScope: 'everything' })).toEqual({ ...DEFAULT_FILTERS, topicId: ID });
-      expect(filtersToRoute({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' })).toEqual({ topic: ID, topicScope: 'subtree' });
+      expect(filtersFromRoute({ topic: ID, topicScope: 'everything' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID] });
+      expect(filtersToRoute({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' })).toEqual({ topic: ID, topicScope: 'subtree' });
+      expect(filtersToRoute({ ...DEFAULT_FILTERS, topicIds: [], topicScope: 'subtree' })).toEqual({});
     });
 
     it('asks the API for the subtree only with a topic', () => {
-      expect(listParams('inbox', { ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' }, 'p')).toMatchObject({ topicId: ID, topicScope: 'subtree' });
+      expect(listParams('inbox', { ...DEFAULT_FILTERS, topicIds: [ID, OTHER], topicScope: 'subtree' }, 'p')).toMatchObject({ topicId: [ID, OTHER], topicScope: 'subtree' });
       expect(listParams('inbox', { ...DEFAULT_FILTERS, topicScope: 'subtree' }, 'p')).not.toHaveProperty('topicScope');
     });
   });
