@@ -76,12 +76,18 @@ const chips = computed(() => {
 const hasSubtopics = (topicIds: readonly string[] | undefined): boolean => (topicIds ?? []).some((id) => topicOf(id)?.hasChildren === true);
 const offersSubtopics = computed(() => hasSubtopics(props.filters.topicIds));
 
+/**
+ * Whether the subtopics go with the topics left: with the last topic, or when every topic left is known and none has subtopics. A topic not (yet) in `topics` (the directory still
+ * loading, an archived one) may have some, so the subtopics stay rather than be dropped unseen.
+ */
+const dropsSubtopics = (topicIds: readonly string[]): boolean => topicIds.length === 0 || (topicIds.every((id) => topicOf(id) !== undefined) && !hasSubtopics(topicIds));
+
 /** The filters with `key` set to `values`, or off when there are none. The subtopics belong to the topics: they go when no chosen topic has any. */
 function withValues(key: ListKey, values: readonly string[]): Filters {
   const next: Record<string, unknown> = { ...props.filters };
   if (values.length === 0) delete next[key];
   else next[key] = values;
-  if (key === 'topicIds' && !hasSubtopics(values)) delete next['topicScope'];
+  if (key === 'topicIds' && dropsSubtopics(values)) delete next['topicScope'];
   return next as unknown as Filters;
 }
 

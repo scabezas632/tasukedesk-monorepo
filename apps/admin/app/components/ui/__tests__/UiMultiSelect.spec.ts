@@ -36,6 +36,7 @@ describe('the multi-select', () => {
     expect(button.attributes('type')).toBe('button');
     expect(button.attributes('aria-expanded')).toBe('false');
     expect(button.attributes('aria-controls')).toBeDefined();
+    expect(button.attributes()).not.toHaveProperty('aria-haspopup'); // a group of checkboxes, not a menu or a listbox
     expect(button.text()).toBe('Prioridad');
     expect(trigger(make({ modelValue: ['HIGH'] })).text()).toBe('Prioridad: Alta');
     expect(trigger(make({ modelValue: ['HIGH', 'URGENT'] })).text()).toBe('Prioridad (2)');

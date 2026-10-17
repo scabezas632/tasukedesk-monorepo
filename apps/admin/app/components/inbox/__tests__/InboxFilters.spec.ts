@@ -266,6 +266,24 @@ describe('filtering by a topic with its subtopics', () => {
     await wrapper.get('[data-part="chip-remove"]').trigger('click');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
   });
+
+  it('keeps the subtopics when a topic goes before the topics are known: unknown is not «without subtopics»', async () => {
+    const wrapper = make({ topics: [], filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
+    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [LEAF], topicScope: 'subtree' });
+  });
+
+  it('keeps the subtopics when a remaining topic is missing from the known topics', async () => {
+    const wrapper = make({ topics: [topics[0]!], filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
+    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [LEAF], topicScope: 'subtree' });
+  });
+
+  it('drops the subtopics with the last topic, known or not', async () => {
+    const wrapper = make({ topics: [], filters: { sort: 'triage', topicIds: [PARENT], topicScope: 'subtree' } });
+    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
+  });
 });
 
 // ADR-0058 §4: «Vencidos», a toggle of the bar like the others; the order stays the one the API gives the sort.
