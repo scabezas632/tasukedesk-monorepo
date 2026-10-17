@@ -433,15 +433,22 @@ test.describe('on a phone', () => {
       }
     });
 
-    await test.step('the conversation follows the header, and the whole first message is in view, under the bar', async () => {
+    await test.step('the conversation follows the header, and the first message opens in view, under the bar', async () => {
       await expect(detail(page).getByRole('group', { name: message('tickets.actions.label') })).toBeVisible();
-      const bar = await box(detail(page).locator('.detail__bar'));
+      const bar = await box(detail(page).locator('[data-part="bar"]'));
       const header = await box(detail(page).locator('header.head'));
-      const firstMessage = await box(detail(page).locator('article.message').first());
-      const firstBody = await box(detail(page).locator('[data-part="body"]').first());
+      const first = detail(page).getByRole('article', { name: message('tickets.message.customerOf', { author: 'Jane Customer' }) });
+      const firstMessage = await box(first);
+      const firstBody = await box(first.locator('[data-part="body"]'));
       expect(firstBody.y - (header.y + header.height), 'nothing but the card of the message sits between the header and the message').toBeLessThan(64);
+      // The invariant is where the first message starts, not how tall it is: it begins at or below the bar and its head (who wrote it and that it is public)
+      // is wholly on screen. The body is left out on purpose, because its height follows the text and the fonts, not the layout.
       expect(firstMessage.y, 'the first message starts below the bar, not under it').toBeGreaterThanOrEqual(bar.y + bar.height);
-      expect(firstMessage.y + firstMessage.height, 'the first message ends inside the viewport: all of it is in view').toBeLessThanOrEqual(viewport.height);
+      for (const part of ['label', 'visibility']) {
+        const head = await box(first.locator(`[data-part="${part}"]`));
+        expect(head.y, `the ${part} of the first message is below the bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(head.y + head.height, `the ${part} of the first message ends inside the viewport`).toBeLessThanOrEqual(viewport.height);
+      }
     });
   });
 

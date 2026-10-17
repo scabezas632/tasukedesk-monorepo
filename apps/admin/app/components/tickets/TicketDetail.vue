@@ -204,7 +204,10 @@ const onTouchEnd = (event: TouchEvent): void => {
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <div class="detail__bar">
+    <div
+      class="detail__bar"
+      data-part="bar"
+    >
       <UiButton
         v-if="showBack"
         variant="quiet"

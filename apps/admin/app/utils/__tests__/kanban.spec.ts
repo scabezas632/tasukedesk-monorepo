@@ -36,7 +36,7 @@ describe('the columns of the board', () => {
   });
 
   it('keeps every column when the category filter is empty, as when there is none', () => {
-    expect(ids(boardColumns(STATUSES, { categories: [], counts: {}, open: {} }))).toEqual(ids(boardColumns(STATUSES, { counts: {}, open: {} })));
+    expect(ids(boardColumns(STATUSES, { categories: [], counts: {}, open: {} }))).toEqual(['new', 'open-a', 'open-b', 'wait', 'hold', 'solved', 'closed']);
   });
 
   it('starts the SOLVED and CLOSED columns collapsed, and opens one on request', () => {
@@ -89,7 +89,7 @@ describe('the statuses the board counts', () => {
   });
 
   it('are those of every category when the category filter is empty, as when there is none', () => {
-    expect(countedStatusIds(STATUSES, { categories: [], open: {} })).toEqual(countedStatusIds(STATUSES, { open: {} }));
+    expect(countedStatusIds(STATUSES, { categories: [], open: {} })).toEqual(['new', 'open-a', 'open-b', 'open-old', 'wait', 'hold', 'solved-old']);
   });
 });
 
