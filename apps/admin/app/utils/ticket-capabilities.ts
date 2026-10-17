@@ -12,16 +12,16 @@ export interface TicketFacts {
   readonly discard: unknown;
   /** Present (true) when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer. */
   readonly mailboxReadOnly?: true;
-  /** Present (true) when the agent sees the ticket through an escalation of their team (ADR-0055 §6): they read it and change only its topic, priority and assignee (ADR-0062 §1). */
+  /** Present (true) when the agent sees the ticket through an escalation of their team (ADR-0055 §6): they read it and change only its topic, priority and assignee (ADR-0063 §1). */
   readonly escalationAccess?: true;
-  /** Present (true) when the agent reads the ticket as an agent of its product outside the owner team (ADR-0062 §1): they change its topic, priority and assignee only. */
+  /** Present (true) when the agent reads the ticket as an agent of its product outside the owner team (ADR-0063 §1): they change its topic, priority and assignee only. */
   readonly productAccess?: true;
-  /** Present (true) when the agent is the current assignee outside the owner team (ADR-0062 §7): they also add notes and attachments, move and split the ticket. */
+  /** Present (true) when the agent is the current assignee outside the owner team (ADR-0063 §7): they also add notes and attachments, move and split the ticket. */
   readonly assigneeAccess?: true;
 }
 
 /**
- * What the panel OFFERS on a ticket, from `GET /v1/me` and the ticket itself (docs/04, ADR-0017, ADR-0062): a ticket that is discarded or closed offers no change; the topic, the priority
+ * What the panel OFFERS on a ticket, from `GET /v1/me` and the ticket itself (docs/04, ADR-0017, ADR-0063): a ticket that is discarded or closed offers no change; the topic, the priority
  * and the assignee (`triage`) are offered to every agent of the product who sees it; the notes, the moves and the split to whoever works it (the owner team, a supervisor, the current
  * assignee); the help desk edits (subject, discard, restore, reply, escalate) stay the owner team's. This only hides what the API would refuse; the API decides, and a refusal is shown
  * as what it is.
@@ -29,17 +29,17 @@ export interface TicketFacts {
 export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   const discarded = ticket.discard !== null;
   const open = !discarded && ticket.statusCategory !== 'CLOSED';
-  // ADR-0055 §6 and ADR-0062 §1: through an escalation, or as an agent of the product, the ticket is read; the owner team and a supervisor work it (`viewerOf` of the API).
+  // ADR-0055 §6 and ADR-0063 §1: through an escalation, or as an agent of the product, the ticket is read; the owner team and a supervisor work it (`viewerOf` of the API).
   const viewer = ticket.escalationAccess !== true && ticket.productAccess !== true;
-  // ADR-0062 §7: the current assignee works it too, whatever their team (`workerOf`).
+  // ADR-0063 §7: the current assignee works it too, whatever their team (`workerOf`).
   const worker = viewer || ticket.assigneeAccess === true;
   const ownerTeam = viewer && me.teamIds.includes(ticket.ownerTeamId);
   const modifiable = open && worker;
   return {
-    /** The subject is the help desk's wording (ADR-0039, ADR-0062 §4): the owner team's only. */
+    /** The subject is the help desk's wording (ADR-0039, ADR-0063 §4): the owner team's only. */
     subject: open && ownerTeam,
     /**
-     * Topic, priority and assignee (ADR-0062 §1-§3): every agent of the product who sees the ticket, a specialist who sees it through an escalation included (they always have a role in
+     * Topic, priority and assignee (ADR-0063 §1-§3): every agent of the product who sees the ticket, a specialist who sees it through an escalation included (they always have a role in
      * the product, ADR-0055 §6; docs/04 «Ver el ticket derivado»).
      */
     triage: open && (worker || ticket.productAccess === true || ticket.escalationAccess === true),
@@ -60,7 +60,7 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
 }
 
 /**
- * Who the ticket can be given to (ADR-0062 §3): every active agent with a role in its product, the agent included, whatever their team; nobody when the agent cannot triage it. A current
+ * Who the ticket can be given to (ADR-0063 §3): every active agent with a role in its product, the agent included, whatever their team; nobody when the agent cannot triage it. A current
  * assignee who is no longer active stays in the list, marked inactive, so the choice still says who has the ticket.
  */
 export function assignTargets(me: AgentMe, ticket: TicketFacts, lookup: Lookup): ProductAgent[] {

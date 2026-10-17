@@ -14,7 +14,7 @@ export interface NotifiedTicket {
 
 /**
  * What the notifications context asks of ticketing (a port ticketing implements, like `TeamTicketOwnershipReader`): it never reads the tickets store itself.
- * `visibleTo` is the reading rule of `TicketAccessPolicy.readerOf` for an agent (ADR-0062), decided by ticketing, so a notice is hidden exactly when its ticket is.
+ * `visibleTo` is the reading rule of `TicketAccessPolicy.readerOf` for an agent (ADR-0063), decided by ticketing, so a notice is hidden exactly when its ticket is.
  */
 export interface NotifiedTicketDirectory {
   /** `None` for a ticket that does not exist and for a value that is not an id. */

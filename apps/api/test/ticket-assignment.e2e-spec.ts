@@ -8,7 +8,7 @@ import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 
-/** Taking, assigning and unassigning a ticket through the real app (docs/04 "Tomar / asignar ticket", ADR-0017, ADR-0034 §7, ADR-0062). */
+/** Taking, assigning and unassigning a ticket through the real app (docs/04 "Tomar / asignar ticket", ADR-0017, ADR-0034 §7, ADR-0063). */
 describe('tickets through the app: assignment', () => {
   const w = ticketingWorld();
 
@@ -41,7 +41,7 @@ describe('tickets through the app: assignment', () => {
     expect(await w.stored(ticketId)).toMatchObject({ version: 2 });
   });
 
-  // ADR-0062 §3: the assignee is any active agent of the product, whatever their team; one of another product is refused, saying nothing of who works here.
+  // ADR-0063 §3: the assignee is any active agent of the product, whatever their team; one of another product is refused, saying nothing of who works here.
   it('lets a SUPERVISOR put the ticket on any agent of the product, themself included, and refuses an agent of another product', async () => {
     const ticketId = await open();
     await assign(ticketId, w.agent(w.sam), { agentId: w.ada }).expect(200);
@@ -75,7 +75,7 @@ describe('tickets through the app: assignment', () => {
     expect(trail.map((e) => [e.facts, e.actor])).toEqual([[{ ticketId, productId: w.productA, from: w.ada }, { type: 'AGENT', id: w.ada }]]);
   });
 
-  // ADR-0062 §1, §5: an agent of another team of the product reads the ticket and works its topic, priority and assignee, and nothing else.
+  // ADR-0063 §1, §5: an agent of another team of the product reads the ticket and works its topic, priority and assignee, and nothing else.
   it('lets an agent of another team of the product see the ticket and assign it, and still refuses them a note, a transition and a split', async () => {
     const ticketId = await open();
     const detail = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200)).body as { productAccess?: boolean; messages: Array<{ id: string; body: string }> };
@@ -102,7 +102,7 @@ describe('tickets through the app: assignment', () => {
     expect(await w.stored(ticketId)).toMatchObject({ assigneeId: null, priority: 'HIGH', messageCount: 1 });
   });
 
-  // ADR-0062 §7: the current assignee of another team works the ticket like its owner team (notes, attachments, transitions, split), never more, and only while assigned.
+  // ADR-0063 §7: the current assignee of another team works the ticket like its owner team (notes, attachments, transitions, split), never more, and only while assigned.
   it('lets the current assignee of another team note, upload, transition and split, refuses them reply, subject and discard, and takes it all back on unassign', async () => {
     const ticketId = await open();
     await assign(ticketId, w.agent(w.ada), { agentId: w.grace }).expect(200);
@@ -139,7 +139,7 @@ describe('tickets through the app: assignment', () => {
     expect(await w.stored(ticketId)).toMatchObject({ messageCount: 2 });
   });
 
-  // ADR-0062 §3, through the real AGENT_PRODUCT_ACCESS adapter of identity: a deactivated agent of the product is no assignee.
+  // ADR-0063 §3, through the real AGENT_PRODUCT_ACCESS adapter of identity: a deactivated agent of the product is no assignee.
   it('refuses to assign a deactivated agent of the product with ASSIGNEE_NOT_IN_PRODUCT, naming nobody', async () => {
     const ticketId = await open();
     await assign(ticketId, w.agent(w.ada), { agentId: w.sam }).expect(200);

@@ -250,7 +250,7 @@ export class TicketsController {
   }
 
   /**
-   * "Tomar / asignar ticket" (docs/04, ADR-0062 §3): every agent with a role in the ticket's product takes it, puts it on any active agent of the product
+   * "Tomar / asignar ticket" (docs/04, ADR-0063 §3): every agent with a role in the ticket's product takes it, puts it on any active agent of the product
    * or, with `agentId: null`, leaves it without an assignee. Idempotent: the assignee a ticket already has answers 200 and writes nothing. Whoever does
    * not see the ticket gets a 404; an assignee who is not an active agent of the product, 422 `ASSIGNEE_NOT_IN_PRODUCT`.
    */

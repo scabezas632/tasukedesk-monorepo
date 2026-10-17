@@ -64,8 +64,8 @@ describe('what the panel offers on a ticket', () => {
   });
 });
 
-// ADR-0062 §1-§3, §6: an agent of the product outside the owner team reads the ticket and changes its topic, priority and assignee, nothing else.
-describe('a ticket read by an agent of its product (ADR-0062)', () => {
+// ADR-0063 §1-§3, §6: an agent of the product outside the owner team reads the ticket and changes its topic, priority and assignee, nothing else.
+describe('a ticket read by an agent of its product (ADR-0063)', () => {
   const colleague = me({ teamIds: [OTHER_TEAM] });
   const read = ticket({ productAccess: true as const });
 
@@ -81,8 +81,8 @@ describe('a ticket read by an agent of its product (ADR-0062)', () => {
   });
 });
 
-// ADR-0062 §7: the current assignee outside the owner team works the ticket (notes, attachments, moves, split), and never replies, rewrites the subject or discards.
-describe('a ticket worked by its assignee outside the owner team (ADR-0062 §7)', () => {
+// ADR-0063 §7: the current assignee outside the owner team works the ticket (notes, attachments, moves, split), and never replies, rewrites the subject or discards.
+describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)', () => {
   const assignee = me({ teamIds: [OTHER_TEAM] });
   const assigned = ticket({ assigneeId: 'me', statusCategory: 'NEW', assigneeAccess: true as const });
 
@@ -99,7 +99,7 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   const specialist = me({ teamIds: [OTHER_TEAM] });
   const escalated = ticket({ escalationAccess: true as const });
 
-  it('offers the triage only (ADR-0062 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
+  it('offers the triage only (ADR-0063 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
     expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false });
   });
 
@@ -118,7 +118,7 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   });
 });
 
-describe('who a ticket can be given to (ADR-0062 §3)', () => {
+describe('who a ticket can be given to (ADR-0063 §3)', () => {
   const lookup = createLookup({
     defaultNewStatusId: 's',
     statuses: [],

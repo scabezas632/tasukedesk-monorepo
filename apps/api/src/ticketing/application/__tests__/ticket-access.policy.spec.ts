@@ -85,7 +85,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     expect(policy.viewerOf(actor, ticket()).match({ Some: (viewer) => viewer, None: () => undefined })).toBe(expected);
   });
 
-  // ADR-0062 §1: reading is wider than working. Every agent with a role in the ticket's product reads it; `viewerOf` above stays who WORKS it.
+  // ADR-0063 §1: reading is wider than working. Every agent with a role in the ticket's product reads it; `viewerOf` above stays who WORKS it.
   it.each([
     ['an AGENT of the owner team', helpDeskAgent, [], 'AGENT'],
     ['a SUPERVISOR not in the owner team', supervisorOutside, [], 'AGENT'],
@@ -103,7 +103,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     expect(policy.canRead(actor, ticket())).toBe(expected !== undefined); // a specialist has a role in the product: they read it anyway
   });
 
-  // ADR-0062 §5: widening the reads widens nothing else. An agent of the product who only reads the ticket works none of it but its topic, priority and assignee.
+  // ADR-0063 §5: widening the reads widens nothing else. An agent of the product who only reads the ticket works none of it but its topic, priority and assignee.
   it('lets an agent who only reads the ticket do none of the other writes', () => {
     const conditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
     for (const reader of [specialist, agent(GRACE, 'AGENT', [])]) {
@@ -117,8 +117,8 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     }
   });
 
-  // ADR-0062 §7: the current assignee works the ticket like its owner team (notes, attachments, transitions, split), derived from the ticket, never stored.
-  describe('workerOf (viewerOf plus the current assignee with a role in the product, ADR-0062 §7)', () => {
+  // ADR-0063 §7: the current assignee works the ticket like its owner team (notes, attachments, transitions, split), derived from the ticket, never stored.
+  describe('workerOf (viewerOf plus the current assignee with a role in the product, ADR-0063 §7)', () => {
     it.each([
       ['an AGENT of the owner team, whoever has the ticket', helpDeskAgent, GRACE, 'AGENT'],
       ['a SUPERVISOR outside the owner team', supervisorOutside, null, 'AGENT'],
@@ -190,8 +190,8 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  // ADR-0062 §2 (amending A7): every agent with a role in the ticket's product sets its priority, whatever their team.
-  describe('canChangePriority (every agent with a role in the product, ADR-0062)', () => {
+  // ADR-0063 §2 (amending A7): every agent with a role in the ticket's product sets its priority, whatever their team.
+  describe('canChangePriority (every agent with a role in the product, ADR-0063)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],
       ['a SUPERVISOR in the owner team', supervisorInside, true],
@@ -214,7 +214,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  describe('canChangeTopic (ADR-0042 as amended by ADR-0062: every agent with a role in the product)', () => {
+  describe('canChangeTopic (ADR-0042 as amended by ADR-0063: every agent with a role in the product)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],
       ['a SUPERVISOR in the owner team', supervisorInside, true],
@@ -261,8 +261,8 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  // ADR-0062 §3: taking, reassigning and unassigning are one action, for every agent with a role in the product; no SUPERVISOR needed.
-  describe('canAssign (every agent with a role in the product, ADR-0062)', () => {
+  // ADR-0063 §3: taking, reassigning and unassigning are one action, for every agent with a role in the product; no SUPERVISOR needed.
+  describe('canAssign (every agent with a role in the product, ADR-0063)', () => {
     it.each([
       ['an AGENT of the owner team, on an unassigned ticket', helpDeskAgent, null, true],
       ['an AGENT of the owner team, on a ticket another agent has', helpDeskAgent, GRACE, true],

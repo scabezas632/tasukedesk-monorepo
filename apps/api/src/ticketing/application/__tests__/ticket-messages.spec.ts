@@ -318,7 +318,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
-    // ADR-0062 §7: the current assignee works the ticket like its owner team, whatever their team, and only while they have it.
+    // ADR-0063 §7: the current assignee works the ticket like its owner team, whatever their team, and only while they have it.
     it('lets the current assignee of another team of the product add a note, and stops as soon as the ticket is on somebody else', async () => {
       const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
       const assignTo = async (agentId: string | null): Promise<void> => {

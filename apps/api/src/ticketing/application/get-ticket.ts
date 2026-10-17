@@ -91,11 +91,11 @@ export interface AgentTicketView {
   /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
   readonly escalationAccess?: true;
   /**
-   * Present (true) only for an agent of the product who reads the ticket without working it (ADR-0062 §1: outside its owner team, below `SUPERVISOR`, and not reached
+   * Present (true) only for an agent of the product who reads the ticket without working it (ADR-0063 §1: outside its owner team, below `SUPERVISOR`, and not reached
    * through an escalation): they change its topic, priority and assignee, and nothing else.
    */
   readonly productAccess?: true;
-  /** Present (true) only for the current assignee who works the ticket only as such (ADR-0062 §7), in place of `productAccess`: notes, attachments, transitions, splits. */
+  /** Present (true) only for the current assignee who works the ticket only as such (ADR-0063 §7), in place of `productAccess`: notes, attachments, transitions, splits. */
   readonly assigneeAccess?: true;
   /**
    * ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. With the policy they kept
@@ -169,7 +169,7 @@ export class GetTicket {
     }
     const view = await this.agentView(ticket);
     const reader = viewer.unwrap();
-    // ADR-0062 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
+    // ADR-0063 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
     const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
     if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true });
     if (reader !== 'PRODUCT_AGENT') return Ok(view);
@@ -178,7 +178,7 @@ export class GetTicket {
 
   /**
    * Who reads the ticket (`readerOf`): whoever `viewerOf` lets work it; else a member of a team an escalation of the ticket passed through (ADR-0055 §6), asked only
-   * then; else any agent with a role in its product (ADR-0062 §1).
+   * then; else any agent with a role in its product (ADR-0063 §1).
    */
   private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<TicketReader>> {
     const viewer = this.access.viewerOf(actor, ticket);

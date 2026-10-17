@@ -63,7 +63,7 @@ describe('tickets through the app: the list', () => {
     it.each([
       ['an AGENT of the owner team', () => w.ada, 2],
       ['a SUPERVISOR who is in no team (every team of the product)', () => w.sam, 2],
-      ['an AGENT of another team of the product (ADR-0062: every ticket of their product)', () => w.grace, 2],
+      ['an AGENT of another team of the product (ADR-0063: every ticket of their product)', () => w.grace, 2],
       ['a platform admin without a membership', () => w.root, 0],
       ['an AGENT of another product', () => w.bob, 0],
     ])('%s sees %i tickets of product A', async (_, who, expected) => {
@@ -300,7 +300,7 @@ describe('tickets through the app: the list', () => {
       expect(b).toBeDefined();
     });
 
-    // The scope of the list, in the query: every count is what the same agent lists. ADR-0062: an agent of another team of the product lists (so counts) the help desk's
+    // The scope of the list, in the query: every count is what the same agent lists. ADR-0063: an agent of another team of the product lists (so counts) the help desk's
     // tickets too; a product without a role counts none.
     it('never counts a ticket the agent could not list', async () => {
       await openMany(2);

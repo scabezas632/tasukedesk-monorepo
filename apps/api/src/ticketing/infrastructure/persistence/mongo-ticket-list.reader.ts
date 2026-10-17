@@ -29,7 +29,7 @@ export const TICKET_LIST_PROJECTION = { 'contact.pii.email': 0 } as const;
 
 type Clause = Record<string, unknown>;
 
-/** The scope as a clause of the query (`TicketAccessPolicy.readerOf` for an agent, ADR-0062), or `undefined` when it lets nothing through. */
+/** The scope as a clause of the query (`TicketAccessPolicy.readerOf` for an agent, ADR-0063), or `undefined` when it lets nothing through. */
 export function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
   const visible: Clause[] = [];
   if (scope.wholeProductIds.length > 0) visible.push({ productId: { $in: scope.wholeProductIds.map(toBinary) } });

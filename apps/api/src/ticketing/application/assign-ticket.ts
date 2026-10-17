@@ -17,7 +17,7 @@ export interface AssignTicketCommand {
   /** An agent, authenticated with a Tasuke access token. */
   readonly actor: ActorRef;
   readonly ticketId: string;
-  /** The agent the ticket goes to (the actor's own id to take it), or `null` to leave it without an assignee (ADR-0062 §3). */
+  /** The agent the ticket goes to (the actor's own id to take it), or `null` to leave it without an assignee (ADR-0063 §3). */
   readonly assigneeId: string | null;
   readonly correlationId?: string;
 }
@@ -40,7 +40,7 @@ export type AssignTicketError =
   | ConcurrencyError;
 
 /**
- * "Tomar / asignar ticket" (docs/04, ADR-0062 §3). Every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has
+ * "Tomar / asignar ticket" (docs/04, ADR-0063 §3). Every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has
  * it (the policy); nobody else who reads it may. The assignee is any active agent with a role in the product: agents live in the identity context, so this asks
  * it, and only after the actor was found allowed, so that who may not assign learns nothing about who works in the product. `null` leaves the ticket without an
  * assignee and asks nobody. A CLOSED ticket is immutable. Assigning the agent it already has, or unassigning a ticket that has nobody, writes nothing.

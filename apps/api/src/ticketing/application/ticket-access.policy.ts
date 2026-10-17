@@ -10,8 +10,8 @@ import type { TransitionConditions } from './ports/workflow.directory.js';
 export type TicketViewer = 'CONTACT' | 'AGENT';
 
 /**
- * In what capacity somebody READS a ticket (ADR-0062 §1): as one who works it (`TicketViewer`), as a specialist through an escalation of their team (ADR-0055 §6),
- * or as an agent of the product who only reads it. The last two work none of it but its topic, priority and assignee (ADR-0062 §5).
+ * In what capacity somebody READS a ticket (ADR-0063 §1): as one who works it (`TicketViewer`), as a specialist through an escalation of their team (ADR-0055 §6),
+ * or as an agent of the product who only reads it. The last two work none of it but its topic, priority and assignee (ADR-0063 §5).
  */
 export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
 
@@ -24,7 +24,7 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  *   `companyScope` does not widen it yet: the actor does not carry its company, and looking it up is the next slice's.
  * - An AGENT WORKS a ticket of their product (`viewerOf`) when they belong to its owner team or are `SUPERVISOR` or more, who work every team of it.
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
- * - ADR-0062: every AGENT with a role in the ticket's product READS it (`readerOf`, `listScopeOf`) and changes its topic, priority and assignee. Every other
+ * - ADR-0063: every AGENT with a role in the ticket's product READS it (`readerOf`, `listScopeOf`) and changes its topic, priority and assignee. Every other
  *   write keeps asking `viewerOf`, so reading the ticket never widens notes, attachments, splits, transitions, the subject, discards or replies.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
@@ -44,7 +44,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Who WORKS the ticket (ADR-0062 §7): whoever `viewerOf` lets work it, or its CURRENT assignee with a role in its product, whatever their team, as `AGENT`. It is
+   * Who WORKS the ticket (ADR-0063 §7): whoever `viewerOf` lets work it, or its CURRENT assignee with a role in its product, whatever their team, as `AGENT`. It is
    * derived from the ticket's `assigneeId` on every request and never stored, so reassigning or unassigning takes it away at once. Only internal notes, attachments,
    * transitions (under every workflow condition) and splits ask this; replying to the customer (golden rule 1), the subject, discards, the company link and
    * escalations keep `viewerOf` and their own rules.
@@ -56,7 +56,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Who READS the ticket (ADR-0062 §1, keeping ADR-0055 §6): whoever `viewerOf` lets work it, as before; else a member of a team an escalation of the ticket passed
+   * Who READS the ticket (ADR-0063 §1, keeping ADR-0055 §6): whoever `viewerOf` lets work it, as before; else a member of a team an escalation of the ticket passed
    * through (`escalatedTeamIds`: every leg, open or closed) with a role in its product, as `SPECIALIST`; else any other agent with a role in its product, as
    * `PRODUCT_AGENT`. Only reads and the three triage writes (topic, priority, assignee) ask this: every other write keeps `viewerOf`, so neither a specialist nor a
    * product agent replies to the customer (golden rule 1), notes or moves the ticket.
@@ -73,7 +73,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * The reading rule (`readerOf`) for an agent, as data a query can apply (ADR-0017, ADR-0062): a list shows only what is in the scope, and nothing is read and then
+   * The reading rule (`readerOf`) for an agent, as data a query can apply (ADR-0017, ADR-0063): a list shows only what is in the scope, and nothing is read and then
    * filtered. Every product where the agent has a role is seen whole. Only an agent has one: a list is for agents. A test checks it against `readerOf` for every actor and ticket.
    */
   listScopeOf(actor: ActorRef): TicketVisibilityScope | undefined {
@@ -123,7 +123,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Set the priority of a ticket (A7 as amended by ADR-0062 §2): every agent with a role in the ticket's product, whatever their team; it is triage, and the agents of
+   * Set the priority of a ticket (A7 as amended by ADR-0063 §2): every agent with a role in the ticket's product, whatever their team; it is triage, and the agents of
    * a product share it. The customer never does: the priority is the help desk's own triage (golden rule 2).
    */
   canChangePriority(actor: ActorRef, ticket: Ticket): boolean {
@@ -131,7 +131,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Change the topic of a ticket (ADR-0042 as amended by ADR-0062 §2): every agent with a role in the ticket's product, as for its priority. The customer never does:
+   * Change the topic of a ticket (ADR-0042 as amended by ADR-0063 §2): every agent with a role in the ticket's product, as for its priority. The customer never does:
    * the topic is the help desk's classification.
    */
   canChangeTopic(actor: ActorRef, ticket: Ticket): boolean {
@@ -148,7 +148,7 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * "Cambiar estado" (docs/04, ADR-0017, ADR-0062 §7): an agent that works the ticket (`workerOf`) makes the transitions its conditions allow. They all must hold:
+   * "Cambiar estado" (docs/04, ADR-0017, ADR-0063 §7): an agent that works the ticket (`workerOf`) makes the transitions its conditions allow. They all must hold:
    * at least the role asked for in the product (a role includes the ones below it), only the assignee, members of some of the
    * teams named. No role replaces a membership the transition asks for, and none of them skips a condition: a `SUPERVISOR` outside
    * the owner team sees the ticket but moves it only through a transition that does not name teams. The customer who owns the ticket
@@ -156,7 +156,7 @@ export class TicketAccessPolicy {
    */
   canTransition(actor: ActorRef, ticket: Ticket, conditions: TransitionConditions): boolean {
     if (actor.type !== 'AGENT') return false;
-    const viewer = this.workerOf(actor, ticket); // ADR-0062 §7: the current assignee of another team moves it too, under the same conditions
+    const viewer = this.workerOf(actor, ticket); // ADR-0063 §7: the current assignee of another team moves it too, under the same conditions
     if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
     const { minimumRole } = conditions;
     if (minimumRole !== null && !roleIn(actor, ticket.productId as string).map((role) => hasAtLeast(role, minimumRole)).unwrapOr(false)) return false;
@@ -166,14 +166,14 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * "Tomar / asignar" (docs/04, ADR-0062 §3): every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has it;
+   * "Tomar / asignar" (docs/04, ADR-0063 §3): every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has it;
    * no `SUPERVISOR` is needed. Whether the assignee is an active agent of the product is another context's to say: the use case asks.
    */
   canAssign(actor: ActorRef, ticket: Ticket): boolean {
     return this.isProductAgent(actor, ticket);
   }
 
-  /** ADR-0062: an agent with a role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's, ADR-0051). */
+  /** ADR-0063: an agent with a role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's, ADR-0051). */
   private isProductAgent(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type !== 'AGENT' || ticket.productId === null || ticket.ownerTeamId === null) return false;
     return roleIn(actor, ticket.productId).isSome();

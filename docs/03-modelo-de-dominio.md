@@ -66,7 +66,7 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
   en `OpenTicket` (equipo de nivel 1 del producto) o en `TriageTicket`, y no cambia durante la
   vida del ticket. Reemplaza al antiguo `teamId`; los especialistas no son un equipo del ticket,
   trabajan en derivaciones.
-- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0062).
+- `assigneeId`: agente asignado, o ninguno; cualquier agente activo con un rol en el producto del ticket (ADR-0063).
 - Las políticas (responder al cliente, descartar, cambiar el asunto) usan la pertenencia al `ownerTeamId`
   del ticket, nunca la búsqueda de "la mesa de ayuda del producto".
 
@@ -90,11 +90,11 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
   asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API. La empresa de la instantánea sigue un vínculo hecho desde el ticket por un `PRODUCT_ADMIN` mientras el ticket está abierto (ADR-0041); el nombre y el correo no cambian.
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
-- Ve el ticket: el contacto que lo abrió y todo agente con un rol en su producto (ADR-0062). Lo trabaja (notas, transiciones,
+- Ve el ticket: el contacto que lo abrió y todo agente con un rol en su producto (ADR-0063). Lo trabaja (notas, transiciones,
   dividir, adjuntos) el agente del `ownerTeamId` o `SUPERVISOR` o más del producto; el agente del producto que solo lo lee cambia
   únicamente el tema, la prioridad y el asignado, y las demás escrituras le responden 404, como al especialista (ADR-0055 §6). El
   asignado actual con un rol en el producto trabaja el ticket como el equipo dueño (notas, adjuntos, transiciones, dividir), pero no
-  responde al cliente ni cambia el asunto, descarta o vincula empresa; lo pierde al dejar de ser el asignado (ADR-0062 §7). Quien
+  responde al cliente ni cambia el asunto, descarta o vincula empresa; lo pierde al dejar de ser el asignado (ADR-0063 §7). Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
 - Un ticket `CLOSED` no cambia. Según ADR-0035, un mensaje del cliente reabre un `SOLVED` y, en un `CLOSED`, abre un ticket de
   seguimiento (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).

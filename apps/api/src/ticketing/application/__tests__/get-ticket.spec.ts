@@ -382,7 +382,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
-  // ADR-0062 §1: every agent with a role in the product reads the ticket; one who does not work it reads it as a specialist does, marked so the panel knows.
+  // ADR-0063 §1: every agent with a role in the product reads the ticket; one who does not work it reads it as a specialist does, marked so the panel knows.
   describe('an agent of the product who does not work the ticket', () => {
     it('reads the agent view, every message included and no address, marked with productAccess', async () => {
       const view = expectOk(await get.execute({ actor: agent(GRACE, 'AGENT', [SPECIALISTS]), ticketId }));
@@ -399,7 +399,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(view).not.toHaveProperty('productAccess');
     });
 
-    // ADR-0062 §7: the current assignee works the ticket, so the panel offers them notes, attachments, transitions and splits; never the reply.
+    // ADR-0063 §7: the current assignee works the ticket, so the panel offers them notes, attachments, transitions and splits; never the reply.
     const assignTo = async (agentId: string): Promise<void> => {
       const ticket = (await tickets.findById(ticketId)).unwrap();
       expectOk(ticket.assign(agentId, StatusCategory.OPEN, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) })));

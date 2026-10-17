@@ -114,8 +114,8 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
   });
 
   // The rule that matters most: the scope is the list's, in the query. An agent never counts a ticket they could not list.
-  // ADR-0062: an agent with a role in the product lists (so counts) the tickets of every team of it; a product without a role stays out.
-  it('never counts a ticket the agent could not list: another product\'s are left out, another team\'s of the product counted (ADR-0062)', async () => {
+  // ADR-0063: an agent with a role in the product lists (so counts) the tickets of every team of it; a product without a role stays out.
+  it('never counts a ticket the agent could not list: another product\'s are left out, another team\'s of the product counted (ADR-0063)', async () => {
     await seed(inOpen);
     await seed({ ...inOpen, ownerTeamId: OTHER_TEAM });
     await seed({ ...inOpen, productId: OTHER_PRODUCT });

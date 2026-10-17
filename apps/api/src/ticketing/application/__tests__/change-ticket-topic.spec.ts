@@ -36,7 +36,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const ada = agent(ADA, 'AGENT', [TEAM]);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
-describe('ChangeTicketTopic (ADR-0042, ADR-0062: every agent of the product puts any topic of the tree on a ticket)', () => {
+describe('ChangeTicketTopic (ADR-0042, ADR-0063: every agent of the product puts any topic of the tree on a ticket)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
   let topics: FakeTopicDirectory;
@@ -131,7 +131,7 @@ describe('ChangeTicketTopic (ADR-0042, ADR-0062: every agent of the product puts
     expect(await stored()).toMatchObject({ version: 1, topicId: null });
   });
 
-  // ADR-0062 §2: every agent with a role in the product classifies the ticket, whatever their team.
+  // ADR-0063 §2: every agent with a role in the product classifies the ticket, whatever their team.
   it.each<[string, ActorRef]>([
     ['a SUPERVISOR outside the owner team', agent(GRACE, 'SUPERVISOR', [])],
     ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],

@@ -43,7 +43,7 @@ const agent = (memberships: readonly ProductMembership[], teamIds: readonly stri
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 
 /**
- * The scope of a list is the reading rule (`readerOf` without an escalation, ADR-0062 §1) written as data so that a query can apply it (no post-filtering: what an agent may not see is never read).
+ * The scope of a list is the reading rule (`readerOf` without an escalation, ADR-0063 §1) written as data so that a query can apply it (no post-filtering: what an agent may not see is never read).
  * Two statements of one rule can drift, so this is the gate: for every actor and every ticket, the scope lets through exactly the tickets
  * the policy shows to an agent.
  */
@@ -78,7 +78,7 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
     for (const actor of others) expect(policy.listScopeOf(actor)).toBeUndefined();
   });
 
-  it('writes the scope as every product where the agent has a role seen whole (ADR-0062), the same products, and their teams', () => {
+  it('writes the scope as every product where the agent has a role seen whole (ADR-0063), the same products, and their teams', () => {
     expect(policy.listScopeOf(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'AGENT'), role(PRODUCT_C, 'PRODUCT_ADMIN')], [TEAM_2]))).toEqual({
       wholeProductIds: [PRODUCT_A, PRODUCT_B, PRODUCT_C],
       memberProductIds: [PRODUCT_A, PRODUCT_B, PRODUCT_C],

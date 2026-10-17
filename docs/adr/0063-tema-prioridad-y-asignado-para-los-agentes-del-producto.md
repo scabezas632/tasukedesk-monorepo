@@ -1,4 +1,4 @@
-# ADR-0062: Tema, prioridad y asignado del ticket para todos los agentes del producto
+# ADR-0063: Tema, prioridad y asignado del ticket para todos los agentes del producto
 
 - Estado: Aceptada (modifica ADR-0017, ADR-0025 y ADR-0042)
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-17)

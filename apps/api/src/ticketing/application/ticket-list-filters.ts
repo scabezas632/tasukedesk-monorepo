@@ -167,7 +167,7 @@ export class TicketListFilters {
   /**
    * ADR-0057 §4 with ADR-0055 §6: the history of a customer or of a company is the list with a filter, and it shows a specialist what they may READ: besides what the scope
    * lets them see, the tickets an escalation took to one of their teams, in a product where they hold a role (the rule of `TicketAccessPolicy.readerOf`). Only a history
-   * widens it: the inbox and the queues keep the scope of the policy. The products the agent sees whole need nothing, so they are not asked: since ADR-0062 that is every
+   * widens it: the inbox and the queues keep the scope of the policy. The products the agent sees whole need nothing, so they are not asked: since ADR-0063 that is every
    * product where they hold a role, so this widens a scope only for a product it would see by team, which the policy no longer builds.
    *
    * Bounded and exact (B8, R3 review): the escalations are asked ONCE, by the agent's teams, those products and the customer or company of the history (an indexed

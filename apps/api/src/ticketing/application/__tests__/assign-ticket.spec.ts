@@ -40,7 +40,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
 
-describe('AssignTicket (ADR-0062: every agent with a role in the product assigns, to any active agent of the product, or unassigns)', () => {
+describe('AssignTicket (ADR-0063: every agent with a role in the product assigns, to any active agent of the product, or unassigns)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
   let agents: FakeProductAgentDirectory;
@@ -104,7 +104,7 @@ describe('AssignTicket (ADR-0062: every agent with a role in the product assigns
     expect((await snapshot()).version).toBe(2);
   });
 
-  // ADR-0062 §3: taking, reassigning and taking it off someone are one action; no SUPERVISOR is needed, and the assignee need not be in the owner team.
+  // ADR-0063 §3: taking, reassigning and taking it off someone are one action; no SUPERVISOR is needed, and the assignee need not be in the owner team.
   it.each<[string, ActorRef, string]>([
     ['an AGENT of the owner team puts it on another agent of the team', agent(ADA, 'AGENT', [TEAM]), LINUS],
     ['an AGENT of the owner team puts it on an agent of another team of the product', agent(ADA, 'AGENT', [TEAM]), MARGARET],
@@ -124,7 +124,7 @@ describe('AssignTicket (ADR-0062: every agent with a role in the product assigns
     expect(events()).toEqual([['ticketing.ticket-assigned', { type: 'AGENT', id: MARGARET }, { ticketId, productId: PRODUCT, from: LINUS, to: ADA }]]);
   });
 
-  describe('unassigning (ADR-0062 §3: `null`)', () => {
+  describe('unassigning (ADR-0063 §3: `null`)', () => {
     it('takes the assignee off the ticket, recording its own event and who it was', async () => {
       expectOk(await assign.execute({ actor: agent(LINUS, 'AGENT', [TEAM]), ticketId, assigneeId: LINUS }));
       tickets.outbox.length = 0;
@@ -187,7 +187,7 @@ describe('AssignTicket (ADR-0062: every agent with a role in the product assigns
       await unchanged();
     });
 
-    // ADR-0062 §3: the assignee is an active agent with a role in the ticket's product; the directory answers none for an inactive or unknown one.
+    // ADR-0063 §3: the assignee is an active agent with a role in the ticket's product; the directory answers none for an inactive or unknown one.
     it.each([
       ['an agent of another product only', ALAN],
       ['an agent the organization does not have, or an inactive one', '00000000-0000-7000-8000-0000000000e9'],

@@ -48,7 +48,7 @@ describe('the directory lookup', () => {
     expect(lookup.agent('a2')).toMatchObject({ displayName: 'Bruno Baja', active: false });
   });
 
-  it('lists the active agents of the product by name, for assigning, whatever their team (ADR-0062 §3)', () => {
+  it('lists the active agents of the product by name, for assigning, whatever their team (ADR-0063 §3)', () => {
     expect(lookup.activeAgents().map((agent) => agent.id)).toEqual(['a1']);
     const many = createLookup({ ...directory, agents: [{ id: 'z', displayName: 'Zoe', active: true }, { id: 'x', displayName: 'Álvaro', active: true }, { id: 'y', displayName: 'Bea', active: false }] });
     expect(many.activeAgents().map((agent) => agent.displayName)).toEqual(['Álvaro', 'Zoe']);

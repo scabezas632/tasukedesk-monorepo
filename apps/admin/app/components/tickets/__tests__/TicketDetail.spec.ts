@@ -450,7 +450,7 @@ describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
 });
 
 describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
-  it('says so, offers the topic, the priority and the assignee (ADR-0062 §1), and no reply, no note, no move and no other edit', async () => {
+  it('says so, offers the topic, the priority and the assignee (ADR-0063 §1), and no reply, no note, no move and no other edit', async () => {
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
     await flushPromises();
     expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
@@ -537,8 +537,8 @@ describe('the workflow version of the open ticket', () => {
   });
 });
 
-// ADR-0062 §1-§3, §6: an agent of the product outside the owner team changes the topic, the priority and the assignee of a ticket, and nothing else.
-describe('a ticket read by an agent of its product (ADR-0062)', () => {
+// ADR-0063 §1-§3, §6: an agent of the product outside the owner team changes the topic, the priority and the assignee of a ticket, and nothing else.
+describe('a ticket read by an agent of its product (ADR-0063)', () => {
   const colleague: AgentMe = { ...me, teamIds: ['tech'] };
 
   it('offers the topic, the priority and the assignee, and no reply, note, move, subject, split or discard', async () => {
@@ -571,8 +571,8 @@ describe('a ticket read by an agent of its product (ADR-0062)', () => {
   });
 });
 
-// ADR-0062 §7: the current assignee outside the owner team works the ticket: notes, moves and split, never the reply or the subject.
-describe('a ticket worked by its assignee outside the owner team (ADR-0062 §7)', () => {
+// ADR-0063 §7: the current assignee outside the owner team works the ticket: notes, moves and split, never the reply or the subject.
+describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)', () => {
   it('offers the note and the moves, and no reply or subject', async () => {
     const wrapper = mountDetail('tk6', { ...me, teamIds: ['tech'] });
     await flushPromises();

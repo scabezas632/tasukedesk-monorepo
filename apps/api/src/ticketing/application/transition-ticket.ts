@@ -74,7 +74,7 @@ export class TransitionTicket {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      const viewer = this.access.workerOf(command.actor, ticket); // ADR-0062 §7: its current assignee too, under every condition
+      const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too, under every condition
       if (viewer.isNone()) return Err(new TicketNotFoundError());
       if (viewer.unwrap() !== 'AGENT') return Err(new TransitionNotAllowedError());
       const toStatusId = canonicalUuid(command.toStatusId);

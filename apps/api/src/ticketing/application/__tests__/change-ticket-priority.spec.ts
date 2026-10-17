@@ -35,7 +35,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
 const ada = agent(ADA, 'AGENT', [TEAM]);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
-describe('ChangeTicketPriority (A7, ADR-0062: every agent of the product sets how urgent a ticket is; it is internal)', () => {
+describe('ChangeTicketPriority (A7, ADR-0063: every agent of the product sets how urgent a ticket is; it is internal)', () => {
   let tickets: InMemoryTicketRepository;
   let statuses: FakeStatusDirectory;
   let change: ChangeTicketPriority;
@@ -103,7 +103,7 @@ describe('ChangeTicketPriority (A7, ADR-0062: every agent of the product sets ho
     expect(await stored()).toMatchObject({ version: 1, priority: 'NORMAL' }); // the other ticket was not touched
   });
 
-  // ADR-0062 §2: every agent with a role in the product sets the priority, whatever their team.
+  // ADR-0063 §2: every agent with a role in the product sets the priority, whatever their team.
   it.each<[string, ActorRef]>([
     ['a SUPERVISOR outside the owner team', agent(GRACE, 'SUPERVISOR', [])],
     ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],

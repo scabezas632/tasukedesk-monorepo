@@ -169,7 +169,7 @@ test.describe('the ticket', () => {
     await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Texto del primer mensaje del cliente');
   });
 
-  // ADR-0062 §3: «Asignado a» is one select with «Sin asignar» and every active agent of the product, the agent marked as themselves.
+  // ADR-0063 §3: «Asignado a» is one select with «Sin asignar» and every active agent of the product, the agent marked as themselves.
   test('gives a ticket to the agent from «Asignado a», takes it away with «Sin asignar», and the list follows @critical', async ({ page }) => {
     const { world, number } = await withTicket();
     await signIn(page, world.agent);

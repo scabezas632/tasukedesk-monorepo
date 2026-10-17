@@ -142,7 +142,7 @@ describe('contacts through the app: the directory', () => {
 
   // ADR-0057 §4 with ADR-0055 §6: the history is the ticket list with a filter, and it shows each agent the tickets it may READ: a specialist, the ones an escalation took
   // to their team, and no other. The inbox does not change: a specialist's own list still has none of them.
-  it('keeps the history of a contact to the tickets each agent may read: a specialist, as an agent of the product, reads them all (ADR-0062)', async () => {
+  it('keeps the history of a contact to the tickets each agent may read: a specialist, as an agent of the product, reads them all (ADR-0063)', async () => {
     const { ticketId: plain, contactId } = await openInA();
     w.clock.advance({ minutes: 1 });
     const { ticketId: escalated } = await openInA();

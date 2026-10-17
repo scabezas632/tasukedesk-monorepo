@@ -100,7 +100,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
     it('keeps the visibility of the list under triage: an agent never reads the ticket of a product they have no role in', async () => {
       const mine = await open();
       expect(idsOf(await pageOf(w.agent(w.ada), '?sort=triage'))).toEqual([mine]);
-      expect(idsOf(await pageOf(w.agent(w.grace), '?sort=triage'))).toEqual([mine]); // another team of the product (ADR-0062)
+      expect(idsOf(await pageOf(w.agent(w.grace), '?sort=triage'))).toEqual([mine]); // another team of the product (ADR-0063)
       expect(idsOf(await pageOf(w.agent(w.bob), '?sort=triage'))).toEqual([]);
     });
 
@@ -167,7 +167,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
       expect((await pageOf(w.agent(w.ada))).items[0]?.discard).toBeNull();
     });
 
-    it('have the visibility of the other tickets: every agent of the product (ADR-0062), and nobody else', async () => {
+    it('have the visibility of the other tickets: every agent of the product (ADR-0063), and nobody else', async () => {
       const gone = await open();
       expectOk(await w.app.get(DiscardTicket).execute({ actor: await adaActor(), ticketId: gone, reason: 'SPAM' }));
       for (const [who, expected] of [[w.agent(w.ada), [gone]], [w.agent(w.sam), [gone]], [w.agent(w.grace), [gone]], [w.agent(w.bob), []]] as const) {

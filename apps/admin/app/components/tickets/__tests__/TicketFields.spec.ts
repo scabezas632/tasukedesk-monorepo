@@ -187,7 +187,7 @@ describe('the status, moved along the workflow of the ticket', () => {
   });
 });
 
-describe('«Asignado a» (ADR-0062 §3)', () => {
+describe('«Asignado a» (ADR-0063 §3)', () => {
   const assignee = (wrapper: ReturnType<typeof fields>) => wrapper.get('#ticket-assignee');
 
   it('is one select with «Sin asignar» first and every agent offered, the agent marked as themselves, with who has it chosen, and no text beside it', () => {

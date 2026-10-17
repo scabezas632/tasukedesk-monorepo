@@ -85,7 +85,7 @@ describe('tickets through the app: changing the priority', () => {
     expect(JSON.stringify([await view(ticketId, await w.customer()), mine])).not.toMatch(/priority|URGENT/i);
   });
 
-  // ADR-0062 §2: every agent with a role in the product sets the priority, whatever their team.
+  // ADR-0063 §2: every agent with a role in the product sets the priority, whatever their team.
   it('lets a supervisor outside the owner team and an agent of another team of the product set it', async () => {
     const ticketId = await open();
     await setPriority(w.agent(w.sam), ticketId, { priority: 'URGENT' }).expect(204);

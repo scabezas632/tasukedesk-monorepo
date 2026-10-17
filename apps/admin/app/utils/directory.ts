@@ -45,7 +45,7 @@ export function createLookup(directory: Directory) {
     agent: (id: MaybeId) => find(directory.agents, id),
     agentName: (id: MaybeId) => find(directory.agents, id)?.displayName,
     companyName: (id: MaybeId) => find(directory.companies, id)?.name,
-    /** The active agents of the product by name (ADR-0062 §3: any of them can be given a ticket of the product, whatever their team). The API decides the rest. */
+    /** The active agents of the product by name (ADR-0063 §3: any of them can be given a ticket of the product, whatever their team). The API decides the rest. */
     activeAgents: (): ProductAgent[] => directory.agents.filter((agent) => agent.active).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     /** Every company of the registry by name (case and accents ignored), for choosing one. */
     companies: (): Company[] => sortedCompanies(directory.companies),

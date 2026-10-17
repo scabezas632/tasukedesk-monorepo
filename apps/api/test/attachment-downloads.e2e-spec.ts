@@ -56,7 +56,7 @@ describe('tickets through the app: downloading attachments', () => {
     expect(w.problem(await w.as(download(ticketId, pdf, '?disposition=open'), w.agent(w.ada)).expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
-  it('answers 401 without a session, and 404 to an agent of another product, as for the message itself; an agent of another team of the product reads it (ADR-0062)', async () => {
+  it('answers 401 without a session, and 404 to an agent of another product, as for the message itself; an agent of another team of the product reads it (ADR-0063)', async () => {
     const ticketId = await openAsCustomer();
     const file = await uploaded(ticketId, FILES.png, 'a.png');
     await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'x', attachmentIds: [file] }).expect(201);

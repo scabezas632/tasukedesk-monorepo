@@ -159,7 +159,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     expectErr(await open({ ...specialist, memberships: [{ productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }] } as ActorRef, file), TicketNotFoundError);
   });
 
-  // ADR-0062 §1: an agent of the product who does not work the ticket reads its conversation like a specialist does, files included; never a pending upload.
+  // ADR-0063 §1: an agent of the product who does not work the ticket reads its conversation like a specialist does, files included; never a pending upload.
   it('hands an agent of another team of the product the files of the conversation, and still not a pending upload', async () => {
     const file = await upload();
     expectErr(await open(specialist, file), AttachmentNotFoundError);
@@ -167,7 +167,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     expectOk(await open(specialist, file));
   });
 
-  // ADR-0062 §7: the current assignee of another team uploads like the owner team, so they preview their own pending upload, and only while they have the ticket.
+  // ADR-0063 §7: the current assignee of another team uploads like the owner team, so they preview their own pending upload, and only while they have the ticket.
   it('lets the current assignee of another team preview their own pending upload, and nobody else\'s', async () => {
     const assignTo = async (agentId: string): Promise<void> => {
       const ticket = (await tickets.findById(ticketId)).unwrap();

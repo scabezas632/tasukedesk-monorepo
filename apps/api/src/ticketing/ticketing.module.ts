@@ -361,7 +361,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: AssignTicket,
-      // ADR-0062 §3: whether the assignee is an active agent of the product is identity's to answer, through the adapter products already asks (`AgentProductAccessQuery`).
+      // ADR-0063 §3: whether the assignee is an active agent of the product is identity's to answer, through the adapter products already asks (`AgentProductAccessQuery`).
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, agents: ProductAgentDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new AssignTicket(tickets, statuses, agents, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, AGENT_PRODUCT_ACCESS, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],

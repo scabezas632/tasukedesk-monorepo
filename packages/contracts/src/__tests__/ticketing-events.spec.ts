@@ -289,7 +289,7 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     });
   });
 
-  it('refuses an assignment to nobody: unassigning is its own event (ADR-0062 §3)', () => {
+  it('refuses an assignment to nobody: unassigning is its own event (ADR-0063 §3)', () => {
     expect(ticketingEventSchemas['ticketing.ticket-assigned'].safeParse({ ...valid['ticketing.ticket-assigned'], to: null }).success).toBe(false);
   });
 

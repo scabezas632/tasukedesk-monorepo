@@ -43,7 +43,7 @@ const role = (productId: string, r: ProductRole): ProductMembership => ({ produc
 const scopeOf = (actor: ActorRef): TicketVisibilityScope => policy.listScopeOf(actor) ?? noScope;
 /**
  * A scope that sees whole only the products the agent supervises, and the others by the OWNER team: the team branch of the port (ADR-0025), which the policy no
- * longer builds since ADR-0062 (it sees every product of the agent whole) but the readers still state. The tests of that branch use it, so the readers keep it exact.
+ * longer builds since ADR-0063 (it sees every product of the agent whole) but the readers still state. The tests of that branch use it, so the readers keep it exact.
  */
 const teamScopeOf = (actor: ActorRef): TicketVisibilityScope => {
   const scope = scopeOf(actor);
@@ -128,7 +128,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       const sees = async (actor: ActorRef, scopeFor: (actor: ActorRef) => TicketVisibilityScope = teamScopeOf): Promise<string[]> =>
         (await world.reader.page({ scope: scopeFor(actor), limit: 50 })).map((r) => `${r.productId === PRODUCT_A ? 'A' : 'B'}${r.ownerTeamId.slice(-1)}`).sort();
 
-      // ADR-0062 §1: the scope the policy builds sees every ticket of every product where the agent has a role, whatever the team.
+      // ADR-0063 §1: the scope the policy builds sees every ticket of every product where the agent has a role, whatever the team.
       it('shows an agent, through the scope of the policy, every team of the products where they have a role, and nothing of another product', async () => {
         expect(await sees(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), scopeOf)).toEqual(['A1', 'A2']);
         expect(await sees(agent([role(PRODUCT_B, 'AGENT')], []), scopeOf)).toEqual(['B1', 'B3']);
@@ -612,8 +612,8 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN], 3)).toEqual([{ statusId: STATUS_OPEN, count: 3 }]);
       });
 
-      // ADR-0062: a role in the product sees every team of it whole; the scope still keeps out a product without a role.
-      it('never counts a ticket the scope does not let through: a product without a role (every team of a product with one, ADR-0062)', async () => {
+      // ADR-0063: a role in the product sees every team of it whole; the scope still keeps out a product without a role.
+      it('never counts a ticket the scope does not let through: a product without a role (every team of a product with one, ADR-0063)', async () => {
         await seed({ ownerTeamId: TEAM_1, ...inOpen });
         await seed({ ownerTeamId: TEAM_2, ...inOpen });
         await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_1, ...inOpen });

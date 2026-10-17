@@ -131,7 +131,7 @@ describe('escalations through the app', () => {
   // ADR-0055 §6: the target team reads the ticket and its conversation, read-only and without the address; SP-17: it hears of the escalation.
   it('lets the target team read the ticket read-only, and tells its members of the escalation', async () => {
     const ticketId = await openTicket();
-    // ADR-0062 §1: an agent of the product reads it before any escalation, marked as such; the escalation marks it as theirs to read through.
+    // ADR-0063 §1: an agent of the product reads it before any escalation, marked as such; the escalation marks it as theirs to read through.
     expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200)).body).toMatchObject({ productAccess: true });
     await escalate(ticketId, 201);
     const view = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.grace)).expect(200);

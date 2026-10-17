@@ -293,7 +293,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
-  // ADR-0062 §3: a ticket can be left without an assignee, with its own event so that `ticketing.ticket-assigned` keeps `to` an id.
+  // ADR-0063 §3: a ticket can be left without an assignee, with its own event so that `ticketing.ticket-assigned` keeps `to` an id.
   describe('unassign', () => {
     it('takes the assignee off the ticket and records who it was', () => {
       const ticket = loaded({ assigneeId: AGENT });

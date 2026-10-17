@@ -138,7 +138,7 @@ describe('the problem of a malformed request', () => {
   });
 });
 
-// ADR-0062 §3: `null` takes the ticket away from who has it; anything else must be an agent id.
+// ADR-0063 §3: `null` takes the ticket away from who has it; anything else must be an agent id.
 describe('the assignee of a ticket', () => {
   const agentId = '0190a8f1-1e2b-7c3d-8e4f-5a6b7c8d9e0f';
 

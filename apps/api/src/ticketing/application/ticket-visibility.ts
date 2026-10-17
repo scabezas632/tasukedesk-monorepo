@@ -2,7 +2,7 @@ import type { TicketVisibilityScope } from './ports/ticket-list.reader.js';
 
 /**
  * The reading rule of `TicketAccessPolicy.readerOf` for an agent, applied to a scope: a ticket with a product and an owner team is visible when the
- * agent sees its product whole (ADR-0062: any role in it), or has a role in it and belongs to its OWNER team. The in-memory reader
+ * agent sees its product whole (ADR-0063: any role in it), or has a role in it and belongs to its OWNER team. The in-memory reader
  * applies it to its rows; the Mongo reader writes the same rule as a query, and the contract of the reader runs both against the same tickets.
  * A test checks it against `readerOf` for every actor and ticket.
  */

@@ -248,7 +248,7 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       nothingWritten();
     });
 
-    // ADR-0062 §7: the current assignee of another team of the product splits like the owner team, and only while they have the ticket.
+    // ADR-0063 §7: the current assignee of another team of the product splits like the owner team, and only while they have the ticket.
     it('lets the current assignee of another team of the product split, and tells them the ticket does not exist once it is on somebody else', async () => {
       const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
       await putOriginal({ assigneeId: ADA });

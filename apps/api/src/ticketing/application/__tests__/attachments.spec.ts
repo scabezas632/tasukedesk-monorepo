@@ -183,7 +183,7 @@ describe('attachments of messages (ADR-0049)', () => {
       expect(scheduler.pending()).toEqual([]);
     });
 
-    // ADR-0062 §7: the current assignee of another team of the product uploads and notes like the owner team, and never replies; it ends with the assignment.
+    // ADR-0063 §7: the current assignee of another team of the product uploads and notes like the owner team, and never replies; it ends with the assignment.
     it('lets the current assignee of another team upload and link to a note, never to a reply, and refuses them once the ticket is on somebody else', async () => {
       const outsider = agent(SAM, 'AGENT', ['00000000-0000-7000-8000-0000000000b2']);
       const assignTo = async (agentId: string): Promise<void> => {

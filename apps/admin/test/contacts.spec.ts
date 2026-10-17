@@ -100,7 +100,7 @@ test.describe('the contacts directory', () => {
   });
 
   // ADR-0057 §3 and §4: a member of the product outside its help desk sees the name, the company and the tickets they may read, never the e-mail (it is not in the answer), and a text
-  // shaped like an address is compared with nobody's, so the search never confirms that an address is a customer. ADR-0062 §1: a specialist has a role in the product, so the tickets
+  // shaped like an address is compared with nobody's, so the search never confirms that an address is a customer. ADR-0063 §1: a specialist has a role in the product, so the tickets
   // they may read are every ticket of the product, the one escalated to their team and the others alike; they still read them without the customer's e-mail.
   test('a specialist sees the name, the company and every ticket of the product, never an e-mail, and an e-mail search finds nobody @critical', async ({ page }) => {
     const world = await seedWorkspace();
@@ -130,7 +130,7 @@ test.describe('the contacts directory', () => {
       await expect(row(page, name)).toHaveCount(0);
     });
 
-    await test.step('the page of the contact has the name, the company and both of their tickets (ADR-0062 §1), and no e-mail anywhere', async () => {
+    await test.step('the page of the contact has the name, the company and both of their tickets (ADR-0063 §1), and no e-mail anywhere', async () => {
       await searchFor(page, 'valentina');
       await row(page, name).getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();

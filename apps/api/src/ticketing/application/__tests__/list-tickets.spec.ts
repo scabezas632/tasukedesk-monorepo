@@ -131,7 +131,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(JSON.stringify(page)).not.toContain('jane@acme');
     });
 
-    it('only the tickets they may see: every team of the products where they have a role (ADR-0062; the scope is the one of the policy)', async () => {
+    it('only the tickets they may see: every team of the products where they have a role (ADR-0063; the scope is the one of the policy)', async () => {
       const [mine, theirs, elsewhere] = [await seed(), await seed({ ownerTeamId: OTHER_TEAM }), await seed({ productId: OTHER_PRODUCT })];
       expect(new Set(expectOk(await run(ada)).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
       expect(new Set(expectOk(await run(supervisor)).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
@@ -645,9 +645,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
-  // ADR-0062 §1: a specialist has a role in the product, so they read every ticket of it; the history of a customer (ADR-0057 §4) needs no escalation to show
+  // ADR-0063 §1: a specialist has a role in the product, so they read every ticket of it; the history of a customer (ADR-0057 §4) needs no escalation to show
   // them a ticket, and the escalations are not asked.
-  describe('the history of a customer for a specialist (ADR-0057 §4 with ADR-0062)', () => {
+  describe('the history of a customer for a specialist (ADR-0057 §4 with ADR-0063)', () => {
     const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
     const specialist = agent(GRACE, 'AGENT', [SPECIALISTS]);
 

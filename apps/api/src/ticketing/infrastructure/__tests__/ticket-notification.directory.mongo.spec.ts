@@ -99,7 +99,7 @@ describe('TicketNotificationDirectory', () => {
   });
 
   // The rule is TicketAccessPolicy.viewerOf, decided by ticketing: the directory must agree with it for every actor and ticket.
-  it('says which tickets an agent sees exactly as TicketAccessPolicy.readerOf does (ADR-0062: every ticket of their products)', async () => {
+  it('says which tickets an agent sees exactly as TicketAccessPolicy.readerOf does (ADR-0063: every ticket of their products)', async () => {
     const own = await open(PRODUCT, HELP_DESK);
     const specialists = await open(PRODUCT, SPECIALISTS);
     const elsewhere = await open(OTHER_PRODUCT, HELP_DESK);
@@ -129,7 +129,7 @@ describe('TicketNotificationDirectory', () => {
     expect((await inTenant(OTHER_TENANT_ID, () => directory.find(ticket.id))).isNone()).toBe(true);
   });
   // ADR-0055 §6: a specialist reads a ticket escalated to their team, so the notice of that escalation must not hide itself.
-  // A specialist reads every ticket of their product since ADR-0062; the escalations still answer for a ticket of a product the scope does not list (none today).
+  // A specialist reads every ticket of their product since ADR-0063; the escalations still answer for a ticket of a product the scope does not list (none today).
   it('also answers the tickets escalated to a team of the agent, and only with a role in the product', async () => {
     const own = await open(OTHER_PRODUCT, HELP_DESK);
     const escalated = await open(OTHER_PRODUCT, HELP_DESK);

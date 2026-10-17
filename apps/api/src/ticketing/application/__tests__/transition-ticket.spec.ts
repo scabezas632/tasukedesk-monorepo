@@ -148,7 +148,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       await unchanged();
     });
 
-    // ADR-0062 §7: the current assignee of another team of the product moves it like the owner team, under every condition; only while they have it.
+    // ADR-0063 §7: the current assignee of another team of the product moves it like the owner team, under every condition; only while they have it.
     it('lets the current assignee of another team of the product move it, and tells them the ticket does not exist once it is on somebody else', async () => {
       const grace = agent(GRACE, 'AGENT', [SPECIALISTS]);
       ticketId = await store({ assigneeId: GRACE });

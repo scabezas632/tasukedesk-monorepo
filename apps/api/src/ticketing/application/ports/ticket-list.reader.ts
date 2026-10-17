@@ -4,13 +4,13 @@ import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
- * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025, ADR-0062). It is the same rule as
+ * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025, ADR-0063). It is the same rule as
  * `TicketAccessPolicy.readerOf` without an escalation, written so that a query can apply it and nobody has to filter afterwards: a ticket is
- * visible when its product is one the agent sees whole (ADR-0062: every product they hold a role in), or one they have any role in and its
+ * visible when its product is one the agent sees whole (ADR-0063: every product they hold a role in), or one they have any role in and its
  * OWNER team is one of theirs. A role in one product grants nothing in another, and a membership of a team without a role in its product shows nothing.
  */
 export interface TicketVisibilityScope {
-  /** The products whose every ticket the agent sees: since ADR-0062, every product where they hold a role. */
+  /** The products whose every ticket the agent sees: since ADR-0063, every product where they hold a role. */
   readonly wholeProductIds: readonly string[];
   /** The products where the agent has any role. */
   readonly memberProductIds: readonly string[];

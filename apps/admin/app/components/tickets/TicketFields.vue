@@ -12,7 +12,7 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * The facts of an open ticket, each once, as label and value rows in its header: Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control, changed in
- * place (`triage`: topic, priority and assignee, ADR-0062; `transition`: the status, along the workflow); one they may not is text. The team is always text. The API decides: a move it
+ * place (`triage`: topic, priority and assignee, ADR-0063; `transition`: the status, along the workflow); one they may not is text. The team is always text. The API decides: a move it
  * refused stays in the status select, disabled, with the reason in words under it, and a select snaps back to what the ticket says until the ticket changes. It does not talk to the API.
  */
 const props = defineProps<{
@@ -34,7 +34,7 @@ const emit = defineEmits<{
   /** Opens the choice of the topic (the dialog of the hierarchy, ADR-0042). */
   'change-topic': [];
   'change-priority': [priority: PriorityName];
-  /** `null` takes the ticket away from who has it (ADR-0062 §3). */
+  /** `null` takes the ticket away from who has it (ADR-0063 §3). */
   assign: [agentId: string | null];
   transition: [statusId: string];
 }>();

@@ -97,7 +97,7 @@ describe('tickets through the app: changing the topic', () => {
     expect(await view(ticketId)).toMatchObject({ topicId: null });
   });
 
-  // ADR-0062 §2: every agent with a role in the product classifies the ticket, whatever their team.
+  // ADR-0063 §2: every agent with a role in the product classifies the ticket, whatever their team.
   it('lets a supervisor outside the owner team and an agent of another team of the product change it', async () => {
     const [billing, login] = [await addTopic('Facturación'), await addTopic('Login')];
     const ticketId = await open();

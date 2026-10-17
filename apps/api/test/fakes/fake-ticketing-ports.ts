@@ -160,7 +160,7 @@ export class FakeStatusDirectory implements StatusDirectory {
 }
 
 /** Team members, set by the test. */
-/** The active agents of each product with their role (ADR-0062 §3); any other agent has none. */
+/** The active agents of each product with their role (ADR-0063 §3); any other agent has none. */
 export class FakeProductAgentDirectory implements ProductAgentDirectory {
   private readonly roles = new Map<string, ProductRole>();
 
