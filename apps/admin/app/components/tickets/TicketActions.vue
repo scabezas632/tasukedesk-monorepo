@@ -25,8 +25,6 @@ const props = defineProps<{
   blocked: Readonly<Record<string, MoveRefusal>>;
   assignTargets: readonly ProductAgent[];
   busy: boolean;
-  /** How many escalations of the ticket are open. No longer weighed for the words of a refused move: the API names the validator (ADR-0064 §4). */
-  openEscalations?: number;
 }>();
 const emit = defineEmits<{
   'change-priority': [priority: PriorityName];

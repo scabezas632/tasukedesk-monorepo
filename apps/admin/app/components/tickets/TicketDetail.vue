@@ -282,7 +282,6 @@ const onTouchEnd = (event: TouchEvent): void => {
         :blocked="store.state.blocked"
         :assign-targets="targets"
         :busy="store.state.busy"
-        :open-escalations="openEscalations"
         @change-priority="store.changePriority"
         @assign="store.assign"
         @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
