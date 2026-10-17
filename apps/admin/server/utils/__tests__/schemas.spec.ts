@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -36,6 +36,12 @@ describe('the query of the ticket list', () => {
     expect(ticketListQuery.parse({ assignee: ID }).assignee).toBe(ID);
   });
 
+  // ADR-0064 §3: each column of the board asks for the tickets of one status.
+  it('passes on the status of a column of the board', () => {
+    expect(ticketListQuery.parse({ productId: ID, statusId: ID })).toEqual({ productId: ID, statusId: ID });
+    expect(ticketListQuery.safeParse({ statusId: 'open' }).success).toBe(false);
+  });
+
   it.each([
     ['a status category the API does not have', { statusCategory: 'DONE' }],
     ['a priority the API does not have', { priority: 'URGENTE' }],
@@ -49,6 +55,47 @@ describe('the query of the ticket list', () => {
     ['a parameter the API does not know', { admin: 'true' }],
   ])('refuses %s', (_label, query) => {
     expect(() => ticketListQuery.parse(query)).toThrow(ZodError);
+  });
+});
+
+// ADR-0064 §5: the counts of the board's columns take the list's filters, never its cursor, sort or limit, and always name the product.
+describe('the query of the counts by status', () => {
+  const OTHER = '1e6f7d2f-7b2c-4b4d-8a1f-2d3e4f5a6b7c';
+
+  it('accepts the filters of the list and the statuses to count, comma-joined', () => {
+    const query = ticketStatusCountsQuery.parse({
+      productId: ID,
+      ownerTeamId: ID,
+      statusCategory: 'OPEN',
+      assignee: 'me',
+      number: 'IBU-1042',
+      priority: 'URGENT',
+      topicId: ID,
+      topicScope: 'subtree',
+      companyId: ID,
+      contactId: ID,
+      breached: 'true',
+      statusIds: `${ID},${OTHER}`,
+    });
+    expect(query).toMatchObject({ productId: ID, statusCategory: 'OPEN', statusIds: `${ID},${OTHER}` });
+  });
+
+  it('accepts up to 50 statuses and refuses more', () => {
+    expect(ticketStatusCountsQuery.safeParse({ productId: ID, statusIds: Array(50).fill(ID).join(',') }).success).toBe(true);
+    expect(ticketStatusCountsQuery.safeParse({ productId: ID, statusIds: Array(51).fill(ID).join(',') }).success).toBe(false);
+  });
+
+  it.each([
+    ['no product', {}],
+    ['a cursor', { productId: ID, cursor: 'abc' }],
+    ['a sort', { productId: ID, sort: 'triage' }],
+    ['a limit', { productId: ID, limit: '30' }],
+    ['a status id that is not one', { productId: ID, statusIds: `${ID},open` }],
+    ['an empty list of statuses', { productId: ID, statusIds: '' }],
+    ['a list with a trailing comma', { productId: ID, statusIds: `${ID},` }],
+    ['a parameter the API does not know', { productId: ID, admin: 'true' }],
+  ])('refuses %s', (_label, query) => {
+    expect(ticketStatusCountsQuery.safeParse(query).success).toBe(false);
   });
 });
 

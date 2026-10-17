@@ -18,6 +18,8 @@ export const ticketListQuery = z
     productId: uuid.optional(),
     ownerTeamId: uuid.optional(),
     statusCategory: z.enum(STATUS_CATEGORIES).optional(),
+    /** ADR-0064 §3: the tickets of one status, a column of the board. */
+    statusId: uuid.optional(),
     assignee: z.union([z.enum(['me', 'unassigned']), uuid]).optional(),
     sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
@@ -32,6 +34,19 @@ export const ticketListQuery = z
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().min(1).max(200).optional(),
   })
+  .strict();
+
+/** At most this many statuses are counted in one request (the API's bound). */
+export const MAX_COUNTED_STATUSES = 50;
+const STATUS_ID_LIST = new RegExp(`^${UUID.source.slice(1, -1)}(,${UUID.source.slice(1, -1)}){0,${MAX_COUNTED_STATUSES - 1}}$`);
+
+/**
+ * `GET /api/tickets/status-counts` (ADR-0064 §5): the filters of the list without its cursor, sort or limit, the product always named, and the statuses to count as one
+ * comma-joined list of ids.
+ */
+export const ticketStatusCountsQuery = ticketListQuery
+  .omit({ statusId: true, sort: true, limit: true, cursor: true })
+  .extend({ productId: uuid, statusIds: z.string().regex(STATUS_ID_LIST).optional() })
   .strict();
 
 /**

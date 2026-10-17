@@ -45,6 +45,7 @@ const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
   lastMessageAt: '2026-10-08T11:48:00.000Z',
   messageCount: 3,
   discard: null,
+  workflowVersion: 1,
   ...overrides,
 });
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };

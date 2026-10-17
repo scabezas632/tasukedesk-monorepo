@@ -27,6 +27,7 @@ const item = (id: string, number: string): TicketListItem => ({
   lastMessageAt: '2026-10-08T11:00:00.000Z',
   messageCount: 1,
   discard: null,
+  workflowVersion: 1,
 });
 const NuxtLink = defineComponent({
   props: { to: { type: Object as PropType<{ path: string; query: Record<string, string> }>, required: true } },

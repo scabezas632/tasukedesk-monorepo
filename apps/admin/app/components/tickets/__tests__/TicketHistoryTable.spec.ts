@@ -24,6 +24,7 @@ const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
     messageCount: 1,
     discard: null,
     source: 'API',
+    workflowVersion: 1,
   ...overrides,
 });
 const products = [{ id: 'p1', name: 'Producto Uno' }];
