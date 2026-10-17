@@ -417,10 +417,23 @@ export const MAX_LIST_FILTER_VALUES = 20;
  * A filter of the list that takes one value or several. Several come as the parameter repeated (`?priority=HIGH&priority=URGENT`): what a query string parser
  * reads as a list, and what OpenAPI means by a query array (`style: form`, `explode: true`). One value (`?priority=HIGH`) is still a value, so a client of
  * before keeps working (ADR-0016). It is answered as a list without repeats, of 1 to `MAX_LIST_FILTER_VALUES` values. A value with commas is one value,
- * and refused as such: commas are not a separator. In the document it is an array of the value.
+ * and refused as such: commas are not a separator. In the document it is an array of the value. UUID text is case insensitive, so an id repeated in another
+ * case is the same value (the first spelling stays), counted once as the API counts it.
  */
 const oneOrMany = <T extends z.ZodType>(value: T) =>
-  z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? [...new Set<unknown>(raw as unknown[])] : [raw]), z.array(value).min(1).max(MAX_LIST_FILTER_VALUES));
+  z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? withoutRepeats(raw as unknown[]) : [raw]), z.array(value).min(1).max(MAX_LIST_FILTER_VALUES));
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The values in the order given, each once: two UUID texts that differ only in case are one value. */
+function withoutRepeats(values: readonly unknown[]): unknown[] {
+  const seen = new Map<unknown, unknown>();
+  for (const value of values) {
+    const key = typeof value === 'string' && UUID_SHAPE.test(value) ? value.toLowerCase() : value;
+    if (!seen.has(key)) seen.set(key, value);
+  }
+  return [...seen.values()];
+}
 
 /**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken

@@ -527,6 +527,14 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ topicId: [...ids, ...ids] }).topicId).toHaveLength(20);
       });
 
+      // UUID text is case insensitive, and the API counts an id once whatever its spelling: the boundary must count it the same way, or it refuses a list the use case takes.
+      it('counts an id spelled in another case as the same value, keeping the first spelling', () => {
+        const ids = Array.from({ length: 20 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(10, '0')}ab`);
+        const query = { topicId: [...ids, ...ids.map((id) => id.toUpperCase())], ownerTeamId: ids, assignee: ['me', ...ids.slice(0, 19), ...ids.slice(0, 19).map((id) => id.toUpperCase())] };
+        expect(listTicketsQuerySchema.parse(query)).toEqual({ topicId: ids, ownerTeamId: ids, assignee: ['me', ...ids.slice(0, 19)] });
+        expect(listTicketsQuerySchema.parse({ topicId: [ids[0]?.toUpperCase(), ids[0]] }).topicId).toEqual([ids[0]?.toUpperCase()]);
+      });
+
       it.each([
         ['more than 20 distinct values of one filter', { topicId: Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }],
         ['one value that is not valid among several', { priority: ['HIGH', 'CRITICAL'] }],
