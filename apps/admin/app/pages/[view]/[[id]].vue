@@ -19,6 +19,7 @@ import { columnParams, countParams } from '../../utils/kanban';
 import { createKanbanBoard } from '../../utils/kanban-board';
 import type { KanbanBoard } from '../../utils/kanban-board';
 import { createKanbanMoves } from '../../utils/kanban-moves';
+import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } from '../../utils/kanban-navigation';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
@@ -128,20 +129,36 @@ const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value
 
 const ids = computed(() => store.value?.state.items.map((item) => item.id) ?? []);
 const position = computed(() => (selectedId.value === undefined ? -1 : ids.value.indexOf(selectedId.value)));
-const canGoPrevious = computed(() => position.value > 0);
-const canGoNext = computed(() => position.value !== -1 && (position.value < ids.value.length - 1 || store.value?.state.hasMore === true));
+/** ADR-0064 §7: on the board the keyboard and the detail's previous/next walk the columns, in the order the cards are shown. */
+const columnsShown = computed(() => {
+  const shown = board.value;
+  return shown === undefined ? [] : navigableColumns(shown.columns.value, (statusId) => shown.list(statusId));
+});
+const canGoPrevious = computed(() => (board.value === undefined ? position.value > 0 : kanbanCanStep(columnsShown.value, selectedId.value, 'previous')));
+const canGoNext = computed(() =>
+  board.value === undefined ? position.value !== -1 && (position.value < ids.value.length - 1 || store.value?.state.hasMore === true) : kanbanCanStep(columnsShown.value, selectedId.value, 'next'),
+);
 
-/** The next and the previous ticket are fetched ahead, so that j, k and a swipe show them at once. */
-watch([selectedId, ids], () => {
+/** The next and the previous ticket (of the column, on the board) are fetched ahead, so that j, k and a swipe show them at once. */
+watch([selectedId, ids, columnsShown], () => {
   for (const delta of [1, -1] as const) {
-    const next = selectedId.value === undefined || position.value === -1 ? undefined : neighbour(ids.value, selectedId.value, delta);
+    const next = selectedId.value === undefined ? undefined : board.value === undefined ? (position.value === -1 ? undefined : neighbour(ids.value, selectedId.value, delta)) : boardNeighbour(delta);
     if (next !== undefined && next !== selectedId.value) cache.prefetch(next);
   }
 });
 
+/** The card above or below the open one in its column, or none when it is at that end of the column (or not on the board). */
+function boardNeighbour(delta: 1 | -1): string | undefined {
+  const direction = delta === 1 ? 'next' : 'previous';
+  return kanbanCanStep(columnsShown.value, selectedId.value, direction) ? kanbanNeighbour(columnsShown.value, selectedId.value, direction) : undefined;
+}
+
 async function go(direction: 'next' | 'previous'): Promise<void> {
   if (view.value === undefined) return;
-  const target = await stepTarget(direction, () => ids.value, selectedId.value, () => store.value?.loadMore() ?? Promise.resolve());
+  const target =
+    board.value === undefined
+      ? await stepTarget(direction, () => ids.value, selectedId.value, () => store.value?.loadMore() ?? Promise.resolve())
+      : await kanbanStepTarget(direction, () => columnsShown.value, selectedId.value, (statusId) => board.value?.loadMore(statusId) ?? Promise.resolve());
   if (target === undefined) return;
   focusedId.value = target;
   await router.replace({ path: `/${view.value}/${target}`, query: route.query });
@@ -160,16 +177,25 @@ function focusRow(id: string): void {
 function onKey(event: KeyboardEvent): void {
   const action = queueKey(event);
   const list = store.value;
-  if (action === undefined || list === undefined || view.value === undefined) return;
+  const shown = board.value;
+  if (action === undefined || (list === undefined && shown === undefined) || view.value === undefined) return;
   if (action === 'close') {
     if (selectedId.value === undefined) return;
     event.preventDefault();
     void router.push({ path: `/${view.value}`, query: route.query });
     return;
   }
-  const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
-  if (arrow && !(event.target instanceof Element && event.target.closest('.inbox'))) return; // the arrows scroll the page unless the focus is in the list
-  const next = neighbour(list.state.items.map((item) => item.id), activeId.value, action === 'next' ? 1 : -1);
+  let next: string | undefined;
+  if (shown === undefined) {
+    if (list === undefined || action === 'left' || action === 'right') return; // sideways is the board's
+    const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+    if (arrow && !(event.target instanceof Element && event.target.closest('.inbox'))) return; // the arrows scroll the page unless the focus is in the list
+    next = neighbour(list.state.items.map((item) => item.id), activeId.value, action === 'next' ? 1 : -1);
+  } else {
+    const arrow = event.key.startsWith('Arrow');
+    if (arrow && !(event.target instanceof Element && event.target.closest('.kanban'))) return; // as in the table: the arrows scroll the page unless the focus is on the board
+    next = kanbanNeighbour(columnsShown.value, activeId.value, action);
+  }
   if (next === undefined) return;
   event.preventDefault();
   focusedId.value = next;

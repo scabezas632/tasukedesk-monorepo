@@ -153,6 +153,56 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await statusBecomes(world, ticket.id, id('En progreso'));
   });
 
+  test('walks the cards with the keyboard: j/k inside a column, h/l across the expanded ones, the detail following the column (ADR-0064 §7)', async ({ page }) => {
+    const { world, column, id } = await boardWorld();
+    await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    await world.openTicket({ body: 'La factura sale en blanco', subject: 'Factura vacía' });
+    const working = await world.openTicket({ body: 'No me llega el correo de confirmación', subject: 'Sin correo' });
+    await world.asAgent.ticketsTransition(working.id, { statusId: id('En progreso') });
+    await signIn(page, world.agent);
+    await openBoard(page);
+    const fresh = column(page, 'Nuevo').locator('[data-ticket-id]');
+    await expect(fresh).toHaveCount(2);
+    await expect(card(column(page, 'En progreso'), working.id)).toBeVisible();
+    // The order inside a column is the inbox's sort: read it from the board rather than assume it.
+    const [first, second] = await fresh.evaluateAll((cards) => cards.map((element) => element.getAttribute('data-ticket-id') ?? ''));
+    if (first === undefined || second === undefined) throw new Error('Two cards expected in Nuevo');
+    const opened = (ticketId: string) => new RegExp(`/inbox/${ticketId}\\?(.*&)?layout=kanban(&|$)`);
+
+    await test.step('j goes down the column of the open card, focusing it, and stops at its end', async () => {
+      await card(page, first).locator('a').first().click();
+      await expect(page).toHaveURL(opened(first));
+      await page.keyboard.press('j');
+      await expect(page).toHaveURL(opened(second));
+      await expect(card(page, second).locator('a').first()).toBeFocused();
+      await page.keyboard.press('j'); // the last card of Nuevo: no wrap and no jump to another column
+      await expect(page).toHaveURL(opened(second));
+    });
+
+    await test.step('l goes to the first card of the next expanded column with cards, and h comes back', async () => {
+      await page.keyboard.press('l');
+      await expect(page).toHaveURL(opened(working.id));
+      await expect(card(page, working.id).locator('a').first()).toBeFocused();
+      await page.keyboard.press('h');
+      await expect(page).toHaveURL(opened(first));
+    });
+
+    await test.step('the previous and next of the detail follow the same column', async () => {
+      await expect(page.locator('[data-part="previous"]')).toBeDisabled();
+      await page.locator('[data-part="next"]').click();
+      await expect(page).toHaveURL(opened(second));
+      await expect(page.locator('[data-part="next"]')).toBeDisabled(); // the end of Nuevo, which has no more pages
+      await page.locator('[data-part="previous"]').click();
+      await expect(page).toHaveURL(opened(first));
+    });
+
+    await test.step('Escape closes the detail and keeps the board', async () => {
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/\/inbox\?(.*&)?layout=kanban(&|$)/);
+      await expect(page.locator('[data-part="next"]')).toHaveCount(0);
+    });
+  });
+
   test('is not offered on the discarded list, even when the address or this browser ask for it', async ({ page }) => {
     const { world } = await boardWorld();
     await signIn(page, world.agent);

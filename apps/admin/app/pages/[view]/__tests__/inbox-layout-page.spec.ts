@@ -233,3 +233,90 @@ describe('the layout of the inbox page', () => {
     wrapper.unmount();
   });
 });
+
+/**
+ * ADR-0064 §7: the keyboard on the board, with the same rules as the table (no modifiers, never in a field). j/k move inside the column of the open card, h/l go to the first card
+ * of the nearest expanded column with cards; the address keeps `layout=kanban`. The table keeps its own keys and ignores h/l.
+ */
+describe('the keyboard on the board', () => {
+  let push: ReturnType<typeof vi.fn>;
+  let prefetch: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    const COLUMNS: Record<string, ReturnType<typeof item>[]> = {
+      's-new': [item('n1', 'UNO-1', 's-new'), item('n2', 'UNO-2', 's-new')],
+      's-open': [item('o1', 'UNO-3', 's-open')],
+    };
+    push = vi.fn(() => Promise.resolve());
+    prefetch = vi.fn();
+    replace = vi.fn((next: { path: string; query: Record<string, string> }) => {
+      route.path = next.path;
+      route.params = { view: 'inbox', ...(next.path.split('/')[2] === undefined ? {} : { id: next.path.split('/')[2]! }) };
+      route.query = next.query;
+      return Promise.resolve();
+    });
+    Object.assign(globalThis, {
+      useRouter: () => ({ replace, push }),
+      useTicketCache: () => ({ prefetch }),
+      useApi: () => (url: string, options?: { query?: Record<string, unknown> }) => {
+        if (url === '/api/tickets/status-counts') return Promise.resolve({ counts: [] });
+        if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
+        const statusId = options?.query?.statusId;
+        return Promise.resolve({ items: (typeof statusId === 'string' ? COLUMNS[statusId] : undefined) ?? [item('n1', 'UNO-1', 's-new')], nextCursor: null });
+      },
+    });
+  });
+
+  const press = async (key: string, init: KeyboardEventInit = {}) => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    await flushPromises();
+  };
+  const focusedCard = () => document.activeElement?.closest('[data-ticket-id]')?.getAttribute('data-ticket-id');
+
+  it('moves the open card down its column with j, then to the next expanded column with l, keeping layout=kanban', async () => {
+    route.params = { view: 'inbox', id: 'n1' };
+    route.path = '/inbox/n1';
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(prefetch).toHaveBeenCalledWith('n2');
+    await press('j');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/n2', query: { layout: 'kanban' } });
+    expect(focusedCard()).toBe('n2');
+    await press('j'); // the last card of the column: no wrap, no other column
+    expect(replace).toHaveBeenCalledTimes(1);
+    await press('l');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/o1', query: { layout: 'kanban' } });
+    expect(focusedCard()).toBe('o1');
+    await press('h');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/n1', query: { layout: 'kanban' } });
+    await press('l', { ctrlKey: true });
+    expect(replace).toHaveBeenCalledTimes(3);
+    await press('Escape');
+    expect(push).toHaveBeenCalledWith({ path: '/inbox', query: { layout: 'kanban' } });
+    wrapper.unmount();
+  });
+
+  it('moves the focus between cards without opening one when no detail is open', async () => {
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await press('j');
+    expect(focusedCard()).toBe('n1');
+    await press('l');
+    expect(focusedCard()).toBe('o1');
+    expect(replace).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('leaves h and l to the page on the table', async () => {
+    route.params = { view: 'inbox', id: 'n1' };
+    route.path = '/inbox/n1';
+    const wrapper = mountPage();
+    await flushPromises();
+    await press('l');
+    await press('h');
+    expect(replace).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+});

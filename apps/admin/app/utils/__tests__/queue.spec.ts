@@ -35,6 +35,16 @@ describe('the keys of the queue', () => {
     expect(queueKey(key('ArrowUp'))).toBe('previous');
   });
 
+  // ADR-0064 §7: the board walks its columns sideways; the table has no use for these keys and ignores them.
+  it('goes sideways with h and l, and with the left and right arrows', () => {
+    expect(queueKey(key('h'))).toBe('left');
+    expect(queueKey(key('ArrowLeft'))).toBe('left');
+    expect(queueKey(key('l'))).toBe('right');
+    expect(queueKey(key('ArrowRight'))).toBe('right');
+    expect(queueKey(key('l', { target: { tagName: 'INPUT' } }))).toBeUndefined();
+    expect(queueKey(key('h', { ctrlKey: true }))).toBeUndefined();
+  });
+
   it('closes with Escape', () => {
     expect(queueKey(key('Escape'))).toBe('close');
   });
