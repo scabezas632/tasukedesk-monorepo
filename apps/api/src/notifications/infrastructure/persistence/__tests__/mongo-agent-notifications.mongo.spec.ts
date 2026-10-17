@@ -55,6 +55,7 @@ describe('MongoAgentNotifications', () => {
             ticketNumber: `IBU-${String(n)}`,
             productId: '00000000-0000-7000-8000-0000000000e1',
             slaClock: null,
+            bounceCode: null,
             sourceEventId: `00000000-0000-7000-8000-0000000003${hex}`,
           },
           at,

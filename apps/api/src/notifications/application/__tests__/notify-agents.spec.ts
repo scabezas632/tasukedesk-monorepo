@@ -141,6 +141,26 @@ describe('NotifyAgents', () => {
     it('other kinds carry no clock', async () => {
       expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }));
       expect(store.all()[0]?.slaClock).toBeNull();
+      expect(store.all()[0]?.bounceCode).toBeNull();
+    });
+  });
+
+  describe('bounced replies (ADR-0061 §7)', () => {
+    const UNASSIGNED = '00000000-0000-7000-8000-0000000000f4';
+    const GRACE = '00000000-0000-7000-8000-0000000000a3';
+
+    it('tells the author and the assignee, with the bounce code and ids only, without asking for supervisors', async () => {
+      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'REPLY_BOUNCED', ticketId: TICKET, authorId: SAM, bounceCode: 'MAILBOX_FULL' } }))).toEqual({ recipients: 2 });
+      expect(store.all().map((n) => [n.recipientId, n.kind, n.bounceCode, n.slaClock, n.ticketNumber]).sort()).toEqual([[ADA, 'REPLY_BOUNCED', 'MAILBOX_FULL', null, 'IBU-7'], [SAM, 'REPLY_BOUNCED', 'MAILBOX_FULL', null, 'IBU-7']].sort());
+      expect(supervisors.asked).toEqual([]);
+    });
+
+    it('tells the help desk supervisors in place of the assignee of a ticket nobody has', async () => {
+      tickets.add({ id: UNASSIGNED, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null });
+      supervisors.set(TEAM, [GRACE]);
+      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'REPLY_BOUNCED', ticketId: UNASSIGNED, authorId: SAM, bounceCode: 'UNKNOWN_RECIPIENT' } }))).toEqual({ recipients: 2 });
+      expect(supervisors.asked).toEqual([[TEAM, PRODUCT]]);
+      expect(store.all().map((n) => n.recipientId).sort()).toEqual([GRACE, SAM].sort());
     });
   });
 });

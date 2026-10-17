@@ -16,6 +16,8 @@ export const NotificationKind = {
   /** ADR-0058 §6: a level target of an escalation of the ticket entered its last quarter, or reached its target. `slaClock` says which (`TAKE`, `RESOLVE`). */
   ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
   ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
+  /** ADR-0061 §7: a reply that was sent bounced. `bounceCode` says why. */
+  REPLY_BOUNCED: 'REPLY_BOUNCED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -28,6 +30,17 @@ export const NotificationSlaClock = {
 } as const;
 export const NOTIFICATION_SLA_CLOCKS: readonly NotificationSlaClock[] = Object.freeze(Object.values(NotificationSlaClock));
 export type NotificationSlaClock = (typeof NotificationSlaClock)[keyof typeof NotificationSlaClock];
+
+/** Why the reply of a `REPLY_BOUNCED` notice bounced (ADR-0061 §6): a closed set, never the address or the text of the report (golden rule 7). */
+export const NotificationBounceCode = {
+  UNKNOWN_RECIPIENT: 'UNKNOWN_RECIPIENT',
+  MAILBOX_FULL: 'MAILBOX_FULL',
+  MAILBOX_UNAVAILABLE: 'MAILBOX_UNAVAILABLE',
+  REJECTED: 'REJECTED',
+  OTHER: 'OTHER',
+} as const;
+export const NOTIFICATION_BOUNCE_CODES: readonly NotificationBounceCode[] = Object.freeze(Object.values(NotificationBounceCode));
+export type NotificationBounceCode = (typeof NotificationBounceCode)[keyof typeof NotificationBounceCode];
 
 /** How long a notice is kept: a TTL index on `expiresAt` purges it (read or not). */
 export const NOTIFICATION_RETENTION_DAYS = 90;
@@ -43,6 +56,8 @@ export interface NewAgentNotification {
   readonly productId: string;
   /** The clock of an SLA notice (`SLA_AT_RISK`, `SLA_BREACHED`); `null` for every other kind. */
   readonly slaClock: NotificationSlaClock | null;
+  /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` for every other kind. */
+  readonly bounceCode: NotificationBounceCode | null;
   /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
   readonly sourceEventId: string;
 }

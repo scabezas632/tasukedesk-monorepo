@@ -16,7 +16,7 @@ const ticket = (n: number): string => `00000000-0000-7000-8000-0000000001${hex(n
 const event = (n: number): string => `00000000-0000-7000-8000-0000000003${hex(n)}`;
 
 const noticeOf = (n: number, recipientId = ADA, ticketN = n, eventN = n): AgentNotification =>
-  AgentNotification.create({ id: id(n), recipientId, kind: 'CUSTOMER_MESSAGE', ticketId: ticket(ticketN), ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, sourceEventId: event(eventN) }, AT);
+  AgentNotification.create({ id: id(n), recipientId, kind: 'CUSTOMER_MESSAGE', ticketId: ticket(ticketN), ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: event(eventN) }, AT);
 
 /** The same suite for the in-memory store and the Mongo one (tdd-workflow): what the use cases rely on. */
 export function agentNotificationsContract(make: () => Promise<{ readonly store: AgentNotificationStore; readonly reset: () => Promise<void> }>): void {
@@ -37,7 +37,7 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
   });
 
   it('keeps the clock of an SLA notice and lists it with the row (ADR-0058 §5)', async () => {
-    const sla = AgentNotification.create({ id: id(7), recipientId: ADA, kind: 'SLA_BREACHED', ticketId: ticket(7), ticketNumber: 'IBU-7', productId: PRODUCT, slaClock: 'RESOLUTION', sourceEventId: event(7) }, AT);
+    const sla = AgentNotification.create({ id: id(7), recipientId: ADA, kind: 'SLA_BREACHED', ticketId: ticket(7), ticketNumber: 'IBU-7', productId: PRODUCT, slaClock: 'RESOLUTION', bounceCode: null, sourceEventId: event(7) }, AT);
     await store.add(sla);
     await store.add(noticeOf(8));
     const found = await store.findOf(ADA, id(7));
@@ -45,6 +45,18 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect((await store.page({ recipientId: ADA, limit: 10 })).map((row) => [row.kind, row.slaClock])).toEqual([
       ['CUSTOMER_MESSAGE', null],
       ['SLA_BREACHED', 'RESOLUTION'],
+    ]);
+  });
+
+  it('keeps the code of a bounced reply notice and lists it with the row (ADR-0061 §7)', async () => {
+    const bounced = AgentNotification.create({ id: id(7), recipientId: ADA, kind: 'REPLY_BOUNCED', ticketId: ticket(7), ticketNumber: 'IBU-7', productId: PRODUCT, slaClock: null, bounceCode: 'MAILBOX_FULL', sourceEventId: event(7) }, AT);
+    await store.add(bounced);
+    await store.add(noticeOf(8));
+    const found = await store.findOf(ADA, id(7));
+    expect(found.isSome() && found.unwrap()).toEqual(bounced);
+    expect((await store.page({ recipientId: ADA, limit: 10 })).map((row) => [row.kind, row.bounceCode])).toEqual([
+      ['CUSTOMER_MESSAGE', null],
+      ['REPLY_BOUNCED', 'MAILBOX_FULL'],
     ]);
   });
 
@@ -62,7 +74,7 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect((await store.page({ recipientId: ADA, limit: 2 })).map((row) => row.id)).toEqual([id(4), id(3)]);
     expect((await store.page({ recipientId: ADA, limit: 2, after: id(3) })).map((row) => row.id)).toEqual([id(2), id(1)]);
     expect(await store.page({ recipientId: ADA, limit: 2, after: id(1) })).toEqual([]);
-    expect((await store.page({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(4), kind: 'CUSTOMER_MESSAGE', ticketId: ticket(4), ticketNumber: 'IBU-4', productId: PRODUCT, slaClock: null, createdAt: AT, readAt: null });
+    expect((await store.page({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(4), kind: 'CUSTOMER_MESSAGE', ticketId: ticket(4), ticketNumber: 'IBU-4', productId: PRODUCT, slaClock: null, bounceCode: null, createdAt: AT, readAt: null });
   });
 
   it('counts the unread notices by ticket, and marking read keeps the first instant', async () => {

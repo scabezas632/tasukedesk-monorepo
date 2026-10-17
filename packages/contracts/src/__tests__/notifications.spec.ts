@@ -32,6 +32,12 @@ describe('agentNotificationSchema', () => {
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_SLA_BREACHED', slaClock: 'RESOLVE' }).slaClock).toBe('RESOLVE');
   });
 
+  it('carries the code of a bounced reply notice (ADR-0061 §7), null for the other kinds, and refuses a code it does not know', () => {
+    expect(agentNotificationSchema.parse({ ...aNotice, kind: 'REPLY_BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT' })).toMatchObject({ kind: 'REPLY_BOUNCED', bounceCode: 'UNKNOWN_RECIPIENT' });
+    expect(agentNotificationSchema.parse({ ...aNotice, bounceCode: null }).bounceCode).toBeNull();
+    expect(agentNotificationSchema.safeParse({ ...aNotice, kind: 'REPLY_BOUNCED', bounceCode: '550 5.1.1 user unknown' }).success).toBe(false);
+  });
+
   // A response schema is an allowlist: whatever a use case hands over by mistake (a body, an address, the recipient) never leaves.
   it('strips what it does not declare', () => {
     expect(JSON.stringify(agentNotificationSchema.parse({ ...aNotice, recipientId: ID, body: 'secret', email: 'jane@acme.test' }))).not.toMatch(/recipientId|secret|jane/);

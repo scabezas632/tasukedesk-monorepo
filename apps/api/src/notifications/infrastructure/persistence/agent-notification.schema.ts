@@ -14,6 +14,8 @@ export interface AgentNotificationDoc {
   productId: Binary;
   /** The customer clock of an SLA notice (ADR-0058 §5); absent or null for the other kinds, and on notices stored before them. */
   slaClock?: string | null;
+  /** The bounce code of a `REPLY_BOUNCED` notice (ADR-0061 §7); absent or null for the other kinds, and on notices stored before it. */
+  bounceCode?: string | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -31,6 +33,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     ticketNumber: { type: String, required: true },
     productId: { type: Schema.Types.UUID, required: true },
     slaClock: { type: String, required: false, default: null },
+    bounceCode: { type: String, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

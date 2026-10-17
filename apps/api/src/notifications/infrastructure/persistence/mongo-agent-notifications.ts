@@ -4,8 +4,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import { NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
-import type { AgentNotification, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import { NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
+import type { AgentNotification, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -20,6 +20,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ticketNumber: doc.ticketNumber,
   productId: fromBinary(doc.productId),
   slaClock: NOTIFICATION_SLA_CLOCKS.includes(doc.slaClock as NotificationSlaClock) ? (doc.slaClock as NotificationSlaClock) : null,
+  bounceCode: NOTIFICATION_BOUNCE_CODES.includes(doc.bounceCode as NotificationBounceCode) ? (doc.bounceCode as NotificationBounceCode) : null,
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -27,8 +28,8 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
-  const { id, kind, ticketId, ticketNumber, productId, slaClock, createdAt, readAt } = toDomain(doc);
-  return { id, kind, ticketId, ticketNumber, productId, slaClock, createdAt, readAt };
+  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, createdAt, readAt } = toDomain(doc);
+  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, createdAt, readAt };
 };
 
 /** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
@@ -57,6 +58,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           ticketNumber: notice.ticketNumber,
           productId: toBinary(notice.productId),
           slaClock: notice.slaClock,
+          bounceCode: notice.bounceCode,
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

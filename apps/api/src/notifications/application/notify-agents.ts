@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
-import type { NotificationSlaClock } from '../domain/agent-notification.js';
+import type { NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
 import type { EscalationSlaKind, EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
@@ -28,7 +28,9 @@ export type NotificationTrigger =
    * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): `clock` is `TAKE` or `RESOLVE`, `takerId` who took the current leg and
    * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it.
    */
-  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string };
+  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string }
+  /** A reply of the ticket that was sent bounced (ADR-0061 §7): `authorId` wrote it, `bounceCode` says why. */
+  | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -68,6 +70,8 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
     case 'ESCALATION_SLA_AT_RISK':
     case 'ESCALATION_SLA_BREACHED':
       return { kind: trigger.kind, ticket, clock: trigger.clock, takerId: trigger.takerId, supervisorIds };
+    case 'REPLY_BOUNCED':
+      return { kind: 'REPLY_BOUNCED', ticket, authorId: trigger.authorId, supervisorIds };
   }
 }
 
@@ -88,10 +92,11 @@ export class NotifyAgents {
     if (productId === null) return Ok({ recipients: 0 });
     const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
+    const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
-        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, sourceEventId: command.sourceEventId },
+        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, bounceCode, sourceEventId: command.sourceEventId },
         now,
       );
       await this.deps.notifications.add(notice);
@@ -100,14 +105,14 @@ export class NotifyAgents {
   }
 
   /**
-   * The SUPERVISORs and above to tell, through one lookup for every SLA notice: of the help desk that owns a ticket nobody has (ADR-0058 §5), or of the team of
-   * an escalation's current leg nobody took (§6). Asked of nobody otherwise.
+   * The SUPERVISORs and above to tell, through one lookup for every SLA notice and every bounced reply: of the help desk that owns a ticket nobody has (ADR-0058 §5,
+   * ADR-0061 §7), or of the team of an escalation's current leg nobody took (ADR-0058 §6). Asked of nobody otherwise.
    */
   private async supervisorsFor(trigger: NotificationTrigger, ticket: NotifiedTicket, productId: string): Promise<readonly string[]> {
     if (trigger.kind === 'ESCALATION_SLA_AT_RISK' || trigger.kind === 'ESCALATION_SLA_BREACHED') {
       return trigger.takerId !== null || this.deps.supervisors === undefined ? [] : this.deps.supervisors.supervisorsOf(trigger.teamId, productId);
     }
-    if (trigger.kind !== 'SLA_AT_RISK' && trigger.kind !== 'SLA_BREACHED') return [];
+    if (trigger.kind !== 'SLA_AT_RISK' && trigger.kind !== 'SLA_BREACHED' && trigger.kind !== 'REPLY_BOUNCED') return [];
     if (ticket.assigneeId !== null || ticket.ownerTeamId === null || this.deps.supervisors === undefined) return [];
     return this.deps.supervisors.supervisorsOf(ticket.ownerTeamId, productId);
   }

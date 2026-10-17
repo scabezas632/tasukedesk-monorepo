@@ -17,7 +17,8 @@ const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RE
  * Why a SENT reply bounced (ADR-0061 §6), derived from the class and subject of the report's `Status` (RFC 3463): a closed set. Never the free text of the
  * report (its `Diagnostic-Code` may carry the customer's address).
  */
-const bounceCode = z.enum(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MAILBOX_UNAVAILABLE', 'REJECTED', 'OTHER']);
+export const bounceCodeSchema = z.enum(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MAILBOX_UNAVAILABLE', 'REJECTED', 'OTHER']);
+const bounceCode = bounceCodeSchema;
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */

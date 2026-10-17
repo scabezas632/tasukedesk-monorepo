@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { bounceCodeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -9,13 +10,17 @@ const instant = z.iso.datetime();
  * their teams (declared now; produced once the escalations context exists, Phase 3). Clients must tolerate kinds they do not know (ADR-0016: `/v1` only grows) and
  * word each kind themselves: a notice carries no text. `SLA_AT_RISK` and `SLA_BREACHED` (ADR-0058 §5): a customer clock of the ticket entered its last quarter or
  * reached its target, told to the assignee or, when nobody has the ticket, to its help desk's supervisors. `ESCALATION_SLA_AT_RISK` and `ESCALATION_SLA_BREACHED`
- * (ADR-0058 §6): the same for a level target of an escalation of the ticket, told to who took it or, while nobody did, to its team's supervisors.
+ * (ADR-0058 §6): the same for a level target of an escalation of the ticket, told to who took it or, while nobody did, to its team's supervisors. `REPLY_BOUNCED`
+ * (ADR-0061 §7): a reply that was sent bounced, told to its author and the assignee or, when nobody has the ticket, to its help desk's supervisors.
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
+/** Why a reply bounced (ADR-0061 §6): a closed set, never the address or the text of the report. */
+export const notificationBounceCodeSchema = bounceCodeSchema.meta({ id: 'NotificationBounceCode' });
+
 export const notificationSlaClockSchema = z.enum(['FIRST_RESPONSE', 'RESOLUTION', 'TAKE', 'RESOLVE']).meta({ id: 'NotificationSlaClock' });
 
 /**
@@ -31,6 +36,8 @@ export const agentNotificationSchema = z
     productId: id,
     /** Which customer clock an SLA notice is about; `null` (or absent) for every other kind. */
     slaClock: notificationSlaClockSchema.nullable().optional(),
+    /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` (or absent) for every other kind. */
+    bounceCode: notificationBounceCodeSchema.nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

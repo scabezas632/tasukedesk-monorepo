@@ -1,4 +1,4 @@
-import type { NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import type { NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -9,6 +9,8 @@ export interface AgentNotificationRow {
   readonly productId: string;
   /** Which customer clock, for an SLA notice; `null` otherwise. */
   readonly slaClock: NotificationSlaClock | null;
+  /** Why the reply bounced, for a `REPLY_BOUNCED` notice; `null` otherwise. */
+  readonly bounceCode: NotificationBounceCode | null;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }

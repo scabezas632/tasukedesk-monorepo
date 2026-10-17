@@ -43,9 +43,9 @@ describe('AgentNotificationsHandler', () => {
     handler = new AgentNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }));
   });
 
-  it('has a stable inbox name and listens to assignments, public customer messages and SLA notices only', () => {
+  it('has a stable inbox name and listens to assignments, public customer messages, SLA notices and bounced replies only', () => {
     expect(handler.consumer).toBe('notifications-agent');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added', 'ticketing.sla-at-risk', 'ticketing.sla-breached']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added', 'ticketing.sla-at-risk', 'ticketing.sla-breached', 'ticketing.reply-bounced']);
   });
 
   it('turns ticket-assigned into a notice for the assignee, with the actor of the event as who assigned it', async () => {
@@ -69,6 +69,12 @@ describe('AgentNotificationsHandler', () => {
   ])('turns %s into a notice of %s for the assignee, naming the clock (ADR-0058 §5)', async (type, kind) => {
     await handler.handle(envelope(type, { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, { type: 'SYSTEM', id: 'sla-notice' } as never));
     expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock])).toEqual([[ADA, kind, 'RESOLUTION']]);
+  });
+
+  it('turns reply-bounced into a notice of REPLY_BOUNCED for the author and the assignee, with the bounce code (ADR-0061 §7)', async () => {
+    const CONTACT = '00000000-0000-7000-8000-0000000000d1';
+    await handler.handle(envelope('ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: SAM, contactId: CONTACT, reason: 'REJECTED' }, { type: 'SYSTEM', id: 'email-delivery-report' } as never));
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.bounceCode]).sort()).toEqual([[ADA, 'REPLY_BOUNCED', 'REJECTED'], [SAM, 'REPLY_BOUNCED', 'REJECTED']].sort());
   });
 
   it('fails for good on a payload that breaks its contract, without echoing it', async () => {

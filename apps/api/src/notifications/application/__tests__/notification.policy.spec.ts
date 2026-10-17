@@ -37,6 +37,10 @@ describe('NotificationPolicy', () => {
     ['an escalation SLA breached, taken by somebody', { kind: 'ESCALATION_SLA_BREACHED', ticket, clock: 'RESOLVE', takerId: GRACE, supervisorIds: [] }, [GRACE]],
     ['an escalation SLA at risk that nobody took', { kind: 'ESCALATION_SLA_AT_RISK', ticket, clock: 'TAKE', takerId: null, supervisorIds: [SAM, GRACE, SAM] }, [SAM, GRACE]],
     ['an escalation SLA breached that nobody took, at a team without supervisors', { kind: 'ESCALATION_SLA_BREACHED', ticket, clock: 'TAKE', takerId: null, supervisorIds: [] }, []],
+    // ADR-0061 §7: the bounce is the system's, so the author is told even when they are the assignee (once).
+    ['a reply bounced: its author and the assignee', { kind: 'REPLY_BOUNCED', ticket, authorId: SAM, supervisorIds: [GRACE] }, [SAM, ADA]],
+    ['a reply of the assignee bounced: once', { kind: 'REPLY_BOUNCED', ticket, authorId: ADA, supervisorIds: [] }, [ADA]],
+    ['a reply bounced on a ticket nobody has: its author and the help desk supervisors, once each', { kind: 'REPLY_BOUNCED', ticket: { ...ticket, assigneeId: null }, authorId: SAM, supervisorIds: [GRACE, SAM, GRACE] }, [SAM, GRACE]],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

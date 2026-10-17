@@ -34,7 +34,7 @@ describe('the personal notices of an agent', () => {
   /** Notice `n` for `recipient`, about ticket `n` (of the help desk unless told otherwise); higher `n` is newer (ids are UUIDv7). */
   const notice = async (n: number, recipient = ADA, ownerTeamId = HELP_DESK): Promise<void> => {
     tickets.add({ id: ticketId(n), number: `IBU-${n}`, productId: PRODUCT, ownerTeamId, assigneeId: recipient });
-    await store.add(AgentNotification.create({ id: noticeId(n), recipientId: recipient, kind: 'TICKET_ASSIGNED', ticketId: ticketId(n), ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, sourceEventId: eventId(n) }, clock.now()));
+    await store.add(AgentNotification.create({ id: noticeId(n), recipientId: recipient, kind: 'TICKET_ASSIGNED', ticketId: ticketId(n), ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: eventId(n) }, clock.now()));
   };
 
   beforeEach(() => {
@@ -54,7 +54,7 @@ describe('the personal notices of an agent', () => {
       await notice(3, SAM);
       const page = expectOk(await list.execute({ actor: ada }));
       expect(page.items.map((item) => item.ticketNumber)).toEqual(['IBU-2', 'IBU-1']);
-      expect(page.items[0]).toEqual({ id: noticeId(2), kind: 'TICKET_ASSIGNED', ticketId: ticketId(2), ticketNumber: 'IBU-2', productId: PRODUCT, slaClock: null, createdAt: clock.now(), readAt: null });
+      expect(page.items[0]).toEqual({ id: noticeId(2), kind: 'TICKET_ASSIGNED', ticketId: ticketId(2), ticketNumber: 'IBU-2', productId: PRODUCT, slaClock: null, bounceCode: null, createdAt: clock.now(), readAt: null });
       expect(page).toMatchObject({ nextCursor: null, unreadCount: 2 });
     });
 
@@ -117,7 +117,7 @@ describe('the personal notices of an agent', () => {
         tickets.add({ id: ticket, number: `IBU-${n}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: ADA });
         await store.add(
           AgentNotification.create(
-            { id: `00000000-0000-7000-8000-00000002${n.toString(16).padStart(4, '0')}`, recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: ticket, ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, sourceEventId: `00000000-0000-7000-8000-00000003${n.toString(16).padStart(4, '0')}` },
+            { id: `00000000-0000-7000-8000-00000002${n.toString(16).padStart(4, '0')}`, recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: ticket, ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: `00000000-0000-7000-8000-00000003${n.toString(16).padStart(4, '0')}` },
             clock.now(),
           ),
         );

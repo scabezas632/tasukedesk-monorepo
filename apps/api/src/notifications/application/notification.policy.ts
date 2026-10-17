@@ -24,7 +24,12 @@ export type NotificationFact =
    * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): the system's, nobody did it. `takerId` is who took its current leg; the
    * caller reads the SUPERVISORs and above of the team of that leg while nobody took it (empty otherwise), with the same lookup as the customer clocks.
    */
-  | { readonly kind: EscalationSlaKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly supervisorIds: readonly string[] };
+  | { readonly kind: EscalationSlaKind; readonly ticket: NotifiedTicket; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly supervisorIds: readonly string[] }
+  /**
+   * A reply that was sent bounced (`ticketing.reply-bounced`, ADR-0061 §7): the system's, nobody did it. `authorId` wrote the reply; the caller reads the SUPERVISORs and
+   * above of the help desk that owns the ticket when nobody has it (empty otherwise), with the same lookup as the SLA notices.
+   */
+  | { readonly kind: 'REPLY_BOUNCED'; readonly ticket: NotifiedTicket; readonly authorId: string; readonly supervisorIds: readonly string[] };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
@@ -47,6 +52,8 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - A customer clock of the ticket is at risk or breached: the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help
  *   desk (ADR-0058 §5, ADR-0025).
  * - A level target of an escalation is at risk or breached: who took its current leg or, while nobody did, the SUPERVISORs and above of its team (ADR-0058 §6).
+ * - A reply bounced: its author and the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help desk, each once (ADR-0061 §7).
+ *   The author is told even when they are the assignee: a bounce is the system's, never theirs.
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -71,6 +78,8 @@ export class NotificationPolicy {
       case 'ESCALATION_SLA_AT_RISK':
       case 'ESCALATION_SLA_BREACHED':
         return fact.takerId === null ? [...new Set(fact.supervisorIds)] : [fact.takerId];
+      case 'REPLY_BOUNCED':
+        return [...new Set([fact.authorId, ...(fact.ticket.assigneeId === null ? fact.supervisorIds : [fact.ticket.assigneeId])])];
     }
   }
 }
