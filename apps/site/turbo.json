@@ -3,11 +3,14 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**/*.md"],
       "outputs": ["dist/**"]
     },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**/*.md"]
+    },
     "typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**/*.md"]
     }
   }
 }
