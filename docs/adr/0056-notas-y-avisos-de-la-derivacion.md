@@ -1,6 +1,8 @@
 # ADR-0056: Notas y avisos de la derivación entre la mesa de ayuda y el especialista
 
 - Estado: Aceptada (2026-10-14)
+- Modificada por: [ADR-0062](0062-vistas-de-mis-derivaciones.md) (§5: tres vistas, «Todas» por defecto, y «Derivé yo»
+  con las cerradas)
 - Fecha: 2026-10-14
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1 y §6: quién agrega notas a una derivación;
   §7: responder a la derivación y agregarle notas desde Slack)
@@ -88,6 +90,11 @@ especialistas, y en el panel no tiene una vista de las derivaciones de sus ticke
 - Modifica ADR-0055 §7, que dejaba «responder a la derivación» solo en el panel.
 
 ### 5. Panel: «Mis derivaciones»
+
+> Modificado por [ADR-0062](0062-vistas-de-mis-derivaciones.md): la página tiene tres vistas («Todas», por defecto;
+> «Asignadas a mí»; «Derivé yo», que también muestra las cerradas) y el orden real de cada grupo es por vencimiento del
+> SLA.
+
 - Una página del panel para la mesa de ayuda lista las derivaciones **abiertas** de los tickets que el agente trabaja
   como mesa de ayuda: por defecto, las de los tickets **asignados a él**; con un filtro, las de **todos los tickets de
   sus equipos de mesa de ayuda** (los equipos dueños, `ownerTeamId`, de los que es miembro).
