@@ -73,10 +73,29 @@ async function setup(transition: (ticketId: string, statusId: string) => Promise
 const card = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], id: string) => wrapper.get(`[data-ticket-id="${id}"]`);
 const column = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], statusId: string) => wrapper.get(`section[data-status-id="${statusId}"]`);
 const announcer = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper']) => wrapper.get('[data-part="move-announcer"]');
-/** A drag event as the browser sends it: cancelable, with a data transfer the board writes its effect into. */
-function drag(target: Pick<DOMWrapper<Element>, 'element'>, type: string): Event & { dataTransfer: { dropEffect: string; effectAllowed: string; setData: ReturnType<typeof vi.fn> } } {
+/**
+ * The data of the drag in progress: the browser keeps one data transfer for a whole drag, from `dragstart` to `drop`. `dragstart` starts it over; a test replaces it to model
+ * something else dropped (a file) while the board still thinks a card is dragged.
+ */
+let dragData = new Map<string, string>();
+/** A drag event as the browser sends it: cancelable, with a data transfer the board writes its effect and its payload into. */
+function drag(
+  target: Pick<DOMWrapper<Element>, 'element'>,
+  type: string,
+): Event & { dataTransfer: { dropEffect: string; effectAllowed: string; setData: ReturnType<typeof vi.fn>; getData: (format: string) => string; readonly types: string[] } } {
+  if (type === 'dragstart') dragData = new Map();
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'dataTransfer', { value: { dropEffect: 'none', effectAllowed: 'uninitialized', setData: vi.fn() } });
+  const data = dragData;
+  const dataTransfer = {
+    dropEffect: 'none',
+    effectAllowed: 'uninitialized',
+    setData: vi.fn((format: string, value: string) => void data.set(format, value)),
+    getData: (format: string) => data.get(format) ?? '',
+    get types() {
+      return [...data.keys()];
+    },
+  };
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
   target.element.dispatchEvent(event);
   return event as never;
 }
@@ -183,5 +202,59 @@ describe('moving a card on the kanban board', () => {
     await flushPromises();
     expect(transition).toHaveBeenCalledWith('t1', 's-open');
     expect(announcer(wrapper).text()).toBe('UNO-1 se movió a En progreso.');
+  });
+
+  // Review R3-announce-repeat: the same refusal twice has the same words; the live region must change anyway, or a screen reader says nothing the second time.
+  it('says aloud a refusal that repeats the last one word for word', async () => {
+    const { wrapper } = await setup(() => Promise.reject(refusal('TRANSITION_VALIDATION_FAILED')));
+    drag(card(wrapper, 't1'), 'dragstart');
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    const said = announcer(wrapper).text();
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(announcer(wrapper).element, { childList: true, characterData: true, subtree: true });
+    drag(card(wrapper, 't1'), 'dragstart');
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    changes.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(announcer(wrapper).text()).toBe(said);
+    expect(changes.length).toBeGreaterThan(0);
+  });
+});
+
+// Review R3-stale-drag: the board forgets a drag that ended where it could not see it, and moves only the card the drag carries.
+describe('a drag that ended out of sight', () => {
+  it('stops highlighting when the card is dropped where nothing takes it', async () => {
+    const { wrapper, transition } = await setup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    drag(column(wrapper, 's-hold'), 'drop');
+    await flushPromises();
+    expect(column(wrapper, 's-open').attributes('data-drop-target')).toBeUndefined();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('stops highlighting when the dragged card leaves the lists, which sends no dragend', async () => {
+    const { wrapper, board, pages } = await setup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    pages['s-new'] = [item('t2', 'UNO-2', 's-new', null)];
+    await board.refresh();
+    await flushPromises();
+    expect(column(wrapper, 's-open').attributes('data-drop-target')).toBeUndefined();
+  });
+
+  it('moves nothing when what is dropped is not the dragged card, such as a file, and forgets the drag', async () => {
+    const { wrapper, transition } = await setup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    dragData = new Map([['Files', '']]);
+    expect(drag(column(wrapper, 's-open'), 'dragover').defaultPrevented).toBe(false);
+    drag(column(wrapper, 's-open'), 'drop');
+    await flushPromises();
+    expect(transition).not.toHaveBeenCalled();
+    expect(column(wrapper, 's-open').attributes('data-drop-target')).toBeUndefined();
   });
 });

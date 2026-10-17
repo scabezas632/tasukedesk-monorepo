@@ -189,9 +189,20 @@ describe('the layout of the inbox page', () => {
     await flushPromises();
     expect(calls.some((call) => call.url === '/api/products/p/workflow-versions/1')).toBe(true);
     const before = { lists: listCalls().length, counts: countCalls().length };
+    // One data transfer for the whole drag, as the browser keeps it: the board writes its payload on dragstart and reads it on drop.
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      dropEffect: 'none',
+      effectAllowed: 'uninitialized',
+      setData: (format: string, value: string) => void data.set(format, value),
+      getData: (format: string) => data.get(format) ?? '',
+      get types() {
+        return [...data.keys()];
+      },
+    };
     const dispatch = (selector: string, type: string) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(event, 'dataTransfer', { value: { dropEffect: 'none', effectAllowed: 'uninitialized', setData: () => undefined } });
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
       wrapper.get(selector).element.dispatchEvent(event);
     };
     dispatch('[data-ticket-id="tk1"]', 'dragstart');

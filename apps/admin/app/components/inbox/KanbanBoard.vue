@@ -30,7 +30,14 @@ watch(
   () => void props.board.syncColumns(),
 );
 
+/** The format of the board's own drag payload, the id of the dragged card: a drop that does not carry it (a file, a link, a drag the board lost track of) moves nothing. */
+const CARD_FORMAT = 'application/x-tasuke-ticket';
 const dragging = ref<TicketListItem>();
+/** A card re-rendered or removed while dragged sends no `dragend`: when it leaves the lists, the drag is forgotten so no column stays highlighted. */
+watch(cards, (items) => {
+  const item = dragging.value;
+  if (item !== undefined && !items.some((candidate) => candidate.id === item.id)) dragging.value = undefined;
+});
 const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
 /** While a card is dragged, the columns that take it: its destinations, never an archived status. */
 const dropTargets = computed(() => {
@@ -50,24 +57,30 @@ function onDragStart(item: TicketListItem, event: DragEvent): void {
   dragging.value = item;
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(CARD_FORMAT, item.id);
     event.dataTransfer.setData('text/plain', item.number); // some browsers start no drag without data
   }
 }
 
 /** A column that takes the card says so by cancelling the event; one that does not leaves it, and the browser shows no drop. */
 function onDragOver(statusId: string, event: DragEvent): void {
-  if (!accepts(statusId)) return;
+  if (!accepts(statusId) || event.dataTransfer?.types.includes(CARD_FORMAT) !== true) return; // during a drag only the formats can be read, not the data
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
 }
 
+/** A drop on a destination moves the dragged card, only when the drop carries that card. Any drop ends the drag: one that a column does not take reaches the board (`endDrag`). */
 function onDrop(statusId: string, event: DragEvent): void {
   const item = dragging.value;
-  if (item === undefined || !accepts(statusId)) return;
+  if (item === undefined || !accepts(statusId) || event.dataTransfer?.getData(CARD_FORMAT) !== item.id) return;
   event.preventDefault();
   dragging.value = undefined;
   void props.moves.move(item, statusId);
 }
+
+const endDrag = (): void => {
+  dragging.value = undefined;
+};
 
 const reasonOf = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 const failureOf = (item: TicketListItem): string | undefined => {
@@ -84,13 +97,18 @@ const announcement = computed(() => {
 </script>
 
 <template>
-  <div class="kanban">
+  <div
+    class="kanban"
+    @drop="endDrag"
+    @dragend="endDrag"
+  >
+    <!-- The words are keyed by the announcement: the same words said twice are a new node, so the live region is announced again. -->
     <p
       class="sr-only"
       aria-live="polite"
       data-part="move-announcer"
     >
-      {{ announcement }}
+      <span :key="moves.state.announcement?.id ?? 0">{{ announcement }}</span>
     </p>
     <p
       v-if="board.state.countsFailed"
@@ -139,7 +157,7 @@ const announcement = computed(() => {
             :moving="busy(item)"
             :draggable="draggable(item)"
             @dragstart="onDragStart(item, $event)"
-            @dragend="dragging = undefined"
+            @dragend="endDrag"
           >
             <template
               v-if="moves.movable(item)"
