@@ -23,7 +23,7 @@ import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketLi
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
-import { ADA, CONTACT, PRODUCT_A, PRODUCT_B, STATUS_NEW, TEAM_1, TEAM_2, TEAM_3, ticketListReaderContract } from './ticket-list.reader.contract.js';
+import { ADA, CONTACT, PRODUCT_A, PRODUCT_B, STATUS_NEW, STATUS_OPEN, TEAM_1, TEAM_2, TEAM_3, ticketListReaderContract } from './ticket-list.reader.contract.js';
 import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const SECRET_EMAIL = 'canary-list@example.test';
@@ -61,6 +61,10 @@ describe('MongoTicketListReader', () => {
   const PLAN_COMPANY = '00000000-0000-7000-8000-0000000000d1';
   const PLAN_CONTACT_TICKETS = 5; // in product A; the same customer has 2 more in product B
   const PLAN_BASE = new Date('2026-06-01T12:00:00.000Z').getTime();
+  /** ADR-0064 §5: two statuses per category, so a column of the board is a quarter of a product's tickets and only an index that names the status reads little. */
+  const PLAN_STATUS_NEW_2 = '00000000-0000-7000-8000-0000000000c3';
+  const PLAN_STATUS_OPEN_2 = '00000000-0000-7000-8000-0000000000c4';
+  const PLAN_STATUSES = [STATUS_NEW, STATUS_OPEN, PLAN_STATUS_NEW_2, PLAN_STATUS_OPEN_2] as const;
 
   /**
    * The data the plan tests choose with. On an EMPTY collection every candidate index costs the same and the planner's pick says nothing, so a test that
@@ -105,6 +109,7 @@ describe('MongoTicketListReader', () => {
         ownerTeamId: toBinary(teams[i % 3] as string),
         assigneeId: i % 4 === 0 ? toBinary(ADA) : null,
         statusCategory: i % 2 === 0 ? 'NEW' : 'OPEN',
+        statusId: toBinary(PLAN_STATUSES[i % 4] as string), // NEW for the even ones, OPEN for the odd ones, as the category says
         contactId: toBinary(own ? PLAN_CONTACT : ids.next()),
         ...(i % 10 === 3 ? { contact: { ...(base['contact'] as object), companyId: toBinary(PLAN_COMPANY) } } : {}),
         createdAt: at,
@@ -276,6 +281,50 @@ describe('MongoTicketListReader', () => {
       expect(text).toContain(indexName);
     });
 
+    // ADR-0064 §5: a column of the board is one status of one product, in every sort of the table; each sort has an index that names the status, read in order with no sort stage.
+    it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
+      ['newest first', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN }, 'tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1'],
+      ['newest first, as an agent of their teams', { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN }, 'tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1'],
+      ['oldest first (the same index read backwards)', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'oldest' }, 'tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1'],
+      ['oldest first, as an agent of their teams', { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'oldest' }, 'tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1'],
+      ['by priority', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'priority' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_createdAt_-1__id_-1'],
+      ['by priority, as an agent of their teams', { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'priority' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_createdAt_-1__id_-1'],
+      ['the second page by priority', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'priority', after: { ...after, priorityRank: 1 } }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_createdAt_-1__id_-1'],
+      ['by triage', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['by triage, as an agent of their teams', { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['the second page by triage', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, sort: 'triage', after: { ...after, priorityRank: 2, slaDueKey: NO_SLA_DUE } }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+      ['by triage, with the category of the table too', { scope: everything, productId: PRODUCT_A, statusCategory: 'OPEN', statusId: STATUS_OPEN, sort: 'triage' }, 'tenantId_1_productId_1_statusId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],
+    ])('a column of the board %s: the index that names the status, in order, with no sort stage', async (_, criteria, indexName) => {
+      await seedForPlans();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+      expect(text).not.toContain('"stage":"SORT"');
+      expect(text).toContain(indexName);
+    });
+
+    // The second page newest first: the keyset is an $or on the instant, which the planner may answer as an OR of two index scans of the column and a sort of what they found (as for
+    // the second pages of the other lists). Still the column's index, bounded by the status, never a scan of the collection.
+    it('a column of the board, the second page newest first: through the index that names the status, never a scan', async () => {
+      await seedForPlans();
+      const text = await plan({ scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, after });
+      expect(text).toContain('tenantId_1_productId_1_statusId_1_createdAt_-1__id_-1');
+      expect(text).not.toContain('COLLSCAN');
+    });
+
+    // The views of the table on the board (ADR-0064 §1): the personal inbox and the queue nobody has taken, by status, in every sort. Whichever index wins, never a scan.
+    it.each<[string, Omit<TicketListCriteria, 'limit'>]>(
+      (['newest', 'oldest', 'priority', 'triage'] as const).flatMap((sort): Array<[string, Omit<TicketListCriteria, 'limit'>]> => [
+        [`the personal inbox, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignee: { agentId: ADA }, sort }],
+        [`the queue nobody has taken, ${sort}`, { scope: asAgent, productId: PRODUCT_A, statusId: STATUS_OPEN, assignee: 'UNASSIGNED', sort }],
+      ]),
+    )('a column of the board in %s: through an index, never a scan of the collection', async (_, criteria) => {
+      await seedForPlans();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+    });
+
     // ADR-0032 (updated): the history of a company and of a customer. The company has an index of its own that ends in the order of the list, whatever the product; the customer's
     // is the one of "my tickets" (contact and product first).
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
@@ -353,6 +402,9 @@ describe('MongoTicketListReader', () => {
         { tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 },
         { tenantId: 1, assigneeId: 1, createdAt: -1, _id: -1 },
         { tenantId: 1, productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, productId: 1, statusId: 1, createdAt: -1, _id: -1 }, // ADR-0064 §5: a column of the board, newest and oldest first
+        { tenantId: 1, productId: 1, statusId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // by priority
+        { tenantId: 1, productId: 1, statusId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 }, // by triage
         { tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
         { tenantId: 1, ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
         { tenantId: 1, assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },

@@ -31,6 +31,7 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     excerpt: snapshot.excerpt,
     discard: state.type === 'DISCARDED' ? { reason: state.reason, discardedAt: state.discardedAt } : null,
     sla: copyTicketSla(snapshot.sla ?? null),
+    workflowVersion: state.type === 'PRODUCT' ? state.workflowVersion : null, // ADR-0064 §5: a discarded ticket is in no workflow
   };
 };
 
@@ -61,6 +62,8 @@ export class InMemoryTicketListReader implements TicketListReader {
       criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId),
     ];
     const topics = criteria.topicIds?.map((id) => canonicalUuid(id));
+    const status = criteria.statusId === undefined ? undefined : canonicalUuid(criteria.statusId);
+    if (criteria.statusId !== undefined && status === undefined) return Promise.resolve([]); // not an id: nothing, like the store
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
     const assignee = criteria.assignee === undefined || criteria.assignee === 'UNASSIGNED' ? criteria.assignee : canonicalUuid(criteria.assignee.agentId);
@@ -104,6 +107,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => product === undefined || s.productId === product)
       .filter((s) => team === undefined || s.ownerTeamId === team)
       .filter((s) => criteria.statusCategory === undefined || placeOf(s)?.statusCategory === criteria.statusCategory)
+      .filter((s) => status === undefined || placeOf(s)?.statusId === status)
       .filter((s) => assignee === undefined || (assignee === 'UNASSIGNED' ? s.assigneeId === null : s.assigneeId === assignee))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.priority === undefined || s.priority === criteria.priority)

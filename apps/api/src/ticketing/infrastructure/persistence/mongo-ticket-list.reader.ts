@@ -67,6 +67,12 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
   if (productId !== undefined) clauses.push({ productId: toBinary(productId) });
   if (ownerTeamId !== undefined) clauses.push({ ownerTeamId: toBinary(ownerTeamId) });
   if (criteria.statusCategory !== undefined) clauses.push(criteria.discarded === true ? { 'discard.previous.statusCategory': criteria.statusCategory } : { statusCategory: criteria.statusCategory });
+  if (criteria.statusId !== undefined) {
+    // ADR-0064 §5: a column of the board. A value that is not an id makes the whole filter match nothing (the BSON conversion would throw on it).
+    const statusId = canonicalUuid(criteria.statusId);
+    if (statusId === undefined) return undefined;
+    clauses.push(criteria.discarded === true ? { 'discard.previous.statusId': toBinary(statusId) } : { statusId: toBinary(statusId) });
+  }
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
   if (criteria.priority !== undefined) clauses.push({ priorityRank: PRIORITY_RANK[criteria.priority], priority: criteria.priority });
   if (criteria.topicIds !== undefined) {
@@ -153,6 +159,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     excerpt: doc.pii?.excerpt ?? '',
     discard: discard === null ? null : { reason: discard.reason as DiscardReason, discardedAt: discard.discardedAt },
     sla: slaOf(doc),
+    workflowVersion: discard === null ? doc.workflowVersion : null, // ADR-0064 §5: a discarded ticket is in no workflow
   };
 };
 

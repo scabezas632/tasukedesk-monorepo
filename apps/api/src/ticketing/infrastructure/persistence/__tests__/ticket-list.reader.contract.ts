@@ -107,6 +107,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         excerpt: 'My invoice is wrong',
         discard: null,
         sla: null,
+        workflowVersion: 1, // ADR-0064 §5: the version of the workflow the ticket is in, for the board to read its edges
       });
       expect(rows[0]).toMatchObject({ id: second, subject: null, excerpt: 'My invoice is wrong' });
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
@@ -178,6 +179,31 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ofIds({ assignee: { agentId: ADA } })).toEqual(new Set([mine]));
         expect(await ofIds({ assignee: 'UNASSIGNED' })).toEqual(new Set([a1, a2, b1, open, unassigned]));
         expect(await ofIds({ productId: PRODUCT_A, ownerTeamId: TEAM_1, statusCategory: 'NEW', assignee: 'UNASSIGNED' })).toEqual(new Set([a1, unassigned]));
+      });
+
+      // ADR-0064 §5: a column of the board is one status; the filter only takes tickets away, like the others.
+      it('narrows by status id, alone and with the other filters, and carries the workflow version of each ticket', async () => {
+        const [inNew, inOpen, otherTeam, laterVersion] = [
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1 }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_2, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 3 } }),
+        ];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
+        expect(await ofIds({ statusId: STATUS_NEW })).toEqual(new Set([inNew]));
+        expect(await ofIds({ statusId: STATUS_OPEN })).toEqual(new Set([inOpen, otherTeam, laterVersion]));
+        expect(await ofIds({ statusId: STATUS_OPEN, ownerTeamId: TEAM_2 })).toEqual(new Set([otherTeam]));
+        expect(await ofIds({ statusId: STATUS_OPEN, statusCategory: 'NEW' })).toEqual(new Set()); // both conditions hold or nothing does
+        expect(new Set(await page({ statusId: STATUS_OPEN, actor: agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]) }))).toEqual(new Set([inOpen, laterVersion])); // never wider than the scope
+        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) expect(new Set(await page({ statusId: STATUS_OPEN, sort }))).toEqual(new Set([inOpen, otherTeam, laterVersion]));
+        const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), statusId: STATUS_OPEN, limit: 10 });
+        expect(rows.find((r) => r.id === laterVersion)?.workflowVersion).toBe(3);
+        expect(rows.find((r) => r.id === inOpen)?.workflowVersion).toBe(1);
+      });
+
+      it('answers nothing for a status that is not an id, never a fault', async () => {
+        await seed();
+        expect(await page({ statusId: 'nuevo' })).toEqual([]);
       });
 
       it('never widens the scope: asking for a product or a team one cannot see answers nothing', async () => {
@@ -537,6 +563,15 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         }
         expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusCategory: 'NEW', limit: 1 })).map((r) => r.id)).toEqual([kept]);
         expect(await world.reader.pageOfContact({ contactId: CONTACT, productId: PRODUCT_A, limit: 50 })).toHaveLength(1); // the customer's list: only the open one
+      });
+
+      // ADR-0064 §5: a discarded ticket is in no workflow, so it has no version to move by; the status filter reads the place it had, like the category.
+      it('has no workflow version, and the status filter reads the status the ticket had', async () => {
+        const [inNew, inOpen] = [await seed({ minutes: 1, ...gone('NEW') }), await seed({ minutes: 2, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 2 } } })];
+        const rows = await world.reader.page({ scope: scopeOf(everyone), discarded: true, limit: 50 });
+        expect(rows.map((r) => r.workflowVersion)).toEqual([null, null]);
+        expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusId: STATUS_OPEN, limit: 50 })).map((r) => r.id)).toEqual([inOpen]);
+        expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusId: STATUS_NEW, limit: 50 })).map((r) => r.id)).toEqual([inNew]);
       });
 
       it('takes the sorts, the filters and the pages, reading the category the ticket had', async () => {

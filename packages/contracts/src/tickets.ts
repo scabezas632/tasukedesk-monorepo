@@ -409,6 +409,11 @@ export const listTicketsQuerySchema = z.strictObject({
   productId: id.optional(),
   ownerTeamId: id.optional(),
   statusCategory: statusCategory.optional(),
+  /**
+   * ADR-0064 §5: one status, a column of the board; of a discarded ticket, the status it had. With `statusCategory` too, the status must be of that category in `productId`
+   * (which is then needed to tell): otherwise 422 `INVALID_TICKET_QUERY` naming `statusId`. Alone it only takes tickets away.
+   */
+  statusId: id.optional(),
   assignee: z.union([id, z.literal('me'), z.literal('unassigned')]).optional(),
   /**
    * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each; `triage` is the order of
@@ -479,6 +484,11 @@ export const ticketListItemSchema = z
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
     /** ADR-0058 §4: the SLA badge of the row; absent without clocks or while the product's SLA is off. */
     sla: ticketSlaSchema.optional(),
+    /**
+     * ADR-0064 §5: the version of the workflow the ticket is in, whose edges say which statuses it can move to (the same version the agent view carries). `null` for a
+     * discarded ticket, which is in no workflow.
+     */
+    workflowVersion: z.number().int().min(1).nullable(),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

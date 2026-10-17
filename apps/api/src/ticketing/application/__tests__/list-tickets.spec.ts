@@ -16,7 +16,7 @@ import type { EscalatedTicketsCustomer } from '../ports/escalated-tickets.reader
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { decodeListCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
-import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeSlaTermsDirectory, FakeStatusDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import type { SlaClockSnapshot } from '../../domain/sla-clock.js';
 import { NO_SLA_DUE } from '../../domain/ticket-sla.js';
 import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
@@ -28,6 +28,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const OPEN_STATUS = '00000000-0000-7000-8000-0000000000c2';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
@@ -78,8 +79,12 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
   };
   const run = (actor: ActorRef, query: Omit<ListTicketsQuery, 'actor'> = {}) => list.execute({ actor, ...query });
   let topics: FakeTopicDirectory;
+  let statuses: FakeStatusDirectory;
 
   beforeEach(() => {
+    statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, 'NEW');
+    statuses.set(PRODUCT, OPEN_STATUS, 'OPEN');
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
     topics = new FakeTopicDirectory();
@@ -87,7 +92,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     escalations.asked = 0;
     escalations.sizes = [];
     escalations.questions = [];
-    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock()));
+    list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock()), statuses);
   });
 
   /** The teams each ticket's escalations passed through (ADR-0055 §6), as the escalations context would answer. */
@@ -168,6 +173,35 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     ])('refuses %s, reading nothing', async (_, query, field) => {
       const asked = vi.spyOn(reader, 'page');
       expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  // ADR-0064 §5: a column of the board is the list filtered by one status. With a category too, the status must be of that category in the product, or the query is refused.
+  describe('the filter by status (a column of the board)', () => {
+    it('hands the status to the query, canonical, and answers the tickets in it with the version of their workflow', async () => {
+      const [, open] = [await seed(), await seed({ state: { type: 'PRODUCT', statusId: OPEN_STATUS, statusCategory: 'OPEN', workflowVersion: 4 } })];
+      const asked = vi.spyOn(reader, 'page');
+      const page = expectOk(await run(ada, { statusId: OPEN_STATUS.toUpperCase() }));
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ statusId: OPEN_STATUS });
+      expect(page.items.map((i) => i.id)).toEqual([open]);
+      expect(page.items[0]?.workflowVersion).toBe(4);
+    });
+
+    it('takes a status with the category it belongs to in the product', async () => {
+      const open = await seed({ state: { type: 'PRODUCT', statusId: OPEN_STATUS, statusCategory: 'OPEN', workflowVersion: 1 } });
+      expect(expectOk(await run(ada, { productId: PRODUCT, statusCategory: 'OPEN', statusId: OPEN_STATUS })).items.map((i) => i.id)).toEqual([open]);
+    });
+
+    it.each([
+      ['a status that is not an id', { statusId: 'nuevo' }],
+      ['a status of another category than the one asked for', { productId: PRODUCT, statusCategory: 'SOLVED', statusId: OPEN_STATUS }],
+      ['a status the product does not have', { productId: PRODUCT, statusCategory: 'OPEN', statusId: '00000000-0000-7000-8000-0000000000cf' }],
+      ['a status of another product', { productId: OTHER_PRODUCT, statusCategory: 'OPEN', statusId: OPEN_STATUS }],
+      ['a status and a category without the product that would say whether they match', { statusCategory: 'OPEN', statusId: OPEN_STATUS }],
+    ])('refuses %s as an invalid statusId, reading nothing', async (_, query) => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe('statusId');
       expect(asked).not.toHaveBeenCalled();
     });
   });
@@ -495,7 +529,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     beforeEach(() => {
       terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn()); // every minute counts
-      list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(terms, new FakeClock(NOW)));
+      list = new ListTickets(reader, topics, new TicketAccessPolicy(), escalations, new TicketSlaReadout(terms, new FakeClock(NOW)), statuses);
     });
 
     it('reads each clock\'s standing at the instant of the request: on time, at risk, breached, paused, met', async () => {

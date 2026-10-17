@@ -398,8 +398,9 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, sla: TicketSlaReadout) => new ListTickets(reader, topics, policy, escalations, sla),
-      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TicketSlaReadout],
+      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, sla: TicketSlaReadout, statuses: StatusDirectory) =>
+        new ListTickets(reader, topics, policy, escalations, sla, statuses),
+      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_STATUS_DIRECTORY],
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },

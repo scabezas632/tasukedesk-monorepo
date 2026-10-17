@@ -424,6 +424,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ breached }).breached).toBe(breached);
       });
 
+      // ADR-0064 §5: a column of the board is the list of one status, next to the other filters.
+      it('takes a status, next to its category and product', () => {
+        expect(listTicketsQuerySchema.parse({ productId: ID, statusCategory: 'OPEN', statusId: OTHER })).toEqual({ productId: ID, statusCategory: 'OPEN', statusId: OTHER });
+      });
+
       it('takes the company and the customer of the history', () => {
         expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
       });
@@ -471,7 +476,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['an empty limit', { limit: '' }],
         ['an empty cursor', { cursor: '' }],
         ['a cursor of more than 200 characters', { cursor: 'a'.repeat(201) }],
-        ['a parameter nobody declared', { statusId: ID }],
+        ['a parameter nobody declared', { statusName: 'Nuevo' }],
+        ['a status that is not an id', { statusId: 'nuevo' }],
         ['a sort order: the order of the list is fixed', { sort: 'asc' }],
       ])('refuses %s', (_, query) => {
         expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
@@ -501,7 +507,18 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       subject: null,
       excerpt: 'My invoice is wrong',
       discard: null,
+      workflowVersion: 1,
     };
+
+    // ADR-0064 §5: the version of the workflow the ticket is in, so the board reads where a card can move without reading each ticket; null for a discarded one.
+    it('carries the workflow version of a row, null for a ticket in no workflow, and never leaves it out', () => {
+      expect(ticketListSchema.parse({ items: [item], nextCursor: null }).items[0]?.workflowVersion).toBe(1);
+      expect(ticketListSchema.parse({ items: [{ ...item, workflowVersion: null, discard: { reason: 'SPAM', discardedAt: WHEN } }], nextCursor: null }).items[0]?.workflowVersion).toBeNull();
+      const without: Record<string, unknown> = { ...item };
+      delete without['workflowVersion'];
+      expect(ticketListSchema.safeParse({ items: [without], nextCursor: null }).success).toBe(false);
+      for (const bad of [0, 1.5, '1']) expect(ticketListSchema.safeParse({ items: [{ ...item, workflowVersion: bad }], nextCursor: null }).success).toBe(false);
+    });
 
     // ADR-0058 §4: the SLA badge of a row and of the detail, read at the instant of the request. Optional: absent without clocks or while the product's SLA is off.
     const sla = {

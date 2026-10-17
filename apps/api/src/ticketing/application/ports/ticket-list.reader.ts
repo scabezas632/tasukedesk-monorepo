@@ -32,6 +32,8 @@ export interface TicketListCriteria {
   readonly productId?: string;
   readonly ownerTeamId?: string;
   readonly statusCategory?: StatusCategory;
+  /** ADR-0064 §5: one status, a column of the board. Of a discarded ticket it reads the status it had, like the category. */
+  readonly statusId?: string;
   readonly assignee?: AssigneeFilter;
   /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4). */
   readonly sort?: TicketSort;
@@ -88,6 +90,8 @@ export interface TicketListRow {
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   /** The customer SLA clocks as stored (ADR-0058), `null` without them: the use case reads their standing at the instant of the request, never the store. */
   readonly sla: TicketSlaSnapshot | null;
+  /** ADR-0064 §5: the version of the workflow the ticket is in, whose edges say where it can move; `null` for a discarded ticket, which is in none. */
+  readonly workflowVersion: number | null;
 }
 
 /**

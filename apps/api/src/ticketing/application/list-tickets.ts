@@ -6,6 +6,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PRIORITY_RANK, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { EscalatedTicketsReader } from './ports/escalated-tickets.reader.js';
+import type { StatusDirectory } from './ports/status.directory.js';
 import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -38,6 +39,11 @@ export interface ListTicketsQuery {
   readonly ownerTeamId?: string;
   /** One of the six categories of status (golden rule 5: the list asks for categories, never for the name of a status). */
   readonly statusCategory?: string;
+  /**
+   * ADR-0064 §5: one status, a column of the board. With `statusCategory` too, the status must be one of that category in `productId` (which is then required to tell),
+   * or the query is refused naming `statusId`.
+   */
+  readonly statusId?: string;
   /** An agent's id, `me` (the agent who asks: the personal inbox) or `unassigned` (the queue nobody has taken). */
   readonly assignee?: string;
   /** `newest` (the default), `oldest`, `priority` (URGENT first, the newest first within each) or `triage` (URGENT first, the longest wait first within each). Each has cursors of its own. */
@@ -103,6 +109,8 @@ export class ListTickets {
     private readonly escalations: EscalatedTicketsReader,
     /** ADR-0058 §4: the SLA of each row and the instant «Vencidos» compares with. */
     private readonly sla: TicketSlaReadout,
+    /** ADR-0064 §5: the category of a status, to refuse a status filter that contradicts the category filter. */
+    private readonly statuses: StatusDirectory,
   ) {}
 
   async execute(query: ListTicketsQuery): Promise<Result<TicketPage, ListTicketsError>> {
@@ -110,6 +118,8 @@ export class ListTickets {
     if (listScope === undefined || query.actor.type !== 'AGENT') return Err(new TicketListNotAllowedError());
     const criteria = this.criteriaOf(query, query.actor.agentId);
     if (criteria.isErr()) return criteria;
+    const status = await this.checkStatus(criteria.unwrap());
+    if (status.isErr()) return status;
     if (listScope.memberProductIds.length === 0) return Ok({ items: [], nextCursor: null }); // no role in any product: nothing to read
 
     const { limit, ...rest } = criteria.unwrap();
@@ -164,6 +174,8 @@ export class ListTickets {
     const ownerTeamId = query.ownerTeamId === undefined ? undefined : canonicalUuid(query.ownerTeamId);
     if (query.ownerTeamId !== undefined && ownerTeamId === undefined) return Err(new InvalidTicketQueryError('ownerTeamId'));
     if (query.statusCategory !== undefined && !isStatusCategory(query.statusCategory)) return Err(new InvalidTicketQueryError('statusCategory'));
+    const statusId = query.statusId === undefined ? undefined : canonicalUuid(query.statusId);
+    if (query.statusId !== undefined && statusId === undefined) return Err(new InvalidTicketQueryError('statusId'));
     const assignee = query.assignee === undefined ? undefined : this.assigneeOf(query.assignee, agentId);
     if (query.assignee !== undefined && assignee === undefined) return Err(new InvalidTicketQueryError('assignee'));
     if (query.number !== undefined && !TICKET_NUMBER.test(query.number)) return Err(new InvalidTicketQueryError('number'));
@@ -184,6 +196,7 @@ export class ListTickets {
       ...(productId === undefined ? {} : { productId }),
       ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
       ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+      ...(statusId === undefined ? {} : { statusId }),
       ...(assignee === undefined ? {} : { assignee }),
       ...(query.number === undefined ? {} : { number: query.number }),
       ...(query.priority === undefined ? {} : { priority: query.priority }),
@@ -192,6 +205,18 @@ export class ListTickets {
       ...(contactId === undefined ? {} : { contactId }),
       ...(query.discarded === true ? { discarded: true } : {}),
     });
+  }
+
+  /**
+   * ADR-0064 §5: a status asked for with a category must be a status of that category in the product asked for (archived or not: a ticket may still sit in an archived one).
+   * Without a product nothing says which catalog to read, so the pair is refused rather than answered empty. A status alone needs no check: it only takes tickets away.
+   */
+  private async checkStatus(criteria: Omit<TicketListCriteria, 'scope'>): Promise<Result<void, InvalidTicketQueryError>> {
+    const { statusId, statusCategory, productId } = criteria;
+    if (statusId === undefined || statusCategory === undefined) return Ok(undefined);
+    if (productId === undefined) return Err(new InvalidTicketQueryError('statusId'));
+    const category = await this.statuses.categoryOf(productId, statusId);
+    return category.isSome() && category.unwrap() === statusCategory ? Ok(undefined) : Err(new InvalidTicketQueryError('statusId'));
   }
 
   /**

@@ -148,7 +148,7 @@ export class TicketsController {
   }
 
   /**
-   * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category, by priority or by topic, the
+   * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category or by status (a column of the board, ADR-0064), by priority or by topic, the
    * exact number, (`discarded=true`) the discarded tickets and (`breached=true`, ADR-0058 §4) the breached ones. The order is `sort`: `newest` (the default), `oldest`, `priority`
    * (URGENT first) or `triage` (priority, then the nearest SLA due instant, then the longest wait), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
@@ -163,6 +163,7 @@ export class TicketsController {
         ...(query.productId === undefined ? {} : { productId: query.productId }),
         ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
         ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+        ...(query.statusId === undefined ? {} : { statusId: query.statusId }),
         ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
         ...(query.sort === undefined ? {} : { sort: query.sort }),
         ...(query.number === undefined ? {} : { number: query.number }),

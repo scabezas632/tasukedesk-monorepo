@@ -232,6 +232,31 @@ describe('tickets through the app: the list', () => {
       expect(idsOf(await pageOf(w.agent(w.ada), '?statusCategory=SOLVED'))).toEqual([]);
     });
 
+    // ADR-0064 §5: a column of the board is the list of one status; each row says the version of its workflow, and a status that contradicts the category is refused.
+    it('narrows by status, saying the workflow version of each ticket, and refuses a status of another category', async () => {
+      const [a, b] = await openMany(2);
+      const open = await statusOf('OPEN');
+      expectOk(await w.app.get(TransitionTicket).execute({ actor: await adaActor(), ticketId: a as string, toStatusId: open }));
+      const res = await list(w.agent(w.ada), `?productId=${w.productA}&statusId=${open}`).expect(200);
+      expect(ticketListSchema.parse(res.body)).toEqual(res.body);
+      expect(idsOf(res.body as Page)).toEqual([a]);
+      expect((res.body as { items: Array<{ workflowVersion: number | null }> }).items[0]?.workflowVersion).toEqual(expect.any(Number));
+      expect(idsOf(await pageOf(w.agent(w.ada), `?productId=${w.productA}&statusCategory=OPEN&statusId=${open}`))).toEqual([a]);
+      expect(idsOf(await pageOf(w.agent(w.ada), `?statusId=${await statusOf('NEW')}`))).toEqual([b]);
+      const refused = await list(w.agent(w.ada), `?productId=${w.productA}&statusCategory=SOLVED&statusId=${open}`).expect(422);
+      expect(w.problem(refused)).toMatchObject({ code: 'INVALID_TICKET_QUERY', status: 422, field: 'statusId' });
+      const unknown = await list(w.agent(w.ada), `?productId=${w.productA}&statusCategory=OPEN&statusId=${UNKNOWN}`).expect(422);
+      expect(w.problem(unknown)).toMatchObject({ code: 'INVALID_TICKET_QUERY', field: 'statusId' });
+      expect(JSON.stringify(unknown.body)).not.toContain(UNKNOWN); // it names the parameter, never the value
+    });
+
+    it('says null as the workflow version of a discarded ticket', async () => {
+      const [a] = await openMany(1);
+      expectOk(await w.app.get(DiscardTicket).execute({ actor: await adaActor(), ticketId: a as string, reason: 'SPAM' }));
+      const page = (await list(w.agent(w.ada), '?discarded=true').expect(200)).body as { items: Array<{ id: string; workflowVersion: number | null }> };
+      expect(page.items).toEqual([expect.objectContaining({ id: a, workflowVersion: null })]);
+    });
+
     it('narrows by product and by owner team, and never widens what the agent sees', async () => {
       const [a] = await openMany(1);
       await open(w.serviceKeyB);

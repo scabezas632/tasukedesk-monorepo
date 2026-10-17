@@ -229,6 +229,11 @@ TicketSchema.index({ tenantId: 1, productId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ tenantId: 1, assigneeId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ tenantId: 1, productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
+// ADR-0064 §5: a column of the board is one status of one product, in each sort of the table: newest and oldest first (the same index read both ways), by priority and by
+// triage. The product and the status lead as two equalities, then the order of the sort, so the planner reads the column in order and stops at the limit.
+TicketSchema.index({ tenantId: 1, productId: 1, statusId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, statusId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, statusId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
 // The sort by priority (A5): URGENT first and the newest first within each, so the rank leads the order after the equality of the scope. The same three scopes as above (a
 // supervisor's product, an agent's owner team, the personal inbox), and the rank also serves the filter by priority. A filter by topic gets its own, by product.
 TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
