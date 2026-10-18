@@ -144,6 +144,9 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo.
   solo a la auditoría; la línea de tiempo de los tickets y el hilo de Slack todavía no los muestran.
 - **Volver a vincular** un ticket en la misma ventana no programa un segundo aviso de ADR-0053: el aviso es uno por
   ventana (ADR-0053 §4).
+- **Dónde se vincula** (§7): «Vincular a una derivación abierta» está en «Más acciones» del ticket, no en el panel de
+  derivaciones, que se oculta mientras el ticket no tiene ninguna; así funciona también para un ticket sin derivaciones
+  y la barra del ticket entra en una fila en el teléfono.
 
 ## Consecuencias
 - La mesa de ayuda agrupa los tickets de un mismo problema en una derivación; el equipo destino trabaja una sola.

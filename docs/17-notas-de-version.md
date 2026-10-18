@@ -39,7 +39,7 @@ y esta sección se completará entonces con sus referencias.
 - Avisos en la campana para el agente asignado al ticket cuando se pide información, se resuelve o se devuelve una
   derivación.
 - **Varios tickets en una derivación**: la mesa de ayuda vincula un ticket a una derivación abierta del mismo producto
-  desde las acciones del ticket («Vincular a una derivación abierta»), hasta 50 tickets por derivación, y desvincula
+  desde «Más acciones» del ticket («Vincular a una derivación abierta»), hasta 50 tickets por derivación, y desvincula
   cualquiera salvo el de origen desde la página de la derivación. Cada ticket vinculado se comporta como derivado: pasa
   a «En revisión interna», no se resuelve mientras la derivación siga abierta y recibe el aviso al cliente de su
   ventana. El equipo destino trabaja una sola derivación. En Slack todavía no se vincula.
