@@ -16,8 +16,14 @@ export interface EscalationDoc extends VersionedDoc {
   ownerTeamId: Binary;
   /** ADR-0055 §8: one ticket in the pilot, several later. What `findByTicket` and the open-escalations reader query. */
   ticketIds: Binary[];
-  /** The escalation window of each linked ticket (ADR-0053 §4): the id of the escalation that opened it. */
-  windows: Array<{ ticketId: Binary; windowKey: Binary }>;
+  /**
+   * Each linked ticket, the first one its origin (ADR-0066): its escalation window (ADR-0053 §4, the id of the escalation that opened it) and, R3 review, the
+   * contact and the company of its snapshot (ids only), for the history of a customer or a company (ADR-0057 §4). The contact is fixed per ticket; the company
+   * follows `ticketing.ticket-company-changed`. Both ABSENT when the customer of that ticket was never recorded (opened without them): no history finds it (no
+   * backfill: nothing was deployed). Both PRESENT, each an id or `null`, once recorded: a customer without ids is still known, so a later company link reaches
+   * it. Never in an escalation response.
+   */
+  windows: Array<{ ticketId: Binary; windowKey: Binary; contactId?: Binary | null; companyId?: Binary | null }>;
   state: string;
   /** The team of the CURRENT leg, kept next to the legs (derived on every save): the queue of a team filters by it. */
   teamId: Binary;
@@ -37,14 +43,6 @@ export interface EscalationDoc extends VersionedDoc {
    * `NO_LEVEL_SLA_DUE`. Derived on every save; absent on an escalation stored before it.
    */
   levelSlaDueKey?: Date;
-  /**
-   * R3 review: the contact and the company of the escalated ticket's snapshot (ids only), for the history of a customer or a company (ADR-0057 §4). The
-   * contact is fixed per ticket; the company follows `ticketing.ticket-company-changed`. Both ABSENT when the escalation never recorded its customer (stored
-   * before them, or opened without them): no history finds it (no backfill: nothing was deployed). Both PRESENT, each an id or `null`, once recorded: a
-   * customer without ids is still known, so a later company link reaches it. Never in an escalation response.
-   */
-  contactId?: Binary | null;
-  companyId?: Binary | null;
 }
 
 /** One level clock of a leg, as `SlaClockSnapshot` (ADR-0058 §6). */
@@ -151,7 +149,11 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     productId: uuid,
     ownerTeamId: uuid,
     ticketIds: { type: [{ type: Schema.Types.UUID }], required: true },
-    windows: { type: [new Schema({ ticketId: uuid, windowKey: uuid }, { _id: false })], required: true },
+    // No default on the customer ids: an absent field means "never recorded", which `null` (recorded, no id) must not be confused with.
+    windows: {
+      type: [new Schema({ ticketId: uuid, windowKey: uuid, contactId: { type: Schema.Types.UUID, required: false }, companyId: { type: Schema.Types.UUID, required: false } }, { _id: false })],
+      required: true,
+    },
     state: { type: String, required: true },
     teamId: uuid,
     openedBy: uuid,
@@ -163,9 +165,6 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
     levelSlaSuspended: { type: Boolean, required: false, default: false },
     levelSlaDueKey: { type: Date, required: false },
-    // No default: an absent field means "never recorded", which `null` (recorded, no id) must not be confused with.
-    contactId: { type: Schema.Types.UUID, required: false },
-    companyId: { type: Schema.Types.UUID, required: false },
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -182,10 +181,11 @@ EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 
 // first. The help desk teams are a residual filter: an agent opens few escalations.
 EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, 'closure.at': -1, _id: -1 });
-// ADR-0055 §6, B8, R3 review: the tickets an escalation took to a team (any leg, open or closed) for ONE customer or company, which their history asks once
-// per page: the read stays the size of that customer's escalations, whatever other customers have.
-EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, contactId: 1 });
-EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1, companyId: 1 });
+// ADR-0055 §6, B8, R3 review, ADR-0066 §3: the tickets an escalation took to a team (any leg, open or closed) for ONE customer or company, which their history
+// asks once per page: the read stays the size of that customer's escalations, whatever other customers have. The customer is on each link (multikey), and
+// Mongo cannot compound two arrays, so the teams of the legs are a residual filter.
+EscalationSchema.index({ tenantId: 1, 'windows.contactId': 1 });
+EscalationSchema.index({ tenantId: 1, 'windows.companyId': 1 });
 // ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });
 // ADR-0065 §3: the escalations an agent took on any leg (multikey), in id order, which a deactivation walks to release them. The state is a residual filter:

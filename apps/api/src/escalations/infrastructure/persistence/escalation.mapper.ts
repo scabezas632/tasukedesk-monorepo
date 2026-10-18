@@ -1,7 +1,7 @@
 import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { Escalation, isEscalationState, levelSlaDueKeyOf } from '../../domain/escalation.js';
-import type { EscalationLeg, EscalationSnapshot } from '../../domain/escalation.js';
+import type { EscalationLeg, EscalationSnapshot, EscalationTicketLink } from '../../domain/escalation.js';
 import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
 import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../../shared/kernel/sla-clock.js';
@@ -60,7 +60,7 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     version: doc.version,
     productId: fromBinary(doc.productId),
     ownerTeamId: fromBinary(doc.ownerTeamId),
-    tickets: doc.windows.map((link) => ({ ticketId: fromBinary(link.ticketId), windowKey: fromBinary(link.windowKey) })),
+    tickets: doc.windows.map(linkOf),
     state: doc.state,
     reason: doc.pii.reason,
     summary: doc.pii.summary,
@@ -80,10 +80,14 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
     levelSlaSuspended: doc.levelSlaSuspended === true,
   };
-  // R3 review: both fields absent is a customer never recorded (none); present, even as `null`, is a known customer, ids or not. Kept on the origin link.
-  const recorded = Object.hasOwn(doc, 'contactId') || Object.hasOwn(doc, 'companyId');
-  const customer = { contactId: optionalId(doc.contactId), companyId: optionalId(doc.companyId) };
-  return Escalation.fromSnapshot(recorded ? { ...snapshot, tickets: snapshot.tickets.map((link, index) => (index === 0 ? { ...link, customer } : link)) } : snapshot);
+  return Escalation.fromSnapshot(snapshot);
+}
+
+/** R3 review: both customer fields absent on a link is a customer never recorded (none); present, even as `null`, is a known customer, ids or not. */
+function linkOf(link: EscalationDoc['windows'][number]): EscalationTicketLink {
+  const read = { ticketId: fromBinary(link.ticketId), windowKey: fromBinary(link.windowKey) };
+  const recorded = Object.hasOwn(link, 'contactId') || Object.hasOwn(link, 'companyId');
+  return recorded ? { ...read, customer: { contactId: optionalId(link.contactId), companyId: optionalId(link.companyId) } } : read;
 }
 
 function legOf(id: string, leg: EscalationDoc['legs'][number], unreadable: () => void): EscalationLeg {
@@ -102,13 +106,17 @@ const optionalBinary = (id: string | null) => (id === null ? null : toBinary(id)
 export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDoc>, 'version'> {
   const current = s.legs[s.legs.length - 1];
   if (current === undefined) throw new Error(`The escalation ${s.id} has no leg`);
-  const origin = s.tickets[0];
   return {
     _id: toBinary(s.id),
     productId: toBinary(s.productId),
     ownerTeamId: toBinary(s.ownerTeamId),
     ticketIds: s.tickets.map((link) => toBinary(link.ticketId)),
-    windows: s.tickets.map((link) => ({ ticketId: toBinary(link.ticketId), windowKey: toBinary(link.windowKey) })),
+    // Only once recorded (R3 review): a link without a customer stores neither field, so it reads back as none.
+    windows: s.tickets.map((link) => ({
+      ticketId: toBinary(link.ticketId),
+      windowKey: toBinary(link.windowKey),
+      ...(link.customer === undefined ? {} : { contactId: optionalBinary(link.customer.contactId), companyId: optionalBinary(link.customer.companyId) }),
+    })),
     state: s.state,
     teamId: toBinary(current.teamId),
     openedBy: toBinary(s.openedBy),
@@ -136,7 +144,5 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     pii: { reason: s.reason, summary: s.summary },
     levelSlaSuspended: s.levelSlaSuspended,
     levelSlaDueKey: levelSlaDueKeyOf(s),
-    // Only once recorded (R3 review): an escalation without a customer stores neither field, so it reads back as none.
-    ...(origin?.customer === undefined ? {} : { contactId: optionalBinary(origin.customer.contactId), companyId: optionalBinary(origin.customer.companyId) }),
   };
 }

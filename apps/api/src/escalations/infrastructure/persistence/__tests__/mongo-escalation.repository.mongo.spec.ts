@@ -285,16 +285,17 @@ describe('MongoEscalationRepository', () => {
       const ofCustomer = (ticketId: string, contactId: string, companyId: string | null, target = TECH): Escalation =>
         expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target, reason: 'Login loop', summary: 'Cannot log in', customer: { contactId, companyId } }, ctxOf(HELPER)));
 
-      it('keeps the contact and the company of the ticket on the stored escalation, and reads them back (R3 review)', async () => {
+      it('keeps the contact and the company of each ticket on its stored link, and reads them back (R3 review, ADR-0066 §3)', async () => {
         const escalation = ofCustomer(TICKET, JANE, ACME);
         expectOk(await repository.save(escalation));
         const stored = await escalations.collection.findOne({ _id: toBinary(escalation.id) });
-        expect([stored?.['contactId'], stored?.['companyId']]).toEqual([toBinary(JANE), toBinary(ACME)]);
+        expect(stored?.windows).toEqual([{ ticketId: toBinary(TICKET), windowKey: toBinary(escalation.id), contactId: toBinary(JANE), companyId: toBinary(ACME) }]);
+        expect(stored !== null && ('contactId' in stored || 'companyId' in stored)).toBe(false);
         expect((await repository.findById(escalation.id)).unwrap().toSnapshot().tickets[0]?.customer).toEqual({ contactId: JANE, companyId: ACME });
         const older = anEscalation(OTHER_TICKET); // opened without them: nothing stored, read as none
         expectOk(await repository.save(older));
         const olderDoc = await escalations.collection.findOne({ _id: toBinary(older.id) });
-        expect(olderDoc !== null && ('contactId' in olderDoc || 'companyId' in olderDoc)).toBe(false);
+        expect(olderDoc?.windows[0] !== undefined && ('contactId' in olderDoc.windows[0] || 'companyId' in olderDoc.windows[0])).toBe(false);
         expect((await repository.findById(older.id)).unwrap().toSnapshot().tickets[0]?.customer).toBeUndefined();
       });
 
@@ -340,16 +341,33 @@ describe('MongoEscalationRepository', () => {
         expect(await inTenant(OTHER_TENANT_ID, () => reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE }))).toEqual([]);
       });
 
+      it('answers, for an escalation of two customers, only the tickets of the customer or company asked, each by its own link (ADR-0066 §3)', async () => {
+        const JOHN = '00000000-0000-7000-8000-0000000000d7';
+        const escalation = ofCustomer(TICKET, JANE, null);
+        expectOk(escalation.linkTicket({ ticketId: OTHER_TICKET, windowKey: OTHER_TICKET, customer: { contactId: JOHN, companyId: ACME } }, ctxOf(HELPER)));
+        expectOk(await repository.save(escalation));
+        expect((await repository.findById(escalation.id)).unwrap().toSnapshot().tickets.map((link) => link.customer)).toEqual([{ contactId: JANE, companyId: null }, { contactId: JOHN, companyId: ACME }]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE })).toEqual([TICKET]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JOHN })).toEqual([OTHER_TICKET]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME })).toEqual([OTHER_TICKET]);
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE, companyId: ACME })).toEqual([]); // both of the same link, never across links
+        const loaded = (await repository.findById(escalation.id)).unwrap();
+        expect(loaded.followTicketCompany(TICKET, ACME)).toBe(true);
+        expectOk(await repository.save(loaded));
+        expect([...(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { companyId: ACME }))].sort()).toEqual([TICKET, OTHER_TICKET].sort());
+        expect(await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], { contactId: JANE, companyId: ACME })).toEqual([TICKET]);
+      });
+
       // R3 review: the set a history page reads is the customer's escalated tickets, however many escalations other customers have at the same team.
       it.each<[string, Record<string, unknown>, string]>([
-        ['a customer', { contactId: { $eq: toBinary(JANE) } }, 'tenantId_1_legs.teamId_1_contactId_1'],
-        ['a company', { companyId: { $eq: toBinary(ACME) } }, 'tenantId_1_legs.teamId_1_companyId_1'],
+        ['a customer', { windows: { $elemMatch: { contactId: { $eq: toBinary(JANE) } } } }, 'tenantId_1_windows.contactId_1'],
+        ['a company', { windows: { $elemMatch: { companyId: { $eq: toBinary(ACME) } } } }, 'tenantId_1_windows.companyId_1'],
       ])('reads only the escalations of %s through its index, never those of other customers, on data', async (_, customer, index) => {
         for (let i = 0; i < 60; i += 1) expectOk(await repository.save(ofCustomer(i % 2 === 0 ? TICKET : OTHER_TICKET, i < 3 ? JANE : `00000000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`, i < 3 ? ACME : null)));
-        const ids = await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], 'contactId' in customer ? { contactId: JANE } : { companyId: ACME });
+        const ids = await reader.ticketIdsEscalatedTo([TECH.id], [PRODUCT], JSON.stringify(customer).includes('contactId') ? { contactId: JANE } : { companyId: ACME });
         expect([...ids].sort()).toEqual([TICKET, OTHER_TICKET].sort());
         const filter = { tenantId: toBinary(TEST_TENANT_ID), 'legs.teamId': { $in: [toBinary(TECH.id)] }, productId: { $in: [toBinary(PRODUCT)] }, ...customer };
-        const explained = (await escalations.collection.find(filter, { projection: { ticketIds: 1 } }).explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
+        const explained = (await escalations.collection.find(filter, { projection: { windows: 1 } }).explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
         const plan = JSON.stringify(explained.queryPlanner.winningPlan);
         expect(plan).toContain(index);
         expect(plan).not.toContain('COLLSCAN');
