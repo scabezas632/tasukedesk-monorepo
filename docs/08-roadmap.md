@@ -96,15 +96,18 @@ panel. El widget para clientes va después del correo. Lo rigen
 información y responder a la derivación, resolver, redirigir (hasta 2 veces) y devolver; la sincronización con el estado
 del ticket, también con varias derivaciones abiertas; el validador de `SOLVED` con el lector real; la lectura del ticket
 por el equipo destino, y en Slack tomar, derivar, solicitar información, devolver y redirigir. Lo rige
-[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). Fuera del piloto: vincular varios tickets, la respuesta
-común, los borradores compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas.
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). Fuera del piloto: la respuesta común, los borradores
+compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas. Vincular varios tickets a una
+derivación lo rige [ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (todavía no está construido).
 
 - Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
   información, responder a la derivación (`ProvideEscalationInformation`), resolver, redirigir, devolver (en el piloto);
-  vincular varios tickets (fuera del piloto). Se operan **en el panel y en Slack** (ADR-0037).
+  vincular y desvincular tickets (`LinkTicketToEscalation`, `UnlinkTicketFromEscalation`, ADR-0066). Se operan **en el
+  panel y en Slack** (ADR-0037); vincular y desvincular llegan a Slack con el App Home.
 - Respuesta común a tickets relacionados (caídas generalizadas): se redacta una vez y se envía como un
   `ReplyToCustomer` por ticket, cada uno con su autorización, su ventana para deshacer y sus efectos en
-  `ReplyDelivered` (reglas de oro 1 y 4). Requiere un ADR; va junto a vincular varios tickets. Fuera del piloto.
+  `ReplyDelivered` (reglas de oro 1 y 4). Requiere su propio ADR; se apoya en los tickets vinculados de ADR-0066.
+  Fuera del piloto.
 - «Escalado» no es un estado manual: el estado sembrado «En revisión interna» (rol `INTERNAL_REVIEW`) puede
   renombrarse «Escalado» y lo fijan las derivaciones; la regla de oro 6 no cambia.
 - Sincronización con estados del ticket, también con varias derivaciones abiertas; validador de `SOLVED` con el

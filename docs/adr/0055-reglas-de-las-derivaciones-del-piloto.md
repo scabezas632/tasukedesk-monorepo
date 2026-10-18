@@ -6,7 +6,8 @@
   Slack dentro del piloto)
 - Modificada por: ADR-0056 ([notas desde los dos lados y acciones de la mesa de ayuda en Slack](0056-notas-y-avisos-de-la-derivacion.md), §1, §6 y §7),
   [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (§6: el especialista ve nombre, empresa e historial de un contacto
-  en el directorio de clientes)
+  en el directorio de clientes), [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§8 y §9: vincular varios
+  tickets a una derivación)
 - Precisa: [ADR-0004](0004-redireccion-de-derivaciones.md) (límite y destino de la redirección),
   [ADR-0017](0017-roles-y-permisos.md) (quién actúa sobre una derivación y qué ve el especialista),
   [ADR-0020](0020-valores-iniciales-de-un-producto.md) (cómo se mueve el ticket con varias derivaciones abiertas)
@@ -131,6 +132,9 @@ Puntos de la documentación vigente que no encajan del todo con estas decisiones
 - **Varios tickets por derivación desde el primer día:** el agregado guarda `ticketIds[]`
   ([ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md)). En el piloto una derivación nace con un solo ticket; vincular
   otros (`LinkTicketToEscalation`) queda fuera del piloto. Las reglas del punto 5 se aplican a cada ticket vinculado.
+> Modificado por [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md): la mesa de ayuda dueña del ticket vincula
+> otros tickets abiertos del mismo producto a una derivación abierta (`LinkTicketToEscalation`, hasta 50 por derivación) y
+> los desvincula, salvo el de origen (`UnlinkTicketFromEscalation`).
 - **Tickets que no admiten derivaciones:** uno en triage (`PENDING_TRIAGE`, sin producto ni equipo dueño) o descartado
   (`DISCARDED`, [ADR-0024](0024-descarte-de-tickets.md)) rechaza derivar con un error de dominio.
 - **Validador de `SOLVED`:** el validador `NO_OPEN_ESCALATIONS` (regla de oro 6) deja de usar el adaptador que responde
@@ -149,6 +153,8 @@ Siguen en la Fase 3 de [08](../08-roadmap.md), fuera del piloto:
 - la sugerencia de derivaciones abiertas similares al derivar;
 - resolver un ticket con derivaciones abiertas desde el panel (cerrarlas antes de resolver), que sigue necesitando su
   propio ADR.
+> Modificado por [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md): vincular varios tickets a una derivación
+> queda decidido allí; la respuesta común sigue necesitando su propio ADR.
 
 ## Consecuencias
 - El piloto tiene derivaciones completas en el panel y las acciones principales en Slack, con las mismas políticas.

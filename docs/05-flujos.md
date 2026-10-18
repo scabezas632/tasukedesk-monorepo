@@ -170,8 +170,8 @@ recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sis
 (Producto › Respuestas al cliente, apagado por defecto):
 
 1. **Ventana.** El ticket abre una ventana cuando pasa de no tener derivaciones abiertas a tener al menos una (se deriva o
-   se lo vincula a una derivación abierta); la clave de la ventana es el id de la derivación que la abrió. El evento que la
-   abre (contexto de derivaciones, Fase 3) programa la tarea `ticketing.send-system-notice` de tipo `ESCALATION_NOTICE`
+   se lo vincula a una derivación abierta, [ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md)); la clave
+   de la ventana es el id de la derivación que la abrió. El evento que la abre (contexto de derivaciones, Fase 3) programa la tarea `ticketing.send-system-notice` de tipo `ESCALATION_NOTICE`
    5 minutos después, una sola por ventana. Hasta que exista el contexto de derivaciones no se abre ninguna ventana y no
    se programa el aviso.
 2. **Decisión al correr.** `SendSystemNotice` abre el registro del ticket, el tipo y la ventana (uno por ventana) y envía
