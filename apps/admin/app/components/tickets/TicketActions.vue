@@ -14,16 +14,22 @@ import UiSelect from '../ui/UiSelect.vue';
  * else; the API decides. A «Derivar» that cannot be used is shown disabled, with why in words on a line of its own under the bar. It does not talk to the API: it asks its parent through
  * events. The fields of the ticket (topic, priority, assignee, status) are the header's (`TicketFields`).
  */
-const props = defineProps<{
-  ticket: AgentTicketView;
-  now: number;
-  capabilities: ReturnType<typeof capabilitiesOf>;
-  busy: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    ticket: AgentTicketView;
+    now: number;
+    capabilities: ReturnType<typeof capabilitiesOf>;
+    busy: boolean;
+    /** «Vincular a una derivación abierta» (ADR-0066 §7): the owner help desk, on a ticket that takes escalations (`canLinkTicket`). */
+    canLink?: boolean;
+  }>(),
+  { canLink: false },
+);
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
   restore: [];
   escalate: [];
+  link: [];
 }>();
 const { t } = useI18n();
 const escalateWhyId = useId();
@@ -62,7 +68,7 @@ function cancelDiscard(): void {
 
 <template>
   <div
-    v-if="capabilities.escalate || hasMore"
+    v-if="capabilities.escalate || canLink || hasMore"
     class="actions"
     role="group"
     :aria-label="t('tickets.actions.label')"
@@ -77,6 +83,16 @@ function cancelDiscard(): void {
       @click="emit('escalate')"
     >
       {{ t('escalations.panel.escalate') }}
+    </UiButton>
+    <UiButton
+      v-if="canLink"
+      variant="secondary"
+      class="actions__escalate"
+      data-part="link-escalation"
+      :disabled="busy"
+      @click="emit('link')"
+    >
+      {{ t('escalations.link.action') }}
     </UiButton>
     <UiMenu
       v-if="hasMore"

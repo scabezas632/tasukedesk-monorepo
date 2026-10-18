@@ -343,19 +343,12 @@ describe('«Vincular a una derivación abierta» (ADR-0066 §7)', () => {
     wrapper.unmount();
   });
 
-  it('offers the action in the panel only to the help desk, and only on a ticket that takes escalations', async () => {
-    stored = [escalation({ state: 'RESOLVED' })];
-    const desk = panel(deskTicket());
+  it('offers no link button of its own: the action is the ticket\'s, next to «Derivar»', async () => {
+    stored = [escalation()];
+    const wrapper = panel(deskTicket());
     await flushPromises();
-    expect(desk.get('[data-part="link-escalation"]').text()).toBe(es.escalations.link.action);
-    desk.unmount();
-    const specialists = panel(deskTicket({ escalationAccess: true }), specialist);
-    await flushPromises();
-    expect(specialists.find('[data-part="link-escalation"]').exists()).toBe(false);
-    specialists.unmount();
-    const solved = panel(deskTicket({ statusCategory: 'SOLVED' }));
-    await flushPromises();
-    expect(solved.find('[data-part="link-escalation"]').exists()).toBe(false);
-    solved.unmount();
+    expect(wrapper.find('[data-part="escalations"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 });

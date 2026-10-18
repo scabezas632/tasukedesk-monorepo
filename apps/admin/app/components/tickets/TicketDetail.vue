@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { AgentMe } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
+import { canLinkTicket } from '../../utils/escalations';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
@@ -140,7 +141,9 @@ watch(
 const ticket = computed(() => store.state.ticket);
 /** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
 const openEscalations = ref(0);
-const escalations = useTemplateRef<{ openEscalate: () => void }>('escalations');
+const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
+/** ADR-0066 §7: the owner help desk links a ticket that takes escalations to an open one; the dialog is the panel's, which works with the panel hidden. */
+const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props.me, ticket.value));
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
   void store.refresh();
@@ -259,7 +262,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         :busy="store.state.busy"
         @discard="store.discard"
         @restore="store.restore"
+        :can-link="canLink"
         @escalate="escalations?.openEscalate()"
+        @link="escalations?.openLink()"
       />
       <nav
         class="detail__nav"

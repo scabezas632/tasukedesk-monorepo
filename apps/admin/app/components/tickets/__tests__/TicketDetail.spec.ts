@@ -59,6 +59,7 @@ function installApi(): void {
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
     if (url.endsWith('/cancel')) return Promise.resolve({ body: 'El texto de la respuesta deshecha' });
+    if (url === '/api/me/escalations') return Promise.resolve({ items: [], nextCursor: null });
     if (url.endsWith('/replies')) return Promise.resolve({ messageId: 'm10', sendAt: '2099-01-01T00:00:00.000Z' });
     return Promise.resolve(undefined);
   });
@@ -460,6 +461,20 @@ describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {
   });
 });
 
+describe('«Vincular a una derivación abierta» from the actions of the ticket (ADR-0066 §7)', () => {
+  it('opens the link dialog of the escalations panel on a ticket without escalations, whose panel stays hidden', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="escalations"]').exists()).toBe(false);
+    await wrapper.get('.detail__bar [data-part="link-escalation"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('dialog[open]').text()).toContain(es.escalations.link.title);
+    expect(wrapper.get('dialog[open] [data-part="no-candidates"]').text()).toBe(es.escalations.link.none);
+    expect(calls.some((call) => call.url === '/api/me/escalations')).toBe(true);
+    wrapper.unmount();
+  });
+});
+
 describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6)', () => {
   it('says so, offers the topic, the priority and the assignee (ADR-0063 §1), and no reply, no note, no move and no other edit', async () => {
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
@@ -475,6 +490,7 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="split"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

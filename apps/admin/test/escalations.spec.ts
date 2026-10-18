@@ -230,28 +230,27 @@ test.describe('the escalations', () => {
     });
   });
 
-  // ADR-0066 §7: the help desk links a ticket to an open escalation from the ticket's panel and unlinks it from the escalation page; the origin ticket stays.
+  // ADR-0066 §7: the help desk links a fresh ticket to an open escalation from the ticket's actions and unlinks it from the escalation page; the origin ticket stays.
   test('the help desk links a second ticket to an open escalation and unlinks it from the escalation page @critical', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
-    const asTomas = await agentClient(tomas.subject, tomas.email);
     const origin = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
     const second = await world.openTicket({ body: 'Tampoco exporta', subject: 'Exportación' });
     const { escalationId } = await world.asAgent.ticketEscalationsEscalate(origin.id, { teamId: tomas.teamId, reason: 'Exportación', summary: 'Falla la exportación' });
-    // The second ticket had an escalation of its own, returned: its panel is in sight, and that one is closed, so it is not a choice.
-    const { escalationId: returned } = await world.asAgent.ticketEscalationsEscalate(second.id, { teamId: tomas.teamId, reason: 'Otra cosa', summary: 'Revisar' });
-    await asTomas.escalationsReturn(returned, { reason: 'Es la misma falla' });
 
-    await test.step('the help desk links the second ticket to the open escalation from its panel', async () => {
+    await test.step('the help desk links the second ticket, which has no escalation, from its actions', async () => {
       await signIn(page, world.agent);
+      const escalationsRead = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/tickets/${second.id}/escalations`);
       await page.goto(`/inbox/${second.id}`);
-      await expect(card(panel(page), tomas.teamName)).toHaveCount(1);
-      await panel(page).getByRole('button', { name: message('escalations.link.action') }).click();
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
+      expect((await escalationsRead).ok()).toBe(true);
+      await expect(panel(page)).toHaveCount(0); // no escalation yet: no panel
+      await detail(page).getByRole('button', { name: message('escalations.link.action') }).click();
       const link = dialog(page, 'escalations.link.title');
       await link.getByLabel(message('escalations.link.escalation')).selectOption({ label: message('escalations.link.option', { team: tomas.teamName, tickets: origin.number }) });
       await link.getByRole('button', { name: message('escalations.link.submit') }).click();
       await expect(link).toHaveCount(0);
-      await expect(card(panel(page), tomas.teamName)).toHaveCount(2);
+      await expect(card(panel(page), tomas.teamName)).toHaveCount(1); // the panel appears with the escalation it joined
     });
 
     await test.step('the escalation page lists both tickets, the origin one marked, and unlinks the second', async () => {

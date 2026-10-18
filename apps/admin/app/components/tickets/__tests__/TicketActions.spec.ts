@@ -170,3 +170,21 @@ describe('«Derivar» (ADR-0055 §1, §8)', () => {
     expect(through.find('[data-part="escalate"]').exists()).toBe(false);
   });
 });
+
+// ADR-0066 §7: «Vincular a una derivación abierta» sits next to «Derivar», for the help desk that owns a ticket that takes escalations (the parent decides: `canLink`).
+describe('«Vincular a una derivación abierta» in the top bar', () => {
+  it('is offered next to «Derivar» when the agent may link the ticket, and asks the parent', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canLink: true });
+    const link = wrapper.get('[data-part="link-escalation"]');
+    expect(link.text()).toBe(es.escalations.link.action);
+    await link.trigger('click');
+    expect(wrapper.emitted('link')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is not offered when the agent may not link the ticket', () => {
+    const wrapper = actions({ statusCategory: 'OPEN' });
+    expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

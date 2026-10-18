@@ -4,7 +4,7 @@ import type { AgentMe, AgentTicketView, Escalation, EscalationQueue, EscalationS
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { canLinkTicket, escalationTargets, escalationTicketsUrl, isOpenEscalation, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { escalationTargets, escalationTicketsUrl, isOpenEscalation, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -17,8 +17,8 @@ import LinkEscalationDialog from './LinkEscalationDialog.vue';
 
 /**
  * The escalations of the open ticket (ADR-0055), in the ticket itself: the help desk answers the questions of the specialists here, and the team of an escalation works it from here
- * too. «Derivar» is an action of the ticket that opens this panel's dialog (`openEscalate`); «Vincular a una derivación abierta» (ADR-0066 §7) opens this panel's other dialog (`openLink`),
- * and the panel offers it itself while it is in sight. A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
+ * too. «Derivar» is an action of the ticket that opens this panel's dialog (`openEscalate`); so is «Vincular a una derivación abierta» (ADR-0066 §7,
+ * `openLink`). Both dialogs sit outside the panel, so they open on a ticket whose panel is hidden. A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
  * `focus` brings it into view when the agent came for it (a notice of a new escalation).
  */
 const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean }>(), { focus: false });
@@ -97,7 +97,6 @@ async function escalate(request: { teamId: string; reason: string; summary: stri
 /** «Mis derivaciones», «Todas» (ADR-0062), is read a page of 100 at a time and five pages at most: the choice says when more were left out. */
 const LINK_PAGE_SIZE = 100;
 const LINK_MAX_PAGES = 5;
-const canLink = computed(() => canLinkTicket(props.me, props.ticket));
 const linking = ref(false);
 const linkStatus = ref<'loading' | 'ready' | 'error'>('loading');
 const linkChoices = ref<EscalationSummary[]>([]);
@@ -223,15 +222,6 @@ const submitAction = (action: EscalationAction): void => {
     >
       {{ t('escalations.panel.title') }}
     </h3>
-    <UiButton
-      v-if="canLink"
-      variant="secondary"
-      class="escalations__link"
-      data-part="link-escalation"
-      @click="openLink"
-    >
-      {{ t('escalations.link.action') }}
-    </UiButton>
     <UiState
       v-if="status === 'error'"
       kind="error"
@@ -355,10 +345,6 @@ const submitAction = (action: EscalationAction): void => {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
-}
-
-.escalations__link {
-  justify-self: start;
 }
 
 .escalations__open {
