@@ -118,3 +118,42 @@ describe('the table of a team queue', () => {
     expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
   });
 });
+
+describe('the table of «Mis derivaciones»', () => {
+  const mine = (items: EscalationSummary[], props: Record<string, unknown> = {}) => table(items, { variant: 'mine', ...props });
+
+  it('has the columns of the help desk: priority, ticket, target team, state and age', () => {
+    expect(mine([summary('e1')]).findAll('thead th').map((th) => th.text())).toEqual([
+      es.escalations.queue.table.priority,
+      es.escalations.queue.table.summary,
+      es.escalations.mine.columns.team,
+      es.escalations.mine.columns.state,
+      es.escalations.mine.columns.age,
+    ]);
+    expect(mine([summary('e1')], { closed: true }).findAll('thead th').at(-1)?.text()).toBe(es.escalations.mine.columns.closed);
+  });
+
+  it('opens the first ticket at its escalations, and shows the SLA badge beside the state', () => {
+    const sla = { take: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-15T11:30:00.000Z', breachedAt: '2026-10-15T11:30:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
+    const row = mine([summary('e1', { sla, ticketIds: ['tk1', 'tk2'] })]).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="number"]').attributes('href')).toBe('/inbox/tk1#escalations');
+    expect(row.get('[data-part="more"]').text()).toContain('+1');
+    expect(row.get('.row__state [data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
+    expect(row.find('.row__summary [data-part="sla-badge"]').exists()).toBe(false);
+    expect(row.find('[data-part="taker"]').exists()).toBe(false);
+  });
+
+  it('names the team from the directory of the product of each row, a dash when none knows it', () => {
+    const other = createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [{ id: 'billing', name: 'Facturación', level: 2, helpDesk: false, memberIds: [], productId: 'q' }], agents: [], companies: [] });
+    const wrapper = mine([summary('e1'), summary('e2', { productId: 'q', teamId: 'billing' }), summary('e3', { productId: 'r', teamId: 'ops' })], { lookups: new Map([['q', other]]) });
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="team"]').text()).toBe('Tecnología');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="team"]').text()).toBe('Facturación');
+    expect(wrapper.get('[data-escalation-id="e3"] [data-part="team"]').text()).toBe('—');
+  });
+
+  it('says how long each one has been open, or when it closed', () => {
+    const wrapper = mine([summary('e1'), summary('e2', { state: 'RESOLVED', closedAt: '2026-10-14T12:00:00.000Z' })]);
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="age"]').text()).toBe('2 d');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="age"]').text()).toBe(es.escalations.mine.closedOn.replace('{date}', '14 oct 2026'));
+  });
+});

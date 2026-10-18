@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
-import HelpDeskEscalationList from '../components/escalations/HelpDeskEscalationList.vue';
+import EscalationTable from '../components/escalations/EscalationTable.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiSelect from '../components/ui/UiSelect.vue';
 import UiState from '../components/ui/UiState.vue';
+import { useProductDirectories } from '../composables/useProductDirectories';
 import { helpDeskTeams } from '../utils/escalations';
 import type { QueueTicket } from '../utils/escalations';
 import { problemCode } from '../utils/problem';
@@ -13,7 +14,8 @@ import { createTicketListStore } from '../utils/ticket-list-store';
 /**
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5): the escalations of the tickets the agent works as help desk, in three views: every ticket of their help desk teams (the default),
  * those assigned to them, or those they opened, open or closed. The API orders them (open ones waiting for the help desk first, then by urgency; closed ones the most recently
- * closed first). The view and the state are in the address without their defaults, so the view comes back as it was; anything else in it falls back to the defaults.
+ * closed first). The view and the state are in the address without their defaults, so the view comes back as it was; anything else in it falls back to the defaults. The escalations span the products of
+ * the agent, so each row names its team from its own product's directory (`useProductDirectories`). The page is the `queue` container its table's columns give way to.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -57,6 +59,8 @@ watch(
   { immediate: true },
 );
 usePolling(() => void store.value?.refresh(), 30_000);
+const productIds = computed(() => (store.value?.state.items ?? []).map((item) => item.productId));
+const { lookups } = useProductDirectories(productIds);
 
 const scopeOptions = computed(() => VIEWS.map((value) => ({ value, label: t(`escalations.mine.scopes.${value}`) })));
 const stateOptions = computed(() => STATES.map((value) => ({ value, label: t(`escalations.mine.states.${value}`) })));
@@ -144,16 +148,27 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         >
           {{ t('inbox.stale') }}
         </p>
-        <HelpDeskEscalationList
+        <EscalationTable
+          data-part="my-escalations"
+          variant="mine"
+          :label="t('escalations.mine.title')"
           :items="store.state.items"
           :tickets="tickets"
           :lookup="lookup"
+          :lookups="lookups"
           :now="now"
           :closed="closed"
-          :has-more="store.state.hasMore"
-          :loading-more="store.state.loadingMore"
-          @load-more="store.loadMore()"
         />
+        <UiButton
+          v-if="store.state.hasMore"
+          class="my-escalations__more"
+          variant="secondary"
+          data-part="load-more"
+          :busy="store.state.loadingMore"
+          @click="store.loadMore()"
+        >
+          {{ t('escalations.queue.loadMore') }}
+        </UiButton>
         <UiState
           v-if="store.state.loadMoreError"
           kind="error"
@@ -171,6 +186,11 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
   gap: var(--space-3);
   min-width: 0;
   padding-block: var(--space-3);
+  container: queue / inline-size;
+}
+
+.my-escalations__more {
+  justify-self: center;
 }
 
 .my-escalations__head,

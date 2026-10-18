@@ -2529,7 +2529,6 @@
       "loading": "Loading the escalations…",
       "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
-      "opened": "Opened on {date}",
       "table": {
         "label": "Escalations",
         "priority": "Priority",
@@ -2570,14 +2569,11 @@
         "closed": "Closed"
       },
       "columns": {
-        "ticket": "Ticket",
-        "subject": "Subject",
         "team": "Target team",
         "state": "State",
         "age": "Age",
         "closed": "Closed"
       },
-      "noSubject": "(no subject)",
       "loading": "Loading your escalations…",
       "age": {
         "minute": "{n} min",

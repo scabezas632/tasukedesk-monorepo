@@ -2529,7 +2529,6 @@
       "loading": "Cargando las derivaciones…",
       "loadMore": "Cargar más",
       "unknownTicket": "Ticket no disponible",
-      "opened": "Abierta el {date}",
       "table": {
         "label": "Derivaciones",
         "priority": "Prioridad",
@@ -2570,14 +2569,11 @@
         "closed": "Cerradas"
       },
       "columns": {
-        "ticket": "Ticket",
-        "subject": "Asunto",
         "team": "Equipo destino",
         "state": "Estado",
         "age": "Antigüedad",
         "closed": "Cerrada"
       },
-      "noSubject": "(sin asunto)",
       "loading": "Cargando tus derivaciones…",
       "age": {
         "minute": "{n} min",

@@ -6,17 +6,34 @@ import QueueTable from '../queue/QueueTable.vue';
 import EscalationRow from './EscalationRow.vue';
 
 /**
- * A team's queue of escalations (ADR-0055 §1) as the inbox shows tickets (`QueueTable`): one dense line per escalation, the priority tape first, then the ticket, the state, the level, who took it and when it
- * opened; a row opens the escalation. The order is the API's (the nearest due level clock first). Presentational: the page fetches, filters and pages, and gives the time. The columns give way by the width of
- * the nearest `queue` container, which the page sets: when it opened goes first, then the level, then who took it; the ticket and the state never go.
+ * Escalations as the inbox shows tickets (`QueueTable`): one dense line per escalation, the priority tape first, then the ticket. A team's queue (ADR-0055 §1, `variant: 'queue'`) goes on with the state, the
+ * level, who took it and when it opened, and a row opens the escalation; the order is the API's (the nearest due level clock first). «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) goes on
+ * with the target team, the state with its SLA badge and the age (in the `closed` view, when each one closed), and a row opens its ticket with the escalations in view; it spans products, so each row is named
+ * from its product's directory (`lookups`, else `lookup`). Presentational: the page fetches, filters and pages, and gives the time. The columns give way by the width of the nearest `queue` container, which the
+ * page sets: in the queue when it opened goes first, then the level, then who took it; in «Mis derivaciones» the team, then the age. The ticket and the state never go.
  */
-withDefaults(defineProps<{ items: readonly EscalationSummary[]; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; label?: string }>(), { label: undefined });
+const props = withDefaults(
+  defineProps<{
+    items: readonly EscalationSummary[];
+    tickets: Readonly<Record<string, QueueTicket | null>>;
+    lookup: Lookup;
+    lookups?: ReadonlyMap<string, Lookup>;
+    now: number;
+    label?: string;
+    variant?: 'queue' | 'mine';
+    closed?: boolean;
+  }>(),
+  { lookups: undefined, label: undefined, variant: 'queue', closed: false },
+);
 const { t } = useI18n();
+/** Where a row goes: the escalation in a team's queue, its (first) ticket at its escalations in «Mis derivaciones». */
+const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ? `/escalations/${item.id}` : `/inbox/${item.ticketIds[0] ?? ''}#escalations`);
 </script>
 
 <template>
   <QueueTable
     class="escalation-table"
+    :class="`escalation-table--${variant}`"
     :label="label ?? t('escalations.queue.table.label')"
   >
     <template #head>
@@ -33,43 +50,69 @@ const { t } = useI18n();
       >
         {{ t('escalations.queue.table.summary') }}
       </th>
-      <th
-        class="col-state"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('escalations.queue.table.state') }}
-      </th>
-      <th
-        class="col-level"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('escalations.queue.table.level') }}
-      </th>
-      <th
-        class="col-taker"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('escalations.queue.table.taker') }}
-      </th>
-      <th
-        class="col-opened"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('escalations.queue.table.opened') }}
-      </th>
+      <template v-if="variant === 'queue'">
+        <th
+          class="col-state"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.queue.table.state') }}
+        </th>
+        <th
+          class="col-level"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.queue.table.level') }}
+        </th>
+        <th
+          class="col-taker"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.queue.table.taker') }}
+        </th>
+        <th
+          class="col-opened"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.queue.table.opened') }}
+        </th>
+      </template>
+      <template v-else>
+        <th
+          class="col-team"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.mine.columns.team') }}
+        </th>
+        <th
+          class="col-standing"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('escalations.mine.columns.state') }}
+        </th>
+        <th
+          class="col-age"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t(closed ? 'escalations.mine.columns.closed' : 'escalations.mine.columns.age') }}
+        </th>
+      </template>
     </template>
     <EscalationRow
       v-for="item in items"
       :key="item.id"
       :item="item"
       :tickets="tickets"
-      :lookup="lookup"
+      :lookup="lookups?.get(item.productId) ?? lookup"
       :now="now"
-      :to="`/escalations/${item.id}`"
+      :variant="variant"
+      :to="linkOf(item)"
     />
   </QueueTable>
 </template>
@@ -91,6 +134,18 @@ const { t } = useI18n();
   width: 6rem;
 }
 
+.col-team {
+  width: 10rem;
+}
+
+.col-standing {
+  width: 20rem; /* «Esperando información» and «En riesgo · vence en 40 min» on one line */
+}
+
+.col-age {
+  width: 8rem; /* «Cerrada el 13 oct 2026» */
+}
+
 /* The less room, the fewer parts, always in the same order (`.queue` of the page is the container). */
 @container queue (max-width: 48rem) {
   .col-opened,
@@ -101,7 +156,9 @@ const { t } = useI18n();
 
 @container queue (max-width: 40rem) {
   .col-level,
-  .escalation-table :deep(.row__level) {
+  .escalation-table :deep(.row__level),
+  .col-age,
+  .escalation-table :deep(.row__age) {
     display: none;
   }
 }
@@ -113,9 +170,35 @@ const { t } = useI18n();
   }
 }
 
-/* Phone: each escalation is a block of lines (tape and state; number and subject, two lines at most; who took it and the level; when it opened), on the phone layout of `QueueTable`. */
+/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. */
+@container queue (max-width: 56rem) {
+  .col-team,
+  .escalation-table :deep(.row__team) {
+    display: none;
+  }
+}
+
+/* Phone: each escalation is a block of lines, on the phone layout of `QueueTable`: tape and state; number and subject, two lines at most; then, in the queue, who took it and the level, and when it opened;
+   in «Mis derivaciones», the team and the age. */
 @media (max-width: 47.99rem) {
-  .escalation-table :deep(.row) {
+  .escalation-table--mine :deep(.row) {
+    grid-template-areas:
+      'tape state'
+      'summary summary'
+      'team age';
+  }
+
+  .escalation-table :deep(.row > td.row__team) {
+    grid-area: team;
+  }
+
+  .escalation-table :deep(.row > td.row__age) {
+    grid-area: age;
+    justify-self: end;
+    text-align: end;
+  }
+
+  .escalation-table--queue :deep(.row) {
     grid-template-areas:
       'tape state'
       'summary summary'
