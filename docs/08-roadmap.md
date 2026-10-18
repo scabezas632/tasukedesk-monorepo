@@ -98,7 +98,7 @@ del ticket, también con varias derivaciones abiertas; el validador de `SOLVED` 
 por el equipo destino, y en Slack tomar, derivar, solicitar información, devolver y redirigir. Lo rige
 [ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). También entra en el piloto (decisión del dueño del
 producto, 2026-10-18) vincular y desvincular varios tickets a una derivación desde el panel, que rige
-[ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (todavía no está construido; en Slack llega con el
+[ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (construido en el panel; en Slack llega con el
 App Home, fuera del piloto). Fuera del piloto: la respuesta común, los borradores compartidos, la sugerencia de
 derivaciones similares y resolver con derivaciones abiertas.
 

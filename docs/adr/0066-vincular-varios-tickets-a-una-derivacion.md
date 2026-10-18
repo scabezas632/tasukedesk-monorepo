@@ -132,6 +132,19 @@ los dos se repite y vuelve a comprobar.
 - La **sugerencia de derivaciones abiertas similares** al derivar ([11](../11-oportunidades-y-paridad.md)).
 - Vincular desde Slack (llega con el App Home, §7), vincular tickets de otro producto y fusionar tickets.
 
+## Actualización (2026-10-18): lo construido
+Detalles de la implementación que precisan lo decidido arriba sin cambiarlo.
+
+- **El equipo destino recibe 404, no 403** (§1): el ticket se busca con la misma regla de quién lo ve que al derivar, que
+  no incluye la lectura del especialista (ADR-0055 §6), así que para él el ticket no existe (`TICKET_NOT_FOUND`). El 403
+  `ESCALATION_ACTION_NOT_ALLOWED` queda para quien ve el ticket por su rol en el producto sin ser de la mesa de ayuda.
+- **Respuesta** (§6): los dos endpoints responden 200 con `{ escalationId, ticketId, linked }` o
+  `{ escalationId, ticketId, unlinked }`; el valor es `false` cuando la llamada no cambió nada (idempotente).
+- **Auditoría y línea de tiempo** (§6): `escalations.ticket-linked` y `escalations.ticket-unlinked` llegan por ahora
+  solo a la auditoría; la línea de tiempo de los tickets y el hilo de Slack todavía no los muestran.
+- **Volver a vincular** un ticket en la misma ventana no programa un segundo aviso de ADR-0053: el aviso es uno por
+  ventana (ADR-0053 §4).
+
 ## Consecuencias
 - La mesa de ayuda agrupa los tickets de un mismo problema en una derivación; el equipo destino trabaja una sola.
 - Cada ticket vinculado se comporta como derivado: estado, aviso, SLA del cliente y regla de oro 6, sin reglas nuevas en

@@ -303,6 +303,12 @@ Redirect and return are also allowed from `IN_PROGRESS`.
   higher, may resolve. The ticket's help desk (`ownerTeamId`) escalates and answers information
   requests (`ProvideEscalationInformation`).
 - Resolving requires a resolution note (validator).
+- Linked tickets (ADR-0066): the owner help desk links tickets of the same product and help desk to an
+  open escalation (up to 50) and unlinks any but the origin ticket. Each linked ticket behaves as
+  escalated (window, `INTERNAL_REVIEW` sync, ADR-0053 notice, golden rule 6); unlinking is like the
+  escalation closing unresolved for that ticket. Level targets follow the linked ticket with the
+  strictest resolution target. The target team gets 404 on link/unlink (the ticket lookup uses the
+  escalate "sees" rule).
 - Escalations (create and redirect) can only target teams of level >= 2; the escalation
   snapshots the level it is at.
 

@@ -38,6 +38,11 @@ y esta sección se completará entonces con sus referencias.
   los tickets asignados al agente o, con un filtro, de todos los tickets de sus equipos de mesa de ayuda.
 - Avisos en la campana para el agente asignado al ticket cuando se pide información, se resuelve o se devuelve una
   derivación.
+- **Varios tickets en una derivación**: la mesa de ayuda vincula un ticket a una derivación abierta del mismo producto
+  desde las acciones del ticket («Vincular a una derivación abierta»), hasta 50 tickets por derivación, y desvincula
+  cualquiera salvo el de origen desde la página de la derivación. Cada ticket vinculado se comporta como derivado: pasa
+  a «En revisión interna», no se resuelve mientras la derivación siga abierta y recibe el aviso al cliente de su
+  ventana. El equipo destino trabaja una sola derivación. En Slack todavía no se vincula.
 - **Aviso al cliente al derivar** (opcional, apagado por defecto): una plantilla por producto en **Producto ›
   Respuestas**, con solo tres campos permitidos (número del ticket, nombre del producto y nombre de pila del contacto) y
   nunca datos de la derivación. Sale solo para tickets de correo, como mucho uno por ventana de derivación y nunca dos
@@ -168,8 +173,9 @@ Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-ac
 
 ### Limitaciones conocidas
 
-- Resolver una derivación solo se hace desde el panel; vincular varios tickets a una derivación queda para más
-  adelante.
+- Resolver una derivación y vincular o desvincular sus tickets solo se hace desde el panel.
+- Vincular y desvincular quedan en la auditoría, pero todavía no aparecen en la línea de tiempo del ticket ni en el
+  hilo de Slack.
 - Los avisos de SLA solo llegan a la campana del panel.
 - Gmail sigue siendo el único proveedor de correo.
 

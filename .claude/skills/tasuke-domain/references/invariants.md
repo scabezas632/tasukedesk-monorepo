@@ -172,6 +172,12 @@ the tests and `docs/` in the same PR.
 - [ ] Internal targets are per product x level x priority, never per team (ADR-0019).
 - [ ] Redirects beyond the configured maximum are refused.
 - [ ] Resolve requires a resolution note.
+- [x] An escalation holds up to 50 tickets, all of its product and of its owner help desk; only an open escalation
+      links or unlinks, and only the owner help desk does it (ADR-0066).
+- [x] The origin ticket (the first one) is never unlinked (`TICKET_NOT_UNLINKABLE`, `ORIGIN`).
+- [x] Each linked ticket follows the escalation window rules (opens or joins a window, one ADR-0053 notice per window)
+      and golden rule 6 (no `SOLVED` while the escalation is open).
+- [x] The level SLA follows the linked ticket with the strictest resolution target for the current level.
 
 ## Intake and integrations
 - [ ] Every inbound event maps to an identified actor or is rejected.

@@ -467,7 +467,7 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
   mientras está abierta, igual que la mesa de ayuda dueña del ticket (ADR-0056 §1); una derivación cerrada no admite notas.
 - El agregado guarda `ticketIds[]` desde el primer día (mismo problema afectando a varios clientes). La mesa de ayuda
   dueña del ticket vincula otros tickets abiertos del mismo producto a una derivación abierta, hasta 50, y los desvincula,
-  salvo el de origen (ADR-0066; todavía no está construido). Cada ticket vinculado se comporta como derivado (ventana,
+  salvo el de origen (ADR-0066, desde el panel). Cada ticket vinculado se comporta como derivado (ventana,
   estado, aviso al cliente, regla de oro 6) y guarda en su vínculo los ids de contacto y empresa de su cliente. Las metas
   por nivel usan la prioridad y la empresa del **ticket que rige**: el vinculado con la meta de resolución más corta para
   el nivel actual, recalculado al vincular, al desvincular y al cambiar la prioridad o la empresa de uno de ellos.
