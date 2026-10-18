@@ -5,7 +5,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { Escalation } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationActionNotAllowedError, InvalidEscalationTargetError, TicketNotEscalatableError } from '../domain/escalation.errors.js';
-import type { InvalidEscalationDataError } from '../domain/escalation.errors.js';
+import type { InvalidEscalationDataError, TicketNotEscalatableReason } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
 import type { EscalatedTicket } from './ports/escalated-tickets.js';
 
@@ -27,14 +27,17 @@ export type EscalateTicketError =
   | InvalidEscalationDataError
   | ConcurrencyError;
 
-/** Where a ticket must not be escalated from, and why (ADR-0055 §8; SOLVED: golden rule 6, reopen it first; CLOSED: immutable). */
-function refusalOf(ticket: EscalatedTicket): TicketNotEscalatableError | undefined {
+/**
+ * Where a ticket must not be escalated from, and why (ADR-0055 §8; SOLVED: golden rule 6, reopen it first; CLOSED: immutable). The same places refuse a link
+ * to an escalation (ADR-0066 §2). `undefined` when it takes escalations.
+ */
+export function notEscalatableReasonOf(ticket: EscalatedTicket): TicketNotEscalatableReason | undefined {
   switch (ticket.place) {
     case 'PENDING_TRIAGE':
     case 'DISCARDED':
     case 'SOLVED':
     case 'CLOSED':
-      return new TicketNotEscalatableError(ticket.place);
+      return ticket.place;
     default:
       return undefined;
   }
@@ -62,8 +65,8 @@ export class EscalateTicket {
       const found = await tickets.findFor(command.actor, command.ticketId);
       if (found.isNone()) return Err(new EscalatedTicketNotFoundError());
       const ticket = found.unwrap();
-      const refusal = refusalOf(ticket);
-      if (refusal !== undefined) return Err(refusal);
+      const refusal = notEscalatableReasonOf(ticket);
+      if (refusal !== undefined) return Err(new TicketNotEscalatableError(refusal));
       const { productId, ownerTeamId } = ticket;
       if (productId === null || ownerTeamId === null) return Err(new TicketNotEscalatableError('PENDING_TRIAGE')); // only triage has none
       if (!policy.isHelpDesk(command.actor, { productId, ownerTeamId })) return Err(new EscalationActionNotAllowedError());

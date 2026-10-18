@@ -54,6 +54,7 @@ import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { EscalateTicket } from './application/escalate-ticket.js';
+import { LinkTicketToEscalation } from './application/link-ticket-to-escalation.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from './application/escalation-actions.js';
 import type { EscalationDeps } from './application/escalation-deps.js';
 import { EscalationPolicy } from './application/escalation.policy.js';
@@ -183,6 +184,7 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     useCase(ReturnEscalation),
     useCase(RedirectEscalation),
     useCase(AddEscalationNote),
+    useCase(LinkTicketToEscalation),
     useCase(GetEscalation),
     useCase(ListTicketEscalations),
     useCase(ListTeamEscalations),
@@ -193,6 +195,6 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     },
     EscalationHandlerRegistration,
   ],
-  exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, GetEscalation, ListTicketEscalations],
+  exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, LinkTicketToEscalation, GetEscalation, ListTicketEscalations],
 })
 export class EscalationsModule {}
