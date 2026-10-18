@@ -149,6 +149,7 @@ import type {
   TeamCreated,
   TeamList,
   TeamsListParams,
+  TicketActivityPage,
   TicketAssignment,
   TicketDiscard,
   TicketEscalationList,
@@ -158,6 +159,7 @@ import type {
   TicketStatusCounts,
   TicketTransition,
   TicketView,
+  TicketsActivityParams,
   TicketsListParams,
   TicketsStatusCountsParams,
   TopicCreated,
@@ -3827,6 +3829,36 @@ export const getTicketsGetUrl = (id: string,) => {
 export const ticketsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketView> => {
 
   return tasukeFetch<TicketView>(getTicketsGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketsActivityUrl = (id: string,
+    params?: TicketsActivityParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/tickets/${encodeURIComponent(String(id))}/activity?${stringifiedParams}` : `/v1/tickets/${encodeURIComponent(String(id))}/activity`
+}
+
+export const ticketsActivity = async (id: string,
+    params?: TicketsActivityParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketActivityPage> => {
+
+  return tasukeFetch<TicketActivityPage>(getTicketsActivityUrl(id,params),
   {
     ...options,
     method: 'GET'
