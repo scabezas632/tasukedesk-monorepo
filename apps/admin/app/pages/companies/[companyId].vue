@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import type { Company, CompanySlaPolicies, TicketList, TicketListItem } from '@tasuke/sdk';
+import type { RouteLocationRaw } from 'vue-router';
 import ConfigPage from '../../components/config/ConfigPage.vue';
-import TicketHistoryTable from '../../components/tickets/TicketHistoryTable.vue';
+import InboxTable from '../../components/inbox/InboxTable.vue';
 import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -10,6 +11,8 @@ import UiTabs from '../../components/ui/UiTabs.vue';
 import { companyTabQuery, companyTabs, selectedCompanyTab } from '../../utils/company-tabs';
 import type { CompanyTab } from '../../utils/company-tabs';
 import { administersProduct } from '../../utils/navigation';
+import { useProductDirectories } from '../../composables/useProductDirectories';
+import { EMPTY_DIRECTORY, createLookup } from '../../utils/directory';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { createTicketListStore } from '../../utils/ticket-list-store';
@@ -102,6 +105,16 @@ watch(
   { immediate: true },
 );
 
+/**
+ * The rows are the inbox's: each named from the directory of its own product, read once per product present; until it is there the status says its category and the assignee a dash.
+ * A ticket opens in the inbox, where its detail is: the «inbox» view shows any ticket the viewer may read.
+ */
+const now = useNow();
+const productIds = computed(() => (store.value?.state.items ?? []).map((item) => item.productId));
+const { lookups } = useProductDirectories(productIds);
+const noDirectory = createLookup(EMPTY_DIRECTORY);
+const ticketLink = (item: TicketListItem): RouteLocationRaw => ({ path: `/inbox/${item.id}` });
+
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh()]);
 </script>
 
@@ -190,12 +203,20 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
             :description="t('companies.history.empty.text')"
           />
           <template v-else>
-            <TicketHistoryTable
-              :items="store.state.items"
-              :products="productList"
-              :label="t('companies.history.title')"
-              show-customer
-            />
+            <div class="company__tickets">
+              <InboxTable
+                :items="store.state.items"
+                :lookup="noDirectory"
+                :lookups="lookups"
+                :now="now"
+                :selected-id="undefined"
+                :ticket-link="ticketLink"
+                :label="t('companies.history.title')"
+                :products="productList"
+                status-fallback="category"
+                hide-company
+              />
+            </div>
             <div class="company__more">
               <UiState
                 v-if="store.state.loadMoreError"
@@ -323,6 +344,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
 .company__history {
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The columns of the table give way by the width of the list, as in the inbox. */
+.company__tickets {
+  container: queue / inline-size;
   min-width: 0;
 }
 

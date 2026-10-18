@@ -1,23 +1,46 @@
 <script setup lang="ts">
 import type { TicketListItem } from '@tasuke/sdk';
-import type { LocationQueryRaw } from 'vue-router';
+import type { RouteLocationRaw } from 'vue-router';
+import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
-import type { View } from '../../utils/navigation';
 import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import TicketRow from './TicketRow.vue';
 
-/** The inbox as a white table on the canvas: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. */
-withDefaults(defineProps<{ items: readonly TicketListItem[]; lookup: Lookup; now: number; selectedId: string | undefined; view: View; sort: Sort; query: LocationQueryRaw; hideCompany?: boolean }>(), { hideCompany: false });
+/**
+ * The inbox as a white table on the canvas: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. Whoever shows it
+ * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
+ * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
+ * the page sets.
+ */
+const props = withDefaults(
+  defineProps<{
+    items: readonly TicketListItem[];
+    lookup: Lookup;
+    lookups?: ReadonlyMap<string, Lookup>;
+    now: number;
+    selectedId: string | undefined;
+    ticketLink: (item: TicketListItem) => RouteLocationRaw;
+    sort?: Sort;
+    label?: string;
+    products?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+    hideCompany?: boolean;
+    hideClient?: boolean;
+    statusFallback?: 'dash' | 'category';
+  }>(),
+  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash' },
+);
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t } = useI18n();
+/** The product of a row when the table names products: its name, or a dash for one the viewer cannot name. */
+const productName = (id: string): string | undefined => (props.products === undefined ? undefined : (props.products.find((product) => product.id === id)?.name ?? UNKNOWN));
 </script>
 
 <template>
   <table
     class="inbox"
     role="table"
-    :aria-label="t('inbox.table.label')"
+    :aria-label="label ?? t('inbox.table.label')"
   >
     <thead
       class="inbox__head"
@@ -25,11 +48,20 @@ const { t } = useI18n();
     >
       <tr role="row">
         <UiSortHeader
+          v-if="sort !== undefined"
           class="col-tape"
           :label="t('inbox.table.priority')"
           :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
           @sort="$emit('toggle-priority-sort')"
         />
+        <th
+          v-else
+          class="col-tape"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.priority') }}
+        </th>
         <th
           scope="col"
           role="columnheader"
@@ -37,6 +69,7 @@ const { t } = useI18n();
           {{ t('inbox.table.summary') }}
         </th>
         <th
+          v-if="!hideClient"
           class="col-client"
           scope="col"
           role="columnheader"
@@ -49,6 +82,14 @@ const { t } = useI18n();
           role="columnheader"
         >
           {{ t('inbox.table.status') }}
+        </th>
+        <th
+          v-if="products !== undefined"
+          class="col-product"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('contacts.history.columns.product') }}
         </th>
         <th
           class="col-assignee"
@@ -64,11 +105,14 @@ const { t } = useI18n();
         v-for="item in items"
         :key="item.id"
         :item="item"
-        :lookup="lookup"
+        :lookup="lookups?.get(item.productId) ?? lookup"
         :now="now"
         :selected="item.id === selectedId"
         :hide-company="hideCompany"
-        :to="{ path: `/${view}/${item.id}`, query }"
+        :hide-client="hideClient"
+        :product-name="productName(item.productId)"
+        :status-fallback="statusFallback"
+        :to="ticketLink(item)"
       />
     </tbody>
   </table>
@@ -95,6 +139,10 @@ const { t } = useI18n();
 
 .col-seal {
   width: 12rem; /* the seal and its word, or the stamp and "hasta 8 nov" */
+}
+
+.col-product {
+  width: 9rem;
 }
 
 .col-assignee {
@@ -129,6 +177,14 @@ const { t } = useI18n();
 
   /* ADR-0058 §4: beside an open ticket the subject keeps its room; a clock on time waits for the wide list (or the header of the ticket), the ones that need action stay. */
   .inbox :deep(.row__sla[data-tone='onTime']) {
+    display: none;
+  }
+}
+
+/* The product gives way before the client: on the page of a company or a contact most rows share it. */
+@container queue (max-width: 48rem) {
+  .col-product,
+  .inbox :deep(.row__product) {
     display: none;
   }
 }
@@ -168,7 +224,8 @@ const { t } = useI18n();
     grid-template-areas:
       'tape seal'
       'summary summary'
-      'client assignee';
+      'client assignee'
+      'product product';
     align-items: center;
     height: auto;
     padding-block: var(--space-1);
@@ -223,6 +280,14 @@ const { t } = useI18n();
 
   .inbox :deep(.row__client .row__contact) {
     display: block;
+  }
+
+  /* The product, when the table names it, is a quiet last line. */
+  .inbox :deep(.row > td.row__product) {
+    display: block;
+    grid-area: product;
+    padding-block-start: 0;
+    font-size: var(--text-xs);
   }
 
   .inbox :deep(.row > td.row__assignee) {

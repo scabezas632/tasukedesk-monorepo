@@ -68,6 +68,7 @@ beforeEach(() => {
   policiesOutcome = [];
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
+    if (url.endsWith('/directory')) return Promise.resolve().then(() => (url === '/api/products/p/directory' ? directory : { ...directory, statuses: [{ id: 's-dos', name: 'En curso', category: 'OPEN', archived: false, syncRole: null }], agents: [{ id: 'a9', displayName: 'Bea Dos', active: true }] }));
     if (url.endsWith('/sla-policies')) {
       const next = policiesOutcome.shift();
       return Promise.resolve().then(() => (next === undefined ? POLICIES : next()));
@@ -162,10 +163,35 @@ describe('the page of a company', () => {
     const wrapper = mountPage();
     await flushPromises();
     const rows = wrapper.findAll('tbody tr');
-    expect(rows[0]?.get('[data-part="customer"]').text()).toBe('Jane Customer');
+    expect(rows[0]?.get('[data-part="contact"]').text()).toBe('Jane Customer');
     expect(rows[0]?.get('[data-part="product"]').text()).toBe('Producto Uno');
     expect(rows[1]?.get('[data-part="product"]').text()).toBe('Producto Dos');
     expect(wrapper.get('tbody').text()).not.toContain('Acme');
+    expect(wrapper.find('tbody [data-part="company"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the tickets in the table of the inbox, named from the directory of each ticket\'s own product', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1'), { ...item('tk2', 'DOS-1'), productId: 'p2', statusId: 's-dos', statusCategory: 'OPEN', assigneeId: 'a9' }], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    const table = wrapper.get('table.inbox');
+    expect(table.attributes('aria-label')).toBe(es.companies.history.title);
+    const rows = table.findAll('tbody tr');
+    expect(rows[0]?.get('.row__seal [data-part="status"]').text()).toBe('Nuevo');
+    expect(rows[0]?.get('[data-part="assignee"]').text()).toBe(es.inbox.row.unassigned);
+    expect(rows[1]?.get('.row__seal [data-part="status"]').text()).toBe('En curso');
+    expect(rows[1]?.get('[data-part="assignee"]').text()).toBe('Bea Dos');
+    expect(calls.filter((call) => call.url.endsWith('/directory')).map((call) => call.url).sort()).toEqual(['/api/products/p/directory', '/api/products/p2/directory']);
+    expect(table.find('thead button').exists()).toBe(false); // the history has one order: nothing to toggle
+    wrapper.unmount();
+  });
+
+  it('names the status of a ticket by its category while the directory of its product is not there', async () => {
+    listOutcome = [() => ({ items: [{ ...item('tk3', 'TRE-1'), productId: 'p3', statusId: 's-tres', statusCategory: 'ON_HOLD' }], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('.row__seal [data-part="status"]').text()).toBe(es.tickets.category.ON_HOLD);
     wrapper.unmount();
   });
 

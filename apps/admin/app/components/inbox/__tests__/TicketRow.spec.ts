@@ -195,3 +195,21 @@ describe('a row of the inbox', () => {
     expect(row({ sla: { firstResponse: met, resolution: stopped } }).find('[data-part="sla-badge"]').exists()).toBe(false);
   });
 });
+
+describe('a row of the inbox outside the inbox', () => {
+  it('names a status the directory does not know by its category, when the screen asks for it', () => {
+    const wrapper = row({ statusId: 'elsewhere', statusCategory: 'OPEN' }, { statusFallback: 'category' });
+    expect(wrapper.get('.row__seal [data-part="status"]').text()).toBe('Abierto');
+  });
+
+  it('says its product when given one, and has no product cell otherwise', () => {
+    expect(row({}, { productName: 'Producto Uno' }).get('[data-part="product"]').text()).toBe('Producto Uno');
+    expect(row().find('[data-part="product"]').exists()).toBe(false);
+  });
+
+  it('has no client cell when the screen is about one customer', () => {
+    const wrapper = row({}, { hideClient: true });
+    expect(wrapper.find('.row__client').exists()).toBe(false);
+    expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
+  });
+});

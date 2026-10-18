@@ -73,9 +73,14 @@ test.describe('the contacts directory', () => {
       await row(page, name).getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
       await expect(page.locator('[data-part="details"] [data-part="email"]')).toHaveText(email);
-      await expect(row(page, ticket.number)).toContainText('Exportar obras');
+      const history = page.getByRole('table', { name: message('contacts.history.title') });
+      await expect(history.getByRole('row').filter({ hasText: ticket.number })).toContainText('Exportar obras');
+      await expect(page.getByRole('tablist')).toHaveCount(0); // the page of a contact is its header and its tickets
       await row(page, ticket.number).getByRole('link', { name: ticket.number }).click();
       await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(ticket.number);
+      await expect(page).toHaveURL(/\/inbox\/[^?]+\?customer=/); // the other tickets of the contact beside it
+      await page.goBack();
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     });
 
     const detail = page.getByRole('region', { name: message('tickets.detail.label') });

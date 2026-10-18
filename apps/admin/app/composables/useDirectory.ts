@@ -1,8 +1,6 @@
 import { computed } from 'vue';
-import { createLookup } from '../utils/directory';
+import { EMPTY_DIRECTORY as EMPTY, createLookup } from '../utils/directory';
 import type { Directory } from '../utils/directory';
-
-const EMPTY: Directory = { defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents: [], companies: [] };
 
 /**
  * The names behind the ids of the product in use (statuses, topics, teams, agents, companies), loaded once per product and shared by every screen through the key.

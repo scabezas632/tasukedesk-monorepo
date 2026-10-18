@@ -12,6 +12,9 @@ export interface Directory {
   readonly companies: readonly Company[];
 }
 
+/** A directory with nothing in it: every id reads as unknown. */
+export const EMPTY_DIRECTORY: Directory = { defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents: [], companies: [] };
+
 type MaybeId = string | null | undefined;
 
 /** What a cell shows for an id nobody can name. */

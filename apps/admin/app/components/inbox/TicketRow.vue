@@ -5,6 +5,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { formatDate, formatShortDate } from '../../utils/format';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { restoreDeadline } from '../../utils/triage';
+import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
@@ -14,13 +15,18 @@ import SlaBadge from '../sla/SlaBadge.vue';
 /**
  * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
  * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
- * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
+ * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads; `hideClient` leaves the whole cell out on a page about one customer. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
+ * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
+ * category, which means the same in every product, instead of a dash.
  */
-const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
+const props = withDefaults(
+  defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean; hideClient?: boolean; productName?: string; statusFallback?: 'dash' | 'category' }>(),
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash' },
+);
 const { t, locale } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
-const statusName = computed(() => status.value?.name ?? '—');
+const statusName = computed(() => status.value?.name ?? (props.statusFallback === 'category' ? categoryText.value : UNKNOWN));
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
 const showCompany = computed(() => company.value !== undefined && !props.hideCompany);
@@ -77,7 +83,11 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         data-part="excerpt"
       >{{ item.excerpt }}</span>
     </td>
-    <td class="row__client" role="cell">
+    <td
+      v-if="!hideClient"
+      class="row__client"
+      role="cell"
+    >
       <div class="row__client-line">
         <span
           v-if="showCompany"
@@ -120,6 +130,16 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         :name="statusName"
         :title="categoryText"
       />
+    </td>
+    <td
+      v-if="productName !== undefined"
+      class="row__product"
+      role="cell"
+    >
+      <span
+        data-part="product"
+        :title="productName"
+      >{{ productName }}</span>
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
@@ -257,6 +277,7 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
   content: '\00a0·\00a0';
 }
 
+.row__product span,
 .row__assignee span {
   display: block;
   overflow: hidden;
@@ -271,6 +292,7 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
   color: var(--color-ink-muted);
 }
 
+.row__product,
 .row__assignee {
   color: var(--color-ink-muted);
 }

@@ -785,13 +785,8 @@
     },
     "history": {
       "title": "Tickets del contacto",
-      "table": "Tickets del contacto",
       "columns": {
-        "ticket": "Ticket",
-        "subject": "Asunto",
-        "status": "Estado",
-        "product": "Producto",
-        "updated": "Última actividad"
+        "product": "Producto"
       },
       "empty": {
         "title": "No hay tickets que puedas ver",

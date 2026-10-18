@@ -2,8 +2,9 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { PropType } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TicketListItem } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import InboxTable from '../InboxTable.vue';
 
@@ -35,7 +36,7 @@ const NuxtLink = defineComponent({
 });
 const table = (props: Record<string, unknown> = {}) =>
   mount(InboxTable, {
-    props: { items: [item('a', 'IBU-1'), item('b', 'IBU-2')], lookup, now: NOW, selectedId: undefined, view: 'inbox', sort: 'newest', query: {}, ...props },
+    props: { items: [item('a', 'IBU-1'), item('b', 'IBU-2')], lookup, now: NOW, selectedId: undefined, sort: 'newest', ticketLink: (ticket: TicketListItem) => ({ path: `/inbox/${ticket.id}`, query: {} }), ...props },
     global: { stubs: { NuxtLink } },
     attachTo: document.body,
   });
@@ -82,9 +83,61 @@ describe('the table of the inbox', () => {
     wrapper.unmount();
   });
 
-  it('links each row to its ticket in the same view, keeping the filters of the address', () => {
-    const wrapper = table({ view: 'mine', query: { priority: 'URGENT' } });
+  it('links each row where the screen says: the link of a ticket is built by whoever shows the table', () => {
+    const ticketLink = vi.fn((ticket: TicketListItem) => ({ path: `/mine/${ticket.id}`, query: { priority: 'URGENT' } }));
+    const wrapper = table({ ticketLink });
     expect(wrapper.findAll('tbody a').map((a) => a.attributes('href'))).toEqual(['/mine/a?priority=URGENT', '/mine/b?priority=URGENT']);
+    expect(ticketLink.mock.calls.map(([ticket]) => ticket.id)).toEqual(['a', 'b']);
+    wrapper.unmount();
+  });
+});
+
+/** Outside the inbox (the page of a company, of a contact) the same table shows tickets of every product of the viewer, in an order nobody toggles. */
+describe('the table of the inbox outside the inbox', () => {
+  const products = [{ id: 'p', name: 'Producto Uno' }];
+
+  it('takes the name the screen gives it', () => {
+    const wrapper = table({ label: 'Tickets de la empresa' });
+    expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets de la empresa');
+    wrapper.unmount();
+  });
+
+  it('offers no sort when the screen has no order to toggle', () => {
+    const wrapper = table({ sort: undefined });
+    expect(wrapper.find('thead button').exists()).toBe(false);
+    expect(wrapper.get('thead th').text()).toBe(es.inbox.table.priority);
+    expect(wrapper.get('thead th').attributes('aria-sort')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('says the product of each ticket when given the products, a dash for one the viewer cannot name', () => {
+    const wrapper = table({ products, items: [item('a', 'IBU-1'), { ...item('b', 'ZZZ-1'), productId: 'unknown' }] });
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain(es.contacts.history.columns.product);
+    expect(wrapper.findAll('tbody [data-part="product"]').map((cell) => cell.text())).toEqual(['Producto Uno', '—']);
+    wrapper.unmount();
+    expect(table().find('[data-part="product"]').exists()).toBe(false);
+  });
+
+  it('leaves the client out on a screen that is about one customer', () => {
+    const wrapper = table({ hideClient: true });
+    expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain(es.inbox.table.client);
+    expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('names each ticket from the directory of its own product when given one per product', () => {
+    const other = createLookup({ defaultNewStatusId: 's9', statuses: [{ id: 's9', name: 'En curso', category: 'OPEN', archived: false, syncRole: null }], topics: [], teams: [], agents: [{ id: 'a9', displayName: 'Bea Otra', active: true }], companies: [] });
+    const wrapper = table({ lookups: new Map([['p2', other]]), items: [item('a', 'IBU-1'), { ...item('b', 'DOS-1'), productId: 'p2', statusId: 's9', statusCategory: 'OPEN', assigneeId: 'a9' }] });
+    const rows = wrapper.findAll('tbody tr');
+    expect(rows[0]?.get('.row__seal [data-part="status"]').text()).toBe('Nuevo');
+    expect(rows[1]?.get('.row__seal [data-part="status"]').text()).toBe('En curso');
+    expect(rows[1]?.get('[data-part="assignee"]').text()).toBe('Bea Otra');
+    wrapper.unmount();
+  });
+
+  it('names a status no directory knows yet by its category when asked to', () => {
+    const wrapper = table({ statusFallback: 'category', items: [{ ...item('a', 'IBU-1'), statusId: 'elsewhere', statusCategory: 'OPEN' }] });
+    expect(wrapper.get('tbody .row__seal [data-part="status"]').text()).toBe(es.tickets.category.OPEN);
     wrapper.unmount();
   });
 });

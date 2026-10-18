@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { TicketList, TicketListItem, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
+import type { RouteLocationRaw } from 'vue-router';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
@@ -164,6 +165,8 @@ async function go(direction: 'next' | 'previous'): Promise<void> {
   await router.replace({ path: `/${view.value}/${target}`, query: route.query });
 }
 
+/** A row opens its ticket in the same view and keeps the filters of the address. One function for every render: the table reads the view and the address when it draws. */
+const rowLink = (item: TicketListItem): RouteLocationRaw => ({ path: `/${view.value ?? 'inbox'}/${item.id}`, query: route.query });
 const closeTicket = (): Promise<unknown> => router.push({ path: `/${view.value ?? 'inbox'}`, query: route.query });
 
 function focusRow(id: string): void {
@@ -391,9 +394,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :lookup="lookup"
             :now="now"
             :selected-id="activeId"
-            :view="view"
+            :ticket-link="rowLink"
             :sort="filters.sort"
-            :query="route.query"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

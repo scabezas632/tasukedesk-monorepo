@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive, ref, watch } from 'vue';
-import type { Ref } from 'vue';
+import { defineComponent, h, reactive, ref, watch } from 'vue';
+import type { PropType, Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import ContactPage from '../contacts/[contactId].vue';
 
@@ -36,6 +36,8 @@ const item = (id: string, number: string) => ({
   source: 'API',
 });
 
+const DIRECTORY = { defaultNewStatusId: 's-new', statuses: [{ id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [] };
+
 type Agent = { platformAdmin: boolean; memberships: unknown[] } | undefined;
 let route: { params: Record<string, string>; path: string; query: Record<string, string> };
 let agent: Ref<Agent>;
@@ -51,6 +53,7 @@ beforeEach(() => {
   listOutcome = [];
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
+    if (url.endsWith('/directory')) return Promise.resolve(DIRECTORY);
     const queue = url === '/api/tickets' ? listOutcome : contactOutcome;
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : jane) : next()));
@@ -60,6 +63,7 @@ beforeEach(() => {
     useHead: () => undefined,
     useRoute: () => route,
     useApi: () => api,
+    useNow: () => ref(Date.parse('2026-10-08T12:00:00.000Z')),
     useWorkspace: () => ({
       me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
       agent,
@@ -87,7 +91,11 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path"><slot /></a>' };
-const mountPage = () => mount(ContactPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
+const QueryLink = defineComponent({
+  props: { to: { type: [String, Object] as PropType<string | { path: string; query?: Record<string, string> }>, required: true } },
+  setup: (props, { slots }) => () => h('a', { href: typeof props.to === 'string' ? props.to : `${props.to.path}${props.to.query === undefined ? '' : `?${new URLSearchParams(props.to.query).toString()}`}` }, slots.default?.()),
+});
+const mountPage = (options: { withQuery?: boolean } = {}) => mount(ContactPage, { attachTo: document.body, global: { stubs: { NuxtLink: options.withQuery === true ? QueryLink : NuxtLink } } });
 const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
 
 describe('the page of a contact', () => {
@@ -211,6 +219,28 @@ describe('the page of a contact', () => {
     await flushPromises();
     expect(calls).toEqual([]);
     expect(wrapper.text()).toContain(es.config.forbiddenMember.title);
+    wrapper.unmount();
+  });
+
+  it('shows the tickets in the table of the inbox, without the client (the page is about them), each with its product', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    const table = wrapper.get('table.inbox');
+    expect(table.attributes('aria-label')).toBe(es.contacts.history.title);
+    expect(table.find('[data-part="contact"]').exists()).toBe(false);
+    expect(table.findAll('thead th').map((th) => th.text())).not.toContain(es.inbox.table.client);
+    expect(table.get('[data-part="product"]').text()).toBe('Producto Uno');
+    expect(table.get('.row__seal [data-part="status"]').text()).toBe('Nuevo');
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens a ticket in the inbox with the other tickets of the contact beside it', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage({ withQuery: true });
+    await flushPromises();
+    expect(wrapper.get('tbody a').attributes('href')).toBe(`/inbox/tk1?customer=${CONTACT}`);
     wrapper.unmount();
   });
 });
