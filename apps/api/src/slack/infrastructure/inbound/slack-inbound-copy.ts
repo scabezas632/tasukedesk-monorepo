@@ -88,7 +88,9 @@ const ES = {
     ESCALATION_ACTION_NOT_ALLOWED: 'No puedes hacer eso con esta derivación.',
     INVALID_ESCALATION_TRANSITION: 'La derivación ya no está en un estado que lo permita.',
     REDIRECT_LIMIT_REACHED: 'Esta derivación ya se redirigió el máximo de veces: solo puede resolverse o devolverse.',
-    ESCALATION_LIMIT_REACHED: 'La derivación alcanzó su límite de preguntas o notas.',
+    ESCALATION_LIMIT_REACHED: 'La derivación alcanzó su límite de preguntas, notas o tickets.',
+    TICKET_NOT_LINKABLE: 'Este ticket no se puede vincular a la derivación (otro producto, resuelto, cerrado, descartado o en triage).',
+    TICKET_NOT_UNLINKABLE: 'El ticket con el que se creó la derivación no se puede desvincular.',
     CONCURRENT_MODIFICATION: 'Alguien cambió esto al mismo tiempo. Inténtalo de nuevo.',
   } as Readonly<Record<string, string>>,
 };
@@ -174,7 +176,9 @@ const EN: typeof ES = {
     ESCALATION_ACTION_NOT_ALLOWED: 'You cannot do that with this escalation.',
     INVALID_ESCALATION_TRANSITION: 'The escalation is no longer in a state that allows it.',
     REDIRECT_LIMIT_REACHED: 'This escalation was redirected the maximum number of times: it can only be resolved or returned.',
-    ESCALATION_LIMIT_REACHED: 'The escalation reached its limit of questions or notes.',
+    ESCALATION_LIMIT_REACHED: 'The escalation reached its limit of questions, notes or tickets.',
+    TICKET_NOT_LINKABLE: 'This ticket cannot be linked to the escalation (other product, solved, closed, discarded or in triage).',
+    TICKET_NOT_UNLINKABLE: 'The ticket the escalation was created with cannot be unlinked.',
     CONCURRENT_MODIFICATION: 'Someone changed this at the same time. Try again.',
   },
 };
