@@ -1,0 +1,84 @@
+import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
+import { isPermanentWriteError } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { safeErrorCode } from '../../../shared/infrastructure/safe-error-code.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { TicketActivityPageCriteria, TicketActivityStore } from '../../application/ports/ticket-activity.store.js';
+import { escalationOf } from '../../application/ticket-activity.js';
+import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../application/ticket-activity.js';
+import type { TicketActivityDoc } from './ticket-activity.schema.js';
+
+/** Every value of a filter is an id; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
+const binaryOf = (value: string) => {
+  const id = canonicalUuid(value);
+  return id === undefined ? undefined : toBinary(id);
+};
+
+const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
+  ticketId: fromBinary(doc.ticketId),
+  eventId: fromBinary(doc.eventId),
+  occurredAt: doc.occurredAt,
+  actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null }, // written from a TicketActivityActor
+  fact: { type: doc.type, ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
+});
+
+/** The fields of a fact but its type, as the document keeps them: every one is an id, a code or `null`. */
+const factsOf = (fact: TicketActivityFact): Record<string, string | null> => Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type'));
+
+/**
+ * `ticket_activity` in MongoDB, always through the tenant chokepoint (ADR-0030). Appends join the ambient transaction (the inbox's of the projection), so a line
+ * and the inbox row of its event commit together. The page goes through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`, and the keyset
+ * needs it on `eventId`.
+ */
+export class MongoTicketActivityStore implements TicketActivityStore {
+  constructor(private readonly lines: TenantScopedCollection<TicketActivityDoc>) {}
+
+  /**
+   * An upsert on (ticket, event) per line: a redelivered event matches and inserts nothing, and the unique index makes a concurrent duplicate fail (then the
+   * retry matches). A write the server will reject on every attempt becomes a `PermanentHandlerError`, so the dispatcher fails the event at once instead of
+   * retrying a poison event up to its limit.
+   */
+  async append(entries: readonly TicketActivityEntry[]): Promise<void> {
+    try {
+      for (const entry of entries) {
+        const escalationId = escalationOf(entry.fact);
+        await this.lines.updateOne(
+          { ticketId: toBinary(entry.ticketId), eventId: toBinary(entry.eventId) },
+          {
+            $setOnInsert: {
+              type: entry.fact.type,
+              occurredAt: entry.occurredAt,
+              actor: { type: entry.actor.type, id: entry.actor.id },
+              escalationId: escalationId === null ? null : toBinary(escalationId),
+              facts: factsOf(entry.fact),
+            },
+          },
+          { upsert: true },
+        );
+      }
+    } catch (error) {
+      if (!isPermanentWriteError(error)) throw error;
+      throw new PermanentHandlerError('The ticket activity line was rejected by storage', safeErrorCode(error), { cause: error });
+    }
+  }
+
+  async page(criteria: TicketActivityPageCriteria): Promise<readonly TicketActivityEntry[]> {
+    const ticketId = binaryOf(criteria.ticketId);
+    const after = criteria.after === undefined ? undefined : binaryOf(criteria.after.eventId);
+    if (ticketId === undefined || (criteria.after !== undefined && after === undefined)) return [];
+    // ADR-0067 §4: the visibility is part of the filter, never applied after reading a page.
+    const readable = [null, ...criteria.escalationIds.flatMap((id) => binaryOf(id) ?? [])];
+    const older = criteria.after === undefined || after === undefined ? [] : [{ $or: [{ occurredAt: { $lt: criteria.after.occurredAt } }, { occurredAt: criteria.after.occurredAt, eventId: { $lt: after } }] }];
+    const docs = await this.lines.driver.find({ ticketId, $and: [{ escalationId: { $in: readable } }, ...older] }, { sort: { occurredAt: -1, eventId: -1 }, limit: criteria.limit });
+    return docs.map(toDomain);
+  }
+
+  async escalationIdsOf(ticketId: string): Promise<readonly string[]> {
+    const id = binaryOf(ticketId);
+    if (id === undefined) return [];
+    // A ticket's history names a handful of escalations: its lines that name one are read by the ticket's index, projecting the escalation only.
+    const docs = await this.lines.driver.find({ ticketId: id, escalationId: { $ne: null } }, { projection: { escalationId: 1 } });
+    return [...new Set(docs.flatMap((doc) => (doc.escalationId === null ? [] : [fromBinary(doc.escalationId)])))];
+  }
+}

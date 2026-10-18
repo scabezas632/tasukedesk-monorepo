@@ -1,0 +1,154 @@
+import { escalationsEventSchemas, ticketingEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { InMemoryTicketActivity } from '../../../../../test/in-memory/in-memory-ticket-activity.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import type { ActorSummary } from '../../../../shared/kernel/actor-ref.js';
+import type { TicketActivityEntry } from '../../../application/ticket-activity.js';
+import { TicketActivityHandler } from '../ticket-activity.handler.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000c2';
+const THIRD_TICKET = '00000000-0000-7000-8000-0000000000c3';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+const AGENT = '00000000-0000-7000-8000-0000000000e1';
+const OTHER_AGENT = '00000000-0000-7000-8000-0000000000e2';
+const CONTACT = '00000000-0000-7000-8000-0000000000e3';
+const STATUS = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_STATUS = '00000000-0000-7000-8000-0000000000b2';
+const TEAM = '00000000-0000-7000-8000-0000000000b3';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b4';
+const TOPIC = '00000000-0000-7000-8000-0000000000b5';
+const COMPANY = '00000000-0000-7000-8000-0000000000b6';
+const ESCALATION = '00000000-0000-7000-8000-0000000000f2';
+const REQUEST = '00000000-0000-7000-8000-0000000000f3';
+const EVENT = '00000000-0000-7000-8000-0000000000f1';
+const AT = new Date('2026-10-18T16:40:00.000Z');
+const BY_AGENT: ActorSummary = { type: 'AGENT', id: AGENT };
+
+const envelope = (type: string, payload: Record<string, unknown>, actor: ActorSummary = BY_AGENT): EventEnvelope => ({
+  id: EVENT,
+  type,
+  schemaVersion: 1,
+  occurredAt: AT,
+  aggregateType: type.startsWith('escalations.') ? 'Escalation' : 'Ticket',
+  aggregateId: TICKET,
+  aggregateVersion: 3,
+  tenantId: TEST_TENANT_ID,
+  productId: PRODUCT,
+  actor,
+  correlationId: 'corr-1',
+  causationId: 'cause-1',
+  payload,
+});
+
+const project = async (event: EventEnvelope): Promise<readonly TicketActivityEntry[]> => {
+  const store = new InMemoryTicketActivity();
+  await new TicketActivityHandler(store).handle(event);
+  return store.entries;
+};
+const line = (fact: TicketActivityEntry['fact'], ticketId = TICKET, actor: TicketActivityEntry['actor'] = BY_AGENT): TicketActivityEntry => ({ ticketId, eventId: EVENT, occurredAt: AT, actor, fact });
+const leg = { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 };
+
+describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
+  it('consumes under the stable name "ticket-activity"', () => {
+    expect(new TicketActivityHandler(new InMemoryTicketActivity()).consumer).toBe('ticket-activity');
+  });
+
+  it.each<[string, Record<string, unknown>, TicketActivityEntry['fact']]>([
+    ['ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'NEW', toCategory: 'OPEN' }],
+    ['ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'SOLVED', toCategory: 'OPEN' }],
+    ['ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: OTHER_AGENT }, { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: OTHER_AGENT }],
+    ['ticketing.ticket-unassigned', { ticketId: TICKET, productId: PRODUCT, from: OTHER_AGENT }, { type: 'TICKET_UNASSIGNED', fromAgentId: OTHER_AGENT }],
+    ['ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }, { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' }],
+    ['ticketing.ticket-subject-changed', { ticketId: TICKET, productId: PRODUCT }, { type: 'SUBJECT_CHANGED' }],
+    ['ticketing.ticket-company-changed', { ticketId: TICKET, productId: PRODUCT, from: COMPANY, to: null }, { type: 'COMPANY_CHANGED', fromCompanyId: COMPANY, toCompanyId: null }],
+    ['ticketing.ticket-topic-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC }, { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: TOPIC }],
+    ['ticketing.ticket-discarded', { ticketId: TICKET, productId: null, reason: 'NOT_SUPPORT', previousStatusId: null }, { type: 'TICKET_DISCARDED', reason: 'NOT_SUPPORT', previousStatusId: null }],
+    ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_RESTORED', statusId: STATUS }],
+    ['ticketing.ticket-triaged', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_TRIAGED', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS }],
+    ['ticketing.acknowledgement-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ACKNOWLEDGEMENT_SENT' }],
+    ['ticketing.escalation-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ESCALATION_NOTICE_SENT' }],
+    ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }],
+    ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, { type: 'SLA_BREACHED', clock: 'RESOLUTION' }],
+    ['ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'MAILBOX_FULL' }, { type: 'REPLY_BOUNCED', messageId: MESSAGE, reason: 'MAILBOX_FULL' }],
+  ])('writes %s as one line of its ticket', async (type, payload, fact) => {
+    expect(await project(envelope(type, payload))).toEqual([line(fact)]);
+  });
+
+  it('writes a ticket opened by a request of its own, with its channel and contact by id', async () => {
+    const opened = { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'EMAIL', contactId: CONTACT, topicId: null, messageId: MESSAGE, originKind: null, originTicketId: null, originMessageId: null };
+    const actor: ActorSummary = { type: 'CONTACT', id: CONTACT };
+    expect(await project(envelope('ticketing.ticket-opened', opened, actor))).toEqual([line({ type: 'TICKET_OPENED', source: 'EMAIL', contactId: CONTACT, originKind: null, originTicketId: null }, TICKET, actor)]);
+    // An event written before ADR-0035 has no origin keys at all.
+    const older = Object.fromEntries(Object.entries(opened).filter(([key]) => !key.startsWith('origin')));
+    expect((await project(envelope('ticketing.ticket-opened', older, actor)))[0]?.fact).toMatchObject({ originKind: null, originTicketId: null });
+  });
+
+  it('writes a split on both tickets: the new one names where it came from, the original the ticket it gave (ADR-0035)', async () => {
+    const split = { ticketId: OTHER_TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'EMAIL', contactId: CONTACT, topicId: null, messageId: MESSAGE, originKind: 'SPLIT', originTicketId: TICKET, originMessageId: MESSAGE };
+    expect(await project(envelope('ticketing.ticket-opened', split))).toEqual([
+      line({ type: 'TICKET_OPENED', source: 'EMAIL', contactId: CONTACT, originKind: 'SPLIT', originTicketId: TICKET }, OTHER_TICKET),
+      line({ type: 'TICKET_SPLIT', newTicketId: OTHER_TICKET, messageId: MESSAGE }, TICKET),
+    ]);
+  });
+
+  it('writes a follow-up on the new ticket only', async () => {
+    const followUp = { ticketId: OTHER_TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'WEB', contactId: CONTACT, topicId: null, messageId: MESSAGE, originKind: 'FOLLOW_UP', originTicketId: TICKET, originMessageId: null };
+    expect((await project(envelope('ticketing.ticket-opened', followUp))).map((entry) => [entry.ticketId, entry.fact.type])).toEqual([[OTHER_TICKET, 'TICKET_OPENED']]);
+  });
+
+  it.each<[string, Record<string, unknown>, TicketActivityEntry['fact']]>([
+    ['escalations.escalation-opened', { ...leg, ownerTeamId: OTHER_TEAM }, { type: 'ESCALATION_OPENED', escalationId: ESCALATION, teamId: TEAM }],
+    ['escalations.escalation-taken', { ...leg, agentId: OTHER_AGENT }, { type: 'ESCALATION_TAKEN', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT }],
+    ['escalations.information-requested', { ...leg, ownerTeamId: OTHER_TEAM, requestId: REQUEST }, { type: 'ESCALATION_INFORMATION_REQUESTED', escalationId: ESCALATION, teamId: TEAM, requestId: REQUEST }],
+    ['escalations.information-provided', { ...leg, requestId: REQUEST }, { type: 'ESCALATION_INFORMATION_PROVIDED', escalationId: ESCALATION, teamId: TEAM, requestId: REQUEST }],
+    ['escalations.escalation-redirected', { ...leg, fromTeamId: OTHER_TEAM, redirectCount: 1 }, { type: 'ESCALATION_REDIRECTED', escalationId: ESCALATION, teamId: TEAM, fromTeamId: OTHER_TEAM }],
+    ['escalations.escalation-resolved', leg, { type: 'ESCALATION_RESOLVED', escalationId: ESCALATION, teamId: TEAM }],
+    ['escalations.escalation-returned', leg, { type: 'ESCALATION_RETURNED', escalationId: ESCALATION, teamId: TEAM }],
+  ])('fans %s out to every ticket linked when it happened', async (type, payload, fact) => {
+    const entries = await project(envelope(type, { ...payload, ticketIds: [TICKET, OTHER_TICKET, THIRD_TICKET] }));
+    expect(entries).toEqual([line(fact, TICKET), line(fact, OTHER_TICKET), line(fact, THIRD_TICKET)]);
+  });
+
+  it.each([
+    ['escalations.ticket-linked', 'TICKET_LINKED'],
+    ['escalations.ticket-unlinked', 'TICKET_UNLINKED'],
+  ] as const)('writes %s on its own ticket only', async (type, factType) => {
+    const entries = await project(envelope(type, { escalationId: ESCALATION, productId: PRODUCT, ticketId: OTHER_TICKET, windowKey: ESCALATION, teamId: TEAM }));
+    expect(entries).toEqual([line({ type: factType, escalationId: ESCALATION, teamId: TEAM }, OTHER_TICKET)]);
+  });
+
+  it('names the system without an id, and keeps the id of any other actor', async () => {
+    const breached = (actor: ActorSummary) => project(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, actor));
+    expect((await breached({ type: 'SYSTEM', id: 'sla-notices' }))[0]?.actor).toEqual({ type: 'SYSTEM', id: null });
+    expect((await breached({ type: 'SERVICE', id: OTHER_AGENT }))[0]?.actor).toEqual({ type: 'SERVICE', id: OTHER_AGENT });
+  });
+
+  it('is idempotent on its own: the same event twice leaves one line per ticket', async () => {
+    const store = new InMemoryTicketActivity();
+    const handler = new TicketActivityHandler(store);
+    const event = envelope('escalations.escalation-resolved', { ...leg, ticketIds: [TICKET, OTHER_TICKET] });
+    await handler.handle(event);
+    await handler.handle(event);
+    expect(store.entries).toHaveLength(2);
+  });
+
+  it('listens to the facts of the history and to nothing else: never messages, notes, reply deliveries or technical events (ADR-0067 §3)', () => {
+    const types = new TicketActivityHandler(new InMemoryTicketActivity()).eventTypes;
+    const known = [...Object.keys(ticketingEventSchemas), ...Object.keys(escalationsEventSchemas)];
+    expect(types.every((type) => known.includes(type))).toBe(true);
+    for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added', 'escalations.escalation-released']) {
+      expect(types).not.toContain(excluded);
+    }
+    expect(types).toHaveLength(26);
+  });
+
+  it('fails an event that breaks its contract for good, without echoing it', async () => {
+    const error = await project(envelope('ticketing.ticket-assigned', { ticketId: TICKET, to: 'jane@acme.test' })).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PermanentHandlerError);
+    expect((error as Error).message).not.toContain('jane');
+  });
+});

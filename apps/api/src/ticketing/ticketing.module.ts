@@ -152,7 +152,12 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY } from './ticketing.tokens.js';
+import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE } from './ticketing.tokens.js';
+import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
+import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
+import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
+import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
+import type { TicketActivityStore } from './application/ports/ticket-activity.store.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -177,6 +182,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
     @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
@@ -200,6 +206,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.
     this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
+    // ADR-0067 §6: the history of each ticket, projected from the outbox.
+    this.events.register(new TicketActivityHandler(this.activity));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -233,6 +241,13 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
   providers: [
+    // The history of each ticket (ADR-0067 §6).
+    { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },
+    {
+      provide: TICKET_ACTIVITY_STORE,
+      useFactory: (model: Model<TicketActivityDoc>, tenants: TenantContext) => new MongoTicketActivityStore(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_ACTIVITY_MODEL, TENANT_CONTEXT],
+    },
     // Attachments (ADR-0049, P10).
     { provide: ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<AttachmentDoc>('Attachment', AttachmentSchema), inject: [TENANT_MODELS] },
     {

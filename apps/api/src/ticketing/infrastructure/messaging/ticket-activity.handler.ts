@@ -1,0 +1,179 @@
+import { escalationsEventSchemas, ticketingEventSchemas } from '@tasuke/contracts';
+import type { z } from 'zod';
+import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
+import type { EventHandler } from '../../../shared/application/event-handler.js';
+import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { TicketActivityStore } from '../../application/ports/ticket-activity.store.js';
+import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../application/ticket-activity.js';
+
+const schemas = { ...ticketingEventSchemas, ...escalationsEventSchemas };
+type EventType = keyof typeof schemas;
+type Payload<T extends EventType> = z.infer<(typeof schemas)[T]>;
+
+/** The steps of an escalation the history tells (ADR-0067 §3), each fanned out to every ticket linked to the escalation when it happened (§6). */
+const ESCALATION_STEPS = {
+  'escalations.escalation-opened': 'ESCALATION_OPENED',
+  'escalations.escalation-taken': 'ESCALATION_TAKEN',
+  'escalations.information-requested': 'ESCALATION_INFORMATION_REQUESTED',
+  'escalations.information-provided': 'ESCALATION_INFORMATION_PROVIDED',
+  'escalations.escalation-redirected': 'ESCALATION_REDIRECTED',
+  'escalations.escalation-resolved': 'ESCALATION_RESOLVED',
+  'escalations.escalation-returned': 'ESCALATION_RETURNED',
+} as const;
+type EscalationStep = keyof typeof ESCALATION_STEPS;
+
+/**
+ * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, and the system's notices,
+ * SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery, the release of a leg nor any technical event.
+ */
+const TICKET_ACTIVITY_EVENT_TYPES = [
+  'ticketing.ticket-opened',
+  'ticketing.ticket-status-changed',
+  'ticketing.ticket-reopened',
+  'ticketing.ticket-assigned',
+  'ticketing.ticket-unassigned',
+  'ticketing.ticket-priority-changed',
+  'ticketing.ticket-subject-changed',
+  'ticketing.ticket-company-changed',
+  'ticketing.ticket-topic-changed',
+  'ticketing.ticket-discarded',
+  'ticketing.ticket-restored',
+  'ticketing.ticket-triaged',
+  'ticketing.acknowledgement-sent',
+  'ticketing.escalation-notice-sent',
+  'ticketing.sla-at-risk',
+  'ticketing.sla-breached',
+  'ticketing.reply-bounced',
+  ...(Object.keys(ESCALATION_STEPS) as EscalationStep[]),
+  'escalations.ticket-linked',
+  'escalations.ticket-unlinked',
+] as const satisfies readonly EventType[];
+type ActivityEventType = (typeof TICKET_ACTIVITY_EVENT_TYPES)[number];
+
+const parse = <T extends EventType>(type: T, payload: unknown): Payload<T> => {
+  const parsed = (schemas[type] as z.ZodType).safeParse(payload);
+  if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+  return parsed.data as Payload<T>;
+};
+
+/** The system has no id of its own (its `id` is a reason); every other actor is named by its id. */
+const actorOf = (event: EventEnvelope): TicketActivityActor => (event.actor.type === 'SYSTEM' ? { type: 'SYSTEM', id: null } : { type: event.actor.type, id: canonicalUuid(event.actor.id) ?? null });
+
+/** The facts an event writes, each with the ticket whose history it joins. */
+function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<readonly [string, TicketActivityFact]> {
+  switch (type) {
+    case 'ticketing.ticket-opened': {
+      const opened = parse(type, payload);
+      const originKind = opened.originKind ?? null;
+      const originTicketId = opened.originTicketId ?? null;
+      const born: [string, TicketActivityFact] = [opened.ticketId, { type: 'TICKET_OPENED', source: opened.source, contactId: opened.contactId, originKind, originTicketId }];
+      // ADR-0067 §6: a split writes in both tickets; the original names the ticket its message became.
+      const originMessageId = opened.originMessageId ?? null;
+      if (originKind !== 'SPLIT' || originTicketId === null || originMessageId === null) return [born];
+      return [born, [originTicketId, { type: 'TICKET_SPLIT', newTicketId: opened.ticketId, messageId: originMessageId }]];
+    }
+    case 'ticketing.ticket-status-changed':
+    case 'ticketing.ticket-reopened': {
+      const moved = parse(type, payload);
+      return [[moved.ticketId, { type: 'STATUS_CHANGED', fromStatusId: moved.fromStatusId, toStatusId: moved.toStatusId, fromCategory: moved.from, toCategory: moved.to }]];
+    }
+    case 'ticketing.ticket-assigned': {
+      const assigned = parse(type, payload);
+      return [[assigned.ticketId, { type: 'TICKET_ASSIGNED', fromAgentId: assigned.from, toAgentId: assigned.to }]];
+    }
+    case 'ticketing.ticket-unassigned': {
+      const unassigned = parse(type, payload);
+      return [[unassigned.ticketId, { type: 'TICKET_UNASSIGNED', fromAgentId: unassigned.from }]];
+    }
+    case 'ticketing.ticket-priority-changed': {
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'PRIORITY_CHANGED', from: changed.from, to: changed.to }]];
+    }
+    case 'ticketing.ticket-subject-changed':
+      return [[parse(type, payload).ticketId, { type: 'SUBJECT_CHANGED' }]];
+    case 'ticketing.ticket-company-changed': {
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'COMPANY_CHANGED', fromCompanyId: changed.from, toCompanyId: changed.to }]];
+    }
+    case 'ticketing.ticket-topic-changed': {
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'TOPIC_CHANGED', fromTopicId: changed.from, toTopicId: changed.to }]];
+    }
+    case 'ticketing.ticket-discarded': {
+      const discarded = parse(type, payload);
+      return [[discarded.ticketId, { type: 'TICKET_DISCARDED', reason: discarded.reason, previousStatusId: discarded.previousStatusId }]];
+    }
+    case 'ticketing.ticket-restored': {
+      const restored = parse(type, payload);
+      return [[restored.ticketId, { type: 'TICKET_RESTORED', statusId: restored.statusId }]];
+    }
+    case 'ticketing.ticket-triaged': {
+      const triaged = parse(type, payload);
+      return [[triaged.ticketId, { type: 'TICKET_TRIAGED', productId: triaged.productId, ownerTeamId: triaged.ownerTeamId, statusId: triaged.statusId }]];
+    }
+    case 'ticketing.acknowledgement-sent':
+      return [[parse(type, payload).ticketId, { type: 'ACKNOWLEDGEMENT_SENT' }]];
+    case 'ticketing.escalation-notice-sent':
+      return [[parse(type, payload).ticketId, { type: 'ESCALATION_NOTICE_SENT' }]];
+    case 'ticketing.sla-at-risk':
+    case 'ticketing.sla-breached': {
+      const mark = parse(type, payload);
+      return [[mark.ticketId, { type: type === 'ticketing.sla-at-risk' ? 'SLA_AT_RISK' : 'SLA_BREACHED', clock: mark.clock }]];
+    }
+    case 'ticketing.reply-bounced': {
+      const bounced = parse(type, payload);
+      return [[bounced.ticketId, { type: 'REPLY_BOUNCED', messageId: bounced.messageId, reason: bounced.reason }]];
+    }
+    case 'escalations.ticket-linked':
+    case 'escalations.ticket-unlinked': {
+      // ADR-0067 §6: only on the ticket that was linked or unlinked; the escalation's earlier facts are not copied to it (§3).
+      const link = parse(type, payload);
+      return [[link.ticketId, { type: type === 'escalations.ticket-linked' ? 'TICKET_LINKED' : 'TICKET_UNLINKED', escalationId: link.escalationId, teamId: link.teamId }]];
+    }
+    default:
+      return escalationStepFacts(type, payload);
+  }
+}
+
+function escalationStepFacts(type: EscalationStep, payload: unknown): ReadonlyArray<readonly [string, TicketActivityFact]> {
+  const step = parse(type, payload);
+  const escalation = { escalationId: step.escalationId, teamId: step.teamId };
+  const fact: TicketActivityFact = (() => {
+    switch (type) {
+      case 'escalations.escalation-taken':
+        return { type: 'ESCALATION_TAKEN', ...escalation, agentId: (step as Payload<typeof type>).agentId };
+      case 'escalations.information-requested':
+      case 'escalations.information-provided':
+        return { type: ESCALATION_STEPS[type], ...escalation, requestId: (step as Payload<typeof type>).requestId };
+      case 'escalations.escalation-redirected':
+        return { type: 'ESCALATION_REDIRECTED', ...escalation, fromTeamId: (step as Payload<typeof type>).fromTeamId };
+      default:
+        return { type: ESCALATION_STEPS[type], ...escalation };
+    }
+  })();
+  // ADR-0067 §6: every ticket linked to the escalation at the time of the event.
+  return step.ticketIds.map((ticketId) => [ticketId, fact] as const);
+}
+
+/**
+ * ADR-0067 §6: feeds `ticket_activity` from the outbox, one line per ticket and event, already in the shape of the contract. It runs inside the inbox
+ * transaction of its consumer name, so a redelivered event writes nothing more (and the store's upsert on ticket and event is the belt next to those braces).
+ * Ids and codes only (golden rules 2 and 7): what each event carries beyond them never reaches a line. In Phase 2 this body becomes a RabbitMQ consumer.
+ *
+ * OPEN POINT (as the audit's): rebuilding the projection from the retained outbox needs the inbox rows of the consumer `ticket-activity` reset first.
+ */
+export class TicketActivityHandler implements EventHandler {
+  /** Part of the inbox key. Never rename it. */
+  readonly consumer = 'ticket-activity';
+  readonly eventTypes: readonly string[] = TICKET_ACTIVITY_EVENT_TYPES;
+
+  constructor(private readonly store: TicketActivityStore) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    if (!(TICKET_ACTIVITY_EVENT_TYPES as readonly string[]).includes(event.type)) throw new PermanentHandlerError(`${event.type} is not a fact of a ticket's history`, 'UNSUPPORTED_EVENT');
+    const actor = actorOf(event);
+    const entries: TicketActivityEntry[] = factsOf(event.type as ActivityEventType, event.payload).map(([ticketId, fact]) => ({ ticketId, eventId: event.id, occurredAt: event.occurredAt, actor, fact }));
+    await this.store.append(entries);
+  }
+}

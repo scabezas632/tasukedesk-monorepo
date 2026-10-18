@@ -38,3 +38,6 @@ export const SYSTEM_NOTICE_LOG = Symbol('SystemNoticeLog');
 export const SYSTEM_NOTICE_QUOTA = Symbol('SystemNoticeQuota');
 /** `SlaTermsDirectory` (ADR-0058): the product's customer SLA as the clocks of its tickets read it, from the products port `ProductSlaReader`. */
 export const TICKET_SLA_TERMS_DIRECTORY = Symbol('TicketSlaTermsDirectory');
+export const TICKET_ACTIVITY_MODEL = Symbol('TicketActivityModel');
+/** `TicketActivityStore`: `ticket_activity`, the history of each ticket projected from the outbox (ADR-0067 §6). */
+export const TICKET_ACTIVITY_STORE = Symbol('TicketActivityStore');

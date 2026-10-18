@@ -1,0 +1,64 @@
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { scoped } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { MongoTicketActivityStore } from '../mongo-ticket-activity.store.js';
+import { TICKET_ACTIVITY_COLLECTION, TicketActivitySchema } from '../ticket-activity.schema.js';
+import type { TicketActivityDoc } from '../ticket-activity.schema.js';
+import { activityEntry, activityEvent, activityTicket, ticketActivityStoreContract } from './ticket-activity.contract.js';
+
+describe('MongoTicketActivityStore', () => {
+  let db: TestDatabase;
+  let model: Model<TicketActivityDoc>;
+  let store: MongoTicketActivityStore;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    model = db.connection.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema);
+    await model.init();
+    store = new MongoTicketActivityStore(scoped(model));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  describe('contract', () =>
+    ticketActivityStoreContract(() =>
+      Promise.resolve({
+        get store() { return store; },
+        reset: async () => {
+          await model.deleteMany({});
+        },
+      }),
+    ));
+
+  it('keys a line by tenant, ticket and event with a unique index, so a concurrent duplicate can never be stored', async () => {
+    const indexes = await db.connection.collection(TICKET_ACTIVITY_COLLECTION).indexes();
+    expect(indexes.find((index) => JSON.stringify(index.key) === '{"tenantId":1,"ticketId":1,"eventId":1}')).toMatchObject({ unique: true });
+  });
+
+  it('stores ids as BSON UUIDs and nothing but ids, codes and the instant', async () => {
+    await model.deleteMany({});
+    await store.append([activityEntry(1, { fact: { type: 'ESCALATION_TAKEN', escalationId: activityTicket(9), teamId: activityTicket(8), agentId: activityTicket(7) } })]);
+    const raw = await db.connection.collection(TICKET_ACTIVITY_COLLECTION).findOne({ eventId: toBinary(activityEvent(1)) });
+    for (const key of ['tenantId', 'ticketId', 'eventId', 'escalationId']) expect([key, (raw?.[key] as { sub_type?: number } | undefined)?.sub_type]).toEqual([key, 4]);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'actor', 'escalationId', 'eventId', 'facts', 'occurredAt', 'tenantId', 'ticketId', 'type']);
+  });
+
+  // Plans are read on data, never on an empty collection (every candidate index costs the same there).
+  it('reads a page through the index that leads with the tenant and the ticket and ends in the order of the page, never a scan or a sort', async () => {
+    await model.deleteMany({});
+    for (let n = 1; n <= 60; n += 1) await store.append([activityEntry(n, { ticketId: activityTicket(n % 3) })]);
+    const find = vi.spyOn(model.collection, 'find');
+    await store.page({ ticketId: activityTicket(1), limit: 5, after: { occurredAt: activityEntry(40).occurredAt, eventId: activityEvent(40) }, escalationIds: [] });
+    const [filter, options] = find.mock.calls[0] as unknown as [Record<string, unknown>, { sort: Record<string, 1 | -1> }];
+    find.mockRestore();
+    const explained = (await model.collection.find(filter).sort(options.sort).limit(5).explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number } };
+    const winner = JSON.stringify(explained.queryPlanner.winningPlan);
+    expect(winner).toContain('"indexName":"tenantId_1_ticketId_1_occurredAt_-1_eventId_-1"');
+    expect(winner).not.toContain('"stage":"SORT"'); // the index gives the order
+    expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(5); // only the page is read
+  });
+});

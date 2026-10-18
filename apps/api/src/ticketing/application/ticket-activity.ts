@@ -1,0 +1,57 @@
+import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import type { BounceCode } from '../domain/message.js';
+import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+
+/** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system. Never a name nor an address: the panel resolves names. */
+export interface TicketActivityActor {
+  readonly type: 'AGENT' | 'CONTACT' | 'SERVICE' | 'SYSTEM';
+  readonly id: string | null;
+}
+
+type Escalation = { readonly escalationId: string; readonly teamId: string };
+type SlaClock = 'FIRST_RESPONSE' | 'RESOLUTION';
+
+/**
+ * One fact of a ticket's history, by type (ADR-0067 §2-§3), already in the shape of its contract (`ticketActivityEntrySchema`): ids, codes and closed sets
+ * only, never an address, a phone or a word somebody wrote (golden rules 2 and 7).
+ */
+export type TicketActivityFact =
+  | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: 'FOLLOW_UP' | 'SPLIT' | null; readonly originTicketId: string | null }
+  | { readonly type: 'TICKET_SPLIT'; readonly newTicketId: string; readonly messageId: string }
+  | { readonly type: 'STATUS_CHANGED'; readonly fromStatusId: string; readonly toStatusId: string; readonly fromCategory: StatusCategory; readonly toCategory: StatusCategory }
+  | { readonly type: 'TICKET_ASSIGNED'; readonly fromAgentId: string | null; readonly toAgentId: string }
+  | { readonly type: 'TICKET_UNASSIGNED'; readonly fromAgentId: string }
+  | { readonly type: 'PRIORITY_CHANGED'; readonly from: TicketPriority; readonly to: TicketPriority }
+  | { readonly type: 'SUBJECT_CHANGED' }
+  | { readonly type: 'COMPANY_CHANGED'; readonly fromCompanyId: string | null; readonly toCompanyId: string | null }
+  | { readonly type: 'TOPIC_CHANGED'; readonly fromTopicId: string | null; readonly toTopicId: string }
+  | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }
+  | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
+  | { readonly type: 'TICKET_TRIAGED'; readonly productId: string; readonly ownerTeamId: string; readonly statusId: string }
+  | ({ readonly type: 'ESCALATION_OPENED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED' | 'TICKET_LINKED' | 'TICKET_UNLINKED' } & Escalation)
+  | ({ readonly type: 'ESCALATION_TAKEN'; readonly agentId: string } & Escalation)
+  | ({ readonly type: 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_INFORMATION_PROVIDED'; readonly requestId: string } & Escalation)
+  | ({ readonly type: 'ESCALATION_REDIRECTED'; readonly fromTeamId: string } & Escalation)
+  | { readonly type: 'ACKNOWLEDGEMENT_SENT' | 'ESCALATION_NOTICE_SENT' }
+  | { readonly type: 'SLA_AT_RISK' | 'SLA_BREACHED'; readonly clock: SlaClock }
+  | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode };
+
+export type TicketActivityType = TicketActivityFact['type'];
+
+/** One line of one ticket's history: the event it comes from (unique per ticket), when and by whom, and the fact. */
+export interface TicketActivityEntry {
+  readonly ticketId: string;
+  readonly eventId: string;
+  readonly occurredAt: Date;
+  readonly actor: TicketActivityActor;
+  readonly fact: TicketActivityFact;
+}
+
+/** The escalation a fact is about, if any: what the visibility rule of the history filters on (ADR-0067 §4). */
+export const escalationOf = (fact: TicketActivityFact): string | null => ('escalationId' in fact ? fact.escalationId : null);
+
+/** Where a page of the history ended: the instant and the event id of its last line (newest first, ADR-0067 §6). */
+export interface TicketActivityPosition {
+  readonly occurredAt: Date;
+  readonly eventId: string;
+}
