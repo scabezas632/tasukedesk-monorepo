@@ -57,6 +57,21 @@ export type EscalationNoteRequest = z.infer<typeof escalationNoteRequestSchema>;
 export const escalationNoteCreatedSchema = z.object({ escalationId: id, noteId: id }).meta({ id: 'EscalationNoteCreated' });
 export type EscalationNoteCreated = z.infer<typeof escalationNoteCreatedSchema>;
 
+/**
+ * `POST /v1/escalations/:id/tickets` (ADR-0066 §6): the help desk that owns a ticket links it to an open escalation of its product. STRICT: the ticket is the
+ * only input; the product and the help desk are the escalation's.
+ */
+export const linkEscalationTicketRequestSchema = z.strictObject({ ticketId: id }).meta({ id: 'LinkEscalationTicketRequest' });
+export type LinkEscalationTicketRequest = z.infer<typeof linkEscalationTicketRequestSchema>;
+
+/** What a link answers: `linked` is `false` when the ticket was linked already and nothing changed (idempotent). */
+export const escalationTicketLinkedSchema = z.object({ escalationId: id, ticketId: id, linked: z.boolean() }).meta({ id: 'EscalationTicketLinked' });
+export type EscalationTicketLinked = z.infer<typeof escalationTicketLinkedSchema>;
+
+/** `DELETE /v1/escalations/:id/tickets/:ticketId` (ADR-0066 §5): `unlinked` is `false` when the ticket was not linked and nothing changed (idempotent). */
+export const escalationTicketUnlinkedSchema = z.object({ escalationId: id, ticketId: id, unlinked: z.boolean() }).meta({ id: 'EscalationTicketUnlinked' });
+export type EscalationTicketUnlinked = z.infer<typeof escalationTicketUnlinkedSchema>;
+
 /** One stretch of the escalation at one team (ADR-0019): the team, the level it had when the leg started, why it was redirected there (`null` for the first) and who took it. */
 const escalationLegSchema = z
   .object({ teamId: id, level: z.number().int().min(2), startedAt: instant, reason: z.string().nullable(), takenBy: id.nullable(), takenAt: instant.nullable() })
@@ -170,6 +185,11 @@ export const escalationSchema = escalationSummarySchema
     ),
     notes: z.array(z.object({ id, authorId: id, body: z.string(), createdAt: instant }).meta({ id: 'EscalationNote' })),
     closure: z.object({ kind: z.enum(['RESOLVED', 'RETURNED']), text: z.string(), by: id, at: instant }).nullable(),
+    /**
+     * ADR-0066 §5: the ticket the escalation was opened for (the first of `ticketIds`), which is never unlinked. Optional on the wire only so that a client
+     * built before it still reads an escalation.
+     */
+    originTicketId: id.optional(),
   })
   .meta({ id: 'Escalation' });
 export type Escalation = z.infer<typeof escalationSchema>;

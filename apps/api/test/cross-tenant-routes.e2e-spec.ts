@@ -246,6 +246,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/escalations/{id}/return': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/return`, NOT_FOUND, { reason: 'Hijack' })],
   'POST /v1/escalations/{id}/redirect': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/redirect`, NOT_FOUND, { teamId: a.specialistsId, reason: 'Hijack' })],
   'POST /v1/escalations/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/notes`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/escalations/{id}/tickets': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/tickets`, NOT_FOUND, { ticketId: a.ticketId })],
+  'DELETE /v1/escalations/{id}/tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/escalations/${b.escalationId}/tickets/${b.ticketId}`, NOT_FOUND)],
   'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),

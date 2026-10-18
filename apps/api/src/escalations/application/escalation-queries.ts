@@ -32,6 +32,8 @@ export interface EscalationView {
   readonly productId: string;
   readonly ownerTeamId: string;
   readonly ticketIds: readonly string[];
+  /** ADR-0066 §5: the ticket the escalation was opened for, never unlinked. */
+  readonly originTicketId: string;
   readonly state: EscalationState;
   readonly teamId: string;
   readonly level: number;
@@ -87,6 +89,7 @@ const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets' | 'sla'>
     productId: snapshot.productId,
     ownerTeamId: snapshot.ownerTeamId,
     ticketIds: escalation.ticketIds,
+    originTicketId: escalation.originTicketId,
     state: snapshot.state,
     teamId: escalation.teamId,
     level: escalation.level,

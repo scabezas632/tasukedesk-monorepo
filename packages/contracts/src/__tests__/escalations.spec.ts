@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escalateTicketRequestSchema, escalationSchema, escalationSlaSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+import { escalateTicketRequestSchema, escalationSchema, escalationTicketLinkedSchema, escalationTicketUnlinkedSchema, linkEscalationTicketRequestSchema, escalationSlaSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
 
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
 
@@ -102,5 +102,30 @@ describe('escalation request schemas (ADR-0055)', () => {
     const ticket = { id: TEAM, number: 'IBU-7', subject: 'Cannot log in', excerpt: 'It fails', priority: 'URGENT' };
     expect(escalationTicketSchema.parse({ ...ticket, contact: { email: 'jane@acme.example.com' } })).toEqual(ticket);
     expect(escalationTicketSchema.safeParse({ ...ticket, priority: 'CRITICAL' }).success).toBe(false);
+  });
+});
+
+describe('linking tickets to an escalation (ADR-0066 §6)', () => {
+  const TICKET = '00000000-0000-7000-8000-0000000000b2';
+  const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+
+  it('reads a link strictly: one ticket id, nothing else', () => {
+    expect(linkEscalationTicketRequestSchema.parse({ ticketId: TICKET })).toEqual({ ticketId: TICKET });
+    expect(linkEscalationTicketRequestSchema.safeParse({}).success).toBe(false);
+    expect(linkEscalationTicketRequestSchema.safeParse({ ticketId: 'IBU-2' }).success).toBe(false);
+    expect(linkEscalationTicketRequestSchema.safeParse({ ticketId: TICKET, productId: TICKET }).success).toBe(false);
+  });
+
+  it('answers the escalation, the ticket and whether the link or the unlink changed anything', () => {
+    expect(escalationTicketLinkedSchema.parse({ escalationId: ESCALATION, ticketId: TICKET, linked: false })).toEqual({ escalationId: ESCALATION, ticketId: TICKET, linked: false });
+    expect(escalationTicketUnlinkedSchema.parse({ escalationId: ESCALATION, ticketId: TICKET, unlinked: true })).toEqual({ escalationId: ESCALATION, ticketId: TICKET, unlinked: true });
+    expect(escalationTicketLinkedSchema.safeParse({ escalationId: ESCALATION, ticketId: TICKET }).success).toBe(false);
+  });
+
+  it('names the origin ticket of a whole escalation, the one that is never unlinked; optional on the wire', () => {
+    const shape = escalationSchema.shape.originTicketId;
+    expect(shape.safeParse(TICKET).success).toBe(true);
+    expect(shape.safeParse(undefined).success).toBe(true);
+    expect(shape.safeParse('IBU-1').success).toBe(false);
   });
 });

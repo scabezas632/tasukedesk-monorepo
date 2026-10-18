@@ -228,8 +228,11 @@ describe('escalations through the app', () => {
     const contactId = (await w.stored(ticketId))?.['contactId'] as { toUUID: () => { toHexString: (dashes: boolean) => string } };
     const contact = contactId.toUUID().toHexString(true);
     const stored = await w.connection.collection('escalations').findOne({ _id: toBinary(escalationId) });
-    expect(stored?.['contactId']).toEqual(toBinary(contact));
-    expect(stored?.['companyId']).toBeNull();
+    // ADR-0066: the customer's ids are kept on the link of each ticket, not on the escalation
+    const links = stored?.['windows'] as Array<Record<string, unknown>> | undefined;
+    expect(links?.[0]?.['contactId']).toEqual(toBinary(contact));
+    expect(links?.[0]?.['companyId']).toBeNull();
+    expect(stored).not.toHaveProperty('contactId');
     const team = await specialists();
     const answers = [
       (await w.as(w.http.get(`/v1/escalations/${escalationId}`), w.agent(w.ada)).expect(200)).body,

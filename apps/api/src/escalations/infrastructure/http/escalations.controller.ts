@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
   escalationChangeSchema,
   escalationInformationRequestedSchema,
@@ -6,6 +6,9 @@ import {
   escalationNoteRequestSchema,
   escalationQueueSchema,
   escalationSchema,
+  escalationTicketLinkedSchema,
+  escalationTicketUnlinkedSchema,
+  linkEscalationTicketRequestSchema,
   listEscalationsQuerySchema,
   provideEscalationInformationRequestSchema,
   redirectEscalationRequestSchema,
@@ -20,6 +23,9 @@ import type {
   EscalationNoteCreated,
   EscalationNoteRequest,
   EscalationQueue,
+  EscalationTicketLinked,
+  EscalationTicketUnlinked,
+  LinkEscalationTicketRequest,
   ListEscalationsQuery,
   ProvideEscalationInformationRequest,
   RedirectEscalationRequest,
@@ -35,11 +41,16 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../../application/escalation-actions.js';
 import { GetEscalation, ListTeamEscalations } from '../../application/escalation-queries.js';
+import { LinkTicketToEscalation } from '../../application/link-ticket-to-escalation.js';
+import { UnlinkTicketFromEscalation } from '../../application/unlink-ticket-from-escalation.js';
 import { escalationToWire, summaryToWire } from './escalation-wire.js';
 
 /** The id of an escalation in a path: any text up to a bound; what is not an escalation's id is "not found" (404), like an id that does not exist. */
 const escalationPath = z.object({ id: z.string().min(1).max(100) });
 type EscalationPath = z.infer<typeof escalationPath>;
+/** An escalation and one of its tickets in a path: what is not a ticket's id is "not found" (404), like a ticket the caller does not see. */
+const escalationTicketPath = z.object({ id: z.string().min(1).max(100), ticketId: z.string().min(1).max(100) });
+type EscalationTicketPath = z.infer<typeof escalationTicketPath>;
 
 /**
  * Escalations over HTTP (ADR-0055, docs/04): an adapter that translates a request into a command with an identified agent (golden rule 3) and an `Err` into a
@@ -57,6 +68,8 @@ export class EscalationsController {
     private readonly returnEscalation: ReturnEscalation,
     private readonly redirectEscalation: RedirectEscalation,
     private readonly addNote: AddEscalationNote,
+    private readonly linkTicket: LinkTicketToEscalation,
+    private readonly unlinkTicket: UnlinkTicketFromEscalation,
     private readonly getEscalation: GetEscalation,
     private readonly listTeamEscalations: ListTeamEscalations,
   ) {}
@@ -149,5 +162,29 @@ export class EscalationsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async note(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: escalationNoteRequestSchema }) body: EscalationNoteRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationNoteCreated> {
     return orProblem(await this.addNote.execute({ actor, escalationId: path.id, body: body.body }));
+  }
+
+  /**
+   * "Vincular a una derivación existente" (ADR-0066 §6): the help desk that owns the ticket links it to an open escalation of its product; for the ticket it is
+   * the same as escalating it there. A ticket linked already answers `linked: false` and changes nothing. 409 `TICKET_NOT_LINKABLE` names the reason.
+   */
+  @Post(':id/tickets')
+  @HttpCode(200)
+  @ApiOk(escalationTicketLinkedSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async link(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: linkEscalationTicketRequestSchema }) body: LinkEscalationTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationTicketLinked> {
+    return orProblem(await this.linkTicket.execute({ actor, escalationId: path.id, ticketId: body.ticketId }));
+  }
+
+  /**
+   * "Desvincular" (ADR-0066 §5): the same people, on an open escalation; for the ticket it is as if the escalation closed without being resolved. A ticket that
+   * is not linked answers `unlinked: false`; the origin ticket is never unlinked (409 `TICKET_NOT_UNLINKABLE`, `ORIGIN`).
+   */
+  @Delete(':id/tickets/:ticketId')
+  @HttpCode(200)
+  @ApiOk(escalationTicketUnlinkedSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async unlink(@Param({ schema: escalationTicketPath }) path: EscalationTicketPath, @CurrentActor() actor: AgentActorRef): Promise<EscalationTicketUnlinked> {
+    return orProblem(await this.unlinkTicket.execute({ actor, escalationId: path.id, ticketId: path.ticketId }));
   }
 }

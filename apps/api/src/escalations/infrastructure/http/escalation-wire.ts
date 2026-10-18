@@ -65,6 +65,7 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     informationRequests: view.informationRequests.map((request) => ({ ...request, askedAt: iso(request.askedAt), answeredAt: isoOrNull(request.answeredAt) })),
     notes: view.notes.map((note) => ({ ...note, createdAt: iso(note.createdAt) })),
     closure: view.closure === null ? null : { ...view.closure, at: iso(view.closure.at) },
+    originTicketId: view.originTicketId,
     tickets: ticketsToWire(view.tickets),
     sla: slaToWire(view.sla),
     closedAt: view.closure === null ? null : iso(view.closure.at),
