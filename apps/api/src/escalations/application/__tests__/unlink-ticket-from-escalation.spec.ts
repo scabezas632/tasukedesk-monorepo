@@ -26,6 +26,7 @@ import { LevelSlaNotices } from '../level-sla-notices.js';
 import { LevelSlaViews } from '../level-sla-views.js';
 import { LinkTicketToEscalation } from '../link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from '../unlink-ticket-from-escalation.js';
+import { SlaReadUnavailableError } from '../ports/sla-read-unavailable.error.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -55,6 +56,8 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
   let escalations: InMemoryEscalationRepository;
   let tickets: FakeEscalatedTickets;
   let digests: FakeEscalationTicketDigests;
+  let terms: FakeLevelSlaTermsDirectory;
+  let logger: FakeAppLogger;
   let deps: EscalationDeps;
 
   beforeEach(() => {
@@ -69,7 +72,8 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
     digests = new FakeEscalationTicketDigests();
     digests.put({ id: ORIGIN, number: 'IBU-1', subject: null, excerpt: 'x', priority: 'HIGH' });
     digests.put({ id: TICKET, number: 'IBU-2', subject: null, excerpt: 'y', priority: 'NORMAL' });
-    const terms = new FakeLevelSlaTermsDirectory();
+    terms = new FakeLevelSlaTermsDirectory();
+    logger = new FakeAppLogger();
     terms.configure(PRODUCT, levelSlaOn());
     deps = {
       escalations,
@@ -80,7 +84,7 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
       policy: new EscalationPolicy(),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
-      levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) }),
+      levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) }),
       slaViews: new LevelSlaViews({ terms, clock }),
     };
   });
@@ -191,6 +195,43 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
         { ticketId: ORIGIN, closesWindow: true, anyResolved: true },
         { ticketId: TICKET, closesWindow: false, anyResolved: true },
       ]);
+    });
+  });
+
+  describe('a level SLA read that cannot answer never blocks an unlink (R3 review)', () => {
+    const unavailable = (): SlaReadUnavailableError => new SlaReadUnavailableError({ cause: new Error('store unavailable: ACME Corp') });
+
+    it.each([
+      ['the facts of the linked tickets', () => { digests.slaFactsOfMany = () => Promise.reject(unavailable()); }],
+      ['the terms directory', () => { terms.termsOf = () => Promise.reject(unavailable()); }],
+    ])('unlinks the ticket when %s cannot be read: the clocks stay as they are, logged with ids only', async (_, breakRead) => {
+      const id = await escalate(); // ORIGIN HIGH: 540 minutes to resolve
+      digests.put({ id: TICKET, number: 'IBU-2', subject: null, excerpt: 'y', priority: 'URGENT' });
+      await link(id); // TICKET governs: 240
+      breakRead();
+
+      expect(expectOk(await unlink(id)).unlinked).toBe(true);
+
+      expect(snapshotOf(id)?.tickets.map((t) => t.ticketId)).toEqual([ORIGIN]);
+      expect(escalations.outbox.at(-1)?.type).toBe('escalations.ticket-unlinked');
+      expect(snapshotOf(id)?.legs.at(-1)?.sla).toMatchObject({ priority: 'URGENT', resolve: { targetMinutes: 240 } }); // until the next change
+      const warnings = logger.warnings.filter((line) => line.event === 'escalation_sla_unavailable');
+      expect(warnings.length).toBeGreaterThan(0);
+      for (const warning of warnings) expect(warning.fields).toEqual({ escalationId: id, productId: PRODUCT });
+      expect(JSON.stringify(logger.warnings)).not.toMatch(/ACME|store unavailable/);
+    });
+
+    it('lets a failure of the read other than an unavailable store surface, and unlinks nothing', async () => {
+      const id = await escalate();
+      await link(id);
+      const bug = new TypeError('Cannot read properties of undefined');
+      digests.slaFactsOfMany = () => Promise.reject(bug);
+
+      await expect(unlink(id)).rejects.toBe(bug);
+
+      expect(snapshotOf(id)?.tickets.map((t) => t.ticketId)).toEqual([ORIGIN, TICKET]);
+      expect(escalations.outbox.map((event) => event.type)).not.toContain('escalations.ticket-unlinked');
+      expect(logger.warnings.filter((line) => line.event === 'escalation_sla_unavailable')).toEqual([]);
     });
   });
 });

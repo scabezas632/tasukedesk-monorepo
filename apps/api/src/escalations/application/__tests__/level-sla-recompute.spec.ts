@@ -10,7 +10,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { Err, Some } from '../../../shared/kernel/result.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Escalation } from '../../domain/escalation.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
@@ -317,6 +317,8 @@ describe('the governing ticket of an escalation with several linked tickets (ADR
   let escalations: InMemoryEscalationRepository;
   let digests: FakeEscalationTicketDigests;
   let keeper: EscalationSlaKeeper;
+  let terms: FakeLevelSlaTermsDirectory;
+  let logger: FakeAppLogger;
   const agentCtx = (): DomainContext =>
     contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: HELPER, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
   const ticket = (id: string, priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', companyId: string | null = null): void => {
@@ -328,12 +330,13 @@ describe('the governing ticket of an escalation with several linked tickets (ADR
     clock = new FakeClock(at('2026-10-15T09:00:00Z'));
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     escalations = new InMemoryEscalationRepository();
-    const terms = new FakeLevelSlaTermsDirectory();
+    terms = new FakeLevelSlaTermsDirectory();
+    logger = new FakeAppLogger();
     terms.configure(PRODUCT, levelSlaOn({ targets: defaultTargets }));
     terms.configureCompany(PRODUCT, COMPANY, levelSlaOn({ policyId: PREMIUM, targets: premiumTargets }));
     digests = new FakeEscalationTicketDigests();
     ticket(TICKET, 'NORMAL');
-    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
   });
 
   /** An escalation of TICKET with its clocks, then `linked` linked to it (each in its own window), saved. */
@@ -410,5 +413,37 @@ describe('the governing ticket of an escalation with several linked tickets (ADR
     expectOk(escalation.redirect({ id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 }, 'Billing', contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: SPECIALIST, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TECH.id] } })));
     await keeper.follow(escalation, agentCtx());
     expect(escalation.levelSla).toMatchObject({ priority: 'URGENT', resolve: { targetMinutes: 240 } });
+  });
+
+  describe('a partial read of the linked tickets (R3 review)', () => {
+    it('leaves out a linked ticket ticketing does not answer: a known one governs, and the unknown one is logged once with ids only', async () => {
+      const unknown = '00000000-0000-7000-8000-0000000000b4'; // linked, but ticketing has no facts of it
+      ticket(B, 'URGENT');
+      const id = await anEscalation(unknown, B);
+      logger.warnings.length = 0;
+
+      expect(await retarget(id)).toBe(true);
+
+      expect(await slaOf(id)).toMatchObject({ priority: 'URGENT', resolve: { targetMinutes: 240 } });
+      const missing = logger.warnings.filter((line) => line.event === 'escalation_sla_priority_missing');
+      expect(missing).toEqual([{ event: 'escalation_sla_priority_missing', fields: { escalationId: id, ticketId: unknown } }]);
+    });
+
+    it('never retargets when the policy of one linked ticket company cannot be read: the clocks stay as they are', async () => {
+      const BROKEN_COMPANY = '00000000-0000-7000-8000-00000000c0a2';
+      const readable = terms.termsOf.bind(terms);
+      terms.termsOf = (productId, companyId) => (companyId === BROKEN_COMPANY ? Promise.resolve(None) : readable(productId, companyId));
+      ticket(B, 'URGENT'); // would govern
+      ticket(C, 'LOW', BROKEN_COMPANY);
+      const id = await anEscalation(B, C);
+      const before = await slaOf(id);
+
+      expect(await retarget(id)).toBe(false);
+
+      expect(await slaOf(id)).toEqual(before);
+      expect(before).toMatchObject({ priority: 'NORMAL' });
+      const missing = logger.warnings.filter((line) => line.event === 'escalation_sla_terms_missing');
+      expect(missing).toEqual([{ event: 'escalation_sla_terms_missing', fields: { escalationId: id, productId: PRODUCT } }]);
+    });
   });
 });
