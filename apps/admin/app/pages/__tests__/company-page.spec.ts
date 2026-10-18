@@ -50,6 +50,7 @@ let calls: Array<{ url: string; query?: Record<string, unknown> }>;
 let companyOutcome: Array<() => unknown>;
 let listOutcome: Array<() => unknown>;
 let policiesOutcome: Array<() => unknown>;
+let contactsOutcome: Array<() => unknown>;
 let router: { replace: ReturnType<typeof vi.fn>; push: ReturnType<typeof vi.fn> };
 const POLICIES = {
   items: [
@@ -66,9 +67,14 @@ beforeEach(() => {
   companyOutcome = [];
   listOutcome = [];
   policiesOutcome = [];
+  contactsOutcome = [];
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/directory')) return Promise.resolve().then(() => (url === '/api/products/p/directory' ? directory : { ...directory, statuses: [{ id: 's-dos', name: 'En curso', category: 'OPEN', archived: false, syncRole: null }], agents: [{ id: 'a9', displayName: 'Bea Dos', active: true }] }));
+    if (url === '/api/contacts') {
+      const next = contactsOutcome.shift();
+      return Promise.resolve().then(() => (next === undefined ? { items: [], nextCursor: null } : next()));
+    }
     if (url.endsWith('/sla-policies')) {
       const next = policiesOutcome.shift();
       return Promise.resolve().then(() => (next === undefined ? POLICIES : next()));
@@ -123,6 +129,7 @@ const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' 
 const mountPage = () => mount(CompanyPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
 const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
 const policyCalls = () => calls.filter((call) => call.url.endsWith('/sla-policies'));
+const contactCalls = () => calls.filter((call) => call.url === '/api/contacts');
 
 describe('the page of a company', () => {
   // Product owner decision (2026-10-15): the history spans every product of the viewer, as the contact page does; the API scopes the list to what the agent may read.
@@ -390,10 +397,10 @@ describe('the tabs of the page of a company', () => {
     wrapper.unmount();
   });
 
-  it('shows a member the tabs that have a panel: «Tickets» and «Políticas»', async () => {
+  it('shows a member the tabs that have a panel: «Tickets», «Contactos» and «Políticas»', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.policies]);
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies]);
     wrapper.unmount();
   });
 
@@ -439,7 +446,7 @@ describe('the tabs of the page of a company', () => {
   });
 
   it('opens «Tickets» when the address names a tab that does not exist or that the viewer cannot use', async () => {
-    for (const tab of ['nonsense', 'settings', 'contacts']) {
+    for (const tab of ['nonsense', 'settings']) {
       route.query = { tab };
       const wrapper = mountPage();
       await flushPromises();
@@ -452,6 +459,9 @@ describe('the tabs of the page of a company', () => {
     const wrapper = mountPage();
     await flushPromises();
     await wrapper.get('[role="tab"][aria-selected="true"]').trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.contacts);
+    await wrapper.get('[role="tab"][aria-selected="true"]').trigger('keydown', { key: 'End' });
     await flushPromises();
     expect(selectedTab(wrapper)).toBe(es.companies.tabs.policies);
     wrapper.unmount();
@@ -477,6 +487,84 @@ describe('the tabs of the page of a company', () => {
     await flushPromises();
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="no-membership"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+const jane = { id: 'ct1', displayName: 'Jane Customer', email: 'jane@acme.test', companyId: COMPANY, companyName: 'Acme' };
+const tomas = { id: 'ct2', displayName: 'Tomás Pérez', companyId: COMPANY, companyName: 'Acme' };
+
+describe('the contacts of a company', () => {
+  it('lists them only when «Contactos» opens, from the directory filtered by the company', async () => {
+    contactsOutcome = [() => ({ items: [jane, tomas], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(contactCalls()).toEqual([]);
+    await clickTab(wrapper, es.companies.tabs.contacts);
+    expect(contactCalls()).toEqual([{ url: '/api/contacts', query: { limit: 30, companyId: COMPANY } }]);
+    const panel = wrapper.get('[data-part="company-contacts"]');
+    expect(panel.attributes('role')).toBe('tabpanel');
+    expect(panel.get('table').attributes('aria-label')).toBe(es.companies.contacts.title);
+    expect(panel.findAll('[data-part="name"]').map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['Jane Customer', '/contacts/ct1'],
+      ['Tomás Pérez', '/contacts/ct2'],
+    ]);
+    expect(panel.find('[data-part="company"]').exists()).toBe(false); // the page is the company
+    wrapper.unmount();
+  });
+
+  // ADR-0057 §3: the e-mail only when the API gave it, and nothing where it would be otherwise.
+  it('shows the e-mail of a contact only when the API gave it', async () => {
+    contactsOutcome = [() => ({ items: [jane, tomas], nextCursor: null })];
+    route.query = { tab: 'contacts' };
+    const wrapper = mountPage();
+    await flushPromises();
+    const emails = wrapper.findAll('[data-part="company-contacts"] [data-part="email"]');
+    expect(emails.map((email) => email.text())).toEqual(['jane@acme.test']);
+    wrapper.unmount();
+  });
+
+  it('pages them like the list of contacts: load more asks with the cursor and adds the rows, and the end is said', async () => {
+    contactsOutcome = [() => ({ items: [jane], nextCursor: 'c2' }), () => ({ items: [tomas], nextCursor: null })];
+    route.query = { tab: 'contacts' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Tomás Pérez');
+    await wrapper.findAll('button').find((b) => b.text() === es.contacts.loadMore)!.trigger('click');
+    await flushPromises();
+    expect(contactCalls()[1]?.query).toEqual({ limit: 30, companyId: COMPANY, cursor: 'c2' });
+    expect(wrapper.text()).toContain('Tomás Pérez');
+    expect(wrapper.text()).toContain(es.contacts.end);
+    wrapper.unmount();
+  });
+
+  it('says in words that the company has no contact the viewer can see', async () => {
+    route.query = { tab: 'contacts' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.companies.contacts.empty.title);
+    wrapper.unmount();
+  });
+
+  it('keeps the company on screen when its contacts cannot be read, says why, and asks again on retry', async () => {
+    contactsOutcome = [() => Promise.reject(problem('API_UNREACHABLE', 502)), () => ({ items: [jane], nextCursor: null })];
+    route.query = { tab: 'contacts' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    expect(wrapper.get('[data-part="company-contacts"]').text()).toContain(es.errors.API_UNREACHABLE);
+    await wrapper.findAll('button').find((b) => b.text() === es.common.retry)!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Jane Customer');
+    wrapper.unmount();
+  });
+
+  it('asks no contact for an organization admin without a role in a product', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    route.query = { tab: 'contacts' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(contactCalls()).toEqual([]);
     wrapper.unmount();
   });
 });

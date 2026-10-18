@@ -8,7 +8,7 @@ import ContactsTable from '../ContactsTable.vue';
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const jane: Contact = { id: 'ct1', displayName: 'Jane Customer', email: 'jane@acme.test', companyId: 'c1', companyName: 'Acme' };
 const tomas: Contact = { id: 'ct2', displayName: 'Tomás Pérez', companyId: null, companyName: null };
-const make = (contacts: Contact[]) => mount(ContactsTable, { props: { contacts }, global: { stubs: { NuxtLink } } });
+const make = (contacts: Contact[], props: Record<string, unknown> = {}) => mount(ContactsTable, { props: { contacts, ...props }, global: { stubs: { NuxtLink } } });
 const row = (wrapper: ReturnType<typeof make>, id: string) => wrapper.get(`tbody tr[data-contact="${id}"]`);
 
 describe('the table of contacts', () => {
@@ -48,5 +48,14 @@ describe('the table of contacts', () => {
   it('labels every cell with its column, for the stacked layout of a phone', () => {
     const wrapper = make([jane]);
     expect(row(wrapper, 'ct1').findAll('td').map((td) => td.attributes('data-label'))).toEqual([es.contacts.columns.contact, es.contacts.columns.company]);
+  });
+
+  // The page of a company lists its contacts: the company is the page itself, so its column goes, and the table takes the name the page gives it.
+  it('leaves the company out on the page of a company, and takes the name the page gives it', () => {
+    const wrapper = make([jane], { hideCompany: true, label: 'Contactos de la empresa' });
+    expect(wrapper.get('table').attributes('aria-label')).toBe('Contactos de la empresa');
+    expect(wrapper.findAll('th').map((th) => th.text())).toEqual([es.contacts.columns.contact]);
+    expect(wrapper.find('[data-part="company"]').exists()).toBe(false);
+    expect(row(wrapper, 'ct1').get('[data-part="email"]').text()).toBe('jane@acme.test');
   });
 });

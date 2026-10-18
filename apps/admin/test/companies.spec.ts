@@ -304,7 +304,7 @@ test.describe('the companies', () => {
     await expect(detail.locator('[data-part="contact"]')).toHaveText(`Jane Customer · ${name}`);
   });
 
-  test('the page of a company opens on «Tickets», keeps the tab in the address and says the policies in their own tab', async ({ page }) => {
+  test('the page of a company opens on «Tickets», keeps the tab in the address, and lists its contacts and its policies in their own tabs', async ({ page }) => {
     const world = await seedWorkspace({ companyName: `Acme ${tag()}` });
     const ticket = await world.openTicket({ body: 'Consulta de la empresa', subject: 'Ticket de la empresa', requester: `jane-${tag()}@customers.example.test` });
     await world.asAgent.ticketsLinkCompany(ticket.id, { companyId: world.company });
@@ -315,7 +315,15 @@ test.describe('the companies', () => {
     await expect(page.getByRole('tabpanel').getByRole('row').filter({ hasText: ticket.number })).toBeVisible();
     await expect(tab('settings')).toHaveCount(0); // the registry is the platform admin's
 
+    // The directory learns the company of the contact through the outbox, a moment after the link: wait for the API, not a fixed time.
+    await expect.poll(async () => (await world.asAgent.contactDirectoryList({ companyId: world.company, limit: 100 })).items.map((contact) => contact.displayName), { timeout: 20_000 }).toContain('Jane Customer');
     await tab('tickets').press('ArrowRight');
+    await expect(tab('contacts')).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/\?tab=contacts$/);
+    const contacts = page.getByRole('table', { name: message('companies.contacts.title') });
+    await expect(contacts.getByRole('link', { name: 'Jane Customer' })).toHaveAttribute('href', /\/contacts\//);
+
+    await tab('contacts').press('ArrowRight');
     await expect(tab('policies')).toHaveAttribute('aria-selected', 'true');
     await expect(tab('policies')).toBeFocused();
     await expect(page).toHaveURL(/\?tab=policies$/);

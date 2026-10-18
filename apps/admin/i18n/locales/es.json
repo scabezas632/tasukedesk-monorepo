@@ -743,6 +743,13 @@
         "text": "Los tickets de una empresa se ven desde los productos en los que tienes un rol. Pide uno a un administrador de la organización si lo necesitas."
       }
     },
+    "contacts": {
+      "title": "Contactos de la empresa",
+      "empty": {
+        "title": "Esta empresa no tiene contactos",
+        "text": "Ningún contacto que puedas ver pertenece a esta empresa. Se suman por el dominio de su correo o cuando un administrador los vincula desde un ticket."
+      }
+    },
     "slaPolicies": {
       "description": "La política de SLA que se aplica a esta empresa en cada producto en el que tienes un rol. La cambia el administrador de cada producto en Producto › SLA.",
       "default": "Por defecto ({name})",

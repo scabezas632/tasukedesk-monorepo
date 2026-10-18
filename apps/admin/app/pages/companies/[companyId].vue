@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { Company, CompanySlaPolicies, TicketList, TicketListItem } from '@tasuke/sdk';
+import type { Company, CompanySlaPolicies, Contact, ContactList, TicketList, TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import ContactsTable from '../../components/contacts/ContactsTable.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
 import UiTabs from '../../components/ui/UiTabs.vue';
+import { contactsRequest } from '../../utils/contacts';
 import { companyTabQuery, companyTabs, selectedCompanyTab } from '../../utils/company-tabs';
 import type { CompanyTab } from '../../utils/company-tabs';
 import { administersProduct } from '../../utils/navigation';
@@ -24,8 +26,8 @@ definePageMeta({ validate: (route) => typeof route.params.companyId === 'string'
 /**
  * One company of the registry (ADR-0032, updated): a header with its name and e-mail domains, and tabs. «Tickets» (the default) is the history of its tickets: a ticket belongs to the company
  * its snapshot says (a link made from a ticket keeps it current, ADR-0041), so the history is the list of tickets with that company, in every product of the viewer and never one they may not
- * read: no product filter is sent, the API scopes the list to the agent (product owner decision, 2026-10-15), and each row says its product, as on the page of a contact. «Políticas» says,
- * read-only, the SLA policy the company has in each product of the viewer (ADR-0060 §6). A tab the viewer cannot use is not shown (`companyTabs`), and the selected one lives in the address
+ * read: no product filter is sent, the API scopes the list to the agent (product owner decision, 2026-10-15), and each row says its product, as on the page of a contact. «Contactos» lists the
+ * contacts of the company, linked to their pages. «Políticas» says, read-only, the SLA policy the company has in each product of the viewer (ADR-0060 §6). A tab the viewer cannot use is not shown (`companyTabs`), and the selected one lives in the address
  * (`?tab=`), so a tab can be linked to. Renaming and the domains stay on the list of companies, for the platform admin, and the policies on Producto › SLA, for the administrator of each product.
  * The header counts nothing: the API has no total of the contacts of a company, and the open tickets would be one count per product and per status of each catalog.
  */
@@ -101,6 +103,30 @@ watch(
       api<TicketList>('/api/tickets', { query: { companyId: id, sort: 'newest', limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) } }),
     );
     void store.value.load();
+  },
+  { immediate: true },
+);
+
+/**
+ * «Contactos»: the contacts of the company in the directory (ADR-0057), read when the tab first opens and paged like the list of contacts. Through a role in a product only (§2), and the API
+ * decides which contacts and whether with their e-mail.
+ */
+type ContactStore = ReturnType<typeof createTicketListStore<Contact>>;
+const contacts = shallowRef<ContactStore>();
+const contactsWanted = computed(() => opened.value.has('contacts'));
+watch(
+  [companyId, entitled, known, seesTickets, contactsWanted],
+  () => {
+    if (!entitled.value || !known.value || !seesTickets.value || !contactsWanted.value) {
+      contacts.value = undefined;
+      return;
+    }
+    const id = companyId.value;
+    contacts.value = createTicketListStore<Contact>((cursor) => {
+      const request = contactsRequest({ q: '', companyId: id }, cursor);
+      return api<ContactList>(request.url, request.options);
+    });
+    void contacts.value.load();
   },
   { immediate: true },
 );
@@ -241,6 +267,67 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           </template>
         </section>
         <section
+          v-else-if="tab === 'contacts'"
+          class="company__contacts"
+          role="tabpanel"
+          :aria-label="t('companies.tabs.contacts')"
+          data-part="company-contacts"
+        >
+          <UiState
+            v-if="!contacts || contacts.state.status === 'idle' || contacts.state.status === 'loading'"
+            kind="loading"
+            :title="t('common.loading')"
+          />
+          <UiState
+            v-else-if="contacts.state.status === 'error'"
+            kind="error"
+            :code="problemCode(contacts.state.error)"
+          >
+            <template #actions>
+              <UiButton
+                variant="secondary"
+                @click="contacts.load()"
+              >
+                {{ t('common.retry') }}
+              </UiButton>
+            </template>
+          </UiState>
+          <UiState
+            v-else-if="contacts.state.items.length === 0"
+            kind="empty"
+            :title="t('companies.contacts.empty.title')"
+            :description="t('companies.contacts.empty.text')"
+          />
+          <template v-else>
+            <ContactsTable
+              :contacts="contacts.state.items"
+              :label="t('companies.contacts.title')"
+              hide-company
+            />
+            <div class="company__more">
+              <UiState
+                v-if="contacts.state.loadMoreError"
+                kind="error"
+                :code="problemCode(contacts.state.loadMoreError)"
+              />
+              <UiButton
+                v-if="contacts.state.hasMore"
+                variant="secondary"
+                :busy="contacts.state.loadingMore"
+                @click="contacts.loadMore()"
+              >
+                {{ t('contacts.loadMore') }}
+              </UiButton>
+              <p
+                v-else
+                class="company__end"
+              >
+                {{ t('contacts.end') }}
+              </p>
+            </div>
+          </template>
+        </section>
+        <section
           v-else-if="tab === 'policies'"
           class="company__sla"
           role="tabpanel"
@@ -341,7 +428,8 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
   overflow-wrap: anywhere;
 }
 
-.company__history {
+.company__history,
+.company__contacts {
   display: grid;
   gap: var(--space-3);
   min-width: 0;

@@ -743,6 +743,13 @@
         "text": "The tickets of a company are seen through the products you have a role in. Ask an administrator of the organization for one if you need it."
       }
     },
+    "contacts": {
+      "title": "Contacts of the company",
+      "empty": {
+        "title": "This company has no contacts",
+        "text": "No contact you can see belongs to this company. They join through the domain of their e-mail address, or when an administrator links them from a ticket."
+      }
+    },
     "slaPolicies": {
       "description": "The SLA policy this company has in each product you hold a role in. Each product's administrator changes it in Product › SLA.",
       "default": "Default ({name})",
