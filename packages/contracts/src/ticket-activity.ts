@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { bounceCodeSchema } from './ticketing-events.js';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+
+/**
+ * Who did it: the kind of actor and its id. `null` for the system (the scheduler, an automation), which has no id of its own. Never a name or an address: the panel
+ * resolves the names (ADR-0067 §4).
+ */
+const activityActorSchema = z.object({ type: z.enum(['AGENT', 'CONTACT', 'SERVICE', 'SYSTEM']), id: id.nullable() }).meta({ id: 'TicketActivityActor' });
+
+/** What every line of the history carries: the event it comes from (`id`, stable across pages), when it happened and who did it. */
+const fact = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ id, type: z.literal(type), occurredAt: instant, actor: activityActorSchema, ...shape });
+
+/** The facts of an escalation name it and the team of its current leg ("la derivación a {equipo}", ADR-0067 §2): it has no number nor title. */
+const escalation = { escalationId: id, teamId: id };
+
+/**
+ * One fact of a ticket's history (ADR-0067 §2-§3), discriminated by `type`. Ids, codes and closed sets only (golden rules 2 and 7): never the customer's address or
+ * phone, never a word of a message, a note, a subject, a reason or a notice that was sent. Messages and notes are not facts: they are the conversation. Clients must
+ * tolerate types they do not know (ADR-0016: `/v1` only grows).
+ */
+export const ticketActivityEntrySchema = z
+  .discriminatedUnion('type', [
+    /** The ticket was opened: by which channel and for which contact (by id); `originKind`/`originTicketId` when it was born from another one (ADR-0035). */
+    fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT']).nullable(), originTicketId: id.nullable() }),
+    /** On the original ticket: a message of it was split into `newTicketId` (ADR-0035). */
+    fact('TICKET_SPLIT', { newTicketId: id, messageId: id }),
+    /** A move of the workflow, or the reopening by a customer message (actor SYSTEM): the two statuses by id and their categories. */
+    fact('STATUS_CHANGED', { fromStatusId: id, toStatusId: id, fromCategory: statusCategory, toCategory: statusCategory }),
+    fact('TICKET_ASSIGNED', { fromAgentId: id.nullable(), toAgentId: id }),
+    fact('TICKET_UNASSIGNED', { fromAgentId: id }),
+    fact('PRIORITY_CHANGED', { from: priority, to: priority }),
+    /** The subject is text a person wrote: the fact says it changed, never what it says (ADR-0039). */
+    fact('SUBJECT_CHANGED', {}),
+    fact('COMPANY_CHANGED', { fromCompanyId: id.nullable(), toCompanyId: id.nullable() }),
+    fact('TOPIC_CHANGED', { fromTopicId: id.nullable(), toTopicId: id }),
+    /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
+    fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), previousStatusId: id.nullable() }),
+    fact('TICKET_RESTORED', { statusId: id }),
+    /** ADR-0018: the triage team gave the ticket a product, the help desk that owns it and its first status. */
+    fact('TICKET_TRIAGED', { productId: id, ownerTeamId: id, statusId: id }),
+    fact('ESCALATION_OPENED', escalation),
+    fact('ESCALATION_TAKEN', { ...escalation, agentId: id }),
+    fact('ESCALATION_INFORMATION_REQUESTED', { ...escalation, requestId: id }),
+    fact('ESCALATION_INFORMATION_PROVIDED', { ...escalation, requestId: id }),
+    /** `teamId` is the team it went to; `fromTeamId` the one it left. */
+    fact('ESCALATION_REDIRECTED', { ...escalation, fromTeamId: id }),
+    fact('ESCALATION_RESOLVED', escalation),
+    fact('ESCALATION_RETURNED', escalation),
+    /** ADR-0066: the ticket was linked to (or unlinked from) an open escalation. Only on the ticket itself; the escalation's past is on its own page. */
+    fact('TICKET_LINKED', escalation),
+    fact('TICKET_UNLINKED', escalation),
+    /** The acknowledgement of ADR-0050 and the escalation notice of ADR-0053 reached the customer: the type is the template; never its text nor the address. */
+    fact('ACKNOWLEDGEMENT_SENT', {}),
+    fact('ESCALATION_NOTICE_SENT', {}),
+    /** ADR-0058 §5: a customer clock entered its last quarter or reached its target. */
+    fact('SLA_AT_RISK', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),
+    fact('SLA_BREACHED', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),
+    /** ADR-0061: a reply that was sent bounced: the message by id and the bounce code, never the address nor the report. */
+    fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
+  ])
+  .meta({ id: 'TicketActivityEntry' });
+export type TicketActivityEntry = z.infer<typeof ticketActivityEntrySchema>;
+export type TicketActivityType = TicketActivityEntry['type'];
+
+/** Every type of fact the history tells, in the order of the union. */
+export const TICKET_ACTIVITY_TYPES: readonly TicketActivityType[] = Object.freeze(ticketActivityEntrySchema.options.map((member) => member.shape.type.value));
+
+/** A page of `GET /v1/tickets/:id/activity` (ADR-0067 §7): newest first, `occurredAt` then the event id; `nextCursor` is opaque and `null` on the last page. */
+export const ticketActivityPageSchema = z.object({ items: z.array(ticketActivityEntrySchema), nextCursor: z.string().nullable() }).meta({ id: 'TicketActivityPage' });
+export type TicketActivityPage = z.infer<typeof ticketActivityPageSchema>;
+
+/** The page of the history. STRICT: a parameter nobody declared is refused. */
+export const listTicketActivityQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListTicketActivityQuery = z.infer<typeof listTicketActivityQuerySchema>;

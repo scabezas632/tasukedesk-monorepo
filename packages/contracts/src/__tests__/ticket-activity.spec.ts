@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema } from '../index.js';
+
+const EVENT = '00000000-0000-7000-8000-0000000000a1';
+const AGENT = '00000000-0000-7000-8000-0000000000a2';
+const OTHER_AGENT = '00000000-0000-7000-8000-0000000000a3';
+const STATUS = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_STATUS = '00000000-0000-7000-8000-0000000000b2';
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c2';
+const MESSAGE = '00000000-0000-7000-8000-0000000000c3';
+const ESCALATION = '00000000-0000-7000-8000-0000000000d1';
+const TEAM = '00000000-0000-7000-8000-0000000000d2';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000d3';
+const REQUEST = '00000000-0000-7000-8000-0000000000d4';
+const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
+const TOPIC = '00000000-0000-7000-8000-0000000000e2';
+const COMPANY = '00000000-0000-7000-8000-0000000000e3';
+
+const base = { id: EVENT, occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: AGENT } };
+
+/** One valid entry of every type the history tells (ADR-0067 §2-§3). */
+const valid: Record<string, Record<string, unknown>> = {
+  TICKET_OPENED: { source: 'EMAIL', contactId: CONTACT, originKind: null, originTicketId: null },
+  TICKET_SPLIT: { newTicketId: TICKET, messageId: MESSAGE },
+  STATUS_CHANGED: { fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'NEW', toCategory: 'OPEN' },
+  TICKET_ASSIGNED: { fromAgentId: null, toAgentId: AGENT },
+  TICKET_UNASSIGNED: { fromAgentId: AGENT },
+  PRIORITY_CHANGED: { from: 'NORMAL', to: 'URGENT' },
+  SUBJECT_CHANGED: {},
+  COMPANY_CHANGED: { fromCompanyId: null, toCompanyId: COMPANY },
+  TOPIC_CHANGED: { fromTopicId: null, toTopicId: TOPIC },
+  TICKET_DISCARDED: { reason: 'SPAM', previousStatusId: STATUS },
+  TICKET_RESTORED: { statusId: STATUS },
+  TICKET_TRIAGED: { productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS },
+  ESCALATION_OPENED: { escalationId: ESCALATION, teamId: TEAM },
+  ESCALATION_TAKEN: { escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT },
+  ESCALATION_INFORMATION_REQUESTED: { escalationId: ESCALATION, teamId: TEAM, requestId: REQUEST },
+  ESCALATION_INFORMATION_PROVIDED: { escalationId: ESCALATION, teamId: TEAM, requestId: REQUEST },
+  ESCALATION_REDIRECTED: { escalationId: ESCALATION, fromTeamId: TEAM, teamId: OTHER_TEAM },
+  ESCALATION_RESOLVED: { escalationId: ESCALATION, teamId: TEAM },
+  ESCALATION_RETURNED: { escalationId: ESCALATION, teamId: TEAM },
+  TICKET_LINKED: { escalationId: ESCALATION, teamId: TEAM },
+  TICKET_UNLINKED: { escalationId: ESCALATION, teamId: TEAM },
+  ACKNOWLEDGEMENT_SENT: {},
+  ESCALATION_NOTICE_SENT: {},
+  SLA_AT_RISK: { clock: 'FIRST_RESPONSE' },
+  SLA_BREACHED: { clock: 'RESOLUTION' },
+  REPLY_BOUNCED: { messageId: MESSAGE, reason: 'MAILBOX_FULL' },
+};
+
+const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
+
+/** Keys a person's data would travel under (golden rules 2 and 7): no entry declares one. */
+const PERSONAL_KEY = /email|phone|address|name|body|text|subject|note|summary|question|answer|resolution/i;
+
+describe('ticketActivityEntrySchema (ADR-0067)', () => {
+  it('has one member per fact the history tells, and a valid sample of each parses as it is', () => {
+    expect([...TICKET_ACTIVITY_TYPES].sort()).toEqual(Object.keys(valid).sort());
+    for (const type of TICKET_ACTIVITY_TYPES) expect(ticketActivityEntrySchema.parse(entry(type))).toEqual(entry(type));
+  });
+
+  it('names who did it by kind and id, and a system fact with no id', () => {
+    expect(ticketActivityEntrySchema.parse(entry('SLA_BREACHED', { actor: { type: 'SYSTEM', id: null } })).actor).toEqual({ type: 'SYSTEM', id: null });
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { actor: { type: 'CONTACT', id: CONTACT } })).actor).toEqual({ type: 'CONTACT', id: CONTACT });
+    expect(ticketActivityEntrySchema.safeParse(entry('TICKET_OPENED', { actor: { type: 'AGENT', id: 'Ada Lovelace' } })).success).toBe(false);
+    expect(ticketActivityEntrySchema.safeParse(entry('TICKET_OPENED', { actor: { type: 'ROBOT', id: null } })).success).toBe(false);
+  });
+
+  it('keeps the origin of a ticket born from a split (ADR-0035)', () => {
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'SPLIT', originTicketId: TICKET }))).toMatchObject({ originKind: 'SPLIT', originTicketId: TICKET });
+  });
+
+  // A response schema is an allowlist: whatever the use case hands over by mistake never leaves.
+  it('strips what a member does not declare', () => {
+    const parsed = ticketActivityEntrySchema.parse(entry('REPLY_BOUNCED', { email: 'jane@acme.test', body: 'secret words', ticketId: TICKET, productId: PRODUCT }));
+    expect(JSON.stringify(parsed)).not.toMatch(/jane|secret|ticketId|productId/);
+  });
+
+  it.each([
+    ['an unknown type', entry('TICKET_OPENED', { type: 'MESSAGE_ADDED' })],
+    ['an id that is not a UUID', entry('ESCALATION_OPENED', { escalationId: 'esc-1' })],
+    ['a date that is not an instant', entry('SUBJECT_CHANGED', { occurredAt: 'yesterday' })],
+    ['a status category it does not know', entry('STATUS_CHANGED', { toCategory: 'DONE' })],
+    ['a priority it does not know', entry('PRIORITY_CHANGED', { to: 'CRITICAL' })],
+    ['a clock it does not know', entry('SLA_AT_RISK', { clock: 'TAKE' })],
+    ['the free text of a bounce report', entry('REPLY_BOUNCED', { reason: '550 5.1.1 jane@acme.test unknown' })],
+    ['a missing fact of its type', entry('TICKET_LINKED', { teamId: undefined })],
+  ])('refuses %s', (_, value) => {
+    expect(ticketActivityEntrySchema.safeParse(value).success).toBe(false);
+  });
+
+  it('declares no key a personal datum or a written text could travel under (golden rules 2 and 7)', () => {
+    const keys = ticketActivityEntrySchema.options.flatMap((member) => Object.keys((member as z.ZodObject).shape));
+    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason')).toEqual([]);
+    // `reason` is only ever a closed set: the discard reason (ADR-0024) and the bounce code (ADR-0061 §6).
+    for (const member of ticketActivityEntrySchema.options) {
+      const reason = (member as z.ZodObject).shape['reason'];
+      if (reason !== undefined) expect(reason).toBeInstanceOf(z.ZodEnum);
+    }
+  });
+});
+
+describe('ticketActivityPageSchema and its query', () => {
+  it('pages the entries newest first with an opaque cursor', () => {
+    const page = { items: [entry('TICKET_LINKED'), entry('SUBJECT_CHANGED')], nextCursor: 'abc' };
+    expect(ticketActivityPageSchema.parse(page)).toEqual(page);
+    expect(ticketActivityPageSchema.parse({ items: [], nextCursor: null }).nextCursor).toBeNull();
+  });
+
+  it('takes only a limit of 1 to 100 and a cursor', () => {
+    expect(listTicketActivityQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
+    expect(listTicketActivityQuerySchema.parse({})).toEqual({});
+    expect(listTicketActivityQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
+    expect(listTicketActivityQuerySchema.safeParse({ type: 'STATUS_CHANGED' }).success).toBe(false);
+  });
+});

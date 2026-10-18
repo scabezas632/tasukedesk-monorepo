@@ -257,3 +257,5 @@ export type {
   ReturnEscalationRequest,
   TicketEscalationList,
 } from './escalations.js';
+export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema } from './ticket-activity.js';
+export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityType } from './ticket-activity.js';
