@@ -168,3 +168,56 @@ describe('one escalation', () => {
     expect(await response.json()).toMatchObject({ data: { code } });
   });
 });
+
+describe('the tickets of an escalation (ADR-0066)', () => {
+  it('links a ticket: the API gets the ticket as the agent, and the answer comes back as it is', async () => {
+    const answer = { escalationId: ESCALATION, ticketId: OTHER_TICKET, linked: true };
+    api.stub('POST', `/v1/escalations/${ESCALATION}/tickets`, { status: 200, body: answer });
+    const response = await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/tickets`, { ticketId: OTHER_TICKET });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    const call = callTo('POST', `/v1/escalations/${ESCALATION}/tickets`);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual({ ticketId: OTHER_TICKET });
+  });
+
+  it('unlinks a ticket: the API gets the escalation and the ticket as the agent, and the answer comes back as it is', async () => {
+    const answer = { escalationId: ESCALATION, ticketId: OTHER_TICKET, unlinked: true };
+    api.stub('DELETE', `/v1/escalations/${ESCALATION}/tickets/${OTHER_TICKET}`, { status: 200, body: answer });
+    const response = await mutate(jar, 'DELETE', `/api/escalations/${ESCALATION}/tickets/${OTHER_TICKET}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    expect(callTo('DELETE', `/v1/escalations/${ESCALATION}/tickets/${OTHER_TICKET}`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a ticket that is not an id, a field it does not know, or a change without the CSRF header, without asking the API', async () => {
+    expect((await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/tickets`, { ticketId: 'IBU-8' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/tickets`, { ticketId: OTHER_TICKET, extra: true })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `/api/escalations/IBU-7/tickets`, { ticketId: OTHER_TICKET })).status).toBe(422);
+    expect((await mutate(jar, 'DELETE', `/api/escalations/${ESCALATION}/tickets/IBU-8`)).status).toBe(422);
+    expect((await send(jar, `/api/escalations/${ESCALATION}/tickets/${OTHER_TICKET}`, { method: 'DELETE' })).status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    [409, 'TICKET_NOT_LINKABLE', 'OTHER_PRODUCT'],
+    [409, 'TICKET_NOT_LINKABLE', 'SOLVED'],
+    [409, 'ESCALATION_LIMIT_REACHED', undefined],
+    [409, 'INVALID_ESCALATION_TRANSITION', undefined],
+    [409, 'CONCURRENT_MODIFICATION', undefined],
+    [404, 'TICKET_NOT_FOUND', undefined],
+    [403, 'ESCALATION_ACTION_NOT_ALLOWED', undefined],
+  ])('forwards %s %s (%s) of a link with its code and reason', async (status, code, reason) => {
+    api.stub('POST', `/v1/escalations/${ESCALATION}/tickets`, { status, code, ...(reason === undefined ? {} : { field: 'ticketId', reason }) });
+    const response = await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/tickets`, { ticketId: OTHER_TICKET });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code, ...(reason === undefined ? {} : { field: 'ticketId', reason }) } });
+  });
+
+  it('forwards TICKET_NOT_UNLINKABLE of the origin ticket with its reason', async () => {
+    api.stub('DELETE', `/v1/escalations/${ESCALATION}/tickets/${TICKET}`, { status: 409, code: 'TICKET_NOT_UNLINKABLE', field: 'ticketId', reason: 'ORIGIN' });
+    const response = await mutate(jar, 'DELETE', `/api/escalations/${ESCALATION}/tickets/${TICKET}`);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ data: { code: 'TICKET_NOT_UNLINKABLE', reason: 'ORIGIN' } });
+  });
+});

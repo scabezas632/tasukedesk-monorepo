@@ -1,4 +1,5 @@
-import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, Team } from '@tasuke/sdk';
+import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, Team } from '@tasuke/sdk';
+import { problemMessageKey } from './problem';
 import type { Priority } from './triage';
 
 /** ADR-0055 §5: an escalation is open while it is pending, in progress or waiting for information; resolved and returned are terminal. */
@@ -49,6 +50,10 @@ export interface EscalationCapabilities {
   /** The target team would redirect, but the escalation was already redirected as many times as allowed: shown disabled, with why. */
   readonly redirectLimitReached: boolean;
   readonly note: boolean;
+  /** ADR-0066 §1: the help desk that owns the ticket links other tickets of the product to the escalation while it is open. */
+  readonly link: boolean;
+  /** ADR-0066 §5: the same people unlink them, never the origin ticket (`canUnlinkTicket`). */
+  readonly unlink: boolean;
 }
 
 /** ADR-0055 §3: an escalation is redirected twice at most. */
@@ -76,7 +81,64 @@ export function escalationCapabilities(me: AgentMe, escalation: Parties): Escala
     redirect: movable && !limit,
     redirectLimitReached: movable && limit,
     note: (target || helpDesk) && isOpenEscalation(state),
+    link: helpDesk && isOpenEscalation(state),
+    unlink: helpDesk && isOpenEscalation(state),
   };
+}
+
+/** ADR-0066 §2: an escalation keeps 50 tickets at most. */
+export const MAX_LINKED_TICKETS = 50;
+
+/** ADR-0066 §5: the ticket the escalation was created for, which the API names; an escalation read before it did is the first linked one. */
+export function isOriginTicket(escalation: Pick<Escalation, 'originTicketId' | 'ticketIds'>, ticketId: string): boolean {
+  return (escalation.originTicketId ?? escalation.ticketIds[0]) === ticketId;
+}
+
+/** Whether the panel offers to unlink this ticket: the help desk, while the escalation is open, any ticket but the origin one. The API refuses the origin with `TICKET_NOT_UNLINKABLE`. */
+export function canUnlinkTicket(me: AgentMe, escalation: Parties & Pick<Escalation, 'originTicketId' | 'ticketIds'>, ticketId: string): boolean {
+  return escalationCapabilities(me, escalation).unlink && !isOriginTicket(escalation, ticketId);
+}
+
+/**
+ * The open escalations a ticket can join (ADR-0066 §2): of its product and its help desk, not holding it yet and with room for one more ticket, once each and in the order given (the
+ * help desk's «Mis derivaciones», «Todas»). The API decides; this only fills the choice.
+ */
+export function linkCandidates(
+  ticket: { readonly id: string; readonly productId: string; readonly ownerTeamId: string },
+  escalations: readonly EscalationSummary[],
+): EscalationSummary[] {
+  const seen = new Set<string>();
+  return escalations.filter((escalation) => {
+    if (seen.has(escalation.id)) return false;
+    seen.add(escalation.id);
+    return (
+      isOpenEscalation(escalation.state) &&
+      escalation.productId === ticket.productId &&
+      escalation.ownerTeamId === ticket.ownerTeamId &&
+      !escalation.ticketIds.includes(ticket.id) &&
+      escalation.ticketIds.length < MAX_LINKED_TICKETS
+    );
+  });
+}
+
+/** The BFF route of the tickets of an escalation: linking posts to it, unlinking deletes one ticket of it (ADR-0066 §6). */
+export function escalationTicketsUrl(escalationId: string, ticketId?: string): string {
+  const base = `/api/escalations/${encodeURIComponent(escalationId)}/tickets`;
+  return ticketId === undefined ? base : `${base}/${encodeURIComponent(ticketId)}`;
+}
+
+/**
+ * The words of a refused link or unlink: why the ticket cannot be linked by its `reason`, that the escalation is full of tickets, that the origin ticket stays; anything else by its
+ * code (`errors.<code>`). A reason the catalog has no words for says the generic error, never the code.
+ */
+export function ticketLinkErrorKey(code: string, reason: string | undefined, hasMessage: (key: string) => boolean): string {
+  const specific =
+    code === 'TICKET_NOT_LINKABLE' && reason !== undefined ? `escalations.link.notLinkable.${reason}`
+    : code === 'ESCALATION_LIMIT_REACHED' ? 'escalations.link.limitReached'
+    : code === 'TICKET_NOT_UNLINKABLE' ? 'escalations.unlink.origin'
+    : undefined;
+  if (specific !== undefined) return hasMessage(specific) ? specific : 'errors.UNKNOWN';
+  return problemMessageKey(code, hasMessage);
 }
 
 /** The question the help desk has to answer: the last one asked that has no answer yet. */

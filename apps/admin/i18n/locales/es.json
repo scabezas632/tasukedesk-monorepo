@@ -180,6 +180,8 @@
     "INVALID_ESCALATION_TARGET": "Ese equipo no puede recibir la derivación: elige otro de nivel 2 o superior del producto.",
     "TICKET_NOT_ESCALATABLE": "Este ticket no se puede derivar: está en triage, descartado, resuelto o cerrado.",
     "ESCALATION_LIMIT_REACHED": "La derivación ya tiene todas las notas o solicitudes que puede guardar.",
+    "TICKET_NOT_LINKABLE": "Este ticket no se puede vincular a la derivación: es de otro producto, está en triage, descartado, resuelto o cerrado.",
+    "TICKET_NOT_UNLINKABLE": "El ticket con el que se creó la derivación no se puede desvincular.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
     "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas.",
@@ -2518,7 +2520,11 @@
       "resolved": "Derivación resuelta",
       "returned": "Derivación devuelta",
       "redirected": "Derivación redirigida",
-      "noteAdded": "Nota agregada"
+      "noteAdded": "Nota agregada",
+      "linked": "Ticket vinculado a la derivación",
+      "alreadyLinked": "El ticket ya estaba en la derivación",
+      "unlinked": "Ticket desvinculado de la derivación",
+      "alreadyUnlinked": "El ticket ya no estaba en la derivación"
     },
     "queue": {
       "title": "Derivaciones",
@@ -2552,7 +2558,38 @@
       "back": "Volver a las derivaciones",
       "loading": "Cargando la derivación…",
       "ticket": "Ticket {number}",
-      "ticketUnavailable": "El ticket no está disponible."
+      "ticketUnavailable": "El ticket no está disponible.",
+      "tickets": "Tickets de la derivación",
+      "origin": "Origen"
+    },
+    "link": {
+      "action": "Vincular a una derivación abierta",
+      "title": "Vincular a una derivación abierta",
+      "hint": "El ticket se suma a la derivación como si se hubiera derivado: el equipo lo ve junto con los demás tickets.",
+      "escalation": "Derivación",
+      "choose": "Elige una derivación",
+      "option": "{team} · {tickets}",
+      "more": "{number} +{count}",
+      "loading": "Cargando las derivaciones abiertas…",
+      "none": "No hay derivaciones abiertas de este producto a las que vincular el ticket.",
+      "truncated": "Se muestran las primeras {count} derivaciones abiertas.",
+      "submit": "Vincular",
+      "notLinkable": {
+        "OTHER_PRODUCT": "Este ticket no se puede vincular: es de otro producto o de otra mesa de ayuda.",
+        "PENDING_TRIAGE": "Este ticket no se puede vincular: todavía está en triage.",
+        "DISCARDED": "Un ticket descartado no se puede vincular.",
+        "SOLVED": "Un ticket resuelto no se puede vincular: reábrelo antes.",
+        "CLOSED": "Un ticket cerrado no se puede vincular."
+      },
+      "limitReached": "La derivación ya tiene 50 tickets, el máximo."
+    },
+    "unlink": {
+      "action": "Desvincular",
+      "label": "Desvincular el ticket {number}",
+      "title": "Desvincular el ticket",
+      "confirm": "El ticket {number} deja de estar en esta derivación. Si no le quedan otras derivaciones abiertas, vuelve a la mesa de ayuda.",
+      "submit": "Desvincular",
+      "origin": "El ticket con el que se creó la derivación no se puede desvincular."
     },
     "mine": {
       "title": "Mis derivaciones",

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe, Escalation, Team } from '@tasuke/sdk';
-import { escalationCapabilities, escalationRequestOf, escalationTargets, helpDeskTeams, isOpenEscalation, notEscalatableReason, pendingQuestion, queueTeams } from '../escalations';
+import type { EscalationSummary } from '@tasuke/sdk';
+import {
+  canUnlinkTicket,
+  escalationCapabilities,
+  escalationRequestOf,
+  escalationTargets,
+  escalationTicketsUrl,
+  helpDeskTeams,
+  isOpenEscalation,
+  isOriginTicket,
+  linkCandidates,
+  MAX_LINKED_TICKETS,
+  notEscalatableReason,
+  pendingQuestion,
+  queueTeams,
+  ticketLinkErrorKey,
+} from '../escalations';
 
 const agent = (overrides: Partial<AgentMe> = {}): AgentMe => ({
   kind: 'AGENT',
@@ -115,7 +131,7 @@ describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)
   const outsider = agent({ id: 'out', teamIds: ['billing'] });
 
   it('lets any member of the target team take a pending one, return it or redirect it, and add notes', () => {
-    expect(escalationCapabilities(member, escalation())).toEqual({ take: true, requestInformation: false, provideInformation: false, resolve: false, return: true, redirect: true, redirectLimitReached: false, note: true });
+    expect(escalationCapabilities(member, escalation())).toEqual({ take: true, requestInformation: false, provideInformation: false, resolve: false, return: true, redirect: true, redirectLimitReached: false, note: true, link: false, unlink: false });
   });
 
   it('lets a member ask for information on one in progress, and only its taker resolve it', () => {
@@ -130,7 +146,7 @@ describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)
   });
 
   it('lets the help desk that owns the ticket answer a question, and nothing of the target team', () => {
-    expect(escalationCapabilities(desk, escalation({ state: 'AWAITING_INFORMATION' }))).toEqual({ take: false, requestInformation: false, provideInformation: true, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: true });
+    expect(escalationCapabilities(desk, escalation({ state: 'AWAITING_INFORMATION' }))).toEqual({ take: false, requestInformation: false, provideInformation: true, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: true, link: true, unlink: true });
   });
 
   it('lets the help desk add notes while the escalation is open, and nobody once it is closed (ADR-0056 §1)', () => {
@@ -150,6 +166,103 @@ describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)
       expect(Object.values(escalationCapabilities(member, escalation({ state })))).not.toContain(true);
     }
     expect(Object.values(escalationCapabilities(outsider, escalation()))).not.toContain(true);
+  });
+
+  it('lets only the help desk that owns the ticket link and unlink tickets while the escalation is open (ADR-0066 §1, §5)', () => {
+    for (const state of ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION'] as const) {
+      expect(escalationCapabilities(desk, escalation({ state }))).toMatchObject({ link: true, unlink: true });
+    }
+    for (const state of ['RESOLVED', 'RETURNED'] as const) {
+      expect(escalationCapabilities(desk, escalation({ state }))).toMatchObject({ link: false, unlink: false });
+    }
+    expect(escalationCapabilities(member, escalation())).toMatchObject({ link: false, unlink: false });
+    expect(escalationCapabilities({ ...desk, memberships: [] }, escalation())).toMatchObject({ link: false, unlink: false });
+  });
+});
+
+describe('the origin ticket of an escalation (ADR-0066 §5)', () => {
+  const desk = agent({ id: 'desk-agent', teamIds: ['desk'] });
+  const linked = escalation({ originTicketId: 'tk1', ticketIds: ['tk1', 'tk2'] });
+
+  it('is the one the API names, else the first linked one', () => {
+    expect(isOriginTicket(linked, 'tk1')).toBe(true);
+    expect(isOriginTicket(linked, 'tk2')).toBe(false);
+    expect(isOriginTicket(escalation({ originTicketId: undefined, ticketIds: ['tk3', 'tk1'] }), 'tk3')).toBe(true);
+  });
+
+  it('is never offered to unlink; any other ticket is, to the help desk while the escalation is open', () => {
+    expect(canUnlinkTicket(desk, linked, 'tk2')).toBe(true);
+    expect(canUnlinkTicket(desk, linked, 'tk1')).toBe(false);
+    expect(canUnlinkTicket(desk, { ...linked, state: 'RESOLVED' }, 'tk2')).toBe(false);
+    expect(canUnlinkTicket(agent(), linked, 'tk2')).toBe(false);
+  });
+});
+
+describe('the open escalations a ticket can be linked to (ADR-0066 §2, §7)', () => {
+  const ticket = { id: 'tk9', productId: 'p', ownerTeamId: 'desk' };
+  const summary = (id: string, overrides: Partial<EscalationSummary> = {}): EscalationSummary => ({
+    id,
+    productId: 'p',
+    ownerTeamId: 'desk',
+    teamId: 'tech',
+    ticketIds: ['tk1'],
+    tickets: [],
+    state: 'PENDING',
+    level: 2,
+    redirectCount: 0,
+    takerId: null,
+    openedAt: '2026-10-13T10:00:00.000Z',
+    legStartedAt: '2026-10-13T10:00:00.000Z',
+    ...overrides,
+  });
+
+  it('are the open ones of the same product and help desk that do not have the ticket yet, in the order they came', () => {
+    const candidates = linkCandidates(ticket, [
+      summary('a'),
+      summary('closed', { state: 'RESOLVED' }),
+      summary('b', { state: 'AWAITING_INFORMATION' }),
+      summary('other-product', { productId: 'q' }),
+      summary('other-desk', { ownerTeamId: 'desk-2' }),
+      summary('has-it', { ticketIds: ['tk1', 'tk9'] }),
+      summary('a'),
+    ]);
+    expect(candidates.map((candidate) => candidate.id)).toEqual(['a', 'b']);
+  });
+
+  it('leave out an escalation that already has as many tickets as it can keep', () => {
+    const full = Array.from({ length: MAX_LINKED_TICKETS }, (_, index) => `t${String(index)}`);
+    expect(linkCandidates(ticket, [summary('full', { ticketIds: full })])).toEqual([]);
+    expect(linkCandidates(ticket, [summary('room', { ticketIds: full.slice(1) })])).toHaveLength(1);
+  });
+});
+
+describe('the requests and refusals of linking a ticket (ADR-0066 §6)', () => {
+  it('link at the tickets of the escalation, and unlink at the ticket itself', () => {
+    expect(escalationTicketsUrl('e 1')).toBe('/api/escalations/e%201/tickets');
+    expect(escalationTicketsUrl('e1', 'tk/2')).toBe('/api/escalations/e1/tickets/tk%2F2');
+  });
+
+  const known = new Set([
+    'escalations.link.notLinkable.OTHER_PRODUCT',
+    'escalations.link.notLinkable.SOLVED',
+    'escalations.link.limitReached',
+    'escalations.unlink.origin',
+    'errors.CONCURRENT_MODIFICATION',
+    'errors.UNKNOWN',
+  ]);
+  const has = (key: string): boolean => known.has(key);
+
+  it('say why a ticket cannot be linked by its reason, and fall back to the code when the reason has no words', () => {
+    expect(ticketLinkErrorKey('TICKET_NOT_LINKABLE', 'OTHER_PRODUCT', has)).toBe('escalations.link.notLinkable.OTHER_PRODUCT');
+    expect(ticketLinkErrorKey('TICKET_NOT_LINKABLE', 'SOLVED', has)).toBe('escalations.link.notLinkable.SOLVED');
+    expect(ticketLinkErrorKey('TICKET_NOT_LINKABLE', 'SOMETHING_NEW', has)).toBe('errors.UNKNOWN');
+  });
+
+  it('say the escalation is full, the origin stays, and anything else by its code', () => {
+    expect(ticketLinkErrorKey('ESCALATION_LIMIT_REACHED', undefined, has)).toBe('escalations.link.limitReached');
+    expect(ticketLinkErrorKey('TICKET_NOT_UNLINKABLE', 'ORIGIN', has)).toBe('escalations.unlink.origin');
+    expect(ticketLinkErrorKey('CONCURRENT_MODIFICATION', undefined, has)).toBe('errors.CONCURRENT_MODIFICATION');
+    expect(ticketLinkErrorKey('NEVER_HEARD_OF', undefined, has)).toBe('errors.UNKNOWN');
   });
 });
 

@@ -334,3 +334,6 @@ export const escalationResolutionBody = z.object({ resolution: freeText(5000) })
 export const escalationReturnBody = z.object({ reason: freeText(1000) }).strict();
 export const escalationRedirectBody = z.object({ teamId: uuid, reason: freeText(1000) }).strict();
 export const escalationNoteBody = z.object({ body: freeText(5000) }).strict();
+/** ADR-0066 §6: the ticket to link to an escalation, and the escalation and ticket of an unlink. */
+export const escalationLinkBody = z.object({ ticketId: uuid }).strict();
+export const escalationTicketParams = z.object({ id: uuid, ticketId: uuid });

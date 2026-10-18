@@ -180,6 +180,8 @@
     "INVALID_ESCALATION_TARGET": "That team cannot receive the escalation: choose another team of level 2 or higher of the product.",
     "TICKET_NOT_ESCALATABLE": "This ticket cannot be escalated: it is in triage, discarded, solved or closed.",
     "ESCALATION_LIMIT_REACHED": "The escalation already holds as many notes or requests as it can.",
+    "TICKET_NOT_LINKABLE": "This ticket cannot be linked to the escalation: it belongs to another product, or it is in triage, discarded, solved or closed.",
+    "TICKET_NOT_UNLINKABLE": "The ticket the escalation was created for cannot be unlinked.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
     "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
     "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets.",
@@ -2518,7 +2520,11 @@
       "resolved": "Escalation resolved",
       "returned": "Escalation returned",
       "redirected": "Escalation redirected",
-      "noteAdded": "Note added"
+      "noteAdded": "Note added",
+      "linked": "Ticket linked to the escalation",
+      "alreadyLinked": "The ticket was already in the escalation",
+      "unlinked": "Ticket unlinked from the escalation",
+      "alreadyUnlinked": "The ticket was no longer in the escalation"
     },
     "queue": {
       "title": "Escalations",
@@ -2552,7 +2558,38 @@
       "back": "Back to the escalations",
       "loading": "Loading the escalation…",
       "ticket": "Ticket {number}",
-      "ticketUnavailable": "The ticket is not available."
+      "ticketUnavailable": "The ticket is not available.",
+      "tickets": "Tickets of the escalation",
+      "origin": "Origin"
+    },
+    "link": {
+      "action": "Link to an open escalation",
+      "title": "Link to an open escalation",
+      "hint": "The ticket joins the escalation as if it had been escalated: the team sees it with the other tickets.",
+      "escalation": "Escalation",
+      "choose": "Choose an escalation",
+      "option": "{team} · {tickets}",
+      "more": "{number} +{count}",
+      "loading": "Loading the open escalations…",
+      "none": "There are no open escalations of this product to link the ticket to.",
+      "truncated": "Showing the first {count} open escalations.",
+      "submit": "Link",
+      "notLinkable": {
+        "OTHER_PRODUCT": "This ticket cannot be linked: it belongs to another product or help desk.",
+        "PENDING_TRIAGE": "This ticket cannot be linked: it is still in triage.",
+        "DISCARDED": "A discarded ticket cannot be linked.",
+        "SOLVED": "A solved ticket cannot be linked: reopen it first.",
+        "CLOSED": "A closed ticket cannot be linked."
+      },
+      "limitReached": "The escalation already has 50 tickets, the maximum."
+    },
+    "unlink": {
+      "action": "Unlink",
+      "label": "Unlink ticket {number}",
+      "title": "Unlink the ticket",
+      "confirm": "Ticket {number} leaves this escalation. If it has no other open escalations, it goes back to the help desk.",
+      "submit": "Unlink",
+      "origin": "The ticket the escalation was created for cannot be unlinked."
     },
     "mine": {
       "title": "My escalations",
