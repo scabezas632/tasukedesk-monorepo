@@ -5,10 +5,11 @@ import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
+import QueueTable from '../queue/QueueTable.vue';
 import TicketRow from './TicketRow.vue';
 
 /**
- * The inbox as a white table on the canvas: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. Whoever shows it
+ * The inbox as a white table on the canvas (`QueueTable`): one dense line per ticket, the priority tape first. Whoever shows it
  * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
  * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
  * the page sets.
@@ -37,102 +38,80 @@ const productName = (id: string): string | undefined => (props.products === unde
 </script>
 
 <template>
-  <table
+  <QueueTable
     class="inbox"
-    role="table"
-    :aria-label="label ?? t('inbox.table.label')"
+    :label="label ?? t('inbox.table.label')"
   >
-    <thead
-      class="inbox__head"
-      role="rowgroup"
-    >
-      <tr role="row">
-        <UiSortHeader
-          v-if="sort !== undefined"
-          class="col-tape"
-          :label="t('inbox.table.priority')"
-          :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
-          @sort="$emit('toggle-priority-sort')"
-        />
-        <th
-          v-else
-          class="col-tape"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.priority') }}
-        </th>
-        <th
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.summary') }}
-        </th>
-        <th
-          v-if="!hideClient"
-          class="col-client"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.client') }}
-        </th>
-        <th
-          class="col-seal"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.status') }}
-        </th>
-        <th
-          v-if="products !== undefined"
-          class="col-product"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('contacts.history.columns.product') }}
-        </th>
-        <th
-          class="col-assignee"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.assignee') }}
-        </th>
-      </tr>
-    </thead>
-    <tbody role="rowgroup">
-      <TicketRow
-        v-for="item in items"
-        :key="item.id"
-        :item="item"
-        :lookup="lookups?.get(item.productId) ?? lookup"
-        :now="now"
-        :selected="item.id === selectedId"
-        :hide-company="hideCompany"
-        :hide-client="hideClient"
-        :product-name="productName(item.productId)"
-        :status-fallback="statusFallback"
-        :to="ticketLink(item)"
+    <template #head>
+      <UiSortHeader
+        v-if="sort !== undefined"
+        class="col-tape"
+        :label="t('inbox.table.priority')"
+        :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
+        @sort="$emit('toggle-priority-sort')"
       />
-    </tbody>
-  </table>
+      <th
+        v-else
+        class="col-tape"
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('inbox.table.priority') }}
+      </th>
+      <th
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('inbox.table.summary') }}
+      </th>
+      <th
+        v-if="!hideClient"
+        class="col-client"
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('inbox.table.client') }}
+      </th>
+      <th
+        class="col-seal"
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('inbox.table.status') }}
+      </th>
+      <th
+        v-if="products !== undefined"
+        class="col-product"
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('contacts.history.columns.product') }}
+      </th>
+      <th
+        class="col-assignee"
+        scope="col"
+        role="columnheader"
+      >
+        {{ t('inbox.table.assignee') }}
+      </th>
+    </template>
+    <TicketRow
+      v-for="item in items"
+      :key="item.id"
+      :item="item"
+      :lookup="lookups?.get(item.productId) ?? lookup"
+      :now="now"
+      :selected="item.id === selectedId"
+      :hide-company="hideCompany"
+      :hide-client="hideClient"
+      :product-name="productName(item.productId)"
+      :status-fallback="statusFallback"
+      :to="ticketLink(item)"
+    />
+  </QueueTable>
 </template>
 
 <style scoped>
-.inbox {
-  width: 100%;
-  table-layout: fixed; /* the subject is the column that gives way, with an ellipsis */
-  border-collapse: collapse;
-  background: var(--color-surface);
-  border-block: 1px solid var(--color-line); /* the list is its own block on the canvas: a line above its head and under its last row */
-}
-
-.inbox__head .col-tape {
-  width: var(--band-width);
-  padding-inline: var(--space-2) 0;
-  text-align: start;
-}
-
 .col-client {
   width: 15rem; /* "Constructora Andes · Jane Customer" on one line when the list is wide */
 }
@@ -147,16 +126,6 @@ const productName = (id: string): string | undefined => (props.products === unde
 
 .col-assignee {
   width: 7rem;
-}
-
-.inbox__head th {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  text-align: start;
-  color: var(--color-ink-muted);
-  background: var(--color-surface-sunken);
-  border-bottom: 1px solid var(--color-line);
 }
 
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
@@ -203,47 +172,14 @@ const productName = (id: string): string | undefined => (props.products === unde
   }
 }
 
-/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; the client and the assignee). The head is for assistive technology only. */
+/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; the client and the assignee), on the phone layout of `QueueTable`. */
 @media (max-width: 47.99rem) {
-  .inbox,
-  .inbox tbody {
-    display: block;
-  }
-
-  .inbox__head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .inbox :deep(.row) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'tape seal'
       'summary summary'
       'client assignee'
       'product product';
-    align-items: center;
-    height: auto;
-    padding-block: var(--space-1);
-  }
-
-  .inbox :deep(.row > td) {
-    display: block;
-    min-width: 0;
-    padding: var(--space-1) var(--space-3);
-  }
-
-  .inbox :deep(.row > td.row__tape) {
-    grid-area: tape;
-  }
-
-  .inbox :deep(.row__tape .tape) {
-    width: auto;
-    min-width: var(--band-width);
   }
 
   .inbox :deep(.row > td.row__seal) {
@@ -251,24 +187,9 @@ const productName = (id: string): string | undefined => (props.products === unde
     justify-self: end;
   }
 
-  .inbox :deep(.row > td.row__summary) {
-    grid-area: summary;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    font-size: var(--text-base);
-  }
-
   /* On a phone the summary has two lines: every SLA badge has room again. */
   .inbox :deep(.row__sla[data-tone='onTime']) {
     display: inline-flex;
-  }
-
-  /* The start of the message is for the ticket that has no subject. */
-  .inbox :deep(.row__subject + .row__excerpt) {
-    display: none;
   }
 
   /* The company and the contact share one line, as on a desktop; on a phone the contact stays (the container rules above would hide it). */

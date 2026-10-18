@@ -6,10 +6,11 @@ import { formatDateTime } from '../../utils/format';
 import type { QueueTicket } from '../../utils/escalations';
 import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
+import EscalationStateChip from './EscalationStateChip.vue';
 
 /**
  * The queue of a team (ADR-0055 §1), one line per escalation: the ticket it is about, which opens the escalation, its state, how it stands against its level target (ADR-0058 §6),
- * its level and who took it. The order is the API's (newest first). Presentational: the page fetches, filters and pages, and gives the time.
+ * its level and who took it. The order is the API's (the nearest due level clock first). Presentational: the page fetches, filters and pages, and gives the time.
  */
 defineProps<{ items: readonly EscalationSummary[]; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; hasMore: boolean; loadingMore: boolean }>();
 defineEmits<{ 'load-more': [] }>();
@@ -44,10 +45,7 @@ const { t, locale } = useI18n();
           >{{ tickets[id]?.subject }}</span>
         </div>
         <div class="queue-list__meta">
-          <span
-            class="queue-list__state"
-            data-part="escalation-state"
-          >{{ t(`escalations.state.${item.state}`) }}</span>
+          <EscalationStateChip :state="item.state" />
           <SlaBadge
             v-if="item.sla"
             :sla="item.sla"
@@ -118,19 +116,6 @@ const { t, locale } = useI18n();
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
-}
-
-.queue-list__state {
-  padding: 0 var(--space-2);
-  font-weight: 600;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-}
-
-.queue-list__row[data-state='RESOLVED'] .queue-list__state,
-.queue-list__row[data-state='RETURNED'] .queue-list__state {
-  border-style: dashed;
-  color: var(--color-ink-muted);
 }
 
 .queue-list__muted {

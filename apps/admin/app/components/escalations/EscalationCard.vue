@@ -10,6 +10,7 @@ import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-ba
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiButton from '../ui/UiButton.vue';
+import EscalationStateChip from './EscalationStateChip.vue';
 
 /**
  * One escalation in full (ADR-0055): its state, the team and level it is at, who took it, the reason and the summary, the question waiting for the help desk, its route through
@@ -51,10 +52,7 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
         {{ t('escalations.card.label', { team: team(escalation.teamId) }) }}
       </component>
       <span class="escalation__standing">
-        <span
-          class="escalation__state"
-          data-part="escalation-state"
-        >{{ t(`escalations.state.${escalation.state}`) }}</span>
+        <EscalationStateChip :state="escalation.state" />
         <SlaBadge
           v-if="escalation.sla"
           :sla="escalation.sla"
@@ -320,25 +318,6 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
 .escalation__title {
   font-size: var(--text-md);
   overflow-wrap: anywhere;
-}
-
-/* The state is words in a box; a closed one is drawn dashed, so it never depends on color alone. */
-.escalation__state {
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-}
-
-.escalation[data-state='RESOLVED'] .escalation__state,
-.escalation[data-state='RETURNED'] .escalation__state {
-  border-style: dashed;
-  color: var(--color-ink-muted);
-}
-
-.escalation[data-state='AWAITING_INFORMATION'] .escalation__state {
-  background: var(--blocked-bg);
 }
 
 .escalation__meta {

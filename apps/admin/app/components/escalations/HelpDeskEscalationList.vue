@@ -7,6 +7,7 @@ import type { QueueTicket } from '../../utils/escalations';
 import { waitSince } from '../../utils/triage';
 import SlaBadge from '../sla/SlaBadge.vue';
 import UiButton from '../ui/UiButton.vue';
+import EscalationStateChip from './EscalationStateChip.vue';
 
 /**
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5), one row per escalation: the ticket (which opens the ticket with its escalations in view), its subject, the target team, the state
@@ -84,10 +85,7 @@ const ageOf = (openedAt: string, now: number): string => {
           </td>
           <td :data-label="t('escalations.mine.columns.state')">
             <span class="mine-list__standing">
-              <span
-                class="mine-list__state"
-                data-part="escalation-state"
-              >{{ t(`escalations.state.${item.state}`) }}</span>
+              <EscalationStateChip :state="item.state" />
               <SlaBadge
                 v-if="item.sla"
                 :sla="item.sla"
@@ -152,18 +150,6 @@ const ageOf = (openedAt: string, now: number): string => {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
-}
-
-.mine-list__state {
-  padding: 0 var(--space-2);
-  font-weight: 600;
-  white-space: nowrap;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-}
-
-tr[data-state='AWAITING_INFORMATION'] .mine-list__state {
-  background: var(--blocked-bg);
 }
 
 @media (width < 40rem) {

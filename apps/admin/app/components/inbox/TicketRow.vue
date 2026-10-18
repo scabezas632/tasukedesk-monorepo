@@ -8,12 +8,11 @@ import { restoreDeadline } from '../../utils/triage';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
-import PriorityTape from '../tickets/PriorityTape.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
-import SlaBadge from '../sla/SlaBadge.vue';
+import QueueRow from '../queue/QueueRow.vue';
 
 /**
- * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
+ * One ticket in the inbox, one line of the planner, on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
  * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
  * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads; `hideClient` leaves the whole cell out on a page about one customer. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
  * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
@@ -46,43 +45,18 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
 </script>
 
 <template>
-  <tr
-    class="row"
-    role="row"
-    :class="{ 'row--selected': selected }"
-    :aria-selected="selected ? 'true' : 'false'"
+  <QueueRow
     :data-ticket-id="item.id"
+    :number="item.number"
+    :to="to"
+    :now="now"
+    :selected="selected"
+    :priority="item.priority"
+    :waiting-since="item.lastMessageAt"
+    :sla="item.sla"
+    :subject="item.subject"
+    :excerpt="item.excerpt"
   >
-    <td class="row__tape" role="cell">
-      <PriorityTape
-        :priority="item.priority"
-        :last-message-at="item.lastMessageAt"
-        :now="now"
-      />
-    </td>
-    <td class="row__summary" role="cell">
-      <NuxtLink
-        class="row__number"
-        data-part="number"
-        :to="to"
-      >{{ item.number }}</NuxtLink>
-      <SlaBadge
-        v-if="item.sla"
-        class="row__sla"
-        :sla="item.sla"
-        :now="now"
-      />
-      <span
-        v-if="item.subject"
-        class="row__subject"
-        data-part="subject"
-      >{{ item.subject }}</span>
-      <span
-        class="row__excerpt"
-        :class="{ 'row__excerpt--lead': !item.subject }"
-        data-part="excerpt"
-      >{{ item.excerpt }}</span>
-    </td>
     <td
       v-if="!hideClient"
       class="row__client"
@@ -144,97 +118,10 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
     </td>
-  </tr>
+  </QueueRow>
 </template>
 
 <style scoped>
-.row {
-  position: relative;
-  height: var(--row-height);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-line);
-}
-
-.row:hover {
-  background: var(--color-surface-sunken);
-}
-
-/* Selected is a wash and nothing else: the action ring below is the keyboard's alone, so the row in focus (j, k) and the open ticket are never the same thing. */
-.row--selected,
-.row--selected:hover {
-  background: var(--color-selected);
-}
-
-.row > td {
-  padding: var(--space-1) var(--space-3);
-  vertical-align: middle;
-  min-width: 0;
-  font-size: var(--text-sm);
-}
-
-/* The tape fills its cell: the priority is a strip down the leading edge of the list, read before anything else. */
-.row > td.row__tape {
-  height: var(--row-height);
-  padding: 0;
-}
-
-.row__tape :deep(.tape) {
-  --tape-min: 100%;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-}
-
-/* The summary is one line: the number, then the subject, then the start of the message in what is left. Each part gives way with an ellipsis, the subject last. */
-.row > td.row__summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row__number {
-  white-space: nowrap;
-  font-family: var(--font-title);
-  font-weight: 800;
-  color: var(--color-ink);
-  text-decoration: none;
-}
-
-/* The link covers the whole row, so the number is the one stop for the keyboard and the row is a big target for the pointer. */
-.row__number::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-.row__number:focus-visible {
-  outline: none;
-}
-
-.row:has(.row__number:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: -3px;
-}
-
-.row__sla {
-  margin-inline-start: var(--space-2);
-  vertical-align: middle;
-}
-
-.row__subject {
-  margin-inline-start: var(--space-2);
-  font-weight: 700;
-}
-
-.row__excerpt {
-  margin-inline-start: var(--space-2);
-  color: var(--color-ink-muted);
-}
-
-.row__excerpt--lead {
-  color: var(--color-ink);
-}
-
 .row__seal {
   white-space: nowrap;
 }

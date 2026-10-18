@@ -1,0 +1,59 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { h } from 'vue';
+import QueueRow from '../QueueRow.vue';
+
+const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+const row = (props: Record<string, unknown> = {}, cells?: () => ReturnType<typeof h>[]) =>
+  mount(QueueRow, {
+    props: { number: 'IBU-1042', to: '/inbox/tk1', now: NOW, selected: false, priority: 'URGENT', waitingSince: '2026-10-08T11:48:00.000Z', subject: 'No puedo entrar', excerpt: 'Hola, desde ayer', ...props },
+    slots: cells === undefined ? {} : { default: cells },
+    global: { stubs: { NuxtLink } },
+    attachTo: document.createElement('tbody'),
+  });
+
+describe('the shell of a row of a queue', () => {
+  it('leads with the priority tape, then the number that opens the row, the subject and the start of the message', () => {
+    const wrapper = row();
+    const cells = wrapper.findAll('td');
+    expect(cells.map((cell) => cell.classes()[0])).toEqual(['row__tape', 'row__summary']);
+    expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
+    expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
+    expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
+    expect(wrapper.get('[data-part="number"]').attributes('href')).toBe('/inbox/tk1');
+    expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar');
+    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Hola, desde ayer');
+    expect(wrapper.get('[data-part="excerpt"]').classes()).not.toContain('row__excerpt--lead');
+  });
+
+  it('lets the start of the message lead when there is no subject', () => {
+    const wrapper = row({ subject: null });
+    expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="excerpt"]').classes()).toContain('row__excerpt--lead');
+  });
+
+  it('puts the cells of whoever shows it after the summary', () => {
+    const wrapper = row({}, () => [h('td', { class: 'row__extra' }, 'x')]);
+    expect(wrapper.findAll('td').map((cell) => cell.classes()[0])).toEqual(['row__tape', 'row__summary', 'row__extra']);
+  });
+
+  it('is marked selected for assistive technology and for the wash', () => {
+    const wrapper = row({ selected: true });
+    expect(wrapper.get('tr').attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('tr').classes()).toContain('row--selected');
+    expect(row().get('tr').attributes('aria-selected')).toBe('false');
+  });
+
+  it('shows the SLA badge after the number only when there is one', () => {
+    const withSla = row({ sla: { firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-08T11:00:00.000Z', breachedAt: '2026-10-08T11:00:00.000Z', metAt: null }, resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-08T20:00:00.000Z', breachedAt: null, metAt: null } } });
+    expect(withSla.get('.row__summary [data-part="sla-badge"]').classes()).toContain('row__sla');
+    expect(row().find('[data-part="sla-badge"]').exists()).toBe(false);
+  });
+
+  it('leaves the tape cell empty when the priority is not known', () => {
+    const wrapper = row({ priority: undefined });
+    expect(wrapper.get('td.row__tape').text()).toBe('');
+  });
+});
