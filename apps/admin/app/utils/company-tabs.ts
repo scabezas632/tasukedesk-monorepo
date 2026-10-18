@@ -5,7 +5,7 @@ export const COMPANY_TABS = ['tickets', 'contacts', 'policies', 'settings'] as c
 export type CompanyTab = (typeof COMPANY_TABS)[number];
 
 /** The tabs that have a panel. Each is added here when its panel lands: the page never shows a tab with nothing behind it. */
-export const BUILT_COMPANY_TABS: ReadonlySet<CompanyTab> = new Set(['tickets', 'contacts', 'policies']);
+export const BUILT_COMPANY_TABS: ReadonlySet<CompanyTab> = new Set(COMPANY_TABS);
 
 /**
  * The tabs this viewer can use, with the rules the screens behind them follow: tickets, contacts and policies are seen through a role in a product (ADR-0057 §2, ADR-0060 §6), and only the

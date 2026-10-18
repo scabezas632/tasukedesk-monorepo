@@ -75,17 +75,17 @@ test.describe('screenshots of the dialogs of the history work', () => {
     await admin.agentsGrantRole(other, world.productId, { role: 'SUPERVISOR' });
     await signIn(page, agent);
 
-    const row = (): ReturnType<Page['getByRole']> => page.getByRole('row').filter({ hasText: name });
+    const settings = (): ReturnType<Page['locator']> => page.locator('[data-part="company-settings"]'); // renaming and the domains are on the page of the company
     await both(page, 'dialog-rename-company', async () => {
-      await page.goto('/companies');
-      await row().getByRole('button', { name: message('config.companies.renameOf', { company: name }) }).click();
+      await page.goto(`/companies/${id}?tab=settings`);
+      await settings().getByRole('button', { name: message('config.companies.renameOf', { company: name }) }).click();
       await expect(page.getByRole('dialog').getByLabel(message('config.name.label'))).toHaveValue(name);
     });
     await page.keyboard.press('Escape');
 
     await both(page, 'dialog-remove-domain', async () => {
-      await page.goto('/companies');
-      await row().locator('[data-part="remove-domain"]').first().click();
+      await page.goto(`/companies/${id}?tab=settings`);
+      await settings().locator('[data-part="remove-domain"]').first().click();
       await expect(page.getByRole('dialog').getByRole('button', { name: message('config.companies.removeDomainSubmit') })).toBeVisible();
     });
     await page.keyboard.press('Escape');

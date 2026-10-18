@@ -51,6 +51,8 @@ let companyOutcome: Array<() => unknown>;
 let listOutcome: Array<() => unknown>;
 let policiesOutcome: Array<() => unknown>;
 let contactsOutcome: Array<() => unknown>;
+let submitted: unknown[];
+let refreshDirectory: ReturnType<typeof vi.fn>;
 let router: { replace: ReturnType<typeof vi.fn>; push: ReturnType<typeof vi.fn> };
 const POLICIES = {
   items: [
@@ -68,6 +70,8 @@ beforeEach(() => {
   listOutcome = [];
   policiesOutcome = [];
   contactsOutcome = [];
+  submitted = [];
+  refreshDirectory = vi.fn(() => Promise.resolve());
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/directory')) return Promise.resolve().then(() => (url === '/api/products/p/directory' ? directory : { ...directory, statuses: [{ id: 's-dos', name: 'En curso', category: 'OPEN', archived: false, syncRole: null }], agents: [{ id: 'a9', displayName: 'Bea Dos', active: true }] }));
@@ -103,7 +107,13 @@ beforeEach(() => {
       productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }, { id: 'p2', name: 'Producto Dos', prefix: 'DOS', active: true }]),
       products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
     }),
-    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: refreshDirectory }),
+    // The submit of the dialogs: what it was asked to send, then the reading again it was given.
+    useConfigSubmit: (refresh: () => Promise<unknown>) => async (action: unknown) => {
+      submitted.push(action);
+      await refresh();
+      return { ok: true };
+    },
     useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       const data = ref<unknown>();
       const error = ref<unknown>();
@@ -481,12 +491,21 @@ describe('the tabs of the page of a company', () => {
     admin.unmount();
   });
 
-  it('shows no tab to an organization admin without a role in a product: none has a panel for them yet', async () => {
+  it('shows an organization admin without a role in a product only «Configuración», and says why there are no tickets', async () => {
     agent.value = { platformAdmin: true, memberships: [] };
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.settings]);
     expect(wrapper.find('[data-part="no-membership"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="company-settings"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('gives the platform admin with a role every tab, «Configuración» last', async () => {
+    agent.value = { platformAdmin: true, memberships: [{ productId: 'p', role: 'AGENT' }] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies, es.companies.tabs.settings]);
     wrapper.unmount();
   });
 });
@@ -565,6 +584,38 @@ describe('the contacts of a company', () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(contactCalls()).toEqual([]);
+    wrapper.unmount();
+  });
+});
+
+describe('the settings of a company on its page', () => {
+  it('are not there for who does not keep the registry, not even by the address', async () => {
+    route.query = { tab: 'settings' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(tabNames(wrapper)).not.toContain(es.companies.tabs.settings);
+    expect(wrapper.find('[data-part="company-settings"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="rename"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('let the platform admin rename the company and edit its domains, and read the company and the directory again after a change', async () => {
+    agent.value = { platformAdmin: true, memberships: [{ productId: 'p', role: 'AGENT' }] };
+    route.query = { tab: 'settings' };
+    const wrapper = mountPage();
+    await flushPromises();
+    const panel = wrapper.get('[data-part="company-settings"]');
+    expect(panel.attributes('role')).toBe('tabpanel');
+    expect(panel.findAll('[data-part="domain"]').map((chip) => chip.text())).toEqual(['acme.test', 'acme.example']);
+    await panel.get('[data-part="rename"]').trigger('click');
+    const dialog = wrapper.findAll('dialog').find((d) => d.text().includes(es.config.companies.renameTitle.replace('{company}', 'Acme')))!;
+    companyOutcome = [() => ({ ...acme, name: 'Acme SA' })];
+    await dialog.get('input').setValue('Acme SA');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submitted).toEqual([{ kind: 'company.rename', companyId: COMPANY, name: 'Acme SA' }]);
+    expect(refreshDirectory).toHaveBeenCalled();
+    expect(wrapper.get('h1').text()).toBe('Acme SA');
     wrapper.unmount();
   });
 });

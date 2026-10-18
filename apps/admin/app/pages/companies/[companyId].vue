@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import type { Company, CompanySlaPolicies, Contact, ContactList, TicketList, TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
+import CompanySettings from '../../components/companies/CompanySettings.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ContactsTable from '../../components/contacts/ContactsTable.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
@@ -28,7 +29,7 @@ definePageMeta({ validate: (route) => typeof route.params.companyId === 'string'
  * its snapshot says (a link made from a ticket keeps it current, ADR-0041), so the history is the list of tickets with that company, in every product of the viewer and never one they may not
  * read: no product filter is sent, the API scopes the list to the agent (product owner decision, 2026-10-15), and each row says its product, as on the page of a contact. «Contactos» lists the
  * contacts of the company, linked to their pages. «Políticas» says, read-only, the SLA policy the company has in each product of the viewer (ADR-0060 §6). A tab the viewer cannot use is not shown (`companyTabs`), and the selected one lives in the address
- * (`?tab=`), so a tab can be linked to. Renaming and the domains stay on the list of companies, for the platform admin, and the policies on Producto › SLA, for the administrator of each product.
+ * (`?tab=`), so a tab can be linked to. «Configuración» renames the company and edits its domains, for the platform admin (creating one stays on the list); the policies are changed on Producto › SLA, by the administrator of each product.
  * The header counts nothing: the API has no total of the contacts of a company, and the open tickets would be one count per product and per status of each catalog.
  */
 const { t } = useI18n();
@@ -131,9 +132,13 @@ watch(
   { immediate: true },
 );
 
+/** «Configuración», for the platform admin who keeps the registry (ADR-0032): a change reads the company again, and the directory of the product in use, whose names every ticket shows. */
+const { refresh: refreshDirectory } = useDirectory();
+const submit = useConfigSubmit(() => Promise.all([company.refresh(), refreshDirectory()]));
+
 /**
  * The rows are the inbox's: each named from the directory of its own product, read once per product present; until it is there the status says its category and the assignee a dash.
- * A ticket opens in the inbox, where its detail is: the «inbox» view shows any ticket the viewer may read.
+ * A ticket opens in the «inbox» view, where its detail is, by its id alone (no filter of the inbox applies to it).
  */
 const now = useNow();
 const productIds = computed(() => (store.value?.state.items ?? []).map((item) => item.productId));
@@ -376,6 +381,17 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
               {{ t('companies.slaPolicies.edit') }}
             </NuxtLink>
           </p>
+        </section>
+        <section
+          v-else-if="tab === 'settings' && shown"
+          role="tabpanel"
+          :aria-label="t('companies.tabs.settings')"
+          data-part="company-settings"
+        >
+          <CompanySettings
+            :company="shown"
+            :submit="submit"
+          />
         </section>
       </div>
     </ConfigPage>

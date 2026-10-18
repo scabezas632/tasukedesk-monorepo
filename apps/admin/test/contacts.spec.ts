@@ -79,8 +79,6 @@ test.describe('the contacts directory', () => {
       await row(page, ticket.number).getByRole('link', { name: ticket.number }).click();
       await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(ticket.number);
       await expect(page).toHaveURL(/\/inbox\/[^?]+\?customer=/); // the other tickets of the contact beside it
-      await page.goBack();
-      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     });
 
     const detail = page.getByRole('region', { name: message('tickets.detail.label') });

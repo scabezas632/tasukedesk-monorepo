@@ -52,27 +52,31 @@ test.describe('the companies', () => {
       await expect(companyRow(page, name)).toContainText(message('config.companies.noDomains'));
     });
 
+    // Renaming and the domains live in «Configuración» on the page of the company; the list keeps creating.
+    const settings = page.locator('[data-part="company-settings"]');
+    await test.step('the list offers no renaming and no domains; the page of the company does, in «Configuración»', async () => {
+      await expect(companyRow(page, name).getByRole('button')).toHaveCount(0);
+      await companyRow(page, name).getByRole('link', { name }).click();
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+      const settingsTab = page.getByRole('tab', { name: message('companies.tabs.settings') });
+      await settingsTab.click();
+      await expect(settingsTab).toHaveAttribute('aria-selected', 'true'); // the only tab of an admin without a product role, so the address may carry no tab
+      await expect(settings.locator('[data-part="no-domains"]')).toHaveText(message('config.companies.noDomains'));
+    });
+
     await test.step('gives it a domain', async () => {
-      await companyRow(page, name).getByRole('button', { name: message('config.companies.addDomainOf', { company: name }) }).click();
+      await settings.getByRole('button', { name: message('config.companies.addDomainOf', { company: name }) }).click();
       await dialog(page).getByLabel(message('config.companies.domainLabel')).fill(domain);
       await dialog(page).getByRole('button', { name: message('config.companies.domainSubmit') }).click();
       await expect(toast(page, 'config.toast.domainAdded')).toBeVisible();
-      await expect(companyRow(page, name)).toContainText(domain);
-    });
-
-    await test.step('the same name cannot be created twice, and the API says why in words', async () => {
-      await page.getByRole('button', { name: message('config.companies.add') }).click();
-      await dialog(page).getByLabel(message('config.name.label')).fill(name);
-      await dialog(page).getByRole('button', { name: message('config.companies.createSubmit') }).click();
-      await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.COMPANY_NAME_TAKEN'));
-      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+      await expect(settings.locator('[data-part="domain"]')).toHaveText([domain]);
+      await expect(page.locator('.company__domains [data-part="domain"]')).toHaveText([domain]); // the header follows
     });
 
     await test.step('renames it, keeping its domain, and a name another company has is refused in words', async () => {
       const taken = `Hooli ${tag()}`;
       await (await platformAdminClient()).companiesCreate({ name: taken });
-      await page.reload();
-      await companyRow(page, name).getByRole('button', { name: message('config.companies.renameOf', { company: name }) }).click();
+      await settings.getByRole('button', { name: message('config.companies.renameOf', { company: name }) }).click();
       await expect(dialog(page).getByLabel(message('config.name.label'))).toHaveValue(name);
       await dialog(page).getByLabel(message('config.name.label')).fill(taken.toUpperCase());
       await dialog(page).getByRole('button', { name: message('config.companies.renameSubmit') }).click();
@@ -81,13 +85,13 @@ test.describe('the companies', () => {
       await dialog(page).getByLabel(message('config.name.label')).fill(renamed);
       await dialog(page).getByRole('button', { name: message('config.companies.renameSubmit') }).click();
       await expect(toast(page, 'config.toast.companyRenamed')).toBeVisible();
-      await expect(companyRow(page, renamed)).toContainText(domain);
-      await expect(companyRow(page, name).filter({ hasNotText: 'SA' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: renamed, level: 1 })).toBeVisible();
+      await expect(settings.locator('[data-part="domain"]')).toHaveText([domain]);
     });
 
     await test.step('removes the domain after confirming, and the company keeps its name', async () => {
       const renamed = `${name} SA`;
-      const chip = companyRow(page, renamed).locator('[data-part="domain"]').filter({ hasText: domain });
+      const chip = settings.locator('[data-part="domain"]').filter({ hasText: domain });
       await chip.getByRole('button', { name: message('config.companies.removeDomainOf', { domain, company: renamed }) }).click();
       await expect(dialog(page)).toContainText(message('config.companies.removeDomainText', { domain, company: renamed }));
       await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
@@ -95,15 +99,21 @@ test.describe('the companies', () => {
       await chip.getByRole('button', { name: message('config.companies.removeDomainOf', { domain, company: renamed }) }).click();
       await dialog(page).getByRole('button', { name: message('config.companies.removeDomainSubmit') }).click();
       await expect(toast(page, 'config.toast.domainRemoved')).toBeVisible();
-      await expect(companyRow(page, renamed)).toContainText(message('config.companies.noDomains'));
-      await expect(companyRow(page, renamed)).not.toContainText(domain);
+      await expect(settings.locator('[data-part="no-domains"]')).toHaveText(message('config.companies.noDomains'));
+      await expect(page.getByRole('heading', { name: renamed, level: 1 })).toBeVisible();
     });
 
     await test.step('a free e-mail provider cannot identify a company', async () => {
-      await companyRow(page, `${name} SA`).getByRole('button', { name: message('config.companies.addDomainOf', { company: `${name} SA` }) }).click();
+      await settings.getByRole('button', { name: message('config.companies.addDomainOf', { company: `${name} SA` }) }).click();
       await dialog(page).getByLabel(message('config.companies.domainLabel')).fill('gmail.com');
       await dialog(page).getByRole('button', { name: message('config.companies.domainSubmit') }).click();
       await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.FREE_EMAIL_DOMAIN_NOT_ALLOWED'));
+      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+    });
+
+    await test.step('the list shows the new name with the way to its page', async () => {
+      await page.locator('[data-part="back"]').click();
+      await expect(companyRow(page, `${name} SA`)).toBeVisible();
     });
   });
 
