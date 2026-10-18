@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { EscalationSummary } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import type { QueueTicket } from '../../../utils/escalations';
+import EscalationTable from '../EscalationTable.vue';
+
+// The dates of a row are written in the browser's time zone. The spec pins one, so it reads the same on a runner anywhere in the world.
+const zone = process.env.TZ;
+beforeAll(() => {
+  process.env.TZ = 'UTC';
+});
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const NOW = Date.parse('2026-10-15T12:00:00.000Z');
+const lookup = createLookup({
+  defaultNewStatusId: '',
+  statuses: [],
+  topics: [],
+  teams: [{ id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: [], productId: 'p' }],
+  agents: [{ id: 'tomas', displayName: 'Tomás Técnico', active: true }],
+  companies: [],
+});
+const summary = (id: string, overrides: Partial<EscalationSummary> = {}): EscalationSummary => ({
+  id,
+  ticketIds: ['tk1'],
+  tickets: [],
+  state: 'PENDING',
+  teamId: 'tech',
+  level: 2,
+  redirectCount: 0,
+  takerId: null,
+  productId: 'p',
+  ownerTeamId: 'desk',
+  openedAt: '2026-10-13T10:00:00.000Z',
+  legStartedAt: '2026-10-15T09:00:00.000Z',
+  ...overrides,
+});
+const tickets: Record<string, QueueTicket | null> = {
+  tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar desde ayer', priority: 'HIGH' },
+  tk2: { number: 'IBU-8', subject: null, excerpt: 'Tampoco me deja', priority: 'LOW' },
+  tk3: null,
+};
+const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
+const table = (items: EscalationSummary[], props: Record<string, unknown> = {}) =>
+  mount(EscalationTable, { props: { items, tickets, lookup, now: NOW, ...props }, global: { stubs: { NuxtLink } }, attachTo: document.body });
+
+describe('the table of a team queue', () => {
+  it('is a table with a name and the columns of the queue: priority, ticket, state, level, taker and opened', () => {
+    const wrapper = table([summary('e1'), summary('e2')]);
+    expect(wrapper.get('table').attributes('aria-label')).toBe(es.escalations.queue.table.label);
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual([
+      es.escalations.queue.table.priority,
+      es.escalations.queue.table.summary,
+      es.escalations.queue.table.state,
+      es.escalations.queue.table.level,
+      es.escalations.queue.table.taker,
+      es.escalations.queue.table.opened,
+    ]);
+    expect(wrapper.findAll('tbody tr').map((row) => row.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
+  });
+
+  it('leads with the priority of the ticket and the time the escalation has waited at this level', () => {
+    const row = table([summary('e1')]).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="code"]').text()).toBe(es.tickets.tape.code.HIGH);
+    expect(row.get('[data-part="wait"]').text()).toBe('3h');
+  });
+
+  it('opens the escalation from its ticket number, with the subject and the start of the message beside it', () => {
+    const row = table([summary('e1')]).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="number"]').text()).toBe('IBU-7');
+    expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');
+    expect(row.get('[data-part="subject"]').text()).toBe('Exportar obras');
+    expect(row.get('[data-part="excerpt"]').text()).toBe('No puedo exportar desde ayer');
+  });
+
+  it('names the first ticket of an escalation about several, and counts the others', () => {
+    const row = table([summary('e1', { ticketIds: ['tk2', 'tk1', 'tk3'] })]).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="number"]').text()).toBe('IBU-8');
+    expect(row.get('[data-part="more"]').text()).toContain('+2');
+    expect(row.get('[data-part="more"] .sr-only').text()).toBe(es.escalations.queue.table.more.split(' | ')[1]!.replace('{n}', '2'));
+    expect(row.find('[data-part="subject"]').exists()).toBe(false);
+    expect(row.get('[data-part="excerpt"]').text()).toBe('Tampoco me deja');
+    expect(table([summary('e2')]).find('[data-part="more"]').exists()).toBe(false);
+  });
+
+  it('lists an escalation whose ticket the API does not name, without a tape', () => {
+    const row = table([summary('e1', { ticketIds: ['tk3'] })]).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="number"]').text()).toBe(es.escalations.queue.unknownTicket);
+    expect(row.find('[data-part="code"]').exists()).toBe(false);
+  });
+
+  it('shows the state, how it stands against its level target, the level, who took it and when it opened', () => {
+    const sla = { take: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-15T11:30:00.000Z', breachedAt: '2026-10-15T11:30:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
+    const wrapper = table([summary('e1', { sla }), summary('e2', { state: 'IN_PROGRESS', takerId: 'tomas' }), summary('e3', { takerId: 'gone' })]);
+    const first = wrapper.get('[data-escalation-id="e1"]');
+    expect(first.get('.row__state [data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
+    expect(first.get('.row__summary [data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
+    expect(first.get('[data-part="level"]').text()).toBe(es.escalations.card.level.replace('{level}', '2'));
+    expect(first.get('[data-part="taker"]').text()).toBe(es.escalations.card.notTaken);
+    expect(first.get('[data-part="opened"]').text()).toBe('13 oct');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="taker"]').text()).toBe('Tomás Técnico');
+    expect(wrapper.get('[data-escalation-id="e3"] [data-part="taker"]').text()).toBe('—');
+    expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
+  });
+
+  it('shows nothing of the customer (golden rule 7)', () => {
+    const wrapper = table([summary('e1')]);
+    expect(wrapper.find('.row__client').exists()).toBe(false);
+    expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
+  });
+});

@@ -79,20 +79,23 @@ const refusal = (code: string) => () => Promise.reject(Object.assign(new Error(c
 
 describe('the queue of escalations', () => {
   it('reads the open escalations of the first team of the agent, and names their tickets', async () => {
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { teamId: 'tech' } }]);
     const row = wrapper.get('[data-escalation-id="e1"]');
     expect(row.get('[data-part="number"]').text()).toBe('IBU-7');
     expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');
-    expect(row.text()).toContain('Exportar obras');
+    expect(row.get('[data-part="subject"]').text()).toBe('Exportar obras');
+    expect(row.get('[data-part="excerpt"]').text()).toBe('No puedo exportar'); // the subject and the start of the message, as the inbox shows them
+    expect(row.get('[data-part="code"]').text()).toBe(es.tickets.tape.code.HIGH);
     expect(row.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
+    expect(wrapper.get('table[data-part="escalation-queue"]').attributes('aria-label')).toBe(es.escalations.queue.table.label);
     wrapper.unmount();
   });
 
   it('shows how each escalation stands against its level target', async () => {
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { sla: levelSla }), summary('e2', { sla: null })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { sla: levelSla }), summary('e2', { sla: null })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     const badge = wrapper.get('[data-escalation-id="e1"] [data-part="sla-badge"]');
@@ -105,7 +108,7 @@ describe('the queue of escalations', () => {
 
   it('keeps a row to what is urgent: an escalation taken late says nothing of it in the queue', async () => {
     const late = { take: { state: 'STOPPED', standing: 'BREACHED', breachedAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
-    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { state: 'IN_PROGRESS', takerId: 'tomas', sla: late })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' } } });
+    answers['GET /api/escalations'] = () => ({ items: [summary('e1', { state: 'IN_PROGRESS', takerId: 'tomas', sla: late })], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(wrapper.find('[data-part="taken-late"]').exists()).toBe(false);

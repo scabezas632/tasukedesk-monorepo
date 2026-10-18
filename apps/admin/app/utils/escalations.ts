@@ -1,4 +1,5 @@
 import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, Team } from '@tasuke/sdk';
+import type { Priority } from './triage';
 
 /** ADR-0055 §5: an escalation is open while it is pending, in progress or waiting for information; resolved and returned are terminal. */
 const OPEN_STATES: ReadonlySet<string> = new Set<EscalationState>(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
@@ -93,11 +94,15 @@ export type EscalationActionKind = EscalationAction['kind'];
 /** The actions that carry words, asked for in a dialog. */
 export type TextActionKind = Exclude<EscalationActionKind, 'take'>;
 
-/** What the queue shows of the ticket of an escalation (the BFF names it): never the customer nor the conversation. `null` when it cannot be read. */
+/**
+ * What the queue shows of the ticket of an escalation (the BFF names it): its number, its subject and the start of its first customer message (ADR-0039; the team reads the whole conversation anyway,
+ * ADR-0055 §6) and its priority, never the customer. `null` when it cannot be read.
+ */
 export interface QueueTicket {
   readonly number: string;
   readonly subject: string | null;
-  readonly priority: string;
+  readonly excerpt: string;
+  readonly priority: Priority;
 }
 
 export interface EscalationRequest {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
-import EscalationQueueList from '../../components/escalations/EscalationQueueList.vue';
+import EscalationTable from '../../components/escalations/EscalationTable.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -12,7 +12,8 @@ import { createTicketListStore } from '../../utils/ticket-list-store';
 
 /**
  * The escalations of the agent's teams (ADR-0055 §1): one team at a time (the API reads one queue per request), its open escalations by default or those of one state, a page at a time.
- * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue.
+ * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). The page is the
+ * `queue` container its table's columns give way to.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -147,15 +148,23 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         >
           {{ t('inbox.stale') }}
         </p>
-        <EscalationQueueList
+        <EscalationTable
+          data-part="escalation-queue"
           :items="store.state.items"
           :tickets="tickets"
           :lookup="lookup"
           :now="now"
-          :has-more="store.state.hasMore"
-          :loading-more="store.state.loadingMore"
-          @load-more="store.loadMore()"
         />
+        <UiButton
+          v-if="store.state.hasMore"
+          class="escalation-queue__more"
+          variant="secondary"
+          data-part="load-more"
+          :busy="store.state.loadingMore"
+          @click="store.loadMore()"
+        >
+          {{ t('escalations.queue.loadMore') }}
+        </UiButton>
         <UiState
           v-if="store.state.loadMoreError"
           kind="error"
@@ -173,6 +182,11 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
   gap: var(--space-3);
   min-width: 0;
   padding-block: var(--space-3);
+  container: queue / inline-size;
+}
+
+.escalation-queue__more {
+  justify-self: center;
 }
 
 .escalation-queue__head,

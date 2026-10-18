@@ -2530,6 +2530,16 @@
       "loadMore": "Cargar más",
       "unknownTicket": "Ticket no disponible",
       "opened": "Abierta el {date}",
+      "table": {
+        "label": "Derivaciones",
+        "priority": "Prioridad",
+        "summary": "Ticket",
+        "state": "Estado",
+        "level": "Nivel",
+        "taker": "Tomada por",
+        "opened": "Abierta",
+        "more": "y {n} ticket más | y {n} tickets más"
+      },
       "empty": {
         "title": "Nada derivado",
         "text": "No hay derivaciones con este filtro."

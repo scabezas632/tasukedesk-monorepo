@@ -87,7 +87,7 @@ describe('the queue of a team', () => {
     expect(await response.json()).toEqual({
       items: [queued(ESCALATION, titled), queued(SECOND, untitled)],
       nextCursor: 'c2',
-      tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', priority: 'HIGH' }, [OTHER_TICKET]: { number: 'IBU-8', subject: 'La factura viene mal', priority: 'LOW' } },
+      tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' }, [OTHER_TICKET]: { number: 'IBU-8', subject: null, excerpt: 'La factura viene mal', priority: 'LOW' } },
     });
     expect(api.calls.filter((call) => call.path.startsWith('/v1/tickets/'))).toHaveLength(0);
   });

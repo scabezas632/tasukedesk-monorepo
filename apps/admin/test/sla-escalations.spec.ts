@@ -7,7 +7,7 @@ import { specialistOf } from './support/specialist';
 import type { Specialist } from './support/specialist';
 
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
-const queueRow = (page: Page, number: string): Locator => page.locator('[data-part="escalation-queue"] li').filter({ hasText: number });
+const queueRow = (page: Page, number: string): Locator => page.locator('[data-part="escalation-queue"] tbody tr').filter({ hasText: number });
 const mineRow = (page: Page, number: string): Locator => page.locator('[data-part="my-escalations"] tbody tr').filter({ hasText: number });
 
 interface Escalated {

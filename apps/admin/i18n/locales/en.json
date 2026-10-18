@@ -2530,6 +2530,16 @@
       "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
       "opened": "Opened on {date}",
+      "table": {
+        "label": "Escalations",
+        "priority": "Priority",
+        "summary": "Ticket",
+        "state": "State",
+        "level": "Level",
+        "taker": "Taken by",
+        "opened": "Opened",
+        "more": "and {n} more ticket | and {n} more tickets"
+      },
       "empty": {
         "title": "Nothing escalated",
         "text": "There are no escalations with this filter."

@@ -50,7 +50,7 @@ test.describe('the escalations', () => {
       await signIn(specialist, tomas);
       await specialist.locator('[data-part="escalations-link"]').click();
       await expect(specialist).toHaveURL(/\/escalations$/);
-      const row = specialist.locator('[data-part="escalation-queue"] li').filter({ hasText: ticket.number });
+      const row = specialist.locator('[data-part="escalation-queue"] tbody tr').filter({ hasText: ticket.number });
       await expect(row).toContainText('Exportar obras');
       await row.getByRole('link', { name: ticket.number }).click();
       await expect(specialist).toHaveURL(/\/escalations\/[0-9a-f-]+$/);
@@ -262,9 +262,9 @@ test.describe('the escalations', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page, tomas);
     await page.goto('/escalations');
-    await expect(page.locator('[data-part="escalation-queue"] li')).toHaveCount(1);
+    await expect(page.locator('[data-part="escalation-queue"] tbody tr')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the queue does not scroll sideways').toBe(true);
-    await page.locator('[data-part="escalation-queue"] li').getByRole('link', { name: ticket.number }).click();
+    await page.locator('[data-part="escalation-queue"] tbody tr').getByRole('link', { name: ticket.number }).click();
     await expect(card(page, tomas.teamName)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the escalation does not scroll sideways').toBe(true);
   });
