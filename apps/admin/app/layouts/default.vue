@@ -150,6 +150,33 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   z-index: 30;
   height: 100vh;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rail-hover) transparent;
+}
+
+/* The rail's scrollbar is a faint thin thumb on the rail itself, a little clearer while the pointer or the focus is in the rail: the page's scrollbar colour is for the light canvas. */
+.shell__rail:hover,
+.shell__rail:focus-within {
+  scrollbar-color: var(--color-rail-divider) transparent;
+}
+
+/* The same where only the WebKit scrollbar is styled (Safari); a browser that knows `scrollbar-color` ignores these. */
+.shell__rail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.shell__rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.shell__rail::-webkit-scrollbar-thumb {
+  background: var(--color-rail-hover);
+  border-radius: var(--radius-sm);
+}
+
+.shell__rail:hover::-webkit-scrollbar-thumb,
+.shell__rail:focus-within::-webkit-scrollbar-thumb {
+  background: var(--color-rail-divider);
 }
 
 /* Every screen of the panel lies on the plain canvas; its sections, tables and cards are white surfaces on it. */

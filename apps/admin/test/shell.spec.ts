@@ -63,3 +63,19 @@ test.describe('the navigation drawer of a phone', () => {
     expect(await transition()).not.toBe('0s');
   });
 });
+
+test.describe('the rail', () => {
+  test('has a thin scrollbar in the rail colours, not the one the page has on the light canvas', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    const rail = page.locator('.shell__rail');
+    await expect(rail).toBeVisible();
+    const scrollbar = await rail.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.scrollbarWidth, color: style.scrollbarColor, page: getComputedStyle(document.documentElement).scrollbarColor };
+    });
+    expect(scrollbar.width).toBe('thin');
+    expect(scrollbar.color).not.toBe(scrollbar.page);
+    expect(scrollbar.color).toMatch(/transparent|rgba\(0, 0, 0, 0\)$/);
+  });
+});
