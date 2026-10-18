@@ -11,6 +11,7 @@ import {
   InvalidEscalationDataError,
   InvalidEscalationTargetError,
   RedirectLimitReachedError,
+  TicketNotUnlinkableError,
 } from './escalation.errors.js';
 import type { EscalationField } from './escalation.errors.js';
 import { copyLegSla, keptLegSla, nearestRunningDueOf, NO_LEVEL_SLA_DUE, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
@@ -43,6 +44,8 @@ export const MAX_REDIRECTS = 2;
 /** What one escalation document keeps at most: a bound on its size, far above what a real escalation needs. */
 export const MAX_NOTES = 200;
 export const MAX_INFORMATION_REQUESTS = 50;
+/** ADR-0066 §2: the tickets one escalation is linked to, at most. */
+export const MAX_TICKETS = 50;
 
 const MAX_REASON = 1000;
 const MAX_TEXT = 5000;
@@ -56,6 +59,8 @@ export const ESCALATION_RESOLVED = 'escalations.escalation-resolved';
 export const ESCALATION_RETURNED = 'escalations.escalation-returned';
 export const ESCALATION_NOTE_ADDED = 'escalations.note-added';
 export const ESCALATION_RELEASED = 'escalations.escalation-released';
+export const TICKET_LINKED = 'escalations.ticket-linked';
+export const TICKET_UNLINKED = 'escalations.ticket-unlinked';
 
 /** A team an escalation can be sent to, as the use case read it from the products context: its product and its level (ADR-0019). */
 export interface EscalationTarget {
@@ -88,8 +93,8 @@ export interface EscalationLeg {
 }
 
 /**
- * R3 review: the customer of the escalated ticket, by id, for the history of a customer or a company (ADR-0057 §4): the contact of the ticket (fixed: a contact
- * change never rewrites a ticket's snapshot) and the company of its snapshot, kept current with the ticket. Never shown by an escalation.
+ * R3 review, ADR-0066 §3: the customer of a linked ticket, by id, for the history of a customer or a company (ADR-0057 §4): the contact of the ticket (fixed: a
+ * contact change never rewrites a ticket's snapshot) and the company of its snapshot, kept current with the ticket. Never shown by an escalation.
  */
 export interface EscalationCustomer {
   readonly contactId: string | null;
@@ -124,11 +129,20 @@ export interface EscalationClosure {
 
 /**
  * A linked ticket and the escalation window of that ticket the escalation belongs to (ADR-0053 §4, ADR-0055 §5): the id of the escalation that took the ticket
- * from no open escalation to at least one. One ticket in the pilot; `ticketIds[]` from day one (ADR-0055 §8).
+ * from no open escalation to at least one. The first link is the origin ticket, the one the escalation was opened for (ADR-0066 §5).
  */
 export interface EscalationTicketLink {
   readonly ticketId: string;
   readonly windowKey: string;
+  /** The customer of that ticket (ADR-0066 §3), ids only. Absent when it was never recorded (an escalation of before, a ticket ticketing could not read). */
+  readonly customer?: EscalationCustomer;
+}
+
+/** A ticket to link (ADR-0066 §3): its window as it joins or opens it, and its customer when ticketing answered it. */
+export interface LinkTicketInput {
+  readonly ticketId: string;
+  readonly windowKey: string;
+  readonly customer?: EscalationCustomer | undefined;
 }
 
 /**
@@ -157,8 +171,6 @@ export interface EscalationSnapshot {
    * every change of the escalation and by the walk that runs when the product's SLA is configured.
    */
   levelSlaSuspended: boolean;
-  /** R3 review: absent on an escalation opened without it (before it existed, or for a ticket ticketing could not read): no history finds it. */
-  customer?: EscalationCustomer;
 }
 
 /**
@@ -181,7 +193,7 @@ export interface OpenEscalationInput {
   readonly target: EscalationTarget;
   readonly reason: string;
   readonly summary: string;
-  /** The customer of the ticket (R3 review), when ticketing answered it. */
+  /** The customer of the ticket (R3 review), when ticketing answered it: kept on its link. */
   readonly customer?: EscalationCustomer | undefined;
 }
 
@@ -240,7 +252,7 @@ export class Escalation extends AggregateRoot<string> {
       version: 0,
       productId: input.productId,
       ownerTeamId: input.ownerTeamId,
-      tickets: [{ ticketId: input.ticketId, windowKey: input.windowKey ?? id }],
+      tickets: [linkOf({ ticketId: input.ticketId, windowKey: input.windowKey ?? id, customer: input.customer })],
       state: EscalationState.PENDING,
       reason,
       summary,
@@ -251,7 +263,6 @@ export class Escalation extends AggregateRoot<string> {
       notes: [],
       closure: null,
       levelSlaSuspended: false,
-      ...(input.customer === undefined ? {} : { customer: { contactId: input.customer.contactId, companyId: input.customer.companyId } }),
     });
     escalation.emit(ESCALATION_OPENED, { ticketIds: escalation.ticketIds, ownerTeamId: input.ownerTeamId, teamId: input.target.id, level: input.target.level }, ctx);
     return Ok(escalation);
@@ -271,6 +282,13 @@ export class Escalation extends AggregateRoot<string> {
 
   get ticketIds(): string[] {
     return this.data.tickets.map((link) => link.ticketId);
+  }
+
+  /** ADR-0066 §5: the ticket the escalation was opened for, its first link, which is never unlinked. */
+  get originTicketId(): string {
+    const origin = this.data.tickets[0];
+    if (origin === undefined) throw new Error(`The escalation ${this.id} has no ticket`); // `open` always links one and the origin is never unlinked
+    return origin.ticketId;
   }
 
   get state(): EscalationState {
@@ -454,6 +472,42 @@ export class Escalation extends AggregateRoot<string> {
     return Ok(noteId);
   }
 
+  /**
+   * ADR-0066: links a ticket to the open escalation, with the window it joins or opens and its customer. `false`, with no event and no change, when it is linked
+   * already (idempotent, even at the limit); refused once closed (its history does not change) and beyond `MAX_TICKETS`. Which tickets may be linked (the same
+   * product, one that takes escalations) and who may link is the use case's. The event names ids only.
+   */
+  linkTicket(
+    input: LinkTicketInput,
+    ctx: DomainContext,
+  ): Result<boolean, InvalidEscalationDataError | EscalationTransitionNotAllowedError | EscalationLimitReachedError> {
+    if (agentOf(ctx) === undefined) return invalid('actor');
+    if (!isCanonicalUuid(input.ticketId) || !isCanonicalUuid(input.windowKey)) return invalid('ticketIds');
+    const allowed = this.allowedFrom(OPEN_ESCALATION_STATES);
+    if (allowed.isErr()) return allowed;
+    if (this.windowKeyOf(input.ticketId) !== undefined) return Ok(false);
+    if (this.data.tickets.length >= MAX_TICKETS) return Err(new EscalationLimitReachedError('tickets'));
+    this.data = { ...this.data, tickets: [...this.data.tickets, linkOf(input)] };
+    this.emit(TICKET_LINKED, { ticketId: input.ticketId, windowKey: input.windowKey, teamId: this.teamId }, ctx);
+    return Ok(true);
+  }
+
+  /**
+   * ADR-0066 §5: unlinks a ticket from the open escalation, to correct a link made by mistake. The origin ticket is never unlinked; `false`, with no event, for a
+   * ticket it is not linked to (idempotent); refused once closed. The event names ids only, with the window the ticket had in it.
+   */
+  unlinkTicket(ticketId: string, ctx: DomainContext): Result<boolean, InvalidEscalationDataError | EscalationTransitionNotAllowedError | TicketNotUnlinkableError> {
+    if (agentOf(ctx) === undefined) return invalid('actor');
+    const allowed = this.allowedFrom(OPEN_ESCALATION_STATES);
+    if (allowed.isErr()) return allowed;
+    if (ticketId === this.originTicketId) return Err(new TicketNotUnlinkableError('ORIGIN'));
+    const windowKey = this.windowKeyOf(ticketId);
+    if (windowKey === undefined) return Ok(false);
+    this.data = { ...this.data, tickets: this.data.tickets.filter((link) => link.ticketId !== ticketId) };
+    this.emit(TICKET_UNLINKED, { ticketId, windowKey, teamId: this.teamId }, ctx);
+    return Ok(true);
+  }
+
   /** The level clocks of the current leg (ADR-0058 §6), as a copy; `null` when it has none. */
   get levelSla(): LegSlaSnapshot | null {
     return copyLegSla(this.currentLeg().sla);
@@ -544,13 +598,14 @@ export class Escalation extends AggregateRoot<string> {
   }
 
   /**
-   * R3 review: the company of the ticket's snapshot changed (`ticketing.ticket-company-changed`): the escalation, open or closed, keeps the new one for the history of
-   * the company. `false` when it is the same, or the escalation has no customer. No event: a fact of the ticket, recorded by ticketing.
+   * R3 review: the company of a linked ticket's snapshot changed (`ticketing.ticket-company-changed`): the escalation, open or closed, keeps the new one on that
+   * ticket's link for the history of the company (ADR-0066 §3). `false` when it is the same, the ticket is not linked or its link has no customer. No event: a
+   * fact of the ticket, recorded by ticketing.
    */
-  followTicketCompany(companyId: string | null): boolean {
-    const { customer } = this.data;
+  followTicketCompany(ticketId: string, companyId: string | null): boolean {
+    const customer = this.data.tickets.find((link) => link.ticketId === ticketId)?.customer;
     if (customer === undefined || customer.companyId === companyId) return false;
-    this.data = { ...this.data, customer: { ...customer, companyId } };
+    this.data = { ...this.data, tickets: this.data.tickets.map((link) => (link.ticketId === ticketId ? { ...link, customer: { ...customer, companyId } } : link)) };
     return true;
   }
 
@@ -602,15 +657,21 @@ function checkTarget(target: EscalationTarget, productId: string, excluded: read
 
 const copyDate = (date: Date | null): Date | null => (date === null ? null : new Date(date));
 
+/** A link as the escalation keeps it: the customer only when recorded, and as its own copy. */
+const linkOf = (input: LinkTicketInput): EscalationTicketLink => ({
+  ticketId: input.ticketId,
+  windowKey: input.windowKey,
+  ...(input.customer === undefined ? {} : { customer: { contactId: input.customer.contactId, companyId: input.customer.companyId } }),
+});
+
 function copy(snapshot: EscalationSnapshot): EscalationSnapshot {
   return {
     ...snapshot,
-    tickets: snapshot.tickets.map((link) => ({ ...link })),
+    tickets: snapshot.tickets.map(linkOf),
     openedAt: new Date(snapshot.openedAt),
     legs: snapshot.legs.map((leg) => ({ ...leg, startedAt: new Date(leg.startedAt), takenAt: copyDate(leg.takenAt), sla: copyLegSla(leg.sla) })),
     informationRequests: snapshot.informationRequests.map((request) => ({ ...request, askedAt: new Date(request.askedAt), answeredAt: copyDate(request.answeredAt) })),
     notes: snapshot.notes.map((note) => ({ ...note, createdAt: new Date(note.createdAt) })),
     closure: snapshot.closure === null ? null : { ...snapshot.closure, at: new Date(snapshot.closure.at) },
-    ...(snapshot.customer === undefined ? {} : { customer: { ...snapshot.customer } }),
   };
 }

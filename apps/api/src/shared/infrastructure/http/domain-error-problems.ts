@@ -9,6 +9,8 @@ import {
   InvalidEscalationTargetError,
   RedirectLimitReachedError,
   TicketNotEscalatableError,
+  TicketNotLinkableError,
+  TicketNotUnlinkableError,
 } from '../../../escalations/domain/escalation.errors.js';
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
@@ -388,6 +390,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidEscalationTargetError, 422, 'Invalid escalation target'],
   [TicketNotEscalatableError, 409, 'Ticket not escalatable'],
   [EscalationLimitReachedError, 409, 'Escalation limit reached'],
+  // ADR-0066: a ticket that takes no link (another product, not escalatable) and the origin ticket, never unlinked.
+  [TicketNotLinkableError, 409, 'Ticket not linkable'],
+  [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 

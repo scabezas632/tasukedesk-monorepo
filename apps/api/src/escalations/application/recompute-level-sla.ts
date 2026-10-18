@@ -101,7 +101,7 @@ export class RetargetEscalationLevelSlaForCompany {
     for (const { id } of await this.deps.escalations.findByTicket(ticketId)) {
       let clocks = false;
       await changeEscalation(this.deps, command.tenantId, 'escalation-sla-company', id, async (escalation, ctx) => {
-        const followed = companyId !== undefined && escalation.followTicketCompany(companyId);
+        const followed = companyId !== undefined && escalation.followTicketCompany(ticketId, companyId);
         clocks = escalation.isOpen && escalation.levelSla !== null && (await this.deps.keeper.retargetForCompany(escalation, ctx));
         return followed || clocks;
       });

@@ -34,6 +34,13 @@ export const escalationsEventSchemas = {
   'escalations.escalation-released': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
   /** Somebody added a note to the escalation (ADR-0056 §1): by id, never its text; with the tickets and the team of the current leg, whose threads mirror it. */
   'escalations.note-added': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, noteId: id }),
+  /**
+   * ADR-0066 §6: the help desk linked a ticket to the open escalation. `windowKey` is the escalation window the ticket joined or opened (an escalation id,
+   * ADR-0053 §4); `teamId` the team of the current leg.
+   */
+  'escalations.ticket-linked': z.strictObject({ escalationId: id, productId: id, ticketId: id, windowKey: id, teamId: id }),
+  /** ADR-0066 §5: the help desk unlinked a ticket (never the origin) from the open escalation; `windowKey` is the window the ticket had in it. */
+  'escalations.ticket-unlinked': z.strictObject({ escalationId: id, productId: id, ticketId: id, windowKey: id, teamId: id }),
 } as const;
 
 export type EscalationsEventType = keyof typeof escalationsEventSchemas;

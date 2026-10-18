@@ -80,9 +80,10 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
     levelSlaSuspended: doc.levelSlaSuspended === true,
   };
-  // R3 review: both fields absent is a customer never recorded (none); present, even as `null`, is a known customer, ids or not.
+  // R3 review: both fields absent is a customer never recorded (none); present, even as `null`, is a known customer, ids or not. Kept on the origin link.
   const recorded = Object.hasOwn(doc, 'contactId') || Object.hasOwn(doc, 'companyId');
-  return Escalation.fromSnapshot(recorded ? { ...snapshot, customer: { contactId: optionalId(doc.contactId), companyId: optionalId(doc.companyId) } } : snapshot);
+  const customer = { contactId: optionalId(doc.contactId), companyId: optionalId(doc.companyId) };
+  return Escalation.fromSnapshot(recorded ? { ...snapshot, tickets: snapshot.tickets.map((link, index) => (index === 0 ? { ...link, customer } : link)) } : snapshot);
 }
 
 function legOf(id: string, leg: EscalationDoc['legs'][number], unreadable: () => void): EscalationLeg {
@@ -101,6 +102,7 @@ const optionalBinary = (id: string | null) => (id === null ? null : toBinary(id)
 export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDoc>, 'version'> {
   const current = s.legs[s.legs.length - 1];
   if (current === undefined) throw new Error(`The escalation ${s.id} has no leg`);
+  const origin = s.tickets[0];
   return {
     _id: toBinary(s.id),
     productId: toBinary(s.productId),
@@ -135,6 +137,6 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     levelSlaSuspended: s.levelSlaSuspended,
     levelSlaDueKey: levelSlaDueKeyOf(s),
     // Only once recorded (R3 review): an escalation without a customer stores neither field, so it reads back as none.
-    ...(s.customer === undefined ? {} : { contactId: optionalBinary(s.customer.contactId), companyId: optionalBinary(s.customer.companyId) }),
+    ...(origin?.customer === undefined ? {} : { contactId: optionalBinary(origin.customer.contactId), companyId: optionalBinary(origin.customer.companyId) }),
   };
 }

@@ -20,6 +20,8 @@ const valid = {
   'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, noteId: REQUEST },
   'escalations.escalation-released': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT },
+  'escalations.ticket-linked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
+  'escalations.ticket-unlinked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -47,5 +49,10 @@ describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 
 
   it('refuses a third redirect (ADR-0055 §3: two per escalation)', () => {
     expect(escalationsEventSchemas['escalations.escalation-redirected'].safeParse({ ...valid['escalations.escalation-redirected'], redirectCount: 3 }).success).toBe(false);
+  });
+
+  it.each(['escalations.ticket-linked', 'escalations.ticket-unlinked'] as const)('refuses a %s whose ticket or window key is not an id (ADR-0066 §6)', (type) => {
+    expect(escalationsEventSchemas[type].safeParse({ ...valid[type], ticketId: 'IBU-2' }).success).toBe(false);
+    expect(escalationsEventSchemas[type].safeParse({ ...valid[type], windowKey: 'jane@example.test' }).success).toBe(false);
   });
 });

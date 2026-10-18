@@ -82,10 +82,32 @@ export class TicketNotEscalatableError extends DomainError {
   }
 }
 
-/** An escalation keeps a bounded number of notes and information requests in its document. */
+/** Why a ticket cannot be linked to an escalation (ADR-0066 §2): of another product, or one that takes no escalation (`TicketNotEscalatableReason`). */
+export type TicketNotLinkableReason = 'OTHER_PRODUCT' | TicketNotEscalatableReason;
+
+/**
+ * ADR-0066 §2: the ticket cannot be linked to the escalation: it belongs to another product (or help desk), or it takes no escalation now (in triage,
+ * discarded, SOLVED or CLOSED). Names the field and the reason, never a value.
+ */
+export class TicketNotLinkableError extends DomainError {
+  readonly code = 'TICKET_NOT_LINKABLE';
+  constructor(readonly reason: TicketNotLinkableReason) {
+    super(`The ticket cannot be linked to the escalation: ${reason}`, { problemField: { field: 'ticketId', reason } });
+  }
+}
+
+/** ADR-0066 §5: the origin ticket of an escalation is never unlinked, so the escalation always has the ticket its reason and summary were written for. */
+export class TicketNotUnlinkableError extends DomainError {
+  readonly code = 'TICKET_NOT_UNLINKABLE';
+  constructor(readonly reason: 'ORIGIN') {
+    super(`The ticket cannot be unlinked from the escalation: ${reason}`, { problemField: { field: 'ticketId', reason } });
+  }
+}
+
+/** An escalation keeps a bounded number of notes, information requests and linked tickets in its document (ADR-0066 §2: 50 tickets). */
 export class EscalationLimitReachedError extends DomainError {
   readonly code = 'ESCALATION_LIMIT_REACHED';
-  constructor(readonly what: 'notes' | 'informationRequests') {
+  constructor(readonly what: 'notes' | 'informationRequests' | 'tickets') {
     super(`The escalation has as many ${what} as it can keep`);
   }
 }

@@ -62,6 +62,7 @@ import {
   LastAdminSignInProviderError,
 } from '../../../../identity/domain/identity-provider.errors.js';
 import { LastSigningInTenantAdminError } from '../../../../identity/domain/identity.errors.js';
+import { TicketNotLinkableError, TicketNotUnlinkableError } from '../../../../escalations/domain/escalation.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -190,6 +191,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new SubjectChangeNotAllowedError(), 403, 'Subject change not allowed', 'SUBJECT_CHANGE_NOT_ALLOWED'],
     [new InvalidTicketQueryError('cursor'), 422, 'Invalid ticket query', 'INVALID_TICKET_QUERY'],
     [new TicketListNotAllowedError(), 403, 'Ticket list not allowed', 'TICKET_LIST_NOT_ALLOWED'],
+    [new TicketNotLinkableError('OTHER_PRODUCT'), 409, 'Ticket not linkable', 'TICKET_NOT_LINKABLE'],
+    [new TicketNotUnlinkableError('ORIGIN'), 409, 'Ticket not unlinkable', 'TICKET_NOT_UNLINKABLE'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

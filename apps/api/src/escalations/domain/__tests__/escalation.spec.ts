@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { Escalation, EscalationState, MAX_REDIRECTS } from '../escalation.js';
+import { Escalation, EscalationState, MAX_REDIRECTS, MAX_TICKETS } from '../escalation.js';
 import type { EscalationTarget, OpenEscalationInput } from '../escalation.js';
 import {
   EscalationLimitReachedError,
@@ -13,11 +13,15 @@ import {
   InvalidEscalationDataError,
   InvalidEscalationTargetError,
   RedirectLimitReachedError,
+  TicketNotLinkableError,
+  TicketNotUnlinkableError,
 } from '../escalation.errors.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000b2';
+const UNLINKED_TICKET = '00000000-0000-7000-8000-0000000000b3';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
 const TECH: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
 const BILLING: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 };
@@ -117,30 +121,123 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     });
   });
 
-  describe('the customer of its ticket (R3 review: the history of a customer reads only their escalations)', () => {
+  describe('the customer of each linked ticket (R3 review, ADR-0066 §3: the history of a customer reads only their escalations)', () => {
     const CONTACT = '00000000-0000-7000-8000-0000000000d1';
     const COMPANY = '00000000-0000-7000-8000-0000000000d2';
     const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000d3';
+    const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000d4';
 
-    it('keeps the contact and the company of the ticket it was opened for, ids only', () => {
+    it('keeps the contact and the company of the ticket it was opened for on its link, ids only', () => {
       const escalation = anEscalation({ customer: { contactId: CONTACT, companyId: COMPANY } });
-      expect(escalation.toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: COMPANY });
-      expect(Escalation.fromSnapshot(escalation.toSnapshot()).toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: COMPANY });
+      expect(escalation.toSnapshot().tickets).toEqual([{ ticketId: TICKET, windowKey: escalation.id, customer: { contactId: CONTACT, companyId: COMPANY } }]);
+      expect(Escalation.fromSnapshot(escalation.toSnapshot()).toSnapshot().tickets[0]?.customer).toEqual({ contactId: CONTACT, companyId: COMPANY });
+      expect(escalation.toSnapshot()).not.toHaveProperty('customer');
     });
 
     it('has none when it was opened without them (an escalation of before, or a ticket that could not be read)', () => {
-      expect(anEscalation().toSnapshot().customer).toBeUndefined();
-      expect(anEscalation().followTicketCompany(COMPANY)).toBe(false);
+      expect(anEscalation().toSnapshot().tickets[0]).not.toHaveProperty('customer');
+      expect(anEscalation().followTicketCompany(TICKET, COMPANY)).toBe(false);
     });
 
-    it('follows the company of its ticket, open or closed, and changes nothing for the same one', () => {
+    it('follows the company of that ticket only, open or closed, and changes nothing for the same one or another ticket', () => {
       const escalation = anEscalation({ customer: { contactId: CONTACT, companyId: COMPANY } });
-      expect(escalation.followTicketCompany(COMPANY)).toBe(false);
+      expectOk(escalation.linkTicket({ ticketId: OTHER_TICKET, windowKey: OTHER_TICKET, customer: { contactId: OTHER_CONTACT, companyId: COMPANY } }, helpDesk));
+      quiet(escalation);
+      expect(escalation.followTicketCompany(TICKET, COMPANY)).toBe(false);
+      expect(escalation.followTicketCompany(UNLINKED_TICKET, OTHER_COMPANY)).toBe(false);
       expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
-      expect(escalation.followTicketCompany(OTHER_COMPANY)).toBe(true);
-      expect(escalation.followTicketCompany(null)).toBe(true);
-      expect(escalation.toSnapshot().customer).toEqual({ contactId: CONTACT, companyId: null });
+      expect(escalation.followTicketCompany(TICKET, OTHER_COMPANY)).toBe(true);
+      expect(escalation.followTicketCompany(TICKET, null)).toBe(true);
+      expect(escalation.toSnapshot().tickets.map((link) => link.customer)).toEqual([{ contactId: CONTACT, companyId: null }, { contactId: OTHER_CONTACT, companyId: COMPANY }]);
       expect(escalation.peekEvents().map((event) => event.type)).toEqual(['escalations.escalation-returned']); // no event: a fact of the ticket, not of the escalation
+    });
+  });
+
+  describe('link and unlink tickets (ADR-0066)', () => {
+    const CUSTOMER = { contactId: '00000000-0000-7000-8000-0000000000d1', companyId: null };
+    const link = (ticketId: string, customer?: { contactId: string | null; companyId: string | null }) => ({ ticketId, windowKey: ticketId, ...(customer === undefined ? {} : { customer }) });
+
+    it('names the ticket it was opened for as its origin', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.linkTicket(link(OTHER_TICKET), helpDesk));
+      expect(escalation.originTicketId).toBe(TICKET);
+    });
+
+    it('links a ticket with its window and customer, and records ticket-linked with ids only', () => {
+      const escalation = taken();
+      expect(expectOk(escalation.linkTicket(link(OTHER_TICKET, CUSTOMER), helpDesk))).toBe(true);
+      expect(escalation.ticketIds).toEqual([TICKET, OTHER_TICKET]);
+      expect(escalation.windowKeyOf(OTHER_TICKET)).toBe(OTHER_TICKET);
+      expect(escalation.toSnapshot().tickets[1]).toEqual({ ticketId: OTHER_TICKET, windowKey: OTHER_TICKET, customer: CUSTOMER });
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
+        ['escalations.ticket-linked', { escalationId: escalation.id, productId: PRODUCT, ticketId: OTHER_TICKET, windowKey: OTHER_TICKET, teamId: TECH.id }],
+      ]);
+      expect(JSON.stringify(escalation.peekEvents())).not.toMatch(/contactId|companyId/);
+    });
+
+    it('is idempotent: linking a linked ticket answers false, with no event and no change', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.linkTicket(link(OTHER_TICKET), helpDesk));
+      quiet(escalation);
+      const before = escalation.toSnapshot();
+      expect(expectOk(escalation.linkTicket(link(OTHER_TICKET, CUSTOMER), helpDesk))).toBe(false);
+      expect(expectOk(escalation.linkTicket(link(TICKET), helpDesk))).toBe(false);
+      expect(escalation.toSnapshot()).toEqual(before);
+      expect(types(escalation)).toEqual([]);
+    });
+
+    it(`keeps ${MAX_TICKETS} tickets at most, and still answers a linked one as linked`, () => {
+      const escalation = anEscalation();
+      const ticketOf = (i: number) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`;
+      for (let i = 1; i < MAX_TICKETS; i += 1) expectOk(escalation.linkTicket(link(ticketOf(i)), helpDesk));
+      expect(escalation.ticketIds).toHaveLength(MAX_TICKETS);
+      expect(expectErr(escalation.linkTicket(link(ticketOf(MAX_TICKETS)), helpDesk), EscalationLimitReachedError).what).toBe('tickets');
+      expect(expectOk(escalation.linkTicket(link(ticketOf(1)), helpDesk))).toBe(false);
+    });
+
+    it('refuses to link to or unlink from a closed escalation, even a ticket already linked: its history does not change', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.linkTicket(link(OTHER_TICKET), helpDesk));
+      expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
+      quiet(escalation);
+      expect(expectErr(escalation.linkTicket(link(UNLINKED_TICKET), helpDesk), EscalationTransitionNotAllowedError).code).toBe('INVALID_ESCALATION_TRANSITION');
+      expectErr(escalation.linkTicket(link(OTHER_TICKET), helpDesk), EscalationTransitionNotAllowedError);
+      expectErr(escalation.unlinkTicket(OTHER_TICKET, helpDesk), EscalationTransitionNotAllowedError);
+      expect(escalation.ticketIds).toEqual([TICKET, OTHER_TICKET]);
+      expect(types(escalation)).toEqual([]);
+    });
+
+    it.each<[string, { ticketId: string; windowKey: string }, string]>([
+      ['a ticket that is not an id', { ticketId: 'IBU-2', windowKey: OTHER_TICKET }, 'ticketIds'],
+      ['a window key that is not an id', { ticketId: OTHER_TICKET, windowKey: 'w' }, 'ticketIds'],
+    ])('refuses to link %s', (_, input, field) => {
+      expect(expectErr(anEscalation().linkTicket(input, helpDesk), InvalidEscalationDataError).field).toBe(field);
+    });
+
+    it('refuses a link or an unlink that is not an agent\'s', () => {
+      const system = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } });
+      expect(expectErr(anEscalation().linkTicket(link(OTHER_TICKET), system), InvalidEscalationDataError).field).toBe('actor');
+      expect(expectErr(anEscalation().unlinkTicket(OTHER_TICKET, system), InvalidEscalationDataError).field).toBe('actor');
+    });
+
+    it('unlinks a linked ticket and records ticket-unlinked with ids only', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.linkTicket(link(OTHER_TICKET, CUSTOMER), helpDesk));
+      quiet(escalation);
+      expect(expectOk(escalation.unlinkTicket(OTHER_TICKET, helpDesk))).toBe(true);
+      expect(escalation.ticketIds).toEqual([TICKET]);
+      expect(escalation.windowKeyOf(OTHER_TICKET)).toBeUndefined();
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
+        ['escalations.ticket-unlinked', { escalationId: escalation.id, productId: PRODUCT, ticketId: OTHER_TICKET, windowKey: OTHER_TICKET, teamId: TECH.id }],
+      ]);
+    });
+
+    it('never unlinks its origin ticket, and answers false for a ticket it is not linked to', () => {
+      const escalation = anEscalation();
+      expect(expectErr(escalation.unlinkTicket(TICKET, helpDesk), TicketNotUnlinkableError).reason).toBe('ORIGIN');
+      expect(expectOk(escalation.unlinkTicket(UNLINKED_TICKET, helpDesk))).toBe(false);
+      expect(escalation.ticketIds).toEqual([TICKET]);
+      expect(types(escalation)).toEqual([]);
     });
   });
 
@@ -162,7 +259,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     });
 
     it('refuses an actor that is not an agent', () => {
-      const system = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const system = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } });
       expect(expectErr(anEscalation().take(system), InvalidEscalationDataError).field).toBe('actor');
     });
   });
@@ -412,5 +509,17 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     expect(copy.toSnapshot()).toEqual(snapshot);
     snapshot.legs[0]!.startedAt.setFullYear(1999);
     expect(copy.toSnapshot().legs[0]!.startedAt.getUTCFullYear()).toBe(2026);
+  });
+
+  describe('the refusals of a link (ADR-0066 §2, §5)', () => {
+    it.each(['OTHER_PRODUCT', 'PENDING_TRIAGE', 'DISCARDED', 'SOLVED', 'CLOSED'] as const)('names the ticket and why it takes no link: %s', (reason) => {
+      const error = new TicketNotLinkableError(reason);
+      expect([error.code, error.reason, error.problemField]).toEqual(['TICKET_NOT_LINKABLE', reason, { field: 'ticketId', reason }]);
+    });
+
+    it('names the origin ticket as one that is never unlinked', () => {
+      const error = new TicketNotUnlinkableError('ORIGIN');
+      expect([error.code, error.reason, error.problemField]).toEqual(['TICKET_NOT_UNLINKABLE', 'ORIGIN', { field: 'ticketId', reason: 'ORIGIN' }]);
+    });
   });
 });
