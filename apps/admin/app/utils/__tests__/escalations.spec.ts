@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentMe, Escalation, Team } from '@tasuke/sdk';
 import type { EscalationSummary } from '@tasuke/sdk';
 import {
+  canLinkTicket,
   canUnlinkTicket,
   escalationCapabilities,
   escalationRequestOf,
@@ -233,6 +234,19 @@ describe('the open escalations a ticket can be linked to (ADR-0066 §2, §7)', (
     const full = Array.from({ length: MAX_LINKED_TICKETS }, (_, index) => `t${String(index)}`);
     expect(linkCandidates(ticket, [summary('full', { ticketIds: full })])).toEqual([]);
     expect(linkCandidates(ticket, [summary('room', { ticketIds: full.slice(1) })])).toHaveLength(1);
+  });
+});
+
+describe('who is offered to link a ticket (ADR-0066 §1, §2)', () => {
+  const ticket = { productId: 'p', ownerTeamId: 'desk', discard: null, statusCategory: 'OPEN' };
+  const desk = agent({ teamIds: ['desk'] });
+
+  it('is the help desk that owns the ticket, on a ticket that takes escalations', () => {
+    expect(canLinkTicket(desk, ticket)).toBe(true);
+    expect(canLinkTicket(agent(), ticket)).toBe(false);
+    expect(canLinkTicket({ ...desk, memberships: [] }, ticket)).toBe(false);
+    expect(canLinkTicket(desk, { ...ticket, statusCategory: 'SOLVED' })).toBe(false);
+    expect(canLinkTicket(desk, { ...ticket, discard: { reason: 'SPAM' } })).toBe(false);
   });
 });
 

@@ -230,6 +230,45 @@ test.describe('the escalations', () => {
     });
   });
 
+  // ADR-0066 §7: the help desk links a ticket to an open escalation from the ticket's panel and unlinks it from the escalation page; the origin ticket stays.
+  test('the help desk links a second ticket to an open escalation and unlinks it from the escalation page @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const asTomas = await agentClient(tomas.subject, tomas.email);
+    const origin = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
+    const second = await world.openTicket({ body: 'Tampoco exporta', subject: 'Exportación' });
+    const { escalationId } = await world.asAgent.ticketEscalationsEscalate(origin.id, { teamId: tomas.teamId, reason: 'Exportación', summary: 'Falla la exportación' });
+    // The second ticket had an escalation of its own, returned: its panel is in sight, and that one is closed, so it is not a choice.
+    const { escalationId: returned } = await world.asAgent.ticketEscalationsEscalate(second.id, { teamId: tomas.teamId, reason: 'Otra cosa', summary: 'Revisar' });
+    await asTomas.escalationsReturn(returned, { reason: 'Es la misma falla' });
+
+    await test.step('the help desk links the second ticket to the open escalation from its panel', async () => {
+      await signIn(page, world.agent);
+      await page.goto(`/inbox/${second.id}`);
+      await expect(card(panel(page), tomas.teamName)).toHaveCount(1);
+      await panel(page).getByRole('button', { name: message('escalations.link.action') }).click();
+      const link = dialog(page, 'escalations.link.title');
+      await link.getByLabel(message('escalations.link.escalation')).selectOption({ label: message('escalations.link.option', { team: tomas.teamName, tickets: origin.number }) });
+      await link.getByRole('button', { name: message('escalations.link.submit') }).click();
+      await expect(link).toHaveCount(0);
+      await expect(card(panel(page), tomas.teamName)).toHaveCount(2);
+    });
+
+    await test.step('the escalation page lists both tickets, the origin one marked, and unlinks the second', async () => {
+      await page.goto(`/escalations/${escalationId}`);
+      const rows = page.locator('[data-linked-ticket]');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: origin.number }).locator('[data-part="origin"]')).toHaveText(message('escalations.detail.origin'));
+      await expect(rows.filter({ hasText: origin.number }).getByRole('button')).toHaveCount(0);
+      await rows.filter({ hasText: second.number }).getByRole('button', { name: message('escalations.unlink.label', { number: second.number }) }).click();
+      const unlink = dialog(page, 'escalations.unlink.title');
+      await unlink.getByRole('button', { name: message('escalations.unlink.submit') }).click();
+      await expect(unlink).toHaveCount(0);
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(origin.number);
+    });
+  });
+
   test('a ticket with an open escalation cannot be solved, and the move says why (golden rule 6)', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);

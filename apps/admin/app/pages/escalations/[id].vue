@@ -3,18 +3,20 @@ import { computed, ref, watch } from 'vue';
 import type { Escalation } from '@tasuke/sdk';
 import EscalationActionDialog from '../../components/escalations/EscalationActionDialog.vue';
 import EscalationCard from '../../components/escalations/EscalationCard.vue';
+import ConfigDialog from '../../components/config/ConfigDialog.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { escalationTargets, pendingQuestion } from '../../utils/escalations';
+import { canUnlinkTicket, escalationTargets, escalationTicketsUrl, isOriginTicket, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
-import { problemCode, problemMessageKey } from '../../utils/problem';
+import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 
 /**
  * One escalation (ADR-0055), where its team works it: the escalation in full with the actions the agent may take, and the ticket it is about, which opens read only for the target
- * team (ADR-0055 §6). After a redirect the escalation is no longer this team's, so the agent goes back to the queue.
+ * team (ADR-0055 §6). After a redirect the escalation is no longer this team's, so the agent goes back to the queue. It lists every linked ticket, the origin one marked, and lets the
+ * help desk unlink the others while it is open (ADR-0066 §5, §7).
  */
 const { t, te } = useI18n();
 const route = useRoute();
@@ -80,6 +82,32 @@ async function submit(action: EscalationAction): Promise<void> {
 const openAction = (kind: EscalationAction['kind']): void => {
   if (escalation.value !== undefined) runner.open(escalation.value.id, kind);
 };
+/** The ticket the help desk asked to unlink, waiting for the confirmation; the refusal of the API is said in the same dialog. */
+const unlinking = ref<{ ticketId: string; number: string }>();
+const unlinkBusy = ref(false);
+const unlinkErrorKey = ref<string>();
+const unlinkable = (ticketId: string): boolean => agent.value !== undefined && escalation.value !== undefined && canUnlinkTicket(agent.value, escalation.value, ticketId);
+function askUnlink(ticketId: string): void {
+  unlinkErrorKey.value = undefined;
+  unlinking.value = { ticketId, number: tickets.value[ticketId]?.number ?? '' };
+}
+async function unlink(): Promise<void> {
+  const target = escalation.value;
+  const asked = unlinking.value;
+  if (target === undefined || asked === undefined || unlinkBusy.value) return;
+  unlinkBusy.value = true;
+  unlinkErrorKey.value = undefined;
+  try {
+    const answer = await api<{ unlinked?: boolean } | undefined>(escalationTicketsUrl(target.id, asked.ticketId), { method: 'DELETE' });
+    unlinking.value = undefined;
+    pushToast({ kind: 'success', message: t(answer?.unlinked === false ? 'escalations.toast.alreadyUnlinked' : 'escalations.toast.unlinked') });
+    void load(true);
+  } catch (failure) {
+    unlinkErrorKey.value = ticketLinkErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+  } finally {
+    unlinkBusy.value = false;
+  }
+}
 const redirectTargets = computed(() => (escalation.value === undefined ? [] : escalationTargets(lookup.value.teams(), escalation.value.productId, escalation.value.teamId)));
 </script>
 
@@ -144,10 +172,15 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         @act="openAction"
       >
         <template #ticket>
-          <ul class="escalation-page__tickets">
+          <ul
+            class="escalation-page__tickets"
+            :aria-label="t('escalations.detail.tickets')"
+          >
             <li
               v-for="ticketId in escalation.ticketIds"
               :key="ticketId"
+              class="escalation-page__ticket"
+              :data-linked-ticket="ticketId"
             >
               <NuxtLink
                 v-if="tickets[ticketId]"
@@ -164,6 +197,20 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
                 v-if="tickets[ticketId] === null"
                 class="escalation-page__muted"
               >{{ t('escalations.detail.ticketUnavailable') }}</span>
+              <span
+                v-if="isOriginTicket(escalation, ticketId)"
+                class="escalation-page__origin"
+                data-part="origin"
+              >{{ t('escalations.detail.origin') }}</span>
+              <UiButton
+                v-if="unlinkable(ticketId)"
+                variant="quiet"
+                data-part="unlink"
+                :aria-label="t('escalations.unlink.label', { number: tickets[ticketId]?.number ?? '' })"
+                @click="askUnlink(ticketId)"
+              >
+                {{ t('escalations.unlink.action') }}
+              </UiButton>
             </li>
           </ul>
         </template>
@@ -178,6 +225,25 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         @submit="submit"
         @close="runner.close()"
       />
+      <ConfigDialog
+        v-if="unlinking !== undefined"
+        :open="unlinking !== undefined"
+        :title="t('escalations.unlink.title')"
+        :submit-label="t('escalations.unlink.submit')"
+        :busy="unlinkBusy"
+        @submit="unlink"
+        @close="unlinking = undefined"
+      >
+        <p>{{ t('escalations.unlink.confirm', { number: unlinking.number }) }}</p>
+        <p
+          v-if="unlinkErrorKey"
+          class="escalation-page__error"
+          role="alert"
+          data-part="link-error"
+        >
+          {{ t(unlinkErrorKey) }}
+        </p>
+      </ConfigDialog>
     </template>
   </section>
 </template>
@@ -206,6 +272,29 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+.escalation-page__ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.escalation-page__origin {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+/* A refusal: the hatch and words, never color alone (as the configuration dialogs say theirs). */
+.escalation-page__error {
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
 }
 
 .escalation-page__stale {

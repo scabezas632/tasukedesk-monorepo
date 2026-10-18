@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AgentMe, AgentTicketView, Escalation } from '@tasuke/sdk';
+import type { AgentMe, AgentTicketView, Escalation, EscalationQueue, EscalationSummary } from '@tasuke/sdk';
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { escalationTargets, isOpenEscalation, pendingQuestion } from '../../utils/escalations';
+import { canLinkTicket, escalationTargets, escalationTicketsUrl, isOpenEscalation, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
-import { problemCode, problemMessageKey } from '../../utils/problem';
+import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import EscalateDialog from './EscalateDialog.vue';
 import EscalationActionDialog from './EscalationActionDialog.vue';
 import EscalationCard from './EscalationCard.vue';
+import LinkEscalationDialog from './LinkEscalationDialog.vue';
 
 /**
  * The escalations of the open ticket (ADR-0055), in the ticket itself: the help desk answers the questions of the specialists here, and the team of an escalation works it from here
- * too. «Derivar» is an action of the ticket that opens this panel's dialog (`openEscalate`). A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
+ * too. «Derivar» is an action of the ticket that opens this panel's dialog (`openEscalate`); «Vincular a una derivación abierta» (ADR-0066 §7) opens this panel's other dialog (`openLink`),
+ * and the panel offers it itself while it is in sight. A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
  * `focus` brings it into view when the agent came for it (a notice of a new escalation).
  */
 const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean }>(), { focus: false });
@@ -92,12 +94,87 @@ async function escalate(request: { teamId: string; reason: string; summary: stri
   }
 }
 
+/** «Mis derivaciones», «Todas» (ADR-0062), is read a page of 100 at a time and five pages at most: the choice says when more were left out. */
+const LINK_PAGE_SIZE = 100;
+const LINK_MAX_PAGES = 5;
+const canLink = computed(() => canLinkTicket(props.me, props.ticket));
+const linking = ref(false);
+const linkStatus = ref<'loading' | 'ready' | 'error'>('loading');
+const linkChoices = ref<EscalationSummary[]>([]);
+const linkTruncatedAt = ref<number>();
+const linkBusy = ref(false);
+const linkErrorKey = ref<string>();
+let linkGeneration = 0;
+
+const ticketsLabel = (escalation: EscalationSummary): string => {
+  const first = escalation.ticketIds[0];
+  const number = escalation.tickets.find((ticket) => ticket.id === first)?.number ?? '';
+  const others = escalation.ticketIds.length - 1;
+  return others > 0 ? t('escalations.link.more', { number, count: others }) : number;
+};
+const linkOptions = computed(() =>
+  linkChoices.value.map((escalation) => ({ value: escalation.id, label: t('escalations.link.option', { team: props.lookup.teamName(escalation.teamId) ?? '', tickets: ticketsLabel(escalation) }) })),
+);
+
+async function openLink(): Promise<void> {
+  const mine = ++linkGeneration;
+  const ticket = props.ticket;
+  linking.value = true;
+  linkStatus.value = 'loading';
+  linkChoices.value = [];
+  linkTruncatedAt.value = undefined;
+  linkErrorKey.value = undefined;
+  try {
+    const read: EscalationSummary[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: Record<string, string | number> = { scope: 'all', limit: LINK_PAGE_SIZE, ...(cursor === null ? {} : { cursor }) };
+      const page: EscalationQueue = await api<EscalationQueue>('/api/me/escalations', { query });
+      if (mine !== linkGeneration) return;
+      read.push(...page.items);
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor !== null && pages < LINK_MAX_PAGES);
+    linkChoices.value = linkCandidates(ticket, read);
+    linkTruncatedAt.value = cursor === null ? undefined : read.length;
+    linkStatus.value = 'ready';
+  } catch {
+    if (mine === linkGeneration) linkStatus.value = 'error';
+  }
+}
+
+function closeLink(): void {
+  linkGeneration += 1;
+  linking.value = false;
+}
+
+async function link(escalationId: string): Promise<void> {
+  if (linkBusy.value) return;
+  const ticketId = props.ticket.id;
+  linkBusy.value = true;
+  linkErrorKey.value = undefined;
+  try {
+    const answer = await api<{ linked?: boolean } | undefined>(escalationTicketsUrl(escalationId), { method: 'POST', body: { ticketId } });
+    emit('changed'); // linking may move the ticket's status (ADR-0066 §3)
+    if (ticketId !== props.ticket.id) return;
+    closeLink();
+    notify({ kind: 'success', key: answer?.linked === false ? 'escalations.toast.alreadyLinked' : 'escalations.toast.linked' });
+    void load(ticketId, true);
+  } catch (failure) {
+    if (ticketId === props.ticket.id) linkErrorKey.value = ticketLinkErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+  } finally {
+    linkBusy.value = false;
+  }
+}
+
 watch(
   () => props.ticket.id,
   (id) => {
     items.value = [];
     stale.value = false;
     escalating.value = false;
+    closeLink();
     runner.close();
     void load(id);
   },
@@ -122,7 +199,7 @@ watch(
 const acting = computed(() => items.value.find((escalation) => escalation.id === runner.state.dialog?.escalationId));
 const redirectTargets = computed(() => (acting.value === undefined ? [] : escalationTargets(props.lookup.teams(), acting.value.productId, acting.value.teamId)));
 /** «Derivar» is one of the ticket's actions (`TicketActions`); the dialog and the request are the panel's, which shows the new escalation. */
-defineExpose({ openEscalate });
+defineExpose({ openEscalate, openLink });
 const submitAction = (action: EscalationAction): void => {
   const target = runner.state.dialog?.escalationId;
   if (target !== undefined) void runner.run(target, action);
@@ -146,6 +223,15 @@ const submitAction = (action: EscalationAction): void => {
     >
       {{ t('escalations.panel.title') }}
     </h3>
+    <UiButton
+      v-if="canLink"
+      variant="secondary"
+      class="escalations__link"
+      data-part="link-escalation"
+      @click="openLink"
+    >
+      {{ t('escalations.link.action') }}
+    </UiButton>
     <UiState
       v-if="status === 'error'"
       kind="error"
@@ -205,6 +291,17 @@ const submitAction = (action: EscalationAction): void => {
       </li>
     </ul>
   </section>
+  <LinkEscalationDialog
+      v-if="linking"
+      :open="linking"
+      :status="linkStatus"
+      :options="linkOptions"
+      :truncated-at="linkTruncatedAt"
+      :busy="linkBusy"
+      :error-key="linkErrorKey"
+      @submit="link"
+      @close="closeLink"
+    />
   <EscalateDialog
       v-if="escalating"
       :open="escalating"
@@ -258,6 +355,10 @@ const submitAction = (action: EscalationAction): void => {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
+}
+
+.escalations__link {
+  justify-self: start;
 }
 
 .escalations__open {

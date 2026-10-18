@@ -121,6 +121,11 @@ export function linkCandidates(
   });
 }
 
+/** Whether the panel offers to link the ticket to an open escalation (ADR-0066 §1, §2): to its help desk, on a ticket that takes escalations. The API decides. */
+export function canLinkTicket(me: AgentMe, ticket: { readonly productId: string; readonly ownerTeamId: string; readonly discard: unknown; readonly statusCategory: string }): boolean {
+  return me.memberships.some((membership) => membership.productId === ticket.productId) && me.teamIds.includes(ticket.ownerTeamId) && notEscalatableReason(ticket) === undefined;
+}
+
 /** The BFF route of the tickets of an escalation: linking posts to it, unlinking deletes one ticket of it (ADR-0066 §6). */
 export function escalationTicketsUrl(escalationId: string, ticketId?: string): string {
   const base = `/api/escalations/${encodeURIComponent(escalationId)}/tickets`;

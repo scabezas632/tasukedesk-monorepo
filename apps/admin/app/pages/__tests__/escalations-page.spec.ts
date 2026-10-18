@@ -5,6 +5,7 @@ import { reactive, ref } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
 import { createLookup } from '../../utils/directory';
+import { toasts } from '../../utils/toasts';
 import type { Directory } from '../../utils/directory';
 import { escalation, helpDesk, specialist } from '../../components/escalations/__tests__/fixtures';
 import QueuePage from '../escalations/index.vue';
@@ -238,6 +239,83 @@ describe('the page of one escalation', () => {
     const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ESCALATION_NOT_FOUND);
+    wrapper.unmount();
+  });
+});
+
+describe('the tickets of an escalation (ADR-0066 §5, §7)', () => {
+  const linked = () =>
+    escalation({
+      originTicketId: 'tk1',
+      ticketIds: ['tk1', 'tk2'],
+      tickets: [
+        { id: 'tk1', number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' },
+        { id: 'tk2', number: 'IBU-9', subject: null, excerpt: 'Tampoco exporta', priority: 'NORMAL' },
+      ],
+    });
+  const rows = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('[data-linked-ticket]');
+
+  beforeEach(() => {
+    route.params = { id: 'e1' };
+    route.path = '/escalations/e1';
+    toasts.value = [];
+  });
+
+  it('lists every linked ticket, marks the origin one, and offers the help desk to unlink only the others', async () => {
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = linked;
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(rows(wrapper).map((row) => row.attributes('data-linked-ticket'))).toEqual(['tk1', 'tk2']);
+    expect(rows(wrapper)[0]?.get('[data-part="origin"]').text()).toBe(es.escalations.detail.origin);
+    expect(rows(wrapper)[1]?.find('[data-part="origin"]').exists()).toBe(false);
+    expect(rows(wrapper)[0]?.find('[data-part="unlink"]').exists()).toBe(false);
+    expect(rows(wrapper)[1]?.get('[data-part="unlink"]').attributes('aria-label')).toBe('Desvincular el ticket IBU-9');
+    wrapper.unmount();
+  });
+
+  it('offers no unlink to the target team, nor once the escalation is closed', async () => {
+    answers['GET /api/escalations/e1'] = linked;
+    const specialists = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(specialists.find('[data-part="unlink"]').exists()).toBe(false);
+    specialists.unmount();
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = () => ({ ...linked(), state: 'RESOLVED' });
+    const closed = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(closed.find('[data-part="unlink"]').exists()).toBe(false);
+    closed.unmount();
+  });
+
+  it('unlinks a ticket after the help desk confirms, says so and reads the escalation again', async () => {
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = linked;
+    answers['DELETE /api/escalations/e1/tickets/tk2'] = () => ({ escalationId: 'e1', ticketId: 'tk2', unlinked: true });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await rows(wrapper)[1]!.get('[data-part="unlink"]').trigger('click');
+    expect(wrapper.get('dialog').text()).toContain('IBU-9');
+    expect(calls.filter((call) => call.method === 'DELETE')).toEqual([]);
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'DELETE')).toEqual([{ url: '/api/escalations/e1/tickets/tk2', method: 'DELETE' }]);
+    expect(calls.filter((call) => call.url === '/api/escalations/e1')).toHaveLength(2);
+    expect(wrapper.find('dialog').exists()).toBe(false);
+    expect(toasts.value.map((toast) => toast.message)).toContain(es.escalations.toast.unlinked);
+    wrapper.unmount();
+  });
+
+  it('keeps the dialog open with why when the API refuses the unlink', async () => {
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = linked;
+    answers['DELETE /api/escalations/e1/tickets/tk2'] = () => Promise.reject(Object.assign(new Error('origin'), { data: { data: { code: 'TICKET_NOT_UNLINKABLE', reason: 'ORIGIN' } } }));
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await rows(wrapper)[1]!.get('[data-part="unlink"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('dialog [data-part="link-error"]').text()).toBe(es.escalations.unlink.origin);
     wrapper.unmount();
   });
 });

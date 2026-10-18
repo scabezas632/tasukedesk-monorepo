@@ -234,3 +234,128 @@ describe('the panel when the agent came for it', () => {
     wrapper.unmount();
   });
 });
+
+describe('«Vincular a una derivación abierta» (ADR-0066 §7)', () => {
+  const open = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    productId: 'p',
+    ownerTeamId: 'desk',
+    teamId: 'tech',
+    ticketIds: ['tk7'],
+    tickets: [{ id: 'tk7', number: 'IBU-7', subject: null, excerpt: '', priority: 'HIGH' }],
+    state: 'PENDING',
+    level: 2,
+    redirectCount: 0,
+    takerId: null,
+    openedAt: '2026-10-13T10:00:00.000Z',
+    legStartedAt: '2026-10-13T10:00:00.000Z',
+    ...overrides,
+  });
+  let pages: Record<string, { items: unknown[]; nextCursor: string | null }>;
+  let refusal: { code: string; reason?: string } | undefined;
+  let reads: Array<Record<string, unknown> | undefined>;
+
+  beforeEach(() => {
+    pages = { first: { items: [], nextCursor: null } };
+    refusal = undefined;
+    reads = [];
+    const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
+      const method = options?.method ?? 'GET';
+      calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+      if (url === '/api/me/escalations') {
+        reads.push(options?.query);
+        return Promise.resolve(pages[typeof options?.query?.cursor === 'string' ? options.query.cursor : 'first']);
+      }
+      if (method === 'GET') return Promise.resolve({ items: stored });
+      if (refusal !== undefined) return Promise.reject(Object.assign(new Error(refusal.code), { data: { data: refusal } }));
+      stored = [escalation({ id: 'e2', ticketIds: ['tk7', 'tk1'] })];
+      return Promise.resolve({ escalationId: 'e2', ticketId: 'tk1', linked: true });
+    });
+    Object.assign(globalThis, { useApi: () => api });
+  });
+
+  const openLink = async (wrapper: ReturnType<typeof panel>) => {
+    (wrapper.vm as unknown as { openLink: () => void }).openLink();
+    await flushPromises();
+  };
+
+  it('lists the open escalations of the help desk the ticket can join, links the chosen one and tells the ticket', async () => {
+    pages.first = { items: [open('e2'), open('e3', { ticketIds: ['tk8', 'tk1'] }), open('e4', { productId: 'q' }), open('e5', { teamId: 'billing', ticketIds: ['tk8', 'tk9'], tickets: [{ id: 'tk8', number: 'IBU-8', subject: null, excerpt: '', priority: 'LOW' }] })], nextCursor: null };
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await openLink(wrapper);
+    expect(reads[0]).toEqual({ scope: 'all', limit: 100 });
+    const dialog = wrapper.get('dialog');
+    expect(dialog.findAll('#link-escalation option').map((option) => option.text())).toEqual([es.escalations.link.choose, 'Tecnología · IBU-7', 'Facturación · IBU-8 +1']);
+    await dialog.get('#link-escalation').setValue('e2');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/escalations/e2/tickets', method: 'POST', body: { ticketId: 'tk1' } });
+    expect(wrapper.find('dialog').exists()).toBe(false);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+    expect(toasts.value.map((toast) => toast.message)).toContain(es.escalations.toast.linked);
+    expect(wrapper.findAll('[data-escalation-id]').map((item) => item.attributes('data-escalation-id'))).toEqual(['e2']);
+    wrapper.unmount();
+  });
+
+  it('reads every page of «Mis derivaciones» before choosing', async () => {
+    pages.first = { items: [open('e2')], nextCursor: 'c2' };
+    pages.c2 = { items: [open('e3')], nextCursor: null };
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await openLink(wrapper);
+    expect(reads).toEqual([{ scope: 'all', limit: 100 }, { scope: 'all', limit: 100, cursor: 'c2' }]);
+    expect(wrapper.findAll('#link-escalation option')).toHaveLength(3);
+    expect(wrapper.find('[data-part="link-truncated"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('stops after five pages and says only the first ones are shown', async () => {
+    for (let page = 0; page < 6; page += 1) pages[page === 0 ? 'first' : `c${String(page)}`] = { items: [open(`e${String(page + 10)}`)], nextCursor: `c${String(page + 1)}` };
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await openLink(wrapper);
+    expect(reads).toHaveLength(5);
+    expect(wrapper.get('[data-part="link-truncated"]').text()).toBe('Se muestran las primeras 5 derivaciones abiertas.');
+    wrapper.unmount();
+  });
+
+  it('says when there is no open escalation to join, and sends nothing', async () => {
+    pages.first = { items: [open('e3', { ticketIds: ['tk1'] })], nextCursor: null };
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await openLink(wrapper);
+    expect(wrapper.get('dialog [data-part="no-candidates"]').text()).toBe(es.escalations.link.none);
+    expect(wrapper.get('dialog [data-part="submit"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('keeps the dialog open with the reason the API gives when it refuses the ticket', async () => {
+    pages.first = { items: [open('e2')], nextCursor: null };
+    refusal = { code: 'TICKET_NOT_LINKABLE', reason: 'SOLVED' };
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await openLink(wrapper);
+    await wrapper.get('#link-escalation').setValue('e2');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('dialog [data-part="link-error"]').text()).toBe(es.escalations.link.notLinkable.SOLVED);
+    wrapper.unmount();
+  });
+
+  it('offers the action in the panel only to the help desk, and only on a ticket that takes escalations', async () => {
+    stored = [escalation({ state: 'RESOLVED' })];
+    const desk = panel(deskTicket());
+    await flushPromises();
+    expect(desk.get('[data-part="link-escalation"]').text()).toBe(es.escalations.link.action);
+    desk.unmount();
+    const specialists = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    expect(specialists.find('[data-part="link-escalation"]').exists()).toBe(false);
+    specialists.unmount();
+    const solved = panel(deskTicket({ statusCategory: 'SOLVED' }));
+    await flushPromises();
+    expect(solved.find('[data-part="link-escalation"]').exists()).toBe(false);
+    solved.unmount();
+  });
+});
