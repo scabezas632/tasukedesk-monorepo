@@ -13,7 +13,10 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER } from './escalations.tokens.js';
+import { EscalationPolicy } from './application/escalation.policy.js';
+import type { EscalationRepository } from './domain/escalation.repository.js';
+import { ESCALATION_MODEL, ESCALATION_READ_ACCESS, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER } from './escalations.tokens.js';
+import { ReadableEscalationsOfTicket } from './infrastructure/readable-escalations.js';
 import { EscalationSchema } from './infrastructure/persistence/escalation.schema.js';
 import type { EscalationDoc } from './infrastructure/persistence/escalation.schema.js';
 import { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
@@ -47,8 +50,13 @@ class EscalationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new MongoEscalationTicketReader(new TenantScopedCollection(model, tenants)),
       inject: [ESCALATION_MODEL, TENANT_CONTEXT],
     },
+    {
+      provide: ESCALATION_READ_ACCESS,
+      useFactory: (escalations: EscalationRepository) => new ReadableEscalationsOfTicket(escalations, new EscalationPolicy()),
+      inject: [ESCALATION_REPOSITORY],
+    },
     EscalationEventRegistration,
   ],
-  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER],
+  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER, ESCALATION_READ_ACCESS],
 })
 export class EscalationStoreModule {}

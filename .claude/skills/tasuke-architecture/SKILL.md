@@ -174,7 +174,10 @@ Ready-to-copy examples are in the references listed at the end.
   publishing; retention is pending an ADR.
 - Phase 1 has no broker: an in-process dispatcher claims pending events like the relay does and
   hands them to local idempotent handlers (inbox per consumer and event). The first one is the
-  audit projection (`audit_entries`, append-only, ids and facts only). In Phase 2 the relay
+  audit projection (`audit_entries`, append-only, ids and facts only). The ticket history (ADR-0067) is
+  another: `ticket_activity` in ticketing, one line per ticket and event (unique `tenantId + ticketId + eventId`),
+  escalation steps fanned out to the tickets linked at the time, read by `GetTicketActivity` with the escalation
+  visibility in the store's filter (keyset on `occurredAt + eventId`, newest first). In Phase 2 the relay
   publishes to RabbitMQ and the same handlers become consumers. This is durable (it reads the
   outbox), unlike `@nestjs/event-emitter`.
 - An outbox relay publishes to RabbitMQ (Phase 2). Consumers must be idempotent (deduplicate by

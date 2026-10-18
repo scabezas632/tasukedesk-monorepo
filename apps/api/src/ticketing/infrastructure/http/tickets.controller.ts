@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -22,6 +22,7 @@ import { LinkTicketCustomerToCompany } from '../../application/link-ticket-custo
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
+import { GetTicketActivity } from '../../application/get-ticket-activity.js';
 import type { AgentTicketView, TicketView } from '../../application/get-ticket.js';
 import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
@@ -118,6 +119,7 @@ export class TicketsController {
     private readonly restoreTicket: RestoreDiscardedTicket,
     private readonly splitTicket: SplitTicket,
     private readonly countByStatus: CountTicketsByStatus,
+    private readonly getTicketActivity: GetTicketActivity,
   ) {}
 
   /**
@@ -232,6 +234,20 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
   async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef): Promise<WireTicketView> {
     return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
+  }
+
+  /**
+   * ADR-0067 §7: the history of the ticket, newest first (`occurredAt`, then the event), a page at a time: one fact per line with its actor and its ids and codes,
+   * never an address or a word of a message (golden rules 2 and 7). Agents only. The facts of an escalation only for whoever may read that escalation; 404 to
+   * whoever does not read the ticket; 422 `INVALID_TICKET_QUERY` for a limit or a cursor that is not what it says.
+   */
+  @Get(':id/activity')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketActivityPageSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async activity(@Param({ schema: ticketPath }) path: TicketPath, @Query({ schema: listTicketActivityQuerySchema }) query: ListTicketActivityQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketActivityPage> {
+    const page = orProblem(await this.getTicketActivity.execute({ actor, ticketId: path.id, limit: query.limit, cursor: query.cursor }));
+    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor };
   }
 
   /**

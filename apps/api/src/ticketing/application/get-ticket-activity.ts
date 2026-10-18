@@ -1,0 +1,65 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
+import { pageOf } from './list-tickets.js';
+import { loadTicket } from './load-ticket.js';
+import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
+import type { ReadableEscalations } from './ports/readable-escalations.js';
+import type { TicketActivityStore } from './ports/ticket-activity.store.js';
+import type { TicketActivityEntry } from './ticket-activity.js';
+import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import { encodeTicketCursor } from './ticket-cursor.js';
+import { readerOfTicket } from './ticket-reader.js';
+
+export interface GetTicketActivityQuery {
+  readonly actor: ActorRef;
+  readonly ticketId: string;
+  /** 1 to 100; 25 when it is not given. */
+  readonly limit?: number | undefined;
+  /** The `nextCursor` of the previous page. */
+  readonly cursor?: string | undefined;
+}
+
+export interface TicketActivityPageView {
+  readonly items: readonly TicketActivityEntry[];
+  readonly nextCursor: string | null;
+}
+
+export interface GetTicketActivityDeps {
+  readonly tickets: TicketRepository;
+  readonly access: TicketAccessPolicy;
+  readonly activity: TicketActivityStore;
+  readonly escalations: ReadableEscalations;
+  /** The teams the escalations of a ticket are at (ADR-0055 §6); without it, nobody reads a ticket through an escalation. */
+  readonly escalatedTeams?: EscalatedTeamsReader | undefined;
+}
+
+/**
+ * ADR-0067 §4, §7: the history of a ticket, newest first, a page at a time. Agents only: whoever does not read the ticket by the rule of `GetTicket` (a customer
+ * and a product backend included) gets the same "not found". The facts of the ticket are seen by whoever reads it; the facts of an escalation only by whoever may
+ * read that escalation (the rule of the escalations of a ticket), which is part of the store's filter, never applied after reading a page. The cursor is the
+ * instant and the event id of the last line shown: opaque and unsigned, it only chooses where to start.
+ */
+export class GetTicketActivity {
+  constructor(private readonly deps: GetTicketActivityDeps) {}
+
+  async execute(query: GetTicketActivityQuery): Promise<Result<TicketActivityPageView, TicketNotFoundError | InvalidTicketQueryError>> {
+    if (query.actor.type !== 'AGENT') return Err(new TicketNotFoundError());
+    const loaded = await loadTicket(this.deps.tickets, query.ticketId);
+    if (loaded.isErr()) return loaded;
+    const ticket = loaded.unwrap();
+    if ((await readerOfTicket(this.deps.access, this.deps.escalatedTeams, query.actor, ticket)).isNone()) return Err(new TicketNotFoundError());
+    const page = pageOf({ ...(query.limit === undefined ? {} : { limit: query.limit }), ...(query.cursor === undefined ? {} : { cursor: query.cursor }) });
+    if (page.isErr()) return page;
+    const { limit, after } = page.unwrap();
+    const named = await this.deps.activity.escalationIdsOf(ticket.id);
+    const escalationIds = named.length === 0 ? [] : await this.deps.escalations.readableOf(query.actor, named);
+    const rows = await this.deps.activity.page({ ticketId: ticket.id, limit: limit + 1, after: after === undefined ? undefined : { occurredAt: after.createdAt, eventId: after.id }, escalationIds });
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.occurredAt, id: last.eventId }) : null });
+  }
+}

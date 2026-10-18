@@ -17,6 +17,7 @@ import type { ContactAddressBounce, ContactDirectory } from './ports/contact.dir
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy, TicketReader } from './ticket-access.policy.js';
+import { readerOfTicket } from './ticket-reader.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
@@ -180,10 +181,8 @@ export class GetTicket {
    * Who reads the ticket (`readerOf`): whoever `viewerOf` lets work it; else a member of a team an escalation of the ticket passed through (ADR-0055 §6), asked only
    * then; else any agent with a role in its product (ADR-0063 §1).
    */
-  private async readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<TicketReader>> {
-    const viewer = this.access.viewerOf(actor, ticket);
-    if (viewer.isSome() || !this.access.canRead(actor, ticket)) return viewer;
-    return this.access.readerOf(actor, ticket, this.escalatedTeams === undefined ? [] : await this.escalatedTeams.teamsOf(ticket.id));
+  private readerOf(actor: ActorRef, ticket: Ticket): Promise<Option<TicketReader>> {
+    return readerOfTicket(this.access, this.escalatedTeams, actor, ticket);
   }
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */

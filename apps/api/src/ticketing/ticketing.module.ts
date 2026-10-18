@@ -150,7 +150,7 @@ import type { TicketCounterDoc } from './infrastructure/persistence/ticket-count
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
-import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
+import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
 import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
@@ -158,6 +158,8 @@ import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-tic
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityStore } from './application/ports/ticket-activity.store.js';
+import type { ReadableEscalations } from './application/ports/readable-escalations.js';
+import { GetTicketActivity } from './application/get-ticket-activity.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -497,6 +499,13 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         contacts: ContactDirectory,
       ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY],
+    },
+    {
+      // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.
+      provide: GetTicketActivity,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, activity: TicketActivityStore, escalations: ReadableEscalations, escalatedTeams: EscalatedTeamsReader) =>
+        new GetTicketActivity({ tickets, access, activity, escalations, escalatedTeams }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, TICKET_ACTIVITY_STORE, ESCALATION_READ_ACCESS, ESCALATED_TEAMS_READER],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.

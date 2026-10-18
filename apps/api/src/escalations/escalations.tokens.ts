@@ -5,3 +5,5 @@ export const ESCALATION_REPOSITORY = Symbol('EscalationRepository');
 export const ESCALATION_TICKET_READER = Symbol('EscalationTicketReader');
 /** `EscalatedTickets`: ticketing's side of an escalation, the ticket an actor sees and its synchronization (ADR-0055 §5). */
 export const ESCALATED_TICKETS = Symbol('EscalatedTickets');
+/** `ReadableEscalationsOfTicket`: implements ticketing's `ReadableEscalations`, which facts of a ticket's history a caller may read (ADR-0067 §4). */
+export const ESCALATION_READ_ACCESS = Symbol('EscalationReadAccess');

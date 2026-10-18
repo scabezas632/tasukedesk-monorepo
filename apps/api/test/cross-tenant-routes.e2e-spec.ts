@@ -249,6 +249,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/escalations/{id}/tickets': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/tickets`, NOT_FOUND, { ticketId: a.ticketId })],
   'DELETE /v1/escalations/{id}/tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/escalations/${b.escalationId}/tickets/${b.ticketId}`, NOT_FOUND)],
   'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
+  // ADR-0067 §7: the history of B's ticket is B's; the attacker's forged role in B's product never reaches it.
+  'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),
     probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/assignee`, UNKNOWN_REFERENCE, { agentId: b.bobId }),
