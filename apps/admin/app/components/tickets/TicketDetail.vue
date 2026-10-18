@@ -42,8 +42,9 @@ const api = useApi();
 
 /** The message to split and the ticket it was asked for: a confirmation only counts for the ticket it was opened on. */
 /**
- * The composer open below the thread, if any: none when a ticket opens. A button for each composer the agent may use opens it, one at a time (the other one closes, with its draft);
- * «Cancelar» closes it, and so does a note or a reply that was sent. An undone reply opens the reply composer to give its text back.
+ * The composer open below the thread, if any: none when a ticket opens. A button for each composer the agent may use opens it, one at a time; «Cancelar» closes it, and so does a
+ * note or a reply that was sent (emptied first). A closed composer stays mounted and hidden (`v-show`: out of the tab order and of the accessibility tree), so its draft, text and
+ * files, is there again when it reopens; the key of each composer by ticket drops the drafts when another ticket opens. An undone reply opens the reply composer to give its text back.
  */
 type Composing = 'reply' | 'note';
 const composing = ref<Composing>();
@@ -159,7 +160,9 @@ async function changeSubject(subject: string | null): Promise<void> {
   if (forTicket === props.ticketId) header.value?.settle(done ? undefined : (store.state.failure ?? 'UNKNOWN'));
 }
 async function addNote(body: string, attachmentIds: string[]): Promise<void> {
-  if (await store.addNote(body, attachmentIds)) closeComposer('note');
+  if (!(await store.addNote(body, attachmentIds))) return;
+  composer.value?.clear();
+  closeComposer('note');
 }
 
 /**
@@ -170,7 +173,9 @@ const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string
 const replyBusy = ref<string>();
 /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
 async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false): Promise<void> {
-  if ((await store.reply(body, attachmentIds, awaitCustomerReply)) !== undefined) closeComposer('reply');
+  if ((await store.reply(body, attachmentIds, awaitCustomerReply)) === undefined) return;
+  replyComposer.value?.clear();
+  closeComposer('reply');
 }
 async function undoReply(messageId: string): Promise<void> {
   replyBusy.value = messageId;
@@ -189,7 +194,7 @@ async function openComposer(which: Composing): Promise<void> {
   await nextTick();
   (which === 'reply' ? replyComposer : composer).value?.focus();
 }
-/** Closes the open composer («Cancelar»), or only `which` after its send: one that ends after the agent switched to the other composer does not close it. */
+/** Closes the open composer («Cancelar», its draft kept), or only `which` after its send: one that ends after the agent switched to the other composer does not close it. */
 function closeComposer(which?: Composing): void {
   if (which === undefined || composing.value === which) composing.value = undefined;
 }
@@ -442,7 +447,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           </UiButton>
         </div>
         <ReplyComposer
-          v-if="composing === 'reply' && (capabilities.reply || capabilities.replyLocked)"
+          v-if="capabilities.reply || capabilities.replyLocked"
+          v-show="composing === 'reply'"
           :key="`reply-${ticketId}`"
           ref="replyComposer"
           :ticket-id="ticket.id"
@@ -453,7 +459,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           @submit="reply"
         />
         <NoteComposer
-          v-if="composing === 'note' && capabilities.note"
+          v-if="capabilities.note"
+          v-show="composing === 'note'"
           :key="`composer-${ticketId}`"
           ref="composer"
           :ticket-id="ticket.id"

@@ -50,7 +50,7 @@ test.describe('the ticket', () => {
     });
 
     await test.step('the composer closes and a note is not a public message', async () => {
-      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.label') })).toHaveCount(0);
+      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.label') })).toBeHidden();
       await expect(detail(page).locator('.message--customer')).toHaveCount(1);
       await expect(detail(page).locator('.note')).toHaveCount(1);
     });

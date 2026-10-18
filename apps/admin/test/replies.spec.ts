@@ -39,7 +39,7 @@ test.describe('replying to the customer', () => {
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       await expect(delivery(replies(page).first())).toHaveAttribute('data-status', 'SCHEDULED');
       await expect(replies(page).first().locator('[data-part="signature"]')).toHaveText(`Grace Hopper · Producto ${world.prefix}`);
-      await expect(composer(page)).toHaveCount(0); // a sent reply closes its composer
+      await expect(composer(page)).toBeHidden(); // a sent reply closes its composer, emptied
     });
 
     await test.step('the undo opens the composer with the text back in it, and the reply never leaves', async () => {

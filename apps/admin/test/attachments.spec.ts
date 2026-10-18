@@ -42,7 +42,8 @@ test.describe('attachments', () => {
       const reply = replies(page).filter({ hasText: 'Te adjunto la captura' });
       await expect(reply.locator('[data-part="attachment-download"]')).toHaveText('captura.png');
       await expect(reply.locator('[data-part="attachment-thumbnail"]')).toHaveJSProperty('naturalWidth', 1);
-      await expect(replyComposer(page)).toHaveCount(0); // a sent reply closes its composer
+      await expect(replyComposer(page)).toBeHidden(); // a sent reply closes its composer
+      await expect(replyComposer(page).locator('[data-part="attachment-item"]')).toHaveCount(0); // and empties it, files included
     });
 
     await test.step('the download comes through the BFF, as a file that cannot run', async () => {

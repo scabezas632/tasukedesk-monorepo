@@ -123,7 +123,7 @@ test.describe('the SLA in the inbox', () => {
     expect(request.postDataJSON()).toEqual({ body: '¿Nos envías el archivo que exportaste?', awaitCustomerReply: true });
     expect((await request.response())?.ok(), 'the API took the marked reply').toBe(true);
     await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.replyScheduled') })).toBeVisible();
-    await expect(composer).toHaveCount(0); // a sent reply closes its composer
+    await expect(composer).toBeHidden(); // a sent reply closes its composer, emptied
     await openReply();
     await expect(mark).not.toBeChecked(); // the next reply starts without it
 
