@@ -383,3 +383,58 @@ describe('scrolling the board while a card is dragged near its edges', () => {
     expect(pendingFrames()).toBe(0);
   });
 });
+
+// The board is as tall as the screen below it, whatever is above it (the head, the filters, an alert), so only it scrolls and not the page as well.
+describe('the height of the board', () => {
+  let observed: Array<{ callback: ResizeObserverCallback; targets: Element[]; disconnected: boolean }> = [];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    observed = [];
+  });
+
+  function stubResizeObserver(): void {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly entry: (typeof observed)[number];
+        constructor(callback: ResizeObserverCallback) {
+          this.entry = { callback, targets: [], disconnected: false };
+          observed.push(this.entry);
+        }
+        observe(target: Element): void {
+          this.entry.targets.push(target);
+        }
+        unobserve(): void {}
+        disconnect(): void {
+          this.entry.disconnected = true;
+        }
+      },
+    );
+  }
+
+  const resize = (): void => {
+    for (const entry of observed) entry.callback([], entry as unknown as ResizeObserver);
+  };
+
+  it('keeps where the columns start on the page, read again whenever the page resizes, so the columns end at the bottom of the screen', async () => {
+    stubResizeObserver();
+    const { wrapper } = await setup();
+    const element = wrapper.get('.kanban__columns').element as HTMLElement;
+    expect(observed.flatMap((entry) => entry.targets)).toContain(document.documentElement);
+
+    element.getBoundingClientRect = () => ({ left: 0, right: 800, top: 150, bottom: 600, width: 800, height: 450, x: 0, y: 150, toJSON: () => ({}) });
+    resize();
+    await flushPromises();
+    expect(element.style.getPropertyValue('--kanban-top')).toBe('150px');
+
+    element.getBoundingClientRect = () => ({ left: 0, right: 800, top: 210, bottom: 600, width: 800, height: 390, x: 0, y: 210, toJSON: () => ({}) });
+    resize();
+    await flushPromises();
+    expect(element.style.getPropertyValue('--kanban-top')).toBe('210px');
+
+    wrapper.unmount();
+    mounted.splice(0);
+    expect(observed.every((entry) => entry.disconnected)).toBe(true);
+  });
+});

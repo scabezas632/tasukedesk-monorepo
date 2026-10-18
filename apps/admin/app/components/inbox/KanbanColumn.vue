@@ -171,6 +171,7 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
 
 <style scoped>
 .column {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   flex: 0 0 var(--kanban-column-width, 18rem);
@@ -226,7 +227,9 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
   color: var(--color-ink-muted);
 }
 
+/* The column scrolls down by itself; what is positioned inside it scrolls with it rather than stretching the board below it. */
 .column__body {
+  position: relative;
   display: grid;
   align-content: start;
   gap: var(--space-2);

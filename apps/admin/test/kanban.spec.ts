@@ -207,6 +207,41 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     });
   });
 
+  test('scrolls in one place: the board sideways, a column down, never the page as well', async ({ page }) => {
+    const { world, column } = await boardWorld();
+    for (let index = 0; index < 12; index += 1) {
+      await world.openTicket({ body: `No puedo iniciar sesión (${index})`, subject: `Sin acceso ${index}` });
+    }
+    await signIn(page, world.agent);
+    await openBoard(page);
+    await expect(column(page, 'Nuevo').locator('[data-ticket-id]')).toHaveCount(12);
+
+    /** How far each scroller overflows its box, in pixels: what it can scroll. */
+    const overflow = () =>
+      page.evaluate(() => {
+        const of = (element: Element | null) => (element === null ? undefined : { x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight });
+        return {
+          page: of(document.scrollingElement),
+          main: of(document.querySelector('#main')),
+          board: of(document.querySelector('.kanban__columns')),
+          column: of(document.querySelector('section[data-status-id] .column__body')),
+        };
+      });
+
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+      await test.step(`at ${viewport.width}×${viewport.height}`, async () => {
+        await page.setViewportSize(viewport);
+        // Positioned text for assistive technology inside a column (its count) is clipped by the board, not laid out on the page beyond it.
+        const measured = await overflow();
+        expect(measured.page).toEqual({ x: 0, y: 0 });
+        expect(measured.main?.x).toBe(0);
+        expect(measured.board?.x).toBeGreaterThan(0);
+        expect(measured.board?.y).toBe(0);
+        expect(measured.column?.y).toBeGreaterThan(0);
+      });
+    }
+  });
+
   test('is not offered on the discarded list, even when the address or this browser ask for it', async ({ page }) => {
     const { world } = await boardWorld();
     await signIn(page, world.agent);

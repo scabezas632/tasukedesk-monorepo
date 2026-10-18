@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
@@ -130,6 +130,28 @@ watch(dragging, (item) => {
 });
 onBeforeUnmount(stopEdgeScroll);
 
+/**
+ * Where the columns start on the page, so they end at the bottom of the screen (`max-height`) and only they scroll, not the page as well. What is above them (the head, the
+ * filters, an alert, the top bar on a phone) changes their start: it is read again whenever the page resizes, which it does when that content changes or the window does.
+ */
+const columnsTop = ref<number>();
+let pageObserver: ResizeObserver | undefined;
+
+function measureColumnsTop(): void {
+  const element = columnsElement.value;
+  if (element !== null) columnsTop.value = Math.round(element.getBoundingClientRect().top + window.scrollY);
+}
+
+onMounted(() => {
+  measureColumnsTop();
+  if (typeof ResizeObserver === 'undefined') return;
+  pageObserver = new ResizeObserver(measureColumnsTop);
+  pageObserver.observe(document.documentElement);
+});
+onBeforeUnmount(() => pageObserver?.disconnect());
+/** The board appears once the directory has statuses: measured then too. */
+watch(columnsElement, () => measureColumnsTop(), { flush: 'post' });
+
 const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
 const failureOf = (item: TicketListItem): string | undefined => {
   const failure = props.moves.state.failures[item.id];
@@ -175,6 +197,7 @@ const announcement = computed(() => {
       ref="columns"
       class="kanban__columns"
       :class="{ 'kanban__columns--dragging': dragging !== undefined }"
+      :style="columnsTop === undefined ? undefined : { '--kanban-top': `${columnsTop}px` }"
       role="group"
       :aria-label="t('inbox.kanban.label')"
       @dragover="onColumnsDragOver"
@@ -245,12 +268,15 @@ const announcement = computed(() => {
   padding: 0 var(--space-4) var(--space-4);
 }
 
-/* The columns side by side; on a narrow screen they scroll sideways, never squeezed. */
+/* The columns side by side; on a narrow screen they scroll sideways, never squeezed.
+   It is the containing block of what is positioned inside it (the text for assistive technology), so its scroll clips that too: otherwise it is laid out on the page and the page scrolls as well. */
 .kanban__columns {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: var(--space-3);
-  max-height: calc(100vh - 12rem);
+  /* From where the columns start to the bottom of the screen, less the padding under the board; never so short that a column shows no card (a very short window scrolls the page). */
+  max-height: max(16rem, calc(100dvh - var(--kanban-top, 12rem) - var(--space-4)));
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
