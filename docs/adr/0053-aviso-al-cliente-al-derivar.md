@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-10-13)
 - Fecha: 2026-10-13
+- Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (el aviso enviado se registra en
+  el historial del ticket)
 - Modificaría, si se acepta: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§4, el puerto de
   avisos del sistema), [ADR-0050](0050-acuse-de-recibo-configurable.md) (§6, la lista de excepciones a la regla de oro 1)
   y [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (§1, la etiqueta que ve el cliente en los estados de
@@ -119,6 +121,10 @@ Se envía solo si se cumplen todas estas condiciones:
 - No cambia el estado del ticket, no cuenta como primera respuesta del SLA ni produce `ReplyDelivered` (regla de oro 4:
   no es una respuesta). Lo enviado emite `ticketing.escalation-notice-sent` (ids), que queda en la línea de tiempo del
   ticket.
+
+  > Complementado por [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md): la línea de tiempo es el
+  > historial del área «Actividad» del ticket, donde el aviso aparece con la plantilla usada, nunca con el texto
+  > enviado ni la dirección. Todavía no está construido.
 
 ### 6. La tercera excepción a la regla de oro 1
 El puerto de avisos del sistema pasa a enviar tres avisos: el fijo de ADR-0035, el acuse de ADR-0050 y este. Sigue sin

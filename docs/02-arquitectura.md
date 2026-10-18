@@ -408,6 +408,11 @@ eventos del outbox, solo de escritura incremental. Detalle y retención pendient
 ningún agregado (el intercambio de tokens, ADR-0016) registra sus eventos con un `EventRecorder`, que escribe en el
 outbox con versión de agregado 0 y valida el contrato del evento antes de escribir.
 
+El historial del ticket que ve un agente no se lee de la auditoría: es otra proyección, `ticket_activity`, alimentada por
+los mismos eventos con un manejador idempotente, que reparte los hechos de una derivación a cada ticket vinculado y se
+lee con `GET /v1/tickets/:id/activity`, filtrada por quién lee
+([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md)). Todavía no está construido.
+
 ## Límite de tasa
 
 El intercambio de tokens (`POST /v1/auth/exchange`), el único endpoint que cualquiera alcanza antes de autenticarse, cuenta a sus

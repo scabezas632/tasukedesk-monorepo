@@ -41,6 +41,7 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Desvincular de una derivación (`UnlinkTicketFromEscalation`, `DELETE /v1/escalations/:id/tickets/:ticketId`, ADR-0066; en el panel, desde la página de la derivación) | Las mismas personas que vincular, con los mismos 404 y 403 (el equipo destino recibe 404), y solo con la derivación abierta. Responde 200 con `{ escalationId, ticketId, unlinked }`. El ticket de origen no se desvincula (409 `TICKET_NOT_UNLINKABLE`, motivo `ORIGIN`); uno que no está vinculado responde 200 sin cambios (`unlinked: false`). Para el ticket es como si la derivación se cerrara sin resolverse: sin otras abiertas sale de su ventana al estado con el rol `REOPEN` (o `PENDING_COMMUNICATION` si otra de esa ventana se resolvió). Evento `escalations.ticket-unlinked` con ids solamente |
 | Comunicar resolución | Responder al cliente desde "Pendiente de comunicar" |
 | Usar respuesta rápida | Variables resueltas al enviar |
+| Ver la actividad del ticket (`GET /v1/tickets/:id/activity`, ADR-0067; en el panel, el área «Actividad» con las vistas «Conversación», «Historial» y «Todo») | Todavía no está construido. Solo agentes, nunca con un token de cliente ni una API key de producto; quien no puede leer el ticket recibe 404 `TICKET_NOT_FOUND` (la regla de `GetTicket`). Los hechos de una derivación siguen la regla de las derivaciones del ticket: un especialista solo ve los de las que puede leer. Del más reciente al más antiguo, con cursor opaco. Cada hecho lleva ids y códigos, nunca el correo o el teléfono del cliente ni el texto de un mensaje o una nota; al vincular un ticket no se copian los hechos anteriores de la derivación |
 
 ## Equipo especialista
 
@@ -220,7 +221,7 @@ Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d)
 ## Consultas
 
 Bandeja personal (App Home de Slack y panel), cola por equipo, cola de "pendiente de
-comunicar", búsqueda e historial, timeline de auditoría, estadísticas.
+comunicar", búsqueda e historial, actividad del ticket (ADR-0067, todavía no está construida), estadísticas.
 
 **Quién llama** (`GetMe`, `GET /v1/me`, slice 8a): ruta nueva, así que su respuesta distingue por `kind` sin envolver nada que
 ya existía (ADR-0016). Un agente (token de Tasuke) recibe `AGENT` con su nombre, si está activo, la marca de plataforma, su rol

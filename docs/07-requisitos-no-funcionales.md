@@ -110,6 +110,11 @@ nombre del proveedor, un slug de configuración, nunca el sujeto ni una referenc
 diccionario) y están limitados por tasa. Ni el token, ni el sujeto, ni los claims, ni el correo ni el nombre del agente van en un
 evento.
 
+La auditoría es el registro completo e interno. Quien atiende un ticket ve sus hechos en otra vista de producto, el
+historial del área «Actividad» del ticket ([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md)): una
+proyección propia (`ticket_activity`), filtrada por quién lee, con los mismos límites de datos personales. Todavía no
+está construido.
+
 ## Rendimiento de consultas
 
 Los listados paginan por cursor opaco (25 por página, máximo 100), nunca por desplazamiento;

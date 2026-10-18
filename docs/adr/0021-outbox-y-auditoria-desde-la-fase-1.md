@@ -2,6 +2,8 @@
 
 - Estado: Aceptada
 - Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (el despachador en proceso es el adaptador del perfil liviano)
+- Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (la línea de tiempo del ticket es
+  el historial de su área «Actividad», con su propia proyección)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -37,6 +39,11 @@ Cada entrada guarda: tipo de evento, agregado e id, `productId`, actor (`type` e
 (`occurredAt`), `correlationId` y los hechos del evento (ids, estado anterior y nuevo). Nunca
 cuerpos de mensajes ni correo o teléfono del cliente: hereda la regla de los eventos (ids y
 hechos, regla de oro 7). El timeline por ticket y derivación se lee de esta proyección.
+
+> Complementado por [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md): la línea de tiempo que ve
+> quien atiende un ticket es el historial de su área «Actividad», que se lee de una proyección propia
+> (`ticket_activity`), filtrada por quién lee; la auditoría sigue siendo el registro completo e interno. Todavía no está
+> construido.
 
 La auditoría es consistente al final (segundos), pero completa: ningún evento se pierde si el
 agregado se confirmó.

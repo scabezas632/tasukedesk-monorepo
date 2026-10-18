@@ -175,7 +175,8 @@ Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-ac
 
 - Resolver una derivación y vincular o desvincular sus tickets solo se hace desde el panel.
 - Vincular y desvincular quedan en la auditoría, pero todavía no aparecen en la línea de tiempo del ticket ni en el
-  hilo de Slack.
+  hilo de Slack. El historial del ticket que los mostrará está decidido en
+  [ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md), pero todavía no está construido.
 - Los avisos de SLA solo llegan a la campana del panel.
 - Gmail sigue siendo el único proveedor de correo.
 

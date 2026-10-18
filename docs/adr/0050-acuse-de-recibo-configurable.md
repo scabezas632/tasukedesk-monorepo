@@ -5,6 +5,8 @@
   sistema y la excepción a la regla de oro 1), [ADR-0018](0018-triage-y-numeracion.md) (el acuse durante el triage)
 - Relacionada con: [ADR-0024](0024-descarte-de-tickets.md) (correo automático), [ADR-0048](0048-canal-de-correo.md)
   (canal de correo)
+- Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (el acuse enviado se registra en
+  el historial del ticket)
 - Fecha: 2026-10-11
 
 ## Contexto
@@ -68,6 +70,10 @@ plantilla ni idioma. Modifica la línea de [ADR-0018](0018-triage-y-numeracion.m
 - Un fallo de envío se reintenta como una respuesta (ADR-0048 §9) y después se abandona con un log y una métrica, sin
   datos personales: el ticket no cambia ni muestra un error al agente.
 - Se registra en la línea de tiempo del ticket que el acuse se envió.
+
+  > Complementado por [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md): la línea de tiempo es el
+  > historial del área «Actividad» del ticket, donde el acuse aparece con la plantilla usada, nunca con el texto
+  > enviado ni la dirección. Todavía no está construido.
 
 ### 6. La excepción a la regla de oro 1
 ADR-0035 §4 decía que el puerto de avisos del sistema solo envía plantillas fijas y solo para el aviso de `NOT_SUPPORT`.
@@ -135,6 +141,7 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
   primera espera (nunca se reprograma más allá) y después se abandona con el motivo `CHANNEL_UNAVAILABLE`, sin volver a
   llamar al canal.
 - **Línea de tiempo (§5).** El acuse enviado emite `ticketing.acknowledgement-sent` (ids), que queda en la auditoría del
-  ticket. La vista del ticket en el panel todavía no muestra esa línea.
+  ticket. La vista del ticket en el panel todavía no muestra esa línea; la mostrará el historial de
+  [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) §3, que todavía no está construido.
 - **Pendiente.** El `Message-ID` del acuse no se suma a los `References` de las respuestas siguientes (sí el del correo
   del cliente), y el contador por motivo es una línea de log.

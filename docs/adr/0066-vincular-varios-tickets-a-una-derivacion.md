@@ -3,6 +3,8 @@
 - Estado: Aceptada
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
+- Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (§6: vincular y desvincular se
+  mostrarán en el historial de cada ticket)
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§8 y §9: `LinkTicketToEscalation` quedaba
   fuera del piloto; pasa a regirse por este ADR y entra en el piloto, desde el panel; complementa §1 quién actúa, §5
   el ticket con derivaciones abiertas y §6 qué ve el especialista)
@@ -141,7 +143,10 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo.
 - **Respuesta** (§6): los dos endpoints responden 200 con `{ escalationId, ticketId, linked }` o
   `{ escalationId, ticketId, unlinked }`; el valor es `false` cuando la llamada no cambió nada (idempotente).
 - **Auditoría y línea de tiempo** (§6): `escalations.ticket-linked` y `escalations.ticket-unlinked` llegan por ahora
-  solo a la auditoría; la línea de tiempo de los tickets y el hilo de Slack todavía no los muestran.
+  solo a la auditoría; la línea de tiempo de los tickets y el hilo de Slack todavía no los muestran. Por
+  [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) se mostrarán en el historial del área
+  «Actividad» de cada ticket (solo en el suyo, sin copiar los hechos anteriores de la derivación) y el hilo de Slack los
+  ignorará hasta el App Home; todavía no está construido.
 - **Volver a vincular** un ticket en la misma ventana no programa un segundo aviso de ADR-0053: el aviso es uno por
   ventana (ADR-0053 §4).
 - **Dónde se vincula** (§7): «Vincular a una derivación abierta» está en «Más acciones» del ticket, no en el panel de
