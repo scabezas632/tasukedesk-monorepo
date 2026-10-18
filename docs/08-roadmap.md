@@ -96,9 +96,11 @@ panel. El widget para clientes va después del correo. Lo rigen
 información y responder a la derivación, resolver, redirigir (hasta 2 veces) y devolver; la sincronización con el estado
 del ticket, también con varias derivaciones abiertas; el validador de `SOLVED` con el lector real; la lectura del ticket
 por el equipo destino, y en Slack tomar, derivar, solicitar información, devolver y redirigir. Lo rige
-[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). Fuera del piloto: la respuesta común, los borradores
-compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas. Vincular varios tickets a una
-derivación lo rige [ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (todavía no está construido).
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). También entra en el piloto (decisión del dueño del
+producto, 2026-10-18) vincular y desvincular varios tickets a una derivación desde el panel, que rige
+[ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (todavía no está construido; en Slack llega con el
+App Home, fuera del piloto). Fuera del piloto: la respuesta común, los borradores compartidos, la sugerencia de
+derivaciones similares y resolver con derivaciones abiertas.
 
 - Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
   información, responder a la derivación (`ProvideEscalationInformation`), resolver, redirigir, devolver (en el piloto);

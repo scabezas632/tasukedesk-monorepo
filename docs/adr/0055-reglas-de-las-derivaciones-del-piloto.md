@@ -134,7 +134,7 @@ Puntos de la documentación vigente que no encajan del todo con estas decisiones
   otros (`LinkTicketToEscalation`) queda fuera del piloto. Las reglas del punto 5 se aplican a cada ticket vinculado.
 > Modificado por [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md): la mesa de ayuda dueña del ticket vincula
 > otros tickets abiertos del mismo producto a una derivación abierta (`LinkTicketToEscalation`, hasta 50 por derivación) y
-> los desvincula, salvo el de origen (`UnlinkTicketFromEscalation`).
+> los desvincula, salvo el de origen (`UnlinkTicketFromEscalation`). Entra en el piloto, desde el panel.
 - **Tickets que no admiten derivaciones:** uno en triage (`PENDING_TRIAGE`, sin producto ni equipo dueño) o descartado
   (`DISCARDED`, [ADR-0024](0024-descarte-de-tickets.md)) rechaza derivar con un error de dominio.
 - **Validador de `SOLVED`:** el validador `NO_OPEN_ESCALATIONS` (regla de oro 6) deja de usar el adaptador que responde

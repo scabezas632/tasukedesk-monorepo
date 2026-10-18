@@ -4,8 +4,8 @@
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§8 y §9: `LinkTicketToEscalation` quedaba
-  fuera del piloto y pasa a regirse por este ADR; complementa §1 quién actúa, §5 el ticket con derivaciones abiertas y
-  §6 qué ve el especialista)
+  fuera del piloto; pasa a regirse por este ADR y entra en el piloto, desde el panel; complementa §1 quién actúa, §5
+  el ticket con derivaciones abiertas y §6 qué ve el especialista)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (derivación vinculable a varios tickets),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md)
   (una mesa de ayuda por producto), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel
