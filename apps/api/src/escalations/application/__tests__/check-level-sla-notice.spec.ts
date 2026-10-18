@@ -33,6 +33,7 @@ describe('CheckLevelSlaNotice', () => {
   let escalations: InMemoryEscalationRepository;
   let terms: FakeLevelSlaTermsDirectory;
   let keeper: EscalationSlaKeeper;
+  let digests: FakeEscalationTicketDigests;
   let check: CheckLevelSlaNotice;
 
   const ctxOf = (agentId: string): DomainContext =>
@@ -44,7 +45,7 @@ describe('CheckLevelSlaNotice', () => {
     escalations = new InMemoryEscalationRepository();
     terms = new FakeLevelSlaTermsDirectory();
     terms.configure(PRODUCT, levelSlaOn());
-    const digests = new FakeEscalationTicketDigests();
+    digests = new FakeEscalationTicketDigests();
     digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'URGENT' }); // 30 min to take, 240 to resolve
     keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
     check = new CheckLevelSlaNotice({ escalations, terms, clock });
@@ -97,7 +98,8 @@ describe('CheckLevelSlaNotice', () => {
     advanceTo(25);
     expect(await check.execute(notice(id))).toMatchObject({ kind: 'NOTIFY', round: 0 });
     const escalation = (await escalations.findById(id)).unwrap();
-    expect(await keeper.recalculate(escalation, 'LOW', ctxOf(HELPER))).toBe(true); // 540 minutes to take: on time again
+    digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'LOW' });
+    expect(await keeper.retarget(escalation, ctxOf(HELPER))).toBe(true); // 540 minutes to take: on time again
     expectOk(await escalations.save(escalation));
     advanceTo(25 + 400); // 425 of 540: at risk again
     expect(await check.execute(notice(id))).toMatchObject({ kind: 'NOTIFY', round: 1 });

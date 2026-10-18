@@ -71,8 +71,11 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
   const slaOf = async (id: string): Promise<LegSlaSnapshot | null> => (await escalations.findById(id)).unwrap().levelSla;
 
   describe('RecalculateEscalationLevelSla (a priority change of the ticket)', () => {
-    const recalculate = (priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', ticketId = TICKET) =>
-      new RecalculateEscalationLevelSla({ escalations, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({ tenantId: TEST_TENANT_ID, ticketId, priority });
+    /** The ticket's priority changed in ticketing (which the recalculation reads), then its event arrives. */
+    const recalculate = (priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', ticketId = TICKET) => {
+      digests.put({ id: ticketId, number: 'IBU-7', subject: null, excerpt: 'x', priority });
+      return new RecalculateEscalationLevelSla({ escalations, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({ tenantId: TEST_TENANT_ID, ticketId });
+    };
 
     it('retargets the open escalations of the ticket with the targets in force now for the new priority, keeping the elapsed time', async () => {
       const id = await anEscalation();
@@ -244,7 +247,8 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
   it('recalculates a priority change with the policy the company of the ticket has now', async () => {
     const id = await anEscalation();
     digests.setCompany(TICKET, COMPANY); // linked since the leg started
-    expect(await new RecalculateEscalationLevelSla(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, priority: 'URGENT' })).toEqual({ recalculated: 1 });
+    digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'URGENT' });
+    expect(await new RecalculateEscalationLevelSla(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET })).toEqual({ recalculated: 1 });
     expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'URGENT', take: { targetMinutes: 10 }, resolve: { targetMinutes: 60 } });
   });
 
@@ -254,7 +258,7 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
     const logger = new FakeAppLogger();
     const blind = new EscalationSlaKeeper({ terms, tickets: new FakeEscalationTicketDigests(), logger, notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
     const recalculate = new RecalculateEscalationLevelSla({ ...deps(), keeper: blind });
-    expect(await recalculate.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, priority: 'URGENT' })).toEqual({ recalculated: 0 });
+    expect(await recalculate.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET })).toEqual({ recalculated: 0 });
     expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'NORMAL', take: { targetMinutes: 60 } });
     expect(logger.warnings).toEqual([{ event: 'escalation_sla_priority_missing', fields: { escalationId: id, ticketId: TICKET } }]);
   });
@@ -292,5 +296,119 @@ describe('the level clocks and the SLA policy of the ticket company (ADR-0060)',
     digests.setCompany(TICKET, COMPANY);
     await new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET });
     expect(escalations.snapshots().map((s) => s.tickets[0]?.customer?.companyId)).toEqual([COMPANY, COMPANY]);
+  });
+});
+
+/**
+ * ADR-0066 §3: an escalation with several linked tickets counts with the priority and the company of its GOVERNING ticket: the one whose priority and company
+ * policy give the shortest resolve target for the current level; on a tie, the origin ticket, then the one linked first. Recomputed on a priority or company
+ * change of any linked ticket, reading the facts every linked ticket has now (never the priority an event carries), keeping the elapsed time (ADR-0059 §2).
+ */
+describe('the governing ticket of an escalation with several linked tickets (ADR-0066 §3)', () => {
+  const B = '00000000-0000-7000-8000-0000000000b2';
+  const C = '00000000-0000-7000-8000-0000000000b3';
+  const COMPANY = '00000000-0000-7000-8000-00000000c0a1';
+  const PREMIUM = '00000000-0000-7000-8000-00000000f0a1';
+  // the default HIGH resolve target and the premium NORMAL one are both 300: a tie between two different (priority, policy) pairs
+  const defaultTargets = { URGENT: { takeMinutes: 30, resolveMinutes: 240 }, HIGH: { takeMinutes: 120, resolveMinutes: 300 }, NORMAL: { takeMinutes: 240, resolveMinutes: 1080 }, LOW: { takeMinutes: 540, resolveMinutes: 2160 } };
+  const premiumTargets = { URGENT: { takeMinutes: 10, resolveMinutes: 60 }, HIGH: { takeMinutes: 20, resolveMinutes: 90 }, NORMAL: { takeMinutes: 60, resolveMinutes: 300 }, LOW: { takeMinutes: 120, resolveMinutes: 600 } };
+  let clock: FakeClock;
+  let contexts: DefaultDomainContextFactory;
+  let escalations: InMemoryEscalationRepository;
+  let digests: FakeEscalationTicketDigests;
+  let keeper: EscalationSlaKeeper;
+  const agentCtx = (): DomainContext =>
+    contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: HELPER, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
+  const ticket = (id: string, priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', companyId: string | null = null): void => {
+    digests.put({ id, number: `IBU-${id.slice(-2)}`, subject: null, excerpt: 'x', priority });
+    digests.setCompany(id, companyId);
+  };
+
+  beforeEach(() => {
+    clock = new FakeClock(at('2026-10-15T09:00:00Z'));
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    escalations = new InMemoryEscalationRepository();
+    const terms = new FakeLevelSlaTermsDirectory();
+    terms.configure(PRODUCT, levelSlaOn({ targets: defaultTargets }));
+    terms.configureCompany(PRODUCT, COMPANY, levelSlaOn({ policyId: PREMIUM, targets: premiumTargets }));
+    digests = new FakeEscalationTicketDigests();
+    ticket(TICKET, 'NORMAL');
+    keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
+  });
+
+  /** An escalation of TICKET with its clocks, then `linked` linked to it (each in its own window), saved. */
+  const anEscalation = async (...linked: string[]): Promise<string> => {
+    const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday' }, agentCtx()));
+    await keeper.follow(escalation, agentCtx());
+    for (const ticketId of linked) expectOk(escalation.linkTicket({ ticketId, windowKey: ticketId }, agentCtx()));
+    expectOk(await escalations.save(escalation));
+    return escalation.id;
+  };
+  const slaOf = async (id: string): Promise<LegSlaSnapshot | null> => (await escalations.findById(id)).unwrap().levelSla;
+  const deps = () => ({ escalations, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts });
+  const priorityChanged = (ticketId: string) => new RecalculateEscalationLevelSla(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId });
+  const companyChanged = (ticketId: string) => new RetargetEscalationLevelSlaForCompany(deps()).execute({ tenantId: TEST_TENANT_ID, ticketId });
+  const retarget = async (id: string): Promise<boolean> => {
+    const escalation = (await escalations.findById(id)).unwrap();
+    const changed = await keeper.retarget(escalation, agentCtx());
+    expectOk(await escalations.save(escalation));
+    return changed;
+  };
+
+  it('follows a linked ticket whose priority becomes the strictest, keeping the elapsed time, and reads the facts of every ticket instead of the event', async () => {
+    ticket(B, 'NORMAL');
+    const id = await anEscalation(B);
+    clock.advance({ minutes: 20 });
+    ticket(B, 'URGENT');
+    expect(await priorityChanged(B)).toEqual({ recalculated: 1 });
+    expect(await slaOf(id)).toMatchObject({ priority: 'URGENT', resolve: { targetMinutes: 240, elapsedMinutes: 20, dueAt: at('2026-10-15T13:00:00Z') } });
+    ticket(TICKET, 'HIGH'); // the origin changed, but B still governs
+    expect(await priorityChanged(TICKET)).toEqual({ recalculated: 0 });
+    expect((await slaOf(id))?.priority).toBe('URGENT');
+    ticket(B, 'LOW'); // B no longer governs: the origin's HIGH does
+    expect(await priorityChanged(B)).toEqual({ recalculated: 1 });
+    expect(await slaOf(id)).toMatchObject({ priority: 'HIGH', resolve: { targetMinutes: 300 } });
+  });
+
+  it('follows the policy of a linked ticket whose company change makes it the strictest (ADR-0060 §5)', async () => {
+    ticket(B, 'NORMAL');
+    const id = await anEscalation(B);
+    digests.setCompany(B, COMPANY);
+    expect(await companyChanged(B)).toEqual({ retargeted: 1 });
+    expect(await slaOf(id)).toMatchObject({ policyId: PREMIUM, priority: 'NORMAL', resolve: { targetMinutes: 300 } });
+  });
+
+  it('breaks a tie with the origin ticket, then with the ticket linked first', async () => {
+    ticket(TICKET, 'LOW');
+    ticket(B, 'NORMAL', COMPANY); // premium NORMAL: 300
+    ticket(C, 'HIGH'); // default HIGH: 300
+    const bFirst = await anEscalation(B, C);
+    expect(await retarget(bFirst)).toBe(true);
+    expect(await slaOf(bFirst)).toMatchObject({ policyId: PREMIUM, priority: 'NORMAL' });
+    const cFirst = await anEscalation(C, B);
+    expect(await retarget(cFirst)).toBe(true);
+    expect(await slaOf(cFirst)).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, priority: 'HIGH' });
+    ticket(TICKET, 'HIGH'); // the origin ties too: it governs
+    expect(await retarget(bFirst)).toBe(true);
+    expect(await slaOf(bFirst)).toMatchObject({ policyId: DEFAULT_LEVEL_SLA_POLICY, priority: 'HIGH' });
+  });
+
+  it('makes a smaller target that is already exceeded due at the instant of the change', async () => {
+    ticket(B, 'URGENT');
+    const id = await anEscalation();
+    clock.advance({ minutes: 600 });
+    const escalation = (await escalations.findById(id)).unwrap();
+    expectOk(escalation.linkTicket({ ticketId: B, windowKey: B }, agentCtx()));
+    expect(await keeper.retarget(escalation, agentCtx())).toBe(true);
+    expect(escalation.levelSla?.resolve).toMatchObject({ targetMinutes: 240, dueAt: at('2026-10-15T19:00:00Z'), breachedAt: at('2026-10-15T19:00:00Z') });
+  });
+
+  it('starts the clocks of a redirect with the ticket that governs then', async () => {
+    ticket(B, 'URGENT');
+    const id = await anEscalation(B); // linked after the clocks of the first leg started: they keep NORMAL until a change
+    const escalation = (await escalations.findById(id)).unwrap();
+    expectOk(escalation.redirect({ id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 }, 'Billing', contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: SPECIALIST, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TECH.id] } })));
+    await keeper.follow(escalation, agentCtx());
+    expect(escalation.levelSla).toMatchObject({ priority: 'URGENT', resolve: { targetMinutes: 240 } });
   });
 });

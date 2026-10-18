@@ -42,7 +42,7 @@ export class LevelSlaCalendarHandler implements EventHandler {
 
 /**
  * ADR-0059 §2 (exception), ADR-0058 §8: `ticketing.ticket-priority-changed`, read from the outbox once the change committed, recalculates the level clocks of the
- * ticket's open escalations with the targets in force now for the new priority. A conflict with another change of an escalation is retried by the dispatcher.
+ * ticket's open escalations with the targets in force now for the priority of their governing ticket (ADR-0066 §3). A conflict with another change of an escalation is retried by the dispatcher.
  */
 export class LevelSlaPriorityHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
@@ -54,7 +54,7 @@ export class LevelSlaPriorityHandler implements EventHandler {
   async handle(event: EventEnvelope): Promise<void> {
     const parsed = ticketingEventSchemas[PRIORITY_CHANGED].safeParse(event.payload);
     if (!parsed.success) throw new PermanentHandlerError(`The payload of ${PRIORITY_CHANGED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
-    await this.recalculate.execute({ tenantId: event.tenantId, ticketId: parsed.data.ticketId, priority: parsed.data.to });
+    await this.recalculate.execute({ tenantId: event.tenantId, ticketId: parsed.data.ticketId }); // the priority is read again (ADR-0066 §3)
   }
 }
 

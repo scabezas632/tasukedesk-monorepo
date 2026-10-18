@@ -87,6 +87,12 @@ export class FakeEscalationTicketDigests implements EscalationTicketDigests {
     return Promise.resolve(digest === undefined ? undefined : { priority: digest.priority, companyId: this.companies.get(ticketId) ?? null });
   }
 
+  /** Built on `slaFactsOf`, so a test that breaks that read breaks this one too. */
+  async slaFactsOfMany(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketSlaFacts>> {
+    const facts = await Promise.all(ticketIds.map(async (id) => [id, await this.slaFactsOf(id)] as const));
+    return new Map(facts.flatMap(([id, found]) => (found === undefined ? [] : [[id, found] as const])));
+  }
+
   digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>> {
     this.asked.push([...ticketIds]);
     return Promise.resolve(new Map(ticketIds.flatMap((id) => { const digest = this.digests.get(id); return digest === undefined ? [] : [[id, digest] as const]; })));

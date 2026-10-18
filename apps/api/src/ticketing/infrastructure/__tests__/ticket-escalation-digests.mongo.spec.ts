@@ -110,6 +110,24 @@ describe('TicketEscalationDigests', () => {
     expect(await digests.slaFactsOf('not-an-id')).toBeUndefined();
   });
 
+  it('answers the SLA facts of several tickets in one read, by any spelling of their ids, leaving out unknown ones (ADR-0066 §3)', async () => {
+    const first = await open('Invoice');
+    const second = await open('Login');
+    const company = '00000000-0000-7000-8000-00000000c0a1';
+    const linked = (await repository.findById(second.id)).unwrap();
+    expectOk(linked.changeContactCompany(company, 'NEW', contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(await repository.save(linked));
+
+    const found = await digests.slaFactsOfMany([first.id.toUpperCase(), second.id, '00000000-0000-7000-8000-0000000000ff', 'not-an-id']);
+
+    expect([...found.entries()]).toEqual([
+      [first.id, { priority: 'NORMAL', companyId: null }],
+      [second.id, { priority: 'NORMAL', companyId: company }],
+    ]);
+    expect((await digests.slaFactsOfMany([])).size).toBe(0);
+    expect((await inTenant(OTHER_TENANT_ID, () => digests.slaFactsOfMany([first.id]))).size).toBe(0);
+  });
+
   it('reads a stored ticket without a company in its snapshot, or without a snapshot at all, as one without company (R3)', async () => {
     const ticket = await open('Invoice');
     await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'contact.companyId': '' } });

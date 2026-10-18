@@ -9,7 +9,6 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { Escalation } from '../domain/escalation.js';
 import type { EscalationRepository } from '../domain/escalation.repository.js';
 import { lastCalendarChangeOf } from '../domain/level-sla.js';
-import type { LevelSlaPriority } from '../domain/level-sla.js';
 import type { EscalationSlaKeeper } from './escalation-sla-keeper.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
 
@@ -44,9 +43,8 @@ async function changeEscalation(
 
 export interface RecalculateEscalationLevelSlaCommand {
   readonly tenantId: TenantId;
+  /** The ticket whose priority changed. Its priority now is read again (ADR-0066 §3: the event's may belong to a ticket that does not govern). */
   readonly ticketId: string;
-  /** The ticket's priority now. */
-  readonly priority: LevelSlaPriority;
 }
 
 export interface RecalculateEscalationLevelSlaDeps {
@@ -58,8 +56,9 @@ export interface RecalculateEscalationLevelSlaDeps {
 
 /**
  * ADR-0059 §2 (exception) and ADR-0058 §8: the priority of a ticket changed, so the level clocks of its OPEN escalations take the targets in force now for the
- * new priority, keeping the time they counted. Run by the consumer of `ticketing.ticket-priority-changed`, after the change committed. Each escalation is its own
- * unit of work. Idempotent: clocks that already have the priority do not change.
+ * priority of their governing ticket (ADR-0066 §3: the strictest of their linked tickets, read again from ticketing), keeping the time they counted. Run by the
+ * consumer of `ticketing.ticket-priority-changed`, after the change committed. Each escalation is its own unit of work. Idempotent: clocks that already have
+ * the priority and the policy do not change.
  */
 export class RecalculateEscalationLevelSla {
   constructor(private readonly deps: RecalculateEscalationLevelSlaDeps) {}
@@ -70,7 +69,7 @@ export class RecalculateEscalationLevelSla {
     const open = (await this.deps.escalations.findByTicket(ticketId)).filter((escalation) => escalation.isOpen && escalation.levelSla !== null);
     let recalculated = 0;
     for (const { id } of open) {
-      const changed = await changeEscalation(this.deps, command.tenantId, 'escalation-sla-priority', id, (escalation, ctx) => this.deps.keeper.recalculate(escalation, command.priority, ctx));
+      const changed = await changeEscalation(this.deps, command.tenantId, 'escalation-sla-priority', id, (escalation, ctx) => this.deps.keeper.retarget(escalation, ctx));
       if (changed) recalculated += 1;
     }
     return { recalculated };
@@ -102,7 +101,7 @@ export class RetargetEscalationLevelSlaForCompany {
       let clocks = false;
       await changeEscalation(this.deps, command.tenantId, 'escalation-sla-company', id, async (escalation, ctx) => {
         const followed = companyId !== undefined && escalation.followTicketCompany(ticketId, companyId);
-        clocks = escalation.isOpen && escalation.levelSla !== null && (await this.deps.keeper.retargetForCompany(escalation, ctx));
+        clocks = await this.deps.keeper.retarget(escalation, ctx);
         return followed || clocks;
       });
       if (clocks) retargeted += 1;

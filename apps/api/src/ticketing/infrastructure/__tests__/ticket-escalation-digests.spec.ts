@@ -18,9 +18,12 @@ describe('TicketEscalationDigests: a read of the SLA facts that fails (R3 review
     ['a server Mongoose could not select', new mongoose.Error.MongooseServerSelectionError('Server selection timed out after 30000 ms')],
     ['an operation Mongoose buffered until it timed out', new mongoose.Error('Operation `tickets.find()` buffering timed out after 10000ms')],
   ])('translates %s into SlaReadUnavailableError, with the cause kept', async (_, error) => {
-    const thrown = await new TicketEscalationDigests(failing(error)).slaFactsOf(TICKET).catch((e: unknown) => e);
-    expect(thrown).toBeInstanceOf(SlaReadUnavailableError);
-    expect((thrown as Error).cause).toBe(error);
+    const digests = new TicketEscalationDigests(failing(error));
+    for (const read of [() => digests.slaFactsOf(TICKET), () => digests.slaFactsOfMany([TICKET])]) {
+      const thrown = await read().catch((e: unknown) => e);
+      expect(thrown).toBeInstanceOf(SlaReadUnavailableError);
+      expect((thrown as Error).cause).toBe(error);
+    }
   });
 
   it.each([
@@ -30,5 +33,6 @@ describe('TicketEscalationDigests: a read of the SLA facts that fails (R3 review
     ['another Mongoose error', new mongoose.Error('Model is not defined')],
   ])('lets %s surface as it is', async (_, error) => {
     await expect(new TicketEscalationDigests(failing(error)).slaFactsOf(TICKET)).rejects.toBe(error);
+    await expect(new TicketEscalationDigests(failing(error)).slaFactsOfMany([TICKET])).rejects.toBe(error);
   });
 });

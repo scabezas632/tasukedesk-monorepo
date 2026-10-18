@@ -49,19 +49,30 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
    */
   async slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined> {
     const id = canonicalUuid(ticketId);
-    if (id === undefined) return undefined;
+    return id === undefined ? undefined : (await this.slaFactsOfMany([id])).get(id);
+  }
+
+  /** ADR-0066 §3: the SLA facts of several tickets in one read, by canonical id, in the order asked; unknown ids are left out. */
+  async slaFactsOfMany(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketSlaFacts>> {
+    const ids = [...new Set(ticketIds.flatMap((id) => canonicalUuid(id) ?? []))]; // not an id: no ticket, and BSON UUIDs would throw on it
+    if (ids.length === 0) return new Map();
     let docs: TicketDoc[];
     try {
-      docs = await this.tickets.find({ _id: toBinary(id) }, { projection: { priority: 1, 'contact.companyId': 1 } });
+      docs = await this.tickets.find({ _id: { $in: ids.map(toBinary) } }, { projection: { priority: 1, 'contact.companyId': 1 } });
     } catch (error) {
       if (isStoreFailure(error)) throw new SlaReadUnavailableError({ cause: error }); // the clocks degrade on it; anything else is a bug and surfaces
       throw error;
     }
-    const [doc] = docs;
-    if (doc === undefined) return undefined;
-    // A stored ticket without a company in its snapshot (or without the snapshot, storage we did not write) has none: never a fault for the clocks.
-    const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;
-    return { priority: doc.priority as EscalationTicketPriority, companyId: companyId === null ? null : fromBinary(companyId) };
+    const found = new Map(docs.map((doc) => [fromBinary(doc._id), doc] as const));
+    return new Map(
+      ids.flatMap((id) => {
+        const doc = found.get(id);
+        if (doc === undefined) return [];
+        // A stored ticket without a company in its snapshot (or without the snapshot, storage we did not write) has none: never a fault for the clocks.
+        const companyId = (doc.contact as Partial<TicketDoc['contact']> | undefined)?.companyId ?? null;
+        return [[id, { priority: doc.priority as EscalationTicketPriority, companyId: companyId === null ? null : fromBinary(companyId) }] as const];
+      }),
+    );
   }
 
   /** R3 review: the contact of the ticket and the company of its snapshot, ids only, for the escalation opened on it. */

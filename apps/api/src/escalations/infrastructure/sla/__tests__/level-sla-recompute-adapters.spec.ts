@@ -71,7 +71,7 @@ describe('LevelSlaPriorityHandler (ADR-0059 §2: a priority change recalculates 
     expect(handler.consumer).toBe('escalations-level-sla-priority');
     expect(handler.eventTypes).toEqual(['ticketing.ticket-priority-changed']);
     await handler.handle(envelope('ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }));
-    expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, ticketId: TICKET, priority: 'URGENT' }]);
+    expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, ticketId: TICKET }]); // the priority is read again: the event's may not govern (ADR-0066 §3)
   });
 
   it('fails for good on a payload outside its contract', async () => {

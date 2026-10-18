@@ -30,11 +30,13 @@ export interface EscalationTicketCustomer {
 
 /**
  * What the escalations context asks of ticketing, which implements it: the digests of the tickets of a page of escalations, in one read (unknown ids are left
- * out), and the SLA facts of one ticket (`undefined` for an unknown one).
+ * out), and the SLA facts of one ticket (`undefined` for an unknown one) or of several.
  */
 export interface EscalationTicketDigests {
   digestsOf(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketDigest>>;
   slaFactsOf(ticketId: string): Promise<EscalationTicketSlaFacts | undefined>;
+  /** ADR-0066 §3: the SLA facts of every linked ticket of an escalation, in one read, by canonical id (unknown ids are left out), to pick its governing ticket. */
+  slaFactsOfMany(ticketIds: readonly string[]): Promise<ReadonlyMap<string, EscalationTicketSlaFacts>>;
   /** R3 review: the contact and company ids of one ticket (`undefined` for an unknown one); never an address or a name. */
   customerOf(ticketId: string): Promise<EscalationTicketCustomer | undefined>;
 }
