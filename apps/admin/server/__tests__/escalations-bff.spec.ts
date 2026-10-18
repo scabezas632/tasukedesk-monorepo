@@ -77,6 +77,44 @@ describe('the escalations of a ticket', () => {
   });
 });
 
+describe('the history of a ticket (ADR-0067)', () => {
+  const linkedFact = { id: '4e1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08', type: 'TICKET_LINKED', occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: TEAM }, escalationId: ESCALATION, teamId: TEAM };
+
+  it('reads a page of the history as the agent and answers it as it is', async () => {
+    const page = { items: [linkedFact], nextCursor: 'c2' };
+    api.stub('GET', `/v1/tickets/${TICKET}/activity`, { status: 200, body: page });
+    const response = await send(jar, `/api/tickets/${TICKET}/activity`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(page);
+    expect(callTo('GET', `/v1/tickets/${TICKET}/activity`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('passes the limit and the cursor of the next page on to the API', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/activity?limit=30&cursor=c2`, { status: 200, body: { items: [], nextCursor: null } });
+    const response = await send(jar, `/api/tickets/${TICKET}/activity?limit=30&cursor=c2`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [], nextCursor: null });
+  });
+
+  it.each([
+    ['a ticket that is not an id', `/api/tickets/not-an-id/activity`],
+    ['a limit of zero', `/api/tickets/${TICKET}/activity?limit=0`],
+    ['a limit over a hundred', `/api/tickets/${TICKET}/activity?limit=101`],
+    ['an empty cursor', `/api/tickets/${TICKET}/activity?cursor=`],
+    ['a parameter nobody declared', `/api/tickets/${TICKET}/activity?type=TICKET_LINKED`],
+  ])('refuses %s without asking the API', async (_, path) => {
+    expect((await send(jar, path)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards TICKET_NOT_FOUND with its code, as the API says it to whoever may not read the ticket', async () => {
+    api.stub('GET', `/v1/tickets/${OTHER_TICKET}/activity`, { status: 404, code: 'TICKET_NOT_FOUND' });
+    const response = await send(jar, `/api/tickets/${OTHER_TICKET}/activity`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ data: { code: 'TICKET_NOT_FOUND' } });
+  });
+});
+
 describe('the queue of a team', () => {
   it('reads a page of the queue and names the ticket of each escalation from the page itself, without reading any ticket', async () => {
     const titled = { id: TICKET, number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' };

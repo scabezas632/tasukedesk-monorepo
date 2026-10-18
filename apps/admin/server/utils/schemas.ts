@@ -270,6 +270,9 @@ export const statusParams = z.object({ productId: uuid, statusId: uuid });
 export const topicParams = z.object({ topicId: uuid });
 
 export const ticketParams = z.object({ id: uuid });
+
+/** `GET /api/tickets/:id/activity` (ADR-0067 §7): a page of the ticket's history, only a limit and the `nextCursor` of the previous page. */
+export const ticketActivityQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 /** A file of a message (ADR-0049): the ticket and the attachment. */
 export const attachmentParams = z.object({ id: uuid, attachmentId: uuid });
 /** `inline` asks for the preview of a raster image; the API decides whether the file is one. */
