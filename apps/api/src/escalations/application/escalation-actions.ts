@@ -91,20 +91,25 @@ async function runCommand<T, E>(
   });
 }
 
-/**
- * ADR-0055 §5: for each linked ticket, whether the escalation that just closed was its last open one (read inside the same unit of work, which sees the save
- * above), and whether any escalation of the same window was resolved. The ticket is always told, so that closings of the same ticket conflict on it.
- */
+/** ADR-0055 §5: every linked ticket of an escalation that just closed is told, each with its own window (`closeWindowOf`). */
 async function closeWindows(deps: EscalationDeps, closed: Escalation, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
   for (const ticketId of closed.ticketIds) {
-    const all = await deps.escalations.findByTicket(ticketId);
-    const windowKey = closed.windowKeyOf(ticketId);
-    const closesWindow = !all.some((escalation) => escalation.isOpen);
-    const anyResolved = all.some((escalation) => escalation.windowKeyOf(ticketId) === windowKey && escalation.state === EscalationState.RESOLVED);
-    const synced = await deps.tickets.escalationClosed({ ticketId, closesWindow, anyResolved }, ctx);
+    const synced = await closeWindowOf(deps, ticketId, closed.windowKeyOf(ticketId), ctx);
     if (synced.isErr()) return synced;
   }
   return Ok(undefined);
+}
+
+/**
+ * ADR-0055 §5, ADR-0066 §5: an escalation of the ticket closed, or the ticket was unlinked from one, in the window `windowKey`: whether it had no other open
+ * escalation (read inside the same unit of work, which sees the save before), and whether any escalation of the same window was resolved. The ticket is always
+ * told, so that closings of the same ticket conflict on it.
+ */
+export async function closeWindowOf(deps: EscalationDeps, ticketId: string, windowKey: string | undefined, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+  const all = await deps.escalations.findByTicket(ticketId);
+  const closesWindow = !all.some((escalation) => escalation.isOpen);
+  const anyResolved = all.some((escalation) => escalation.windowKeyOf(ticketId) === windowKey && escalation.state === EscalationState.RESOLVED);
+  return deps.tickets.escalationClosed({ ticketId, closesWindow, anyResolved }, ctx);
 }
 
 const changed = (escalation: Escalation): EscalationChange => ({ escalationId: escalation.id, state: escalation.state });
