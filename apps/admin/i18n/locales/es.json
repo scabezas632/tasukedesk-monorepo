@@ -2572,7 +2572,7 @@
       "more": "{number} +{count}",
       "loading": "Cargando las derivaciones abiertas…",
       "none": "No hay derivaciones abiertas de este producto a las que vincular el ticket.",
-      "truncated": "Se muestran las primeras {count} derivaciones abiertas.",
+      "truncated": "Se revisaron las primeras {count} derivaciones: puede haber otras abiertas que no aparecen aquí.",
       "submit": "Vincular",
       "notLinkable": {
         "OTHER_PRODUCT": "Este ticket no se puede vincular: es de otro producto o de otra mesa de ayuda.",

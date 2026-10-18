@@ -316,7 +316,7 @@ describe('«Vincular a una derivación abierta» (ADR-0066 §7)', () => {
     await flushPromises();
     await openLink(wrapper);
     expect(reads).toHaveLength(5);
-    expect(wrapper.get('[data-part="link-truncated"]').text()).toBe('Se muestran las primeras 5 derivaciones abiertas.');
+    expect(wrapper.get('[data-part="link-truncated"]').text()).toBe('Se revisaron las primeras 5 derivaciones: puede haber otras abiertas que no aparecen aquí.');
     wrapper.unmount();
   });
 

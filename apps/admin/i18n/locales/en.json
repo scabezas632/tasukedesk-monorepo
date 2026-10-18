@@ -2572,7 +2572,7 @@
       "more": "{number} +{count}",
       "loading": "Loading the open escalations…",
       "none": "There are no open escalations of this product to link the ticket to.",
-      "truncated": "Showing the first {count} open escalations.",
+      "truncated": "Only the first {count} escalations were checked: other open ones may be missing here.",
       "submit": "Link",
       "notLinkable": {
         "OTHER_PRODUCT": "This ticket cannot be linked: it belongs to another product or help desk.",
