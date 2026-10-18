@@ -230,7 +230,7 @@ test.describe('the escalations', () => {
     });
   });
 
-  // ADR-0066 §7: the help desk links a fresh ticket to an open escalation from the ticket's actions and unlinks it from the escalation page; the origin ticket stays.
+  // ADR-0066 §7: the help desk links a fresh ticket to an open escalation from the ticket's «Más acciones» and unlinks it from the escalation page; the origin ticket stays.
   test('the help desk links a second ticket to an open escalation and unlinks it from the escalation page @critical', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
@@ -238,14 +238,15 @@ test.describe('the escalations', () => {
     const second = await world.openTicket({ body: 'Tampoco exporta', subject: 'Exportación' });
     const { escalationId } = await world.asAgent.ticketEscalationsEscalate(origin.id, { teamId: tomas.teamId, reason: 'Exportación', summary: 'Falla la exportación' });
 
-    await test.step('the help desk links the second ticket, which has no escalation, from its actions', async () => {
+    await test.step('the help desk links the second ticket, which has no escalation, from «Más acciones»', async () => {
       await signIn(page, world.agent);
       const escalationsRead = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/tickets/${second.id}/escalations`);
       await page.goto(`/inbox/${second.id}`);
       await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
       expect((await escalationsRead).ok()).toBe(true);
       await expect(panel(page)).toHaveCount(0); // no escalation yet: no panel
-      await detail(page).getByRole('button', { name: message('escalations.link.action') }).click();
+      await detail(page).getByRole('button', { name: message('tickets.actions.more') }).click(); // a rare action: behind «Más acciones», off the phone's bar
+      await page.getByRole('button', { name: message('escalations.link.action') }).click();
       const link = dialog(page, 'escalations.link.title');
       await link.getByLabel(message('escalations.link.escalation')).selectOption({ label: message('escalations.link.option', { team: tomas.teamName, tickets: origin.number }) });
       await link.getByRole('button', { name: message('escalations.link.submit') }).click();

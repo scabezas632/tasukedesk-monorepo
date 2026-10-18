@@ -171,19 +171,23 @@ describe('«Derivar» (ADR-0055 §1, §8)', () => {
   });
 });
 
-// ADR-0066 §7: «Vincular a una derivación abierta» sits next to «Derivar», for the help desk that owns a ticket that takes escalations (the parent decides: `canLink`).
-describe('«Vincular a una derivación abierta» in the top bar', () => {
-  it('is offered next to «Derivar» when the agent may link the ticket, and asks the parent', async () => {
+// ADR-0066 §7: «Vincular a una derivación abierta» is a rarer action than «Derivar», so it waits behind «Más acciones», for the help desk that owns a ticket that takes escalations
+// (the parent decides: `canLink`). It adds no width to the bar, which a phone shares with the way back and the arrows.
+describe('«Vincular a una derivación abierta» behind «Más acciones»', () => {
+  it('is in the menu, not on the bar, when the agent may link the ticket, and asks the parent', async () => {
     const wrapper = actions({ statusCategory: 'OPEN' }, { canLink: true });
-    const link = wrapper.get('[data-part="link-escalation"]');
+    expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
+    await openMore(wrapper);
+    const link = wrapper.get('[data-part="menu-panel"] [data-part="link-escalation"]');
     expect(link.text()).toBe(es.escalations.link.action);
     await link.trigger('click');
     expect(wrapper.emitted('link')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('is not offered when the agent may not link the ticket', () => {
+  it('is not offered when the agent may not link the ticket, and an OPEN ticket then has no menu', () => {
     const wrapper = actions({ statusCategory: 'OPEN' });
+    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
     wrapper.unmount();
   });

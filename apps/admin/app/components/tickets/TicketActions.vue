@@ -10,7 +10,7 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * The actions of an open ticket, in the top bar of the detail: «Derivar» in sight, and the rare ones (discard, restore) behind «Más acciones». It shows what the agent may do and nothing
+ * The actions of an open ticket, in the top bar of the detail: «Derivar» in sight, and the rare ones (link to an open escalation, discard, restore) behind «Más acciones». It shows what the agent may do and nothing
  * else; the API decides. A «Derivar» that cannot be used is shown disabled, with why in words on a line of its own under the bar. It does not talk to the API: it asks its parent through
  * events. The fields of the ticket (topic, priority, assignee, status) are the header's (`TicketFields`).
  */
@@ -41,11 +41,16 @@ const reason = ref('');
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.capabilities.discard || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.capabilities.discard || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
   discarding.value = true;
+}
+
+function askLink(close: () => void): void {
+  close();
+  emit('link');
 }
 
 function askRestore(close: () => void): void {
@@ -68,7 +73,7 @@ function cancelDiscard(): void {
 
 <template>
   <div
-    v-if="capabilities.escalate || canLink || hasMore"
+    v-if="capabilities.escalate || hasMore"
     class="actions"
     role="group"
     :aria-label="t('tickets.actions.label')"
@@ -83,16 +88,6 @@ function cancelDiscard(): void {
       @click="emit('escalate')"
     >
       {{ t('escalations.panel.escalate') }}
-    </UiButton>
-    <UiButton
-      v-if="canLink"
-      variant="secondary"
-      class="actions__escalate"
-      data-part="link-escalation"
-      :disabled="busy"
-      @click="emit('link')"
-    >
-      {{ t('escalations.link.action') }}
     </UiButton>
     <UiMenu
       v-if="hasMore"
@@ -109,6 +104,15 @@ function cancelDiscard(): void {
       </template>
       <template #default="{ close }">
         <div class="actions__list">
+          <UiButton
+            v-if="canLink"
+            variant="quiet"
+            data-part="link-escalation"
+            :disabled="busy"
+            @click="askLink(close)"
+          >
+            {{ t('escalations.link.action') }}
+          </UiButton>
           <UiButton
             v-if="capabilities.discard"
             variant="quiet"

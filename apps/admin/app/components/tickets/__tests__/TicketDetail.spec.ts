@@ -466,7 +466,8 @@ describe('«Vincular a una derivación abierta» from the actions of the ticket 
     const wrapper = mountDetail('tk1');
     await flushPromises();
     expect(wrapper.find('[data-part="escalations"]').exists()).toBe(false);
-    await wrapper.get('.detail__bar [data-part="link-escalation"]').trigger('click');
+    await wrapper.get('.detail__bar [data-part="more-actions"]').trigger('click');
+    await wrapper.get('.detail__bar [data-part="menu-panel"] [data-part="link-escalation"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('dialog[open]').text()).toContain(es.escalations.link.title);
     expect(wrapper.get('dialog[open] [data-part="no-candidates"]').text()).toBe(es.escalations.link.none);
