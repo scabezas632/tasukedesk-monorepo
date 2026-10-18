@@ -73,7 +73,7 @@ test.describe('the SLA policies of a product', () => {
     });
 
     await test.step('the page of the company says it has «Oro» in the product', async () => {
-      await page.goto(`/companies/${world.company}`);
+      await page.goto(`/companies/${world.company}?tab=policies`);
       await expect(page.locator('[data-part="company-sla-policies"]')).toContainText('Oro');
       await page.goto('/product/sla');
     });
@@ -102,7 +102,7 @@ test.describe('the SLA policies of a product', () => {
     });
 
     await test.step('the page of the company says it has the default policy', async () => {
-      await page.goto(`/companies/${world.company}`);
+      await page.goto(`/companies/${world.company}?tab=policies`);
       await expect(page.locator('[data-part="company-sla-policies"]')).toContainText(message('companies.slaPolicies.default', { name: 'Premium' }));
     });
   });
@@ -126,7 +126,7 @@ test.describe('the SLA policies of a product', () => {
     await expect(row.locator('[data-part="sla-company-policy"]')).toHaveText('Premium');
     await expect(page.getByRole('tabpanel').getByRole('combobox')).toHaveCount(0);
 
-    await page.goto(`/companies/${world.company}`);
+    await page.goto(`/companies/${world.company}?tab=policies`);
     await expect(page.locator('[data-part="company-sla-policies"]')).toContainText('Premium');
   });
 

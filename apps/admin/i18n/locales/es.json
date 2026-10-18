@@ -725,6 +725,13 @@
   },
   "companies": {
     "back": "Empresas",
+    "tabs": {
+      "label": "Secciones de la empresa",
+      "tickets": "Tickets",
+      "contacts": "Contactos",
+      "policies": "Políticas",
+      "settings": "Configuración"
+    },
     "history": {
       "title": "Tickets de la empresa",
       "empty": {
@@ -737,9 +744,9 @@
       }
     },
     "slaPolicies": {
-      "title": "Políticas de SLA",
       "description": "La política de SLA que se aplica a esta empresa en cada producto en el que tienes un rol. La cambia el administrador de cada producto en Producto › SLA.",
-      "default": "Por defecto ({name})"
+      "default": "Por defecto ({name})",
+      "edit": "Cambiar las políticas en Producto › SLA"
     }
   },
   "contacts": {

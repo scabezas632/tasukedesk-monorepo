@@ -304,6 +304,30 @@ test.describe('the companies', () => {
     await expect(detail.locator('[data-part="contact"]')).toHaveText(`Jane Customer · ${name}`);
   });
 
+  test('the page of a company opens on «Tickets», keeps the tab in the address and says the policies in their own tab', async ({ page }) => {
+    const world = await seedWorkspace({ companyName: `Acme ${tag()}` });
+    const ticket = await world.openTicket({ body: 'Consulta de la empresa', subject: 'Ticket de la empresa', requester: `jane-${tag()}@customers.example.test` });
+    await world.asAgent.ticketsLinkCompany(ticket.id, { companyId: world.company });
+    await signIn(page, world.agent);
+    const tab = (name: string): Locator => page.getByRole('tab', { name: message(`companies.tabs.${name}`) });
+    await page.goto(`/companies/${world.company}`);
+    await expect(tab('tickets')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel').getByRole('row').filter({ hasText: ticket.number })).toBeVisible();
+    await expect(tab('settings')).toHaveCount(0); // the registry is the platform admin's
+
+    await tab('tickets').press('ArrowRight');
+    await expect(tab('policies')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab('policies')).toBeFocused();
+    await expect(page).toHaveURL(/\?tab=policies$/);
+    await expect(page.locator('[data-part="company-sla-policies"]')).toBeVisible();
+    await expect(page.getByRole('tabpanel').getByRole('row')).toHaveCount(0);
+
+    await page.reload();
+    await expect(tab('policies')).toHaveAttribute('aria-selected', 'true');
+    await page.goto(`/companies/${world.company}?tab=nonsense`);
+    await expect(tab('tickets')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('the page of a company reflows at 320 px: no horizontal scroll, the tickets and the way back in reach', async ({ page }) => {
     const world = await seedWorkspace({ companyName: `Acme ${tag()}` });
     const ticket = await world.openTicket({ body: 'Consulta de la empresa', subject: 'Una consulta con un asunto bastante largo para comprobar que el texto se reparte en varias líneas', requester: `jane-${tag()}@customers.example.test` });

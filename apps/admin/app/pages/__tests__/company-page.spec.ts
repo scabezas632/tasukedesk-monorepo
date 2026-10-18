@@ -50,6 +50,7 @@ let calls: Array<{ url: string; query?: Record<string, unknown> }>;
 let companyOutcome: Array<() => unknown>;
 let listOutcome: Array<() => unknown>;
 let policiesOutcome: Array<() => unknown>;
+let router: { replace: ReturnType<typeof vi.fn>; push: ReturnType<typeof vi.fn> };
 const POLICIES = {
   items: [
     { productId: 'p2', productName: 'Producto Dos', policyId: 'pol-0', policyName: 'Estándar', assigned: false },
@@ -75,7 +76,14 @@ beforeEach(() => {
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : acme) : next()));
   });
+  // The router moves the reactive route, as Nuxt's does: the page reads its tab back from the address.
+  const go = (to: { query?: Record<string, string> }): Promise<void> => {
+    route.query = { ...(to.query ?? {}) };
+    return Promise.resolve();
+  };
+  router = { replace: vi.fn(go), push: vi.fn(go) };
   Object.assign(globalThis, {
+    useRouter: () => router,
     definePageMeta: () => undefined,
     useHead: () => undefined,
     useRoute: () => route,
@@ -304,10 +312,11 @@ describe('the page of a company', () => {
 
   // ADR-0060 §6: read only, the policy the company has in each product of the viewer: the assigned one by its name, or the default one said as such.
   it('says the SLA policy of the company in each product of the viewer, the default one in words, with nothing to change', async () => {
+    route.query = { tab: 'policies' };
     const wrapper = mountPage();
     await flushPromises();
     const section = wrapper.get('[data-part="company-sla-policies"]');
-    expect(section.get('h2').text()).toBe(es.companies.slaPolicies.title);
+    expect(section.attributes('role')).toBe('tabpanel');
     expect(section.findAll('dt').map((term) => term.text())).toEqual(['Producto Dos', 'Producto Uno']);
     expect(section.findAll('dd').map((value) => value.text())).toEqual([es.companies.slaPolicies.default.replace('{name}', 'Estándar'), 'Premium']);
     expect(section.find('button, select, input').exists()).toBe(false);
@@ -316,6 +325,7 @@ describe('the page of a company', () => {
 
   it('keeps the company on screen when its policies cannot be read, and says why', async () => {
     policiesOutcome = [() => Promise.reject(problem('API_UNREACHABLE', 502))];
+    route.query = { tab: 'policies' };
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.get('h1').text()).toBe('Acme');
@@ -325,10 +335,122 @@ describe('the page of a company', () => {
 
   it('asks no policy for an organization admin without a role in a product', async () => {
     agent.value = { platformAdmin: true, memberships: [] };
+    route.query = { tab: 'policies' };
     const wrapper = mountPage();
     await flushPromises();
     expect(policyCalls()).toEqual([]);
     expect(wrapper.find('[data-part="company-sla-policies"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+const tabNames = (wrapper: ReturnType<typeof mountPage>) => wrapper.findAll('[role="tab"]').map((tab) => tab.text());
+const selectedTab = (wrapper: ReturnType<typeof mountPage>) => wrapper.get('[role="tab"][aria-selected="true"]').text();
+const clickTab = async (wrapper: ReturnType<typeof mountPage>, name: string): Promise<void> => {
+  await wrapper.findAll('[role="tab"]').find((tab) => tab.text() === name)!.trigger('click');
+  await flushPromises();
+};
+
+describe('the tabs of the page of a company', () => {
+  it('keeps the name and the domains above the tabs, and opens on «Tickets»', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[role="tablist"]').attributes('aria-label')).toBe(es.companies.tabs.label);
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.tickets);
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-label')).toBe(es.companies.tabs.tickets);
+    const tablist = wrapper.get('[role="tablist"]').element;
+    expect(wrapper.get('h1').element.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.get('[data-part="domain"]').element.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('shows a member the tabs that have a panel: «Tickets» and «Políticas»', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.policies]);
+    wrapper.unmount();
+  });
+
+  it('reads the policies only when «Políticas» opens, and the history only while «Tickets» has been open', async () => {
+    route.query = { tab: 'policies' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(listCalls()).toEqual([]);
+    expect(policyCalls()).toHaveLength(1);
+    await clickTab(wrapper, es.companies.tabs.tickets);
+    expect(listCalls()).toHaveLength(1);
+    await clickTab(wrapper, es.companies.tabs.policies);
+    await clickTab(wrapper, es.companies.tabs.tickets);
+    expect(listCalls()).toHaveLength(1); // kept while the page shows the same company
+    expect(policyCalls()).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('puts the tab in the address by replacing it, and leaves the default tab out', async () => {
+    route.query = { tab: 'tickets' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await clickTab(wrapper, es.companies.tabs.policies);
+    expect(router.replace).toHaveBeenLastCalledWith({ path: `/companies/${COMPANY}`, query: { tab: 'policies' } });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.policies);
+    expect(wrapper.find('[data-part="company-sla-policies"]').exists()).toBe(true);
+    await clickTab(wrapper, es.companies.tabs.tickets);
+    expect(router.replace).toHaveBeenLastCalledWith({ path: `/companies/${COMPANY}`, query: {} });
+    wrapper.unmount();
+  });
+
+  it('follows the address: a link to a tab opens it, and going back to the plain address opens «Tickets»', async () => {
+    route.query = { tab: 'policies' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.policies);
+    route.query = {};
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.tickets);
+    expect(wrapper.find('[data-part="company-sla-policies"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens «Tickets» when the address names a tab that does not exist or that the viewer cannot use', async () => {
+    for (const tab of ['nonsense', 'settings', 'contacts']) {
+      route.query = { tab };
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(selectedTab(wrapper)).toBe(es.companies.tabs.tickets);
+      wrapper.unmount();
+    }
+  });
+
+  it('moves between the tabs with the arrow keys', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[role="tab"][aria-selected="true"]').trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.policies);
+    wrapper.unmount();
+  });
+
+  it('offers Producto › SLA from «Políticas» only to the administrator of the product in use', async () => {
+    route.query = { tab: 'policies' };
+    const reader = mountPage();
+    await flushPromises();
+    expect(reader.find('[data-part="edit-sla"]').exists()).toBe(false);
+    reader.unmount();
+    agent.value = { platformAdmin: false, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] };
+    const admin = mountPage();
+    await flushPromises();
+    expect(admin.get('[data-part="edit-sla"]').attributes('href')).toBe('/product/sla');
+    expect(admin.get('[data-part="edit-sla"]').text()).toBe(es.companies.slaPolicies.edit);
+    admin.unmount();
+  });
+
+  it('shows no tab to an organization admin without a role in a product: none has a panel for them yet', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="no-membership"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

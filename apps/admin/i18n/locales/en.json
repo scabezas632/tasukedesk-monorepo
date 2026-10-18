@@ -725,6 +725,13 @@
   },
   "companies": {
     "back": "Companies",
+    "tabs": {
+      "label": "Sections of the company",
+      "tickets": "Tickets",
+      "contacts": "Contacts",
+      "policies": "Policies",
+      "settings": "Settings"
+    },
     "history": {
       "title": "Tickets of the company",
       "empty": {
@@ -737,9 +744,9 @@
       }
     },
     "slaPolicies": {
-      "title": "SLA policies",
       "description": "The SLA policy this company has in each product you hold a role in. Each product's administrator changes it in Product › SLA.",
-      "default": "Default ({name})"
+      "default": "Default ({name})",
+      "edit": "Change the policies in Product › SLA"
     }
   },
   "contacts": {
