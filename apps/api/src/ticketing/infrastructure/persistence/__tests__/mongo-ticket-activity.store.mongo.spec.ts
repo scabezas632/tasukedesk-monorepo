@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { scoped } from '../../../../../test/support/tenant.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MongoTicketActivityStore } from '../mongo-ticket-activity.store.js';
 import { TICKET_ACTIVITY_COLLECTION, TicketActivitySchema } from '../ticket-activity.schema.js';
@@ -45,6 +46,32 @@ describe('MongoTicketActivityStore', () => {
     const raw = await db.connection.collection(TICKET_ACTIVITY_COLLECTION).findOne({ eventId: toBinary(activityEvent(1)) });
     for (const key of ['tenantId', 'ticketId', 'eventId', 'escalationId']) expect([key, (raw?.[key] as { sub_type?: number } | undefined)?.sub_type]).toEqual([key, 4]);
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'actor', 'escalationId', 'eventId', 'facts', 'occurredAt', 'tenantId', 'ticketId', 'type']);
+  });
+
+  describe('a write that fails', () => {
+    const failingWith = (error: object) => {
+      const lines = scoped(model);
+      vi.spyOn(lines, 'updateOne').mockRejectedValue(Object.assign(new Error('write failed'), error));
+      return new MongoTicketActivityStore(lines);
+    };
+
+    it('leaves a duplicate key as it is, so the event is retried and the retry finds the line already there', async () => {
+      const duplicate = { code: 11000 };
+      await expect(failingWith(duplicate).append([activityEntry(1)])).rejects.toMatchObject(duplicate);
+      await expect(failingWith(duplicate).append([activityEntry(1)])).rejects.not.toBeInstanceOf(PermanentHandlerError);
+    });
+
+    it('turns a write the server rejects on every attempt into a PermanentHandlerError with its code, and keeps the cause', async () => {
+      const rejection = failingWith({ code: 121, name: 'MongoServerError' }).append([activityEntry(1)]);
+      await expect(rejection).rejects.toBeInstanceOf(PermanentHandlerError);
+      await expect(rejection).rejects.toMatchObject({ code: 121, cause: { code: 121 } });
+    });
+
+    it('leaves any other fault as it is (a network error is retried)', async () => {
+      const rejection = failingWith({ name: 'MongoNetworkError' }).append([activityEntry(1)]);
+      await expect(rejection).rejects.toMatchObject({ name: 'MongoNetworkError' });
+      await expect(rejection).rejects.not.toBeInstanceOf(PermanentHandlerError);
+    });
   });
 
   // Plans are read on data, never on an empty collection (every candidate index costs the same there).

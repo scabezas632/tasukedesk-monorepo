@@ -6,7 +6,7 @@ import type { EscalationRepository } from '../domain/escalation.repository.js';
 /**
  * Implements what ticketing asks to show a ticket's history (ADR-0067 §4): of the escalations the history names, those the caller may read, by the same rule as
  * the escalations of a ticket (`EscalationPolicy.canRead`: the help desk that escalated, the team of the current leg, the SUPERVISORs of the product). Each one
- * is loaded by id, so an escalation the ticket was unlinked from keeps its rule; one that does not exist is never readable. A history names a handful.
+ * is loaded by id, all at once, so an escalation the ticket was unlinked from keeps its rule; one that does not exist is never readable. A history names a handful.
  */
 export class ReadableEscalationsOfTicket implements ReadableEscalations {
   constructor(
@@ -15,13 +15,13 @@ export class ReadableEscalationsOfTicket implements ReadableEscalations {
   ) {}
 
   async readableOf(actor: ActorRef, escalationIds: readonly string[]): Promise<readonly string[]> {
-    const readable: string[] = [];
-    for (const id of new Set(escalationIds)) {
-      const found = await this.escalations.findById(id);
-      if (found.isNone()) continue;
-      const { productId, ownerTeamId, teamId, takerId } = found.unwrap();
-      if (this.policy.canRead(actor, { productId, ownerTeamId, teamId, takerId })) readable.push(id);
-    }
-    return readable;
+    const ids = [...new Set(escalationIds)];
+    const found = await Promise.all(ids.map((id) => this.escalations.findById(id)));
+    return ids.filter((_, index) => {
+      const escalation = found[index];
+      if (escalation === undefined || escalation.isNone()) return false;
+      const { productId, ownerTeamId, teamId, takerId } = escalation.unwrap();
+      return this.policy.canRead(actor, { productId, ownerTeamId, teamId, takerId });
+    });
   }
 }

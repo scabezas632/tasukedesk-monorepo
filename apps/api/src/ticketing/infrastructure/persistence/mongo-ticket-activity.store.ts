@@ -4,6 +4,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { safeErrorCode } from '../../../shared/infrastructure/safe-error-code.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { isPageLimit } from '../../application/ports/ticket-activity.store.js';
 import type { TicketActivityPageCriteria, TicketActivityStore } from '../../application/ports/ticket-activity.store.js';
 import { escalationOf } from '../../application/ticket-activity.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../application/ticket-activity.js';
@@ -66,7 +67,8 @@ export class MongoTicketActivityStore implements TicketActivityStore {
   async page(criteria: TicketActivityPageCriteria): Promise<readonly TicketActivityEntry[]> {
     const ticketId = binaryOf(criteria.ticketId);
     const after = criteria.after === undefined ? undefined : binaryOf(criteria.after.eventId);
-    if (ticketId === undefined || (criteria.after !== undefined && after === undefined)) return [];
+    // A limit of 0 is "no limit" to the driver and a negative one is a single batch: neither may ever reach it.
+    if (!isPageLimit(criteria.limit) || ticketId === undefined || (criteria.after !== undefined && after === undefined)) return [];
     // ADR-0067 §4: the visibility is part of the filter, never applied after reading a page.
     const readable = [null, ...criteria.escalationIds.flatMap((id) => binaryOf(id) ?? [])];
     const older = criteria.after === undefined || after === undefined ? [] : [{ $or: [{ occurredAt: { $lt: criteria.after.occurredAt } }, { occurredAt: criteria.after.occurredAt, eventId: { $lt: after } }] }];

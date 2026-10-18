@@ -1,8 +1,11 @@
 import type { TicketActivityEntry, TicketActivityPosition } from '../ticket-activity.js';
 
+/** A page reads at least one whole line: any other limit reads nothing, never the whole history. */
+export const isPageLimit = (limit: number): boolean => Number.isInteger(limit) && limit >= 1;
+
 export interface TicketActivityPageCriteria {
   readonly ticketId: string;
-  /** Rows to read: the use case asks for one more than it shows, to know whether there is a next page. */
+  /** Rows to read: the use case asks for one more than it shows, to know whether there is a next page. Below one (or not whole), nothing is read. */
   readonly limit: number;
   /** Where the previous page ended; the lines strictly older than it (by instant, then by event id). */
   readonly after?: TicketActivityPosition | undefined;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -34,5 +34,23 @@ describe('ReadableEscalationsOfTicket', () => {
 
   it('never reads an escalation that does not exist', async () => {
     expect(await readable.readableOf(agent('SUPERVISOR', []), [GONE])).toEqual([]);
+  });
+
+  it('looks each escalation up once and names it once, however many times the history names it', async () => {
+    const findById = vi.fn(store.findById);
+    const deduped = new ReadableEscalationsOfTicket({ findById }, new EscalationPolicy());
+    expect(await deduped.readableOf(agent('SUPERVISOR', []), [AT_TECH, AT_BILLING, AT_TECH, AT_TECH])).toEqual([AT_TECH, AT_BILLING]);
+    expect(findById.mock.calls.map(([id]) => id)).toEqual([AT_TECH, AT_BILLING]);
+  });
+
+  it('asks for every escalation at once instead of one after the other, and keeps the order the history named them in', async () => {
+    const pending = new Map<string, (found: Awaited<ReturnType<typeof store.findById>>) => void>();
+    const findById = vi.fn((id: string) => new Promise<Awaited<ReturnType<typeof store.findById>>>((resolve) => pending.set(id, resolve)));
+    const reading = new ReadableEscalationsOfTicket({ findById }, new EscalationPolicy()).readableOf(agent('SUPERVISOR', []), [AT_TECH, AT_BILLING]);
+    await Promise.resolve();
+    expect(findById).toHaveBeenCalledTimes(2); // both asked before either answered
+    pending.get(AT_BILLING)?.(Some(escalationAt(AT_BILLING, BILLING)));
+    pending.get(AT_TECH)?.(Some(escalationAt(AT_TECH, TECH)));
+    expect(await reading).toEqual([AT_TECH, AT_BILLING]);
   });
 });

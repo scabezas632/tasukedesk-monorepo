@@ -82,6 +82,24 @@ export function ticketActivityStoreContract(make: () => Promise<{ readonly store
     expect(await store.escalationIdsOf('not-an-id')).toEqual([]);
   });
 
+  it('reads nothing for a limit below one, never the whole history', async () => {
+    await store.append([activityEntry(1), activityEntry(2), activityEntry(3)]);
+    expect(await page({ limit: 0 })).toEqual([]);
+    expect(await page({ limit: -2 })).toEqual([]);
+    expect(await page({ limit: 1.5 })).toEqual([]);
+  });
+
+  it('takes an id in any letter case as the same id, and answers it in its canonical lowercase', async () => {
+    const upper = (id: string): string => id.toUpperCase();
+    const ticketId = activityTicket(0xab);
+    const first = activityEntry(0xcd, { ticketId });
+    const second = activityEntry(0xce, { ticketId, fact: linked(0xce, 0xef) });
+    await store.append([{ ...first, ticketId: upper(ticketId), eventId: upper(first.eventId) }, second]);
+    expect(await page({ ticketId: upper(ticketId), escalationIds: [upper(escalation(0xef))] })).toEqual([second, first]);
+    expect(await page({ ticketId, after: { occurredAt: second.occurredAt, eventId: upper(second.eventId) } })).toEqual([first]);
+    expect(await store.escalationIdsOf(upper(ticketId))).toEqual([escalation(0xef)]);
+  });
+
   it('keeps each tenant apart (ADR-0030)', async () => {
     await store.append([activityEntry(1)]);
     await inTenant(OTHER_TENANT_ID, () => store.append([activityEntry(2)]));
