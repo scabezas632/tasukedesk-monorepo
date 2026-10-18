@@ -37,6 +37,12 @@ const ESCALATION_EVENTS = {
 type EscalationEvent = keyof typeof ESCALATION_EVENTS;
 const isEscalationEvent = (type: string): type is EscalationEvent => Object.hasOwn(ESCALATION_EVENTS, type);
 const NOTE_ADDED = 'escalations.note-added';
+/**
+ * ADR-0067 §8: linking and unlinking a ticket take a number in its thread like every fact of the ticket, and the thread ignores them ON PURPOSE: they are
+ * shown in Slack once the App Home exists (ADR-0066 §7). Consumed here only so that their numbers are acknowledged and the next update never waits for them.
+ */
+const IGNORED_EVENTS = ['escalations.ticket-linked', 'escalations.ticket-unlinked'] as const;
+const isIgnored = (type: string): boolean => (IGNORED_EVENTS as readonly string[]).includes(type);
 
 /** ADR-0056 §3: a note of an escalation is mirrored into each linked ticket's thread of the product channel and of the team channel. */
 function noteUpdatesOf(payload: unknown): SlackThreadUpdate[] {
@@ -128,7 +134,7 @@ export function threadUpdateOf(event: EventEnvelope): SlackThreadUpdate {
 export class SlackThreadEventsHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'slack-threads';
-  readonly eventTypes = [...EVENTS, ...(Object.keys(ESCALATION_EVENTS) as EscalationEvent[]), NOTE_ADDED];
+  readonly eventTypes = [...EVENTS, ...(Object.keys(ESCALATION_EVENTS) as EscalationEvent[]), NOTE_ADDED, ...IGNORED_EVENTS];
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -141,7 +147,7 @@ export class SlackThreadEventsHandler implements EventHandler {
    * (Slack not connected), the number is settled, so the next one never waits for it.
    */
   async handle(event: EventEnvelope): Promise<void> {
-    if (this.connected()) {
+    if (this.connected() && !isIgnored(event.type)) {
       const updates = event.type === NOTE_ADDED ? noteUpdatesOf(event.payload) : isEscalationEvent(event.type) ? escalationUpdatesOf(event.type, event.payload) : [threadUpdateOf(event)];
       for (const [index, update] of updates.entries()) {
         await this.scheduler.schedule({

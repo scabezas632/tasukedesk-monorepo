@@ -110,6 +110,19 @@ describe('the Slack thread events', () => {
     expect(await order.settledThrough(TICKET)).toBe(12);
   });
 
+  // ADR-0067 §8: linking and unlinking take a number in the ticket like every fact of it, and the thread ignores them on purpose (shown once the App Home
+  // exists, ADR-0066 §7): it schedules nothing and settles the number, so the next update of the thread never waits for it.
+  it.each(['escalations.ticket-linked', 'escalations.ticket-unlinked'])('acknowledges the number of %s and schedules nothing', async (type) => {
+    const scheduler = new RecordingScheduler();
+    const order = new InMemorySlackThreadOrder();
+    const event = { ...escalationEnvelope(type, { escalationId: ESCALATION.escalationId, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION.escalationId, teamId: TEAM }), ticketSequence: { [TICKET]: 1 } };
+
+    await new SlackThreadEventsHandler(scheduler, () => true, order).handle(event);
+
+    expect(scheduler.tasks).toEqual([]);
+    expect(await order.settledThrough(TICKET)).toBe(1);
+  });
+
   it('acknowledges the number of an event while Slack is not connected, so the next one does not wait for it', async () => {
     const order = new InMemorySlackThreadOrder();
 

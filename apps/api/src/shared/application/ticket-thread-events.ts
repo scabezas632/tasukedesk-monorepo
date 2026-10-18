@@ -23,6 +23,9 @@ export const TICKET_THREAD_EVENT_TYPES: readonly string[] = [
   'escalations.escalation-returned',
   'escalations.escalation-released',
   'escalations.note-added',
+  // ADR-0067 §8: facts of the one ticket they name; the Slack thread acknowledges their number and shows nothing yet (ADR-0066 §7).
+  'escalations.ticket-linked',
+  'escalations.ticket-unlinked',
 ];
 
 const THREAD_EVENTS = new Set(TICKET_THREAD_EVENT_TYPES);

@@ -59,6 +59,7 @@ describe('TicketEventSequencer (numbers per ticket at record time)', () => {
     registry.register('ticketing.ticket-assigned', z.strictObject({ ticketId: z.uuid() }));
     registry.register('ticketing.internal-note-added', z.strictObject({ ticketId: z.uuid(), messageId: z.uuid() }));
     registry.register('escalations.escalation-taken', z.strictObject({ escalationId: z.uuid(), ticketIds: z.array(z.uuid()) }));
+    for (const type of ['escalations.ticket-linked', 'escalations.ticket-unlinked']) registry.register(type, z.strictObject({ escalationId: z.uuid(), ticketId: z.uuid(), windowKey: z.uuid(), teamId: z.uuid() }));
     registry.register('ticketing.ticket-viewed', z.strictObject({ ticketId: z.uuid() })); // a ticket event no thread tells
     runner = new MongoTransactionRunner(db.connection);
     writer = new AggregateWriter(runner, outbox, new OutboxMapper(registry), tenants, new TicketEventSequencer(new TenantScopedCollection(counters, tenants)));
@@ -143,6 +144,19 @@ describe('TicketEventSequencer (numbers per ticket at record time)', () => {
 
     const numbers = await Promise.all(events.map(async (id) => (await sequenceOf(id))?.[TICKET_A]));
     expect(numbers.sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  // ADR-0067 §8: linking and unlinking are facts of the one ticket they name, numbered like the others.
+  it('numbers linking and unlinking a ticket in that ticket only', async () => {
+    const linked = ids.next();
+    const unlinked = ids.next();
+    const link = { escalationId: ids.next(), ticketId: TICKET_B, windowKey: ids.next(), teamId: ids.next() };
+    await record([event('ticketing.ticket-assigned', { ticketId: TICKET_B }, ids.next())]);
+    await record([event('escalations.ticket-linked', link, linked)]);
+    await record([event('escalations.ticket-unlinked', link, unlinked)]);
+
+    expect(await sequenceOf(linked)).toEqual({ [TICKET_B]: 2 });
+    expect(await sequenceOf(unlinked)).toEqual({ [TICKET_B]: 3 });
   });
 
   it('numbers only the events a ticket thread tells', async () => {
