@@ -5,7 +5,7 @@ export const TICKET_ACTIVITY_COLLECTION = 'ticket_activity';
 
 /**
  * One line of one ticket's history (ADR-0067 §6): a projection of an outbox event. The ticket, the event and the escalation are BSON UUIDs (the escalation
- * is the visibility filter of the read); `facts` holds the rest of the fact as its contract names it: ids as text, codes and closed sets, never a word
+ * is the visibility filter of the read); `facts` holds the rest of the fact as its contract names it: ids as text, codes, closed sets and numbers, never a word
  * somebody wrote nor a customer's address (golden rules 2 and 7). `_id` is the store's own: the key of a line is its ticket and its event.
  */
 export interface TicketActivityDoc {
@@ -16,7 +16,7 @@ export interface TicketActivityDoc {
   occurredAt: Date;
   actor: { type: string; id: string | null };
   escalationId: Binary | null;
-  facts: Record<string, string | null>;
+  facts: Record<string, string | number | null>;
 }
 
 const ActorSchema = new Schema({ type: { type: String, required: true }, id: { type: String, default: null } }, { _id: false });

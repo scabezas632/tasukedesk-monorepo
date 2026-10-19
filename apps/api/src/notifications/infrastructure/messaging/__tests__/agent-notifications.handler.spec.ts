@@ -71,6 +71,11 @@ describe('AgentNotificationsHandler', () => {
     expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock])).toEqual([[ADA, kind, 'RESOLUTION']]);
   });
 
+  it('turns an SLA notice that carries the target of its clock into the same notice', async () => {
+    await handler.handle(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE', targetMinutes: 480 }, { type: 'SYSTEM', id: 'sla-notice' } as never));
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock])).toEqual([[ADA, 'SLA_BREACHED', 'FIRST_RESPONSE']]);
+  });
+
   it('turns reply-bounced into a notice of REPLY_BOUNCED for the author and the assignee, with the bounce code (ADR-0061 §7)', async () => {
     const CONTACT = '00000000-0000-7000-8000-0000000000d1';
     await handler.handle(envelope('ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: SAM, contactId: CONTACT, reason: 'REJECTED' }, { type: 'SYSTEM', id: 'email-delivery-report' } as never));

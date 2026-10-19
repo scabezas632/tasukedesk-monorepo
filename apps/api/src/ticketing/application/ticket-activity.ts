@@ -12,8 +12,8 @@ type Escalation = { readonly escalationId: string; readonly teamId: string };
 type SlaClock = 'FIRST_RESPONSE' | 'RESOLUTION';
 
 /**
- * One fact of a ticket's history, by type (ADR-0067 §2-§3), already in the shape of its contract (`ticketActivityEntrySchema`): ids, codes and closed sets
- * only, never an address, a phone or a word somebody wrote (golden rules 2 and 7).
+ * One fact of a ticket's history, by type (ADR-0067 §2-§3), already in the shape of its contract (`ticketActivityEntrySchema`): ids, codes, closed sets and
+ * numbers only (the target of an SLA mark, in business minutes), never an address, a phone or a word somebody wrote (golden rules 2 and 7).
  */
 export type TicketActivityFact =
   | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: 'FOLLOW_UP' | 'SPLIT' | null; readonly originTicketId: string | null }
@@ -33,7 +33,7 @@ export type TicketActivityFact =
   | ({ readonly type: 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_INFORMATION_PROVIDED'; readonly requestId: string } & Escalation)
   | ({ readonly type: 'ESCALATION_REDIRECTED'; readonly fromTeamId: string } & Escalation)
   | { readonly type: 'ACKNOWLEDGEMENT_SENT' | 'ESCALATION_NOTICE_SENT' | 'NOT_SUPPORT_NOTICE_SENT' }
-  | { readonly type: 'SLA_AT_RISK' | 'SLA_BREACHED'; readonly clock: SlaClock }
+  | { readonly type: 'SLA_AT_RISK' | 'SLA_BREACHED'; readonly clock: SlaClock; readonly targetMinutes: number | null }
   | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode };
 
 export type TicketActivityType = TicketActivityFact['type'];

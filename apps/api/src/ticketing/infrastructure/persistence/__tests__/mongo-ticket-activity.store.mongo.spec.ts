@@ -48,6 +48,14 @@ describe('MongoTicketActivityStore', () => {
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'actor', 'escalationId', 'eventId', 'facts', 'occurredAt', 'tenantId', 'ticketId', 'type']);
   });
 
+  it('reads an SLA mark stored before the target travelled with no target', async () => {
+    await model.deleteMany({});
+    await store.append([activityEntry(1, { fact: { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 }, actor: { type: 'SYSTEM', id: null } })]);
+    await db.connection.collection(TICKET_ACTIVITY_COLLECTION).updateOne({ eventId: toBinary(activityEvent(1)) }, { $unset: { 'facts.targetMinutes': '' } });
+    const [line] = await store.page({ ticketId: activityTicket(1), limit: 50, escalationIds: [] });
+    expect(line?.fact).toEqual({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null });
+  });
+
   describe('a write that fails', () => {
     const failingWith = (error: object) => {
       const lines = scoped(model);

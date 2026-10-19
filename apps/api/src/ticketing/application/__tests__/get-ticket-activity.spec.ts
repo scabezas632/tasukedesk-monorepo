@@ -99,7 +99,7 @@ describe('GetTicketActivity (ADR-0067 §4, §7)', () => {
   });
 
   it('answers the facts of the ticket newest first, in pages with an opaque cursor', async () => {
-    const lines = [line({ type: 'SUBJECT_CHANGED' }), line({ type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'HIGH' }), line({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' })];
+    const lines = [line({ type: 'SUBJECT_CHANGED' }), line({ type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'HIGH' }), line({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 })];
     await activity.append(lines);
     const helpDesk = agent(ADA, 'AGENT', [HELP_DESK]);
 

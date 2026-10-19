@@ -61,6 +61,12 @@ describe('SLA notices through the app (ADR-0058 §5)', () => {
     await at('2036-06-02T22:00:00.000Z'); // 18:00: the first response breached
     expect(await slaNoticesOf(w.ada)).toEqual([['SLA_BREACHED', 'FIRST_RESPONSE']]);
     expect(await slaNoticesOf(w.sam)).toEqual([['SLA_AT_RISK', 'FIRST_RESPONSE']]);
+    // The history of the ticket tells both marks with the target of the clock (ADR-0067 §3): NORMAL first response, 8 business hours.
+    const history = (await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), await agent(w.sam)).expect(200)).body as { items: { type: string }[] };
+    expect(history.items.filter((line) => line.type.startsWith('SLA_'))).toMatchObject([
+      { type: 'SLA_BREACHED', clock: 'FIRST_RESPONSE', targetMinutes: 480 },
+      { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 },
+    ]);
 
     await at('2036-06-03T22:00:00.000Z'); // a day later: nothing is repeated
     expect(await slaNoticesOf(w.ada)).toEqual([['SLA_BREACHED', 'FIRST_RESPONSE']]);

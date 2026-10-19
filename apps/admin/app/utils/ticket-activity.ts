@@ -81,6 +81,14 @@ function actorName(actor: TicketActivityEntry['actor'], context: ActivityContext
   return context.t(`${PREFIX}.actor.${actor.type}`);
 }
 
+/** The target of a clock in business minutes, in words, as the SLA screen writes it: «1 h 30 min», «2 h», «45 min». */
+function targetOf(total: number, t: ActivityContext['t']): string {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours === 0) return t(`${PREFIX}.target.minutes`, { minutes: String(minutes) });
+  return minutes === 0 ? t(`${PREFIX}.target.hours`, { hours: String(hours) }) : t(`${PREFIX}.target.hoursMinutes`, { hours: String(hours), minutes: String(minutes) });
+}
+
 const escalationLink = (escalationId: string): ActivityLink => ({ key: `${PREFIX}.link.escalation`, to: `/escalations/${encodeURIComponent(escalationId)}` });
 const ticketPath = (ticketId: string): string => `/inbox/${encodeURIComponent(ticketId)}`;
 
@@ -150,7 +158,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'SLA_AT_RISK':
     case 'SLA_BREACHED': {
       const clock = t(`${PREFIX}.clock.${entry.clock}`);
-      return said(entry.type, { clock }, { clock });
+      const described = said(entry.type, { clock }, { clock });
+      const targetMinutes = entry.targetMinutes ?? null; // a mark recorded before the target travelled has none: the detail omits it
+      if (targetMinutes === null) return described;
+      return { ...described, detail: { key: `${PREFIX}.${entry.type}.detailWithTarget`, params: { ...described.detail.params, target: targetOf(targetMinutes, t) } } };
     }
     case 'REPLY_BOUNCED': {
       const reason = bounceReasonKey(entry.reason);

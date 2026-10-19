@@ -37,8 +37,9 @@ export function ticketActivityStoreContract(make: () => Promise<{ readonly store
     const lines: TicketActivityEntry[] = [
       activityEntry(1, { fact: { type: 'TICKET_OPENED', source: 'EMAIL', contactId: AGENT, originKind: 'SPLIT', originTicketId: activityTicket(9) }, actor: { type: 'CONTACT', id: AGENT } }),
       activityEntry(2, { fact: { type: 'SUBJECT_CHANGED' } }),
-      activityEntry(3, { fact: { type: 'SLA_BREACHED', clock: 'RESOLUTION' }, actor: { type: 'SYSTEM', id: null } }),
+      activityEntry(3, { fact: { type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: 1620 }, actor: { type: 'SYSTEM', id: null } }),
       activityEntry(4, { fact: { type: 'ESCALATION_REDIRECTED', escalationId: escalation(1), teamId: TEAM, fromTeamId: AGENT } }),
+      activityEntry(5, { fact: { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null }, actor: { type: 'SYSTEM', id: null } }),
     ];
     await store.append(lines);
     expect(await page({ escalationIds: [escalation(1)] })).toEqual([...lines].reverse());

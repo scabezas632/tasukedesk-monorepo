@@ -352,7 +352,7 @@ describe('at-risk and breach notices (ADR-0058 §5): when each is due, and once 
     const ticket = started();
     expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:45:00Z'))).toEqual({ outcome: 'SENT' });
     const [event] = ticket.pullEvents();
-    expect(event).toMatchObject({ type: SLA_AT_RISK, payload: { ticketId: ticket.id, productId: PRODUCT, clock: 'FIRST_RESPONSE' } });
+    expect(event).toMatchObject({ type: SLA_AT_RISK, payload: { ticketId: ticket.id, productId: PRODUCT, clock: 'FIRST_RESPONSE', targetMinutes: 60 } });
     expect(ticket.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.AT_RISK']);
     expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T09:46:00Z'))).toEqual({ outcome: 'NONE' });
     expect(ticket.pullEvents()).toEqual([]);
@@ -373,7 +373,7 @@ describe('at-risk and breach notices (ADR-0058 §5): when each is due, and once 
   it('the breach notice records its own event; an at-risk notice of a clock that is already breached is dropped without an event', () => {
     const ticket = started();
     expect(ticket.noteSlaNotice(FIRST_BREACHED, terms(), later('2026-10-15T10:00:00Z'))).toEqual({ outcome: 'SENT' });
-    expect(ticket.pullEvents()).toMatchObject([{ type: SLA_BREACHED, payload: { clock: 'FIRST_RESPONSE' } }]);
+    expect(ticket.pullEvents()).toMatchObject([{ type: SLA_BREACHED, payload: { clock: 'FIRST_RESPONSE', targetMinutes: 60 } }]);
     expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T10:01:00Z'))).toEqual({ outcome: 'SUPPRESSED' });
     expect(ticket.pullEvents()).toEqual([]);
     expect(ticket.slaClocks?.noticesSent).toEqual(['FIRST_RESPONSE.BREACHED', 'FIRST_RESPONSE.AT_RISK']);
@@ -398,9 +398,11 @@ describe('at-risk and breach notices (ADR-0058 §5): when each is due, and once 
     ticket.pullEvents();
     expectOk(ticket.changePriority('LOW', StatusCategory.NEW, later('2026-10-15T15:10:00Z'))); // 1080 min: 370 of them counted, on time again
     ticket.recalculateSlaTargets(terms(), later('2026-10-15T15:10:00Z'));
+    ticket.pullEvents();
     expect(ticket.slaClocks?.noticesSent).toEqual([]);
     expect(instantOf(ticket, FIRST_AT_RISK)).toEqual(at('2026-10-15T22:30:00Z')); // 810 of 1080 minutes
     expect(ticket.noteSlaNotice(FIRST_AT_RISK, terms(), later('2026-10-15T22:30:00Z'))).toEqual({ outcome: 'SENT' });
+    expect(ticket.pullEvents()).toMatchObject([{ type: SLA_AT_RISK, payload: { clock: 'FIRST_RESPONSE', targetMinutes: 1080 } }]); // the target in force, not the one of the first notice
   });
 
   it('keeps a breach notice while the clock stays breached, and the at-risk one while it stays at risk', () => {

@@ -305,4 +305,12 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(ticketingEventSchemas[type].safeParse({ ...valid[type], number: 'IBU-7' }).success).toBe(false);
     }
   });
+
+  it('sla-at-risk and sla-breached may carry the target of the clock in whole business minutes, and refuse one that is not', () => {
+    for (const type of ['ticketing.sla-at-risk', 'ticketing.sla-breached'] as const) {
+      expect(ticketingEventSchemas[type].parse({ ...valid[type], targetMinutes: 480 })).toEqual({ ...valid[type], targetMinutes: 480 });
+      expect(ticketingEventSchemas[type].parse(valid[type])).toEqual(valid[type]); // recorded before the target travelled
+      for (const targetMinutes of [0, -60, 1.5, '480', null]) expect(ticketingEventSchemas[type].safeParse({ ...valid[type], targetMinutes }).success).toBe(false);
+    }
+  });
 });

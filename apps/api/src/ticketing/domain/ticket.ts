@@ -891,8 +891,8 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * ADR-0058 §5: the scheduler says a notice of a clock is due. It is checked again against the clock as it is now, so a task that outlived a change does
    * nothing (`NONE`) or runs early (`NOT_DUE`). A due notice is kept on the ticket, so it is never repeated, and records `ticketing.sla-at-risk` or
-   * `ticketing.sla-breached`, which the notifications context turns into notices. An at-risk notice of a clock that already breached is only kept: the breach
-   * notice says more.
+   * `ticketing.sla-breached`, which the notifications context turns into notices, with the target of the clock in force when it was due (what the history
+   * shows). An at-risk notice of a clock that already breached is only kept: the breach notice says more.
    */
   noteSlaNotice(notice: SlaNotice, terms: TicketSlaTerms, ctx: DomainContext): SlaNoticeOutcome {
     const sla = this.state.sla;
@@ -902,9 +902,10 @@ export class Ticket extends AggregateRoot<string> {
     if (sla === null || productId === null || dueAt === null) return { outcome: 'NONE' };
     if (dueAt > ctx.now) return { outcome: 'NOT_DUE', dueAt };
     this.state = { ...this.state, sla: { ...sla, noticesSent: [...sla.noticesSent, slaNoticeKeyOf(notice)] } };
-    if (notice.kind === SlaNoticeKind.AT_RISK && standingOf(slaClockOf(sla, notice.clock), ctx.now, calendar) === SlaStanding.BREACHED) return { outcome: 'SUPPRESSED' };
+    const clock = slaClockOf(sla, notice.clock);
+    if (notice.kind === SlaNoticeKind.AT_RISK && standingOf(clock, ctx.now, calendar) === SlaStanding.BREACHED) return { outcome: 'SUPPRESSED' };
     const type = notice.kind === SlaNoticeKind.AT_RISK ? SLA_AT_RISK : SLA_BREACHED;
-    this.record(eventOf(type, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, clock: notice.clock }, ctx));
+    this.record(eventOf(type, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, clock: notice.clock, targetMinutes: clock.targetMinutes }, ctx));
     return { outcome: 'SENT' };
   }
 

@@ -487,6 +487,11 @@
         "FIRST_RESPONSE": "primera respuesta",
         "RESOLUTION": "resolución"
       },
+      "target": {
+        "hours": "{hours} h",
+        "minutes": "{minutes} min",
+        "hoursMinutes": "{hours} h {minutes} min"
+      },
       "link": {
         "escalation": "Ver la derivación",
         "newTicket": "Abrir el ticket nuevo",
@@ -599,11 +604,13 @@
       },
       "SLA_AT_RISK": {
         "summary": "El SLA de {clock} está en riesgo",
-        "detail": "Reloj: {clock}."
+        "detail": "Reloj: {clock}.",
+        "detailWithTarget": "Reloj: {clock}. Meta: {target}."
       },
       "SLA_BREACHED": {
         "summary": "Venció el SLA de {clock}",
-        "detail": "Reloj: {clock}."
+        "detail": "Reloj: {clock}.",
+        "detailWithTarget": "Reloj: {clock}. Meta: {target}."
       },
       "REPLY_BOUNCED": {
         "summary": "Rebotó una respuesta al cliente",

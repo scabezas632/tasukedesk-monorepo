@@ -124,7 +124,7 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.sla-at-risk':
     case 'ticketing.sla-breached': {
       const mark = parse(type, payload);
-      return [[mark.ticketId, { type: type === 'ticketing.sla-at-risk' ? 'SLA_AT_RISK' : 'SLA_BREACHED', clock: mark.clock }]];
+      return [[mark.ticketId, { type: type === 'ticketing.sla-at-risk' ? 'SLA_AT_RISK' : 'SLA_BREACHED', clock: mark.clock, targetMinutes: mark.targetMinutes ?? null }]];
     }
     case 'ticketing.reply-bounced': {
       const bounced = parse(type, payload);

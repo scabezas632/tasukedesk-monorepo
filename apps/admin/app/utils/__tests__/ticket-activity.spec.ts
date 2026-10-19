@@ -63,6 +63,15 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(describeFact(entry({ type: 'TICKET_RESTORED', statusId: 's-new' }, { type: 'SYSTEM', id: null }), context).summary)).toBe('El sistema restauró el ticket');
   });
 
+  it.each<[number, string]>([
+    [45, 'Reloj: resolución. Meta: 45 min.'],
+    [120, 'Reloj: resolución. Meta: 2 h.'],
+    [1620, 'Reloj: resolución. Meta: 27 h.'],
+    [90, 'Reloj: resolución. Meta: 1 h 30 min.'],
+  ])('tells the target of a clock of %i business minutes in hours and minutes', (targetMinutes, detail) => {
+    for (const type of ['SLA_AT_RISK', 'SLA_BREACHED']) expect(text(describeFact(entry({ type, clock: 'RESOLUTION', targetMinutes }, { type: 'SYSTEM', id: null }), context).detail)).toBe(detail);
+  });
+
   it('never names a team it does not know by its id', () => {
     const line = text(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'elsewhere' }), context).summary);
     expect(line).toBe('Samuel vinculó el ticket a la derivación a otro equipo');
@@ -76,6 +85,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(describeFact(entry({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }, system), context).summary)).toBe('El SLA de primera respuesta está en riesgo');
     expect(text(describeFact(entry({ type: 'SLA_BREACHED', clock: 'RESOLUTION' }, system), context).summary)).toBe('Venció el SLA de resolución');
     const bounced = describeFact(entry({ type: 'REPLY_BOUNCED', messageId: 'm3', reason: 'UNKNOWN_RECIPIENT' }, system), context);
+    expect(text(describeFact(entry({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null }, system), context).detail)).toBe('Reloj: primera respuesta.');
     expect(text(bounced.summary)).toBe('Rebotó una respuesta al cliente');
     expect(text(bounced.detail)).toMatch(/^Motivo: .+\.$/);
   });
@@ -117,6 +127,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     setLocale('en');
     try {
       expect(text(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).summary)).toBe('Samuel linked the ticket to the escalation to Tecnología');
+      expect(text(describeFact(entry({ type: 'SLA_BREACHED', clock: 'FIRST_RESPONSE', targetMinutes: 90 }), context).detail)).toBe('Clock: first response. Target: 1 h 30 min.');
     } finally {
       setLocale('es');
     }

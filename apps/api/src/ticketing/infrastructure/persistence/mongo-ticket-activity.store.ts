@@ -16,16 +16,19 @@ const binaryOf = (value: string) => {
   return id === undefined ? undefined : toBinary(id);
 };
 
+/** The fields a line written before they existed reads as: an SLA mark stored before its target travelled has none. */
+const defaultsOf = (type: string): Record<string, null> => (type === 'SLA_AT_RISK' || type === 'SLA_BREACHED' ? { targetMinutes: null } : {});
+
 const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
   ticketId: fromBinary(doc.ticketId),
   eventId: fromBinary(doc.eventId),
   occurredAt: doc.occurredAt,
   actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null }, // written from a TicketActivityActor
-  fact: { type: doc.type, ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
+  fact: { type: doc.type, ...defaultsOf(doc.type), ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
 });
 
-/** The fields of a fact but its type, as the document keeps them: every one is an id, a code or `null`. */
-const factsOf = (fact: TicketActivityFact): Record<string, string | null> => Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type'));
+/** The fields of a fact but its type, as the document keeps them: every one is an id, a code, a number or `null`. */
+const factsOf = (fact: TicketActivityFact): Record<string, string | number | null> => Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type'));
 
 /**
  * `ticket_activity` in MongoDB, always through the tenant chokepoint (ADR-0030). Appends join the ambient transaction (the inbox's of the projection), so a line

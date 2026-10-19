@@ -23,6 +23,8 @@ const bounceCode = bounceCodeSchema;
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
 const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
+/** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */
+const slaTargetMinutes = z.number().int().min(1);
 
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
@@ -128,7 +130,9 @@ export const ticketingEventSchemas = {
   /**
    * ADR-0058 §5: a customer clock of the ticket entered its last quarter (`sla-at-risk`) or reached its target (`sla-breached`), once per clock and kind in
    * the life of the ticket. The notices of the panel's bell follow them. Which clock, by a closed set: never the number, the subject or the customer.
+   * `targetMinutes` is the target of the clock when the notice was due, in business minutes (what the ticket's history shows); absent on events recorded
+   * before it travelled.
    */
-  'ticketing.sla-at-risk': z.strictObject({ ticketId: id, productId: id, clock: slaClock }),
-  'ticketing.sla-breached': z.strictObject({ ticketId: id, productId: id, clock: slaClock }),
+  'ticketing.sla-at-risk': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
+  'ticketing.sla-breached': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
 } as const;

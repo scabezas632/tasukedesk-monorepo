@@ -72,11 +72,15 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.acknowledgement-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ACKNOWLEDGEMENT_SENT' }],
     ['ticketing.escalation-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ESCALATION_NOTICE_SENT' }],
     ['ticketing.not-support-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'NOT_SUPPORT_NOTICE_SENT' }],
-    ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }],
-    ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, { type: 'SLA_BREACHED', clock: 'RESOLUTION' }],
+    ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE', targetMinutes: 480 }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 }],
+    ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION', targetMinutes: 1620 }, { type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: 1620 }],
     ['ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'MAILBOX_FULL' }, { type: 'REPLY_BOUNCED', messageId: MESSAGE, reason: 'MAILBOX_FULL' }],
   ])('writes %s as one line of its ticket', async (type, payload, fact) => {
     expect(await project(envelope(type, payload))).toEqual([line(fact)]);
+  });
+
+  it('writes an SLA mark recorded before its target travelled with no target', async () => {
+    expect(await project(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }))).toEqual([line({ type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: null })]);
   });
 
   it('writes a ticket opened by a request of its own, with its channel and contact by id', async () => {

@@ -47,8 +47,8 @@ const valid: Record<string, Record<string, unknown>> = {
   ESCALATION_NOTICE_SENT: {},
   NOT_SUPPORT_NOTICE_SENT: {},
   ESCALATION_RELEASED: { escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT },
-  SLA_AT_RISK: { clock: 'FIRST_RESPONSE' },
-  SLA_BREACHED: { clock: 'RESOLUTION' },
+  SLA_AT_RISK: { clock: 'FIRST_RESPONSE', targetMinutes: 480 },
+  SLA_BREACHED: { clock: 'RESOLUTION', targetMinutes: null },
   REPLY_BOUNCED: { messageId: MESSAGE, reason: 'MAILBOX_FULL' },
 };
 
@@ -87,6 +87,9 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     ['a status category it does not know', entry('STATUS_CHANGED', { toCategory: 'DONE' })],
     ['a priority it does not know', entry('PRIORITY_CHANGED', { to: 'CRITICAL' })],
     ['a clock it does not know', entry('SLA_AT_RISK', { clock: 'TAKE' })],
+    ['a target of no minutes', entry('SLA_AT_RISK', { targetMinutes: 0 })],
+    ['a target that is not whole minutes', entry('SLA_BREACHED', { targetMinutes: 1.5 })],
+    ['an SLA mark that does not say whether it knows the target', entry('SLA_BREACHED', { targetMinutes: undefined })],
     ['the free text of a bounce report', entry('REPLY_BOUNCED', { reason: '550 5.1.1 jane@acme.test unknown' })],
     ['a missing fact of its type', entry('TICKET_LINKED', { teamId: undefined })],
   ])('refuses %s', (_, value) => {

@@ -19,6 +19,9 @@ const fact = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z
 /** The facts of an escalation name it and the team of its current leg ("la derivación a {equipo}", ADR-0067 §2): it has no number nor title. */
 const escalation = { escalationId: id, teamId: id };
 
+/** The mark of a customer clock: which one, and its target in business minutes when the event carried it. */
+const slaMark = { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), targetMinutes: z.number().int().min(1).nullable() };
+
 /**
  * One fact of a ticket's history (ADR-0067 §2-§3), discriminated by `type`. Ids, codes and closed sets only (golden rules 2 and 7): never the customer's address or
  * phone, never a word of a message, a note, a subject, a reason or a notice that was sent. Messages and notes are not facts: they are the conversation. Clients must
@@ -62,9 +65,9 @@ export const ticketActivityEntrySchema = z
     fact('ESCALATION_NOTICE_SENT', {}),
     /** ADR-0035: the notice to the sender of an e-mail ticket discarded as NOT_SUPPORT; never its text nor the address. */
     fact('NOT_SUPPORT_NOTICE_SENT', {}),
-    /** ADR-0058 §5: a customer clock entered its last quarter or reached its target. */
-    fact('SLA_AT_RISK', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),
-    fact('SLA_BREACHED', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),
+    /** ADR-0058 §5: a customer clock entered its last quarter or reached its target. `targetMinutes`: that target in business minutes, `null` when the mark predates it. */
+    fact('SLA_AT_RISK', slaMark),
+    fact('SLA_BREACHED', slaMark),
     /** ADR-0061: a reply that was sent bounced: the message by id and the bounce code, never the address nor the report. */
     fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
   ])
