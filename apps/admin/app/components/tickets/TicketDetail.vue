@@ -28,10 +28,14 @@ import TicketActions from './TicketActions.vue';
 import TicketFields from './TicketFields.vue';
 import TicketHeader from './TicketHeader.vue';
 import TicketMessages from './TicketMessages.vue';
+import ActivityViewSwitch from './ActivityViewSwitch.vue';
+import TicketActivity from './TicketActivity.vue';
+import { readActivityView, storeActivityView } from '../../utils/ticket-activity';
+import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 
 /**
- * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`), the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
+ * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`) and the selector of the «Actividad» area, the activity (ADR-0067: the conversation, the history or both), the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
@@ -110,12 +114,30 @@ const askSplit = (messageId: string): void => {
   confirmingSplit.value = true;
 };
 
+/**
+ * ADR-0067 §1, §9: the «Actividad» area in place of the conversation. The view is each agent's last choice in this browser («Conversación» for whoever never chose); the
+ * history is read again whenever the ticket or one of its escalations changed here (`activityRevision`).
+ */
+const activityView = ref<ActivityView>(readActivityView(props.me.id));
+watch(
+  () => props.me.id,
+  (agentId) => (activityView.value = readActivityView(agentId)),
+);
+const chooseActivityView = (view: ActivityView): void => {
+  activityView.value = view;
+  storeActivityView(props.me.id, view);
+};
+const activityRevision = ref(0);
+
 const store = createTicketDetailStore({
   api: <T>(url: string, options?: { method?: string; body?: unknown }) => api<T>(url, options as never) as Promise<T>,
   cache: useTicketCache(),
   notify: (notice) =>
     pushToast(notice.kind === 'success' ? { kind: 'success', message: t(notice.key, notice.params ?? {}) } : { kind: 'error', message: t(problemMessageKey(notice.code, (key) => te(key))) }),
-  onChanged: () => emit('changed'),
+  onChanged: () => {
+    activityRevision.value += 1;
+    emit('changed');
+  },
   // Read once: the page creates its loader once, for as long as it lives.
   ...(props.workflows === undefined ? {} : { workflows: props.workflows }),
 });
@@ -146,6 +168,7 @@ const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => v
 const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props.me, ticket.value));
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
+  activityRevision.value += 1;
   void store.refresh();
   emit('changed');
 };
@@ -360,6 +383,13 @@ const onTouchEnd = (event: TouchEvent): void => {
           @assign="store.assign"
           @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
         />
+        <template #activity>
+          <ActivityViewSwitch
+            :view="activityView"
+            controls="ticket-activity"
+            @update:view="chooseActivityView"
+          />
+        </template>
       </TicketHeader>
       <p
         v-if="store.state.stale"
@@ -404,21 +434,36 @@ const onTouchEnd = (event: TouchEvent): void => {
         @open-count="(count) => (openEscalations = count)"
       />
       <div class="detail__body">
-        <TicketMessages
+        <TicketActivity
+          id="ticket-activity"
+          data-part="activity"
           :ticket-id="ticket.id"
-          :messages="ticket.messages"
-          :contact-name="ticket.contact.displayName"
+          :view="activityView"
           :lookup="lookup"
-          :can-split="capabilities.split"
-          :splitting="store.state.busy ? splitting : undefined"
-          :now="clock"
-          :me-id="me.id"
-          :can-reply="capabilities.reply"
-          :reply-busy="replyBusy"
-          @split="askSplit"
-          @undo="undoReply"
-          @resend="resendReply"
-        />
+          :contact-id="ticket.contact.contactId"
+          :contact-name="ticket.contact.displayName"
+          :revision="activityRevision"
+        >
+          <template #default="{ facts }">
+            <TicketMessages
+              :ticket-id="ticket.id"
+              :messages="ticket.messages"
+              :contact-name="ticket.contact.displayName"
+              :lookup="lookup"
+              :can-split="capabilities.split"
+              :splitting="store.state.busy ? splitting : undefined"
+              :now="clock"
+              :me-id="me.id"
+              :can-reply="capabilities.reply"
+              :reply-busy="replyBusy"
+              :facts="facts"
+              :contact-id="ticket.contact.contactId"
+              @split="askSplit"
+              @undo="undoReply"
+              @resend="resendReply"
+            />
+          </template>
+        </TicketActivity>
         <div
           v-if="capabilities.note || capabilities.reply || capabilities.replyLocked"
           class="detail__compose"

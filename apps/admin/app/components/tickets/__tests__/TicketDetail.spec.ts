@@ -61,6 +61,7 @@ function installApi(): void {
     if (url.endsWith('/cancel')) return Promise.resolve({ body: 'El texto de la respuesta deshecha' });
     if (url === '/api/me/escalations') return Promise.resolve({ items: [], nextCursor: null });
     if (url.endsWith('/replies')) return Promise.resolve({ messageId: 'm10', sendAt: '2099-01-01T00:00:00.000Z' });
+    if (url.endsWith('/activity')) return Promise.resolve({ items: [{ id: 'e1', type: 'PRIORITY_CHANGED', occurredAt: '2026-10-08T09:30:00.000Z', actor: { type: 'AGENT', id: 'a2' }, from: 'NORMAL', to: 'HIGH' }], nextCursor: null });
     return Promise.resolve(undefined);
   });
   cache = createTicketCache(async (id: string) => (await api(`/api/tickets/${id}`)) as ReturnType<typeof ticket>, 60_000);
@@ -791,6 +792,55 @@ describe('the composers of the open ticket', () => {
     expect(text(reply(wrapper))).toBe('');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(text(note(wrapper))).toBe('');
+    wrapper.unmount();
+  });
+});
+
+describe('the «Actividad» area in place of the conversation (ADR-0067 §1, §9)', () => {
+  const views = (wrapper: ReturnType<typeof mountDetail>) => wrapper.findAll('[role="radio"]');
+  const checked = (wrapper: ReturnType<typeof mountDetail>) => views(wrapper).find((radio) => radio.attributes('aria-checked') === 'true')?.text();
+  beforeEach(() => localStorage.clear());
+
+  it('opens on «Conversación» with the conversation as it was, and reads no history', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('[role="radiogroup"]').attributes('aria-label')).toBe(es.tickets.activity.label);
+    expect(checked(wrapper)).toBe(es.tickets.activity.views.conversation);
+    expect(wrapper.findAll('article')).toHaveLength(3);
+    expect(calls.filter((call) => call.url.endsWith('/activity'))).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('shows the history of the ticket in «Historial» and both in «Todo», and remembers the choice of the agent in this browser', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await views(wrapper)[1]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="history"]').text()).toContain('Bruno Baja cambió la prioridad a Alta');
+    expect(wrapper.findAll('article')).toHaveLength(0);
+    expect(calls.filter((call) => call.url.endsWith('/activity')).map((call) => call.url)).toEqual(['/api/tickets/tk1/activity']);
+
+    await views(wrapper)[2]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('article')).toHaveLength(3);
+    expect(wrapper.get('.thread').text()).toContain('Bruno Baja cambió la prioridad a Alta');
+    wrapper.unmount();
+
+    const again = mountDetail('tk2');
+    await flushPromises();
+    expect(checked(again)).toBe(es.tickets.activity.views.all);
+    again.unmount();
+    const other = mountDetail('tk2', { ...me, id: 'a2' });
+    await flushPromises();
+    expect(checked(other)).toBe(es.tickets.activity.views.conversation);
+    other.unmount();
+  });
+
+  it('keeps the area in the header of the ticket, so nothing new sits between the header and the first message', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('header.head').find('[role="radiogroup"]').exists()).toBe(true);
+    expect(wrapper.get('[role="radio"]').attributes('aria-controls')).toBe(wrapper.get('[data-part="activity"]').attributes('id'));
     wrapper.unmount();
   });
 });
