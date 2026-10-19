@@ -64,14 +64,14 @@ describe('the agents of the platform', () => {
     wrapper.unmount();
   });
 
-  it('offers no change on your own account but linking an identity, and says why', () => {
+  it('offers no change on your own account but linking an identity or inviting to link one, and says why', () => {
     const { wrapper } = make();
     const mine = row(wrapper, 'Ada Admin');
     expect(mine.find('[data-part="grant-role"]').exists()).toBe(false);
     expect(mine.find('[data-part="toggle-platform-admin"]').exists()).toBe(false);
     expect(mine.find('[data-part="deactivate"]').exists()).toBe(false);
     expect(mine.find('[data-part="revoke-role"]').exists()).toBe(false);
-    expect(mine.find('[data-part="invite"]').exists()).toBe(false);
+    expect(mine.find('[data-part="invite"]').exists()).toBe(true);
     expect(mine.find('[data-part="link-identity"]').exists()).toBe(true);
     expect(mine.get('[data-part="self-note"]').text()).toBe(es.platform.agents.selfNote);
     wrapper.unmount();
@@ -663,11 +663,11 @@ describe('inviting an agent to link their account', () => {
     else Object.defineProperty(navigator, 'clipboard', clipboard);
   });
 
-  it('offers it on every other active agent, named after them, and never on your own account nor on a deactivated one', () => {
+  it('offers it on every active agent, your own account included (ADR-0069 §1), named after them, and never on a deactivated one', () => {
     const { wrapper } = make({ props: { inviteProviders: codeFlow } });
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
-    expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(false);
+    expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
     expect(row(wrapper, 'Carlos').find('[data-part="invite"]').exists()).toBe(false);
     wrapper.unmount();
   });

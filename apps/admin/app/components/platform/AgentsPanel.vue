@@ -21,7 +21,9 @@ import InvitationLinkDialog from './InvitationLinkDialog.vue';
 
 /**
  * The agents of the platform and what a platform administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
- * administrator, deactivate, and hand them a one-time link to link the account they sign in with themselves (ADR-0069). Nothing is offered on your own account (the API refuses it too), and a deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
+ * administrator, deactivate, and hand them a one-time link to link the account they sign in with themselves (ADR-0069). On your own account no role is given, changed or removed,
+ * the platform mark is not toggled and it is not deactivated; linking an identity and inviting to link one are offered on it as on any active agent
+ * (ADR-0069 §1). A deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
  * is ever asked for or shown. The API decides every rule and a refusal is said in words where it happened.
  */
 const props = withDefaults(defineProps<{
@@ -414,15 +416,15 @@ async function runConfirmed(): Promise<void> {
               >
                 {{ t('platform.agents.linkIdentity') }}
               </UiButton>
+              <UiButton
+                variant="quiet"
+                data-part="invite"
+                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
+                @click="openInvite(row)"
+              >
+                {{ t('platform.agents.invite') }}
+              </UiButton>
               <template v-if="row.canAdminister">
-                <UiButton
-                  variant="quiet"
-                  data-part="invite"
-                  :aria-label="t('platform.agents.inviteOf', { name: row.name })"
-                  @click="openInvite(row)"
-                >
-                  {{ t('platform.agents.invite') }}
-                </UiButton>
                 <UiButton
                   variant="quiet"
                   data-part="grant-role"
