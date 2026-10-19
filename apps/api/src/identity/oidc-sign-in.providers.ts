@@ -17,6 +17,7 @@ import { jitAgentOf } from './application/provision-agent-just-in-time.js';
 import { ClaimInstallation, claimingAgentOf } from './application/installation-setup.js';
 import type { SetupCodeCheck } from './application/installation-setup.js';
 import type { AgentRepository } from './domain/agent.repository.js';
+import type { AgentInvitationStore } from './application/ports/agent-invitations.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
@@ -32,6 +33,7 @@ import type { AgentSessionRepository } from './domain/agent-session.repository.j
 import {
   AGENT_BY_IDENTITY_QUERY,
   AGENT_IDENTITY_PROVIDER_REPOSITORY,
+  AGENT_INVITATION_STORE,
   AGENT_REPOSITORY,
   AGENT_SESSION_REPOSITORY,
   AGENT_TOKENS,
@@ -102,9 +104,14 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       clock: Clock,
       opener: AgentSessionOpener,
       refresher: ProviderDiscoveryRefresher,
+      invitations: AgentInvitationStore,
+      agents: AgentRepository,
       setupCodes: SetupCodeCheck | undefined,
-    ) => new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled, refresher, setupCodes),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher, SETUP_CODE_CHECK],
+    ) => new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled, refresher, invitations, agents, new NestAppLogger('AgentInvitations'), setupCodes),
+    inject: [
+      AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher, AGENT_INVITATION_STORE, AGENT_REPOSITORY,
+      SETUP_CODE_CHECK,
+    ],
   },
   {
     provide: CompleteOidcSignIn,

@@ -8,6 +8,7 @@ import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-mem
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemorySignInAttemptStore } from '../../../../test/in-memory/in-memory-sign-in-attempt.store.js';
+import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -91,6 +92,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   /** The nonce the last authorization URL asked for: what an honest provider signs. */
   let lastNonce: string | undefined;
   let discovery: FakeProviderDiscovery;
+  let invitations: InMemoryAgentInvitationStore;
+  let logger: FakeAppLogger;
   /** ADR-0052 §4: the setup codes the start accepts, typed form to digest. */
   const setupCodes = { validHashOf: (typed: string, tenantId: TenantId) => Promise.resolve(typed === 'GOOD-CODE' && tenantId === TEST_TENANT_ID ? 'digest(GOOD-CODE)' : undefined) };
 
@@ -100,7 +103,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
     const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
-    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, setupCodes);
+    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, invitations, agents, logger, setupCodes);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock, refresher);
   };
 
@@ -119,6 +122,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     entered = [];
     knownTenants = new Set([TEST_TENANT_ID]);
     discovery = new FakeProviderDiscovery();
+    invitations = new InMemoryAgentInvitationStore();
+    logger = new FakeAppLogger();
     build();
   });
 
@@ -234,7 +239,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       await aProvider();
       const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
       const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
-      const hosted = new StartOidcSignIn(providers, attempts, new CountingSecrets(), sealer, clock, true, refresher);
+      const hosted = new StartOidcSignIn(providers, attempts, new CountingSecrets(), sealer, clock, true, refresher, invitations, agents, logger);
       expectErr(await hosted.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' }), SetupCodeRefusedError);
     });
 
@@ -242,6 +247,57 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       await aProvider();
       await started();
       expect([...attempts.attempts.values()][0]?.setupCodeHash).toBeUndefined();
+    });
+
+    // ADR-0069 §6: a sign-in that starts with an agent invitation; its return links the verified identity to the invited agent (T4).
+    describe('with an agent invitation', () => {
+      /** The link value the person brings; `CountingSecrets` keeps it as `digest(INVITE)`. */
+      const INVITE = 'INVITE';
+      const anInvitation = async (agentId: string, providerId: string): Promise<void> => {
+        expectOk(await invitations.issue({
+          digest: `digest(${INVITE})`, id: 'invitation-1', agentId, providerId, issuedBy: 'admin-1', createdAt: clock.now(), expiresAt: new Date(clock.now().getTime() + 3_600_000),
+        }));
+      };
+      const startWith = (signIn: StartOidcSignIn = start) => signIn.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, invitation: INVITE });
+
+      it('keeps the digest of a valid invitation with the attempt, and leaves the invitation alive (the return burns it)', async () => {
+        const provider = await aProvider();
+        await anInvitation(await anAgent(), provider.id);
+        expectOk(await startWith());
+        expect([...attempts.attempts.values()].map((attempt) => attempt.invitationHash)).toEqual([`digest(${INVITE})`]);
+        expect((await invitations.findValid(`digest(${INVITE})`, clock.now())).isSome()).toBe(true);
+        expect(logger.warnings).toEqual([]);
+      });
+
+      it('takes an invitation where no setup code is accepted (hosted mode)', async () => {
+        const provider = await aProvider();
+        await anInvitation(await anAgent(), provider.id);
+        const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+        const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
+        expectOk(await startWith(new StartOidcSignIn(providers, attempts, new CountingSecrets(), sealer, clock, true, refresher, invitations, agents, logger)));
+        expect([...attempts.attempts.values()][0]?.invitationHash).toBe(`digest(${INVITE})`);
+      });
+
+      it.each<[string, (providerId: string) => Promise<void>, string]>([
+        ['an invitation nobody issued', async () => { await anAgent(); }, 'UNKNOWN_OR_EXPIRED'],
+        ['an expired invitation', async (providerId) => { await anInvitation(await anAgent(), providerId); clock.advance({ seconds: 3600 }); }, 'UNKNOWN_OR_EXPIRED'],
+        ['an invitation for another provider', async () => { await anInvitation(await anAgent(), 'another-provider-id'); }, 'PROVIDER_MISMATCH'],
+        ['an invitation of a deactivated agent', async (providerId) => { await anInvitation(await anAgent('acme-entra', false), providerId); }, 'AGENT_INACTIVE'],
+        ['an invitation of an agent that is gone', async (providerId) => { await anInvitation('agent-that-is-gone', providerId); }, 'AGENT_INACTIVE'],
+      ])('refuses %s with the generic 401, keeping no attempt and logging the outcome, never the value', async (_, arrange, outcome) => {
+        const provider = await aProvider();
+        await arrange(provider.id);
+        expect(expectErr(await startWith(), AuthenticationFailedError).reason).toBe('INVITATION_INVALID');
+        expect(attempts.attempts.size).toBe(0);
+        expect(logger.warnings).toEqual([{ event: 'agent_invitation_refused', fields: { provider: 'acme-entra', outcome } }]);
+        expect(JSON.stringify(logger.lines())).not.toContain(INVITE);
+      });
+
+      it('keeps no invitation with an attempt that started without one', async () => {
+        await aProvider();
+        await started();
+        expect([...attempts.attempts.values()][0]?.invitationHash).toBeUndefined();
+      });
     });
 
     it('does not exist without a signing key (404, as the exchange)', async () => {

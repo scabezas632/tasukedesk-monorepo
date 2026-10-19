@@ -19,6 +19,8 @@ export interface SignInAttemptDoc {
   expiresAt: Date;
   /** ADR-0052 §4: the digest of the setup code the sign-in started with, when it did. */
   setupCodeHash?: string | null;
+  /** ADR-0069 §6: the digest of the agent invitation the sign-in started with, when it did. */
+  invitationHash?: string | null;
 }
 
 export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
@@ -32,6 +34,7 @@ export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
     createdAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
     setupCodeHash: { type: String, required: false },
+    invitationHash: { type: String, required: false },
   },
   { collection: SIGN_IN_ATTEMPTS_COLLECTION, versionKey: false, timestamps: false },
 );

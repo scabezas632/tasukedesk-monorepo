@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '../index.js';
+import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema, startOidcSignInRequestSchema } from '../index.js';
 
 describe('exchangeTokenRequestSchema', () => {
   it('accepts a token and strips undeclared keys', () => {
@@ -90,5 +90,26 @@ describe.each([
 
   it.each([{ tenant: '' }, { tenant: 1 }, { tenant: 'x'.repeat(64) }])('rejects %j: never a value that no organization could have', (extra) => {
     expect(schema.safeParse({ subjectToken: 'a.b.c', ...extra }).success).toBe(false);
+  });
+});
+
+// ADR-0069 §6: a sign-in may start with an agent invitation (a 256-bit base64url value, 43 characters), never together with a setup code.
+describe('startOidcSignInRequestSchema', () => {
+  const start = { provider: 'acme-entra', redirectUri: 'https://acme.desk.example.com/auth/callback' };
+  const INVITATION = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5';
+
+  it('accepts a start with an invitation, or with a setup code', () => {
+    expect(startOidcSignInRequestSchema.parse({ ...start, invitation: INVITATION })).toEqual({ ...start, invitation: INVITATION });
+    expect(startOidcSignInRequestSchema.parse({ ...start, setupCode: 'ABCD-EFGH' })).toEqual({ ...start, setupCode: 'ABCD-EFGH' });
+  });
+
+  it.each(['', 'x'.repeat(42), 'x'.repeat(129)])('rejects an invitation of %s characters', (invitation) => {
+    expect(startOidcSignInRequestSchema.safeParse({ ...start, invitation }).success).toBe(false);
+  });
+
+  it('rejects a setup code and an invitation together, on the invitation field', () => {
+    const parsed = startOidcSignInRequestSchema.safeParse({ ...start, setupCode: 'ABCD-EFGH', invitation: INVITATION });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['invitation']]);
   });
 });

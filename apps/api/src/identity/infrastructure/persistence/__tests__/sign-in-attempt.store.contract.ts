@@ -43,6 +43,12 @@ export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStor
       expect((await world.store.consume('e'.repeat(64), at(1))).unwrap()).toEqual(claim);
     });
 
+    it('gives back the digest of the agent invitation an attempt started with (ADR-0069)', async () => {
+      const invited = { ...attempt('f'.repeat(64)), invitationHash: 'i'.repeat(64) };
+      await world.store.save(invited);
+      expect((await world.store.consume('f'.repeat(64), at(1))).unwrap()).toEqual(invited);
+    });
+
     it('gives nothing for an unknown state, or an attempt that expired', async () => {
       await world.store.save(attempt('b'.repeat(64)));
       expect((await world.store.consume('c'.repeat(64), at(1))).isNone()).toBe(true);

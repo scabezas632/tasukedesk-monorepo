@@ -14,7 +14,7 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER, SETUP_CODE_CONFIG, SETUP_CODE_RATE_LIMITER, SETUP_CODE_SECRETS, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, INVITATION_RATE_LIMITER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER, SETUP_CODE_CONFIG, SETUP_CODE_RATE_LIMITER, SETUP_CODE_SECRETS, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
 import type { SetupCodeSecrets } from '../../src/identity/application/ports/setup-codes.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
@@ -111,6 +111,8 @@ export interface TestAppOptions {
   readonly agentSession?: Partial<AgentSessionConfig>;
   /** The refresh budget of one session. Left out: nobody is limited. */
   readonly sessionRefreshRateLimiter?: RateLimiter;
+  /** ADR-0069 §8: the per-address limit of the sign-in starts that bring an agent invitation. Left out: nobody is limited. */
+  readonly invitationRateLimiter?: RateLimiter;
   /** The hops whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). Left out: none, whatever the process environment holds. */
   readonly trustedProxies?: readonly string[];
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
@@ -186,6 +188,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SETUP_CODE_CONFIG).useValue({ offerAtBoot: options.setupCode !== undefined });
+  builder = builder.overrideProvider(INVITATION_RATE_LIMITER).useValue(options.invitationRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SETUP_CODE_RATE_LIMITER).useValue(options.setupCode?.rateLimiter ?? new UnlimitedRateLimiter());
   if (options.setupCode?.secrets !== undefined) builder = builder.overrideProvider(SETUP_CODE_SECRETS).useValue(options.setupCode.secrets);
   builder = builder.overrideProvider(TENANT_LOOKUP_RATE_LIMITER).useValue(options.tenantLookupRateLimiter ?? new UnlimitedRateLimiter());

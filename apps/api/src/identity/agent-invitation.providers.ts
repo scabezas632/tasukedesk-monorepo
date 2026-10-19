@@ -1,6 +1,7 @@
 import type { Provider } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
+import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -8,18 +9,23 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
 import { IssueAgentInvitation, RevokeAgentInvitation } from './application/agent-invitations.js';
 import type { AgentInvitationStore } from './application/ports/agent-invitations.js';
 import type { SignInSecrets } from './application/ports/oidc-sign-in.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import type { AgentRepository } from './domain/agent.repository.js';
-import { AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_MODEL, AGENT_INVITATION_STORE, AGENT_REPOSITORY, SIGN_IN_SECRETS } from './identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_MODEL, AGENT_INVITATION_STORE, AGENT_REPOSITORY, INVITATION_RATE_LIMITER, SIGN_IN_SECRETS } from './identity.tokens.js';
+import { InvitationAddressGuard } from './infrastructure/http/invitation-address.guard.js';
 import { AgentInvitationSchema } from './infrastructure/persistence/agent-invitation.schema.js';
 import type { AgentInvitationDoc } from './infrastructure/persistence/agent-invitation.schema.js';
 import { MongoAgentInvitationStore } from './infrastructure/persistence/mongo-agent-invitation.store.js';
+
+/** ADR-0069 §8: the same values as the setup code's: ten starts with an invitation per address every 15 minutes. */
+export const INVITATION_RATE_LIMIT = { limit: 10, windowSeconds: 900, maxKeys: 10_000 } as const;
 
 /**
  * The invitations to link an identity to an agent (ADR-0069), kept out of the identity module to keep it readable: the tenant-scoped store (its model in the location of
@@ -52,4 +58,6 @@ export const AGENT_INVITATION_PROVIDERS: readonly Provider[] = [
       new RevokeAgentInvitation(agents, invitations, events, policy, uow, contexts),
     inject: [AGENT_REPOSITORY, AGENT_INVITATION_STORE, EVENT_RECORDER, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
+  { provide: INVITATION_RATE_LIMITER, useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, INVITATION_RATE_LIMIT), inject: [CLOCK] },
+  InvitationAddressGuard,
 ];

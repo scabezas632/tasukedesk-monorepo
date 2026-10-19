@@ -59,6 +59,7 @@ import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
 import { SetupCodeAddressGuard } from './setup-code-address.guard.js';
+import { InvitationAddressGuard } from './invitation-address.guard.js';
 import { TenancyMode } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
@@ -233,10 +234,12 @@ export class AuthController {
    * the BFF sends the browser to the URL this answers. The redirect URI must be one the provider registered, exactly, and in hosted mode also on the organization's own panel subdomain (F82). An unknown organization or provider, a bridge, a disabled
    * provider or another redirect URI are the generic 401. Spends a unit of the address brake and gives none back: starting proves nothing, and each start keeps an attempt for ten
    * minutes. 404 without a signing key (no session could be opened at the end). ADR-0052 §4: `setupCode` (single mode only) makes the return claim an installation without an
-   * administrator; a code that is not valid, and any code in hosted mode, is the generic 401, and the starts that bring one have their own limit per address.
+   * administrator; a code that is not valid, and any code in hosted mode, is the generic 401, and the starts that bring one have their own limit per address. ADR-0069 §6:
+   * `invitation` (both modes, never with `setupCode`: 422) makes the return link the identity to the invited agent; one that is not valid is the generic 401, with its own
+   * limit per address too.
    */
   @Post('oidc/authorizations')
-  @UseGuards(ExchangeAddressGuard, SetupCodeAddressGuard)
+  @UseGuards(ExchangeAddressGuard, SetupCodeAddressGuard, InvitationAddressGuard)
   @Header('Cache-Control', 'no-store')
   @ApiOk(oidcAuthorizationSchema, { status: 201, description: 'Where to send the browser: the provider\'s authorization endpoint with the state, the nonce and the PKCE challenge of a new attempt' })
   @ApiProblems(401, 404, 409, 422, 500)
@@ -255,6 +258,7 @@ export class AuthController {
       redirectUri: body.redirectUri,
       ...(redirectOrigin !== undefined && { redirectOrigin }),
       ...(body.setupCode !== undefined && { setupCode: body.setupCode }),
+      ...(body.invitation !== undefined && { invitation: body.invitation }),
     });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
     const started = orProblem(result);

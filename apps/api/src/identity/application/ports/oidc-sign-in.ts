@@ -25,6 +25,8 @@ export interface SignInAttempt {
   readonly expiresAt: Date;
   /** ADR-0052 §4: the digest of the valid setup code the sign-in started with; the return claims the installation with it. */
   readonly setupCodeHash?: string;
+  /** ADR-0069 §6: the digest of the valid agent invitation the sign-in started with; the return redeems it. */
+  readonly invitationHash?: string;
 }
 
 /**

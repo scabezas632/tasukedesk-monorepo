@@ -72,3 +72,5 @@ export const TICKET_INTERNAL_SENDER_DIRECTORY = Symbol('TicketInternalSenderDire
 /** ADR-0069: the agent invitations (`MongoAgentInvitationStore`, tenant-scoped) and their Mongoose model. */
 export const AGENT_INVITATION_MODEL = Symbol('AgentInvitationModel');
 export const AGENT_INVITATION_STORE = Symbol('AgentInvitationStore');
+/** ADR-0069 §8: the per-address limit of the sign-in starts that bring an agent invitation. */
+export const INVITATION_RATE_LIMITER = Symbol('InvitationRateLimiter');

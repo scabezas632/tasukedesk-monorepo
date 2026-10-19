@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
@@ -6,9 +7,12 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { ProviderKind } from '../domain/agent-identity-provider.js';
+import type { AgentIdentityProvider } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import type { AgentRepository } from '../domain/agent.repository.js';
 import { urlUnder } from '../domain/oidc-settings.js';
 import { AuthenticationFailedError, SetupCodeRefusedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { AgentInvitation, AgentInvitationStore } from './ports/agent-invitations.js';
 import type { SignInAttemptStore, SignInSecrets } from './ports/oidc-sign-in.js';
 import type { ProviderDiscoveryRefresher } from './provider-discovery-refresher.js';
 
@@ -31,6 +35,8 @@ export interface StartOidcSignInCommand {
   readonly redirectOrigin?: string;
   /** ADR-0052 §4: the setup code a person typed to claim an unclaimed installation. Never logged; only its digest is kept with the attempt. */
   readonly setupCode?: string;
+  /** ADR-0069 §6: the link value of an agent invitation. Never logged; only its digest is kept with the attempt. */
+  readonly invitation?: string;
 }
 
 export interface StartedOidcSignIn {
@@ -42,13 +48,17 @@ export interface StartedOidcSignIn {
 export type StartOidcSignInError = AuthenticationFailedError | SetupCodeRefusedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
 
 /** What the context of a sealed PKCE verifier is: the attempt it belongs to (its state digest). */
+/** Why an invitation was refused (ADR-0069 §9): for the log only, the caller gets the generic 401. */
+export type InvitationRefusal = 'UNKNOWN_OR_EXPIRED' | 'PROVIDER_MISMATCH' | 'AGENT_INACTIVE';
+
 export const verifierContextOf = (stateHash: string): string => `sign-in-attempt:${stateHash}:code-verifier`;
 
 /**
  * Starts a sign-in through an OIDC provider of the organization (ADR-0046 §3): the API is the confidential client, the BFF only sends the browser where this answers. A fresh
  * `state`, `nonce` and PKCE verifier (S256, also for a confidential client: RFC 9700) are bound to a single-use attempt kept for `SIGN_IN_ATTEMPT_TTL_SECONDS`; the redirect URI
  * must be one the provider registered, exactly. An unknown, disabled or non-OIDC provider and a redirect URI it did not register get the generic 401 of every failed sign-in
- * (the reason only in the log), so the route tells nobody which organizations or providers exist. Nothing is audited: nobody signed in yet.
+ * (the reason only in the log), so the route tells nobody which organizations or providers exist. ADR-0069 §6: an agent invitation, in either mode, is
+ * checked here and its digest kept with the attempt; one that is not valid is that same 401. Nothing is audited: nobody signed in yet.
  */
 export class StartOidcSignIn {
   constructor(
@@ -61,6 +71,10 @@ export class StartOidcSignIn {
     private readonly sessionsEnabled: boolean,
     /** F41: the provider's discovery metadata is read again first when it is a day old. */
     private readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshIfStale'>,
+    /** ADR-0069 §6: the agent invitations of the organization and their agents, read in both modes. */
+    private readonly invitations: Pick<AgentInvitationStore, 'findValid'>,
+    private readonly agents: Pick<AgentRepository, 'findById'>,
+    private readonly logger: AppLogger,
     /** ADR-0052 §4: the setup codes of unclaimed installations. Left out (hosted mode), a sign-in that brings a code is refused. */
     private readonly setupCodes?: { validHashOf(typed: string, tenantId: TenantId): Promise<string | undefined> },
   ) {}
@@ -79,6 +93,12 @@ export class StartOidcSignIn {
     if (command.redirectOrigin !== undefined && new URL(redirectUri).origin !== command.redirectOrigin) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     const setupCodeHash = command.setupCode === undefined ? undefined : await this.setupCodes?.validHashOf(command.setupCode, command.tenantId);
     if (command.setupCode !== undefined && setupCodeHash === undefined) return Err(new SetupCodeRefusedError());
+    let invitationHash: string | undefined;
+    if (command.invitation !== undefined) {
+      const checked = await this.validInvitationHashOf(command.invitation, provider);
+      if (checked.isErr()) return checked;
+      invitationHash = checked.unwrap();
+    }
     const [state, nonce, verifier] = [this.secrets.random(), this.secrets.random(), this.secrets.random()];
     const stateHash = this.secrets.digestOf(state);
     const sealed = await this.sealer.seal(verifier, verifierContextOf(stateHash));
@@ -86,7 +106,7 @@ export class StartOidcSignIn {
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000);
     // F47: an attempt that was not kept could never be completed: no authorization URL then.
-    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }) });
+    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }), ...(invitationHash === undefined ? {} : { invitationHash }) });
     if (saved.isErr()) return saved;
     const url = new URL(settings.authorizationEndpoint);
     const params: Record<string, string> = {
@@ -103,5 +123,25 @@ export class StartOidcSignIn {
     if (settings.kind === ProviderKind.GOOGLE_WORKSPACE) params['hd'] = settings.allowedDomains.length === 1 ? (settings.allowedDomains[0] ?? '*') : '*';
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
     return Ok({ authorizationUrl: url.href, expiresAt });
+  }
+
+  /**
+   * ADR-0069 §6: the digest of an invitation that is live, bound to this provider and of an agent still active. Not burned here: the return redeems it. A refusal is the
+   * generic 401, its outcome logged with the provider's slug only, never the value, its digest or the agent.
+   */
+  private async validInvitationHashOf(value: string, provider: AgentIdentityProvider): Promise<Result<string, AuthenticationFailedError>> {
+    const digest = this.secrets.digestOf(value);
+    const found = await this.invitations.findValid(digest, this.clock.now());
+    const refusal = await this.refusalOf(found.isSome() ? found.unwrap() : undefined, provider);
+    if (refusal === undefined) return Ok(digest);
+    this.logger.warn('agent_invitation_refused', { provider: provider.slug, outcome: refusal });
+    return Err(new AuthenticationFailedError('INVITATION_INVALID', provider.slug));
+  }
+
+  private async refusalOf(invitation: AgentInvitation | undefined, provider: AgentIdentityProvider): Promise<InvitationRefusal | undefined> {
+    if (invitation === undefined) return 'UNKNOWN_OR_EXPIRED';
+    if (invitation.providerId !== provider.id) return 'PROVIDER_MISMATCH';
+    const agent = await this.agents.findById(invitation.agentId);
+    return agent.isSome() && agent.unwrap().toSnapshot().active ? undefined : 'AGENT_INACTIVE';
   }
 }

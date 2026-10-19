@@ -146,7 +146,9 @@ export type AuthenticationFailureReason =
   | 'SETUP_CODE_INVALID'
   // ADR-0052 §4: the return of a sign-in that started with a setup code could not claim the installation (already claimed, code burned meanwhile, identity of a
   // deactivated agent, a concurrent claim won).
-  | 'SETUP_CLAIM_REFUSED';
+  | 'SETUP_CLAIM_REFUSED'
+  // ADR-0069 §6: an agent invitation the sign-in started with is unknown, expired, of another provider or of an agent no longer active (the outcome is the use case's log).
+  | 'INVITATION_INVALID';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the

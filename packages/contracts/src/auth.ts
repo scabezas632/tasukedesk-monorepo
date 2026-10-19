@@ -79,7 +79,13 @@ export const startOidcSignInRequestSchema = z
      * administrator of the organization. A code that is not valid is the generic 401.
      */
     setupCode: z.string().min(1).max(128).optional(),
+    /**
+     * ADR-0069 §6: the link value of an agent invitation (256 random bits, base64url). The return of this sign-in links the verified identity to the invited agent. An
+     * invitation that is not valid is the generic 401. Never together with `setupCode` (422).
+     */
+    invitation: z.string().min(43).max(128).optional(),
   })
+  .refine((start) => start.setupCode === undefined || start.invitation === undefined, { path: ['invitation'], error: 'validation.not_allowed' })
   .meta({ id: 'StartOidcSignInRequest' });
 export type StartOidcSignInRequest = z.infer<typeof startOidcSignInRequestSchema>;
 
