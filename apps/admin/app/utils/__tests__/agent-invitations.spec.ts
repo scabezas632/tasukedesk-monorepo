@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { invitationProviders, issueAgentInvitation } from '../agent-invitations';
+import type { IdentityProvider } from '@tasuke/sdk';
+import { invitationProvidersOf, issueAgentInvitation } from '../agent-invitations';
 
 const LINK = 'https://desk.example.com/invitation?provider=google#Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
 
@@ -22,13 +23,14 @@ describe('issuing an agent invitation through the BFF (ADR-0069)', () => {
 });
 
 describe('the providers an invitation can be bound to', () => {
-  it('are the ones of the code flow, never a bridge', () => {
-    const providers = [
-      { name: 'dev-idp', label: 'Development', kind: 'BRIDGE' },
-      { name: 'google', label: 'Google', kind: 'GOOGLE' },
-      { name: 'workspace', label: 'Workspace', kind: 'GOOGLE_WORKSPACE' },
-      { name: 'entra', label: 'Entra ID', kind: 'OIDC' },
-    ];
-    expect(invitationProviders(providers).map((provider) => provider.name)).toEqual(['google', 'workspace', 'entra']);
+  const provider = (slug: string, kind: string, enabled = true) => ({ slug, displayName: slug.toUpperCase(), kind, enabled }) as IdentityProvider;
+
+  it('are the enabled providers of the organization of the code flow, by slug and display name, never a bridge or a disabled one', () => {
+    const items = [provider('backoffice', 'BRIDGE'), provider('google', 'GOOGLE'), provider('workspace', 'GOOGLE_WORKSPACE'), provider('entra', 'OIDC'), provider('old', 'OIDC', false)];
+    expect(invitationProvidersOf(items)).toEqual([
+      { name: 'google', label: 'GOOGLE' },
+      { name: 'workspace', label: 'WORKSPACE' },
+      { name: 'entra', label: 'ENTRA' },
+    ]);
   });
 });

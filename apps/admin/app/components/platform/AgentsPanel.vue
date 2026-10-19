@@ -4,8 +4,7 @@ import type { Agent } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { ConfigAction } from '../../utils/config-actions';
-import { invitationProviders } from '../../utils/agent-invitations';
-import type { IssuedInvitation, SignInProvider } from '../../utils/agent-invitations';
+import type { InvitationProvider, IssuedInvitation } from '../../utils/agent-invitations';
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
 import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts } from '../../utils/platform-admin';
@@ -28,7 +27,7 @@ import InvitationLinkDialog from './InvitationLinkDialog.vue';
 const props = withDefaults(defineProps<{
   agents: readonly Agent[];
   products: readonly ProductChoice[];
-  providers: readonly SignInProvider[];
+  providers: ReadonlyArray<{ readonly name: string; readonly label: string }>;
   meId: string | undefined;
   submit: SubmitAction;
   filter: string;
@@ -42,8 +41,12 @@ const props = withDefaults(defineProps<{
   providersError?: string;
   /** Issues an invitation (ADR-0069 §10); the link it answers is shown once and kept nowhere. */
   issueInvitation: (agentId: string, provider: string) => Promise<IssuedInvitation>;
-}>(), { loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined });
-const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': []; invited: [] }>();
+  /** The organization's providers an invitation can be bound to (`invitationProvidersOf`), and whether they are being read, were read, or could not be read. */
+  inviteProviders?: readonly InvitationProvider[];
+  inviteProvidersStatus?: 'ready' | 'loading' | 'error';
+  inviteProvidersError?: string;
+}>(), { loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined, inviteProviders: () => [], inviteProvidersStatus: 'ready', inviteProvidersError: undefined });
+const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': []; 'retry-invite-providers': []; invited: [] }>();
 const { t, te, locale } = useI18n();
 
 const rows = computed(() => agentRows(props.agents, props.products, props.meId));
@@ -153,7 +156,7 @@ const inviteBusy = ref(false);
 const inviteFailure = ref<string>();
 const inviteProvider = ref('');
 const inviteProviderError = ref<string>();
-const inviteOptions = computed(() => invitationProviders(props.providers).map((provider) => ({ value: provider.name, label: provider.label })));
+const inviteOptions = computed(() => props.inviteProviders.map((provider) => ({ value: provider.name, label: provider.label })));
 const invitationLink = ref<{ readonly name: string; readonly link: string; readonly expiresAt: string }>();
 function openInvite(row: AgentRow): void {
   inviting.value = row;
@@ -664,7 +667,7 @@ async function runConfirmed(): Promise<void> {
       :submit-label="t('platform.agents.inviteSubmit')"
       :busy="inviteBusy"
       :error="inviteFailure"
-      :disabled="providersStatus !== 'ready' || inviteOptions.length === 0"
+      :disabled="inviteProvidersStatus !== 'ready' || inviteOptions.length === 0"
       @submit="invite"
       @close="inviting = undefined"
     >
@@ -672,20 +675,23 @@ async function runConfirmed(): Promise<void> {
         {{ t('platform.agents.inviteHint') }}
       </p>
       <p
-        v-if="providersStatus === 'loading'"
+        v-if="inviteProvidersStatus === 'loading'"
         class="cfg-muted"
+        data-part="invite-providers-loading"
       >
         {{ t('platform.agents.providersLoading') }}
       </p>
       <div
-        v-else-if="providersStatus === 'error'"
+        v-else-if="inviteProvidersStatus === 'error'"
         class="providers-error"
         role="alert"
+        data-part="invite-providers-error"
       >
-        <p>{{ t(problemMessageKey(providersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
+        <p>{{ t(problemMessageKey(inviteProvidersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
         <UiButton
           variant="secondary"
-          @click="emit('retry-providers')"
+          data-part="retry-invite-providers"
+          @click="emit('retry-invite-providers')"
         >
           {{ t('common.retry') }}
         </UiButton>

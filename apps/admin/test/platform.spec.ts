@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
-import { agent } from './support/ports';
+import { agent, oidcProvider } from './support/ports';
 import { signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -177,6 +177,91 @@ test.describe('the administration of the platform', () => {
       await signIn(signedIn, { subject, email: `${subject}@example.test` });
       await expect(signedIn.getByTestId('agent-name')).toHaveText(name);
       await context.close();
+    });
+  });
+
+  test('a platform administrator invites an agent to link their account: the link is shown once, signs them in and links them, and a revoked one stops working (ADR-0069) @critical', async ({ page, context, browser }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const admin = await platformAdminClient();
+    const name = `Dora ${tag()}`;
+    const person = { subject: `invited-${tag()}`, email: `dora-${tag()}@elsewhere.example.test` }; // a domain without JIT: only the invitation admits them
+    const { id } = await admin.agentsRegister({ displayName: name });
+    const holder = { name: `Ezra ${tag()}`, subject: `holder-${tag()}` };
+    const { id: holderId } = await admin.agentsRegister({ displayName: holder.name });
+    await admin.agentsLinkIdentity(holderId, { provider: oidcProvider.name, subject: holder.subject });
+    await signIn(page, agent);
+    await platformLink(page, 'agents').click();
+    await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
+    const row = await agentRowOnAnyPage(page, name);
+
+    /** Issues an invitation for the agent through the panel and answers the link its dialog showed, once. */
+    async function invite(): Promise<string> {
+      await row.getByRole('button', { name: message('platform.agents.inviteOf', { name }) }).click();
+      await dialog(page).getByLabel(message('platform.agents.providerLabel')).selectOption({ label: oidcProvider.label });
+      await dialog(page).getByRole('button', { name: message('platform.agents.inviteSubmit') }).click();
+      const shown = page.getByRole('dialog', { name: message('platform.agents.invitationLink.title', { name }) });
+      const link = await shown.getByRole('textbox', { name: message('platform.agents.invitationLink.label', { name }) }).inputValue();
+      await shown.getByRole('button', { name: message('platform.agents.invitationLink.copy') }).click();
+      await expect(shown.getByRole('status')).toHaveText(message('platform.agents.invitationLink.copied'));
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+      await shown.getByRole('button', { name: message('platform.agents.invitationLink.done') }).click();
+      await expect(shown).toBeHidden();
+      return link;
+    }
+
+    /** Opens the link in a browser of its own and signs in at the development provider as this person. */
+    async function redeem(link: string, as: { subject: string; email: string }): Promise<Page> {
+      const invited = await (await browser.newContext()).newPage();
+      await invited.goto(link);
+      await expect(invited.getByRole('heading', { name: 'Development identity provider' })).toBeVisible();
+      await invited.getByLabel('Subject').fill(as.subject);
+      await invited.getByLabel('Email').fill(as.email);
+      await invited.getByRole('button', { name: 'Sign in' }).click();
+      return invited;
+    }
+
+    let link = '';
+    await test.step('issues the link once, with the value in its fragment, and the row shows the pending invitation', async () => {
+      link = await invite();
+      const url = new URL(link);
+      expect([url.pathname, url.searchParams.get('provider')]).toEqual(['/invitation', oidcProvider.name]);
+      expect(url.hash.length).toBeGreaterThan(43);
+      await expect(row.locator('[data-part="invitation"]')).toContainText(message('platform.agents.invitationPending'));
+      expect(await page.content()).not.toContain(url.hash.slice(1));
+    });
+
+    await test.step('an account that is already another agent\'s is refused with its own reason, and the invitation stays alive', async () => {
+      const refused = await redeem(link, { subject: holder.subject, email: `ezra-${tag()}@elsewhere.example.test` });
+      await expect(refused).toHaveURL(/\/login\?error=IDENTITY_LINKED_TO_ANOTHER_AGENT$/);
+      await expect(refused.getByTestId('login-error')).toHaveText(message('errors.IDENTITY_LINKED_TO_ANOTHER_AGENT'));
+      await refused.context().close();
+      expect((await admin.agentsGet(id)).invitation).not.toBeNull();
+    });
+
+    await test.step('the person opens the link, signs in and lands in the panel as the agent, whose identity is now linked', async () => {
+      const invited = await redeem(link, person);
+      await expect(invited).toHaveURL('/inbox');
+      await expect(invited.getByTestId('agent-name')).toHaveText(name);
+      await invited.context().close();
+      const linked = await admin.agentsGet(id);
+      expect(linked.identities).toEqual([{ provider: oidcProvider.name }]);
+      expect(linked.invitation).toBeNull();
+      await page.reload();
+      await expect((await agentRowOnAnyPage(page, name)).locator('[data-part="invitation"]')).toHaveCount(0);
+    });
+
+    await test.step('revokes a new invitation after asking, and its link then says it is not valid', async () => {
+      const revoked = await invite();
+      await row.getByRole('button', { name: message('platform.agents.revokeInvitationOf', { name }) }).click();
+      await expect(dialog(page)).toContainText(message('platform.agents.revokeInvitationText'));
+      await dialog(page).getByRole('button', { name: message('platform.agents.revokeInvitationSubmit') }).click();
+      await expect(toast(page, 'platform.toast.invitationRevoked')).toBeVisible();
+      await expect(row.locator('[data-part="invitation"]')).toHaveCount(0);
+      const stale = await (await browser.newContext()).newPage();
+      await stale.goto(revoked);
+      await expect(stale.getByTestId('invitation-error')).toHaveText(message('errors.INVITATION_INVALID'));
+      expect(new URL(stale.url()).hash).toBe('');
+      await stale.context().close();
     });
   });
 

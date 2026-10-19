@@ -1,18 +1,22 @@
+import type { IdentityProvider } from '@tasuke/sdk';
 import { problemCode } from './problem';
 
 export type IssuedInvitation = { readonly ok: true; readonly link: string; readonly expiresAt: string } | { readonly ok: false; readonly code: string };
 
-/** A sign-in provider as the panel lists it. `kind` names how its sign-in runs; an entry without one is a bridge, as in `NUXT_AGENT_PROVIDERS`. */
-export interface SignInProvider {
+/** A provider the invite dialog offers: its slug and the name the organization gave it. */
+export interface InvitationProvider {
   readonly name: string;
   readonly label: string;
-  readonly kind?: string;
 }
 
 const CODE_FLOW_KINDS: ReadonlySet<string> = new Set(['OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE']);
 
-/** ADR-0069 §2: an invitation is bound to a provider of the code flow; a bridge has no code flow to carry it, so it is never offered. */
-export const invitationProviders = <T extends SignInProvider>(providers: readonly T[]): T[] => providers.filter((provider) => provider.kind !== undefined && CODE_FLOW_KINDS.has(provider.kind));
+/**
+ * ADR-0069 §2: an invitation is bound to a usable provider of the code flow of the organization, the ones the API accepts: read from the organization's own list
+ * (`/api/identity-providers`, its administrator's), enabled and of a code-flow kind. A bridge has no code flow to carry it, so it is never offered.
+ */
+export const invitationProvidersOf = (items: readonly Pick<IdentityProvider, 'slug' | 'displayName' | 'kind' | 'enabled'>[]): InvitationProvider[] =>
+  items.filter((item) => item.enabled && CODE_FLOW_KINDS.has(item.kind)).map((item) => ({ name: item.slug, label: item.displayName }));
 
 /**
  * Issues an invitation through the BFF (ADR-0069 §10). The answer holds the link with the value in its fragment, which exists in readable form only now: it goes straight to whoever

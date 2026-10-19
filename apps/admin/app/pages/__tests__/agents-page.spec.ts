@@ -14,7 +14,13 @@ let api: ReturnType<typeof vi.fn>;
 let list: { loadMore: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
-  api = vi.fn(() => Promise.resolve({ link: 'https://desk.example.com/invitation?provider=google#v', expiresAt: '2026-10-22T12:00:00.000Z' }));
+  api = vi.fn((url: string) =>
+    Promise.resolve(
+      url === '/api/identity-providers'
+        ? { items: [{ slug: 'google', displayName: 'Google', kind: 'GOOGLE', enabled: true }, { slug: 'backoffice', displayName: 'Backoffice', kind: 'BRIDGE', enabled: true }] }
+        : { link: 'https://desk.example.com/invitation?provider=google#v', expiresAt: '2026-10-22T12:00:00.000Z' },
+    ),
+  );
   providers = { data: ref(undefined), error: ref(undefined), status: ref('pending'), refresh: vi.fn(() => Promise.resolve()) };
   list = reactive({ state: { items: [{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null }], nextCursor: null, loadingMore: false, stale: false }, loadMore: vi.fn(), reload: vi.fn() });
   Object.assign(globalThis, {
@@ -31,7 +37,16 @@ beforeEach(() => {
       loadMoreError: ref(undefined),
       stale: ref(false),
     }),
-    useAsyncData: () => providers,
+    useAsyncData: (key: string, handler: () => Promise<unknown>) => {
+      if (key === 'platform-providers') return providers;
+      const data = ref<unknown>(undefined);
+      const status = ref('pending');
+      void handler().then((value) => {
+        data.value = value;
+        status.value = 'success';
+      });
+      return { data, error: ref(undefined), status, refresh: vi.fn() };
+    },
   });
 });
 afterEach(() => {
@@ -80,12 +95,13 @@ describe('the sign-in providers of the agents page', () => {
 });
 
 describe('inviting an agent from the agents page (ADR-0069 §10)', () => {
-  it('issues the invitation through the BFF, shows its link once and reads the agents again', async () => {
-    providers.status.value = 'success';
-    providers.data.value = [{ name: 'google', label: 'Google', kind: 'GOOGLE' }];
+  it('offers the providers of the code flow the organization configured, issues the invitation through the BFF, shows its link once and reads the agents again', async () => {
     const wrapper = mount(AgentsPage, { attachTo: document.body });
+    await flushPromises();
     await wrapper.get('[data-part="invite"]').trigger('click');
     const dialog = wrapper.findAll('dialog').find((d) => d.text().includes('Invitar a Barbara a vincular su cuenta'))!;
+    expect(api).toHaveBeenCalledWith('/api/identity-providers');
+    expect(dialog.findAll('[data-part="invite-provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Google']);
     await dialog.get('[data-part="invite-provider"] select').setValue('google');
     await dialog.get('form').trigger('submit');
     await flushPromises();

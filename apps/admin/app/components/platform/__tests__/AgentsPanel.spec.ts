@@ -642,22 +642,22 @@ describe('reactivating an agent', () => {
 
 // ADR-0069 §10: the administrator hands the agent a one-time link to link the account they sign in with.
 describe('inviting an agent to link their account', () => {
+  // What the page hands over: the organization's usable providers of the code flow (`invitationProvidersOf`).
   const codeFlow = [
-    { name: 'dev-idp', label: 'Development', kind: 'BRIDGE' },
-    { name: 'google', label: 'Google', kind: 'GOOGLE' },
-    { name: 'entra', label: 'Entra ID', kind: 'OIDC' },
+    { name: 'google', label: 'Google' },
+    { name: 'entra', label: 'Entra ID' },
   ];
   const LINK = 'https://desk.example.com/invitation?provider=google#Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
   const issued: IssuedInvitation = { ok: true, link: LINK, expiresAt: '2026-10-22T12:00:00.000Z' };
   const inviteDialog = (wrapper: W) => dialogOf(wrapper, 'Invitar a Barbara a vincular su cuenta');
   async function openInvite(issueInvitation = vi.fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>(() => Promise.resolve(issued)), extra: Record<string, unknown> = {}) {
-    const made = make({ props: { providers: codeFlow, issueInvitation, ...extra } });
+    const made = make({ props: { inviteProviders: codeFlow, issueInvitation, ...extra } });
     await row(made.wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
     return { ...made, issueInvitation };
   }
 
   it('offers it on every active agent, named after them, and never on a deactivated one', () => {
-    const { wrapper } = make({ props: { providers: codeFlow } });
+    const { wrapper } = make({ props: { inviteProviders: codeFlow } });
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
     expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
@@ -668,6 +668,24 @@ describe('inviting an agent to link their account', () => {
   it('offers only the providers of the code flow, never a bridge', async () => {
     const { wrapper } = await openInvite();
     expect(inviteDialog(wrapper).findAll('[data-part="invite-provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Google', 'Entra ID']);
+    wrapper.unmount();
+  });
+
+  it('says the providers are loading, or why they could not be read and reads them again on retry, never "none"', async () => {
+    const loading = await openInvite(undefined, { inviteProviders: [], inviteProvidersStatus: 'loading' });
+    expect(inviteDialog(loading.wrapper).get('[data-part="invite-providers-loading"]').text()).toBe(es.platform.agents.providersLoading);
+    expect(inviteDialog(loading.wrapper).find('[data-part="no-invite-providers"]').exists()).toBe(false);
+    loading.wrapper.unmount();
+    const failed = await openInvite(undefined, { inviteProviders: [], inviteProvidersStatus: 'error', inviteProvidersError: 'API_UNREACHABLE' });
+    expect(inviteDialog(failed.wrapper).get('[data-part="invite-providers-error"]').text()).toContain(es.errors.API_UNREACHABLE);
+    await inviteDialog(failed.wrapper).get('[data-part="retry-invite-providers"]').trigger('click');
+    expect(failed.wrapper.emitted('retry-invite-providers')).toHaveLength(1);
+    failed.wrapper.unmount();
+  });
+
+  it('says when the organization has no provider an invitation can use', async () => {
+    const { wrapper } = await openInvite(undefined, { inviteProviders: [] });
+    expect(inviteDialog(wrapper).get('[data-part="no-invite-providers"]').text()).toBe(es.platform.agents.noInviteProviders);
     wrapper.unmount();
   });
 
@@ -738,7 +756,7 @@ describe('inviting an agent to link their account', () => {
 
   it('shows a live invitation on the row with its expiry, and revokes it after asking', async () => {
     const list = [agent({ id: 'a2', displayName: 'Barbara', invitation: { expiresAt: '2026-10-22T12:00:00.000Z' } })];
-    const { wrapper, submit } = make({ list, props: { providers: codeFlow } });
+    const { wrapper, submit } = make({ list, props: { inviteProviders: codeFlow } });
     const chip = row(wrapper, 'Barbara').get('[data-part="invitation"]');
     expect(chip.text()).toContain(es.platform.agents.invitationPending);
     expect(chip.text()).toContain('2026');
