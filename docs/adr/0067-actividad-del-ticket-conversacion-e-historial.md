@@ -51,7 +51,7 @@ Cada hecho es **una línea**: quién, qué y cuándo («Samuel vinculó el ticke
 | Prioridad, asunto, empresa | valor anterior → nuevo |
 | Descartado / restaurado | motivo del descarte; estado al restaurar |
 | Dividido | enlace al ticket nuevo (en el original) o al de origen (en el nuevo) |
-| Sale de triage | producto y tema asignados |
+| Sale de triage | producto, equipo y estado asignados |
 | Derivado, redirigido | equipo (y anterior → nuevo al redirigir), enlace a la derivación |
 | Tomada, información pedida/respondida, resuelta, devuelta | equipo, agente, enlace a la derivación |
 | Vinculado / desvinculado | equipo actual, enlace a la derivación |
@@ -131,9 +131,11 @@ Detalles de la implementación que precisan lo decidido arriba.
   con el `type` del contrato en mayúsculas.
 - **Vista elegida** (§1, §9): se guarda por agente en este navegador, con la clave
   `tasuke.ticket.activity-view.<agentId>`; dos agentes que comparten navegador conservan cada uno la suya.
-- **Detalle** (§2), lo que falta respecto de la tabla: la salida de triage muestra el equipo y el estado, no el nombre
-  del producto; el SLA en riesgo o vencido muestra el reloj pero no la meta, porque el evento no la lleva; el rebote no
-  enlaza al mensaje que rebotó.
+- **Detalle** (§2): la salida de triage nombra el producto entre los productos del agente («—» si no es uno de ellos).
+  El SLA en riesgo o vencido muestra la meta del reloj vigente cuando se emitió el aviso, en horas y minutos hábiles:
+  los eventos `ticketing.sla-at-risk` y `ticketing.sla-breached` la llevan como `targetMinutes`, y un aviso emitido
+  antes de que la llevaran no la muestra. Lo que falta respecto de la tabla: el rebote no enlaza al mensaje que
+  rebotó.
 - **Hechos de una derivación** (§4): siguen `EscalationPolicy.canRead` sobre el tramo actual de la derivación. Un
   equipo del que la derivación fue redirigida deja de ver los hechos de esa derivación.
 - **Página** (§7): el campo es `items`, con `nextCursor`.
