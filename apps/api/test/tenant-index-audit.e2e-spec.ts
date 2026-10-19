@@ -59,6 +59,8 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
   { collection: 'mailbox_connection_attempts', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a mailbox connection attempt once it expired (ADR-0048 §2).' },
   { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
+  { collection: 'agent_invitations', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random link value, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0069 §3).' },
+  { collection: 'agent_invitations', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes an agent invitation once it expired (ADR-0069 §3).' },
   { collection: 'agent_notifications', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a personal notice 90 days after it was made (SP-17).' },
   { collection: 'slack_inbox', key: '{"receivedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets the key of a Slack envelope a day after it arrived (ADR-0054 §1).' },
   { collection: 'slack_note_echoes', key: '{"rememberedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a note written from Slack a day later (SP-19).' },

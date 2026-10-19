@@ -63,6 +63,12 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     expectOk(check(agent('admin', true), 'LINK_IDENTITY', 'admin'));
   });
 
+  // ADR-0069 §1: inviting is linking deferred, so it follows LINK_IDENTITY: tenant admins only, and an invitation to oneself adds no privilege.
+  it('administers invitations as it administers a link, also on oneself', () => {
+    expect(ADMINISTRATION_ACTIONS).toContain('INVITE_IDENTITY');
+    expectOk(check(agent('admin', true), 'INVITE_IDENTITY', 'admin'));
+  });
+
   it('reports a missing platform admin mark before the self check, so a non-admin learns nothing about targets', () => {
     expectErr(check(agent('a', false), 'SET_TENANT_ADMIN', 'a'), InsufficientRoleError);
   });

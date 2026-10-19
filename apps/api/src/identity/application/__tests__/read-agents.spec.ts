@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAgentReader } from '../../../../test/in-memory/in-memory-agent.reader.js';
+import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { encodeIdCursor } from '../../../shared/application/page-query.js';
@@ -25,12 +26,16 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
   let list: ListAgents;
   let get: GetAgent;
   let ctx: ReturnType<DefaultDomainContextFactory['create']>;
+  let invitations: InMemoryAgentInvitationStore;
+  let clock: FakeClock;
 
   beforeEach(() => {
     repository = new InMemoryAgentRepository();
     reader = new InMemoryAgentReader(repository);
-    list = new ListAgents(reader, new AgentAdministrationPolicy());
-    get = new GetAgent(reader, new AgentAdministrationPolicy());
+    invitations = new InMemoryAgentInvitationStore();
+    clock = new FakeClock();
+    list = new ListAgents(reader, new AgentAdministrationPolicy(), invitations, clock);
+    get = new GetAgent(reader, new AgentAdministrationPolicy(), invitations, clock);
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, productId?: string): Promise<string> => {
@@ -155,11 +160,39 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     });
   });
 
+  // ADR-0069 §11: the agent read says whether a live invitation waits and when it expires, never its value or digest.
+  describe('the live invitation of an agent', () => {
+    const invite = async (agentId: string, expiresAt: Date): Promise<void> => {
+      expectOk(await invitations.issue({ digest: `digest-of-${agentId}`, id: `invitation-of-${agentId}`, agentId, providerId: 'p', issuedBy: admin.type === 'AGENT' ? admin.agentId : '', createdAt: clock.now(), expiresAt }));
+    };
+
+    it('is read with each agent, and only while it is live', async () => {
+      const [ada, grace, bob] = [await seed('Ada', PRODUCT), await seed('Grace', PRODUCT), await seed('Bob', PRODUCT)];
+      const later = new Date(clock.now().getTime() + 3_600_000);
+      await invite(ada, later);
+      await invite(grace, new Date(clock.now().getTime() + 1000));
+      clock.advance({ seconds: 1 });
+      const page = expectOk(await list.execute({ actor: admin }));
+      expect(Object.fromEntries(page.items.map((row) => [row.id, row.invitation]))).toEqual({ [ada]: { expiresAt: later }, [grace]: null, [bob]: null });
+      expect(expectOk(await get.execute({ actor: admin, agentId: ada })).invitation).toEqual({ expiresAt: later });
+      expect(expectOk(await get.execute({ actor: admin, agentId: bob })).invitation).toBeNull();
+      expect(JSON.stringify(page)).not.toMatch(/digest-of|invitation-of/);
+    });
+
+    it('asks the store once per page, for the agents of that page', async () => {
+      const [ada, grace] = [await seed('Ada', PRODUCT), await seed('Grace', PRODUCT)];
+      const asked = vi.spyOn(invitations, 'expiriesOf');
+      expectOk(await list.execute({ actor: admin }));
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect([...(asked.mock.calls[0]?.[0] ?? [])].sort()).toEqual([ada, grace].sort());
+    });
+  });
+
   describe('GetAgent', () => {
     it('answers the agent, found by any spelling of its id', async () => {
       const id = await seed('Ada', PRODUCT);
       const row = expectOk(await get.execute({ actor: admin, agentId: id.toUpperCase() }));
-      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], identities: [{ provider: 'google' }] });
+      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], identities: [{ provider: 'google' }], invitation: null });
     });
 
     it.each([['an agent that does not exist', '00000000-0000-7000-8000-0000000000ff'], ['text that is not an id', 'ada@example.test']])('does not find %s, and does not repeat what was typed', async (_, typed) => {

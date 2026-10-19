@@ -20,6 +20,8 @@ export const agentSchema = z
     platformAdmin: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     identities: z.array(z.object({ provider: z.string() })),
+    /** ADR-0069 §11: when the agent's live invitation expires, `null` when none waits. Never the link value. */
+    invitation: z.object({ expiresAt: instant }).nullable(),
   })
   .meta({ id: 'Agent' });
 export type Agent = z.infer<typeof agentSchema>;
@@ -83,6 +85,19 @@ export type GrantProductRoleRequest = z.infer<typeof grantProductRoleRequestSche
  */
 export const linkIdentityRequestSchema = z.strictObject({ provider: z.string().min(1).max(32), subject: z.string().min(1).max(MAX_TEXT) }).meta({ id: 'LinkIdentityRequest' });
 export type LinkIdentityRequest = z.infer<typeof linkIdentityRequestSchema>;
+
+/**
+ * `POST /v1/agents/:id/invitations` (ADR-0069): the code-flow provider the invitation is bound to, by its name (slug), as a link names it. STRICT: nothing else rides along.
+ */
+export const issueAgentInvitationRequestSchema = z.strictObject({ provider: z.string().min(1).max(32) }).meta({ id: 'IssueAgentInvitationRequest' });
+export type IssueAgentInvitationRequest = z.infer<typeof issueAgentInvitationRequestSchema>;
+
+/**
+ * The answer of the issue, the ONLY time the link value leaves Tasuke (ADR-0069 §3): the client builds `<panel origin>/invitation#<invitation>` and shows it once. Only its
+ * SHA-256 is kept, so it cannot be read again: a lost link is replaced by issuing another.
+ */
+export const agentInvitationIssuedSchema = z.object({ invitation: z.string(), expiresAt: instant }).meta({ id: 'AgentInvitationIssued' });
+export type AgentInvitationIssued = z.infer<typeof agentInvitationIssuedSchema>;
 
 /**
  * What a platform admin reads of an API key (ADR-0016, golden rule 10): which product it is for, what it is for (the label), its scopes, the non-secret `prefix` that

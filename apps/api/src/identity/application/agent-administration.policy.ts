@@ -8,6 +8,8 @@ import { AgentReadScope } from './agent-read-scope.js';
 export const ADMINISTRATION_ACTIONS = [
   'REGISTER_AGENT',
   'LINK_IDENTITY',
+  // ADR-0069 §1: issuing or revoking an invitation is a link deferred, so, like LINK_IDENTITY, it is no self-administration.
+  'INVITE_IDENTITY',
   'GRANT_PRODUCT_ROLE',
   'REVOKE_PRODUCT_ROLE',
   'SET_TENANT_ADMIN',

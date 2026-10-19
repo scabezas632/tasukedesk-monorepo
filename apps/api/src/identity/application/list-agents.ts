@@ -1,11 +1,14 @@
 import { pageBounds, pageOf } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { InsufficientRoleError, InvalidListQueryError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
-import type { AgentReader, AgentRow } from './ports/agent.reader.js';
+import type { AgentInvitationStore } from './ports/agent-invitations.js';
+import { withInvitations } from './ports/agent.reader.js';
+import type { AdministeredAgentRow, AgentReader } from './ports/agent.reader.js';
 
 export interface ListAgentsQuery {
   readonly actor: ActorRef;
@@ -18,7 +21,7 @@ export interface ListAgentsQuery {
 }
 
 export interface AgentPage {
-  readonly items: readonly AgentRow[];
+  readonly items: readonly AdministeredAgentRow[];
   /** Where the next page begins, or `null` when this one was the last. */
   readonly nextCursor: string | null;
 }
@@ -30,12 +33,14 @@ export type ListAgentsError = InsufficientRoleError | InvalidListQueryError;
  * PRODUCT_ADMIN reads the agents of a product they administer, so for them the product is required (422 naming `productId` otherwise) and one they do not administer is a 403
  * whether or not it exists. The policy decides before anything is read, and what a PRODUCT_ADMIN reads of an agent is cut to their products (`AgentReadScope`). The pages are keyset
  * pages on the id, which no write changes, and a page asks the store for one row more than it shows to know whether there is a next one. It writes nothing and reads no personal
- * data: see `AgentRow`.
+ * data: see `AgentRow`. The live invitations of the page (ADR-0069 §11) are one more read, for the ids of that page.
  */
 export class ListAgents {
   constructor(
     private readonly reader: AgentReader,
     private readonly policy: AgentAdministrationPolicy,
+    private readonly invitations: Pick<AgentInvitationStore, 'expiriesOf'>,
+    private readonly clock: Clock,
   ) {}
 
   async execute(query: ListAgentsQuery): Promise<Result<AgentPage, ListAgentsError>> {
@@ -57,6 +62,8 @@ export class ListAgents {
       ...(productId === undefined ? {} : { productId }),
     });
     const page = pageOf(rows, bounds.limit);
-    return Ok({ items: page.items.map((row) => readable.view(row)), nextCursor: page.nextCursor });
+    const items = page.items.map((row) => readable.view(row));
+    const expiries = await this.invitations.expiriesOf(items.map((row) => row.id), this.clock.now());
+    return Ok({ items: withInvitations(items, expiries), nextCursor: page.nextCursor });
   }
 }

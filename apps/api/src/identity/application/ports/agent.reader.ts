@@ -15,6 +15,21 @@ export interface AgentRow {
   readonly identities: ReadonlyArray<{ readonly provider: string }>;
 }
 
+/**
+ * What the administration reads of an agent (`GetAgent`, `ListAgents`): its row and, while one is live, when its invitation expires (ADR-0069 §11). Never the link value or
+ * its digest: those are not read.
+ */
+export interface AdministeredAgentRow extends AgentRow {
+  readonly invitation: { readonly expiresAt: Date } | null;
+}
+
+/** Adds the live invitation of each row, as `AgentInvitationStore.expiriesOf` answered it. */
+export const withInvitations = (rows: readonly AgentRow[], expiries: ReadonlyMap<string, Date>): AdministeredAgentRow[] =>
+  rows.map((row) => {
+    const expiresAt = expiries.get(row.id);
+    return { ...row, invitation: expiresAt === undefined ? null : { expiresAt } };
+  });
+
 export interface AgentListCriteria {
   /** Only the agents that hold a role in this product. */
   readonly productId?: string;

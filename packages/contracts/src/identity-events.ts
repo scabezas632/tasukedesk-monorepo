@@ -62,4 +62,12 @@ export const identityEventSchemas = {
   /** `private_key_jwt` (ADR-0046 §3): Tasuke generated a new signing key for the provider, or stopped publishing an old one. The public `kid` only: never a key. */
   'identity.identity-provider-client-key-added': z.strictObject({ providerId, slug: provider, kid: z.string().min(1).max(64) }),
   'identity.identity-provider-client-key-removed': z.strictObject({ providerId, slug: provider, kid: z.string().min(1).max(64) }),
+  /**
+   * ADR-0069 §9: an invitation to link an identity to an agent, issued by a TENANT_ADMIN (the actor), revoked (by the admin, replaced by another, burned by a link by hand or
+   * by the deactivation of the agent) or redeemed (by the system, naming who issued it). `invitationId` is an id of its own: never the link value or its digest, a subject,
+   * an e-mail or a name.
+   */
+  'identity.agent-invitation-issued': z.strictObject({ agentId, invitationId: z.uuid(), provider, expiresAt: z.iso.datetime() }),
+  'identity.agent-invitation-revoked': z.strictObject({ agentId, invitationId: z.uuid(), reason: z.enum(['REVOKED', 'REPLACED', 'IDENTITY_LINKED', 'AGENT_DEACTIVATED']) }),
+  'identity.agent-invitation-redeemed': z.strictObject({ agentId, invitationId: z.uuid(), provider, issuedBy: agentId }),
 } as const;

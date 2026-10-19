@@ -261,3 +261,22 @@ export class OwnEmailDomainUnknownError extends DomainError {
     super('The account has no verified e-mail domain');
   }
 }
+
+/** ADR-0069 §11: a deactivated agent is not invited (a sign-in never reactivates it, ADR-0046 §13). A state of the agent, not of the request: 409. */
+export class AgentInactiveError extends DomainError {
+  readonly code = 'AGENT_INACTIVE';
+  constructor(agentId: string) {
+    super(`Agent ${agentId} is not active`);
+  }
+}
+
+/**
+ * ADR-0069 §2: an invitation is bound to a usable code-flow provider of the organization (GOOGLE, GOOGLE_WORKSPACE or OIDC, enabled). An unknown, disabled or deleted
+ * provider and a bridge (which has no code flow) are refused alike, naming the field only.
+ */
+export class InvitationProviderNotAllowedError extends DomainError {
+  readonly code = 'INVITATION_PROVIDER_NOT_ALLOWED';
+  constructor() {
+    super('The provider cannot be used for an invitation', { problemField: { field: 'provider' } });
+  }
+}

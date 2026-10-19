@@ -42,6 +42,7 @@ import {
   LastAdminSignInProviderError,
 } from '../../../identity/domain/identity-provider.errors.js';
 import {
+  AgentInactiveError,
   AgentNotFoundError,
   AuthenticationFailedError,
   AuthenticationNotConfiguredError,
@@ -54,6 +55,7 @@ import {
   TenantSuspendedError,
   InvalidAgentDataError,
   InvalidAgentSessionDataError,
+  InvitationProviderNotAllowedError,
   InvalidListQueryError,
   LastTenantAdminError,
   LastSigningInTenantAdminError,
@@ -193,6 +195,9 @@ type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 export const DOMAIN_ERROR_PROBLEMS = [
   [ConcurrencyError, 409, 'Concurrent modification'],
   [AgentNotFoundError, 404, 'Agent not found'],
+  // ADR-0069: an invitation is for an active agent, bound to a usable code-flow provider.
+  [AgentInactiveError, 409, 'Agent inactive'],
+  [InvitationProviderNotAllowedError, 422, 'Invitation provider not allowed'],
   [InvalidAgentDataError, 422, 'Invalid agent data'],
   [InvalidListQueryError, 422, 'Invalid list query'],
   [IdentityAlreadyLinkedError, 409, 'Identity already linked'],

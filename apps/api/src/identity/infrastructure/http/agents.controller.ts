@@ -1,6 +1,16 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { agentCreatedSchema, agentListSchema, agentSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '@tasuke/contracts';
-import type { Agent, AgentCreated, AgentList, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
+import {
+  agentCreatedSchema,
+  agentInvitationIssuedSchema,
+  agentListSchema,
+  agentSchema,
+  grantProductRoleRequestSchema,
+  issueAgentInvitationRequestSchema,
+  linkIdentityRequestSchema,
+  listAgentsQuerySchema,
+  registerAgentRequestSchema,
+} from '@tasuke/contracts';
+import type { Agent, AgentCreated, AgentInvitationIssued, AgentList, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -11,9 +21,10 @@ import { GetAgent } from '../../application/get-agent.js';
 import { DeactivateAgent } from '../../application/deactivate-agent.js';
 import { ReactivateAgent } from '../../application/reactivate-agent.js';
 import { GrantProductRole } from '../../application/grant-product-role.js';
+import { IssueAgentInvitation, RevokeAgentInvitation } from '../../application/agent-invitations.js';
 import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
-import type { AgentRow } from '../../application/ports/agent.reader.js';
+import type { AdministeredAgentRow } from '../../application/ports/agent.reader.js';
 import { RegisterAgent } from '../../application/register-agent.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
 import { SetTenantAdmin } from '../../application/set-tenant-admin.js';
@@ -32,7 +43,13 @@ type RolePath = z.infer<typeof rolePath>;
 
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
 // ADR-0030: the tenant admin mark keeps its published name on the wire.
-const toWire = ({ tenantAdmin, ...row }: AgentRow): Agent => ({ ...row, platformAdmin: tenantAdmin, memberships: row.memberships.map((m) => ({ ...m })), identities: row.identities.map((i) => ({ ...i })) });
+const toWire = ({ tenantAdmin, invitation, ...row }: AdministeredAgentRow): Agent => ({
+  ...row,
+  platformAdmin: tenantAdmin,
+  memberships: row.memberships.map((m) => ({ ...m })),
+  identities: row.identities.map((i) => ({ ...i })),
+  invitation: invitation === null ? null : { expiresAt: invitation.expiresAt.toISOString() },
+});
 
 /**
  * The administration of agents over HTTP (ADR-0016, ADR-0017): tenant administration (reading is open to a PRODUCT_ADMIN for the agents of their product, ADR-0036), so every route is an agent's (a Tasuke access token) and the use case decides
@@ -51,6 +68,8 @@ export class AgentsController {
     private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
     private readonly reactivateAgent: ReactivateAgent,
+    private readonly issueAgentInvitation: IssueAgentInvitation,
+    private readonly revokeAgentInvitation: RevokeAgentInvitation,
   ) {}
 
   /**
@@ -77,6 +96,29 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async linkIdentity(@Param({ schema: agentPath }) path: AgentPath, @Body({ schema: linkIdentityRequestSchema }) body: LinkIdentityRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.linkAgentIdentity.execute({ actor, agentId: path.id, provider: body.provider, subject: body.subject }));
+  }
+
+  /**
+   * ADR-0069: a single-use link that lets the person behind the agent sign in with the named code-flow provider and links the identity they prove. 201 answers the link value
+   * ONCE (the client builds `<panel origin>/invitation#<value>`) and when it expires (72 hours); only its digest is kept. It replaces the agent's live invitation. Tenant admins
+   * only (403), also for themselves; 404 for an agent that does not exist, 409 for a deactivated one, 422 for a provider that is not a usable code-flow one (never a bridge).
+   */
+  @Post(':id/invitations')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(agentInvitationIssuedSchema, { status: 201, description: 'The invitation was issued; its value is never answered again' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async issueInvitation(@Param({ schema: agentPath }) path: AgentPath, @Body({ schema: issueAgentInvitationRequestSchema }) body: IssueAgentInvitationRequest, @CurrentActor() actor: AgentActorRef): Promise<AgentInvitationIssued> {
+    const issued = orProblem(await this.issueAgentInvitation.execute({ actor, agentId: path.id, provider: body.provider }));
+    return { invitation: issued.invitation, expiresAt: issued.expiresAt.toISOString() };
+  }
+
+  /** ADR-0069 §5: the agent's live invitation stops working. Idempotent: 204 whether one was live or not; 404 for an agent that does not exist. Tenant admins only (403). */
+  @Delete(':id/invitations')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent has no live invitation' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async revokeInvitation(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.revokeAgentInvitation.execute({ actor, agentId: path.id }));
   }
 
   /** The agents, newest first, a page at a time, optionally those that hold a role in a product. A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */

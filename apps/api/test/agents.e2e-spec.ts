@@ -1,12 +1,23 @@
-import { agentListSchema, agentSchema } from '@tasuke/contracts';
+import { agentInvitationIssuedSchema, agentListSchema, agentSchema } from '@tasuke/contracts';
+import { createHash } from 'node:crypto';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { AgentIdentityProvider } from '../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
+import { GOOGLE_ISSUER, NO_JIT } from '../src/identity/domain/oidc-settings.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import type { SealedSecret } from '../src/shared/kernel/sealed-secret.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
+import { configureProvider } from './support/identity-providers.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
-import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { LETTERED_AGENT, storeAgent } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -212,6 +223,93 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
       await w.http.get('/v1/agents').expect(401);
       await get(w.service(w.serviceKeyA), w.ada).expect(401);
       await w.http.get(`/v1/agents/${w.ada}`).expect(401);
+    });
+  });
+  // ADR-0069: a tenant admin issues a single-use link for an agent, bound to a code-flow provider; the agent read says when it expires, never its value.
+  describe('invitations: POST and DELETE /v1/agents/:id/invitations', () => {
+    // The world clears neither the providers nor the invitations: the providers are configured once, the invitations of the agents of the last test are forgotten.
+    beforeEach(async () => {
+      await w.connection.collection('agent_invitations').deleteMany({});
+    });
+    beforeAll(async () => {
+      await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
+        const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+        const google = expectOk(AgentIdentityProvider.createOidc({
+          kind: 'GOOGLE', slug: 'invite-google', displayName: 'Google', issuer: GOOGLE_ISSUER, clientId: 'tasuke.apps.googleusercontent.com', credentials: { method: 'client_secret_basic', secret: 'v1.k.sealed' as SealedSecret },
+          redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: NO_JIT,
+          endpoints: { authorizationEndpoint: `${GOOGLE_ISSUER}/o/oauth2/v2/auth`, tokenEndpoint: 'https://oauth2.googleapis.com/token', jwksUri: 'https://www.googleapis.com/oauth2/v3/certs' },
+        }, ctx));
+        expectOk(await w.app.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY).save(google));
+      });
+      await configureProvider(w.app, TEST_TENANT_ID, 'invite-bridge', 'https://login.bridge.example.com');
+    });
+
+    const invite = (who: Headers, id: string, provider = 'invite-google') => w.as(w.http.post(`/v1/agents/${id}/invitations`), who).send({ provider });
+    const uninvite = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/invitations`), who);
+    const invitationOf = async (id: string): Promise<unknown> => agentSchema.parse((await get(owner, id).expect(200)).body).invitation;
+    const outboxOf = async (type: string) => w.connection.collection('outbox').find({ type }).toArray();
+
+    it('issues a link value once, as the contract says; the agent read shows only when it expires', async () => {
+      const res = await invite(owner, w.ada).expect(201);
+      const issued = agentInvitationIssuedSchema.parse(res.body);
+      expect(issued.invitation).toMatch(/^[A-Za-z0-9_-]{43,}$/);
+      expect(await invitationOf(w.ada)).toEqual({ expiresAt: issued.expiresAt });
+      expect(await invitationOf(w.grace)).toBeNull();
+      const readBack = JSON.stringify([(await get(owner, w.ada).expect(200)).body, (await list(owner).expect(200)).body]);
+      expect(readBack).not.toContain(issued.invitation);
+      // Only the digest is kept, and nothing recorded carries the value or the digest.
+      const digest = createHash('sha256').update(issued.invitation, 'utf8').digest('hex');
+      const stored = await w.connection.collection('agent_invitations').find({}).toArray();
+      expect(stored.map((doc) => doc['_id'])).toEqual([digest]);
+      expect(JSON.stringify(stored)).not.toContain(issued.invitation);
+      const [event] = await outboxOf('identity.agent-invitation-issued');
+      expect(event?.['payload']).toMatchObject({ agentId: w.ada, provider: 'invite-google', expiresAt: issued.expiresAt });
+      expect(JSON.stringify(await w.connection.collection('outbox').find({}).toArray())).not.toMatch(new RegExp(`${issued.invitation}|${digest}`));
+    });
+
+    it('replaces the live invitation when issued again, recording the replaced one as REPLACED', async () => {
+      const first = agentInvitationIssuedSchema.parse((await invite(owner, w.ada).expect(201)).body);
+      const second = agentInvitationIssuedSchema.parse((await invite(owner, w.ada).expect(201)).body);
+      expect(second.invitation).not.toBe(first.invitation);
+      expect(await w.connection.collection('agent_invitations').countDocuments({})).toBe(1);
+      expect((await outboxOf('identity.agent-invitation-revoked')).map((e) => (e['payload'] as { reason: string }).reason)).toEqual(['REPLACED']);
+    });
+
+    it('revokes with a 204, idempotently; 404 for an agent that does not exist', async () => {
+      await invite(owner, w.ada).expect(201);
+      await uninvite(owner, w.ada).expect(204);
+      await uninvite(owner, w.ada).expect(204);
+      expect(w.problem(await uninvite(owner, '00000000-0000-7000-8000-0000000000ee').expect(404))).toMatchObject({ code: 'AGENT_NOT_FOUND' });
+      expect(await invitationOf(w.ada)).toBeNull();
+      expect((await outboxOf('identity.agent-invitation-revoked')).map((e) => (e['payload'] as { reason: string }).reason)).toEqual(['REVOKED']);
+    });
+
+
+    it('refuses a deactivated agent with 409 AGENT_INACTIVE and an unknown agent with 404', async () => {
+      expectOk(await w.app.get(DeactivateAgent).execute({ actor: admin, agentId: w.grace }));
+      expect(w.problem(await invite(owner, w.grace).expect(409))).toMatchObject({ status: 409, code: 'AGENT_INACTIVE' });
+      expect(w.problem(await invite(owner, '00000000-0000-7000-8000-0000000000ee').expect(404))).toMatchObject({ status: 404, code: 'AGENT_NOT_FOUND' });
+    });
+
+    it.each([['a bridge provider', 'invite-bridge'], ['a provider that does not exist', 'nowhere']])('refuses %s with 422 INVITATION_PROVIDER_NOT_ALLOWED naming the field', async (_, provider) => {
+      expect(w.problem(await invite(owner, w.ada, provider).expect(422))).toMatchObject({ status: 422, code: 'INVITATION_PROVIDER_NOT_ALLOWED', field: 'provider' });
+      expect(await invitationOf(w.ada)).toBeNull();
+    });
+
+    it('refuses a body with anything but the provider (422 VALIDATION_FAILED)', async () => {
+      expect(w.problem(await w.as(w.http.post(`/v1/agents/${w.ada}/invitations`), owner).send({ provider: 'invite-google', subject: 'x' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    });
+
+    it('is a tenant admin\'s alone: 403 for a PRODUCT_ADMIN and an agent, 401 without credentials', async () => {
+      const paId = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' })).agentId;
+      expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: paId, productId: w.productA, role: 'PRODUCT_ADMIN' }));
+      for (const who of [await tokenOf(paId), w.agent(w.ada)]) {
+        expect(w.problem(await invite(who, w.grace).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE' });
+        expect(w.problem(await uninvite(who, w.grace).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE' });
+      }
+      await w.http.post(`/v1/agents/${w.grace}/invitations`).send({ provider: 'invite-google' }).expect(401);
+      await w.http.delete(`/v1/agents/${w.grace}/invitations`).expect(401);
+      expect(await invitationOf(w.grace)).toBeNull();
     });
   });
 });

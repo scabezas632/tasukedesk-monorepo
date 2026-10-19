@@ -145,3 +145,38 @@ describe('identity.agent-provisioned (JIT, ADR-0046 §13)', () => {
     expect(schema.safeParse({ agentId: AGENT, provider: 'acme-entra', ...extra }).success).toBe(false);
   });
 });
+
+const INVITATION = '00000000-0000-7000-8000-0000000000c1';
+const ADMIN = '00000000-0000-7000-8000-0000000000d1';
+
+/** ADR-0069 §9: the life of an agent invitation. Ids, the provider's slug, the expiry and a reason only: never the link value, its digest, a subject, an e-mail or a name. */
+describe('agent invitation events', () => {
+  const issued = identityEventSchemas['identity.agent-invitation-issued'];
+  const revoked = identityEventSchemas['identity.agent-invitation-revoked'];
+  const redeemed = identityEventSchemas['identity.agent-invitation-redeemed'];
+  const anIssue = { agentId: AGENT, invitationId: INVITATION, provider: 'google', expiresAt: '2026-01-04T00:00:00.000Z' };
+  const aRedeem = { agentId: AGENT, invitationId: INVITATION, provider: 'google', issuedBy: ADMIN };
+
+  it('accepts what they declare', () => {
+    expect(issued.parse(anIssue)).toEqual(anIssue);
+    for (const reason of ['REVOKED', 'REPLACED', 'IDENTITY_LINKED', 'AGENT_DEACTIVATED']) expect(revoked.parse({ agentId: AGENT, invitationId: INVITATION, reason }).reason).toBe(reason);
+    expect(redeemed.parse(aRedeem)).toEqual(aRedeem);
+  });
+
+  it.each([
+    ['the link value', { invitation: 'secret' }],
+    ['its digest', { digest: 'abc' }],
+    ['the subject at the provider', { subject: 'user-17' }],
+    ['an e-mail', { email: 'ada@example.test' }],
+  ])('refuses %s', (_, extra) => {
+    expect(issued.safeParse({ ...anIssue, ...extra }).success).toBe(false);
+    expect(revoked.safeParse({ agentId: AGENT, invitationId: INVITATION, reason: 'REVOKED', ...extra }).success).toBe(false);
+    expect(redeemed.safeParse({ ...aRedeem, ...extra }).success).toBe(false);
+  });
+
+  it('refuses a reason it does not know, an invitation that is not an id and an expiry that is not an instant', () => {
+    expect(revoked.safeParse({ agentId: AGENT, invitationId: INVITATION, reason: 'EXPIRED' }).success).toBe(false);
+    expect(issued.safeParse({ ...anIssue, invitationId: 'digest-like' }).success).toBe(false);
+    expect(issued.safeParse({ ...anIssue, expiresAt: 'in three days' }).success).toBe(false);
+  });
+});

@@ -17,9 +17,11 @@ import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-lim
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { OIDC_SIGN_IN_PROVIDERS } from './oidc-sign-in.providers.js';
 import { INSTALLATION_SETUP_PROVIDERS } from './installation-setup.providers.js';
+import { AGENT_INVITATION_PROVIDERS } from './agent-invitation.providers.js';
+import type { AgentInvitationStore } from './application/ports/agent-invitations.js';
 import { OfferInstallationSetupCode } from './application/installation-setup.js';
 import { InstallationController } from './infrastructure/http/installation.controller.js';
-import { SETUP_CODE_CONFIG } from './identity.tokens.js';
+import { AGENT_INVITATION_STORE, SETUP_CODE_CONFIG } from './identity.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -194,13 +196,13 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     { provide: ListProductAgents, useFactory: (reader: AgentReader, policy: ProductMemberReadPolicy) => new ListProductAgents(reader, policy), inject: [AGENT_READER, ProductMemberReadPolicy] },
     {
       provide: ListAgents,
-      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new ListAgents(reader, policy),
-      inject: [AGENT_READER, AgentAdministrationPolicy],
+      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy, invitations: AgentInvitationStore, clock: Clock) => new ListAgents(reader, policy, invitations, clock),
+      inject: [AGENT_READER, AgentAdministrationPolicy, AGENT_INVITATION_STORE, CLOCK],
     },
     {
       provide: GetAgent,
-      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new GetAgent(reader, policy),
-      inject: [AGENT_READER, AgentAdministrationPolicy],
+      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy, invitations: AgentInvitationStore, clock: Clock) => new GetAgent(reader, policy, invitations, clock),
+      inject: [AGENT_READER, AgentAdministrationPolicy, AGENT_INVITATION_STORE, CLOCK],
     },
     // F65: the public URL of a provider's client key set, said by the API when its own public URL is configured.
     {
@@ -339,6 +341,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     ...IDENTITY_PROVIDER_PROVIDERS,
     ...OIDC_SIGN_IN_PROVIDERS,
     ...INSTALLATION_SETUP_PROVIDERS,
+    ...AGENT_INVITATION_PROVIDERS,
     IdentityEventRegistration,
   ],
   exports: [

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   agentCreatedSchema,
+  agentInvitationIssuedSchema,
+  issueAgentInvitationRequestSchema,
   agentListSchema,
   agentSchema,
   apiKeyCreatedSchema,
@@ -30,7 +32,33 @@ const anAgent = {
   platformAdmin: false,
   memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
   identities: [{ provider: 'google' }],
+  invitation: null,
 };
+
+// ADR-0069 §11: the agent read says when its live invitation expires; the link value is answered once, by the issue, and never read again.
+describe('agent invitations', () => {
+  const EXPIRES = '2026-01-04T00:00:00.000Z';
+
+  it('reads the live invitation of an agent as its expiry only, never a value', () => {
+    expect(agentSchema.parse({ ...anAgent, invitation: { expiresAt: EXPIRES } }).invitation).toEqual({ expiresAt: EXPIRES });
+    expect(JSON.stringify(agentSchema.parse({ ...anAgent, invitation: { expiresAt: EXPIRES, invitation: 'secret-value', digest: 'abc' } }))).not.toMatch(/secret-value|digest/);
+    expect(agentSchema.safeParse({ ...anAgent, invitation: undefined }).success).toBe(false);
+  });
+
+  it('issues for a provider named by its slug, and nothing else', () => {
+    expect(issueAgentInvitationRequestSchema.parse({ provider: 'google' })).toEqual({ provider: 'google' });
+    expect(issueAgentInvitationRequestSchema.safeParse({ provider: 'google', agentId: ID }).success).toBe(false);
+    expect(issueAgentInvitationRequestSchema.safeParse({ provider: '' }).success).toBe(false);
+    expect(issueAgentInvitationRequestSchema.safeParse({ provider: 'x'.repeat(33) }).success).toBe(false);
+  });
+
+  it('answers the issued value once, with when it expires', () => {
+    const issued = { invitation: 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5', expiresAt: EXPIRES };
+    expect(agentInvitationIssuedSchema.parse(issued)).toEqual(issued);
+    expect(z.globalRegistry.get(agentInvitationIssuedSchema)?.id).toBe('AgentInvitationIssued');
+    expect(z.globalRegistry.get(issueAgentInvitationRequestSchema)?.id).toBe('IssueAgentInvitationRequest');
+  });
+});
 
 describe('agentSchema (what a platform admin reads of an agent)', () => {
   it('accepts an agent with its roles and the providers it is linked at', () => {
