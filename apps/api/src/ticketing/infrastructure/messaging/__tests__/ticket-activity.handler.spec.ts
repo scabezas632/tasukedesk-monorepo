@@ -71,6 +71,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.ticket-triaged', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_TRIAGED', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS }],
     ['ticketing.acknowledgement-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ACKNOWLEDGEMENT_SENT' }],
     ['ticketing.escalation-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ESCALATION_NOTICE_SENT' }],
+    ['ticketing.not-support-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'NOT_SUPPORT_NOTICE_SENT' }],
     ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }],
     ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, { type: 'SLA_BREACHED', clock: 'RESOLUTION' }],
     ['ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'MAILBOX_FULL' }, { type: 'REPLY_BOUNCED', messageId: MESSAGE, reason: 'MAILBOX_FULL' }],
@@ -108,6 +109,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['escalations.escalation-redirected', { ...leg, fromTeamId: OTHER_TEAM, redirectCount: 1 }, { type: 'ESCALATION_REDIRECTED', escalationId: ESCALATION, teamId: TEAM, fromTeamId: OTHER_TEAM }],
     ['escalations.escalation-resolved', leg, { type: 'ESCALATION_RESOLVED', escalationId: ESCALATION, teamId: TEAM }],
     ['escalations.escalation-returned', leg, { type: 'ESCALATION_RETURNED', escalationId: ESCALATION, teamId: TEAM }],
+    ['escalations.escalation-released', { ...leg, agentId: OTHER_AGENT }, { type: 'ESCALATION_RELEASED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT }],
   ])('fans %s out to every ticket linked when it happened', async (type, payload, fact) => {
     const entries = await project(envelope(type, { ...payload, ticketIds: [TICKET, OTHER_TICKET, THIRD_TICKET] }));
     expect(entries).toEqual([line(fact, TICKET), line(fact, OTHER_TICKET), line(fact, THIRD_TICKET)]);
@@ -140,10 +142,10 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     const types = new TicketActivityHandler(new InMemoryTicketActivity()).eventTypes;
     const known = [...Object.keys(ticketingEventSchemas), ...Object.keys(escalationsEventSchemas)];
     expect(types.every((type) => known.includes(type))).toBe(true);
-    for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added', 'escalations.escalation-released']) {
+    for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(26);
+    expect(types).toHaveLength(28);
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

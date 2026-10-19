@@ -573,6 +573,10 @@
         "summary": "{actor} returned the escalation to {team}",
         "detail": "Team: {team}. Agent: {actor}."
       },
+      "ESCALATION_RELEASED": {
+        "summary": "The escalation to {team} went back to the team queue (agent deactivated)",
+        "detail": "Team: {team}. Deactivated agent: {agent}."
+      },
       "TICKET_LINKED": {
         "summary": "{actor} linked the ticket to the escalation to {team}",
         "detail": "Current team: {team}."
@@ -588,6 +592,10 @@
       "ESCALATION_NOTICE_SENT": {
         "summary": "The escalation notice was sent to the customer",
         "detail": "Template: escalation notice. The history does not keep the text sent nor the address."
+      },
+      "NOT_SUPPORT_NOTICE_SENT": {
+        "summary": "The «not support» notice was sent to the customer",
+        "detail": "Template: notice of an email discarded as not support. The history does not keep the text sent nor the address."
       },
       "SLA_AT_RISK": {
         "summary": "The {clock} SLA is at risk",

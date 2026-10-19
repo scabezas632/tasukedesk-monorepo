@@ -80,6 +80,15 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(bounced.detail)).toMatch(/^Motivo: .+\.$/);
   });
 
+  it('tells the «no es soporte» notice and the release of an escalation whose agent was deactivated, by ids only (ADR-0035, ADR-0065)', () => {
+    const system = { type: 'SYSTEM' as const, id: null };
+    expect(text(describeFact(entry({ type: 'NOT_SUPPORT_NOTICE_SENT' }, system), context).summary)).toBe('Se envió al cliente el aviso «no es soporte»');
+    const released = describeFact(entry({ type: 'ESCALATION_RELEASED', escalationId: 'x1', teamId: 'tech', agentId: 'a2' }, system), context);
+    expect(text(released.summary)).toBe('La derivación a Tecnología volvió a la cola del equipo (agente desactivado)');
+    expect(text(released.detail)).toBe('Equipo: Tecnología. Agente desactivado: Bruno.');
+    expect(released.links).toEqual([{ key: 'tickets.activity.link.escalation', to: '/escalations/x1' }]);
+  });
+
   it('links an escalation fact to its escalation, and a split or a born ticket to the other ticket', () => {
     expect(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).links).toEqual([{ key: 'tickets.activity.link.escalation', to: '/escalations/x1' }]);
     expect(describeFact(entry({ type: 'TICKET_SPLIT', newTicketId: 'tk9', messageId: 'm1' }), context).links).toEqual([{ key: 'tickets.activity.link.newTicket', to: '/inbox/tk9' }]);

@@ -20,12 +20,14 @@ const ESCALATION_STEPS = {
   'escalations.escalation-redirected': 'ESCALATION_REDIRECTED',
   'escalations.escalation-resolved': 'ESCALATION_RESOLVED',
   'escalations.escalation-returned': 'ESCALATION_RETURNED',
+  'escalations.escalation-released': 'ESCALATION_RELEASED',
 } as const;
 type EscalationStep = keyof typeof ESCALATION_STEPS;
 
 /**
- * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, and the system's notices,
- * SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery, the release of a leg nor any technical event.
+ * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking and the release of one whose
+ * agent was deactivated (ADR-0065), and the system's notices, SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery
+ * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-opened',
@@ -42,6 +44,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-triaged',
   'ticketing.acknowledgement-sent',
   'ticketing.escalation-notice-sent',
+  'ticketing.not-support-notice-sent',
   'ticketing.sla-at-risk',
   'ticketing.sla-breached',
   'ticketing.reply-bounced',
@@ -116,6 +119,8 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
       return [[parse(type, payload).ticketId, { type: 'ACKNOWLEDGEMENT_SENT' }]];
     case 'ticketing.escalation-notice-sent':
       return [[parse(type, payload).ticketId, { type: 'ESCALATION_NOTICE_SENT' }]];
+    case 'ticketing.not-support-notice-sent':
+      return [[parse(type, payload).ticketId, { type: 'NOT_SUPPORT_NOTICE_SENT' }]];
     case 'ticketing.sla-at-risk':
     case 'ticketing.sla-breached': {
       const mark = parse(type, payload);
@@ -142,7 +147,8 @@ function escalationStepFacts(type: EscalationStep, payload: unknown): ReadonlyAr
   const fact: TicketActivityFact = (() => {
     switch (type) {
       case 'escalations.escalation-taken':
-        return { type: 'ESCALATION_TAKEN', ...escalation, agentId: (step as Payload<typeof type>).agentId };
+      case 'escalations.escalation-released':
+        return { type: ESCALATION_STEPS[type], ...escalation, agentId: (step as Payload<typeof type>).agentId };
       case 'escalations.information-requested':
       case 'escalations.information-provided':
         return { type: ESCALATION_STEPS[type], ...escalation, requestId: (step as Payload<typeof type>).requestId };

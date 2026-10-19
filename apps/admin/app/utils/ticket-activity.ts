@@ -32,10 +32,12 @@ const TOLD: Record<FactType, true> = {
   ESCALATION_REDIRECTED: true,
   ESCALATION_RESOLVED: true,
   ESCALATION_RETURNED: true,
+  ESCALATION_RELEASED: true,
   TICKET_LINKED: true,
   TICKET_UNLINKED: true,
   ACKNOWLEDGEMENT_SENT: true,
   ESCALATION_NOTICE_SENT: true,
+  NOT_SUPPORT_NOTICE_SENT: true,
   SLA_AT_RISK: true,
   SLA_BREACHED: true,
   REPLY_BOUNCED: true,
@@ -133,6 +135,7 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'TICKET_TRIAGED':
       return said(entry.type, { team: team(entry.ownerTeamId), status: status(entry.statusId) });
     case 'ESCALATION_TAKEN':
+    case 'ESCALATION_RELEASED':
       return said(entry.type, { team: team(entry.teamId), agent: agent(entry.agentId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
     case 'ESCALATION_REDIRECTED':
       return said(entry.type, { from: team(entry.fromTeamId), team: team(entry.teamId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
@@ -156,6 +159,7 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'SUBJECT_CHANGED':
     case 'ACKNOWLEDGEMENT_SENT':
     case 'ESCALATION_NOTICE_SENT':
+    case 'NOT_SUPPORT_NOTICE_SENT':
       return said(entry.type);
   }
 }

@@ -573,6 +573,10 @@
         "summary": "{actor} devolvió la derivación a {team}",
         "detail": "Equipo: {team}. Agente: {actor}."
       },
+      "ESCALATION_RELEASED": {
+        "summary": "La derivación a {team} volvió a la cola del equipo (agente desactivado)",
+        "detail": "Equipo: {team}. Agente desactivado: {agent}."
+      },
       "TICKET_LINKED": {
         "summary": "{actor} vinculó el ticket a la derivación a {team}",
         "detail": "Equipo actual: {team}."
@@ -588,6 +592,10 @@
       "ESCALATION_NOTICE_SENT": {
         "summary": "Se envió al cliente el aviso de derivación",
         "detail": "Plantilla: aviso al derivar. El historial no guarda el texto enviado ni la dirección."
+      },
+      "NOT_SUPPORT_NOTICE_SENT": {
+        "summary": "Se envió al cliente el aviso «no es soporte»",
+        "detail": "Plantilla: aviso de un correo descartado porque no es soporte. El historial no guarda el texto enviado ni la dirección."
       },
       "SLA_AT_RISK": {
         "summary": "El SLA de {clock} está en riesgo",

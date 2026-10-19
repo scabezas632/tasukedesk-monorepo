@@ -52,12 +52,16 @@ export const ticketActivityEntrySchema = z
     fact('ESCALATION_REDIRECTED', { ...escalation, fromTeamId: id }),
     fact('ESCALATION_RESOLVED', escalation),
     fact('ESCALATION_RETURNED', escalation),
+    /** ADR-0065: deactivating the agent who took it (`agentId`) put the escalation back in the queue of its team, untaken. */
+    fact('ESCALATION_RELEASED', { ...escalation, agentId: id }),
     /** ADR-0066: the ticket was linked to (or unlinked from) an open escalation. Only on the ticket itself; the escalation's past is on its own page. */
     fact('TICKET_LINKED', escalation),
     fact('TICKET_UNLINKED', escalation),
     /** The acknowledgement of ADR-0050 and the escalation notice of ADR-0053 reached the customer: the type is the template; never its text nor the address. */
     fact('ACKNOWLEDGEMENT_SENT', {}),
     fact('ESCALATION_NOTICE_SENT', {}),
+    /** ADR-0035: the notice to the sender of an e-mail ticket discarded as NOT_SUPPORT; never its text nor the address. */
+    fact('NOT_SUPPORT_NOTICE_SENT', {}),
     /** ADR-0058 §5: a customer clock entered its last quarter or reached its target. */
     fact('SLA_AT_RISK', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),
     fact('SLA_BREACHED', { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']) }),

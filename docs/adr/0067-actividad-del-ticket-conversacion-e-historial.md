@@ -67,8 +67,9 @@ Una derivación se nombra como en el panel, «la derivación a {equipo}», porqu
 - **Derivaciones:** derivar, tomar, pedir información, responder, redirigir, resolver, devolver, vincular y desvincular.
   Al vincular un ticket, los hechos anteriores de la derivación no se copian a su historial: el ticket muestra el vínculo
   y lo que pasa mientras está vinculado; el pasado de la derivación se ve en su propia página.
-- **Sistema:** avisos automáticos al cliente (acuse de ADR-0050, aviso de ADR-0053), SLA en riesgo y vencido, y rebotes
-  de correos salientes.
+- **Sistema:** avisos automáticos al cliente (acuse de ADR-0050, aviso de ADR-0053 y aviso «no es soporte» de ADR-0035),
+  SLA en riesgo y vencido, rebotes de correos salientes y la liberación de una derivación al desactivar al agente que la
+  había tomado (ADR-0065; decisión del dueño del producto del 2026-10-18).
 - **Fuera:** los mensajes y las notas (ya están en «Conversación») y los eventos puramente técnicos (reintentos, tareas
   programadas, lecturas).
 
