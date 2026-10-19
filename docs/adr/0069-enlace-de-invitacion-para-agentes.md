@@ -68,8 +68,9 @@ prueba el proveedor, nunca un correo. Los nombres marcados *(propuesto)* todaví
 - Colección nueva `agent_invitations` *(propuesto)*: `_id` = SHA-256 del valor, `tenantId`, `agentId`, `providerId`,
   `issuedBy` (id del agente que la emitió), `createdAt`, `expiresAt`. Índice TTL sobre `expiresAt` e índice único
   `{ tenantId, agentId }`: **una sola invitación viva por agente**.
-- Forma del enlace: `<origen del panel>/invitation#<valor>` *(propuesto)*. El valor va en el fragmento: el navegador no lo
-  envía en la petición de la página ni en el `Referer`, así no queda en logs de acceso ni de proxies.
+- Forma del enlace: `<origen del panel>/invitation?provider=<slug>#<valor>`. El valor va en el fragmento: el navegador no lo
+  envía en la petición de la página ni en el `Referer`, así no queda en logs de acceso ni de proxies. El slug del proveedor
+  al que está atada (§2) va en la consulta: no es secreto y le evita a la página buscarlo antes de iniciar el ingreso.
 
 ### 4. Vigencia y un solo uso
 - Vence a las **72 horas** de emitida: la entrega es manual y la persona puede abrirla al día hábil siguiente o después
@@ -84,7 +85,8 @@ prueba el proveedor, nunca un correo. Los nombres marcados *(propuesto)* todaví
 - Vincular una identidad a mano o desactivar el agente borra su invitación viva. Reactivarlo no la revive.
 
 ### 6. Cómo llega a la vuelta del proveedor (enlace con `state`)
-- La página `/invitation` *(propuesto)* del panel lee el fragmento y lo envía por POST a una ruta del BFF, que llama a
+- La página `/invitation` del panel lee el fragmento y el proveedor de la consulta, quita el fragmento de la barra de
+  direcciones y los envía por POST a una ruta del BFF, que llama a
   `POST /v1/auth/oidc/authorizations` con un campo nuevo `invitation` *(propuesto)*, igual que hoy `setupCode`. El panel
   guarda el `state` en la misma cookie sellada de cualquier ingreso (`oidcStateSession`).
 - `StartOidcSignIn` comprueba que la invitación exista, no haya vencido, sea del proveedor pedido y que su agente siga
@@ -130,9 +132,10 @@ prueba el proveedor, nunca un correo. Los nombres marcados *(propuesto)* todaví
   (regla de oro 7). Los rechazos van al log como `agent_invitation_refused provider=<slug> outcome=<motivo>`.
 
 ### 10. Entrega
-- Primera versión: el panel muestra el enlace **una sola vez**, con un botón para copiarlo, en el detalle del agente
-  (acción «Invitar a vincular su cuenta» *(texto propuesto)*, junto a «Vincular identidad», que se mantiene). Perdido el
-  enlace, se emite otro.
+- Primera versión: el panel muestra el enlace **una sola vez**, con un botón para copiarlo y su vencimiento, desde la
+  fila del agente en la tabla de agentes (el panel no tiene una página de detalle del agente): acción «Invitar a vincular
+  su cuenta», junto a «Vincular identidad», que se mantiene. Perdido el enlace, se emite otro. La fila muestra si hay una
+  invitación viva y cuándo vence, y permite revocarla.
 - Enviarlo por correo queda para después: necesita un canal de avisos internos y una dirección de confianza del agente.
 
 ### 11. API y SDK
