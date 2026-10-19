@@ -21,12 +21,18 @@ interface Made {
   readonly number: string;
   readonly minutes: number;
   readonly priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  /** Whether an SLA clock of the ticket still runs: waiting for the customer pauses it and solving stops it (on hold does not pause it in a new product). */
+  readonly clockRuns: boolean;
 }
 
 const RANK = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 } as const;
 
-/** The order the triage sort promises: priority first, then who has waited longest. The capture must show it, so the bands read from the longest wait to the shortest within a priority. */
-const triageOrder = (made: readonly Made[]): string[] => [...made].sort((a, b) => RANK[a.priority] - RANK[b.priority] || b.minutes - a.minutes).map((ticket) => ticket.id);
+/**
+ * The order the triage sort promises (ADR-0058 §4): priority first, then the tickets with a running SLA clock by their nearest due instant, then those with no running clock by the oldest
+ * activity. Every ticket here has the same targets, so within a priority the nearest due instant is the longest wait: running before not running, then who has waited longest.
+ */
+const triageOrder = (made: readonly Made[]): string[] =>
+  [...made].sort((a, b) => RANK[a.priority] - RANK[b.priority] || Number(b.clockRuns) - Number(a.clockRuns) || b.minutes - a.minutes).map((ticket) => ticket.id);
 
 async function expectTriageOrder(page: Page, made: readonly Made[]): Promise<void> {
   await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
@@ -47,26 +53,29 @@ async function realisticInbox(world: Workspace): Promise<Made[]> {
   const made: Made[] = [];
   for (const spec of specs) {
     const { minutes, ...ticket } = spec;
-    made.push({ ...(await world.openTicket(ticket)), minutes, priority: spec.priority });
+    made.push({ ...(await world.openTicket(ticket)), minutes, priority: spec.priority, clockRuns: true });
   }
   return made;
 }
 
 /**
  * A working inbox is not all NEW: some tickets are in progress, waiting for the customer, on hold or solved, and one is assigned. The moves are real transitions through the API (the first status of each
- * category), so the status seals of the capture show every color of the family, the vermilion 済 included.
+ * category), so the status seals of the capture show every color of the family, the vermilion 済 included. Returns the tickets with `clockRuns` as the moves leave it: the longer NORMAL wait goes
+ * on hold (its clock keeps running) and the shorter one waits for the customer (its clock pauses), so the bands still read from the longest wait to the shortest.
  */
-async function mixStatuses(world: Workspace, made: readonly Made[]): Promise<void> {
+async function mixStatuses(world: Workspace, made: readonly Made[]): Promise<Made[]> {
   const catalog = await world.asAgent.statusesRead(world.productId);
   const first = (category: string): string => catalog.statuses.find((status) => status.category === category && !status.archived)!.id;
   const moves: ReadonlyArray<readonly [number, readonly string[]]> = [
     [1, ['OPEN']],
-    [2, ['OPEN', 'WAITING_CUSTOMER']],
-    [3, ['OPEN', 'ON_HOLD']],
+    [2, ['OPEN', 'ON_HOLD']],
+    [3, ['OPEN', 'WAITING_CUSTOMER']],
     [4, ['OPEN', 'SOLVED']],
   ];
   for (const [index, path] of moves) for (const category of path) await world.asAgent.ticketsTransition(made[index]!.id, { statusId: first(category) });
   await world.asAgent.ticketsAssign(made[0]!.id, { agentId: world.agent.id });
+  const stopped = new Set(moves.filter(([, path]) => path.includes('WAITING_CUSTOMER') || path.includes('SOLVED')).map(([index]) => index));
+  return made.map((ticket, index) => (stopped.has(index) ? { ...ticket, clockRuns: false } : ticket));
 }
 
 /** Tells the browser the tickets are as old as a working day makes them. */
@@ -98,8 +107,7 @@ test.describe('screenshots for design review', () => {
   test('the inbox with a ticket open on a desktop, and on a phone', async ({ page }) => {
     mkdirSync(directory, { recursive: true });
     const world = await seedWorkspace({ companyName: 'Constructora Andes' });
-    const made = await realisticInbox(world);
-    await mixStatuses(world, made);
+    const made = await mixStatuses(world, await realisticInbox(world));
     const urgent = made[0]!;
     await world.asAgent.ticketsAddNote(urgent.id, { body: 'Ya lo vimos con infraestructura: el servicio de facturación no responde desde las 10:40.\nPedir al cliente el número de la última factura emitida antes de escalar.' });
     await ageTickets(page, made);
