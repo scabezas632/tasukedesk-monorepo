@@ -79,6 +79,23 @@ describe('«Historial»', () => {
     expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
   });
 
+  it('keeps the lines shown when the next page cannot be read, says why beside «Cargar más» and asks again on demand', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(3)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = Object.assign(new Error('down'), { data: { code: 'TICKET_NOT_FOUND' } });
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    expect(lines(wrapper)).toEqual(['Bruno Baja cambió el asunto']);
+    expect(wrapper.get('[data-part="more-error"]').text()).toContain(es.errors.TICKET_NOT_FOUND);
+    expect(wrapper.get('[data-part="more-error"]').attributes('role')).toBe('alert');
+    pages['/api/tickets/tk1/activity#c2'] = { items: [fact(2, 'PRIORITY_CHANGED')], nextCursor: null };
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    expect(lines(wrapper)).toEqual(['Bruno Baja cambió el asunto', 'Ada Agent cambió la prioridad a Alta']);
+    expect(wrapper.find('[data-part="more-error"]').exists()).toBe(false);
+  });
+
   it('says when the history has no facts yet', async () => {
     const wrapper = make({ view: 'history' });
     await flushPromises();
@@ -132,5 +149,17 @@ describe('«Todo»', () => {
     await flushPromises();
     expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2,e1,e0');
     expect(wrapper.find('[data-part="older"]').exists()).toBe(false);
+  });
+
+  it('keeps the facts handed over when the earlier ones cannot be read, and says why beside the button', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(2)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = Object.assign(new Error('down'), { data: { code: 'TICKET_NOT_FOUND' } });
+    const wrapper = make({ view: 'all' });
+    await flushPromises();
+    await wrapper.get('[data-part="older"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2');
+    expect(wrapper.get('[data-part="more-error"]').text()).toContain(es.errors.TICKET_NOT_FOUND);
+    expect(wrapper.find('[data-part="older"]').exists()).toBe(true);
   });
 });

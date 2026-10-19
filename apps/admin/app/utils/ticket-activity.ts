@@ -169,10 +169,14 @@ export type TimelineItem<M> = { readonly kind: 'message'; readonly message: M } 
 
 /**
  * «Todo» (ADR-0067 §7): the messages in the order the ticket gives them (oldest first) with each fact where it happened. The facts come newest first, as the API pages them, and are
- * turned around; a fact of the same instant as a message goes before it (the ticket opens, then its first message).
+ * turned around, the facts of one instant too (the API breaks those ties newest first); a fact of the same instant as a message goes before it (the ticket opens, then its first
+ * message).
  */
 export function mergeTimeline<M extends { readonly createdAt: string }>(messages: readonly M[], facts: readonly TicketActivityEntry[]): TimelineItem<M>[] {
-  const pending = [...facts].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  const pending = facts
+    .map((fact, index) => ({ fact, index, at: Date.parse(fact.occurredAt) }))
+    .sort((a, b) => a.at - b.at || b.index - a.index)
+    .map(({ fact }) => fact);
   const items: TimelineItem<M>[] = [];
   for (const message of messages) {
     while (pending.length > 0 && Date.parse(pending[0]!.occurredAt) <= Date.parse(message.createdAt)) items.push({ kind: 'fact', fact: pending.shift()! });

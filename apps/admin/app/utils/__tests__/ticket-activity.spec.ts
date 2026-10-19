@@ -133,6 +133,12 @@ describe('«Todo»: the messages and the facts by date', () => {
     expect(mergeTimeline(messages, facts).map((item) => (item.kind === 'message' ? item.message.id : item.fact.id))).toEqual(['f1', 'm1', 'f2', 'm2', 'f3']);
   });
 
+  it('puts the facts of the same instant oldest first: the API gives them newest first', () => {
+    const messages = [message('m1', '2026-10-18T12:00:00.000Z')];
+    const facts = [fact('f3', '2026-10-18T10:00:00.000Z'), fact('f2', '2026-10-18T10:00:00.000Z'), fact('f1', '2026-10-18T10:00:00.000Z')]; // newest first, as the API pages them
+    expect(mergeTimeline(messages, facts).map((item) => (item.kind === 'message' ? item.message.id : item.fact.id))).toEqual(['f1', 'f2', 'f3', 'm1']);
+  });
+
   it('is the messages alone when there are no facts', () => {
     const messages = [message('m1', '2026-10-18T10:00:00.000Z')];
     expect(mergeTimeline(messages, [])).toEqual([{ kind: 'message', message: messages[0] }]);

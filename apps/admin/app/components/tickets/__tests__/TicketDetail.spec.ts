@@ -836,6 +836,26 @@ describe('the «Actividad» area in place of the conversation (ADR-0067 §1, §9
     other.unmount();
   });
 
+  it('reads the history again after a change of the ticket here and after a change of one of its escalations', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await views(wrapper)[1]!.trigger('click');
+    await flushPromises();
+    const reads = () => calls.filter((call) => call.url === '/api/tickets/tk1/activity').length;
+    expect(reads()).toBe(1);
+
+    await wrapper.get('[data-part="edit-subject"]').trigger('click');
+    await wrapper.get('input').setValue('Un asunto nuevo');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(reads()).toBe(2);
+
+    (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'changed') => void }).$emit('changed');
+    await flushPromises();
+    expect(reads()).toBe(3);
+    wrapper.unmount();
+  });
+
   it('keeps the area in the header of the ticket, so nothing new sits between the header and the first message', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();

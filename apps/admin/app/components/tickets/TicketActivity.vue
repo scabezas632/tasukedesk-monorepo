@@ -2,7 +2,7 @@
 import { computed, reactive, watch } from 'vue';
 import type { TicketActivityEntry, TicketActivityPage } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
-import { problemCode } from '../../utils/problem';
+import { problemCode, problemMessageKey } from '../../utils/problem';
 import type { ActivityView } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
@@ -16,7 +16,7 @@ import ActivityFact from './ActivityFact.vue';
  */
 const props = defineProps<{ ticketId: string; view: ActivityView; lookup: Lookup; contactId: string; contactName: string; revision: number }>();
 defineSlots<{ default(props: { facts: readonly TicketActivityEntry[] }): unknown }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const api = useApi();
 
 const PAGE_SIZE = 50;
@@ -26,27 +26,37 @@ interface ActivityState {
   nextCursor: string | null;
   loadingMore: boolean;
   error: unknown;
+  /** Why the last «Cargar más» failed; the facts already shown stay and the button asks again. */
+  moreError: unknown;
 }
-const state = reactive<ActivityState>({ status: 'idle', facts: [], nextCursor: null, loadingMore: false, error: undefined });
+const state = reactive<ActivityState>({ status: 'idle', facts: [], nextCursor: null, loadingMore: false, error: undefined, moreError: undefined });
 /** Each read takes the next number: only the answer of the latest one is shown. */
 let request = 0;
 
 async function read(cursor?: string): Promise<void> {
   const mine = ++request;
-  if (cursor === undefined) state.status = 'loading';
-  else state.loadingMore = true;
+  if (cursor === undefined) {
+    state.status = 'loading';
+    state.moreError = undefined;
+  } else state.loadingMore = true;
   try {
     const page = await api<TicketActivityPage>(`/api/tickets/${encodeURIComponent(props.ticketId)}/activity`, { query: { limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) } });
     if (mine !== request) return;
     const known = new Set(cursor === undefined ? [] : state.facts.map((entry) => entry.id));
     state.facts = [...(cursor === undefined ? [] : state.facts), ...page.items.filter((entry) => !known.has(entry.id))];
     state.nextCursor = page.nextCursor;
+    state.moreError = undefined;
     state.status = 'ready';
   } catch (error) {
     if (mine !== request) return;
-    state.error = error;
-    if (cursor === undefined) state.status = 'error';
-    else state.nextCursor = cursor; // the facts shown stay; «Cargar más» asks again
+    if (cursor === undefined) {
+      state.error = error;
+      state.status = 'error';
+    } else {
+      // The facts shown stay; the failure is said beside «Cargar más», which asks again.
+      state.moreError = error;
+      state.nextCursor = cursor;
+    }
   } finally {
     if (mine === request) state.loadingMore = false;
   }
@@ -60,12 +70,14 @@ watch(
       request += 1;
       state.facts = [];
       state.nextCursor = null;
+      state.moreError = undefined;
       state.status = 'idle';
     }
     if (showsFacts.value) void read();
   },
   { immediate: true },
 );
+const moreFailure = computed(() => (state.moreError === undefined ? undefined : t(problemMessageKey(problemCode(state.moreError), (key) => te(key)))));
 const loadMore = (): void => {
   if (state.nextCursor !== null && !state.loadingMore) void read(state.nextCursor);
 };
@@ -120,28 +132,50 @@ const loadMore = (): void => {
           />
         </li>
       </ol>
-      <UiButton
+      <div
         v-if="state.status === 'ready' && state.nextCursor !== null"
         class="activity__more"
-        variant="secondary"
-        data-part="more"
-        :busy="state.loadingMore"
-        @click="loadMore"
       >
-        {{ t('tickets.activity.more') }}
-      </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="more"
+          :busy="state.loadingMore"
+          @click="loadMore"
+        >
+          {{ moreFailure === undefined ? t('tickets.activity.more') : t('common.retry') }}
+        </UiButton>
+        <p
+          v-if="moreFailure !== undefined"
+          class="activity__more-error"
+          role="alert"
+          data-part="more-error"
+        >
+          {{ moreFailure }}
+        </p>
+      </div>
     </template>
     <template v-else>
-      <UiButton
+      <div
         v-if="view === 'all' && state.status === 'ready' && state.nextCursor !== null"
         class="activity__more"
-        variant="link"
-        data-part="older"
-        :busy="state.loadingMore"
-        @click="loadMore"
       >
-        {{ t('tickets.activity.older') }}
-      </UiButton>
+        <UiButton
+          variant="link"
+          data-part="older"
+          :busy="state.loadingMore"
+          @click="loadMore"
+        >
+          {{ moreFailure === undefined ? t('tickets.activity.older') : t('common.retry') }}
+        </UiButton>
+        <p
+          v-if="moreFailure !== undefined"
+          class="activity__more-error"
+          role="alert"
+          data-part="more-error"
+        >
+          {{ moreFailure }}
+        </p>
+      </div>
       <UiState
         v-if="view === 'all' && state.status === 'error'"
         kind="error"
@@ -184,7 +218,21 @@ const loadMore = (): void => {
 }
 
 .activity__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   justify-self: start;
+}
+
+.activity__more-error {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 .activity :deep(.state) {
