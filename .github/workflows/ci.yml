@@ -92,6 +92,11 @@ jobs:
             if grep -qE '^(\.github/workflows/|turbo\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|tsconfig\.base\.json$|eslint\.config\.[^/]+$|\.nvmrc$)' <<<"$files"; then
               echo "::notice::A workflow or the repository-wide configuration changed: every job runs."
               all=true
+            # Anything outside the packages and the paths the jobs below filter on (root scripts such as the boundary
+            # checks, .husky, a new top-level folder) runs everything: when in doubt, run.
+            elif [ -n "$files" ] && grep -qvE '^(apps/|packages/|tools/|docs/|deploy/|\.github/oasdiff/|\.claude/|[^/]+\.md$)' <<<"$files"; then
+              echo "::notice::A file outside the packages changed: every job runs."
+              all=true
             fi
           fi
 
@@ -110,8 +115,8 @@ jobs:
             fi
           fi
           e2e="$(jq -c --argjson p "$packages" '
-            def has($name): any($p[]; . == $name);
-            [.[] | select(has(.package) or (.suite != "api" and (has("api") or has("dev-idp"))))]' <<<"$suites")"
+            def affected($name): any($p[]; . == $name);
+            [.[] | select(affected(.package) or (.suite != "api" and (affected("api") or affected("dev-idp"))))]' <<<"$suites")"
 
           {
             echo "packages=$packages"
