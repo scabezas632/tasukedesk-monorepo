@@ -7,7 +7,7 @@ const products = [
   { id: 'p2', name: 'Alfa', prefix: 'ALF', active: true },
   { id: 'p3', name: 'Zeta', prefix: 'ZET', active: false },
 ];
-const agent = (overrides: Partial<Agent> = {}): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], ...overrides });
+const agent = (overrides: Partial<Agent> = {}): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null, ...overrides });
 
 describe('the names typed in the forms', () => {
   it.each([

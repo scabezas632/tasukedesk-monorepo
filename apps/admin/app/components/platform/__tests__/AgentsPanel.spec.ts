@@ -12,7 +12,7 @@ const products = [
   { id: 'p3', name: 'Zeta', prefix: 'ZET', active: false },
 ];
 const providers = [{ name: 'dev-idp', label: 'Development' }];
-const agent = (overrides: Partial<Agent>): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], ...overrides });
+const agent = (overrides: Partial<Agent>): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null, ...overrides });
 const agents: Agent[] = [
   agent({ id: 'me', displayName: 'Ada Admin', platformAdmin: true, identities: [{ provider: 'dev-idp' }] }),
   agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], identities: [{ provider: 'dev-idp' }] }),
