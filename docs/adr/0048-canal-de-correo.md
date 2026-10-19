@@ -341,7 +341,9 @@ Desde esta actualización, con el ticket encontrado y el remitente autenticado, 
    aunque esa dirección sea la de un agente activo.
 2. **Remitente interno:** si no, un agente activo de la organización deja una nota interna, como antes. Vale también
    para un agente que está en To/Cc de un correo aceptado del cliente pero no es el solicitante: un especialista que
-   responde a todos desde su casilla sigue dejando una nota.
+   responde a todos desde su casilla sigue dejando una nota. Precisión sobre lo construido: si la política rechaza la
+   nota, el correo no se ignora en silencio sino que queda en cuarentena, con un log sin datos personales, para que se
+   pueda revisar.
 3. **Persona en copia:** si no, quien está en To/Cc de un correo aceptado del cliente agrega un mensaje del cliente con
    su propio contacto.
 
