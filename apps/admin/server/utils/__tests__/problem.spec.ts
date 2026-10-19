@@ -10,6 +10,7 @@ describe('loginFailureCode', () => {
     ['the brake', apiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 12 }), 'RATE_LIMITED'],
     ['an unreachable identity provider', apiError({ status: 503, code: 'IDENTITY_PROVIDER_UNAVAILABLE' }), 'IDENTITY_PROVIDER_UNAVAILABLE'],
     ['a code flow whose attempt is spent', apiError({ status: 503, code: 'SIGN_IN_RESTART_REQUIRED' }), 'SIGN_IN_RESTART_REQUIRED'],
+    ['an invited identity that is already another agent’s (ADR-0069 §7)', apiError({ status: 409, code: 'IDENTITY_LINKED_TO_ANOTHER_AGENT' }), 'IDENTITY_LINKED_TO_ANOTHER_AGENT'],
     ['a deployment without agent login', apiError({ status: 404, code: 'AUTHENTICATION_NOT_CONFIGURED' }), 'AUTHENTICATION_NOT_CONFIGURED'],
     ['an unknown problem', apiError({ status: 500, code: 'SOMETHING_ELSE' }), 'UNKNOWN'],
     ['an answer without a problem body', apiError({ status: 502 }), 'UNKNOWN'],

@@ -2,7 +2,7 @@ import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import { TENANT_SUSPENDED } from '../../shared/utils/login-error-codes';
 
 /** Codes the login page has copy for (`errors.<code>`). Anything else shows as `UNKNOWN`: a code from outside is never reflected into a page. */
-const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'SIGN_IN_RESTART_REQUIRED']);
+const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'SIGN_IN_RESTART_REQUIRED', 'IDENTITY_LINKED_TO_ANOTHER_AGENT']);
 
 /**
  * F84: the API answers 403 TENANT_SUSPENDED only to a token Tasuke signed for the agent (Q4), so at sign-in it comes from `GET /v1/me` once the session opened: the agent proved

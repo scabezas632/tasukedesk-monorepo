@@ -9,7 +9,8 @@ const query = z.object({ state: z.string().min(1).max(512), code: z.string().min
  * The page an identity provider of the code flow sends the browser back to (`/auth/oidc/callback`, the `redirectUri` registered at the provider and in the API, docs/09), with `code`
  * and `state`. The state must be the one this browser was given (sealed cookie, used once: login CSRF); then the API redeems the code against its single-use attempt and opens the
  * session (ADR-0040), which is sealed as after any sign-in. A provider that answers with an error (the person cancelled, the provider refused) is said as such
- * (`SIGN_IN_CANCELLED`); a return that does not parse is a failed sign-in. Neither the code nor the state is ever logged: a failure logs a constant key.
+ * (`SIGN_IN_CANCELLED`); a return that does not parse is a failed sign-in. The return of an invitation (ADR-0069 §7) whose account is already another agent's is the API's 409
+ * `IDENTITY_LINKED_TO_ANOTHER_AGENT`, said as such (`finishSignIn`): the invitation stays alive, so the person opens its link again and signs in with another account. Neither the code nor the state is ever logged: a failure logs a constant key.
  */
 export default defineEventHandler(async (event) => {
   const attempt = await oidcStateSession(event);
