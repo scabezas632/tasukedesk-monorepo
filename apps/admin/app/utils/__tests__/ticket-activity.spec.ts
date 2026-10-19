@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import type { TicketActivityEntry } from '@tasuke/sdk';
+import en from '../../../i18n/locales/en.json';
+import es from '../../../i18n/locales/es.json';
+import { i18n, setLocale } from '../../test-support/setup';
+import { createLookup } from '../directory';
+import { ACTIVITY_TYPES, DEFAULT_ACTIVITY_VIEW, activityViewKey, describeFact, mergeTimeline, readActivityView, storeActivityView } from '../ticket-activity';
+import type { ActivityContext } from '../ticket-activity';
+
+const lookup = createLookup({
+  defaultNewStatusId: 's-new',
+  statuses: [
+    { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+    { id: 's-prog', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
+  ],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 }],
+  teams: [
+    { id: 'help', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['a1'], productId: 'p' },
+    { id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: ['a2'], productId: 'p' },
+  ],
+  agents: [
+    { id: 'a1', displayName: 'Samuel', active: true },
+    { id: 'a2', displayName: 'Bruno', active: true },
+  ],
+  companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+});
+const context: ActivityContext = { lookup, contactId: 'ct1', contactName: 'Jane Customer', t: (key, params) => i18n.global.t(key, params ?? {}) };
+const at = '2026-10-18T16:40:00.000Z';
+const by = { type: 'AGENT' as const, id: 'a1' };
+const entry = (fact: Record<string, unknown>, actor: TicketActivityEntry['actor'] = by): TicketActivityEntry => ({ id: 'e1', occurredAt: at, actor, ...fact }) as TicketActivityEntry;
+const text = (message: { key: string; params: Record<string, string> }): string => i18n.global.t(message.key, message.params);
+
+describe('the line and the detail of each fact (ADR-0067 §2)', () => {
+  it.each<[string, Record<string, unknown>, string, string]>([
+    ['an opened ticket', { type: 'TICKET_OPENED', source: 'EMAIL', contactId: 'ct1', originKind: null, originTicketId: null }, 'Samuel abrió el ticket', 'Canal: correo. Contacto: Jane Customer.'],
+    ['a split', { type: 'TICKET_SPLIT', newTicketId: 'tk9', messageId: 'm1' }, 'Samuel separó un mensaje en un ticket nuevo', 'El mensaje pasó a ser el primero de un ticket nuevo.'],
+    ['a status change', { type: 'STATUS_CHANGED', fromStatusId: 's-new', toStatusId: 's-prog', fromCategory: 'NEW', toCategory: 'OPEN' }, 'Samuel cambió el estado a En progreso', 'Nuevo (Nuevo) → En progreso (Abierto)'],
+    ['an assignment', { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: 'a2' }, 'Samuel asignó el ticket a Bruno', 'Sin asignar → Bruno'],
+    ['an unassignment', { type: 'TICKET_UNASSIGNED', fromAgentId: 'a2' }, 'Samuel quitó la asignación del ticket', 'Bruno → Sin asignar'],
+    ['a priority change', { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' }, 'Samuel cambió la prioridad a Urgente', 'Normal → Urgente'],
+    ['a company change', { type: 'COMPANY_CHANGED', fromCompanyId: null, toCompanyId: 'c1' }, 'Samuel cambió la empresa', 'Sin empresa → Acme'],
+    ['a topic change', { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: 't1' }, 'Samuel cambió el tema a Acceso', 'Sin tema → Acceso'],
+    ['a discard', { type: 'TICKET_DISCARDED', reason: 'SPAM', previousStatusId: 's-new' }, 'Samuel descartó el ticket', 'Motivo: Spam.'],
+    ['a restore', { type: 'TICKET_RESTORED', statusId: 's-prog' }, 'Samuel restauró el ticket', 'Volvió al estado En progreso.'],
+    ['a triage', { type: 'TICKET_TRIAGED', productId: 'p', ownerTeamId: 'help', statusId: 's-new' }, 'Samuel sacó el ticket de triage', 'Quedó en Mesa de ayuda, en el estado Nuevo.'],
+    ['an escalation', { type: 'ESCALATION_OPENED', escalationId: 'x1', teamId: 'tech' }, 'Samuel derivó el ticket a Tecnología', 'Equipo: Tecnología.'],
+    ['a taken escalation', { type: 'ESCALATION_TAKEN', escalationId: 'x1', teamId: 'tech', agentId: 'a2' }, 'Samuel tomó la derivación a Tecnología', 'Equipo: Tecnología. Agente: Bruno.'],
+    ['a redirect', { type: 'ESCALATION_REDIRECTED', escalationId: 'x1', teamId: 'tech', fromTeamId: 'help' }, 'Samuel redirigió la derivación a Tecnología', 'Mesa de ayuda → Tecnología'],
+    ['a link', { type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }, 'Samuel vinculó el ticket a la derivación a Tecnología', 'Equipo actual: Tecnología.'],
+    ['an unlink', { type: 'TICKET_UNLINKED', escalationId: 'x1', teamId: 'tech' }, 'Samuel desvinculó el ticket de la derivación a Tecnología', 'Equipo actual: Tecnología.'],
+  ])('%s', (_, fact, line, detail) => {
+    const described = describeFact(entry(fact), context);
+    expect(text(described.summary)).toBe(line);
+    expect(text(described.detail)).toBe(detail);
+  });
+
+  it('names who acted: an agent by name, the customer of the ticket by name, anyone else by what they are', () => {
+    const opened = { type: 'TICKET_OPENED', source: 'WEB', contactId: 'ct1', originKind: null, originTicketId: null };
+    expect(text(describeFact(entry(opened, { type: 'CONTACT', id: 'ct1' }), context).summary)).toBe('Jane Customer abrió el ticket');
+    expect(text(describeFact(entry(opened, { type: 'CONTACT', id: 'ct2' }), context).summary)).toBe('El cliente abrió el ticket');
+    expect(text(describeFact(entry(opened, { type: 'AGENT', id: 'gone' }), context).summary)).toBe('Un agente abrió el ticket');
+    expect(text(describeFact(entry(opened, { type: 'SERVICE', id: 'k1' }), context).summary)).toBe('Una integración abrió el ticket');
+    expect(text(describeFact(entry({ type: 'TICKET_RESTORED', statusId: 's-new' }, { type: 'SYSTEM', id: null }), context).summary)).toBe('El sistema restauró el ticket');
+  });
+
+  it('never names a team it does not know by its id', () => {
+    const line = text(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'elsewhere' }), context).summary);
+    expect(line).toBe('Samuel vinculó el ticket a la derivación a otro equipo');
+    expect(line).not.toContain('elsewhere');
+  });
+
+  it('says what the system sent and what happened to a clock or a reply, never a text or an address', () => {
+    const system = { type: 'SYSTEM' as const, id: null };
+    expect(text(describeFact(entry({ type: 'ACKNOWLEDGEMENT_SENT' }, system), context).summary)).toBe('Se envió al cliente el acuse de recibo');
+    expect(text(describeFact(entry({ type: 'ESCALATION_NOTICE_SENT' }, system), context).summary)).toBe('Se envió al cliente el aviso de derivación');
+    expect(text(describeFact(entry({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }, system), context).summary)).toBe('El SLA de primera respuesta está en riesgo');
+    expect(text(describeFact(entry({ type: 'SLA_BREACHED', clock: 'RESOLUTION' }, system), context).summary)).toBe('Venció el SLA de resolución');
+    const bounced = describeFact(entry({ type: 'REPLY_BOUNCED', messageId: 'm3', reason: 'UNKNOWN_RECIPIENT' }, system), context);
+    expect(text(bounced.summary)).toBe('Rebotó una respuesta al cliente');
+    expect(text(bounced.detail)).toMatch(/^Motivo: .+\.$/);
+  });
+
+  it('links an escalation fact to its escalation, and a split or a born ticket to the other ticket', () => {
+    expect(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).links).toEqual([{ key: 'tickets.activity.link.escalation', to: '/escalations/x1' }]);
+    expect(describeFact(entry({ type: 'TICKET_SPLIT', newTicketId: 'tk9', messageId: 'm1' }), context).links).toEqual([{ key: 'tickets.activity.link.newTicket', to: '/inbox/tk9' }]);
+    expect(describeFact(entry({ type: 'TICKET_OPENED', source: 'WEB', contactId: 'ct1', originKind: 'SPLIT', originTicketId: 'tk1' }), context).links).toEqual([{ key: 'tickets.activity.link.SPLIT', to: '/inbox/tk1' }]);
+    expect(describeFact(entry({ type: 'PRIORITY_CHANGED', from: 'LOW', to: 'HIGH' }), context).links).toEqual([]);
+  });
+
+  it('tells a fact of a type it does not know yet as a change, instead of failing (the API only grows)', () => {
+    const described = describeFact(entry({ type: 'SOMETHING_NEW' }), context);
+    expect(text(described.summary)).toBe('Samuel registró un cambio');
+    expect(described.links).toEqual([]);
+  });
+
+  it('has the line and the detail of every type of fact in Spanish and in English', () => {
+    const catalogs = { es, en } as const;
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      const activity = (catalog.tickets as unknown as { activity: Record<string, { summary?: string; detail?: string } | undefined> }).activity;
+      for (const type of ACTIVITY_TYPES) {
+        expect(activity[type]?.summary, `${locale} ${type}.summary`).toEqual(expect.any(String));
+        expect(activity[type]?.detail, `${locale} ${type}.detail`).toEqual(expect.any(String));
+      }
+    }
+  });
+
+  it('reads in English with the English catalog', () => {
+    setLocale('en');
+    try {
+      expect(text(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).summary)).toBe('Samuel linked the ticket to the escalation to Tecnología');
+    } finally {
+      setLocale('es');
+    }
+  });
+});
+
+describe('«Todo»: the messages and the facts by date', () => {
+  const message = (id: string, createdAt: string) => ({ id, createdAt });
+  const fact = (id: string, occurredAt: string) => entry({ type: 'SUBJECT_CHANGED', id, occurredAt });
+
+  it('keeps the messages in their order and puts each fact where it happened, oldest first, a fact before a message of the same instant', () => {
+    const messages = [message('m1', '2026-10-18T10:00:00.000Z'), message('m2', '2026-10-18T12:00:00.000Z')];
+    const facts = [fact('f3', '2026-10-18T13:00:00.000Z'), fact('f2', '2026-10-18T12:00:00.000Z'), fact('f1', '2026-10-18T09:00:00.000Z')]; // newest first, as the API pages them
+    expect(mergeTimeline(messages, facts).map((item) => (item.kind === 'message' ? item.message.id : item.fact.id))).toEqual(['f1', 'm1', 'f2', 'm2', 'f3']);
+  });
+
+  it('is the messages alone when there are no facts', () => {
+    const messages = [message('m1', '2026-10-18T10:00:00.000Z')];
+    expect(mergeTimeline(messages, [])).toEqual([{ kind: 'message', message: messages[0] }]);
+  });
+});
+
+describe('the view each agent chose last, in this browser (ADR-0067 §9)', () => {
+  const memory = (initial: Record<string, string> = {}) => {
+    const items = new Map(Object.entries(initial));
+    return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) };
+  };
+
+  it('opens on «Conversación» for whoever never chose', () => {
+    expect(DEFAULT_ACTIVITY_VIEW).toBe('conversation');
+    expect(readActivityView('a1', memory())).toBe('conversation');
+  });
+
+  it('remembers the choice of each agent apart', () => {
+    const storage = memory();
+    storeActivityView('a1', 'history', storage);
+    storeActivityView('a2', 'all', storage);
+    expect(readActivityView('a1', storage)).toBe('history');
+    expect(readActivityView('a2', storage)).toBe('all');
+    expect(storage.items.get(activityViewKey('a1'))).toBe('history');
+  });
+
+  it('falls back to «Conversación» when the storage holds something else, is missing or throws', () => {
+    const throwing = { getItem: (): string | null => { throw new Error('blocked'); }, setItem: (): void => { throw new Error('blocked'); } };
+    expect(readActivityView('a1', memory({ [activityViewKey('a1')]: 'kanban' }))).toBe('conversation');
+    expect(readActivityView('a1', null)).toBe('conversation');
+    expect(readActivityView('a1', throwing)).toBe('conversation');
+    expect(() => storeActivityView('a1', 'history', throwing)).not.toThrow();
+  });
+});

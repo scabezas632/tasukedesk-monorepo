@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import type { AgentTicketView } from '@tasuke/sdk';
+import { computed } from 'vue';
+import type { AgentTicketView, TicketActivityEntry } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
 import { formatBytes } from '../../utils/attachments';
 import { splitQuote } from '../../utils/email-message';
+import { mergeTimeline } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import ActivityFact from './ActivityFact.vue';
 import InternalNote from './InternalNote.vue';
 import MessageAttachments from './MessageAttachments.vue';
 
 /**
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
  * is a pale amber card pinned by an amber tape that says it does not reach the customer; a public message is a plain white one that says it is public.
+ * In «Todo» (ADR-0067 §1) the facts of the history are lines among the messages, each where it happened.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** For the download routes of the files of each message (ADR-0049). */
     ticketId: string;
@@ -32,8 +36,12 @@ withDefaults(
     canReply?: boolean;
     /** The reply being undone or resent. */
     replyBusy?: string;
+    /** «Todo»: the facts of the history to place among the messages, in the order the API gave them; none in «Conversación». */
+    facts?: readonly TicketActivityEntry[];
+    /** The customer of the ticket, to name them in a fact. */
+    contactId?: string;
   }>(),
-  { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined },
+  { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined, facts: () => [], contactId: '' },
 );
 defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [messageId: string] }>();
 const { t, locale } = useI18n();
@@ -52,48 +60,63 @@ const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string
   const seconds = secondsUntil(reply.sendAt, now);
   return seconds === 0 ? t('tickets.delivery.SCHEDULED_DUE') : t('tickets.delivery.SCHEDULED', { seconds });
 };
+const timeline = computed(() => mergeTimeline(props.messages, props.facts));
 const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : cellText(message.author.id, lookup.agentName(message.author.id)));
 </script>
 
 <template>
   <ol
     class="thread"
-    :aria-label="t('tickets.message.conversation')"
+    :aria-label="t(facts.length > 0 ? 'tickets.activity.allLabel' : 'tickets.message.conversation')"
   >
+    <template
+      v-for="item in timeline"
+      :key="item.kind === 'fact' ? `fact-${item.fact.id}` : item.message.id"
+    >
     <li
-      v-for="message in messages"
-      :key="message.id"
+      v-if="item.kind === 'fact'"
+      class="thread__item thread__item--fact"
+    >
+      <ActivityFact
+        :entry="item.fact"
+        :lookup="lookup"
+        :contact-id="contactId"
+        :contact-name="contactName"
+      />
+    </li>
+    <li
+      v-else
       class="thread__item"
     >
       <InternalNote
-        v-if="message.visibility === 'INTERNAL'"
-        :author="author(message, contactName, lookup)"
-        :created-at="message.createdAt"
-        :body="message.body"
+        v-if="item.message.visibility === 'INTERNAL'"
+        :author="author(item.message, contactName, lookup)"
+        :created-at="item.message.createdAt"
+        :body="item.message.body"
       />
       <MessageAttachments
-        v-if="message.visibility === 'INTERNAL'"
+        v-if="item.message.visibility === 'INTERNAL'"
         :ticket-id="ticketId"
-        :attachments="message.attachments"
+        :attachments="item.message.attachments"
       />
       <article
         v-else
         class="message"
-        :class="message.author.type === 'CONTACT' ? 'message--customer' : 'message--reply'"
-        :aria-label="t(message.author.type === 'CONTACT' ? 'tickets.message.customerOf' : 'tickets.message.replyOf', { author: author(message, contactName, lookup) })"
+        :class="item.message.author.type === 'CONTACT' ? 'message--customer' : 'message--reply'"
+        :aria-label="t(item.message.author.type === 'CONTACT' ? 'tickets.message.customerOf' : 'tickets.message.replyOf', { author: author(item.message, contactName, lookup) })"
       >
         <header class="message__head">
           <span
             class="message__label"
             data-part="label"
-          >{{ t(message.author.type === 'CONTACT' ? 'tickets.message.customer' : 'tickets.message.reply') }}</span>
+          >{{ t(item.message.author.type === 'CONTACT' ? 'tickets.message.customer' : 'tickets.message.reply') }}</span>
           <span
             class="message__visibility"
             data-part="visibility"
           >{{ t('tickets.message.public') }}</span>
         </header>
         <p
-          v-if="message.email && !message.email.senderAuthenticated"
+          v-if="item.message.email && !item.message.email.senderAuthenticated"
           class="message__unverified"
           data-part="unverified-sender"
           :title="t('tickets.email.unverifiedHint')"
@@ -103,29 +126,29 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         <p
           class="message__body"
           data-part="body"
-        >{{ splitQuote(message.body, message.email?.quoteStart).visible }}</p>
+        >{{ splitQuote(item.message.body, item.message.email?.quoteStart).visible }}</p>
         <details
-          v-if="splitQuote(message.body, message.email?.quoteStart).quoted !== ''"
+          v-if="splitQuote(item.message.body, item.message.email?.quoteStart).quoted !== ''"
           class="message__quote"
           data-part="quoted"
         >
           <summary>{{ t('tickets.email.showQuoted') }}</summary>
-          <p class="message__body">{{ splitQuote(message.body, message.email?.quoteStart).quoted }}</p>
+          <p class="message__body">{{ splitQuote(item.message.body, item.message.email?.quoteStart).quoted }}</p>
         </details>
         <p
-          v-if="message.email?.truncated"
+          v-if="item.message.email?.truncated"
           class="message__note"
           data-part="truncated"
         >
           {{ t('tickets.email.truncated') }}
         </p>
         <ul
-          v-if="message.email && message.email.rejectedAttachments.length > 0"
+          v-if="item.message.email && item.message.email.rejectedAttachments.length > 0"
           class="message__note"
           data-part="rejected-attachments"
         >
           <li
-            v-for="(file, index) in message.email.rejectedAttachments"
+            v-for="(file, index) in item.message.email.rejectedAttachments"
             :key="index"
           >
             {{ t('tickets.email.rejected', { name: file.filename, size: formatBytes(file.size, locale), reason: t(`tickets.email.rejectedReason.${file.reason}`) }) }}
@@ -133,64 +156,64 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         </ul>
         <MessageAttachments
           :ticket-id="ticketId"
-          :attachments="message.attachments"
+          :attachments="item.message.attachments"
         />
         <p
-          v-if="message.reply?.signature"
+          v-if="item.message.reply?.signature"
           class="message__signature"
           data-part="signature"
           :aria-label="t('tickets.delivery.signature')"
-        >{{ message.reply.signature }}</p>
+        >{{ item.message.reply.signature }}</p>
         <div
-          v-if="message.reply"
+          v-if="item.message.reply"
           class="delivery"
-          :class="`delivery--${message.reply.status.toLowerCase()}`"
+          :class="`delivery--${item.message.reply.status.toLowerCase()}`"
           data-part="delivery"
-          :data-status="message.reply.status"
-          :data-waiting="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince ? 'channel' : undefined"
-          :data-bounced="isBounced(message.reply) ? 'true' : undefined"
+          :data-status="item.message.reply.status"
+          :data-waiting="item.message.reply.status === 'SENDING' && item.message.reply.waitingForChannelSince ? 'channel' : undefined"
+          :data-bounced="isBounced(item.message.reply) ? 'true' : undefined"
           role="status"
         >
-          <span class="delivery__state">{{ deliveryText(message.reply, now) }}</span>
+          <span class="delivery__state">{{ deliveryText(item.message.reply, now) }}</span>
           <span
-            v-if="message.reply.status === 'SENT' && message.reply.deliveryDelayedAt"
+            v-if="item.message.reply.status === 'SENT' && item.message.reply.deliveryDelayedAt"
             class="delivery__wait"
             data-part="delivery-delayed"
-          >{{ t('tickets.delivery.delayed', { at: formatDateTime(message.reply.deliveryDelayedAt, locale) }) }}</span>
+          >{{ t('tickets.delivery.delayed', { at: formatDateTime(item.message.reply.deliveryDelayedAt, locale) }) }}</span>
           <span
-            v-if="message.reply.status === 'SENDING' && message.reply.waitingForChannelSince"
+            v-if="item.message.reply.status === 'SENDING' && item.message.reply.waitingForChannelSince"
             class="delivery__wait"
             data-part="channel-wait"
-          >{{ t('tickets.delivery.waitingForChannel', { since: formatDateTime(message.reply.waitingForChannelSince, locale) }) }}</span>
+          >{{ t('tickets.delivery.waitingForChannel', { since: formatDateTime(item.message.reply.waitingForChannelSince, locale) }) }}</span>
           <UiButton
-            v-if="message.reply.status === 'SCHEDULED' && message.author.id === meId && secondsUntil(message.reply.sendAt, now) > 0"
+            v-if="item.message.reply.status === 'SCHEDULED' && item.message.author.id === meId && secondsUntil(item.message.reply.sendAt, now) > 0"
             variant="quiet"
             data-part="undo"
-            :busy="replyBusy === message.id"
-            @click="$emit('undo', message.id)"
+            :busy="replyBusy === item.message.id"
+            @click="$emit('undo', item.message.id)"
           >
             {{ t('tickets.delivery.undo') }}
           </UiButton>
           <UiButton
-            v-if="message.reply.status === 'FAILED' && canReply"
+            v-if="item.message.reply.status === 'FAILED' && canReply"
             variant="quiet"
             data-part="resend"
-            :busy="replyBusy === message.id"
-            @click="$emit('resend', message.id)"
+            :busy="replyBusy === item.message.id"
+            @click="$emit('resend', item.message.id)"
           >
             {{ t('tickets.delivery.resend') }}
           </UiButton>
         </div>
         <footer class="message__foot">
-          <span data-part="author">{{ author(message, contactName, lookup) }}</span>
-          <time :datetime="message.createdAt">{{ formatDateTime(message.createdAt, locale) }}</time>
+          <span data-part="author">{{ author(item.message, contactName, lookup) }}</span>
+          <time :datetime="item.message.createdAt">{{ formatDateTime(item.message.createdAt, locale) }}</time>
           <UiButton
-            v-if="canSplit && message.author.type === 'CONTACT'"
+            v-if="canSplit && item.message.author.type === 'CONTACT'"
             class="message__split"
             variant="quiet"
             data-part="split"
-            :busy="splitting === message.id"
-            @click="$emit('split', message.id)"
+            :busy="splitting === item.message.id"
+            @click="$emit('split', item.message.id)"
           >
             <UiIcon
               name="split"
@@ -201,6 +224,7 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         </footer>
       </article>
     </li>
+    </template>
   </ol>
 </template>
 
@@ -211,6 +235,11 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A fact of the history among the messages: a quiet line on the canvas, not a card. */
+.thread__item--fact {
+  border-inline-start: 2px solid var(--color-line-strong);
 }
 
 .message {

@@ -1,0 +1,201 @@
+import type { TicketActivityEntry } from '@tasuke/sdk';
+import type { Lookup } from './directory';
+import { bounceReasonKey } from './delivery';
+import { browserStorage } from './inbox-layout';
+import type { LayoutStorage } from './inbox-layout';
+
+/** ADR-0067 §1: the views of the «Actividad» area. «Conversación» is the messages and notes, «Historial» the facts only, «Todo» both by date. */
+export const ACTIVITY_VIEWS = ['conversation', 'history', 'all'] as const;
+export type ActivityView = (typeof ACTIVITY_VIEWS)[number];
+export const DEFAULT_ACTIVITY_VIEW: ActivityView = 'conversation';
+
+type FactType = TicketActivityEntry['type'];
+
+/** Every type of fact the panel tells in its own words. Typed against the SDK, so a type the API adds fails the typecheck here until it has its copy. */
+const TOLD: Record<FactType, true> = {
+  TICKET_OPENED: true,
+  TICKET_SPLIT: true,
+  STATUS_CHANGED: true,
+  TICKET_ASSIGNED: true,
+  TICKET_UNASSIGNED: true,
+  PRIORITY_CHANGED: true,
+  SUBJECT_CHANGED: true,
+  COMPANY_CHANGED: true,
+  TOPIC_CHANGED: true,
+  TICKET_DISCARDED: true,
+  TICKET_RESTORED: true,
+  TICKET_TRIAGED: true,
+  ESCALATION_OPENED: true,
+  ESCALATION_TAKEN: true,
+  ESCALATION_INFORMATION_REQUESTED: true,
+  ESCALATION_INFORMATION_PROVIDED: true,
+  ESCALATION_REDIRECTED: true,
+  ESCALATION_RESOLVED: true,
+  ESCALATION_RETURNED: true,
+  TICKET_LINKED: true,
+  TICKET_UNLINKED: true,
+  ACKNOWLEDGEMENT_SENT: true,
+  ESCALATION_NOTICE_SENT: true,
+  SLA_AT_RISK: true,
+  SLA_BREACHED: true,
+  REPLY_BOUNCED: true,
+};
+export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
+const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
+
+/** What turns the ids of a fact into words: the product's directory, the customer of the ticket, and the translation. */
+export interface ActivityContext {
+  readonly lookup: Lookup;
+  readonly contactId: string;
+  readonly contactName: string;
+  readonly t: (key: string, params?: Record<string, string>) => string;
+}
+
+export interface ActivityMessage {
+  readonly key: string;
+  readonly params: Record<string, string>;
+}
+
+export interface ActivityLink {
+  /** The words of the link. */
+  readonly key: string;
+  readonly to: string;
+}
+
+export interface DescribedFact {
+  /** The line: who, what (ADR-0067 §2). The time is the line's own `<time>`. */
+  readonly summary: ActivityMessage;
+  /** What the line unfolds to. */
+  readonly detail: ActivityMessage;
+  readonly links: readonly ActivityLink[];
+}
+
+const PREFIX = 'tickets.activity';
+
+/** Who acted, by name when the panel knows it: an agent of the product, the customer of the ticket; anyone else by what they are. Never an id. */
+function actorName(actor: TicketActivityEntry['actor'], context: ActivityContext): string {
+  if (actor.type === 'AGENT') return context.lookup.agentName(actor.id) ?? context.t(`${PREFIX}.actor.unknownAgent`);
+  if (actor.type === 'CONTACT') return actor.id === context.contactId ? context.contactName : context.t(`${PREFIX}.actor.CONTACT`);
+  return context.t(`${PREFIX}.actor.${actor.type}`);
+}
+
+const escalationLink = (escalationId: string): ActivityLink => ({ key: `${PREFIX}.link.escalation`, to: `/escalations/${encodeURIComponent(escalationId)}` });
+const ticketPath = (ticketId: string): string => `/inbox/${encodeURIComponent(ticketId)}`;
+
+/** The words of one fact: its line, its detail and where it leads. A type this panel does not know yet is told as a change (`/v1` only grows, ADR-0016). */
+export function describeFact(entry: TicketActivityEntry, context: ActivityContext): DescribedFact {
+  const { lookup, t } = context;
+  const actor = actorName(entry.actor, context);
+  const agent = (id: string | null): string => (id === null ? t(`${PREFIX}.nobody`) : (lookup.agentName(id) ?? t(`${PREFIX}.actor.unknownAgent`)));
+  const team = (id: string): string => lookup.teamName(id) ?? t(`${PREFIX}.unknownTeam`);
+  const status = (id: string | null): string => (id === null ? '—' : (lookup.statusName(id) ?? '—'));
+  const said = (type: string, detail: Record<string, string> = {}, summary: Record<string, string> = {}, links: readonly ActivityLink[] = []): DescribedFact => ({
+    summary: { key: `${PREFIX}.${type}.summary`, params: { actor, ...summary } },
+    detail: { key: `${PREFIX}.${type}.detail`, params: { actor, ...detail } },
+    links,
+  });
+  if (!isTold(entry.type)) return said('unknown');
+  switch (entry.type) {
+    case 'TICKET_OPENED': {
+      const contact = entry.contactId === context.contactId ? context.contactName : t(`${PREFIX}.actor.CONTACT`);
+      const origin = entry.originKind !== null && entry.originTicketId !== null ? [{ key: `${PREFIX}.link.${entry.originKind}`, to: ticketPath(entry.originTicketId) }] : [];
+      return said(entry.type, { source: t(`${PREFIX}.source.${entry.source}`), contact }, {}, origin);
+    }
+    case 'TICKET_SPLIT':
+      return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.newTicket`, to: ticketPath(entry.newTicketId) }]);
+    case 'STATUS_CHANGED': {
+      const to = status(entry.toStatusId);
+      return said(entry.type, { from: status(entry.fromStatusId), fromCategory: t(`tickets.category.${entry.fromCategory}`), to, toCategory: t(`tickets.category.${entry.toCategory}`) }, { to });
+    }
+    case 'TICKET_ASSIGNED': {
+      const to = agent(entry.toAgentId);
+      return said(entry.type, { from: agent(entry.fromAgentId), to }, { to });
+    }
+    case 'TICKET_UNASSIGNED':
+      return said(entry.type, { from: agent(entry.fromAgentId) });
+    case 'PRIORITY_CHANGED': {
+      const to = t(`tickets.priority.${entry.to}`);
+      return said(entry.type, { from: t(`tickets.priority.${entry.from}`), to }, { to });
+    }
+    case 'COMPANY_CHANGED': {
+      const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));
+      return said(entry.type, { from: company(entry.fromCompanyId), to: company(entry.toCompanyId) });
+    }
+    case 'TOPIC_CHANGED': {
+      const topic = (id: string | null): string => (id === null ? t(`${PREFIX}.noTopic`) : (lookup.topicPath(id)?.join(' › ') ?? '—'));
+      const to = topic(entry.toTopicId);
+      return said(entry.type, { from: topic(entry.fromTopicId), to }, { to });
+    }
+    case 'TICKET_DISCARDED':
+      return said(entry.type, { reason: t(`tickets.discard.reason.${entry.reason}`) });
+    case 'TICKET_RESTORED':
+      return said(entry.type, { status: status(entry.statusId) });
+    case 'TICKET_TRIAGED':
+      return said(entry.type, { team: team(entry.ownerTeamId), status: status(entry.statusId) });
+    case 'ESCALATION_TAKEN':
+      return said(entry.type, { team: team(entry.teamId), agent: agent(entry.agentId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
+    case 'ESCALATION_REDIRECTED':
+      return said(entry.type, { from: team(entry.fromTeamId), team: team(entry.teamId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
+    case 'ESCALATION_OPENED':
+    case 'ESCALATION_INFORMATION_REQUESTED':
+    case 'ESCALATION_INFORMATION_PROVIDED':
+    case 'ESCALATION_RESOLVED':
+    case 'ESCALATION_RETURNED':
+    case 'TICKET_LINKED':
+    case 'TICKET_UNLINKED':
+      return said(entry.type, { team: team(entry.teamId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
+    case 'SLA_AT_RISK':
+    case 'SLA_BREACHED': {
+      const clock = t(`${PREFIX}.clock.${entry.clock}`);
+      return said(entry.type, { clock }, { clock });
+    }
+    case 'REPLY_BOUNCED': {
+      const reason = bounceReasonKey(entry.reason);
+      return said(entry.type, { reason: t(reason ?? 'tickets.delivery.BOUNCED') });
+    }
+    case 'SUBJECT_CHANGED':
+    case 'ACKNOWLEDGEMENT_SENT':
+    case 'ESCALATION_NOTICE_SENT':
+      return said(entry.type);
+  }
+}
+
+/** One item of «Todo»: a message of the conversation, or a fact of the history. */
+export type TimelineItem<M> = { readonly kind: 'message'; readonly message: M } | { readonly kind: 'fact'; readonly fact: TicketActivityEntry };
+
+/**
+ * «Todo» (ADR-0067 §7): the messages in the order the ticket gives them (oldest first) with each fact where it happened. The facts come newest first, as the API pages them, and are
+ * turned around; a fact of the same instant as a message goes before it (the ticket opens, then its first message).
+ */
+export function mergeTimeline<M extends { readonly createdAt: string }>(messages: readonly M[], facts: readonly TicketActivityEntry[]): TimelineItem<M>[] {
+  const pending = [...facts].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  const items: TimelineItem<M>[] = [];
+  for (const message of messages) {
+    while (pending.length > 0 && Date.parse(pending[0]!.occurredAt) <= Date.parse(message.createdAt)) items.push({ kind: 'fact', fact: pending.shift()! });
+    items.push({ kind: 'message', message });
+  }
+  return [...items, ...pending.map((fact) => ({ kind: 'fact' as const, fact }))];
+}
+
+/** Where the view of an agent is kept in this browser: one key per agent, so two agents who share a browser keep their own. */
+export const activityViewKey = (agentId: string): string => `tasuke.ticket.activity-view.${agentId}`;
+const isView = (value: unknown): value is ActivityView => typeof value === 'string' && (ACTIVITY_VIEWS as readonly string[]).includes(value);
+
+/** The agent's last choice in this browser; «Conversación» when there is none, it is not a view, or the storage cannot be read (ADR-0067 §9: a convenience, never a preference of the account). */
+export function readActivityView(agentId: string, storage: LayoutStorage | null = browserStorage()): ActivityView {
+  try {
+    const value = storage?.getItem(activityViewKey(agentId));
+    return isView(value) ? value : DEFAULT_ACTIVITY_VIEW;
+  } catch {
+    return DEFAULT_ACTIVITY_VIEW;
+  }
+}
+
+/** Keeps the agent's choice in this browser. A storage that refuses it is not an error: the next visit opens «Conversación». */
+export function storeActivityView(agentId: string, view: ActivityView, storage: LayoutStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(activityViewKey(agentId), view);
+  } catch {
+    // A convenience only.
+  }
+}

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import type { TicketActivityEntry } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
 import TicketMessages from '../TicketMessages.vue';
 import { lookup, ticket } from './fixtures';
 
@@ -188,5 +190,23 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.findAll('[data-part="attachment-thumbnail"]').map((img) => img.attributes('src'))).toEqual(['/api/tickets/t1/attachments/f1?disposition=inline']);
     expect(wrapper.get('[data-part="attachment-blocked"]').text()).toContain('Bloqueado');
     expect(wrapper.text()).toContain('Sin analizar');
+  });
+});
+
+describe('«Todo»: the conversation with the facts of the history (ADR-0067 §1)', () => {
+  const fact = (id: string, occurredAt: string): TicketActivityEntry => ({ id, type: 'PRIORITY_CHANGED', occurredAt, actor: { type: 'AGENT', id: 'a1' }, from: 'NORMAL', to: 'HIGH' });
+
+  it('places each fact among the messages by date, oldest first, as a line of the history, and names the list for both', () => {
+    const wrapper = make({ facts: [fact('f2', '2026-10-08T09:30:00.000Z'), fact('f1', '2026-10-08T07:00:00.000Z')], contactId: 'ct1' });
+    const items = wrapper.findAll('.thread > li').map((item) => (item.find('article').exists() ? (item.get('[data-part="author"]').text()) : item.get('[data-part="what"]').text()));
+    expect(items).toEqual(['Ada Agent cambió la prioridad a Alta', 'Jane Customer', 'Ada Agent', 'Ada Agent cambió la prioridad a Alta', 'Bruno Baja']);
+    expect(wrapper.get('.thread').attributes('aria-label')).toBe(es.tickets.activity.allLabel);
+  });
+
+  it('is the conversation as it was without facts', () => {
+    const wrapper = make();
+    expect(wrapper.findAll('.thread > li')).toHaveLength(3);
+    expect(wrapper.find('[data-part="what"]').exists()).toBe(false);
+    expect(wrapper.get('.thread').attributes('aria-label')).toBe(es.tickets.message.conversation);
   });
 });

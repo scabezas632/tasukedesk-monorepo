@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TicketActivityEntry, TicketActivityPage } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import TicketActivity from '../TicketActivity.vue';
+import { lookup } from './fixtures';
+
+const NuxtLink = defineComponent({ props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) });
+const fact = (n: number, type: 'PRIORITY_CHANGED' | 'SUBJECT_CHANGED' = 'SUBJECT_CHANGED'): TicketActivityEntry =>
+  (type === 'PRIORITY_CHANGED'
+    ? { id: `e${n}`, type, occurredAt: `2026-10-18T1${n}:00:00.000Z`, actor: { type: 'AGENT', id: 'a1' }, from: 'LOW', to: 'HIGH' }
+    : { id: `e${n}`, type, occurredAt: `2026-10-18T1${n}:00:00.000Z`, actor: { type: 'AGENT', id: 'a2' } });
+
+interface Call {
+  readonly url: string;
+  readonly cursor?: string;
+}
+let calls: Call[];
+let pages: Record<string, TicketActivityPage | Error | Promise<TicketActivityPage>>;
+
+beforeEach(() => {
+  calls = [];
+  pages = {};
+  const api = vi.fn((url: string, options?: { query?: { cursor?: string } }) => {
+    const cursor = options?.query?.cursor;
+    calls.push({ url, ...(cursor === undefined ? {} : { cursor }) });
+    const page = pages[`${url}${cursor === undefined ? '' : `#${cursor}`}`];
+    if (page instanceof Error) return Promise.reject(page);
+    return Promise.resolve(page ?? { items: [], nextCursor: null });
+  });
+  Object.assign(globalThis, { useApi: () => api });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+/** The conversation of the detail stands in the slot: it says how many facts «Todo» gave it. */
+const make = (props: Record<string, unknown> = {}) =>
+  mount(TicketActivity, {
+    props: { ticketId: 'tk1', view: 'conversation', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0, ...props },
+    slots: { default: (scope: { facts: readonly TicketActivityEntry[] }) => h('div', { 'data-part': 'conversation', 'data-facts': scope.facts.map((entry) => entry.id).join(',') }) },
+    global: { stubs: { NuxtLink } },
+  });
+
+const lines = (wrapper: ReturnType<typeof make>): string[] => wrapper.findAll('[data-part="history"] [data-part="what"]').map((line) => line.text());
+
+describe('«Conversación»', () => {
+  it('is the conversation as it was, without facts, and reads no history', async () => {
+    const wrapper = make();
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('');
+    expect(wrapper.find('[data-part="history"]').exists()).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('«Historial»', () => {
+  it('reads the first page and shows one line per fact, newest first, without the conversation', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(2, 'PRIORITY_CHANGED'), fact(1)], nextCursor: null };
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    expect(wrapper.get('[data-part="history"]').attributes('aria-label')).toBe(es.tickets.activity.historyLabel);
+    expect(lines(wrapper)).toEqual(['Ada Agent cambió la prioridad a Alta', 'Bruno Baja cambió el asunto']);
+    expect(wrapper.find('[data-part="conversation"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
+  });
+
+  it('loads the next page with the cursor the API gave, after the lines already shown', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(3)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = { items: [fact(2, 'PRIORITY_CHANGED'), fact(1)], nextCursor: null };
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity', cursor: 'c2' }]);
+    expect(lines(wrapper)).toHaveLength(3);
+    expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
+  });
+
+  it('says when the history has no facts yet', async () => {
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.tickets.activity.empty);
+  });
+
+  it('says why it could not be read, by the code of the problem, and reads it again on demand', async () => {
+    pages['/api/tickets/tk1/activity'] = Object.assign(new Error('not found'), { data: { code: 'TICKET_NOT_FOUND' } });
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.TICKET_NOT_FOUND);
+    pages['/api/tickets/tk1/activity'] = { items: [fact(1)], nextCursor: null };
+    await wrapper.get('[data-part="retry-activity"]').trigger('click');
+    await flushPromises();
+    expect(lines(wrapper)).toEqual(['Bruno Baja cambió el asunto']);
+  });
+
+  it('reads the history again when the ticket changes, and never shows the answer that arrives late for the ticket before', async () => {
+    let answer: (page: TicketActivityPage) => void = () => undefined;
+    pages['/api/tickets/tk1/activity'] = new Promise<TicketActivityPage>((resolve) => (answer = resolve));
+    pages['/api/tickets/tk2/activity'] = { items: [fact(2, 'PRIORITY_CHANGED')], nextCursor: null };
+    const wrapper = make({ view: 'history' });
+    await wrapper.setProps({ ticketId: 'tk2' });
+    await flushPromises();
+    answer({ items: [fact(1)], nextCursor: null });
+    await flushPromises();
+    expect(lines(wrapper)).toEqual(['Ada Agent cambió la prioridad a Alta']);
+  });
+
+  it('reads the first page again when the ticket was changed (a new revision) and each time the view is chosen again', async () => {
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.setProps({ revision: 1 });
+    await flushPromises();
+    await wrapper.setProps({ view: 'conversation' });
+    await wrapper.setProps({ view: 'history' });
+    await flushPromises();
+    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }]);
+  });
+});
+
+describe('«Todo»', () => {
+  it('hands the facts read to the conversation, which places them by date, and offers the earlier ones', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(2), fact(1)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = { items: [fact(0)], nextCursor: null };
+    const wrapper = make({ view: 'all' });
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2,e1');
+    expect(wrapper.find('[data-part="history"]').exists()).toBe(false);
+    await wrapper.get('[data-part="older"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2,e1,e0');
+    expect(wrapper.find('[data-part="older"]').exists()).toBe(false);
+  });
+});

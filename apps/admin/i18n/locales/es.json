@@ -454,6 +454,153 @@
         "named": "Política: {name}",
         "deleted": "Política eliminada"
       }
+    },
+    "activity": {
+      "label": "Actividad",
+      "views": {
+        "conversation": "Conversación",
+        "history": "Historial",
+        "all": "Todo"
+      },
+      "historyLabel": "Historial del ticket",
+      "allLabel": "Conversación e historial del ticket",
+      "loading": "Cargando el historial…",
+      "empty": "Todavía no hay hechos en el historial de este ticket.",
+      "more": "Cargar más",
+      "older": "Cargar hechos anteriores",
+      "nobody": "Sin asignar",
+      "noCompany": "Sin empresa",
+      "noTopic": "Sin tema",
+      "unknownTeam": "otro equipo",
+      "actor": {
+        "unknownAgent": "Un agente",
+        "CONTACT": "El cliente",
+        "SERVICE": "Una integración",
+        "SYSTEM": "El sistema"
+      },
+      "source": {
+        "WEB": "web",
+        "EMAIL": "correo",
+        "API": "API"
+      },
+      "clock": {
+        "FIRST_RESPONSE": "primera respuesta",
+        "RESOLUTION": "resolución"
+      },
+      "link": {
+        "escalation": "Ver la derivación",
+        "newTicket": "Abrir el ticket nuevo",
+        "SPLIT": "Abrir el ticket de origen",
+        "FOLLOW_UP": "Abrir el ticket anterior"
+      },
+      "unknown": {
+        "summary": "{actor} registró un cambio",
+        "detail": "Este panel todavía no sabe mostrar el detalle de este hecho."
+      },
+      "TICKET_OPENED": {
+        "summary": "{actor} abrió el ticket",
+        "detail": "Canal: {source}. Contacto: {contact}."
+      },
+      "TICKET_SPLIT": {
+        "summary": "{actor} separó un mensaje en un ticket nuevo",
+        "detail": "El mensaje pasó a ser el primero de un ticket nuevo."
+      },
+      "STATUS_CHANGED": {
+        "summary": "{actor} cambió el estado a {to}",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory})"
+      },
+      "TICKET_ASSIGNED": {
+        "summary": "{actor} asignó el ticket a {to}",
+        "detail": "{from} → {to}"
+      },
+      "TICKET_UNASSIGNED": {
+        "summary": "{actor} quitó la asignación del ticket",
+        "detail": "{from} → Sin asignar"
+      },
+      "PRIORITY_CHANGED": {
+        "summary": "{actor} cambió la prioridad a {to}",
+        "detail": "{from} → {to}"
+      },
+      "SUBJECT_CHANGED": {
+        "summary": "{actor} cambió el asunto",
+        "detail": "El historial no guarda el texto del asunto: el actual está en el encabezado."
+      },
+      "COMPANY_CHANGED": {
+        "summary": "{actor} cambió la empresa",
+        "detail": "{from} → {to}"
+      },
+      "TOPIC_CHANGED": {
+        "summary": "{actor} cambió el tema a {to}",
+        "detail": "{from} → {to}"
+      },
+      "TICKET_DISCARDED": {
+        "summary": "{actor} descartó el ticket",
+        "detail": "Motivo: {reason}."
+      },
+      "TICKET_RESTORED": {
+        "summary": "{actor} restauró el ticket",
+        "detail": "Volvió al estado {status}."
+      },
+      "TICKET_TRIAGED": {
+        "summary": "{actor} sacó el ticket de triage",
+        "detail": "Quedó en {team}, en el estado {status}."
+      },
+      "ESCALATION_OPENED": {
+        "summary": "{actor} derivó el ticket a {team}",
+        "detail": "Equipo: {team}."
+      },
+      "ESCALATION_TAKEN": {
+        "summary": "{actor} tomó la derivación a {team}",
+        "detail": "Equipo: {team}. Agente: {agent}."
+      },
+      "ESCALATION_INFORMATION_REQUESTED": {
+        "summary": "{actor} pidió información en la derivación a {team}",
+        "detail": "Equipo: {team}. Agente: {actor}."
+      },
+      "ESCALATION_INFORMATION_PROVIDED": {
+        "summary": "{actor} respondió el pedido de información de la derivación a {team}",
+        "detail": "Equipo: {team}. Agente: {actor}."
+      },
+      "ESCALATION_REDIRECTED": {
+        "summary": "{actor} redirigió la derivación a {team}",
+        "detail": "{from} → {team}"
+      },
+      "ESCALATION_RESOLVED": {
+        "summary": "{actor} resolvió la derivación a {team}",
+        "detail": "Equipo: {team}. Agente: {actor}."
+      },
+      "ESCALATION_RETURNED": {
+        "summary": "{actor} devolvió la derivación a {team}",
+        "detail": "Equipo: {team}. Agente: {actor}."
+      },
+      "TICKET_LINKED": {
+        "summary": "{actor} vinculó el ticket a la derivación a {team}",
+        "detail": "Equipo actual: {team}."
+      },
+      "TICKET_UNLINKED": {
+        "summary": "{actor} desvinculó el ticket de la derivación a {team}",
+        "detail": "Equipo actual: {team}."
+      },
+      "ACKNOWLEDGEMENT_SENT": {
+        "summary": "Se envió al cliente el acuse de recibo",
+        "detail": "Plantilla: acuse de recibo de un ticket nuevo. El historial no guarda el texto enviado ni la dirección."
+      },
+      "ESCALATION_NOTICE_SENT": {
+        "summary": "Se envió al cliente el aviso de derivación",
+        "detail": "Plantilla: aviso al derivar. El historial no guarda el texto enviado ni la dirección."
+      },
+      "SLA_AT_RISK": {
+        "summary": "El SLA de {clock} está en riesgo",
+        "detail": "Reloj: {clock}."
+      },
+      "SLA_BREACHED": {
+        "summary": "Venció el SLA de {clock}",
+        "detail": "Reloj: {clock}."
+      },
+      "REPLY_BOUNCED": {
+        "summary": "Rebotó una respuesta al cliente",
+        "detail": "Motivo: {reason}. El historial no guarda la dirección."
+      }
     }
   },
   "common": {

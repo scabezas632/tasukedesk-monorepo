@@ -454,6 +454,153 @@
         "named": "Policy: {name}",
         "deleted": "Policy deleted"
       }
+    },
+    "activity": {
+      "label": "Activity",
+      "views": {
+        "conversation": "Conversation",
+        "history": "History",
+        "all": "All"
+      },
+      "historyLabel": "Ticket history",
+      "allLabel": "Ticket conversation and history",
+      "loading": "Loading the history…",
+      "empty": "This ticket's history has no facts yet.",
+      "more": "Load more",
+      "older": "Load earlier facts",
+      "nobody": "Unassigned",
+      "noCompany": "No company",
+      "noTopic": "No topic",
+      "unknownTeam": "another team",
+      "actor": {
+        "unknownAgent": "An agent",
+        "CONTACT": "The customer",
+        "SERVICE": "An integration",
+        "SYSTEM": "The system"
+      },
+      "source": {
+        "WEB": "web",
+        "EMAIL": "email",
+        "API": "API"
+      },
+      "clock": {
+        "FIRST_RESPONSE": "first response",
+        "RESOLUTION": "resolution"
+      },
+      "link": {
+        "escalation": "View the escalation",
+        "newTicket": "Open the new ticket",
+        "SPLIT": "Open the original ticket",
+        "FOLLOW_UP": "Open the previous ticket"
+      },
+      "unknown": {
+        "summary": "{actor} recorded a change",
+        "detail": "This panel cannot show the detail of this fact yet."
+      },
+      "TICKET_OPENED": {
+        "summary": "{actor} opened the ticket",
+        "detail": "Channel: {source}. Contact: {contact}."
+      },
+      "TICKET_SPLIT": {
+        "summary": "{actor} split a message into a new ticket",
+        "detail": "The message became the first one of a new ticket."
+      },
+      "STATUS_CHANGED": {
+        "summary": "{actor} changed the status to {to}",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory})"
+      },
+      "TICKET_ASSIGNED": {
+        "summary": "{actor} assigned the ticket to {to}",
+        "detail": "{from} → {to}"
+      },
+      "TICKET_UNASSIGNED": {
+        "summary": "{actor} unassigned the ticket",
+        "detail": "{from} → Unassigned"
+      },
+      "PRIORITY_CHANGED": {
+        "summary": "{actor} changed the priority to {to}",
+        "detail": "{from} → {to}"
+      },
+      "SUBJECT_CHANGED": {
+        "summary": "{actor} changed the subject",
+        "detail": "The history does not keep the text of the subject: the current one is in the header."
+      },
+      "COMPANY_CHANGED": {
+        "summary": "{actor} changed the company",
+        "detail": "{from} → {to}"
+      },
+      "TOPIC_CHANGED": {
+        "summary": "{actor} changed the topic to {to}",
+        "detail": "{from} → {to}"
+      },
+      "TICKET_DISCARDED": {
+        "summary": "{actor} discarded the ticket",
+        "detail": "Reason: {reason}."
+      },
+      "TICKET_RESTORED": {
+        "summary": "{actor} restored the ticket",
+        "detail": "It went back to the status {status}."
+      },
+      "TICKET_TRIAGED": {
+        "summary": "{actor} moved the ticket out of triage",
+        "detail": "It went to {team}, with the status {status}."
+      },
+      "ESCALATION_OPENED": {
+        "summary": "{actor} escalated the ticket to {team}",
+        "detail": "Team: {team}."
+      },
+      "ESCALATION_TAKEN": {
+        "summary": "{actor} took the escalation to {team}",
+        "detail": "Team: {team}. Agent: {agent}."
+      },
+      "ESCALATION_INFORMATION_REQUESTED": {
+        "summary": "{actor} asked for information on the escalation to {team}",
+        "detail": "Team: {team}. Agent: {actor}."
+      },
+      "ESCALATION_INFORMATION_PROVIDED": {
+        "summary": "{actor} answered the request for information of the escalation to {team}",
+        "detail": "Team: {team}. Agent: {actor}."
+      },
+      "ESCALATION_REDIRECTED": {
+        "summary": "{actor} redirected the escalation to {team}",
+        "detail": "{from} → {team}"
+      },
+      "ESCALATION_RESOLVED": {
+        "summary": "{actor} resolved the escalation to {team}",
+        "detail": "Team: {team}. Agent: {actor}."
+      },
+      "ESCALATION_RETURNED": {
+        "summary": "{actor} returned the escalation to {team}",
+        "detail": "Team: {team}. Agent: {actor}."
+      },
+      "TICKET_LINKED": {
+        "summary": "{actor} linked the ticket to the escalation to {team}",
+        "detail": "Current team: {team}."
+      },
+      "TICKET_UNLINKED": {
+        "summary": "{actor} unlinked the ticket from the escalation to {team}",
+        "detail": "Current team: {team}."
+      },
+      "ACKNOWLEDGEMENT_SENT": {
+        "summary": "The acknowledgement was sent to the customer",
+        "detail": "Template: acknowledgement of a new ticket. The history does not keep the text sent nor the address."
+      },
+      "ESCALATION_NOTICE_SENT": {
+        "summary": "The escalation notice was sent to the customer",
+        "detail": "Template: escalation notice. The history does not keep the text sent nor the address."
+      },
+      "SLA_AT_RISK": {
+        "summary": "The {clock} SLA is at risk",
+        "detail": "Clock: {clock}."
+      },
+      "SLA_BREACHED": {
+        "summary": "The {clock} SLA was breached",
+        "detail": "Clock: {clock}."
+      },
+      "REPLY_BOUNCED": {
+        "summary": "A reply to the customer bounced",
+        "detail": "Reason: {reason}. The history does not keep the address."
+      }
     }
   },
   "common": {
