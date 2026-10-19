@@ -30,8 +30,9 @@ export type CompleteOidcSignInError = AuthenticationFailedError | IdentityLinked
 
 /** Why no agent was admitted, by how the sign-in started. */
 const refusalOf = (attempt: SignInAttempt): AuthenticationFailureReason => {
-  if (attempt.setupCodeHash !== undefined) return 'SETUP_CLAIM_REFUSED';
-  return attempt.invitationHash === undefined ? 'AGENT_UNAVAILABLE' : 'INVITATION_REDEEM_REFUSED';
+  // Same order as the admission chain (`invitingAgentOf` wraps `claimingAgentOf`); the start refuses both at once (422), so they never coexist.
+  if (attempt.invitationHash !== undefined) return 'INVITATION_REDEEM_REFUSED';
+  return attempt.setupCodeHash === undefined ? 'AGENT_UNAVAILABLE' : 'SETUP_CLAIM_REFUSED';
 };
 
 const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>[0], provider?: string): Result<never, AuthenticationFailedError> => Err(new AuthenticationFailedError(reason, provider));

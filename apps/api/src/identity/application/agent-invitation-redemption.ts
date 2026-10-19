@@ -2,6 +2,7 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -17,7 +18,15 @@ import type { AgentInvitationStore } from './ports/agent-invitations.js';
 export const AGENT_INVITATION_REASON = 'agent-invitation';
 
 /** Why a redeem was refused: a constant for the log, with the provider slug. Never the link value, its digest, the subject, the e-mail or the name (golden rule 7). */
-export type RedeemRefusal = 'UNKNOWN_OR_EXPIRED' | 'PROVIDER_MISMATCH' | 'AGENT_INACTIVE' | 'IDENTITY_OF_ANOTHER_AGENT' | 'INVALID_CLAIMS' | 'CONCURRENT_REDEEM';
+export type RedeemRefusal =
+  | 'UNKNOWN_OR_EXPIRED'
+  | 'PROVIDER_MISMATCH'
+  | 'AGENT_NOT_FOUND'
+  | 'AGENT_INACTIVE'
+  | 'IDENTITY_OF_ANOTHER_AGENT'
+  | 'INVALID_CLAIMS'
+  | 'CONCURRENT_REDEEM'
+  | 'SAVE_FAILED';
 
 /**
  * ADR-0069 §7: the sign-in that started with a valid invitation came back with a verified identity. In ONE unit of work: the invitation must still be live and of this
@@ -48,18 +57,20 @@ export class RedeemAgentInvitation {
       const invitation = found.unwrap();
       if (invitation.providerId !== provider.id) return Err('PROVIDER_MISMATCH');
       const loaded = await this.agents.findById(invitation.agentId);
-      if (loaded.isNone() || !loaded.unwrap().toSnapshot().active) return Err('AGENT_INACTIVE');
+      if (loaded.isNone()) return Err('AGENT_NOT_FOUND');
       const agent = loaded.unwrap();
+      if (!agent.toSnapshot().active) return Err('AGENT_INACTIVE');
       const holder = await this.identities.findActive(linked.provider, linked.subject);
       if (holder.isSome() && holder.unwrap().agentId !== agent.id) return Err('IDENTITY_OF_ANOTHER_AGENT');
       const alreadyHeld = agent.toSnapshot().identities.some((held) => held.provider === linked.provider && held.subject === linked.subject);
       if (!alreadyHeld) {
         if (agent.linkIdentity(linked, ctx).isErr()) return Err('INVALID_CLAIMS');
         const saved = await this.agents.save(agent);
-        // The unique index answers for a deactivated agent that holds the identity (the active one was seen above); anything else is another write that won the race.
-        if (saved.isErr()) return Err(saved.unwrapErr() instanceof IdentityAlreadyLinkedError ? 'IDENTITY_OF_ANOTHER_AGENT' : 'CONCURRENT_REDEEM');
+        // The unique index answers for a deactivated agent that holds the identity (the active one was seen above); a version conflict is another write that won the race.
+        if (saved.isErr()) return Err(saveRefusalOf(saved.unwrapErr()));
       }
-      // Burned last: a refusal on the way never spends it, even in a store without a transaction; a redeem that lost the race rolls its link back.
+      // Burned last: a refusal before this line never spends it. A redeem that loses the race to burn it answers Err, and the unit of work (the outermost here)
+      // rolls its link back: `MongoTransactionRunner` aborts on Err.
       if ((await this.invitations.consume(invitationHash, ctx.now)).isNone()) return Err('CONCURRENT_REDEEM');
       await this.events.record([
         eventOf(AGENT_INVITATION_REDEEMED, { type: 'Agent', id: agent.id, productId: null }, { agentId: agent.id, invitationId: invitation.id, provider: provider.slug, issuedBy: invitation.issuedBy }, ctx),
@@ -77,6 +88,11 @@ export class RedeemAgentInvitation {
     return { ...access, provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() }; // the code flow spends nothing to give back
   }
 }
+
+const saveRefusalOf = (error: unknown): RedeemRefusal => {
+  if (error instanceof IdentityAlreadyLinkedError) return 'IDENTITY_OF_ANOTHER_AGENT';
+  return error instanceof ConcurrencyError ? 'CONCURRENT_REDEEM' : 'SAVE_FAILED';
+};
 
 /** A sign-in that started with an invitation redeems it (ADR-0069 §6); any other goes the usual way (`next`: the setup code, the linked agent, or JIT). */
 export function invitingAgentOf(redeem: RedeemAgentInvitation, next: AgentOfIdentity): SignInAdmission {

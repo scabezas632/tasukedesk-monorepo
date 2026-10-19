@@ -9,10 +9,15 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError, DomainError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { Agent } from '../../domain/agent.js';
+import type { AgentRepository } from '../../domain/agent.repository.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import type { OidcSettings } from '../../domain/agent-identity-provider.js';
+import type { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
 import { IdentityLinkedToAnotherAgentError } from '../../domain/identity.errors.js';
 import { invitingAgentOf, RedeemAgentInvitation } from '../agent-invitation-redemption.js';
 import { AGENT_INVITATION_REDEEMED, AGENT_INVITATION_TTL_SECONDS } from '../agent-invitations.js';
@@ -159,6 +164,43 @@ describe('redeeming an agent invitation (ADR-0069)', () => {
     expect(await signIn(DIGEST)).toBeNull();
     expect(agents.snapshots()[0]).toEqual(expect.objectContaining({ active: false, identities: [] }));
     expect(refusals()).toEqual([{ provider: 'google', outcome: 'AGENT_INACTIVE' }]);
+  });
+
+  it('refuses an invitation whose agent is gone with its own outcome', async () => {
+    await anInvitation('00000000-0000-7000-8000-00000000dead');
+    expect(await signIn(DIGEST)).toBeNull();
+    expect(await isLive()).toBe(true);
+    expect(refusals()).toEqual([{ provider: 'google', outcome: 'AGENT_NOT_FOUND' }]);
+  });
+
+  it('refuses an identity the agent cannot hold: generic refusal, nothing linked, the invitation stays', async () => {
+    const agent = await anAgent();
+    await anInvitation(agent.id);
+    expect(await signIn(DIGEST, '   ')).toBeNull();
+    expect(await isLive()).toBe(true);
+    expect(agents.snapshots()[0]?.identities).toEqual([]);
+    expect(events.events).toEqual([]);
+    expect(refusals()).toEqual([{ provider: 'google', outcome: 'INVALID_CLAIMS' }]);
+  });
+
+  it.each<[string, (agentId: string) => DomainError, string]>([
+    ['a concurrent write of the agent', (agentId) => new ConcurrencyError('Agent', agentId), 'CONCURRENT_REDEEM'],
+    ['any other failure of the store', () => new (class extends DomainError { readonly code = 'UNEXPECTED'; })('boom'), 'SAVE_FAILED'],
+  ])('refuses a link the store does not save (%s) with its own outcome, and keeps the invitation', async (_, failure, outcome) => {
+    const agent = await anAgent();
+    await anInvitation(agent.id);
+    const failing: AgentRepository = {
+      findById: (id) => agents.findById(id),
+      countActiveTenantAdmins: () => agents.countActiveTenantAdmins(),
+      lockTenantAdministration: () => agents.lockTenantAdministration(),
+      signInProvidersOfActiveTenantAdmins: (exceptAgentId) => agents.signInProvidersOfActiveTenantAdmins(exceptAgentId),
+      save: (): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> => Promise.resolve(Err(failure(agent.id) as ConcurrencyError)),
+    };
+    const redeem = new RedeemAgentInvitation(failing, agents, invitations, events, new InMemoryUnitOfWork(), contexts, logger);
+    expect(await signIn(DIGEST, SUBJECT, invitingAgentOf(redeem, () => Promise.resolve(null)))).toBeNull();
+    expect(await isLive()).toBe(true);
+    expect(events.events).toEqual([]);
+    expect(refusals()).toEqual([{ provider: 'google', outcome }]);
   });
 
   it('lets one of two concurrent redeems of the same link win', async () => {

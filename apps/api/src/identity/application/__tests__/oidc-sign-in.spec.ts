@@ -408,6 +408,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
         const url = await startedWithInvitation(await anUnlinkedAgent(), provider.id);
         await invitations.removeOf((await invitations.findValid('digest(INVITE)', clock.now())).unwrap().agentId, clock.now());
         expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('INVITATION_REDEEM_REFUSED');
+        expect(logger.warnings).toContainEqual({ event: 'agent_invitation_refused', fields: { provider: provider.slug, outcome: 'UNKNOWN_OR_EXPIRED' } });
       });
     });
 
