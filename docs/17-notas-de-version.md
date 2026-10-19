@@ -12,9 +12,29 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## v0.3.0 (sin publicar)
+## 0.3.0 — 2026-10-19
+
+Publicada desde la etiqueta `v0.3.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
 
 ### Qué trae
+
+**Agentes**
+
+- **Enlace de invitación para vincular la cuenta de un agente** ([ADR-0069](adr/0069-enlace-de-invitacion-para-agentes.md)).
+  En Plataforma → Agentes, un administrador de la organización elige «Invitar a vincular su cuenta» en la fila de un
+  agente activo, elige el proveedor de ingreso (Google, Google Workspace u OIDC) y copia un enlace que se muestra una
+  sola vez. La persona lo abre, entra con ese proveedor y su cuenta queda vinculada al agente: ya no hace falta copiar
+  a mano el identificador de la cuenta. Es la forma de dar de alta a agentes con cuentas personales de Google, que no
+  tienen alta automática (ADR-0047).
+- El enlace vale 72 horas y un solo uso. Cada agente tiene como mucho una invitación vigente: emitir otra reemplaza a la
+  anterior, y vincular una identidad a mano o desactivar al agente la anula. La fila del agente muestra la invitación
+  pendiente y su vencimiento, y permite revocarla.
+- Si la persona entra con una cuenta que ya es de otro agente, el panel se lo dice y la invitación sigue valiendo para
+  que pruebe con otra cuenta.
+- API: `POST` y `DELETE /v1/agents/{id}/invitations`; la lectura de un agente incluye `invitation` (`expiresAt` o
+  `null`, nunca el valor del enlace); `POST /v1/auth/oidc/authorizations` acepta `invitation`, y
+  `POST /v1/auth/oidc/sessions` puede responder 409 `IDENTITY_LINKED_TO_ANOTHER_AGENT`.
 
 **Correo**
 
@@ -22,6 +42,25 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   conversación: sus respuestas en ese hilo entran como mensajes suyos en el ticket, y no como notas internas ni quedan
   retenidas cuando no puede ver el ticket desde el panel. Un agente que solo está en copia del hilo sigue dejando una
   nota interna, como antes.
+
+### Actualizar desde 0.2.0
+
+No hay variables nuevas ni pasos manuales: basta con desplegar las imágenes y el chart `0.3.0`.
+
+### Migraciones de datos
+
+Ninguna. La colección nueva `agent_invitations` y sus índices los crea la API al arrancar, y el campo opcional
+`invitationHash` de los intentos de ingreso no cambia ningún documento existente.
+
+### Cambios que rompen
+
+Ninguno. Los cambios en `/v1` son aditivos.
+
+### Limitaciones conocidas
+
+- Solo un administrador de la organización invita; un administrador de producto todavía no.
+- El enlace se entrega copiándolo desde el panel; Tasuke no lo envía por correo.
+- No hay forma de desvincular una identidad de un agente.
 
 ## 0.2.0 — 2026-10-19
 
