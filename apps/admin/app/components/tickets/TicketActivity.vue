@@ -35,10 +35,10 @@ let request = 0;
 
 async function read(cursor?: string): Promise<void> {
   const mine = ++request;
-  if (cursor === undefined) {
-    state.status = 'loading';
-    state.moreError = undefined;
-  } else state.loadingMore = true;
+  // Asking again takes the last reason away, so a second failure appears anew and is announced.
+  state.moreError = undefined;
+  if (cursor === undefined) state.status = 'loading';
+  else state.loadingMore = true;
   try {
     const page = await api<TicketActivityPage>(`/api/tickets/${encodeURIComponent(props.ticketId)}/activity`, { query: { limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) } });
     if (mine !== request) return;

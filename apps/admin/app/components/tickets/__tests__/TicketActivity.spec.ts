@@ -96,6 +96,38 @@ describe('«Historial»', () => {
     expect(wrapper.find('[data-part="more-error"]').exists()).toBe(false);
   });
 
+  it('takes the reason away while it asks again, so a second failure is said anew', async () => {
+    const failure = Object.assign(new Error('down'), { data: { code: 'TICKET_NOT_FOUND' } });
+    pages['/api/tickets/tk1/activity'] = { items: [fact(3)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = failure;
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    let fail: (error: Error) => void = () => undefined;
+    pages['/api/tickets/tk1/activity#c2'] = new Promise<TicketActivityPage>((_resolve, reject) => {
+      fail = reject;
+    });
+    await wrapper.get('[data-part="more"]').trigger('click');
+    expect(wrapper.find('[data-part="more-error"]').exists()).toBe(false);
+    fail(failure);
+    await flushPromises();
+    expect(wrapper.get('[data-part="more-error"]').text()).toContain(es.errors.TICKET_NOT_FOUND);
+  });
+
+  it('forgets why the next page failed when the ticket is read again after a change', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(3)], nextCursor: 'c2' };
+    pages['/api/tickets/tk1/activity#c2'] = Object.assign(new Error('down'), { data: { code: 'TICKET_NOT_FOUND' } });
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    await wrapper.setProps({ revision: 1 });
+    await flushPromises();
+    expect(wrapper.find('[data-part="more-error"]').exists()).toBe(false);
+    expect(lines(wrapper)).toEqual(['Bruno Baja cambió el asunto']);
+  });
+
   it('says when the history has no facts yet', async () => {
     const wrapper = make({ view: 'history' });
     await flushPromises();
@@ -161,5 +193,10 @@ describe('«Todo»', () => {
     expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2');
     expect(wrapper.get('[data-part="more-error"]').text()).toContain(es.errors.TICKET_NOT_FOUND);
     expect(wrapper.find('[data-part="older"]').exists()).toBe(true);
+    pages['/api/tickets/tk1/activity#c2'] = { items: [fact(1)], nextCursor: null };
+    await wrapper.get('[data-part="older"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('e2,e1');
+    expect(wrapper.find('[data-part="more-error"]').exists()).toBe(false);
   });
 });
