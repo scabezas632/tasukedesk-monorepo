@@ -127,9 +127,9 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof ReactivateAgent;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, ReactivateAgent];
-const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, GrantProductRole, DeactivateAgent] as const;
+type AgentOnlyUseCase = typeof RegisterAgent | typeof RevokeProductRole | typeof ReactivateAgent;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, RevokeProductRole, ReactivateAgent];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, SetTenantAdmin, GrantProductRole, DeactivateAgent] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the tenant admin mark, plus agent
@@ -162,6 +162,13 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
       useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(agents, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     })),
+    // A link by hand burns the agent's live invitation in its unit of work (ADR-0069 §5).
+    {
+      provide: LinkAgentIdentity,
+      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, invitations: AgentInvitationStore, events: EventRecorder) =>
+        new LinkAgentIdentity(agents, policy, uow, contexts, invitations, events),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_INVITATION_STORE, EVENT_RECORDER],
+    },
     {
       provide: GrantProductRole,
       useFactory: (agents: AgentRepository, products: ProductExistenceQuery, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
@@ -185,9 +192,17 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     },
     {
       provide: DeactivateAgent,
-      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository, providers: AgentIdentityProviderRepository) =>
-        new DeactivateAgent(agents, policy, uow, contexts, sessions, providers),
-      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+      useFactory: (
+        agents: AgentRepository,
+        policy: AgentAdministrationPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+        sessions: AgentSessionRepository,
+        providers: AgentIdentityProviderRepository,
+        invitations: AgentInvitationStore,
+        events: EventRecorder,
+      ) => new DeactivateAgent(agents, policy, uow, contexts, sessions, providers, invitations, events),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_STORE, EVENT_RECORDER],
     },
     // The read side of the agents: the list and the detail for the tenant admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
     // (ADR-0038). The reader only reads; the policy of each use case decides who may.

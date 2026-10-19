@@ -1,4 +1,6 @@
 import { InMemoryAgentIdentityProviderRepository } from '../../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { InMemoryAgentInvitationStore } from '../../../../../test/in-memory/in-memory-agent-invitation.store.js';
+import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
@@ -107,7 +109,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
 
   it('two concurrent deactivations of two different admins never leave zero admins', async () => {
     for (let round = 0; round < 5; round += 1) {
-      const deactivate = new DeactivateAgent(meetingAt(repository, 'findById', 2), new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository(), new InMemoryAgentIdentityProviderRepository()); // a fresh rendezvous per round; sessions are not what this is about
+      const deactivate = new DeactivateAgent(meetingAt(repository, 'findById', 2), new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository(), new InMemoryAgentIdentityProviderRepository(), new InMemoryAgentInvitationStore(), new InMemoryEventRecorder()); // a fresh rendezvous per round; sessions are not what this is about
       await reset();
       const [a, b] = [await seedAdmin(`A${round}`), await seedAdmin(`B${round}`)];
       const results = await Promise.all([
@@ -137,7 +139,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     await reset();
     const mine = await seedAdmin('Mine');
     await inTenant(OTHER_TENANT_ID, () => seedAdmin('Theirs'));
-    const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository(), new InMemoryAgentIdentityProviderRepository());
+    const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository(), new InMemoryAgentIdentityProviderRepository(), new InMemoryAgentInvitationStore(), new InMemoryEventRecorder());
     const refused = await deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c1'), agentId: mine });
     expect(refused.isErr() && refused.unwrapErr()).toBeInstanceOf(LastTenantAdminError);
     expect(await activeAdmins()).toBe(2);

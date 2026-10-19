@@ -4,6 +4,7 @@ import { TEST_TENANT_ID } from './support/tenant.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { ReactivateAgent } from '../src/identity/application/reactivate-agent.js';
 import { AgentIdentityProvider } from '../src/identity/domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
 import { GOOGLE_ISSUER, NO_JIT } from '../src/identity/domain/oidc-settings.js';
@@ -284,6 +285,15 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
       expect((await outboxOf('identity.agent-invitation-revoked')).map((e) => (e['payload'] as { reason: string }).reason)).toEqual(['REVOKED']);
     });
 
+    it('is burned by a link by hand and by a deactivation, and a reactivation does not revive it', async () => {
+      await invite(owner, w.ada).expect(201);
+      await invite(owner, w.grace).expect(201);
+      await w.as(w.http.post(`/v1/agents/${w.ada}/identities`), owner).send({ provider: 'invite-google', subject: SECRET_SUBJECT }).expect(204);
+      expectOk(await w.app.get(DeactivateAgent).execute({ actor: admin, agentId: w.grace }));
+      expectOk(await w.app.get(ReactivateAgent).execute({ actor: admin, agentId: w.grace }));
+      expect([await invitationOf(w.ada), await invitationOf(w.grace)]).toEqual([null, null]);
+      expect((await outboxOf('identity.agent-invitation-revoked')).map((e) => (e['payload'] as { reason: string }).reason).sort()).toEqual(['AGENT_DEACTIVATED', 'IDENTITY_LINKED']);
+    });
 
     it('refuses a deactivated agent with 409 AGENT_INACTIVE and an unknown agent with 404', async () => {
       expectOk(await w.app.get(DeactivateAgent).execute({ actor: admin, agentId: w.grace }));

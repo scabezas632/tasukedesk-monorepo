@@ -1,3 +1,4 @@
+import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -10,7 +11,9 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastSigningInTenantAdminError, LastTenantAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
+import { burnInvitationOf } from './agent-invitations.js';
 import { loadAgent } from './load-agent.js';
+import type { AgentInvitationStore } from './ports/agent-invitations.js';
 import { ensureAdminsCanStillSignIn, ensureNotLastTenantAdmin } from './protect-last-tenant-admin.js';
 
 export interface DeactivateAgentCommand {
@@ -26,7 +29,7 @@ export type DeactivateAgentError =
  * Offboarding (ADR-0017): cuts Slack and token access at once. It also revokes every open panel session of the agent in the same unit of work, each with its own event
  * (ADR-0040): the access token it holds lives out its 15 minutes, but nothing refreshes it. What the agent held is let go afterwards, by its event
  * `identity.agent-deactivated` (ADR-0065): products takes it out of its teams, ticketing unassigns its tickets and escalations releases
- * the escalations it took.
+ * the escalations it took. Its live invitation, if any, is burned in the same unit of work (ADR-0069 §5); a reactivation does not revive it.
  */
 export class DeactivateAgent {
   constructor(
@@ -37,6 +40,8 @@ export class DeactivateAgent {
     private readonly sessions: AgentSessionRepository,
     /** The enabled providers of the organization: the remaining admins must still be able to sign in through one (ADR-0046 §11). */
     private readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>,
+    private readonly invitations: Pick<AgentInvitationStore, 'removeOf'>,
+    private readonly events: EventRecorder,
   ) {}
 
   async execute(command: DeactivateAgentCommand): Promise<Result<void, DeactivateAgentError>> {
@@ -63,6 +68,7 @@ export class DeactivateAgent {
         // mismatch cannot happen inside a snapshot transaction; if a store ever reports one, the transaction rolls back (the agent stays active) and the caller gets the retryable 409.
         if (revoked.isErr()) return revoked;
       }
+      await burnInvitationOf(this.invitations, this.events, agent.id, 'AGENT_DEACTIVATED', ctx);
       return Ok(undefined);
     });
   }

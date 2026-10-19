@@ -6,6 +6,8 @@ import { ensureAdminsCanStillSignIn } from '../protect-last-tenant-admin.js';
 import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
+import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -45,16 +47,18 @@ describe('identity use cases', () => {
   let products: FakeProductExistence;
   let sessions: InMemoryAgentSessionRepository;
   let providers: InMemoryAgentIdentityProviderRepository;
+  let invitations: InMemoryAgentInvitationStore;
+  let recorded: InMemoryEventRecorder;
 
   function build(repo: InMemoryAgentRepository) {
     const args = [repo, new AgentAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator())] as const;
     return {
       register: new RegisterAgent(...args),
-      link: new LinkAgentIdentity(...args),
+      link: new LinkAgentIdentity(...args, invitations, recorded),
       grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
-      deactivate: new DeactivateAgent(...args, sessions, providers),
+      deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded),
       reactivate: new ReactivateAgent(...args),
     };
   }
@@ -64,6 +68,8 @@ describe('identity use cases', () => {
     agents = new InMemoryAgentRepository();
     sessions = new InMemoryAgentSessionRepository();
     providers = new InMemoryAgentIdentityProviderRepository();
+    invitations = new InMemoryAgentInvitationStore();
+    recorded = new InMemoryEventRecorder();
     products = new FakeProductExistence([PRODUCT]);
     uses = build(agents);
     admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -88,6 +94,63 @@ describe('identity use cases', () => {
     expectErr(await uses.link.execute({ actor: admin, agentId: grace, provider: 'google', subject: 's-1' }), IdentityAlreadyLinkedError);
     expectErr(await uses.link.execute({ actor: admin, agentId: 'missing', provider: 'google', subject: 's-2' }), AgentNotFoundError);
     expect((await agents.findActive('google', 's-1')).unwrap().agentId).toBe(ada);
+  });
+
+  // ADR-0069 §5: a link by hand or a deactivation burns the live invitation of the agent, in the same unit of work, and says why.
+  describe('the live invitation of the agent', () => {
+    const FUTURE = new Date('2026-01-04T00:00:00.000Z'); // the fake clock of the use cases stands at 2026-01-01
+    const invite = async (agentId: string, expiresAt = FUTURE): Promise<void> => {
+      expectOk(await invitations.issue({ digest: `digest-of-${agentId}`, id: `invitation-of-${agentId}`, agentId, providerId: 'p', issuedBy: 'admin-1', createdAt: new Date('2025-12-31T00:00:00.000Z'), expiresAt }));
+    };
+    const live = async (agentId: string): Promise<boolean> => (await invitations.expiriesOf([agentId], new Date('2026-01-01T00:00:00.000Z'))).has(agentId);
+
+    it.each([
+      ['a link by hand', 'IDENTITY_LINKED', (id: string) => uses.link.execute({ actor: admin, agentId: id, provider: 'google', subject: 's-1' })],
+      ['a deactivation', 'AGENT_DEACTIVATED', (id: string) => uses.deactivate.execute({ actor: admin, agentId: id })],
+    ])('is burned by %s, recorded with reason %s by the acting admin', async (_, reason, change) => {
+      const id = await registerAgent();
+      await invite(id);
+      expectOk(await change(id));
+      expect(await live(id)).toBe(false);
+      expect(recorded.events).toHaveLength(1);
+      expect(recorded.events[0]).toMatchObject({ type: 'identity.agent-invitation-revoked', aggregateId: id, actor: { type: 'AGENT', id: 'admin-1' }, payload: { agentId: id, invitationId: `invitation-of-${id}`, reason } });
+    });
+
+    it.each([
+      ['a link by hand', (id: string) => uses.link.execute({ actor: admin, agentId: id, provider: 'google', subject: `s-${id}` })],
+      ['a deactivation', (id: string) => uses.deactivate.execute({ actor: admin, agentId: id })],
+    ])('records nothing for %s when no invitation is live', async (_, change) => {
+      const [none, expired] = [await registerAgent('Ada'), await registerAgent('Grace')];
+      await invite(expired, new Date('2025-12-31T12:00:00.000Z'));
+      expectOk(await change(none));
+      expectOk(await change(expired));
+      expect(recorded.events).toEqual([]);
+    });
+
+    it('is kept by a link that is refused: an identity another agent holds', async () => {
+      const [ada, grace] = [await registerAgent('Ada'), await registerAgent('Grace')];
+      expectOk(await uses.link.execute({ actor: admin, agentId: ada, provider: 'google', subject: 's-1' }));
+      await invite(grace);
+      expectErr(await uses.link.execute({ actor: admin, agentId: grace, provider: 'google', subject: 's-1' }), IdentityAlreadyLinkedError);
+      expect(await live(grace)).toBe(true);
+      expect(recorded.events).toEqual([]);
+    });
+
+    it('is kept by a deactivation that is refused: the last platform admin', async () => {
+      const only = await registerAgent('Root');
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: only, tenantAdmin: true }));
+      await invite(only);
+      expectErr(await uses.deactivate.execute({ actor: admin, agentId: only }), LastTenantAdminError);
+      expect(await live(only)).toBe(true);
+    });
+
+    it('is not revived by a reactivation', async () => {
+      const id = await registerAgent();
+      await invite(id);
+      expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
+      expectOk(await uses.reactivate.execute({ actor: admin, agentId: id }));
+      expect(await live(id)).toBe(false);
+    });
   });
 
   it('GrantProductRole grants, then changes the role of an existing membership', async () => {

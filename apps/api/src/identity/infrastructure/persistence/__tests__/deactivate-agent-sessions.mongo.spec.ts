@@ -1,6 +1,8 @@
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { InMemoryAgentInvitationStore } from '../../../../../test/in-memory/in-memory-agent-invitation.store.js';
+import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
@@ -107,7 +109,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     };
   }
 
-  const deactivate = (sessions: AgentSessionRepository) => new DeactivateAgent(agentRepository, new AgentAdministrationPolicy(), unitOfWork, contexts, sessions, new InMemoryAgentIdentityProviderRepository());
+  const deactivate = (sessions: AgentSessionRepository) => new DeactivateAgent(agentRepository, new AgentAdministrationPolicy(), unitOfWork, contexts, sessions, new InMemoryAgentIdentityProviderRepository(), new InMemoryAgentInvitationStore(), new InMemoryEventRecorder());
 
   it('is not refused by a refresh that rotates the session between the read and the save: it deactivates and revokes the session that exists then', async () => {
     const { agentId, sessionId } = await seed();
