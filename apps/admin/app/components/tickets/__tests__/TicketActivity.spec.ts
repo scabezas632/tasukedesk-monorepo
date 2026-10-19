@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TicketActivityEntry, TicketActivityPage } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import TicketActivity from '../TicketActivity.vue';
-import { lookup } from './fixtures';
+import { lookup, stubWorkspace } from './fixtures';
+
+stubWorkspace();
 
 const NuxtLink = defineComponent({ props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) });
 const fact = (n: number, type: 'PRIORITY_CHANGED' | 'SUBJECT_CHANGED' = 'SUBJECT_CHANGED'): TicketActivityEntry =>
@@ -65,6 +67,15 @@ describe('«Historial»', () => {
     expect(lines(wrapper)).toEqual(['Ada Agent cambió la prioridad a Alta', 'Bruno Baja cambió el asunto']);
     expect(wrapper.find('[data-part="conversation"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
+  });
+
+  it('names the product a ticket left triage to from the products of the agent', async () => {
+    const triaged: TicketActivityEntry = { id: 'e9', type: 'TICKET_TRIAGED', occurredAt: '2026-10-18T19:00:00.000Z', actor: { type: 'AGENT', id: 'a1' }, productId: 'p1', ownerTeamId: 'team1', statusId: 'unknown' };
+    pages['/api/tickets/tk1/activity'] = { items: [triaged], nextCursor: null };
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="history"] button').trigger('click');
+    expect(wrapper.get('[data-part="fact-detail"]').text()).toContain('Quedó en Portal de obras, en Mesa de ayuda');
   });
 
   it('loads the next page with the cursor the API gave, after the lines already shown', async () => {

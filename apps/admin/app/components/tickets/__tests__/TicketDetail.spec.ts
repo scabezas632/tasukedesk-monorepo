@@ -8,7 +8,9 @@ import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import TicketDetail from '../TicketDetail.vue';
-import { NOW, lookup, ticket } from './fixtures';
+import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
+
+stubWorkspace();
 
 const me: AgentMe = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team1'], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' } };
 

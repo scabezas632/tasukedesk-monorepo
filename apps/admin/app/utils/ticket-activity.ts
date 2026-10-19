@@ -45,11 +45,13 @@ const TOLD: Record<FactType, true> = {
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
 
-/** What turns the ids of a fact into words: the product's directory, the customer of the ticket, and the translation. */
+/** What turns the ids of a fact into words: the product's directory, the customer of the ticket, the agent's products, and the translation. */
 export interface ActivityContext {
   readonly lookup: Lookup;
   readonly contactId: string;
   readonly contactName: string;
+  /** The name of a product the agent works in, `undefined` for any other: the directory is one product's, and a ticket leaves triage to any of them. */
+  readonly productName: (id: string) => string | undefined;
   readonly t: (key: string, params?: Record<string, string>) => string;
 }
 
@@ -141,7 +143,7 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'TICKET_RESTORED':
       return said(entry.type, { status: status(entry.statusId) });
     case 'TICKET_TRIAGED':
-      return said(entry.type, { team: team(entry.ownerTeamId), status: status(entry.statusId) });
+      return said(entry.type, { product: context.productName(entry.productId) ?? '—', team: team(entry.ownerTeamId), status: status(entry.statusId) });
     case 'ESCALATION_TAKEN':
     case 'ESCALATION_RELEASED':
       return said(entry.type, { team: team(entry.teamId), agent: agent(entry.agentId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);

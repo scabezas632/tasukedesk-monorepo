@@ -18,6 +18,9 @@ const props = defineProps<{ ticketId: string; view: ActivityView; lookup: Lookup
 defineSlots<{ default(props: { facts: readonly TicketActivityEntry[] }): unknown }>();
 const { t, te } = useI18n();
 const api = useApi();
+const { productList } = useWorkspace();
+/** A ticket leaves triage to any product of the agent (ADR-0067 §2): its name, from the products the agent works in. */
+const productName = (id: string): string | undefined => productList.value.find((product) => product.id === id)?.name;
 
 const PAGE_SIZE = 50;
 interface ActivityState {
@@ -129,6 +132,7 @@ const loadMore = (): void => {
             :lookup="lookup"
             :contact-id="contactId"
             :contact-name="contactName"
+            :product-name="productName"
           />
         </li>
       </ol>

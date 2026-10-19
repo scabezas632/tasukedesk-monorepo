@@ -24,7 +24,8 @@ const lookup = createLookup({
   ],
   companies: [{ id: 'c1', name: 'Acme', domains: [] }],
 });
-const context: ActivityContext = { lookup, contactId: 'ct1', contactName: 'Jane Customer', t: (key, params) => i18n.global.t(key, params ?? {}) };
+const products: Record<string, string> = { p: 'Portal de obras' };
+const context: ActivityContext = { lookup, contactId: 'ct1', contactName: 'Jane Customer', productName: (id) => products[id], t: (key, params) => i18n.global.t(key, params ?? {}) };
 const at = '2026-10-18T16:40:00.000Z';
 const by = { type: 'AGENT' as const, id: 'a1' };
 const entry = (fact: Record<string, unknown>, actor: TicketActivityEntry['actor'] = by): TicketActivityEntry => ({ id: 'e1', occurredAt: at, actor, ...fact }) as TicketActivityEntry;
@@ -42,7 +43,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     ['a topic change', { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: 't1' }, 'Samuel cambió el tema a Acceso', 'Sin tema → Acceso'],
     ['a discard', { type: 'TICKET_DISCARDED', reason: 'SPAM', previousStatusId: 's-new' }, 'Samuel descartó el ticket', 'Motivo: Spam.'],
     ['a restore', { type: 'TICKET_RESTORED', statusId: 's-prog' }, 'Samuel restauró el ticket', 'Volvió al estado En progreso.'],
-    ['a triage', { type: 'TICKET_TRIAGED', productId: 'p', ownerTeamId: 'help', statusId: 's-new' }, 'Samuel sacó el ticket de triage', 'Quedó en Mesa de ayuda, en el estado Nuevo.'],
+    ['a triage', { type: 'TICKET_TRIAGED', productId: 'p', ownerTeamId: 'help', statusId: 's-new' }, 'Samuel sacó el ticket de triage', 'Quedó en Portal de obras, en Mesa de ayuda, en el estado Nuevo.'],
     ['an escalation', { type: 'ESCALATION_OPENED', escalationId: 'x1', teamId: 'tech' }, 'Samuel derivó el ticket a Tecnología', 'Equipo: Tecnología.'],
     ['a taken escalation', { type: 'ESCALATION_TAKEN', escalationId: 'x1', teamId: 'tech', agentId: 'a2' }, 'Samuel tomó la derivación a Tecnología', 'Equipo: Tecnología. Agente: Bruno.'],
     ['a redirect', { type: 'ESCALATION_REDIRECTED', escalationId: 'x1', teamId: 'tech', fromTeamId: 'help' }, 'Samuel redirigió la derivación a Tecnología', 'Mesa de ayuda → Tecnología'],
@@ -70,6 +71,11 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     [90, 'Reloj: resolución. Meta: 1 h 30 min.'],
   ])('tells the target of a clock of %i business minutes in hours and minutes', (targetMinutes, detail) => {
     for (const type of ['SLA_AT_RISK', 'SLA_BREACHED']) expect(text(describeFact(entry({ type, clock: 'RESOLUTION', targetMinutes }, { type: 'SYSTEM', id: null }), context).detail)).toBe(detail);
+  });
+
+  it('never names a product it does not know by its id when the ticket leaves triage', () => {
+    const detail = text(describeFact(entry({ type: 'TICKET_TRIAGED', productId: 'elsewhere', ownerTeamId: 'help', statusId: 's-new' }), context).detail);
+    expect(detail).toBe('Quedó en —, en Mesa de ayuda, en el estado Nuevo.');
   });
 
   it('never names a team it does not know by its id', () => {
@@ -128,6 +134,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     try {
       expect(text(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).summary)).toBe('Samuel linked the ticket to the escalation to Tecnología');
       expect(text(describeFact(entry({ type: 'SLA_BREACHED', clock: 'FIRST_RESPONSE', targetMinutes: 90 }), context).detail)).toBe('Clock: first response. Target: 1 h 30 min.');
+      expect(text(describeFact(entry({ type: 'TICKET_TRIAGED', productId: 'p', ownerTeamId: 'help', statusId: 's-new' }), context).detail)).toBe('It went to Portal de obras, to Mesa de ayuda, with the status Nuevo.');
     } finally {
       setLocale('es');
     }

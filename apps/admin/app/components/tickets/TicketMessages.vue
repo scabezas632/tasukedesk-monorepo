@@ -45,6 +45,9 @@ const props = withDefaults(
 );
 defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [messageId: string] }>();
 const { t, locale } = useI18n();
+const { productList } = useWorkspace();
+/** A ticket leaves triage to any product of the agent (ADR-0067 §2): its name, from the products the agent works in. */
+const productName = (id: string): string | undefined => productList.value.find((product) => product.id === id)?.name;
 
 type Message = AgentTicketView['messages'][number];
 const isBounced = (reply: NonNullable<Message['reply']>): boolean => reply.status === 'FAILED' && reply.failureReason === 'BOUNCED';
@@ -82,6 +85,7 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         :lookup="lookup"
         :contact-id="contactId"
         :contact-name="contactName"
+        :product-name="productName"
       />
     </li>
     <li

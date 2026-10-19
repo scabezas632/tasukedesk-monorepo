@@ -548,7 +548,7 @@
       },
       "TICKET_TRIAGED": {
         "summary": "{actor} moved the ticket out of triage",
-        "detail": "It went to {team}, with the status {status}."
+        "detail": "It went to {product}, to {team}, with the status {status}."
       },
       "ESCALATION_OPENED": {
         "summary": "{actor} escalated the ticket to {team}",

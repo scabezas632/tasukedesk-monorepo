@@ -9,12 +9,21 @@ import { describeFact } from '../../utils/ticket-activity';
  * One fact of a ticket's history (ADR-0067 §2, §9): one line, who and what and when, that unfolds to its detail below it. The line is a button with `aria-expanded` and
  * `aria-controls` towards the detail, so it opens with a click, Enter or Space. Names come from the directory: a fact carries ids and codes only.
  */
-const props = defineProps<{ entry: TicketActivityEntry; lookup: Lookup; contactId: string; contactName: string }>();
+const props = defineProps<{
+  entry: TicketActivityEntry;
+  lookup: Lookup;
+  contactId: string;
+  contactName: string;
+  /** The name of a product the agent works in (`useWorkspace`, read once by the list, not by each line). */
+  productName: (id: string) => string | undefined;
+}>();
 const { t, locale } = useI18n();
 
 const open = ref(false);
 const detailId = `fact-${useId()}`;
-const described = computed(() => describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, t: (key, params) => t(key, params ?? {}) }));
+const described = computed(() =>
+  describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, productName: props.productName, t: (key, params) => t(key, params ?? {}) }),
+);
 </script>
 
 <template>

@@ -548,7 +548,7 @@
       },
       "TICKET_TRIAGED": {
         "summary": "{actor} sacó el ticket de triage",
-        "detail": "Quedó en {team}, en el estado {status}."
+        "detail": "Quedó en {product}, en {team}, en el estado {status}."
       },
       "ESCALATION_OPENED": {
         "summary": "{actor} derivó el ticket a {team}",

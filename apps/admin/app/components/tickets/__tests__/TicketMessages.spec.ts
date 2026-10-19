@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import TicketMessages from '../TicketMessages.vue';
-import { lookup, ticket } from './fixtures';
+import { lookup, ticket, stubWorkspace } from './fixtures';
+
+stubWorkspace();
 
 const make = (props: Record<string, unknown> = {}) => mount(TicketMessages, { props: { ticketId: 't1', messages: ticket().messages, contactName: 'Jane Customer', lookup, canSplit: true, ...props } });
 

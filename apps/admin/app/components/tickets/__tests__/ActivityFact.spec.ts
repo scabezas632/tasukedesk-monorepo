@@ -4,11 +4,12 @@ import { defineComponent, h } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import ActivityFact from '../ActivityFact.vue';
-import { lookup } from './fixtures';
+import { lookup, PRODUCT } from './fixtures';
 
 const NuxtLink = defineComponent({ props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) });
 const linked: TicketActivityEntry = { id: 'e1', type: 'TICKET_LINKED', occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: 'a1' }, escalationId: 'x1', teamId: 'team1' };
-const make = (entry: TicketActivityEntry = linked) => mount(ActivityFact, { props: { entry, lookup, contactId: 'ct1', contactName: 'Jane Customer' }, global: { stubs: { NuxtLink } } });
+const productName = (id: string): string | undefined => (id === PRODUCT.id ? PRODUCT.name : undefined);
+const make = (entry: TicketActivityEntry = linked) => mount(ActivityFact, { props: { entry, lookup, contactId: 'ct1', contactName: 'Jane Customer', productName }, global: { stubs: { NuxtLink } } });
 
 describe('one fact of the history (ADR-0067 §2, §9)', () => {
   it('is one line, who and what, with the instant in a <time>', () => {
@@ -38,13 +39,20 @@ describe('one fact of the history (ADR-0067 §2, §9)', () => {
     expect(detail.attributes('hidden')).toBeDefined();
   });
 
+  it('names the product a ticket left triage to', async () => {
+    const triaged: TicketActivityEntry = { id: 'e3', type: 'TICKET_TRIAGED', occurredAt: linked.occurredAt, actor: linked.actor, productId: 'p1', ownerTeamId: 'team1', statusId: 'unknown' };
+    const wrapper = make(triaged);
+    await wrapper.get('button').trigger('click');
+    expect(wrapper.get('[data-part="fact-detail"]').text()).toContain('Quedó en Portal de obras, en Mesa de ayuda');
+  });
+
   it('is a native button, so Enter and Space open it from the keyboard', () => {
     const line = make().get('button');
     expect(line.attributes('type')).toBe('button');
   });
 
   it('gives each line of a list its own detail id', () => {
-    const List = defineComponent(() => () => [linked, { ...linked, id: 'e2' }].map((entry) => h(ActivityFact, { key: entry.id, entry, lookup, contactId: 'ct1', contactName: 'Jane Customer' })));
+    const List = defineComponent(() => () => [linked, { ...linked, id: 'e2' }].map((entry) => h(ActivityFact, { key: entry.id, entry, lookup, contactId: 'ct1', contactName: 'Jane Customer', productName })));
     const ids = mount(List, { global: { stubs: { NuxtLink } } }).findAll('button').map((button) => button.attributes('aria-controls'));
     expect(new Set(ids).size).toBe(2);
   });

@@ -1,5 +1,14 @@
-import type { AgentTicketView } from '@tasuke/sdk';
+import { ref } from 'vue';
+import type { AgentTicketView, Product } from '@tasuke/sdk';
 import { createLookup } from '../../../utils/directory';
+
+/** The products the agent works in, as `useWorkspace` lists them: the history names the product a ticket left triage to. */
+export const PRODUCT = { id: 'p1', name: 'Portal de obras' } as Product;
+
+/** Component specs run outside Nuxt: the auto-imported `useWorkspace` is a global here, with only what the ticket components read of it. */
+export function stubWorkspace(products: readonly Product[] = [PRODUCT]): void {
+  Object.assign(globalThis, { useWorkspace: () => ({ productList: ref([...products]) }) });
+}
 
 export const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 
