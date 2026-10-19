@@ -4,6 +4,9 @@ import type { Agent } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { ConfigAction } from '../../utils/config-actions';
+import { invitationProviders } from '../../utils/agent-invitations';
+import type { IssuedInvitation, SignInProvider } from '../../utils/agent-invitations';
+import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
 import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts } from '../../utils/platform-admin';
 import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
@@ -15,16 +18,17 @@ import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
+import InvitationLinkDialog from './InvitationLinkDialog.vue';
 
 /**
  * The agents of the platform and what a platform administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
- * administrator, deactivate. Nothing is offered on your own account (the API refuses it too), and a deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
+ * administrator, deactivate, and hand them a one-time link to link the account they sign in with themselves (ADR-0069). Nothing is offered on your own account (the API refuses it too), and a deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
  * is ever asked for or shown. The API decides every rule and a refusal is said in words where it happened.
  */
 const props = withDefaults(defineProps<{
   agents: readonly Agent[];
   products: readonly ProductChoice[];
-  providers: ReadonlyArray<{ readonly name: string; readonly label: string }>;
+  providers: readonly SignInProvider[];
   meId: string | undefined;
   submit: SubmitAction;
   filter: string;
@@ -36,9 +40,11 @@ const props = withDefaults(defineProps<{
   /** Whether the sign-in providers of the panel are being read, were read, or could not be read (a failure is never "none configured"). */
   providersStatus?: 'ready' | 'loading' | 'error';
   providersError?: string;
+  /** Issues an invitation (ADR-0069 §10); the link it answers is shown once and kept nowhere. */
+  issueInvitation: (agentId: string, provider: string) => Promise<IssuedInvitation>;
 }>(), { loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined });
-const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': [] }>();
-const { t, te } = useI18n();
+const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': []; invited: [] }>();
+const { t, te, locale } = useI18n();
 
 const rows = computed(() => agentRows(props.agents, props.products, props.meId));
 const filterOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
@@ -141,6 +147,42 @@ async function link(): Promise<void> {
   if (await linkAction.run({ kind: 'agent.linkIdentity', agentId: row.id, provider: linkProvider.value, subject: subject.value })) linking.value = undefined;
 }
 
+// Inviting to link an account (ADR-0069 §10). The link lives in `invitationLink` from the answer of the API until its dialog is left, and nowhere else.
+const inviting = ref<AgentRow>();
+const inviteBusy = ref(false);
+const inviteFailure = ref<string>();
+const inviteProvider = ref('');
+const inviteProviderError = ref<string>();
+const inviteOptions = computed(() => invitationProviders(props.providers).map((provider) => ({ value: provider.name, label: provider.label })));
+const invitationLink = ref<{ readonly name: string; readonly link: string; readonly expiresAt: string }>();
+function openInvite(row: AgentRow): void {
+  inviting.value = row;
+  inviteProvider.value = '';
+  inviteProviderError.value = undefined;
+  inviteFailure.value = undefined;
+}
+async function invite(): Promise<void> {
+  const row = inviting.value;
+  if (row === undefined || inviteBusy.value) return;
+  inviteProviderError.value = inviteProvider.value === '' ? t('platform.agents.providerRequired') : undefined;
+  if (inviteProviderError.value !== undefined) return;
+  inviteBusy.value = true;
+  inviteFailure.value = undefined;
+  try {
+    const issued = await props.issueInvitation(row.id, inviteProvider.value);
+    if (!issued.ok) return void (inviteFailure.value = issued.code);
+    invitationLink.value = { name: row.name, link: issued.link, expiresAt: issued.expiresAt };
+    inviting.value = undefined;
+    emit('invited');
+  } catch {
+    inviteFailure.value = 'UNKNOWN';
+  } finally {
+    inviteBusy.value = false;
+  }
+}
+const invitationSeen = (): void => void (invitationLink.value = undefined);
+const expiryOf = (iso: string): string => formatDate(iso, locale.value);
+
 // What is asked before it is done: removing a role, the platform mark, deactivating.
 interface Confirmation {
   readonly title: string;
@@ -176,6 +218,14 @@ function askPlatformAdmin(row: AgentRow): void {
 }
 function askDeactivate(row: AgentRow): void {
   confirm({ title: t('platform.agents.deactivateTitle', { name: row.name }), text: t('platform.agents.deactivateText'), submitLabel: t('platform.agents.deactivateSubmit'), action: { kind: 'agent.deactivate', agentId: row.id } });
+}
+function askRevokeInvitation(row: AgentRow): void {
+  confirm({
+    title: t('platform.agents.revokeInvitationTitle', { name: row.name }),
+    text: t('platform.agents.revokeInvitationText'),
+    submitLabel: t('platform.agents.revokeInvitationSubmit'),
+    action: { kind: 'agent.revokeInvitation', agentId: row.id },
+  });
 }
 function askReactivate(row: AgentRow): void {
   confirm({ title: t('platform.agents.reactivateTitle', { name: row.name }), text: t('platform.agents.reactivateText'), submitLabel: t('platform.agents.reactivateSubmit'), action: { kind: 'agent.reactivate', agentId: row.id } });
@@ -308,7 +358,7 @@ async function runConfirmed(): Promise<void> {
           </td>
           <td role="cell" :data-label="t('platform.agents.columns.identities')">
             <ul
-              v-if="row.providers.length > 0"
+              v-if="row.providers.length > 0 || row.invitationExpiresAt !== undefined"
               class="cfg-chips"
             >
               <UiChip
@@ -317,6 +367,15 @@ async function runConfirmed(): Promise<void> {
                 data-part="provider"
               >
                 {{ provider }}
+              </UiChip>
+              <UiChip
+                v-if="row.invitationExpiresAt !== undefined"
+                data-part="invitation"
+                :remove-label="t('platform.agents.revokeInvitationOf', { name: row.name })"
+                remove-part="revoke-invitation"
+                @remove="askRevokeInvitation(row)"
+              >
+                {{ t('platform.agents.invitationPending') }} · {{ t('platform.agents.invitationExpires', { date: expiryOf(row.invitationExpiresAt) }) }}
               </UiChip>
             </ul>
             <span
@@ -338,6 +397,14 @@ async function runConfirmed(): Promise<void> {
                 @click="openLink(row)"
               >
                 {{ t('platform.agents.linkIdentity') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
+                data-part="invite"
+                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
+                @click="openInvite(row)"
+              >
+                {{ t('platform.agents.invite') }}
               </UiButton>
               <template v-if="row.canAdminister">
                 <UiButton
@@ -590,6 +657,72 @@ async function runConfirmed(): Promise<void> {
         />
       </template>
     </ConfigDialog>
+
+    <ConfigDialog
+      :open="inviting !== undefined"
+      :title="t('platform.agents.inviteTitle', { name: inviting?.name ?? '' })"
+      :submit-label="t('platform.agents.inviteSubmit')"
+      :busy="inviteBusy"
+      :error="inviteFailure"
+      :disabled="providersStatus !== 'ready' || inviteOptions.length === 0"
+      @submit="invite"
+      @close="inviting = undefined"
+    >
+      <p class="cfg-muted">
+        {{ t('platform.agents.inviteHint') }}
+      </p>
+      <p
+        v-if="providersStatus === 'loading'"
+        class="cfg-muted"
+      >
+        {{ t('platform.agents.providersLoading') }}
+      </p>
+      <div
+        v-else-if="providersStatus === 'error'"
+        class="providers-error"
+        role="alert"
+      >
+        <p>{{ t(problemMessageKey(providersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
+        <UiButton
+          variant="secondary"
+          @click="emit('retry-providers')"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
+      <p
+        v-else-if="inviteOptions.length === 0"
+        class="cfg-muted"
+        data-part="no-invite-providers"
+      >
+        {{ t('platform.agents.noInviteProviders') }}
+      </p>
+      <template v-else>
+        <UiSelect
+          v-model="inviteProvider"
+          data-part="invite-provider"
+          :label="t('platform.agents.providerLabel')"
+          :placeholder="t('platform.agents.providerChoose')"
+          :options="inviteOptions"
+        />
+        <p
+          v-if="inviteProviderError"
+          class="field-error"
+          role="alert"
+        >
+          {{ inviteProviderError }}
+        </p>
+      </template>
+    </ConfigDialog>
+
+    <InvitationLinkDialog
+      v-if="invitationLink"
+      open
+      :name="invitationLink.name"
+      :link="invitationLink.link"
+      :expires-at="invitationLink.expiresAt"
+      @done="invitationSeen"
+    />
 
     <ConfigDialog
       :open="confirming !== undefined"

@@ -42,6 +42,8 @@ export interface AgentRow {
   readonly canReactivate: boolean;
   readonly roles: ReadonlyArray<{ readonly productId: string; readonly productName: string; readonly role: Agent['memberships'][number]['role'] }>;
   readonly providers: readonly string[];
+  /** When the live invitation to link an account expires (ADR-0069 §11), if the agent has one. Never its value. */
+  readonly invitationExpiresAt: string | undefined;
 }
 
 const byName = (a: string, b: string): number => a.localeCompare(b);
@@ -61,6 +63,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
       canReactivate: !isMe && !agent.active,
       roles: agent.memberships.map((membership) => ({ productId: membership.productId, productName: nameOf(membership.productId), role: membership.role })).sort((a, b) => byName(a.productName, b.productName)),
       providers: agent.identities.map((identity) => identity.provider),
+      invitationExpiresAt: agent.invitation?.expiresAt,
     };
   });
 }

@@ -10,13 +10,16 @@ import AgentsPage from '../platform/agents.vue';
 const problem = (code: string) => Object.assign(new Error(code), { statusCode: 500, data: { data: { code } } });
 
 let providers: { data: Ref<unknown>; error: Ref<unknown>; status: Ref<string>; refresh: ReturnType<typeof vi.fn> };
+let api: ReturnType<typeof vi.fn>;
+let list: { loadMore: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
+  api = vi.fn(() => Promise.resolve({ link: 'https://desk.example.com/invitation?provider=google#v', expiresAt: '2026-10-22T12:00:00.000Z' }));
   providers = { data: ref(undefined), error: ref(undefined), status: ref('pending'), refresh: vi.fn(() => Promise.resolve()) };
-  const list = reactive({ state: { items: [{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [] }], nextCursor: null, loadingMore: false, stale: false }, loadMore: vi.fn(), reload: vi.fn() });
+  list = reactive({ state: { items: [{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [], invitation: null }], nextCursor: null, loadingMore: false, stale: false }, loadMore: vi.fn(), reload: vi.fn() });
   Object.assign(globalThis, {
     useHead: () => undefined,
-    useApi: () => vi.fn(),
+    useApi: () => api,
     usePlatformScreen: () => ({
       agent: ref({ id: 'me', platformAdmin: true }),
       list,
@@ -73,5 +76,22 @@ describe('the sign-in providers of the agents page', () => {
     expect(dialog.get('[data-part="no-providers"]').text()).toBe(es.platform.agents.noProviders);
     await flushPromises();
     empty.unmount();
+  });
+});
+
+describe('inviting an agent from the agents page (ADR-0069 §10)', () => {
+  it('issues the invitation through the BFF, shows its link once and reads the agents again', async () => {
+    providers.status.value = 'success';
+    providers.data.value = [{ name: 'google', label: 'Google', kind: 'GOOGLE' }];
+    const wrapper = mount(AgentsPage, { attachTo: document.body });
+    await wrapper.get('[data-part="invite"]').trigger('click');
+    const dialog = wrapper.findAll('dialog').find((d) => d.text().includes('Invitar a Barbara a vincular su cuenta'))!;
+    await dialog.get('[data-part="invite-provider"] select').setValue('google');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/agents/a2/invitations', { method: 'POST', body: { provider: 'google' } });
+    expect((wrapper.get('[data-part="invitation-link"] input').element as HTMLInputElement).value).toBe('https://desk.example.com/invitation?provider=google#v');
+    expect(list.reload).toHaveBeenCalledOnce();
+    wrapper.unmount();
   });
 });

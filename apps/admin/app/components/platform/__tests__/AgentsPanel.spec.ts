@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { Agent } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import type { IssuedInvitation } from '../../../utils/agent-invitations';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import AgentsPanel from '../AgentsPanel.vue';
 
@@ -23,7 +24,7 @@ const ok: ConfigOutcome = { ok: true };
 function make(options: { list?: Agent[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; props?: Record<string, unknown> } = {}) {
   const submit = options.submit ?? vi.fn(() => Promise.resolve(ok));
   const wrapper = mount(AgentsPanel, {
-    props: { agents: options.list ?? agents, products, providers, meId: 'me', submit, filter: '', hasMore: false, loadingMore: false, ...options.props },
+    props: { agents: options.list ?? agents, products, providers, meId: 'me', submit, filter: '', hasMore: false, loadingMore: false, issueInvitation: vi.fn(), ...options.props },
     attachTo: document.body,
   });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
@@ -117,11 +118,11 @@ describe('the actions of a row', () => {
   const trigger = (wrapper: W, name: string) => row(wrapper, name).get('[data-part="menu-trigger"]');
   const panel = (wrapper: W, name: string) => row(wrapper, name).find('[data-part="menu-panel"]');
 
-  it('keeps linking an identity and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', async () => {
+  it('keeps linking an identity, inviting to link one and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', async () => {
     const { wrapper } = make();
     const barbara = row(wrapper, 'Barbara');
     const inline = barbara.findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'));
-    expect(inline).toEqual(['link-identity', 'grant-role']);
+    expect(inline).toEqual(['link-identity', 'invite', 'grant-role']);
     expect(trigger(wrapper, 'Barbara').text()).toBe(es.platform.agents.moreActions);
     expect(trigger(wrapper, 'Barbara').attributes('aria-label')).toBe('Más acciones de Barbara');
     expect(panel(wrapper, 'Barbara').exists()).toBe(false); // closed until it is opened
@@ -635,6 +636,123 @@ describe('reactivating an agent', () => {
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.IDENTITY_ALREADY_LINKED);
     expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0069 §10: the administrator hands the agent a one-time link to link the account they sign in with.
+describe('inviting an agent to link their account', () => {
+  const codeFlow = [
+    { name: 'dev-idp', label: 'Development', kind: 'BRIDGE' },
+    { name: 'google', label: 'Google', kind: 'GOOGLE' },
+    { name: 'entra', label: 'Entra ID', kind: 'OIDC' },
+  ];
+  const LINK = 'https://desk.example.com/invitation?provider=google#Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
+  const issued: IssuedInvitation = { ok: true, link: LINK, expiresAt: '2026-10-22T12:00:00.000Z' };
+  const inviteDialog = (wrapper: W) => dialogOf(wrapper, 'Invitar a Barbara a vincular su cuenta');
+  async function openInvite(issueInvitation = vi.fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>(() => Promise.resolve(issued)), extra: Record<string, unknown> = {}) {
+    const made = make({ props: { providers: codeFlow, issueInvitation, ...extra } });
+    await row(made.wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    return { ...made, issueInvitation };
+  }
+
+  it('offers it on every active agent, named after them, and never on a deactivated one', () => {
+    const { wrapper } = make({ props: { providers: codeFlow } });
+    expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
+    expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
+    expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
+    expect(row(wrapper, 'Carlos').find('[data-part="invite"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers only the providers of the code flow, never a bridge', async () => {
+    const { wrapper } = await openInvite();
+    expect(inviteDialog(wrapper).findAll('[data-part="invite-provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Google', 'Entra ID']);
+    wrapper.unmount();
+  });
+
+  it('asks for a provider before it issues one', async () => {
+    const { wrapper, issueInvitation } = await openInvite();
+    await submitForm(inviteDialog(wrapper));
+    expect(issueInvitation).not.toHaveBeenCalled();
+    expect(inviteDialog(wrapper).text()).toContain(es.platform.agents.providerRequired);
+    wrapper.unmount();
+  });
+
+  it('issues it for the chosen provider and shows the link once, with its expiry and a button to copy it', async () => {
+    const { wrapper, issueInvitation } = await openInvite();
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    expect(issueInvitation).toHaveBeenCalledWith('a2', 'google');
+    const shown = wrapper.get('[data-part="invitation-link"]');
+    expect((shown.get('input').element as HTMLInputElement).value).toBe(LINK);
+    expect(shown.text()).toContain(es.platform.agents.invitationLink.warning);
+    expect(shown.get('[data-part="invitation-expires"]').text()).toContain('2026');
+    expect(wrapper.emitted('invited')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('copies the link to the clipboard, and says so', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { wrapper } = await openInvite();
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    await wrapper.get('[data-part="invitation-link"] [data-part="copy"]').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(wrapper.get('[data-part="copied"]').text()).toBe(es.platform.agents.invitationLink.copied);
+    wrapper.unmount();
+  });
+
+  it('says to select and copy it by hand when the clipboard refuses', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) }, configurable: true });
+    const { wrapper } = await openInvite();
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    await wrapper.get('[data-part="invitation-link"] [data-part="copy"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="copy-failed"]').text()).toBe(es.platform.agents.invitationLink.copyFailed);
+    wrapper.unmount();
+  });
+
+  it('forgets the link when its dialog is closed', async () => {
+    const { wrapper } = await openInvite();
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    await wrapper.get('[data-part="invitation-link"] [data-part="done"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="invitation-link"]').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain(LINK);
+    wrapper.unmount();
+  });
+
+  it.each(['AGENT_INACTIVE', 'INVITATION_PROVIDER_NOT_ALLOWED'])('says in words why the API refused it (%s), and keeps the dialog open', async (code) => {
+    const { wrapper } = await openInvite(vi.fn((): Promise<IssuedInvitation> => Promise.resolve({ ok: false, code })));
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    expect(inviteDialog(wrapper).get('[data-part="error"]').text()).toBe((es.errors as Record<string, string>)[code]);
+    expect(wrapper.find('[data-part="invitation-link"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows a live invitation on the row with its expiry, and revokes it after asking', async () => {
+    const list = [agent({ id: 'a2', displayName: 'Barbara', invitation: { expiresAt: '2026-10-22T12:00:00.000Z' } })];
+    const { wrapper, submit } = make({ list, props: { providers: codeFlow } });
+    const chip = row(wrapper, 'Barbara').get('[data-part="invitation"]');
+    expect(chip.text()).toContain(es.platform.agents.invitationPending);
+    expect(chip.text()).toContain('2026');
+    await chip.get('[data-part="revoke-invitation"]').trigger('click');
+    const confirmation = dialogOf(wrapper, 'Revocar la invitación de Barbara');
+    expect(confirmation.text()).toContain(es.platform.agents.revokeInvitationText);
+    await submitForm(confirmation);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.revokeInvitation', agentId: 'a2' });
+    wrapper.unmount();
+  });
+
+  it('shows no invitation on a row without one', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Barbara').find('[data-part="invitation"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

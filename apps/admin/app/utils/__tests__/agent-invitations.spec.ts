@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from 'vitest';
+import { invitationProviders, issueAgentInvitation } from '../agent-invitations';
+
+const LINK = 'https://desk.example.com/invitation?provider=google#Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
+
+describe('issuing an agent invitation through the BFF (ADR-0069)', () => {
+  it('posts the provider for the agent and hands back the link and its expiry', async () => {
+    const api = vi.fn(() => Promise.resolve({ link: LINK, expiresAt: '2026-10-22T12:00:00.000Z' }));
+    expect(await issueAgentInvitation(api, 'a/1', 'google')).toEqual({ ok: true, link: LINK, expiresAt: '2026-10-22T12:00:00.000Z' });
+    expect(api).toHaveBeenCalledWith('/api/agents/a%2F1/invitations', { method: 'POST', body: { provider: 'google' } });
+  });
+
+  it('reports a refusal by its code', async () => {
+    const api = vi.fn(() => Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'AGENT_INACTIVE' } } })));
+    expect(await issueAgentInvitation(api, 'a1', 'google')).toEqual({ ok: false, code: 'AGENT_INACTIVE' });
+  });
+
+  it('never calls an answer without a link a success', async () => {
+    const api = vi.fn(() => Promise.resolve({ expiresAt: '2026-10-22T12:00:00.000Z' }));
+    expect(await issueAgentInvitation(api, 'a1', 'google')).toEqual({ ok: false, code: 'UNKNOWN' });
+  });
+});
+
+describe('the providers an invitation can be bound to', () => {
+  it('are the ones of the code flow, never a bridge', () => {
+    const providers = [
+      { name: 'dev-idp', label: 'Development', kind: 'BRIDGE' },
+      { name: 'google', label: 'Google', kind: 'GOOGLE' },
+      { name: 'workspace', label: 'Workspace', kind: 'GOOGLE_WORKSPACE' },
+      { name: 'entra', label: 'Entra ID', kind: 'OIDC' },
+    ];
+    expect(invitationProviders(providers).map((provider) => provider.name)).toEqual(['google', 'workspace', 'entra']);
+  });
+});
