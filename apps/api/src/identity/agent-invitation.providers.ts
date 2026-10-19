@@ -12,13 +12,16 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
+import { RedeemAgentInvitation } from './application/agent-invitation-redemption.js';
 import { IssueAgentInvitation, RevokeAgentInvitation } from './application/agent-invitations.js';
+import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentInvitationStore } from './application/ports/agent-invitations.js';
 import type { SignInSecrets } from './application/ports/oidc-sign-in.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import type { AgentRepository } from './domain/agent.repository.js';
-import { AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_MODEL, AGENT_INVITATION_STORE, AGENT_REPOSITORY, INVITATION_RATE_LIMITER, SIGN_IN_SECRETS } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_MODEL, AGENT_INVITATION_STORE, AGENT_REPOSITORY, INVITATION_RATE_LIMITER, SIGN_IN_SECRETS } from './identity.tokens.js';
 import { InvitationAddressGuard } from './infrastructure/http/invitation-address.guard.js';
 import { AgentInvitationSchema } from './infrastructure/persistence/agent-invitation.schema.js';
 import type { AgentInvitationDoc } from './infrastructure/persistence/agent-invitation.schema.js';
@@ -57,6 +60,13 @@ export const AGENT_INVITATION_PROVIDERS: readonly Provider[] = [
     useFactory: (agents: AgentRepository, invitations: AgentInvitationStore, events: EventRecorder, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
       new RevokeAgentInvitation(agents, invitations, events, policy, uow, contexts),
     inject: [AGENT_REPOSITORY, AGENT_INVITATION_STORE, EVENT_RECORDER, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  // ADR-0069 §7: the redeem at the return of a sign-in that started with an invitation (composed into `CompleteOidcSignIn`).
+  {
+    provide: RedeemAgentInvitation,
+    useFactory: (agents: AgentRepository, identities: AgentByIdentityQuery, invitations: AgentInvitationStore, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new RedeemAgentInvitation(agents, identities, invitations, events, uow, contexts, new NestAppLogger('AgentInvitations')),
+    inject: [AGENT_REPOSITORY, AGENT_BY_IDENTITY_QUERY, AGENT_INVITATION_STORE, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   { provide: INVITATION_RATE_LIMITER, useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, INVITATION_RATE_LIMIT), inject: [CLOCK] },
   InvitationAddressGuard,

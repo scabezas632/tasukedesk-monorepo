@@ -9,6 +9,7 @@ import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-me
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemorySignInAttemptStore } from '../../../../test/in-memory/in-memory-sign-in-attempt.store.js';
 import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -21,10 +22,12 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { Agent } from '../../domain/agent.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import type { CreateOidcProviderInput } from '../../domain/agent-identity-provider.js';
-import { SetupCodeRefusedError, AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { SetupCodeRefusedError, AuthenticationFailedError, IdentityLinkedToAnotherAgentError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { GOOGLE_ISSUER, NO_JIT } from '../../domain/oidc-settings.js';
 import { AgentSessionOpener } from '../agent-session-opener.js';
+import { invitingAgentOf, RedeemAgentInvitation } from '../agent-invitation-redemption.js';
 import { CompleteOidcSignIn, linkedAgentOf } from '../complete-oidc-sign-in.js';
+import type { SignInAdmission } from '../complete-oidc-sign-in.js';
 import type { CodeRedemption, IdTokenClaims, IdTokenExpectation, IdTokenVerifier, OidcTokenClient, SignInSecrets } from '../ports/oidc-sign-in.js';
 import { SIGN_IN_ATTEMPT_TTL_SECONDS, StartOidcSignIn } from '../start-oidc-sign-in.js';
 import { ProviderDiscoveryRefresher } from '../provider-discovery-refresher.js';
@@ -97,14 +100,14 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   /** ADR-0052 §4: the setup codes the start accepts, typed form to digest. */
   const setupCodes = { validHashOf: (typed: string, tenantId: TenantId) => Promise.resolve(typed === 'GOOD-CODE' && tenantId === TEST_TENANT_ID ? 'digest(GOOD-CODE)' : undefined) };
 
-  const build = (sessionsEnabled = true): void => {
+  const build = (sessionsEnabled = true, agentOf?: (contexts: DefaultDomainContextFactory) => SignInAdmission): void => {
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     const secrets = new CountingSecrets();
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
     const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
     start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, invitations, agents, logger, setupCodes);
-    complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock, refresher);
+    complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, agentOf?.(contexts) ?? linkedAgentOf(agents), opener, clock, refresher);
   };
 
   beforeEach(() => {
@@ -361,6 +364,51 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' })).authorizationUrl);
       lastNonce = url.searchParams.get('nonce') ?? undefined;
       expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('SETUP_CLAIM_REFUSED');
+    });
+
+    // ADR-0069 §6-§7: the attempt carries the digest of the invitation the sign-in started with, so the return redeems it (the value never travels again).
+    describe('with an agent invitation', () => {
+      const withRedeem = (): void => build(true, (contexts) => invitingAgentOf(new RedeemAgentInvitation(agents, agents, invitations, new InMemoryEventRecorder(), new InMemoryUnitOfWork(), contexts, logger), linkedAgentOf(agents)));
+      const startedWithInvitation = async (agentId: string, providerId: string): Promise<URL> => {
+        expectOk(await invitations.issue({
+          digest: 'digest(INVITE)', id: 'invitation-1', agentId, providerId, issuedBy: 'admin-1', createdAt: clock.now(), expiresAt: new Date(clock.now().getTime() + 3_600_000),
+        }));
+        const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, invitation: 'INVITE' })).authorizationUrl);
+        lastNonce = url.searchParams.get('nonce') ?? undefined;
+        return url;
+      };
+      const anUnlinkedAgent = async (): Promise<string> => {
+        const agent = expectOk(Agent.register({ displayName: 'Grace' }, ctx));
+        expectOk(await agents.save(agent));
+        return agent.id;
+      };
+
+      it('links the identity to the invited agent and opens its session, burning the invitation', async () => {
+        withRedeem();
+        const provider = await aProvider();
+        const agentId = await anUnlinkedAgent();
+        const url = await startedWithInvitation(agentId, provider.id);
+        expect(expectOk(await complete.execute({ state: stateOf(url), code: 'c' }))).toEqual(expect.objectContaining({ accessToken: `access-${agentId}@${TEST_TENANT_ID}` }));
+        expect(agents.snapshots().find((row) => row.id === agentId)?.identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
+        expect((await invitations.findValid('digest(INVITE)', clock.now())).isSome()).toBe(false);
+      });
+
+      it('answers an identity of another agent with its own error, opening no session', async () => {
+        withRedeem();
+        const provider = await aProvider();
+        await anAgent();
+        const url = await startedWithInvitation(await anUnlinkedAgent(), provider.id);
+        expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), IdentityLinkedToAnotherAgentError);
+        expect(sessions.snapshots()).toEqual([]);
+      });
+
+      it('logs a refused redeem as such, with the generic 401', async () => {
+        withRedeem();
+        const provider = await aProvider();
+        const url = await startedWithInvitation(await anUnlinkedAgent(), provider.id);
+        await invitations.removeOf((await invitations.findValid('digest(INVITE)', clock.now())).unwrap().agentId, clock.now());
+        expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('INVITATION_REDEEM_REFUSED');
+      });
     });
 
     it('refuses an identity no active agent holds: unknown, or deactivated (never revived)', async () => {

@@ -269,13 +269,20 @@ export class AuthController {
    * ADR-0046 §3, ADR-0040: finishes the sign-in with what the provider sent the browser back with, and opens the usual panel session (the same answer as `POST /v1/auth/sessions`).
    * The attempt is used once and names the organization. Every refusal is the generic 401 (an unknown, used or expired state; a code the provider refused; an ID token that does
    * not verify or lacks the attempt's nonce; an identity no active agent holds); 503 `SIGN_IN_RESTART_REQUIRED` when the provider cannot answer (F48): the attempt is spent,
-   * so the BFF starts a new sign-in, never repeats this one. The address brake gives its unit back on a success.
+   * so the BFF starts a new sign-in, never repeats this one. ADR-0069 §7: a sign-in that started with an agent invitation links the identity to the invited agent, and
+   * 409 `IDENTITY_LINKED_TO_ANOTHER_AGENT` says the account belongs to another agent (the invitation stays live). The address brake gives its unit back on a success.
    */
   @Post('oidc/sessions')
   @UseGuards(ExchangeAddressGuard)
   @Header('Cache-Control', 'no-store')
   @ApiOk(agentSessionSchema, { status: 201, description: 'A session, as POST /v1/auth/sessions answers it' })
-  @ApiProblems(401, 404, 409, 422, 500)
+  @ApiProblems(401, 404, 422, 500)
+  @ApiResponse({
+    status: 409,
+    description:
+      'IDENTITY_LINKED_TO_ANOTHER_AGENT: the sign-in started with an agent invitation, and the account the person signed in with is already linked to another agent of the organization. The invitation stays valid: sign in again with it using another account. CONCURRENT_MODIFICATION: another change won a race; start a new sign-in',
+    standardSchema: problemDetailsSchema,
+  })
   @ApiResponse({
     status: 503,
     description:

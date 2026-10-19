@@ -9,8 +9,8 @@ import { isGoogleKind, ProviderKind } from '../domain/agent-identity-provider.js
 import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
-import { IdentityProviderUnavailableError, SignInMustRestartError } from '../domain/identity.errors.js';
-import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import { IdentityLinkedToAnotherAgentError, IdentityProviderUnavailableError, SignInMustRestartError } from '../domain/identity.errors.js';
+import type { AuthenticationFailureReason, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
 import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
@@ -26,7 +26,13 @@ export interface CompleteOidcSignInCommand {
   readonly code: string;
 }
 
-export type CompleteOidcSignInError = AuthenticationFailedError | SignInMustRestartError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
+export type CompleteOidcSignInError = AuthenticationFailedError | IdentityLinkedToAnotherAgentError | SignInMustRestartError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
+
+/** Why no agent was admitted, by how the sign-in started. */
+const refusalOf = (attempt: SignInAttempt): AuthenticationFailureReason => {
+  if (attempt.setupCodeHash !== undefined) return 'SETUP_CLAIM_REFUSED';
+  return attempt.invitationHash === undefined ? 'AGENT_UNAVAILABLE' : 'INVITATION_REDEEM_REFUSED';
+};
 
 const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>[0], provider?: string): Result<never, AuthenticationFailedError> => Err(new AuthenticationFailedError(reason, provider));
 
@@ -34,14 +40,25 @@ const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>
  * The identity of the person, once verified, and the agent that holds it, if any: what JIT provisioning (ADR-0046 §13) decides on when no agent does. `null` means no agent
  * holds the identity and none was created; the sign-in is refused like any unknown identity.
  */
-export type AgentOfIdentity = (identity: {
+export type AgentOfIdentity = (identity: SignInIdentity) => Promise<AdmittedAgent | null>;
+
+/**
+ * What `CompleteOidcSignIn` asks once the identity is verified: an `AgentOfIdentity`, or the redeem of an invitation (ADR-0069 §7), which refuses an identity of another agent
+ * with its own error so the panel can tell the person (no other way in answers it).
+ */
+export type SignInAdmission = (identity: SignInIdentity) => Promise<AdmittedAgent | IdentityLinkedToAnotherAgentError | null>;
+
+/** The verified identity of a sign-in and how it started. */
+export interface SignInIdentity {
   readonly provider: AgentIdentityProvider;
   readonly settings: OidcSettings;
   readonly claims: IdTokenClaims;
   readonly tenantId: TenantId;
   /** ADR-0052 §4: the digest of the setup code the sign-in started with (it claims the installation), when it did. */
   readonly setupCodeHash?: string;
-}) => Promise<AdmittedAgent | null>;
+  /** ADR-0069 §6: the digest of the agent invitation the sign-in started with (it is redeemed), when it did. */
+  readonly invitationHash?: string;
+}
 
 /** No JIT: the ACTIVE agent of the organization that holds the identity, or nobody. A deactivated agent is nobody: it is never revived by a sign-in. */
 export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
@@ -59,8 +76,9 @@ export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
  * 3. The code is redeemed at the token endpoint with the PKCE verifier and the provider's client authentication.
  * 4. The ID token is verified (signature with the provider's keys, issuer, audience = client id, `azp`, expiry, issued after the attempt started) and must carry the attempt's nonce.
  * 5. Google Workspace: its `hd` must be one of the provider's domains.
- * 6. The verified identity spends its budget (organization, provider, subject: the exchange's), and an ACTIVE agent of the organization must hold it (or JIT creates one).
- * Every refusal is the generic 401 with a reason for the log; a provider that cannot answer is a 503 `SIGN_IN_RESTART_REQUIRED` (F48: the attempt is spent, so the sign-in
+ * 6. The verified identity spends its budget (organization, provider, subject: the exchange's), and an ACTIVE agent of the organization must hold it (or JIT creates one, or
+ *    an invitation the sign-in started with links it, ADR-0069).
+ * Every refusal is the generic 401 with a reason for the log, except an invitation redeemed with an identity of another agent (409 `IDENTITY_LINKED_TO_ANOTHER_AGENT`); a provider that cannot answer is a 503 `SIGN_IN_RESTART_REQUIRED` (F48: the attempt is spent, so the sign-in
  * must be started again; the same return is then the 401). The code is single use at the provider and the attempt here, so the ID token
  * needs no `jti` (§5).
  */
@@ -74,7 +92,7 @@ export class CompleteOidcSignIn {
     private readonly tokenClient: OidcTokenClient,
     private readonly idTokens: IdTokenVerifier,
     private readonly identityLimiter: RateLimiter,
-    private readonly agentOf: AgentOfIdentity,
+    private readonly agentOf: SignInAdmission,
     private readonly opener: AgentSessionOpener,
     private readonly clock: Clock,
     /** F41: a failure of the provider's token endpoint or key set has its discovery document read again (bounded), for the next sign-in. */
@@ -103,9 +121,14 @@ export class CompleteOidcSignIn {
     const claims = verified.unwrap();
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
-    const admitted = await this.agentOf({ provider, settings, claims, tenantId: attempt.tenantId, ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }) });
-    // ADR-0052: a sign-in that started with a setup code was a claim of the installation; its refusal is logged as such (the claim logged why).
-    if (admitted === null) return refused(attempt.setupCodeHash === undefined ? 'AGENT_UNAVAILABLE' : 'SETUP_CLAIM_REFUSED', provider.slug);
+    const admitted = await this.agentOf({
+      provider, settings, claims, tenantId: attempt.tenantId,
+      ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }),
+      ...(attempt.invitationHash === undefined ? {} : { invitationHash: attempt.invitationHash }),
+    });
+    if (admitted instanceof IdentityLinkedToAnotherAgentError) return Err(admitted);
+    // ADR-0052, ADR-0069: a sign-in that started with a setup code or an invitation was a claim or a redeem; its refusal is logged as such (the use case logged why).
+    if (admitted === null) return refused(refusalOf(attempt), provider.slug);
     return this.opener.open(admitted, attempt.tenantId);
   }
 

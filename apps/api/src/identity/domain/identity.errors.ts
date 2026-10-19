@@ -148,7 +148,9 @@ export type AuthenticationFailureReason =
   // deactivated agent, a concurrent claim won).
   | 'SETUP_CLAIM_REFUSED'
   // ADR-0069 §6: an agent invitation the sign-in started with is unknown, expired, of another provider or of an agent no longer active (the outcome is the use case's log).
-  | 'INVITATION_INVALID';
+  | 'INVITATION_INVALID'
+  // ADR-0069 §7: the return of a sign-in that started with an invitation could not redeem it (burned or expired meanwhile, its agent deactivated, a concurrent redeem won).
+  | 'INVITATION_REDEEM_REFUSED';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the
@@ -280,5 +282,17 @@ export class InvitationProviderNotAllowedError extends DomainError {
   readonly code = 'INVITATION_PROVIDER_NOT_ALLOWED';
   constructor() {
     super('The provider cannot be used for an invitation', { problemField: { field: 'provider' } });
+  }
+}
+
+/**
+ * ADR-0069 §7: the identity a person signed in with to redeem an invitation already belongs to another agent of the organization (active or deactivated). Refused with its
+ * own outcome so the panel can say the account is linked elsewhere, and the invitation stays live for another account: whoever holds a valid invitation was already chosen
+ * by an administrator, so telling it apart reveals nothing to a stranger. The message names the provider slug only: never the subject, the e-mail or the other agent.
+ */
+export class IdentityLinkedToAnotherAgentError extends DomainError {
+  readonly code = 'IDENTITY_LINKED_TO_ANOTHER_AGENT';
+  constructor(readonly provider: string) {
+    super('The account is already linked to another agent');
   }
 }

@@ -15,6 +15,7 @@ import { AgentSessionOpener } from './application/agent-session-opener.js';
 import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
 import { jitAgentOf } from './application/provision-agent-just-in-time.js';
 import { ClaimInstallation, claimingAgentOf } from './application/installation-setup.js';
+import { invitingAgentOf, RedeemAgentInvitation } from './application/agent-invitation-redemption.js';
 import type { SetupCodeCheck } from './application/installation-setup.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentInvitationStore } from './application/ports/agent-invitations.js';
@@ -132,12 +133,15 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       contexts: DomainContextFactory,
       refresher: ProviderDiscoveryRefresher,
       claim: ClaimInstallation,
+      redeem: RedeemAgentInvitation,
     ) =>
-      // ADR-0052 §4: a sign-in that started with a setup code claims the installation; any other admits the linked agent or provisions one (JIT).
-      new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, claimingAgentOf(claim, jitAgentOf(agents, store, unitOfWork, contexts, new NestAppLogger('JitProvisioning'))), opener, clock, refresher),
+      // ADR-0069 §6: a sign-in that started with an invitation redeems it (both modes); ADR-0052 §4: one that started with a setup code claims the installation; any other
+      // admits the linked agent or provisions one (JIT).
+      new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, invitingAgentOf(redeem, claimingAgentOf(claim, jitAgentOf(agents, store, unitOfWork, contexts, new NestAppLogger('JitProvisioning')))), opener, clock, refresher),
     inject: [
       SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
       AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ProviderDiscoveryRefresher, ClaimInstallation,
+      RedeemAgentInvitation,
     ],
   },
 ];

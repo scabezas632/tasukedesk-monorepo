@@ -47,6 +47,7 @@ import {
   AuthenticationFailedError,
   AuthenticationNotConfiguredError,
   IdentityAlreadyLinkedError,
+  IdentityLinkedToAnotherAgentError,
   IdentityNotLinkedError,
   IdentityProviderUnavailableError,
   SignInMustRestartError,
@@ -201,6 +202,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidAgentDataError, 422, 'Invalid agent data'],
   [InvalidListQueryError, 422, 'Invalid list query'],
   [IdentityAlreadyLinkedError, 409, 'Identity already linked'],
+  // ADR-0069 §7: an invitation redeemed with an account another agent holds; the invitation stays live for another account.
+  [IdentityLinkedToAnotherAgentError, 409, 'Identity linked to another agent'],
   [IdentityNotLinkedError, 404, 'Identity not linked'],
   [MembershipAlreadyExistsError, 409, 'Membership already exists'],
   [MembershipNotFoundError, 404, 'Membership not found'],

@@ -1,10 +1,11 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
-import { agentInvitationIssuedSchema, identityProviderCreatedSchema, oidcAuthorizationSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { agentInvitationIssuedSchema, agentSchema, agentSessionSchema, identityProviderCreatedSchema, oidcAuthorizationSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { INVITATION_RATE_LIMIT } from '../src/identity/agent-invitation.providers.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_INVITATION_TTL_SECONDS } from '../src/identity/application/agent-invitations.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
@@ -31,9 +32,10 @@ const digestOf = (value: string): string => createHash('sha256').update(value).d
 
 /**
  * An agent invitation through the real app (ADR-0069): the admin issues it, the panel starts a sign-in with it. The start checks the invitation (live, of the provider asked
- * for, of an active agent) and keeps its digest with the attempt; any invitation that is not valid is the generic 401 of every failed sign-in.
+ * for, of an active agent) and keeps its digest with the attempt; any invitation that is not valid is the generic 401 of every failed sign-in. The return redeems it: the
+ * verified identity is linked to the invited agent and its session opens, or an identity of another agent is a 409 of its own and the invitation stays live.
  */
-describe('agent invitations through the sign-in: /v1/auth/oidc/authorizations', () => {
+describe('agent invitations through the sign-in: /v1/auth/oidc/authorizations and /v1/auth/oidc/sessions', () => {
   let testApp: TestApp;
   let http: ReturnType<typeof request>;
   let clock: FakeClock;
@@ -139,5 +141,73 @@ describe('agent invitations through the sign-in: /v1/auth/oidc/authorizations', 
     const braked = await startWith(invitation);
     expect([braked.status, problemDetailsSchema.parse(braked.body).code, Number(braked.headers['retry-after']) > 0]).toEqual([429, 'RATE_LIMITED', true]);
     await http.post('/v1/auth/oidc/authorizations').send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201); // a start without an invitation spends nothing of it
+  });
+
+  describe('the return redeems the invitation (ADR-0069 §7)', () => {
+    /** Start with the invitation, sign in at the provider as `subject`, come back. Answers the return's response. */
+    const redeem = async (invitation: string, subject = 'subject-of-ada'): Promise<request.Response> => {
+      const { authorizationUrl } = oidcAuthorizationSchema.parse((await startWith(invitation).expect(201)).body);
+      const { code, state } = idp.authorize(authorizationUrl, { subject });
+      return http.post('/v1/auth/oidc/sessions').send({ state, code });
+    };
+    const ada = async () => agentSchema.parse((await http.get(`/v1/agents/${adaId}`).set(admin).expect(200)).body);
+    const live = async (): Promise<number> => connection().collection('agent_invitations').countDocuments();
+    /** Grace already holds the identity Ada signs in with. */
+    const graceHolds = async (subject: string): Promise<string> => {
+      const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Grace' }));
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: root, agentId, provider: 'acme-entra', subject }));
+      return agentId;
+    };
+    const linkedElsewhere = (res: request.Response): void => {
+      expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([409, 'IDENTITY_LINKED_TO_ANOTHER_AGENT']);
+      expect(JSON.stringify(res.body)).not.toMatch(/subject-of-ada|Grace/);
+    };
+
+    it('links the identity to the invited agent and opens its session; the invitation is burned and the redeem recorded without the value', async () => {
+      await configure();
+      const invitation = await invite();
+      const res = await redeem(invitation);
+      expect(res.status).toBe(201);
+      agentSessionSchema.parse(res.body);
+      expect(await ada()).toEqual(expect.objectContaining({ identities: [{ provider: 'acme-entra' }], invitation: null }));
+      const [event] = await connection().collection('outbox').find({ type: 'identity.agent-invitation-redeemed' }).toArray();
+      expect(event?.['payload']).toMatchObject({ agentId: adaId, provider: 'acme-entra', issuedBy: expect.any(String) as string });
+      expect(await connection().collection('outbox').countDocuments({ type: 'identity.identity-linked' })).toBe(1);
+      expect(JSON.stringify(await connection().collection('outbox').find({}).toArray())).not.toMatch(new RegExp(`${invitation}|${digestOf(invitation)}|subject-of-ada`));
+      generic401(await startWith(invitation)); // the same link again: burned
+    });
+
+    it('admits an agent that already holds the identity, burning the invitation', async () => {
+      await configure();
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: root, agentId: adaId, provider: 'acme-entra', subject: 'subject-of-ada' }));
+      const invitation = await invite();
+      expect((await redeem(invitation)).status).toBe(201);
+      expect(await live()).toBe(0);
+    });
+
+    it.each<[string, (graceId: string) => Promise<void>]>([
+      ['an active agent', () => Promise.resolve()],
+      ['a deactivated agent', async (graceId) => {
+        expect((await connection().collection('agents').updateOne({ _id: toBinary(graceId) }, { $set: { active: false } })).modifiedCount).toBe(1);
+      }],
+    ])('refuses an identity %s of the organization holds with 409 IDENTITY_LINKED_TO_ANOTHER_AGENT, and keeps the invitation live', async (_, arrange) => {
+      await configure();
+      await arrange(await graceHolds('subject-of-ada'));
+      const invitation = await invite();
+      linkedElsewhere(await redeem(invitation));
+      expect(await live()).toBe(1);
+      expect(await ada()).toEqual(expect.objectContaining({ identities: [] }));
+      expect((await redeem(invitation, 'subject-of-ada-2')).status).toBe(201); // another account of the person: the same invitation still works
+    });
+
+    it('refuses the return when the invitation was revoked after the start, with the generic 401', async () => {
+      await configure();
+      const invitation = await invite();
+      const { authorizationUrl } = oidcAuthorizationSchema.parse((await startWith(invitation).expect(201)).body);
+      await http.delete(`/v1/agents/${adaId}/invitations`).set(admin).expect(204);
+      const { code, state } = idp.authorize(authorizationUrl, { subject: 'subject-of-ada' });
+      generic401(await http.post('/v1/auth/oidc/sessions').send({ state, code }));
+      expect(await ada()).toEqual(expect.objectContaining({ identities: [] }));
+    });
   });
 });
