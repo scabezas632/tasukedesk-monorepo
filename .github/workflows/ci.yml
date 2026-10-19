@@ -7,6 +7,11 @@ on:
   # started by hand at any time (`gh workflow run ci.yml --ref main`).
   workflow_call:
   workflow_dispatch:
+#
+# A pull request runs only what its changes can affect (the `changes` job decides, see there); a release (workflow_call)
+# and a run by hand always run every job, since they are the gate before publishing and have no base to compare with.
+# The lint and the unit tests of the API, the longest tasks, run in their own jobs (`api-lint`, `api-tests`), in
+# parallel with `verify`. A job skipped for "nothing changed" reports "skipped", which never blocks a merge.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,14 +21,121 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  # Decides what the other jobs run. A pull request is compared with its base commit:
+  # - The workspace packages for the turbo-driven jobs (verify, api-lint, api-tests, e2e) come from
+  #   `turbo ls --affected` (TURBO_SCM_BASE = the base commit): the changed packages and their dependents. turbo does not
+  #   see the documentation (docs/**), an input of the documentation site, so a change there adds `site`.
+  # - The other jobs use path sets, conservative on purpose: when in doubt, the job runs.
+  # - A change to the workflows or to the repository-wide configuration (turbo.json, the lockfile, the workspace and root
+  #   package manifests, tsconfig.base.json, the root eslint config, .nvmrc) runs everything: turbo sees some of them
+  #   (tsconfig.base.json, the lockfile) but not the root package.json or the eslint config.
+  # A release (workflow_call), a run by hand or a base commit that cannot be read runs everything.
+  changes:
     runs-on: ubuntu-latest
-    # Typecheck, test, build and the panel lint took 18.7 minutes in run 39250904456: room for slower runners.
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.changes.outputs.packages }}
+      api: ${{ steps.changes.outputs.api }}
+      e2e-suites: ${{ steps.changes.outputs.e2e-suites }}
+      docker-images: ${{ steps.changes.outputs.docker-images }}
+      compose-scripts: ${{ steps.changes.outputs.compose-scripts }}
+      helm-chart: ${{ steps.changes.outputs.helm-chart }}
+      openapi-compatibility: ${{ steps.changes.outputs.openapi-compatibility }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0 # full history, needed later for `turbo --affected`
+          fetch-depth: 0 # the base commit and its merge base must be readable
+          persist-credentials: false
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+
+      # Only the root devDependencies (turbo among them), from the lockfile: `turbo ls` reads the package graph from the
+      # manifests and the lockfile, not from node_modules.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter=tasukedesk-monorepo
+
+      - name: Decide what runs
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TURBO_TELEMETRY_DISABLED: '1' # nothing but the JSON on stdout
+        run: |
+          set -euo pipefail
+          out="${GITHUB_OUTPUT:-/dev/stdout}"
+
+          # End-to-end suites, one matrix job each: every package that defines `test:e2e` must be listed. Timeouts: setup
+          # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the suites took: API over
+          # 8.5 min, panel 4.5 min, widget 1 min, dev-seed 0.5 min. Every suite but the API's starts the API and the
+          # development identity provider from their builds, so a change to either runs it too.
+          suites='[
+            {"suite": "api", "package": "api", "browser": false, "timeout": 25},
+            {"suite": "panel", "package": "admin", "browser": true, "timeout": 15},
+            {"suite": "widget", "package": "@tasuke/widget", "browser": true, "timeout": 10},
+            {"suite": "dev-seed", "package": "dev-seed", "browser": false, "timeout": 10}
+          ]'
+
+          all=false
+          files=''
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo "::notice::Event $EVENT_NAME: every job runs."
+            all=true
+          elif [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::notice::Base commit '$BASE_SHA' is not available: every job runs."
+            all=true
+          else
+            files="$(git diff --name-only "$BASE_SHA...HEAD")"
+            echo "Changed files: $(grep -c . <<<"$files" || true)"
+            if grep -qE '^(\.github/workflows/|turbo\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|tsconfig\.base\.json$|eslint\.config\.[^/]+$|\.nvmrc$)' <<<"$files"; then
+              echo "::notice::A workflow or the repository-wide configuration changed: every job runs."
+              all=true
+            fi
+          fi
+
+          # changed <regex>: true when a changed path matches (always, when everything runs). Here-strings, not pipes:
+          # with pipefail, `grep -q` closing a pipe early would turn a match into a failure.
+          changed() {
+            if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi
+          }
+
+          if [ "$all" = true ]; then
+            packages="$(pnpm exec turbo ls --output=json | jq -c '[.packages.items[].name]')"
+          else
+            packages="$(TURBO_SCM_BASE="$BASE_SHA" pnpm exec turbo ls --affected --output=json | jq -c '[.packages.items[].name]')"
+            if [ "$(changed '^docs/')" = true ]; then
+              packages="$(jq -c '. + ["site"] | unique' <<<"$packages")"
+            fi
+          fi
+          e2e="$(jq -c --argjson p "$packages" '
+            def has($name): any($p[]; . == $name);
+            [.[] | select(has(.package) or (.suite != "api" and (has("api") or has("dev-idp"))))]' <<<"$suites")"
+
+          {
+            echo "packages=$packages"
+            echo "api=$(jq 'any(.[]; . == "api")' <<<"$packages")"
+            echo "e2e-suites=$e2e"
+            echo "docker-images=$(changed '^(apps/|packages/|tools/|deploy/compose/|\.dockerignore$)')"
+            echo "compose-scripts=$(changed '^deploy/compose/')"
+            echo "helm-chart=$(changed '^deploy/helm/')"
+            echo "openapi-compatibility=$(changed '^(apps/api/openapi\.json$|\.github/oasdiff/)')"
+          } | tee -a "$out"
+
+  # Typecheck, unit tests, build and lint of the packages `changes` selected (every package on a release or a run by hand),
+  # except the API's lint and unit tests, which run in their own jobs.
+  verify:
+    needs: changes
+    if: needs.changes.outputs.packages != '[]'
+    runs-on: ubuntu-latest
+    # Typecheck, test, build and the panel lint took 18.7 minutes in run 39250904456 (before the API tests moved out):
+    # room for slower runners.
+    timeout-minutes: 30
+    env:
+      PACKAGES: ${{ needs.changes.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # The pnpm version comes from "packageManager" in package.json.
       - run: corepack enable
@@ -55,21 +167,31 @@ jobs:
       - name: Boundary checks
         run: pnpm check:boundaries
 
-      # Includes the documentation site (apps/site): `typecheck` runs `astro check` and `build` fails on a broken
-      # internal link or heading fragment in the published guides (starlight-links-validator).
-      # The lint of apps/api runs in its own job (`api-lint`), in parallel: it is the longest task.
-      - name: Typecheck, test and build
-        run: pnpm turbo run typecheck test build
+      # Includes the documentation site (apps/site) when selected: `typecheck` runs `astro check` and `build` fails on a
+      # broken internal link or heading fragment in the published guides (starlight-links-validator).
+      - name: Typecheck and build
+        run: |
+          mapfile -t filters < <(jq -r '.[] | "--filter=" + .' <<<"$PACKAGES")
+          pnpm turbo run typecheck build "${filters[@]}"
 
+      # The API's unit tests and lint run in `api-tests` and `api-lint`, in parallel: they are the longest tasks.
       # Type-aware eslint over apps/admin also outgrows the runner's default V8 heap (about 2 GB): the release run
-      # 39245902878 died there with "JavaScript heap out of memory". A ceiling, not a reservation; lint runs alone.
-      - name: Lint (every package but the API)
+      # 39245902878 died there with "JavaScript heap out of memory". A ceiling, not a reservation.
+      - name: Unit tests and lint (every selected package but the API)
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm turbo run lint --filter='!api'
+        run: |
+          mapfile -t filters < <(jq -r '.[] | select(. != "api") | "--filter=" + .' <<<"$PACKAGES")
+          if [ "${#filters[@]}" -eq 0 ]; then
+            echo "Only the API is selected: its tests and lint run in their own jobs."
+            exit 0
+          fi
+          pnpm turbo run test lint "${filters[@]}"
 
       # Regenerates openapi.json (api#openapi) and the SDK (orval); fails when either differs from what is committed.
+      # Only the API (and its dependencies) and the SDK can make either stale.
       - name: OpenAPI document and SDK are up to date
+        if: contains(fromJSON(env.PACKAGES), 'api') || contains(fromJSON(env.PACKAGES), '@tasuke/sdk')
         run: |
           pnpm turbo run generate:check
           changes="$(git status --porcelain -- apps/api/openapi.json packages/sdk/src/generated)"
@@ -83,6 +205,8 @@ jobs:
   # 9 minutes on a 2-CPU runner and peaks at about 3.1 GB, above the default V8 heap of the runner (about 2 GB), so
   # it gets a 4 GB heap ceiling here only (a ceiling, not a reservation).
   api-lint:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -102,39 +226,62 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm turbo run lint --filter=api
 
-  # The end-to-end suites, one job per package that defines `test:e2e`, in parallel with `verify` (together they no
-  # longer fit its timeout). A package that gains a `test:e2e` script must be added to the matrix. `test:e2e` depends on
-  # `build` (turbo.json), so each job builds only what its suite needs (the package, its workspace dependencies and the
-  # api/dev-idp builds the stacks start). Builds come from the turbo cache `verify` saved on earlier runs when unchanged;
-  # these jobs only restore it, so `verify` stays its single writer. Every suite runs against the cached mongod binary
-  # of mongodb-memory-server (ADR-0022); the panel and widget suites also need Chromium. Nothing needs a secret.
+  # The unit and repository tests of apps/api, apart from `verify` and in parallel with it (about 3-4 minutes, against
+  # the mongod binary of mongodb-memory-server, ADR-0022). Builds of its dependencies come from the turbo cache `verify`
+  # saves; this job only restores it.
+  api-tests:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Read the mongod version used by the tests
+        run: echo "MONGOMS_VERSION=$(node -p "require('./apps/api/package.json').config.mongodbMemoryServer.version")" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ env.MONGOMS_VERSION }}
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Unit tests of the API
+        run: pnpm turbo run test --filter=api
+
+  # The end-to-end suites `changes` selected, one job each, in parallel with `verify` (together they no longer fit its
+  # timeout). The suite table (package, browser, timeout) lives in `changes`: a package that gains a `test:e2e` script
+  # must be added there. `test:e2e` depends on `build` (turbo.json), so each job builds only what its suite needs (the
+  # package, its workspace dependencies and the api/dev-idp builds the stacks start). Builds come from the turbo cache
+  # `verify` saved on earlier runs when unchanged; these jobs only restore it, so `verify` stays its single writer. Every
+  # suite runs against the cached mongod binary of mongodb-memory-server (ADR-0022); the panel and widget suites also
+  # need Chromium. Nothing needs a secret.
   e2e:
     name: End-to-end tests (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.e2e-suites != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
-    # Timeouts: setup took ~1 min in the old job (install 27 s, browser 30 s), plus the builds on a turbo cache miss.
-    # Suites there, sharing one runner: API over 8.5 min (still running when the job was cancelled), panel 4.5 min,
-    # widget 1 min, dev-seed 0.5 min.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - suite: api
-            package: api
-            browser: false
-            timeout: 25
-          - suite: panel
-            package: admin
-            browser: true
-            timeout: 15
-          - suite: widget
-            package: '@tasuke/widget'
-            browser: true
-            timeout: 10
-          - suite: dev-seed
-            package: dev-seed
-            browser: false
-            timeout: 10
+        include: ${{ fromJSON(needs.changes.outputs.e2e-suites) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -185,6 +332,8 @@ jobs:
   # ADR-0031: the application image and the panel image of the production Compose (deploy/compose) must keep
   # building. Nothing is pushed. The Compose file is validated with its example configuration.
   docker-images:
+    needs: changes
+    if: needs.changes.outputs.docker-images == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -229,6 +378,8 @@ jobs:
   # refuses and validates as docs/13 says: piped answers, --non-interactive, --force with an external MongoDB, and
   # never a secret in its output. Only `docker compose config` runs; nothing is pulled or started.
   compose-scripts:
+    needs: changes
+    if: needs.changes.outputs.compose-scripts == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -247,6 +398,8 @@ jobs:
   # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
   # objects. No cluster is involved. Tools are pinned by version and checksum.
   helm-chart:
+    needs: changes
+    if: needs.changes.outputs.helm-chart == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -342,6 +495,8 @@ jobs:
   # comparison base is exactly that tag, so any other break is still reported. From 1.0.0 on the /v2 rule
   # above applies without exceptions.
   openapi-compatibility:
+    needs: changes
+    if: needs.changes.outputs.openapi-compatibility == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

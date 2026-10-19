@@ -110,7 +110,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "::notice::Version $version (prerelease: $prerelease, push: $push)"
 
-  # The same jobs as for a pull request (lint, typecheck, tests, e2e, image builds, chart checks, API compatibility).
+  # The same jobs as for a pull request (lint, typecheck, tests, e2e, image builds, chart checks, API compatibility),
+  # all of them: outside a pull request ci.yml never skips a job for lack of changes.
   ci:
     uses: ./.github/workflows/ci.yml
     permissions:
