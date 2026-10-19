@@ -29,7 +29,8 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
 4. `ReceiveEmail`: un `Message-ID` ya recibido en la organización no escribe nada. Busca el ticket por los `Message-ID`
    guardados a los que responde, por el número de nuestro `Message-ID` o por la subdirección (`soporte+IBU-1042@`),
    nunca por el asunto. Si el remitente pasó SPF o DKIM alineado (según `mx.google.com`) y participa del ticket, el
-   correo se agrega (un agente activo de la organización deja una nota interna; un `SOLVED` se reabre, un
+   correo se agrega (un agente activo de la organización deja una nota interna, salvo que sea el solicitante del ticket,
+   cuyo correo entra como su mensaje: [ADR-0048](adr/0048-canal-de-correo.md), actualización del 2026-10-19; un `SOLVED` se reabre, un
    `WAITING_CUSTOMER` vuelve a `OPEN`, un `CLOSED` pasa a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
    verificado» cuando no pasó.
 5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
