@@ -295,6 +295,40 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(store.deleted).toEqual([]);
     });
 
+    describe('a sender who is also an active agent (ADR-0048, update of 2026-10-19)', () => {
+      const asAgent = (address: string, memberships: AgentActorRef['memberships']): void =>
+        void senders.agents.set(address, { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships, teamIds: memberships.length === 0 ? [] : [TEAM] });
+
+      it.each<[string, AgentActorRef['memberships']]>([
+        ['who sees the ticket', [{ productId: PRODUCT, role: 'AGENT' }]],
+        ['who does not see the ticket', []],
+      ])('adds the reply of the ticket\'s requester as their customer message, even when they are an active agent %s', async (_, memberships) => {
+        asAgent('ada@acme.example.com', memberships);
+        const first = await opened({ from: { address: 'ada@acme.example.com', displayName: 'Ada' } });
+        const outcome = expectOk(await receive.execute(email({ from: { address: 'Ada@ACME.example.com', displayName: 'Ada' }, references: [first.command.messageId] })));
+        expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+        const message = (await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot();
+        expect(message).toMatchObject({ visibility: 'PUBLIC', author: { type: 'CONTACT', id: (await ticketOf(first.ticketId)).contactId } });
+      });
+
+      it('keeps the e-mail of an active agent who is in To/Cc of the ticket, but not its requester, as an internal note', async () => {
+        asAgent('ada@acme.example.com', [{ productId: PRODUCT, role: 'AGENT' }]);
+        const first = await opened({ participants: ['ada@acme.example.com'] });
+        const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId] })));
+        expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
+        expect((await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA } });
+      });
+
+      it('opens a new ticket for an unauthenticated e-mail from the requester\'s address, as for anybody', async () => {
+        asAgent('ada@acme.example.com', [{ productId: PRODUCT, role: 'AGENT' }]);
+        const first = await opened({ from: { address: 'ada@acme.example.com', displayName: 'Ada' } });
+        const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId], senderAuthenticated: false })));
+        expect(outcome.kind).toBe('OPENED');
+        expect(idsOf(outcome).ticketId).not.toBe(first.ticketId);
+        expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+      });
+    });
+
     it('matches a participant whatever the case of the address (ADR-0032: addresses are compared normalized)', async () => {
       const first = await opened({ participants: ['Bo@Example.org'] });
       expect(expectOk(await receive.execute(email({ from: { address: 'Jane@EXAMPLE.org', displayName: 'Jane' }, references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });

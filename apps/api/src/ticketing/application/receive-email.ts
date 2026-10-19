@@ -125,8 +125,9 @@ interface KeptFile {
  * 2. Its files are checked (count, size, type by content; a derived file is text) and their bytes stored; a refused one is named on the message with why.
  * 3. The ticket it answers is looked for: a stored `Message-ID` it refers to, else a number in one of our `Message-ID`s, else the subaddress it was sent to.
  *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
- * 4. Found, and the sender passed SPF or DKIM aligned: an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: ignored);
- *    a participant (the ticket's contact, or somebody in To/Cc of an accepted customer e-mail) adds a customer message with their own contact as author.
+ * 4. Found, and the sender passed SPF or DKIM aligned: the ticket's requester (its contact) adds a customer message, even when that address is an active
+ *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: an
+ *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
  * Nothing personal is logged: ids and closed codes only.
@@ -160,17 +161,21 @@ export class ReceiveEmail {
     const target = await this.threadTarget(command);
     if (target !== undefined && command.senderAuthenticated) {
       const from = command.from.address.trim().toLowerCase(); // addresses are compared normalized (ADR-0032)
+      if (isRequester(target, from)) return this.add(command, ctx, target, body, email, kept); // the requester wins, even an agent (ADR-0048, 2026-10-19)
       const agent = await this.deps.internalSenders.activeAgentByEmail(from);
       if (agent.isSome()) return this.note(command, ctx, target, body, email, agent.unwrap(), kept);
-      if (await this.participates(target, from)) {
-        const contact = await this.contactOf(command);
-        if (contact.isErr()) return contact;
-        const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: target.id, body, email, files: this.linker(command, ctx, kept) });
-        if (added.isErr()) return added.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(added.unwrapErr() as ReceiveEmailError);
-        return Ok({ kind: 'ADDED', ...added.unwrap() });
-      }
+      if (await this.inCopy(target, from)) return this.add(command, ctx, target, body, email, kept);
     }
     return this.open(command, ctx, body, email, kept);
+  }
+
+  /** A customer message of the sender, with their own contact as author, on the ticket the e-mail answers. */
+  private async add(command: ReceiveEmailCommand, ctx: DomainContext, ticket: Ticket, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const contact = await this.contactOf(command);
+    if (contact.isErr()) return contact;
+    const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: ticket.id, body, email, files: this.linker(command, ctx, kept) });
+    if (added.isErr()) return added.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(added.unwrapErr() as ReceiveEmailError);
+    return Ok({ kind: 'ADDED', ...added.unwrap() });
   }
 
   /** ADR-0048 §4: the ticket the e-mail answers, by a stored Message-ID, a number in one of our Message-IDs, then a subaddress; of the decided product only. */
@@ -188,9 +193,8 @@ export class ReceiveEmail {
     return undefined;
   }
 
-  /** The ticket's contact, or an address that was in To or Cc of an accepted customer e-mail of the ticket (ADR-0048 §4). */
-  private async participates(ticket: Ticket, address: string): Promise<boolean> {
-    if (ticket.toSnapshot().contact.email.trim().toLowerCase() === address.trim().toLowerCase()) return true;
+  /** An address that was in To or Cc of an accepted customer e-mail of the ticket (ADR-0048 §4). */
+  private async inCopy(ticket: Ticket, address: string): Promise<boolean> {
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
     return conversation.isSome() && conversation.unwrap().hasParticipant(address);
   }
@@ -338,6 +342,11 @@ export class ReceiveEmail {
   private async forget(tenantId: TenantId, attachmentIds: readonly string[]): Promise<void> {
     for (const attachmentId of attachmentIds) await this.deps.files.store.delete({ tenantId, attachmentId }).catch(() => undefined);
   }
+}
+
+/** Whether the address is the one of the ticket's contact, its requester (ADR-0048 §4), compared normalized (ADR-0032). */
+function isRequester(ticket: Ticket, address: string): boolean {
+  return ticket.toSnapshot().contact.email.trim().toLowerCase() === address.trim().toLowerCase();
 }
 
 /** The subject the ticket keeps (ADR-0039): the one of the e-mail, cut to 200 characters; nothing when it cannot be one. */

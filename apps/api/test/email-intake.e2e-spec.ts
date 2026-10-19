@@ -88,6 +88,17 @@ describe('email through the app: inbound mail', () => {
     expect((await messagesOf(all[1]?._id))[0]).toMatchObject({ email: { messageId: 'forged@evil.example.net', senderAuthenticated: false } });
   });
 
+  it('threads the answer of a requester who is also an agent back as their customer message, not as a note (ADR-0048, update of 2026-10-19)', async () => {
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.grace) }, { $set: { email: 'grace@example.org' } }); // a specialist: does not see the ticket
+    google.deliver(SUPPORT, mail(['From: grace@example.org', `To: ${SUPPORT}`, 'Subject: Mi acceso', 'Message-ID: <first@example.org>']));
+    await poll();
+    google.deliver(SUPPORT, mail(['From: grace@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi acceso', 'Message-ID: <second@example.org>', 'In-Reply-To: <first@example.org>'], 'Sigue igual'));
+    await poll();
+    const all = await tickets();
+    expect(all.map((ticket) => String(ticket['number']))).toEqual(['AAA-1']);
+    expect((await messagesOf(all[0]?._id)).map((message) => [String(message['visibility']), (message['author'] as { type: string }).type])).toEqual([['PUBLIC', 'CONTACT'], ['PUBLIC', 'CONTACT']]);
+  });
+
   it('puts an e-mail to the default mailbox, or to the mailboxes of two products, in the triage queue that every agent with a team works (ADR-0051)', async () => {
     const contact = await connectMailbox(w, world.owner, google, 'contacto@acme.example.com', null);
     await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
