@@ -302,6 +302,13 @@ jobs:
   # headers, for at least 6 months. Adding paths is not breaking, and deprecating with a sunset date is
   # what oasdiff expects before an operation may disappear. Only after the sunset date can /v1 be
   # removed without being flagged.
+  #
+  # Exception during 0.x only (ADR-0016, update of 2026-10-18): while /v1 has no published consumers, a
+  # minor release may break /v1 when the product owner decides it, every accepted finding is listed in
+  # `.github/oasdiff/accepted-breaks-<base tag>.txt` (reviewed in the release pull request or commit) and
+  # the release notes declare it under "Cambios que rompen" (docs/17). The file is applied only when the
+  # comparison base is exactly that tag, so any other break is still reported. From 1.0.0 on the /v2 rule
+  # above applies without exceptions.
   openapi-compatibility:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -337,6 +344,17 @@ jobs:
             mkdir -p "$(dirname "$out")"
             git show "$base_sha:$file" > "$out"
             echo "found=true" >> "$GITHUB_OUTPUT"
+
+            # A base that is exactly a release tag may have a reviewed allowlist of accepted /v1 breaks (0.x only).
+            base_tag="$(git describe --tags --exact-match --match 'v*' "$base_sha" 2>/dev/null || true)"
+            allowlist=".github/oasdiff/accepted-breaks-$base_tag.txt"
+            if [ -n "$base_tag" ] && [ -f "$allowlist" ]; then
+              echo "::notice::Base $base_tag ($base_sha): ignoring the accepted breaks listed in $allowlist."
+              echo "err_ignore=$allowlist" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::Base ${base_tag:-commit} ($base_sha): no accepted breaks, every ERR finding fails."
+            fi
+            echo "tag=$base_tag" >> "$GITHUB_OUTPUT"
           fi
 
       # `review: false` keeps both documents in CI (the default uploads an encrypted copy to oasdiff.com) and
@@ -348,5 +366,6 @@ jobs:
           base: .oasdiff-base/openapi.json
           revision: apps/api/openapi.json
           fail-on: ERR
+          err-ignore: ${{ steps.base.outputs.err_ignore }} # empty (nothing ignored) unless the base tag has an allowlist
           review: 'false'
           github-token: ''
