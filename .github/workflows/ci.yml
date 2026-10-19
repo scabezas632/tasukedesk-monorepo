@@ -60,7 +60,11 @@ jobs:
       - name: Typecheck, test and build
         run: pnpm turbo run typecheck test build
 
+      # Type-aware eslint over apps/admin also outgrows the runner's default V8 heap (about 2 GB): the release run
+      # 39245902878 died there with "JavaScript heap out of memory". A ceiling, not a reservation; lint runs alone.
       - name: Lint (every package but the API)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm turbo run lint --filter='!api'
 
       # Regenerates openapi.json (api#openapi) and the SDK (orval); fails when either differs from what is committed.
