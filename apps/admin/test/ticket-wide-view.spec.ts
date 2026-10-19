@@ -91,6 +91,6 @@ test.describe('the wide view of a ticket (ADR-0068)', () => {
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
     await expect(detail(page).locator('[data-part="back"]')).toBeVisible();
     await expect(expand(page)).toHaveCount(0);
-    await expect(detail(page).locator('.detail--wide')).toHaveCount(0);
+    await expect(detail(page)).not.toHaveClass(/\bdetail--wide\b/);
   });
 });
