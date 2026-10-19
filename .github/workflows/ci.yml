@@ -56,7 +56,11 @@ jobs:
 
       # Includes the documentation site (apps/site): `typecheck` runs `astro check` and `build` fails on a broken
       # internal link or heading fragment in the published guides (starlight-links-validator).
+      # Type-aware eslint over apps/api peaks at about 3.1 GB, above the runner's default V8 heap (about 2 GB): the
+      # v0.2.0 release died with "JavaScript heap out of memory". The limit is a ceiling, not a reservation.
       - name: Lint, typecheck, test and build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm turbo run lint typecheck test build
 
       # Regenerates openapi.json (api#openapi) and the SDK (orval); fails when either differs from what is committed.
