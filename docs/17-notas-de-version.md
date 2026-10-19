@@ -12,6 +12,17 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## v0.3.0 (sin publicar)
+
+### Qué trae
+
+**Correo**
+
+- Una persona que también es agente y abre un ticket escribiendo a la casilla de soporte ya puede seguir su propia
+  conversación: sus respuestas en ese hilo entran como mensajes suyos en el ticket, y no como notas internas ni quedan
+  retenidas cuando no puede ver el ticket desde el panel. Un agente que solo está en copia del hilo sigue dejando una
+  nota interna, como antes.
+
 ## 0.2.0 — 2026-10-19
 
 Publicada desde la etiqueta `v0.2.0` (commit `ac81d89e`). Las referencias de las imágenes y del chart están en

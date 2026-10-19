@@ -188,7 +188,9 @@ Lo que sigue es el resumen.
 - Hilado por `Message-ID` / `In-Reply-To` / `References`.
 - `Reply-To` asociado al ticket, nunca la casilla personal de un agente.
 - Correo de un remitente interno que no es de la mesa de ayuda dentro de un hilo de
-  cliente → se guarda como nota interna y no se reenvía.
+  cliente → se guarda como nota interna y no se reenvía. Excepción: si ese remitente es el solicitante del ticket (su
+  dirección es la del contacto del ticket), su correo entra como mensaje del cliente (ADR-0048, actualización del
+  2026-10-19).
 - Idempotencia por `Message-ID`.
 - **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail, conectado desde el panel con el consentimiento
   OAuth de la propia casilla (cliente OAuth interno de la instalación, alcance `gmail.modify`, refresh token sellado),

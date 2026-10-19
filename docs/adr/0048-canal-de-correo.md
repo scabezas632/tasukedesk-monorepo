@@ -128,6 +128,10 @@ conversación cuando cambia el asunto: agregar el número en la primera respuest
   de cliente, se guarda como nota interna de ese agente (`AddInternalNote`, con su política) y nunca se reenvía al
   cliente ([06](../06-integraciones.md)). Si la política lo rechaza, el correo se ignora con un log sin datos
   personales.
+
+  > Modificado por la [actualización del 2026-10-19](#actualización-2026-10-19-el-solicitante-que-también-es-agente):
+  > si el remitente es el solicitante del ticket (el correo del contacto del ticket), su correo entra como mensaje del
+  > cliente aunque esa dirección sea la de un agente activo.
 - **Estados del ticket:** un ticket `SOLVED` o `CLOSED` sigue [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md)
   §1 y §2. Un correo hilado a un `DISCARDED` se guarda sin reabrirlo (ADR-0035 §3); como solo se hila con remitente
   autenticado, el aviso del sistema de `NOT_SUPPORT` solo llega a un remitente autenticado. Es la modificación de
@@ -322,3 +326,25 @@ de mensajes grandes; y que las respuestas lleguen al cliente en su mismo hilo.
 - **Firmas personales por agente:** cada agente mantiene la suya, aparece el correo personal y se pierde la
   uniformidad; los campos inteligentes dan lo mismo sin esos riesgos.
 - **Remitente con el correo personal del agente:** las respuestas del cliente saldrían de Tasuke.
+
+## Actualización (2026-10-19): el solicitante que también es agente
+
+Decisión del responsable de producto, a partir del piloto. Una persona que también es agente puede abrir un ticket por
+correo como cualquier cliente: el ticket nace con su propio contacto como solicitante. Con la regla del «Remitente
+interno», cada respuesta suya en ese hilo se guardaba como nota interna de ese agente, o el correo quedaba en
+cuarentena cuando su rol no le permite ver el ticket, y su propia conversación se cortaba.
+
+Desde esta actualización, con el ticket encontrado y el remitente autenticado, el orden es:
+
+1. **El solicitante gana:** si la dirección del remitente es la del contacto del ticket (comparadas normalizadas,
+   [ADR-0032](0032-contactos-resolucion-y-administracion.md)), el correo entra como mensaje del cliente de ese contacto,
+   aunque esa dirección sea la de un agente activo.
+2. **Remitente interno:** si no, un agente activo de la organización deja una nota interna, como antes. Vale también
+   para un agente que está en To/Cc de un correo aceptado del cliente pero no es el solicitante: un especialista que
+   responde a todos desde su casilla sigue dejando una nota.
+3. **Persona en copia:** si no, quien está en To/Cc de un correo aceptado del cliente agrega un mensaje del cliente con
+   su propio contacto.
+
+Un remitente no autenticado y la repetición de un `Message-ID` siguen igual. Queda fuera, sin construir: abrir desde el
+panel o Slack un ticket en nombre de un cliente real (pregunta abierta de
+[ADR-0033](0033-creacion-de-tickets-desde-slack.md)).
