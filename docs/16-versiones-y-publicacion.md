@@ -88,6 +88,15 @@ corepack pnpm test:e2e
 corepack pnpm turbo run generate:check   # el documento OpenAPI y el SDK coinciden con los del repositorio
 ```
 
+En una pull request corre solo lo que sus cambios pueden afectar: el trabajo `changes` compara con la rama base y
+elige los paquetes con `turbo ls --affected` (más el sitio de documentación si cambia `docs/`) y el resto de los
+trabajos (imágenes, scripts de Compose, chart de Helm, compatibilidad de la API) por las rutas modificadas. Un cambio en
+los flujos de `.github/workflows/` o en la configuración común (`turbo.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, el
+`package.json` raíz, `tsconfig.base.json`, la configuración de eslint, `.nvmrc`) corre todo. En una versión y en una
+ejecución a mano corre siempre todo. Un trabajo que no corre aparece como omitido («skipped») y no bloquea nada. El lint
+y las pruebas unitarias de la API, las tareas más largas, corren en trabajos propios (`api-lint`, `api-tests`), en
+paralelo con `verify`.
+
 En una versión o una ejecución a mano, la comprobación de compatibilidad de la API compara el documento OpenAPI con el
 de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre versiones publicadas;
 en una pull request, con su rama base. Si la base es una etiqueta con un archivo
