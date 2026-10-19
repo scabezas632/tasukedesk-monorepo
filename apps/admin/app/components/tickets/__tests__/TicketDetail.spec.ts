@@ -658,6 +658,46 @@ describe('closing the ticket', () => {
   });
 });
 
+// ADR-0068 §1, §3: «Ampliar» and «Reducir», in the bar, only where the page offers it (a wide screen); the page widens the ticket.
+describe('widening the ticket', () => {
+  const mountExpandable = (expanded: boolean, canExpand = true) =>
+    mount(TicketDetail, { props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, canExpand, expanded }, attachTo: document.body });
+
+  it('offers «Ampliar» in the bar beside the side panel, and asks the page to widen the ticket', async () => {
+    const wrapper = mountExpandable(false);
+    await flushPromises();
+    const expand = wrapper.get('.detail__bar [data-part="expand"]');
+    expect(expand.text()).toBe(es.tickets.detail.expand);
+    expect(expand.element.tagName).toBe('BUTTON');
+    await expand.trigger('click');
+    expect(wrapper.emitted('expand')).toEqual([[true]]);
+    wrapper.unmount();
+  });
+
+  it('says «Reducir» when the ticket is widened, and asks the page for the side panel', async () => {
+    const wrapper = mountExpandable(true);
+    await flushPromises();
+    const reduce = wrapper.get('[data-part="expand"]');
+    expect(reduce.text()).toBe(es.tickets.detail.reduce);
+    await reduce.trigger('click');
+    expect(wrapper.emitted('expand')).toEqual([[false]]);
+    wrapper.unmount();
+  });
+
+  it('is not offered where the page does not offer it (below 80rem), so the bar of a phone does not grow', async () => {
+    const wrapper = mountExpandable(false, false);
+    await flushPromises();
+    expect(wrapper.find('[data-part="expand"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is there while the ticket is still loading', () => {
+    const wrapper = mountExpandable(false);
+    expect(wrapper.find('[data-part="expand"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
 // The composers open on demand: the ticket shows its thread, and a button for each composer the agent may use opens it, one at a time.
 describe('the composers of the open ticket', () => {
   const reply = (wrapper: ReturnType<typeof mountDetail>) => wrapper.find('[data-part="reply-composer"]');

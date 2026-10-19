@@ -273,6 +273,8 @@
       "changeCompanyOf": "Cambiar la empresa de {name}",
       "linkCompanyOf": "Asociar a {name} con una empresa",
       "customerHistory": "Otros tickets de este cliente",
+      "expand": "Ampliar",
+      "reduce": "Reducir",
       "priority": "Prioridad"
     },
     "actions": {

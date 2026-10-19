@@ -273,6 +273,8 @@
       "changeCompanyOf": "Change the company of {name}",
       "linkCompanyOf": "Link {name} to a company",
       "customerHistory": "Other tickets of this customer",
+      "expand": "Expand",
+      "reduce": "Reduce",
       "priority": "Priority"
     },
     "actions": {

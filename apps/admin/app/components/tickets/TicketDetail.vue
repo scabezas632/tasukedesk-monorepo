@@ -39,9 +39,15 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
-const props = withDefaults(defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions }>(), { focusEscalations: false, workflows: undefined });
-/** `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). */
-const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: [] }>();
+const props = withDefaults(
+  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean }>(),
+  { focusEscalations: false, workflows: undefined, canExpand: false, expanded: false },
+);
+/**
+ * `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). `expand` asks the page
+ * to widen the ticket over the whole workspace or to return it to the side panel (ADR-0068 §1); the page offers it on a wide screen only (`canExpand`) and says when it is widened.
+ */
+const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean] }>();
 const { t, te } = useI18n();
 const api = useApi();
 
@@ -289,6 +295,15 @@ const onTouchEnd = (event: TouchEvent): void => {
         @escalate="escalations?.openEscalate()"
         @link="escalations?.openLink()"
       />
+      <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
+      <UiButton
+        v-if="canExpand"
+        variant="quiet"
+        data-part="expand"
+        @click="emit('expand', !expanded)"
+      >
+        {{ t(expanded ? 'tickets.detail.reduce' : 'tickets.detail.expand') }}
+      </UiButton>
       <nav
         class="detail__nav"
         :aria-label="t('tickets.detail.navigation')"

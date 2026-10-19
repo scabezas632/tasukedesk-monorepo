@@ -16,6 +16,7 @@ import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban, readStoredLayout, storeLayout } from '../../utils/inbox-layout';
 import type { Layout } from '../../utils/inbox-layout';
+import { fullViewOf, fullViewToRoute, readStoredFullView, storeFullView, withFullView } from '../../utils/ticket-full-view';
 import { columnParams, countParams } from '../../utils/kanban';
 import { createKanbanBoard } from '../../utils/kanban-board';
 import type { KanbanBoard } from '../../utils/kanban-board';
@@ -46,8 +47,27 @@ const filters = computed(() => filtersFromRoute(route.query, view.value));
 /** ADR-0064 §1: «Tabla / Kanban». The address wins (`layout=kanban`), then the agent's last choice in this browser, then the table; the discarded list is always a table. */
 const storedLayout = ref(readStoredLayout());
 const layout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, storedLayout.value)));
-/** The address of a set of filters: the filters, and the layout next to them when it is the board. */
-const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string | string[]> => ({ ...filtersToRoute(next), ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)) });
+/** ADR-0068 §1: «Ampliar». The address wins (`full=1`), then the agent's last choice in this browser, then the side panel; it only shows on a wide screen with a ticket open. */
+const storedFull = ref<boolean>();
+watch(
+  () => agent.value?.id,
+  (agentId) => (storedFull.value = agentId === undefined ? undefined : readStoredFullView(agentId)),
+  { immediate: true },
+);
+const full = computed(() => fullViewOf(route.query, storedFull.value));
+const expanded = computed(() => wide.value && full.value && selectedId.value !== undefined);
+/** Widens the open ticket or returns it to the side panel, writes it in the address and keeps it as the agent's choice in this browser. */
+function setFull(next: boolean): Promise<unknown> {
+  if (agent.value !== undefined) storeFullView(agent.value.id, next);
+  storedFull.value = next;
+  return router.replace({ path: route.path, query: withFullView(route.query, next) as Record<string, string | string[]> });
+}
+/** The address of a set of filters: the filters, the layout next to them when it is the board, and the wide view when it is on. */
+const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string | string[]> => ({
+  ...filtersToRoute(next),
+  ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)),
+  ...fullViewToRoute(full.value),
+});
 /** ADR-0058 §4: the discarded list has no «Vencidos»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
 watch(
   () => [view.value, route.query.breached] as const,
@@ -219,7 +239,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 <template>
   <div
     class="workspace"
-    :class="{ 'workspace--open': selectedId !== undefined }"
+    :class="{ 'workspace--open': selectedId !== undefined, 'workspace--full': expanded }"
   >
   <div class="queue">
     <header class="queue__head">
@@ -436,11 +456,14 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :can-go-previous="canGoPrevious"
       :can-go-next="canGoNext"
       :show-back="!wide"
+      :can-expand="wide"
+      :expanded="expanded"
       :focus-escalations="route.hash === '#escalations'"
       :workflows="workflows"
       @changed="refreshQueue()"
       @navigate="go"
       @back="closeTicket"
+      @expand="setFull"
     />
     <UiState
       v-else
@@ -470,6 +493,19 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     height: 100vh;
     overflow-y: auto;
     border-inline-start: 1px solid var(--color-line);
+  }
+
+  /* ADR-0068: «Ampliar». The ticket takes the whole workspace; the list stays loaded, hidden, for the previous and next ticket. */
+  .workspace--full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace--full .queue {
+    display: none;
+  }
+
+  .workspace--full .workspace__detail {
+    border-inline-start: none;
   }
 }
 

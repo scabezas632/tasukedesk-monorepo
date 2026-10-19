@@ -347,3 +347,145 @@ describe('the keyboard on the board', () => {
     wrapper.unmount();
   });
 });
+
+/**
+ * ADR-0068: «Ampliar» on a wide screen. The open ticket takes the whole workspace (the list is hidden, still loaded for previous/next); the address carries `full=1` and wins over the
+ * agent's last choice in this browser; below 80rem nothing changes. The detail itself is covered by its own spec: here a stand-in reports what the page gives it and asks what the
+ * agent asks.
+ */
+describe('the wide view of the open ticket', () => {
+  let push: ReturnType<typeof vi.fn>;
+  let wideScreen: boolean;
+  let given: { canExpand?: boolean; expanded?: boolean };
+  let detail: { emit: (event: string, ...args: unknown[]) => void } | undefined;
+  const KEY = 'tasuke.ticket.full-view.a1';
+
+  const TicketDetail = defineComponent({
+    name: 'TicketDetail',
+    props: { canExpand: { type: Boolean, default: false }, expanded: { type: Boolean, default: false } },
+    emits: ['expand', 'navigate', 'back', 'changed'],
+    setup(props, { emit }) {
+      detail = { emit: emit as (event: string, ...args: unknown[]) => void };
+      return () => {
+        given = { canExpand: props.canExpand, expanded: props.expanded };
+        return null;
+      };
+    },
+  });
+
+  beforeEach(() => {
+    wideScreen = true;
+    given = {};
+    detail = undefined;
+    push = vi.fn(() => Promise.resolve());
+    route.params = { view: 'inbox', id: 'tk1' };
+    route.path = '/inbox/tk1';
+    replace = vi.fn((next: { path: string; query: Record<string, string> }) => {
+      route.path = next.path;
+      route.params = { view: 'inbox', ...(next.path.split('/')[2] === undefined ? {} : { id: next.path.split('/')[2]! }) };
+      route.query = next.query;
+      return Promise.resolve();
+    });
+    const workspace = (globalThis as unknown as { useWorkspace: () => Record<string, unknown> }).useWorkspace;
+    Object.assign(globalThis, {
+      useMediaQuery: (query: string) => ref(query.includes('min-width') ? wideScreen : false),
+      useRouter: () => ({ replace, push }),
+      useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1' }) }),
+      useApi: () => (url: string) => {
+        if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
+        return Promise.resolve({ items: [item('tk1', 'UNO-1', 's-open'), item('tk2', 'UNO-2', 's-open')], nextCursor: null });
+      },
+    });
+  });
+
+  const mountWide = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { TicketDetail, NuxtLink: true } } });
+  const workspaceOf = (wrapper: ReturnType<typeof mountWide>) => wrapper.get('.workspace');
+
+  it('offers «Ampliar» in the side panel on a wide screen, with the list beside it', async () => {
+    const wrapper = mountWide();
+    await flushPromises();
+    expect(given).toEqual({ canExpand: true, expanded: false });
+    expect(workspaceOf(wrapper).classes()).not.toContain('workspace--full');
+    wrapper.unmount();
+  });
+
+  it('widens the ticket: full=1 in the address next to the filters, the choice kept for the agent, and the list hidden', async () => {
+    route.query = { priority: 'URGENT' };
+    const wrapper = mountWide();
+    await flushPromises();
+    detail?.emit('expand', true);
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/tk1', query: { priority: 'URGENT', full: '1' } });
+    expect(window.localStorage.getItem(KEY)).toBe('1');
+    expect(given).toEqual({ canExpand: true, expanded: true });
+    expect(workspaceOf(wrapper).classes()).toContain('workspace--full');
+    wrapper.unmount();
+  });
+
+  it('returns to the side panel with «Reducir»: full leaves the address and the choice is kept', async () => {
+    route.query = { priority: 'URGENT', full: '1' };
+    window.localStorage.setItem(KEY, '1');
+    const wrapper = mountWide();
+    await flushPromises();
+    detail?.emit('expand', false);
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/tk1', query: { priority: 'URGENT' } });
+    expect(window.localStorage.getItem(KEY)).toBe('0');
+    expect(given.expanded).toBe(false);
+    expect(workspaceOf(wrapper).classes()).not.toContain('workspace--full');
+    wrapper.unmount();
+  });
+
+  it('opens widened from the address even when the agent last chose the side panel', async () => {
+    route.query = { full: '1' };
+    window.localStorage.setItem(KEY, '0');
+    const wrapper = mountWide();
+    await flushPromises();
+    expect(given.expanded).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('opens widened from the agent\'s last choice when the address says nothing', async () => {
+    window.localStorage.setItem(KEY, '1');
+    const wrapper = mountWide();
+    await flushPromises();
+    expect(given.expanded).toBe(true);
+    expect(workspaceOf(wrapper).classes()).toContain('workspace--full');
+    wrapper.unmount();
+  });
+
+  it('keeps full=1 when the next ticket opens, and when the ticket closes back to the list', async () => {
+    route.query = { full: '1' };
+    const wrapper = mountWide();
+    await flushPromises();
+    detail?.emit('navigate', 'next');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox/tk2', query: { full: '1' } });
+    expect(given.expanded).toBe(true);
+    detail?.emit('back');
+    expect(push).toHaveBeenCalledWith({ path: '/inbox', query: { full: '1' } });
+    wrapper.unmount();
+  });
+
+  it('keeps full=1 in the address when a filter changes with no ticket open', async () => {
+    route.params = { view: 'inbox' };
+    route.path = '/inbox';
+    route.query = { full: '1' };
+    const wrapper = mountWide();
+    await flushPromises();
+    await wrapper.get('#filter-sort').setValue('oldest');
+    expect(replace).toHaveBeenLastCalledWith({ path: '/inbox', query: { sort: 'oldest', full: '1' } });
+    expect(workspaceOf(wrapper).classes()).not.toContain('workspace--full');
+    wrapper.unmount();
+  });
+
+  it('changes nothing below 80rem: no «Ampliar», and full=1 has no effect', async () => {
+    wideScreen = false;
+    route.query = { full: '1' };
+    const wrapper = mountWide();
+    await flushPromises();
+    expect(given).toEqual({ canExpand: false, expanded: false });
+    expect(workspaceOf(wrapper).classes()).not.toContain('workspace--full');
+    wrapper.unmount();
+  });
+});
