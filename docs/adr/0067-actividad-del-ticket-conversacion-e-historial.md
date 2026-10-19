@@ -122,6 +122,22 @@ El historial empieza cuando esto se publica. No hay ningún entorno desplegado, 
 - Textos por claves i18n, una por tipo (`ticket.activity.<type>`), con el actor y el objeto como parámetros.
 - En el teléfono cada línea ocupa el ancho completo y el detalle se despliega debajo, sin columnas.
 
+## Actualización (2026-10-18): lo construido
+Detalles de la implementación que precisan lo decidido arriba.
+
+- **Selector** (§1, §9): está al pie de la cabecera del ticket, no encima de la conversación, porque la prueba del
+  diseño en el teléfono exige que el primer mensaje quede justo debajo de la cabecera.
+- **Textos** (§9): las claves son `tickets.activity.<TYPE>.*` (`summary` para la línea y `detail` para lo desplegado),
+  con el `type` del contrato en mayúsculas.
+- **Vista elegida** (§1, §9): se guarda por agente en este navegador, con la clave
+  `tasuke.ticket.activity-view.<agentId>`; dos agentes que comparten navegador conservan cada uno la suya.
+- **Detalle** (§2), lo que falta respecto de la tabla: la salida de triage muestra el equipo y el estado, no el nombre
+  del producto; el SLA en riesgo o vencido muestra el reloj pero no la meta, porque el evento no la lleva; el rebote no
+  enlaza al mensaje que rebotó.
+- **Hechos de una derivación** (§4): siguen `EscalationPolicy.canRead` sobre el tramo actual de la derivación. Un
+  equipo del que la derivación fue redirigida deja de ver los hechos de esa derivación.
+- **Página** (§7): el campo es `items`, con `nextCursor`.
+
 ## Consecuencias
 - Quien atiende un ticket ve qué pasó, quién lo hizo y cuándo, sin salir del panel ni pedir la auditoría.
 - Aparecen una colección, un manejador de proyección, un endpoint, un contrato y un método del SDK.
@@ -130,7 +146,8 @@ El historial empieza cuando esto se publica. No hay ningún entorno desplegado, 
 - Al aceptarlo se actualizaron ADR-0021 (la línea de tiempo pasa a ser este historial), la actualización de ADR-0066
   (vincular y desvincular llegarán al historial), ADR-0050 y ADR-0053 (dónde queda registrado el aviso),
   [02](../02-arquitectura.md), [04](../04-casos-de-uso.md), [07](../07-requisitos-no-funcionales.md),
-  [08](../08-roadmap.md) y [17](../17-notas-de-version.md), todos con la marca de que todavía no está construido. Las
+  [08](../08-roadmap.md) y [17](../17-notas-de-version.md), todos con la marca de que faltaba construirlo, que se
+  quitó al construirlo. Las
   skills `tasuke-architecture` y `frontend-clients` se actualizan al construirlo, porque describen lo que existe.
 
 ## Alternativas descartadas

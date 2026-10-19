@@ -112,8 +112,7 @@ evento.
 
 La auditoría es el registro completo e interno. Quien atiende un ticket ve sus hechos en otra vista de producto, el
 historial del área «Actividad» del ticket ([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md)): una
-proyección propia (`ticket_activity`), filtrada por quién lee, con los mismos límites de datos personales. Todavía no
-está construido.
+proyección propia (`ticket_activity`), filtrada por quién lee, con los mismos límites de datos personales.
 
 ## Rendimiento de consultas
 

@@ -411,7 +411,8 @@ outbox con versión de agregado 0 y valida el contrato del evento antes de escri
 El historial del ticket que ve un agente no se lee de la auditoría: es otra proyección, `ticket_activity`, alimentada por
 los mismos eventos con un manejador idempotente, que reparte los hechos de una derivación a cada ticket vinculado y se
 lee con `GET /v1/tickets/:id/activity`, filtrada por quién lee
-([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md)). Todavía no está construido.
+([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md)). El panel la muestra en el área «Actividad» del
+detalle del ticket.
 
 ## Límite de tasa
 

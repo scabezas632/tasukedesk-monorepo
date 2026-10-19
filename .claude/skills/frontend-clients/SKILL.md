@@ -86,6 +86,12 @@ clients are thin.
 - Permissions come from the API (the user's products/teams/roles); the UI hides what is
   not allowed, but the API is the authority.
 - Delayed send in the panel: toast with countdown, Undo and Send now.
+- Ticket detail activity (ADR-0067): `TicketActivity` replaces the conversation area with «Conversación»
+  (`TicketMessages`), «Historial» (one `ActivityFact` line per entry of `GET /v1/tickets/:id/activity` through the BFF:
+  newest first, `{ items, nextCursor }`) and «Todo» (`mergeTimeline` in `utils/ticket-activity.ts`). The selector
+  (`ActivityViewSwitch`) sits in `TicketHeader`'s `activity` slot; the view is kept per agent in this browser
+  (`tasuke.ticket.activity-view.<agentId>`); copy under `tickets.activity.<TYPE>.summary|detail`. A change of the ticket
+  or of an escalation bumps `revision`, which reads the first page again.
 - Code (components, composables, comments) in English; UI copy through i18n keys,
   Spanish first.
 - Target **Nuxt ~4.5.1** (`app/` source dir, `server/` for the BFF, `shared/`). Feature

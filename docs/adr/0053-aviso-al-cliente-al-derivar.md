@@ -124,7 +124,7 @@ Se envía solo si se cumplen todas estas condiciones:
 
   > Complementado por [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md): la línea de tiempo es el
   > historial del área «Actividad» del ticket, donde el aviso aparece con la plantilla usada, nunca con el texto
-  > enviado ni la dirección. Todavía no está construido.
+  > enviado ni la dirección.
 
 ### 6. La tercera excepción a la regla de oro 1
 El puerto de avisos del sistema pasa a enviar tres avisos: el fijo de ADR-0035, el acuse de ADR-0050 y este. Sigue sin

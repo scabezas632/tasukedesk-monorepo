@@ -66,8 +66,8 @@ panel. El widget para clientes va después del correo. Lo rigen
   flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla de oro 6). Las columnas de
   una bandeja de varios productos se decidirán cuando esa bandeja exista.
 - Área «Actividad» en el detalle del ticket, con las vistas «Conversación», «Historial» y «Todo»
-  ([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md), aceptada el 2026-10-18; todavía no está
-  construida): una línea por hecho del ticket, de sus derivaciones (vincular y desvincular incluidos) y de los avisos
+  ([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md), aceptada el 2026-10-18; construida):
+  una línea por hecho del ticket, de sus derivaciones (vincular y desvincular incluidos) y de los avisos
   automáticos, el SLA y los rebotes, leída de la proyección `ticket_activity` con `GET /v1/tickets/:id/activity`. El
   hilo de Slack la ignora hasta el App Home.
 - Firma de mensaje por producto, con campos inteligentes (nombre del agente, producto, equipo y número de ticket; sin

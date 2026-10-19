@@ -93,6 +93,17 @@ y esta sección se completará entonces con sus referencias.
 - Las metas quedan fijas en cada reloj: un cambio de metas o de política vale para los relojes que empiezan después;
   un cambio de prioridad o de empresa del ticket los recalcula, y un cambio de calendario vale para el tiempo que falta.
 
+**Actividad del ticket**
+
+- El detalle del ticket tiene un área **«Actividad»** con tres vistas: **«Conversación»** (mensajes y notas, como
+  antes; es la vista por omisión), **«Historial»** (solo los hechos) y **«Todo»** (las dos mezcladas por fecha). El
+  panel recuerda la vista elegida por cada agente en ese navegador.
+- Cada hecho es una línea (quién, qué y cuándo) que se despliega para ver el detalle: cambios del ticket, pasos de sus
+  derivaciones (vincular y desvincular incluidos), avisos automáticos al cliente, SLA en riesgo o vencido y rebotes.
+  Ningún hecho muestra el correo o el teléfono del cliente ni el texto de un mensaje.
+- Un especialista solo ve los hechos de las derivaciones que puede leer. El historial empieza con esta versión: los
+  hechos anteriores no se reconstruyen.
+
 **Panel**
 
 - **Campana de avisos** personales (ticket asignado, mensaje del cliente, derivaciones y SLA), con el conteo de no
@@ -119,7 +130,7 @@ y esta sección se completará entonces con sus referencias.
   `POST /v1/contacts/search`); SLA (`/v1/products/:productId/sla` con sus políticas y empresas, y
   `/v1/companies/:companyId/sla-policies`); aviso de derivación (`/v1/products/:productId/escalation-notice`); Slack
   (`/v1/installation/slack`, canales de producto, equipo y triage); `PUT /v1/products/:productId/name`,
-  `PUT /v1/teams/:teamId/name` y `POST /v1/agents/:id/reactivation`. Ninguna ruta de 0.1.0 se retiró.
+  `PUT /v1/teams/:teamId/name`, `POST /v1/agents/:id/reactivation` y `GET /v1/tickets/:id/activity`. Ninguna ruta de 0.1.0 se retiró.
 - Los errores Problem Details (RFC 9457) de tipo 4xx que se refieren a un dato de la petición llevan los miembros
   `field` (el campo rechazado) y `reason` (un código fijo), nunca el valor. `TasukeApiError` del SDK los expone: un
   cliente ya no necesita interpretar `detail`.
@@ -149,8 +160,8 @@ Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-ac
 - **Sin variables nuevas obligatorias.** Opcionales: `METRICS_ENABLED`, `METRICS_PORT` y `METRICS_HOST` (en Kubernetes,
   los valores `api.metrics.*` del chart) y `SLACK_LOCALE` y `SLACK_SOCKET_MODE_ENABLED`. Slack se conecta desde el panel,
   no con variables.
-- **Colecciones e índices nuevos** de MongoDB (derivaciones, avisos de los agentes, políticas de SLA por empresa, Slack
-  y el orden de los hilos): la API los crea sola al arrancar.
+- **Colecciones e índices nuevos** de MongoDB (derivaciones, avisos de los agentes, políticas de SLA por empresa, Slack,
+  el orden de los hilos y el historial de los tickets): la API los crea sola al arrancar.
 - **El SLA empieza desactivado en los productos existentes.** Se activa en **Producto › SLA** (su `PRODUCT_ADMIN`);
   solo reciben reloj los tickets creados después de activarlo. Los productos nuevos nacen con el SLA activado y valores
   por defecto (lunes a viernes de 09:00 a 18:00 en la zona elegida al crearlos).
@@ -174,9 +185,7 @@ Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-ac
 ### Limitaciones conocidas
 
 - Resolver una derivación y vincular o desvincular sus tickets solo se hace desde el panel.
-- Vincular y desvincular quedan en la auditoría, pero todavía no aparecen en la línea de tiempo del ticket ni en el
-  hilo de Slack. El historial del ticket que los mostrará está decidido en
-  [ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md), pero todavía no está construido.
+- Vincular y desvincular se ven en el historial del ticket en el panel, pero no en el hilo de Slack.
 - Los avisos de SLA solo llegan a la campana del panel.
 - Gmail sigue siendo el único proveedor de correo.
 

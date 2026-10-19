@@ -42,8 +42,7 @@ hechos, regla de oro 7). El timeline por ticket y derivación se lee de esta pro
 
 > Complementado por [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md): la línea de tiempo que ve
 > quien atiende un ticket es el historial de su área «Actividad», que se lee de una proyección propia
-> (`ticket_activity`), filtrada por quién lee; la auditoría sigue siendo el registro completo e interno. Todavía no está
-> construido.
+> (`ticket_activity`), filtrada por quién lee; la auditoría sigue siendo el registro completo e interno.
 
 La auditoría es consistente al final (segundos), pero completa: ningún evento se pierde si el
 agregado se confirmó.
