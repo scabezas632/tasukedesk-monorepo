@@ -12,11 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## v0.2.0 (sin publicar)
+## 0.2.0 — 2026-10-19
 
-Lo que ya está en `main` para la próxima versión. No tiene fecha ni artefactos todavía: las imágenes y el chart los
-publicará el flujo de publicación al subir la etiqueta `v0.2.0` ([Versiones y publicación](16-versiones-y-publicacion.md)),
-y esta sección se completará entonces con sus referencias.
+Publicada desde la etiqueta `v0.2.0` (commit `ac81d89e`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 ### Qué trae
 
@@ -202,6 +201,14 @@ la comprobación de compatibilidad los ignora solo frente a `v0.1.0`.
 - Vincular y desvincular se ven en el historial del ticket en el panel, pero no en el hilo de Slack.
 - Los avisos de SLA solo llegan a la campana del panel.
 - Gmail sigue siendo el único proveedor de correo.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.2.0` (`sha256:3d05b7f145710c44214b6de50eb0110d481ec7879d0243146c4577990d35a8e7`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.2.0` (`sha256:499464d3f0892824e35dc7080d7db325b94ff9485300c2ce2fd8a34a1e69ca78`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.2.0` (`sha256:2d9165c43ff51af24e0e095279670ec19b506d9231e3c85764380b384e6c8db5`) |
 
 ## 0.1.0 — 2026-10-13
 
