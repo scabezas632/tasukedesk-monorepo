@@ -70,6 +70,11 @@ panel. El widget para clientes va después del correo. Lo rigen
   una línea por hecho del ticket, de sus derivaciones (vincular y desvincular incluidos) y de los avisos
   automáticos, el SLA y los rebotes, leída de la proyección `ticket_activity` con `GET /v1/tickets/:id/activity`. El
   hilo de Slack la ignora hasta el App Home.
+- Vista ampliada del ticket en pantallas anchas, «Ampliar» y «Reducir»
+  ([ADR-0068](adr/0068-vista-ampliada-del-ticket.md), aceptada el 2026-10-18): en la misma ruta, con `full=1` en la
+  dirección y la elección recordada por agente en el navegador; el detalle ocupa todo el espacio de trabajo en dos
+  columnas («Actividad» y redactores a la izquierda; cabecera, datos y derivaciones a la derecha). Una página propia
+  `/tickets/:id` puede llegar después y abriría esta vista.
 - Firma de mensaje por producto, con campos inteligentes (nombre del agente, producto, equipo y número de ticket; sin
   firmas personales), junto con `ReplyToCustomer` ([ADR-0048](adr/0048-canal-de-correo.md)): se aplica solo a las
   respuestas al cliente, nunca a las notas internas.
