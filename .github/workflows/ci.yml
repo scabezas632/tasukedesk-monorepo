@@ -56,12 +56,12 @@ jobs:
 
       # Includes the documentation site (apps/site): `typecheck` runs `astro check` and `build` fails on a broken
       # internal link or heading fragment in the published guides (starlight-links-validator).
-      # Type-aware eslint over apps/api peaks at about 3.1 GB, above the runner's default V8 heap (about 2 GB): the
-      # v0.2.0 release died with "JavaScript heap out of memory". The limit is a ceiling, not a reservation.
-      - name: Lint, typecheck, test and build
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm turbo run lint typecheck test build
+      # The lint of apps/api runs in its own job (`api-lint`), in parallel: it is the longest task.
+      - name: Typecheck, test and build
+        run: pnpm turbo run typecheck test build
+
+      - name: Lint (every package but the API)
+        run: pnpm turbo run lint --filter='!api'
 
       # Regenerates openapi.json (api#openapi) and the SDK (orval); fails when either differs from what is committed.
       - name: OpenAPI document and SDK are up to date
@@ -73,6 +73,29 @@ jobs:
             echo "::error::Regenerate with 'pnpm turbo run generate' and commit apps/api/openapi.json and packages/sdk/src/generated"
             exit 1
           fi
+
+  # The lint of apps/api, apart from `verify` and in parallel with it: type-aware eslint over the API takes about
+  # 9 minutes on a 2-CPU runner and peaks at about 3.1 GB, above the default V8 heap of the runner (about 2 GB), so
+  # it gets a 4 GB heap ceiling here only (a ceiling, not a reservation).
+  api-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint the API
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm turbo run lint --filter=api
 
   # The end-to-end suites, one job per package that defines `test:e2e`, in parallel with `verify` (together they no
   # longer fit its timeout). A package that gains a `test:e2e` script must be added to the matrix. `test:e2e` depends on
