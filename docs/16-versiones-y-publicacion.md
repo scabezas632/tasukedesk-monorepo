@@ -25,7 +25,10 @@ Tasuke Desk sigue [SemVer 2.0](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE
 | Preliminar | `1.5.0-rc.1` | Para probar antes de una versión final. No se usa en producción |
 
 - **Las versiones `0.x`** (el piloto) pueden romper compatibilidad en una versión menor, como permite SemVer: leer
-  siempre las notas de versión.
+  siempre las notas de versión. En la API `/v1`, solo con la decisión del responsable de producto, un archivo de
+  cambios aceptados revisado y la declaración en las notas
+  ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
+  desde `1.0.0`, nunca.
 - **Migraciones de datos:** solo hacia adelante ([14](14-operacion/01-actualizar.md)). Una versión que las tiene lo dice
   en sus notas; volver a una versión anterior es restaurar el respaldo tomado antes de actualizar.
 - **No saltear versiones con pasos manuales:** las notas de cada versión dicen si los tiene. Sin pasos manuales, se
@@ -87,7 +90,9 @@ corepack pnpm turbo run generate:check   # el documento OpenAPI y el SDK coincid
 
 En una versión o una ejecución a mano, la comprobación de compatibilidad de la API compara el documento OpenAPI con el
 de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre versiones publicadas;
-en una pull request, con su rama base.
+en una pull request, con su rama base. Si la base es una etiqueta con un archivo
+`.github/oasdiff/accepted-breaks-<etiqueta>.txt`, se ignoran solo los cambios incompatibles listados en él (permitido
+durante `0.x`, ADR-0016); cualquier otro sigue haciendo fallar la comprobación.
 
 ## Acceso a los paquetes privados
 

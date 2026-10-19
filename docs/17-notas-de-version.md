@@ -185,6 +185,16 @@ Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-ac
 - **Crear un producto exige `timeZone`** (`POST /v1/products`): una zona IANA con nombre, como `America/Santiago`. Un
   desfase fijo (`+03:00`) o una zona desconocida se rechazan con 422 `INVALID_PRODUCT_DATA` y `field: "timeZone"`. El
   panel ya la pide.
+- **Los filtros de la lista de tickets aceptan uno o varios valores** (`GET /v1/tickets`): `assignee`, `ownerTeamId`,
+  `priority`, `statusCategory` y `topicId` se pueden repetir (`?priority=HIGH&priority=URGENT`), hasta 20 valores
+  distintos por filtro; más de 20 se rechazan. Un solo valor sigue funcionando igual, pero un cliente generado desde el
+  documento OpenAPI ahora los ve como listas.
+- **Quitar el responsable de un ticket responde `assigneeId: null`** (`PUT /v1/tickets/{id}/assignee`): un cliente que
+  lea esa respuesta debe aceptar `null`.
+
+Estos cambios en `/v1` se aceptan mientras Tasuke Desk está en `0.x` y `/v1` no tiene consumidores
+publicados ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
+la comprobación de compatibilidad los ignora solo frente a `v0.1.0`.
 
 ### Limitaciones conocidas
 

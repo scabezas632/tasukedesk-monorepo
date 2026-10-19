@@ -69,3 +69,26 @@ directamente con Tasuke.
   como token de agente, lo que viola la separación de audiencias.
 - **Versionado por encabezado o por fecha:** más flexible, pero menos visible para
   consumidores y herramientas que la versión en la ruta.
+
+## Actualización (2026-10-18): cambios incompatibles en /v1 durante 0.x
+
+Mientras el producto esté en `0.x` y `/v1` no tenga consumidores publicados, una versión menor puede romper `/v1` sin
+crear `/v2`, solo si se cumplen las tres condiciones:
+
+1. Cada hallazgo de la comprobación de compatibilidad (oasdiff, nivel `ERR`) figura en un archivo de cambios aceptados
+   propio de la versión base, `.github/oasdiff/accepted-breaks-<etiqueta base>.txt`, revisado en la pull request o el
+   commit de la versión. CI lo aplica solo cuando la base de la comparación es exactamente esa etiqueta, así que
+   cualquier otro cambio incompatible sigue fallando.
+2. Las notas de versión ([17](../17-notas-de-version.md)) lo declaran en «Cambios que rompen».
+3. Lo decide el responsable de producto.
+
+A partir de `1.0.0` rige la regla de este ADR sin excepciones: un cambio incompatible va en `/v2`, con `/v1` marcada con
+`Deprecation` y `Sunset` durante al menos 6 meses.
+
+El primer uso es `0.2.0` frente a `v0.1.0` (`accepted-breaks-v0.1.0.txt`), decidido el 2026-10-18 porque `0.1.0` no
+tuvo clientes ni entorno desplegado:
+
+- `POST /v1/products` exige la propiedad nueva `timeZone`.
+- `GET /v1/tickets`: los filtros `assignee`, `ownerTeamId`, `priority`, `statusCategory` y `topicId` pasan a aceptar uno
+  o varios valores (de 1 a 20). Un solo valor sigue funcionando, pero el documento OpenAPI los describe como listas.
+- `PUT /v1/tickets/{id}/assignee` responde `assigneeId: null` cuando el ticket queda sin responsable.
