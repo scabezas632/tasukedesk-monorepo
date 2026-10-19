@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.3.0 — 2026-10-19
 
-Publicada desde la etiqueta `v0.3.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.3.0` (commit `6bff178a`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 ### Qué trae
 
@@ -61,6 +61,14 @@ Ninguno. Los cambios en `/v1` son aditivos.
 - Solo un administrador de la organización invita; un administrador de producto todavía no.
 - El enlace se entrega copiándolo desde el panel; Tasuke no lo envía por correo.
 - No hay forma de desvincular una identidad de un agente.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.3.0` (`sha256:3816e3732816a0e68698140a9d422b1c58bacd20a68ad370b461aa069a4f7d9b`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.3.0` (`sha256:38ef7ab9e3942fbd4c3ca10ec30ddefe4b9671b6441e22e2080e5a18736dcd8c`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.3.0` (`sha256:6a155038c86464630fbd6470784ac2275ce5cf79ebbb2216a95a122f655e386d`) |
 
 ## 0.2.0 — 2026-10-19
 
