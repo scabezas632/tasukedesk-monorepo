@@ -259,6 +259,7 @@ const onTouchEnd = (event: TouchEvent): void => {
 <template>
   <section
     class="detail"
+    :class="{ 'detail--wide': expanded }"
     :aria-label="t('tickets.detail.label')"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -370,6 +371,12 @@ const onTouchEnd = (event: TouchEvent): void => {
       </template>
     </UiState>
     <template v-else-if="ticket && capabilities">
+      <!--
+        ADR-0068 §2: widened, two columns: the activity and the composers on the left (where the agent reads and writes), the header, its notices and the escalations on the right.
+        In the side panel and below 80rem the wrappers are not boxes (`display: contents`) and the ticket reads as one column, as before.
+      -->
+      <div class="detail__columns">
+      <div class="detail__side">
       <TicketHeader
         :key="`header-${ticketId}`"
         ref="header"
@@ -398,7 +405,10 @@ const onTouchEnd = (event: TouchEvent): void => {
           @assign="store.assign"
           @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
         />
-        <template #activity>
+        <template
+          v-if="!expanded"
+          #activity
+        >
           <ActivityViewSwitch
             :view="activityView"
             controls="ticket-activity"
@@ -448,6 +458,18 @@ const onTouchEnd = (event: TouchEvent): void => {
         @changed="escalationChanged"
         @open-count="(count) => (openEscalations = count)"
       />
+      </div>
+      <div class="detail__main">
+      <div
+        v-if="expanded"
+        class="detail__switch"
+      >
+        <ActivityViewSwitch
+          :view="activityView"
+          controls="ticket-activity"
+          @update:view="chooseActivityView"
+        />
+      </div>
       <div class="detail__body">
         <TicketActivity
           id="ticket-activity"
@@ -532,6 +554,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           :busy="store.state.busy"
           @submit="addNote"
         />
+      </div>
+      </div>
       </div>
       <TopicDialog
         :key="`topic-${ticketId}`"
@@ -640,6 +664,49 @@ const onTouchEnd = (event: TouchEvent): void => {
   padding: var(--space-4);
   background: var(--color-ground);
   border-top: 1px solid var(--color-line);
+}
+
+/* ADR-0068 §2: one column unless widened; the wrappers of the two columns are not boxes, so the side panel and the phone read as before. */
+.detail__columns,
+.detail__side,
+.detail__main {
+  display: contents;
+}
+
+/* Widened: the activity takes the room on the left; the header, its notices and the escalations keep the width of the side panel on the right, and stay in sight. */
+.detail--wide .detail__columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) var(--detail-width);
+}
+
+.detail--wide .detail__main {
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--color-ground);
+}
+
+.detail--wide .detail__side {
+  grid-row: 1;
+  grid-column: 2;
+  display: block;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--color-line);
+}
+
+.detail--wide .detail__body {
+  border-top: none;
+}
+
+.detail__switch {
+  padding: var(--space-3) var(--space-4) 0;
 }
 
 /* The buttons that open the composers, under the thread; «Cancelar» at the far end while one is open. */

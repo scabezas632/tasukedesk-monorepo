@@ -92,6 +92,12 @@ clients are thin.
   (`ActivityViewSwitch`) sits in `TicketHeader`'s `activity` slot; the view is kept per agent in this browser
   (`tasuke.ticket.activity-view.<agentId>`); copy under `tickets.activity.<TYPE>.summary|detail`. A change of the ticket
   or of an escalation bumps `revision`, which reads the first page again.
+- Wide ticket view (ADR-0068): on a wide screen (≥ 80rem) the detail bar offers «Ampliar»/«Reducir» (`canExpand`,
+  `expanded`, emits `expand`); the page hides the list (still loaded for previous/next) and `TicketDetail` lays out two
+  columns (`.detail__main`: activity switch, activity, composers; `.detail__side`: header, notices, escalations), wrappers
+  that are `display: contents` otherwise, so the side panel and the phone keep one column. `utils/ticket-full-view.ts`:
+  `full=1` in the address wins, then the agent's choice (`tasuke.ticket.full-view.<agentId>`), then the side panel;
+  `queryOf`, previous/next and close keep `full`. A new part of the detail must pick its column.
 - Code (components, composables, comments) in English; UI copy through i18n keys,
   Spanish first.
 - Target **Nuxt ~4.5.1** (`app/` source dir, `server/` for the BFF, `shared/`). Feature

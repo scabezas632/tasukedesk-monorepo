@@ -439,7 +439,7 @@ describe('the layout of the open ticket', () => {
     expect(bar.find('[data-part="escalate"]').exists()).toBe(true);
     expect(bar.get('[data-part="more-actions"]').attributes('aria-label')).toBe(es.tickets.actions.more);
     expect(wrapper.find('section.actions').exists()).toBe(false);
-    expect(wrapper.get('header.head').element.nextElementSibling?.matches('.detail__bar, section.actions')).toBe(false);
+    expect(wrapper.get('header.head').element.nextElementSibling?.matches('.detail__bar, section.actions') ?? false).toBe(false); // the header may close its column
     wrapper.unmount();
   });
 
@@ -694,6 +694,42 @@ describe('widening the ticket', () => {
   it('is there while the ticket is still loading', () => {
     const wrapper = mountExpandable(false);
     expect(wrapper.find('[data-part="expand"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0068 §2: widened, the ticket is two columns: the activity and the composers on the left, the header, its notices and the escalations on the right.
+describe('the widened ticket in two columns', () => {
+  const mountWidened = (ticketId: string, expanded: boolean) =>
+    mount(TicketDetail, { props: { ticketId, me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, canExpand: true, expanded }, attachTo: document.body });
+
+  it('puts the selector of «Actividad», the activity and the composers on the left, and the header with its facts on the right', async () => {
+    const wrapper = mountWidened('tk1', true);
+    await flushPromises();
+    expect(wrapper.get('.detail').classes()).toContain('detail--wide');
+    const main = wrapper.get('.detail__main');
+    const side = wrapper.get('.detail__side');
+    for (const selector of ['.activity-switch', '#ticket-activity', '[data-part="open-note"]', '[data-part="open-reply"]']) expect(main.find(selector).exists()).toBe(true);
+    expect(side.find('header.head').exists()).toBe(true);
+    expect(side.find('#ticket-priority').exists()).toBe(true);
+    expect(side.find('.activity-switch').exists()).toBe(false);
+    expect(wrapper.findAll('.activity-switch')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('keeps the notices of the ticket beside its header', async () => {
+    const wrapper = mountWidened('tk3', true);
+    await flushPromises();
+    expect(wrapper.get('.detail__side').find('[data-part="escalation-access"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('stays one column in the side panel, with the selector of «Actividad» under the header', async () => {
+    const wrapper = mountWidened('tk1', false);
+    await flushPromises();
+    expect(wrapper.get('.detail').classes()).not.toContain('detail--wide');
+    expect(wrapper.get('header.head').find('.activity-switch').exists()).toBe(true);
+    expect(wrapper.findAll('.activity-switch')).toHaveLength(1);
     wrapper.unmount();
   });
 });

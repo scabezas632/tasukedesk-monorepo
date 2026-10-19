@@ -120,6 +120,14 @@ test.describe('screenshots for design review', () => {
     await expect(page.locator('#ticket-status')).toBeVisible();
     await page.screenshot({ path: `${directory}desktop.png` });
 
+    // ADR-0068: the same ticket widened over the workspace, in two columns; «Reducir» brings the side panel back for the pictures that follow.
+    await page.locator('[data-part="expand"]').click();
+    await expect(page).toHaveURL(/[?&]full=1/);
+    await expect(page.locator('.detail--wide')).toBeVisible();
+    await page.screenshot({ path: `${directory}desktop-full.png` });
+    await page.locator('[data-part="expand"]').click();
+    await expect(page.locator('.detail--wide')).toHaveCount(0);
+
     // The inbox with the detail closed: one-line rows, the whole width of the list.
     await page.goto('/inbox');
     await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);

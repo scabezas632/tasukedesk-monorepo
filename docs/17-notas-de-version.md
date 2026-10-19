@@ -106,6 +106,10 @@ y esta sección se completará entonces con sus referencias.
 
 **Panel**
 
+- **«Ampliar»** el ticket abierto en una pantalla ancha: ocupa todo el espacio de trabajo en dos columnas, la actividad
+  y los redactores a la izquierda y la cabecera, sus datos y las derivaciones a la derecha. «Reducir» lo devuelve al
+  panel lateral. La dirección lleva `full=1`, ▲ ▼, `j` y `k` pasan al ticket vecino sin salir de la vista ampliada, y el
+  panel recuerda la elección de cada agente en ese navegador. En el teléfono no cambia nada.
 - **Campana de avisos** personales (ticket asignado, mensaje del cliente, derivaciones y SLA), con el conteo de no
   leídos.
 - Estado automático de la conversación: una respuesta entregada lleva un ticket nuevo o abierto a «Esperando cliente»,
