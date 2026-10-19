@@ -1105,3 +1105,51 @@ describe('the Slack channels (docs/06, ADR-0054)', () => {
     expect(callTo('PUT', '/v1/installation/slack')?.body).toEqual({ botToken: 'xoxb-CANARY', appToken: 'xapp-CANARY' });
   });
 });
+
+describe('the invitation of an agent to link their account (ADR-0069)', () => {
+  const VALUE = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
+  const EXPIRES = '2026-10-22T12:00:00.000Z';
+
+  it('issues one for the chosen provider and answers the link of the panel, with the value in its fragment, and its expiry', async () => {
+    api.stub('POST', `/v1/agents/${AGENT}/invitations`, { status: 201, body: { invitation: VALUE, expiresAt: EXPIRES } });
+    const response = await mutate(jar, 'POST', `/api/agents/${AGENT}/invitations`, { provider: 'google' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ link: `${panelOrigin()}/invitation?provider=google#${VALUE}`, expiresAt: EXPIRES });
+    const call = callTo('POST', `/v1/agents/${AGENT}/invitations`);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual({ provider: 'google' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it.each([
+    ['AGENT_INACTIVE', 409],
+    ['INVITATION_PROVIDER_NOT_ALLOWED', 422],
+  ])('forwards the refusal %s as it is', async (code, status) => {
+    api.stub('POST', `/v1/agents/${AGENT}/invitations`, { status, code });
+    const response = await mutate(jar, 'POST', `/api/agents/${AGENT}/invitations`, { provider: 'google' });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+
+  it.each([
+    ['no provider', { provider: '' }],
+    ['a provider over 32 characters', { provider: 'x'.repeat(33) }],
+    ['a field it does not know', { provider: 'google', subject: 'x' }],
+  ])('refuses %s without asking the API', async (_label, body) => {
+    const response = await mutate(jar, 'POST', `/api/agents/${AGENT}/invitations`, body);
+    expect(response.status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('revokes the live invitation', async () => {
+    api.stub('DELETE', `/v1/agents/${AGENT}/invitations`, { status: 204 });
+    const response = await mutate(jar, 'DELETE', `/api/agents/${AGENT}/invitations`);
+    expect(response.status).toBe(204);
+    expect(callTo('DELETE', `/v1/agents/${AGENT}/invitations`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses an agent id that is not one, without asking the API', async () => {
+    expect((await mutate(jar, 'DELETE', '/api/agents/not-an-id/invitations')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});

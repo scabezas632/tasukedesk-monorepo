@@ -686,3 +686,51 @@ describe('the gate in front of /api', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+describe('starting a sign-in from an agent invitation (ADR-0069 §6)', () => {
+  const VALUE = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
+  const start = (body: unknown) => send(new Jar(), '/api/invitation', { method: 'POST', headers: { ...mutatingHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('asks the API to open the attempt with the invitation and the panel callback, keeps the state in the sealed cookie and answers where to send the browser', async () => {
+    const response = await start({ invitation: VALUE, provider: 'dev-oidc' });
+    expect(response.status).toBe(200);
+    const { location } = (await response.json()) as { location: string };
+    expect(new URL(location).searchParams.get('state')).toBe('api-state-1');
+    expect(api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations')?.body).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback`, invitation: VALUE });
+    expect(response.headers.getSetCookie().some((line) => line.startsWith('tasuke-oidc='))).toBe(true);
+  });
+
+  it('says the link is not valid when the API refuses the start, never with a 401 (which the SPA reads as an ended session)', async () => {
+    api.stub('GET', '/v1/auth/sign-in-options', { status: 200, body: { items: [{ slug: 'other-oidc', displayName: 'Other', kind: 'OIDC' }] } });
+    const response = await start({ invitation: VALUE, provider: 'other-oidc' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVITATION_INVALID' } });
+  });
+
+  it('passes the brake of the API on with its Retry-After', async () => {
+    const response = await start({ invitation: VALUE, provider: 'rate-limited' });
+    expect([response.status, response.headers.get('retry-after')]).toEqual([429, '7']);
+    expect(await response.json()).toMatchObject({ data: { code: 'RATE_LIMITED' } });
+  });
+
+  it.each([
+    ['a bridge', { invitation: VALUE, provider: 'dev-idp' }, 404],
+    ['an unknown provider', { invitation: VALUE, provider: 'nope' }, 404],
+    ['no invitation', { provider: 'dev-oidc' }, 422],
+    ['a value too short to be one', { invitation: 'short', provider: 'dev-oidc' }, 422],
+    ['a value outside base64url', { invitation: `${VALUE}+/=`, provider: 'dev-oidc' }, 422],
+    ['a field it does not know', { invitation: VALUE, provider: 'dev-oidc', setupCode: 'x' }, 422],
+  ])('refuses %s without asking the API', async (_, body, status) => {
+    expect((await start(body)).status).toBe(status);
+    expect(api.count('/v1/auth/oidc/authorizations')).toBe(0);
+  });
+
+  it('never repeats the value in a refusal', async () => {
+    const response = await start({ invitation: VALUE, provider: 'nope' });
+    expect(await response.text()).not.toContain(VALUE);
+  });
+
+  it('serves the invitation page to an anonymous browser instead of sending it to /login', async () => {
+    expect(await navigate('/invitation?provider=dev-oidc')).toMatchObject({ status: 200, location: undefined });
+  });
+});

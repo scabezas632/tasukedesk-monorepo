@@ -217,6 +217,8 @@ export const contactParams = z.object({ contactId: uuid });
  */
 export const registerAgentBody = z.object({ displayName: z.string().min(1).max(255), email: z.string().min(1).max(255).optional() }).strict();
 export const linkIdentityBody = z.object({ provider: z.string().min(1).max(32), subject: z.string().min(1).max(255) }).strict();
+/** ADR-0069: the provider an invitation is bound to, by slug (the API decides which are allowed: usable, of the code flow). */
+export const issueInvitationBody = z.object({ provider: z.string().min(1).max(32) }).strict();
 export const grantRoleBody = z.object({ role: z.enum(PRODUCT_ROLES) }).strict();
 export const API_KEY_SCOPES = ['tickets:create', 'tickets:read', 'analytics:read'] as const;
 export const createApiKeyBody = z.object({ label: z.string().min(1).max(100), productId: uuid, scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(3).refine((scopes) => new Set(scopes).size === scopes.length, { message: 'DUPLICATE_SCOPE' }) }).strict();

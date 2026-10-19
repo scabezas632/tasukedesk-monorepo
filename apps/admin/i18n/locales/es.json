@@ -12,6 +12,11 @@
     "logout": {
       "action": "Cerrar sesión"
     },
+    "invitation": {
+      "title": "Vincular tu cuenta",
+      "starting": "Te estamos llevando a tu proveedor de identidad para que inicies sesión…",
+      "toLogin": "Ir a iniciar sesión"
+    },
     "setup": {
       "title": "Configurar Tasuke",
       "intro": "Esta instalación todavía no tiene administrador. Escribe el código de configuración que Tasuke Desk dejó en el log de la API al arrancar y entra con tu cuenta: quedarás como administrador de la organización.",
@@ -27,6 +32,10 @@
     }
   },
   "errors": {
+    "INVITATION_INVALID": "El enlace de invitación no es válido, venció o ya se usó. Pide uno nuevo a un administrador de la organización.",
+    "IDENTITY_LINKED_TO_ANOTHER_AGENT": "Esta cuenta ya está vinculada a otro agente. Vuelve a abrir el enlace de invitación e inicia sesión con otra cuenta.",
+    "AGENT_INACTIVE": "El agente está desactivado: reactívalo antes de invitarlo.",
+    "INVITATION_PROVIDER_NOT_ALLOWED": "Ese proveedor no sirve para una invitación: elige uno del flujo de código (Google, Google Workspace u OIDC) que esté habilitado.",
     "AUTHENTICATION_FAILED": "No pudimos iniciar tu sesión. Comprueba que tu cuenta esté activa y vuelve a intentarlo.",
     "RATE_LIMITED": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
     "retryAfter": "Vuelve a intentarlo en {seconds} s.",

@@ -12,6 +12,11 @@
     "logout": {
       "action": "Sign out"
     },
+    "invitation": {
+      "title": "Link your account",
+      "starting": "Taking you to your identity provider to sign in…",
+      "toLogin": "Go to sign in"
+    },
     "setup": {
       "title": "Set up Tasuke",
       "intro": "This installation has no administrator yet. Enter the setup code Tasuke Desk wrote to the API log when it started and sign in with your account: you will become the administrator of the organization.",
@@ -27,6 +32,10 @@
     }
   },
   "errors": {
+    "INVITATION_INVALID": "The invitation link is not valid, expired or was already used. Ask an administrator of the organization for a new one.",
+    "IDENTITY_LINKED_TO_ANOTHER_AGENT": "This account is already linked to another agent. Open the invitation link again and sign in with another account.",
+    "AGENT_INACTIVE": "The agent is deactivated: reactivate them before inviting them.",
+    "INVITATION_PROVIDER_NOT_ALLOWED": "That provider cannot be used for an invitation: choose an enabled one of the code flow (Google, Google Workspace or OIDC).",
     "AUTHENTICATION_FAILED": "We could not sign you in. Check that your account is active and try again.",
     "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
     "retryAfter": "Try again in {seconds} s.",
