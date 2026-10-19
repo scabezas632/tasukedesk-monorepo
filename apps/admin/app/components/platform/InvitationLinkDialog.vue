@@ -1,32 +1,23 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { formatDateTime } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 
 /**
  * Shows the link of a new agent invitation (ADR-0069 §10), the only time it exists in readable form: a field to select, a Copy button and when it expires. Leaving the dialog
- * drops it; a lost link is replaced by issuing another. The parent owns the link and drops it on `done`; nothing here keeps it.
+ * drops it; a lost link is replaced by issuing another. The parent owns the link and drops it on `done`; nothing here keeps it. The parent mounts it only while it holds a
+ * link, so every link starts with a fresh copy state.
  */
-const props = defineProps<{ open: boolean; name: string; link: string | undefined; expiresAt: string | undefined }>();
+const props = defineProps<{ open: boolean; name: string; link: string; expiresAt: string }>();
 const emit = defineEmits<{ done: [] }>();
 const { t, locale } = useI18n();
 
 const copied = ref(false);
 const copyFailed = ref(false);
-const expires = computed(() => (props.expiresAt === undefined ? '' : formatDateTime(props.expiresAt, locale.value)));
-
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) return;
-    copied.value = false;
-    copyFailed.value = false;
-  },
-);
+const expires = computed(() => formatDateTime(props.expiresAt, locale.value));
 
 async function copy(): Promise<void> {
-  if (props.link === undefined) return;
   try {
     await navigator.clipboard.writeText(props.link);
     copied.value = true;
@@ -54,7 +45,7 @@ async function copy(): Promise<void> {
         autocomplete="off"
         spellcheck="false"
         :aria-label="t('platform.agents.invitationLink.label', { name })"
-        :value="link ?? ''"
+        :value="link"
         @focus="($event.target as HTMLInputElement).select()"
       >
       <UiButton

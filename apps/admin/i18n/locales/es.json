@@ -1772,7 +1772,7 @@
       "inviteOf": "Invitar a {name} a vincular su cuenta",
       "inviteTitle": "Invitar a {name} a vincular su cuenta",
       "inviteSubmit": "Crear enlace",
-      "inviteHint": "Se crea un enlace de un solo uso que vence en 72 horas. Quien lo abra inicia sesión con el proveedor elegido y su cuenta queda vinculada a este agente. Crear otro reemplaza al anterior.",
+      "inviteHint": "Se crea un enlace de un solo uso; su fecha de vencimiento se muestra al crearlo. Quien lo abra inicia sesión con el proveedor elegido y su cuenta queda vinculada a este agente. Crear otro reemplaza al anterior.",
       "noInviteProviders": "Este panel no tiene proveedores del flujo de código (Google, Google Workspace u OIDC) para una invitación.",
       "invitationPending": "Invitación pendiente",
       "invitationExpires": "vence {date}",

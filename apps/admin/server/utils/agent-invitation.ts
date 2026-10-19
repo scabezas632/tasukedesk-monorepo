@@ -1,4 +1,4 @@
-import { TasukeApiError } from '@tasuke/sdk';
+import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
 import { loginFailureCode } from './problem';
 
@@ -23,4 +23,13 @@ export function invitationStartFailure(event: H3Event, error: unknown): never {
   }
   const code = loginFailureCode(error);
   throw createError({ statusCode: code === 'API_UNREACHABLE' ? 503 : 502, data: { code } });
+}
+
+/**
+ * The line logged for a refused start with an invitation: the status the API answered, or, when there is none, whether the API could not be reached or something failed here
+ * (the same split `invitationStartFailure` answers as 503 and 502). Only that classification: never the message of the error, the value, the fragment or a person's data.
+ */
+export function invitationStartFailureLog(error: unknown): string {
+  if (error instanceof TasukeApiError) return `invitation_start_failed status=${String(error.status)}`;
+  return `invitation_start_failed cause=${error instanceof TasukeNetworkError ? 'api_unreachable' : 'unexpected'}`;
 }

@@ -1772,7 +1772,7 @@
       "inviteOf": "Invite {name} to link their account",
       "inviteTitle": "Invite {name} to link their account",
       "inviteSubmit": "Create link",
-      "inviteHint": "This creates a single-use link that expires in 72 hours. Whoever opens it signs in with the chosen provider and their account is linked to this agent. Creating another one replaces the previous one.",
+      "inviteHint": "This creates a single-use link; its expiry date is shown once it is created. Whoever opens it signs in with the chosen provider and their account is linked to this agent. Creating another one replaces the previous one.",
       "noInviteProviders": "This panel has no code-flow providers (Google, Google Workspace or OIDC) for an invitation.",
       "invitationPending": "Invitation pending",
       "invitationExpires": "expires {date}",

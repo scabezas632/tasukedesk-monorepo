@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
+import { INVITATION_VALUE, PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import { problemCode } from '../utils/problem';
 
 /**
@@ -14,8 +15,6 @@ definePageMeta({ layout: false });
 const { t, te } = useI18n();
 const api = useApi();
 
-const VALUE = /^[A-Za-z0-9_-]{43,128}$/;
-const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/;
 /** Refusals that mean the link itself is no good: unknown, expired, already used, of a provider the panel does not offer, or malformed. Asking again changes nothing. */
 const INVALID = new Set(['INVITATION_INVALID', 'UNKNOWN_PROVIDER', 'VALIDATION_FAILED']);
 
@@ -50,7 +49,7 @@ onMounted(() => {
   const value = window.location.hash.slice(1);
   const provider = new URLSearchParams(window.location.search).get('provider') ?? '';
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
-  if (!VALUE.test(value) || !PROVIDER.test(provider)) {
+  if (!INVITATION_VALUE.test(value) || !PROVIDER_SLUG.test(provider)) {
     failure.value = { key: 'INVITATION_INVALID', retryable: false };
     return;
   }

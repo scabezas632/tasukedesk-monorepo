@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { CODE_FLOW_PROVIDER_KINDS, PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
+
+/** The code-flow kinds under the name the BFF's own modules import; the one definition lives in `shared/utils/agent-invitation-bounds`, which the client reads too. */
+export const CODE_FLOW_KINDS = CODE_FLOW_PROVIDER_KINDS;
 
 const VARIABLE = 'NUXT_AGENT_PROVIDERS';
 
@@ -11,7 +15,7 @@ export const isAllowedSsoUrl = (value: string): boolean => {
 };
 
 /** Matches the slug of the provider in the API (an entry of `AGENT_IDENTITY_PROVIDERS`, or one the organization configured). */
-const name = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+const name = z.string().regex(PROVIDER_SLUG);
 /** What the login page shows. Plain text; it reaches the browser. */
 const label = z.string().min(1).max(80);
 
@@ -24,8 +28,7 @@ const bridgeSchema = z.strictObject({
   ssoUrl: z.string().max(2048).refine(isAllowedSsoUrl),
 });
 
-/** The kinds whose sign-in is the authorization code flow the API runs (ADR-0046 §3, ADR-0047): only the API knows where their provider lives, so the entry has no URL. */
-export const CODE_FLOW_KINDS = ['OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE'] as const;
+/** A code-flow entry (`CODE_FLOW_KINDS`): only the API knows where its provider lives, so the entry has no URL. */
 const codeFlowSchema = z.strictObject({ name, label, kind: z.enum(CODE_FLOW_KINDS) });
 
 const providersSchema = z

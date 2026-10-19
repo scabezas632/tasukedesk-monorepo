@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { IssuedInvitation } from '../../../utils/agent-invitations';
@@ -71,6 +71,7 @@ describe('the agents of the platform', () => {
     expect(mine.find('[data-part="toggle-platform-admin"]').exists()).toBe(false);
     expect(mine.find('[data-part="deactivate"]').exists()).toBe(false);
     expect(mine.find('[data-part="revoke-role"]').exists()).toBe(false);
+    expect(mine.find('[data-part="invite"]').exists()).toBe(false);
     expect(mine.find('[data-part="link-identity"]').exists()).toBe(true);
     expect(mine.get('[data-part="self-note"]').text()).toBe(es.platform.agents.selfNote);
     wrapper.unmount();
@@ -655,12 +656,18 @@ describe('inviting an agent to link their account', () => {
     await row(made.wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
     return { ...made, issueInvitation };
   }
+  // The copy tests replace the browser's clipboard; it is put back after each one, so no other test sees the stub.
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  afterEach(() => {
+    if (clipboard === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+    else Object.defineProperty(navigator, 'clipboard', clipboard);
+  });
 
-  it('offers it on every active agent, named after them, and never on a deactivated one', () => {
+  it('offers it on every other active agent, named after them, and never on your own account nor on a deactivated one', () => {
     const { wrapper } = make({ props: { inviteProviders: codeFlow } });
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
-    expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
+    expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(false);
     expect(row(wrapper, 'Carlos').find('[data-part="invite"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -742,6 +749,48 @@ describe('inviting an agent to link their account', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="invitation-link"]').exists()).toBe(false);
     expect(wrapper.html()).not.toContain(LINK);
+    wrapper.unmount();
+  });
+
+  it('ignores an answer that arrives after its dialog was closed, and never lets it hold or close a newer dialog', async () => {
+    let answerFirst: (answer: IssuedInvitation) => void = () => undefined;
+    const issueInvitation = vi
+      .fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+      .mockImplementation(() => Promise.resolve(issued));
+    const { wrapper } = make({ list: [...agents, agent({ id: 'a4', displayName: 'Dora' })], props: { inviteProviders: codeFlow, issueInvitation } });
+    await row(wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    await inviteDialog(wrapper).get('[data-part="cancel"]').trigger('click');
+    await row(wrapper, 'Dora').get('[data-part="invite"]').trigger('click');
+    const dora = dialogOf(wrapper, 'Invitar a Dora a vincular su cuenta');
+    await dora.get('[data-part="invite-provider"] select').setValue('entra');
+    await submitForm(dora);
+    expect(issueInvitation).toHaveBeenLastCalledWith('a4', 'entra');
+    expect((wrapper.get('[data-part="invitation-link"] input').element as HTMLInputElement).value).toBe(LINK);
+    answerFirst({ ok: true, link: 'https://desk.example.com/invitation?provider=google#stale', expiresAt: '2026-10-22T12:00:00.000Z' });
+    await flushPromises();
+    expect((wrapper.get('[data-part="invitation-link"] input').element as HTMLInputElement).value).toBe(LINK);
+    expect(wrapper.html()).not.toContain('#stale');
+    wrapper.unmount();
+  });
+
+  it('shows no link when its dialog was closed before the answer, and leaves a dialog opened since then open', async () => {
+    let answer: (answer: IssuedInvitation) => void = () => undefined;
+    const issueInvitation = vi.fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>(() => new Promise((resolve) => (answer = resolve)));
+    const { wrapper } = make({ list: [...agents, agent({ id: 'a4', displayName: 'Dora' })], props: { inviteProviders: codeFlow, issueInvitation } });
+    await row(wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
+    await submitForm(inviteDialog(wrapper));
+    await inviteDialog(wrapper).get('[data-part="cancel"]').trigger('click');
+    await row(wrapper, 'Dora').get('[data-part="invite"]').trigger('click');
+    answer({ ok: false, code: 'AGENT_INACTIVE' });
+    await flushPromises();
+    const dora = dialogOf(wrapper, 'Invitar a Dora a vincular su cuenta');
+    expect((dora.element as HTMLDialogElement).open).toBe(true);
+    expect(dora.find('[data-part="error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="invitation-link"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

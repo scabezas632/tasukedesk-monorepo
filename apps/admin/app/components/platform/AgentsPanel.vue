@@ -158,8 +158,13 @@ const inviteProvider = ref('');
 const inviteProviderError = ref<string>();
 const inviteOptions = computed(() => props.inviteProviders.map((provider) => ({ value: provider.name, label: provider.label })));
 const invitationLink = ref<{ readonly name: string; readonly link: string; readonly expiresAt: string }>();
+// Each opened invite dialog is one attempt: an answer that arrives after its dialog was closed or replaced belongs to no dialog on screen, so it neither shows a link nor
+// closes, fails or holds the newer one. The invitation it issued is still real, so the list is read again.
+let inviteAttempt = 0;
 function openInvite(row: AgentRow): void {
+  inviteAttempt += 1;
   inviting.value = row;
+  inviteBusy.value = false;
   inviteProvider.value = '';
   inviteProviderError.value = undefined;
   inviteFailure.value = undefined;
@@ -169,19 +174,27 @@ async function invite(): Promise<void> {
   if (row === undefined || inviteBusy.value) return;
   inviteProviderError.value = inviteProvider.value === '' ? t('platform.agents.providerRequired') : undefined;
   if (inviteProviderError.value !== undefined) return;
+  const attempt = inviteAttempt;
+  const current = (): boolean => attempt === inviteAttempt && inviting.value === row;
   inviteBusy.value = true;
   inviteFailure.value = undefined;
   try {
     const issued = await props.issueInvitation(row.id, inviteProvider.value);
+    if (issued.ok) emit('invited');
+    if (!current()) return;
     if (!issued.ok) return void (inviteFailure.value = issued.code);
     invitationLink.value = { name: row.name, link: issued.link, expiresAt: issued.expiresAt };
     inviting.value = undefined;
-    emit('invited');
   } catch {
-    inviteFailure.value = 'UNKNOWN';
+    if (current()) inviteFailure.value = 'UNKNOWN';
   } finally {
-    inviteBusy.value = false;
+    if (current()) inviteBusy.value = false;
   }
+}
+function closeInvite(): void {
+  inviteAttempt += 1;
+  inviting.value = undefined;
+  inviteBusy.value = false;
 }
 const invitationSeen = (): void => void (invitationLink.value = undefined);
 const expiryOf = (iso: string): string => formatDate(iso, locale.value);
@@ -401,15 +414,15 @@ async function runConfirmed(): Promise<void> {
               >
                 {{ t('platform.agents.linkIdentity') }}
               </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="invite"
-                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
-                @click="openInvite(row)"
-              >
-                {{ t('platform.agents.invite') }}
-              </UiButton>
               <template v-if="row.canAdminister">
+                <UiButton
+                  variant="quiet"
+                  data-part="invite"
+                  :aria-label="t('platform.agents.inviteOf', { name: row.name })"
+                  @click="openInvite(row)"
+                >
+                  {{ t('platform.agents.invite') }}
+                </UiButton>
                 <UiButton
                   variant="quiet"
                   data-part="grant-role"
@@ -669,7 +682,7 @@ async function runConfirmed(): Promise<void> {
       :error="inviteFailure"
       :disabled="inviteProvidersStatus !== 'ready' || inviteOptions.length === 0"
       @submit="invite"
-      @close="inviting = undefined"
+      @close="closeInvite"
     >
       <p class="cfg-muted">
         {{ t('platform.agents.inviteHint') }}
