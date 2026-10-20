@@ -68,6 +68,8 @@ export interface TicketDigests {
    * text is gone, and one without the request or the leg it needs.
    */
   escalationStepOf(escalationId: string, step: EscalationStep, exact?: EscalationStepRef): Promise<EscalationStepDigest | undefined>;
+  /** ADR-0070 §2: the names of the files of a message, in its order: names only, never a file or an address to download it. Internal channels only. */
+  attachmentNamesOf(messageId: string): Promise<readonly string[]>;
 }
 
 /**
@@ -133,13 +135,27 @@ export interface EscalationStepContent {
   readonly text: EscalationStepText;
 }
 
+/** The names of the files of a mirrored message (ADR-0070 §2) and the ticket whose page they link to: never a file or an address to download one. */
+export interface MirroredFiles {
+  readonly ticketId: string;
+  readonly inTriage: boolean;
+  readonly names: readonly string[];
+}
+
 export type ThreadReplyView =
   | { readonly kind: 'ASSIGNED'; readonly assigneeName: string | null }
   | { readonly kind: 'STATUS_CHANGED'; readonly to: StatusCategory }
   | { readonly kind: 'REOPENED' }
   | { readonly kind: 'DISCARDED' }
   | { readonly kind: 'TRIAGED_AWAY'; readonly productName: string | null }
-  | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number }
+  | {
+      readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT';
+      readonly authorName?: string | null;
+      readonly body?: string;
+      readonly attachments?: number;
+      /** ADR-0070 §2: the names of its files, each linking to the ticket in the panel, only when the organization shows message content. */
+      readonly files?: MirroredFiles;
+    }
   /**
    * A step of an escalation of the ticket (SP-18), as a fact; with its text (`content`) only when the organization turned the message content in integrations
    * on (ADR-0070), with the ticket the text's link leads to. Internal channels only.

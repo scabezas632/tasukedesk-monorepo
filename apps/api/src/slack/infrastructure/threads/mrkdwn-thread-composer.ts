@@ -1,5 +1,5 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { EscalationStepContent, SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
+import type { EscalationStepContent, MirroredFiles, SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
 import { actionValueOf, SlackAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 
@@ -28,6 +28,8 @@ const COPY = {
     replySentExternal: ':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'adjunto' : 'adjuntos'} en Tasuke Desk_`,
     cut: '_(continúa en Tasuke Desk)_',
+    files: '_Adjuntos:_',
+    moreFiles: (count: number) => `_y ${count} más_`,
     stepReason: '*Motivo*',
     stepSummary: '*Resumen*',
     stepRedirectReason: '*Motivo de la redirección*',
@@ -76,6 +78,8 @@ const COPY = {
     replySentExternal: ':outbox_tray: The customer was answered (read it in Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'attachment' : 'attachments'} in Tasuke Desk_`,
     cut: '_(continues in Tasuke Desk)_',
+    files: '_Attachments:_',
+    moreFiles: (count: number) => `_and ${count} more_`,
     stepReason: '*Reason*',
     stepSummary: '*Summary*',
     stepRedirectReason: '*Reason for the redirection*',
@@ -119,6 +123,9 @@ const ESCALATION_BUTTONS = [SlackAction.TAKE_ESCALATION, SlackAction.REQUEST_INF
 export const MAX_SECTION_CHARACTERS = 3_000;
 const MAX_SUBJECT_CHARACTERS = 1_200;
 const MAX_NAME_CHARACTERS = 300;
+/** ADR-0070 §2: the files of a mirrored message are listed by name, each cut to this length, at most `MAX_LISTED_FILES` of them. */
+const MAX_FILE_NAME_CHARACTERS = 100;
+const MAX_LISTED_FILES = 10;
 
 /** `text` escaped and cut to at most `max` UTF-16 units of escaped text, between characters: never inside an escape or a surrogate pair. Marked with `…`. */
 const escapedCut = (text: string, max: number): string => {
@@ -240,7 +247,19 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     if (view.body === undefined) return view.kind === 'REPLY_SENT' ? copy.replySentExternal : copy.customerWroteExternal; // an external channel: the fact only
     const name = view.authorName === undefined || view.authorName === null ? null : escapeMrkdwn(view.authorName);
     const heading = view.kind === 'CUSTOMER_MESSAGE' ? copy.customerWrote(name) : view.kind === 'INTERNAL_NOTE' ? copy.note(name) : copy.replySent(name);
-    return this.quoted(heading, view.body, view.attachments ?? 0);
+    return this.quoted(heading, view.body, view.files === undefined ? (view.attachments ?? 0) : 0) + (view.files === undefined ? '' : `\n${this.files(view.files)}`);
+  }
+
+  /** ADR-0070 §2: the names of the files, escaped and cut, each linking to the ticket in the panel (never to the file); past ten, how many more. */
+  private files(files: MirroredFiles): string {
+    const link = this.panelUrl === undefined ? undefined : `${this.panelUrl}/${files.inTriage ? 'triage' : 'inbox'}/${encodeURIComponent(files.ticketId)}`;
+    const lines: string[] = [this.copy.files];
+    for (const name of files.names.slice(0, MAX_LISTED_FILES)) {
+      const shown = escapedCut(name, MAX_FILE_NAME_CHARACTERS);
+      lines.push(`• ${link === undefined ? shown : `<${link}|${shown}>`}`);
+    }
+    if (files.names.length > MAX_LISTED_FILES) lines.push(this.copy.moreFiles(files.names.length - MAX_LISTED_FILES));
+    return lines.join('\n');
   }
 
   /** A heading and what a person wrote, quoted and escaped; cut in characters (code points), never inside a surrogate pair: an emoji is kept whole or left out. */

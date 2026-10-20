@@ -187,4 +187,24 @@ describe('the mrkdwn of the threads', () => {
       expect(es.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Derivación resuelta: la mesa de ayuda tiene algo que contarle al cliente');
     });
   });
+
+  // ADR-0070 §2: with the content on, the files of a mirrored message by name, each linking to the ticket in the panel (never to the file).
+  describe('the files of a mirrored message (ADR-0070)', () => {
+    const LINK = `https://desk.example.com/inbox/${TICKET}`;
+    const message = (names: readonly string[]) => ({ kind: 'CUSTOMER_MESSAGE', authorName: 'Jane', body: 'Hola', attachments: names.length, files: { ticketId: TICKET, inTriage: false, names } }) as const;
+
+    it('lists each name, escaped, linking to the ticket, instead of the count', () => {
+      expect(es.reply(message(['captura.png', 'a<b>&c.pdf'])).split('\n')).toEqual([':speech_balloon: Jane escribió:', '> Hola', '_Adjuntos:_', `• <${LINK}|captura.png>`, `• <${LINK}|a&lt;b&gt;&amp;c.pdf>`]);
+    });
+
+    it('cuts a name at 100 characters and lists 10 names at most, then how many more, in English too', () => {
+      const names = ['x'.repeat(150), ...Array.from({ length: 12 }, (_, index) => `f${index}.txt`)];
+      const lines = new MrkdwnThreadComposer('en', undefined).reply(message(names)).split('\n');
+
+      expect(lines[2]).toBe('_Attachments:_');
+      expect(lines[3]).toBe(`• ${'x'.repeat(99)}…`);
+      expect(lines.filter((line) => line.startsWith('• '))).toHaveLength(10);
+      expect(lines.at(-1)).toBe('_and 3 more_');
+    });
+  });
 });

@@ -3,6 +3,7 @@ import type { ContactRepository } from '../../contacts/domain/contact.repository
 import type { EscalationRepository } from '../../escalations/domain/escalation.repository.js';
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
+import type { AttachmentRepository } from '../../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -19,6 +20,7 @@ export interface TicketDigestSources {
   readonly agents: AgentDirectory;
   readonly escalations: Pick<EscalationRepository, 'findById'>;
   readonly contacts: Pick<ContactRepository, 'findById'>;
+  readonly attachments: Pick<AttachmentRepository, 'findByIds'>;
 }
 
 /** ADR-0070 §6: what stands for the customer's e-mail in a text posted to Slack, in the installation's language. */
@@ -124,6 +126,21 @@ export class StoreTicketDigests implements TicketDigests {
       ticketIds: escalation.ticketIds,
       text: text.kind === 'TEXT' ? { kind: 'TEXT', text: clean(text.text) } : { kind: 'REASON_AND_SUMMARY', reason: clean(text.reason), summary: clean(text.summary) },
     };
+  }
+
+  /** ADR-0070 §2: the names of the files of a message, in the order the message gives them, with the e-mail replaced (a name is what a person wrote). */
+  async attachmentNamesOf(messageId: string): Promise<readonly string[]> {
+    const found = await this.sources.messages.findById(messageId);
+    if (found.isNone()) return [];
+    const message = found.unwrap().toSnapshot();
+    if (message.attachmentIds.length === 0) return [];
+    const files = new Map((await this.sources.attachments.findByIds(message.attachmentIds)).map((file) => [file.toSnapshot().id, file.toSnapshot().filename]));
+    const ticket = await this.sources.tickets.findById(message.ticketId);
+    const addresses = ticket.isSome() ? await this.addressesOf([ticket.unwrap().toSnapshot()]) : [];
+    return message.attachmentIds.flatMap((id) => {
+      const name = files.get(id);
+      return name === undefined ? [] : [withoutAddresses(name, addresses, this.mark)];
+    });
   }
 
   async messageOf(messageId: string): Promise<MessageDigest | undefined> {

@@ -38,6 +38,11 @@ class FakeDigests implements TicketDigests {
   messageOf = (id: string): Promise<MessageDigest | undefined> => Promise.resolve(this.messages.get(id));
   escalationNotes = new Map<string, EscalationNoteDigest>([[`${ESCALATION}:${NOTE}`, { ticketIds: [TICKET], authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' }]]);
   escalationNoteOf = (escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined> => Promise.resolve(this.escalationNotes.get(`${escalationId}:${noteId}`));
+  readonly nameReads: string[] = [];
+  attachmentNamesOf = (messageId: string): Promise<readonly string[]> => {
+    this.nameReads.push(messageId);
+    return Promise.resolve(['CANARY-FILE.pdf']);
+  };
   readonly stepReads: string[] = [];
   escalationSteps = new Map<string, EscalationStepDigest>([
     [`${ESCALATION}:OPENED`, { ticketIds: [TICKET], text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY' } }],
@@ -647,6 +652,38 @@ describe('posting a ticket update to its Slack thread', () => {
 
       expect(poster.posts.filter((posted) => posted.threadTs !== undefined)).toEqual([]);
       expect(digests.stepReads).toEqual([]);
+    });
+  });
+
+  // ADR-0070 §2: with the content on, a mirrored message lists its files by name, each linking to the ticket; off, their number as before.
+  describe('the files of a mirrored message (ADR-0070)', () => {
+    beforeEach(async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+    });
+
+    it('says how many files there are while the setting is off, without reading their names', async () => {
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(composer.replies).toEqual([{ kind: 'CUSTOMER_MESSAGE', authorName: 'Jane Customer', body: 'CANARY-BODY: it fails again', attachments: 1 }]);
+      expect(digests.nameReads).toEqual([]);
+    });
+
+    it('names them, with the ticket they link to, once it is on', async () => {
+      content.on = true;
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(composer.replies).toEqual([{ kind: 'CUSTOMER_MESSAGE', authorName: 'Jane Customer', body: 'CANARY-BODY: it fails again', attachments: 1, files: { ticketId: TICKET, inTriage: false, names: ['CANARY-FILE.pdf'] } }]);
+    });
+
+    it('reads no name for a message without files, nor for a channel shared with another organization', async () => {
+      content.on = true;
+      digests.messages.set(MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'no files', attachments: 0 });
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+      audiences.now.set('C0PRODUCT', 'EXTERNAL');
+      digests.messages.set(MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'x', attachments: 2 });
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(digests.nameReads).toEqual([]);
     });
   });
 

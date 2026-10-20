@@ -38,11 +38,12 @@ import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/sche
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
+import type { AttachmentRepository } from '../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
-import { MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
+import { ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { TenantAgentsByEmail } from './infrastructure/agents-by-email.directory.js';
 import { WebApiSlackUserProfiles } from './infrastructure/web-api/slack-user-profiles.js';
 import { ProductsModule } from '../products/products.module.js';
@@ -278,9 +279,10 @@ class SlackHandlerRegistration implements OnModuleInit {
         agents: AgentDirectory,
         escalations: EscalationRepository,
         contacts: ContactRepository,
+        attachments: AttachmentRepository,
         config: ConfigType<typeof slackConfig>,
-      ): TicketDigests => new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations, contacts }, config.locale),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY, CONTACT_REPOSITORY, slackConfig.KEY],
+      ): TicketDigests => new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations, contacts, attachments }, config.locale),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY, CONTACT_REPOSITORY, ATTACHMENT_REPOSITORY, slackConfig.KEY],
     },
     {
       provide: SLACK_NOTE_ECHOES,

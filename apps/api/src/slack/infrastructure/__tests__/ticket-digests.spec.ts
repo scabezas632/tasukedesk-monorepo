@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
 import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
@@ -15,6 +16,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import { Attachment, AttachmentState, ScanStatus } from '../../../ticketing/domain/attachment.js';
+import { AttachmentType } from '../../../ticketing/domain/attachment-type.js';
 import { Message } from '../../../ticketing/domain/message.js';
 import { Ticket } from '../../../ticketing/domain/ticket.js';
 import { StoreTicketDigests } from '../ticket-digests.js';
@@ -25,6 +28,8 @@ const SPECIALISTS = '00000000-0000-7000-8000-0000000000d2';
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const MESSAGE = '00000000-0000-7000-8000-0000000000e1';
+const FILE_1 = '00000000-0000-7000-8000-0000000000f1';
+const FILE_2 = '00000000-0000-7000-8000-0000000000f2';
 const SNAPSHOT_EMAIL = 'jane.canary@acme.example.com';
 const CURRENT_EMAIL = 'jane@new-acme.example.com';
 
@@ -39,6 +44,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
   let messages: InMemoryMessageRepository;
   let escalations: InMemoryEscalationRepository;
   let contacts: InMemoryContactRepository;
+  let attachments: InMemoryAttachmentRepository;
   let digests: StoreTicketDigests;
   let ticketId: string;
   let ctx: DomainContext;
@@ -50,11 +56,12 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     messages = new InMemoryMessageRepository();
     escalations = new InMemoryEscalationRepository();
     contacts = new InMemoryContactRepository();
+    attachments = new InMemoryAttachmentRepository();
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
       actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] },
     });
     digests = new StoreTicketDigests(
-      { tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts },
+      { tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments },
       'es',
     );
     const snapshot = aTriageTicket({ subject: `Escribe a ${SNAPSHOT_EMAIL}`, contactId: CONTACT });
@@ -65,10 +72,10 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     });
   });
 
-  const aMessage = (body: string): Promise<unknown> =>
+  const aMessage = (body: string, attachmentIds: readonly string[] = []): Promise<unknown> =>
     run(() =>
       messages.save(
-        Message.fromSnapshot({ id: MESSAGE, version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body, createdAt: new Date('2026-10-20T10:00:00Z'), reply: null, attachmentIds: [] }),
+        Message.fromSnapshot({ id: MESSAGE, version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body, createdAt: new Date('2026-10-20T10:00:00Z'), reply: null, attachmentIds }),
       ),
     );
 
@@ -159,8 +166,23 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     });
   });
 
+  // ADR-0070 ยง2: the names of the files of a message (never a file or a download address), in the message's order, with the e-mail replaced.
+  it('names the files of a message in its order, with the e-mail replaced in a name', async () => {
+    await aMessage('Adjunto', [FILE_2, FILE_1]);
+    await run(async () => {
+      for (const [id, filename] of [[FILE_1, `${SNAPSHOT_EMAIL}.pdf`], [FILE_2, 'captura.png']] as const) {
+        await attachments.add(
+          Attachment.fromSnapshot({ id, ticketId, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type: AttachmentType.PDF, size: 10, sha256: 'x'.repeat(64), scanStatus: ScanStatus.CLEAN, filename, state: AttachmentState.LINKED, messageId: MESSAGE }),
+        );
+      }
+    });
+
+    expect(await run(() => digests.attachmentNamesOf(MESSAGE))).toEqual(['captura.png', '[correo del cliente].pdf']);
+    expect(await run(() => digests.attachmentNamesOf('00000000-0000-7000-8000-0000000000e9'))).toEqual([]);
+  });
+
   it('writes the mark in the installation language', async () => {
-    const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts }, 'en');
+    const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments }, 'en');
     await aMessage(`Mail me at ${SNAPSHOT_EMAIL}`);
 
     expect((await run(() => english.messageOf(MESSAGE)))?.body).toBe("Mail me at [customer's e-mail]");

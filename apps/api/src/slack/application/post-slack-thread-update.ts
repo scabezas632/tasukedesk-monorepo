@@ -300,7 +300,10 @@ export class PostSlackThreadUpdate {
         // The message must be the ticket's and of the visibility its update says: a note is never mirrored as a public message.
         if (message === undefined || message.ticketId !== ticket.id || message.visibility !== (internal ? 'INTERNAL' : 'PUBLIC')) return undefined;
         if (audience === 'EXTERNAL') return { kind: update.kind };
-        return { kind: update.kind, authorName: message.authorName, body: message.body, attachments: message.attachments };
+        // ADR-0070 §2: the files by name while the organization shows message content (read now); their number otherwise. Never the files themselves.
+        const names = message.attachments > 0 && (await this.deps.content.isOn()) ? await this.deps.tickets.attachmentNamesOf(update.messageId) : [];
+        const files = names.length === 0 ? {} : { files: { ticketId: ticket.id, inTriage: ticket.productId === null, names } };
+        return { kind: update.kind, authorName: message.authorName, body: message.body, attachments: message.attachments, ...files };
       }
     }
   }
