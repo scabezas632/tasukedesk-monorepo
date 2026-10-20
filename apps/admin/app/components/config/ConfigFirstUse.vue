@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import UiTasu from '../ui/UiTasu.vue';
+
 /**
- * The first-use moment inside a configuration card that is off or not set up yet (DESIGN.md, Target layout): a sentence and the action that sets it up. One per card, never in a row.
+ * The first-use moment inside a configuration card that is off or not set up yet (DESIGN.md, Target layout): Tasu at work, a sentence and the action that sets it up. One per card, never in a
+ * row; a screen with two such cards brings Tasu into the first only (`tasu: false` on the other), as Tasu shows once per view. The art is decorative: the sentence says the moment.
  */
-defineProps<{ text: string }>();
+withDefaults(defineProps<{ text: string; tasu?: boolean }>(), { tasu: true });
 </script>
 
 <template>
@@ -10,6 +13,12 @@ defineProps<{ text: string }>();
     class="first-use"
     data-part="first-use"
   >
+    <UiTasu
+      v-if="tasu"
+      class="first-use__tasu"
+      pose="at-work"
+      height="5.5rem"
+    />
     <p class="first-use__text">
       {{ text }}
     </p>
@@ -28,6 +37,11 @@ defineProps<{ text: string }>();
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-sunken);
   border-radius: var(--radius-md);
+}
+
+.first-use__tasu {
+  flex: none;
+  width: auto;
 }
 
 .first-use__text {

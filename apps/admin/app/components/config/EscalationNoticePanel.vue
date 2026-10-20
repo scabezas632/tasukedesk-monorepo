@@ -18,7 +18,7 @@ import UiInput from '../ui/UiInput.vue';
  * The notice to the customer when their ticket is escalated (ADR-0053 §1-4), with the acknowledgement's design: off by default, the suggested text, a field picker, a
  * preview with the sender and the subject as the customer will see them, in the two cases of the first name (known and unknown), and when it is not sent. The API decides.
  */
-const props = defineProps<{ productId: string; productName: string; settings: EscalationNoticeSettings; submit: SubmitAction }>();
+const props = withDefaults(defineProps<{ productId: string; productName: string; settings: EscalationNoticeSettings; submit: SubmitAction; /** Tasu in the first use: off when the screen already shows Tasu in another card (once per view). */ tasu?: boolean }>(), { tasu: true });
 const { t, te } = useI18n();
 const action = useDialogAction(props.submit);
 const root = ref<HTMLElement>();
@@ -95,6 +95,7 @@ async function save(): Promise<void> {
   >
     <ConfigFirstUse
       v-if="!settings.enabled"
+      :tasu="tasu"
       :text="t('config.escalationNotice.firstUse.text')"
     >
       <UiButton

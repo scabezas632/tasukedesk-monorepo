@@ -5,6 +5,8 @@ import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import AcknowledgementPanel from '../AcknowledgementPanel.vue';
 
+const Panel = AcknowledgementPanel;
+
 const DEFAULT = 'Hola:\n\nRecibimos tu mensaje y lo registramos con el número {{ticket.number}}.\n\nEquipo de {{product.name}}';
 const ok: ConfigOutcome = { ok: true };
 
@@ -125,6 +127,14 @@ describe('the card of the acknowledgement on the replies screen', () => {
     const on = make({ enabled: true, template: 'Hola', defaultTemplate: DEFAULT }).wrapper;
     expect(on.find('[data-part="first-use"]').exists()).toBe(false);
     on.unmount();
+  });
+
+  it('brings Tasu at work into the first use, unless the screen already shows Tasu elsewhere', () => {
+    const { wrapper } = make();
+    expect(wrapper.get('[data-part="first-use"] [data-part="tasu"]').classes()).toContain('tasu--at-work');
+    wrapper.unmount();
+    const quiet = mount(Panel, { props: { productId: 'p', productName: 'Acme', settings: { enabled: false, template: null, defaultTemplate: DEFAULT }, submit: vi.fn(), tasu: false } });
+    expect(quiet.find('[data-part="tasu"]').exists()).toBe(false);
   });
 });
 

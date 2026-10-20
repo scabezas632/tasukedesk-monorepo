@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import UiTasu from '../ui/UiTasu.vue';
 import { bounceReasonKey } from '../../utils/delivery';
 import { badgeText, grewFrom } from '../../utils/notifications';
 import type { BellItem } from '../../utils/notifications';
@@ -84,7 +85,16 @@ const textOf = (item: BellItem): string => {
       @update:open="$emit('update:open', $event)"
     >
       <template #trigger>
-        <UiIcon name="bell" />
+        <!-- DESIGN.md, Tasu usage: Tasu's round avatar stands beside the unread count; with nothing unread it is the plain bell. The button's name says the count. -->
+        <UiTasu
+          v-if="badge !== ''"
+          class="bell__avatar"
+          pose="avatar"
+        />
+        <UiIcon
+          v-else
+          name="bell"
+        />
         <span
           v-if="badge !== ''"
           class="bell__badge"
@@ -93,6 +103,11 @@ const textOf = (item: BellItem): string => {
         >{{ badge }}</span>
       </template>
       <div class="bell__head">
+        <!-- Once at the head of the notices, never on each one. -->
+        <UiTasu
+          class="bell__avatar bell__avatar--head"
+          pose="avatar"
+        />
         <h2 class="bell__title">
           {{ t('shell.notifications.title') }}
         </h2>
@@ -219,6 +234,20 @@ const textOf = (item: BellItem): string => {
   text-align: center;
 }
 
+.bell__avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: cover;
+  background: var(--color-surface);
+  border-radius: 50%;
+}
+
+.bell__avatar--head {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-line);
+}
+
 .bell :deep(.bell__panel) {
   width: min(22rem, calc(100vw - 2rem));
   max-height: min(28rem, 70vh);
@@ -251,6 +280,7 @@ const textOf = (item: BellItem): string => {
 }
 
 .bell__title {
+  flex: 1;
   font-family: var(--font-title);
   font-size: var(--text-sm);
   font-weight: 700;

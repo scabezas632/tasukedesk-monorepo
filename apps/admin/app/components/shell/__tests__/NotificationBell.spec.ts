@@ -29,6 +29,27 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  // DESIGN.md, Tasu usage: the round avatar beside the unread count, and once at the head of the notices it opens, never on each notice.
+  it('shows Tasu\'s round avatar beside the count while something is unread, and the plain bell otherwise', () => {
+    const unread = mountBell({ unreadCount: 3 });
+    const avatar = unread.get('[data-part="bell"] [data-part="tasu"]');
+    expect(avatar.classes()).toContain('tasu--avatar');
+    expect(avatar.attributes('alt')).toBe(''); // the button's name says the count
+    unread.unmount();
+    const none = mountBell({ unreadCount: 0 });
+    expect(none.find('[data-part="bell"] [data-part="tasu"]').exists()).toBe(false);
+    expect(none.find('[data-part="bell"] svg').exists()).toBe(true);
+    none.unmount();
+  });
+
+  it('puts one avatar at the head of the notices, none on the notices themselves', () => {
+    const wrapper = mountBell({ open: true, unreadCount: 0 });
+    expect(wrapper.findAll('[data-part="menu-panel"] [data-part="tasu"]')).toHaveLength(1);
+    expect(wrapper.get('.bell__head').find('[data-part="tasu"]').exists()).toBe(true);
+    expect(wrapper.find('.bell__list [data-part="tasu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('opens on click and lists each notice in words of its kind, with its product, the unread ones marked', async () => {
     const wrapper = mountBell();
     await wrapper.get('[data-part="bell"]').trigger('click');

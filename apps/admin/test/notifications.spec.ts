@@ -39,9 +39,9 @@ test.describe('the notification bell', () => {
     await expect(badge(page)).toHaveText('1');
     await expect(bell(page)).toHaveAttribute('aria-label', message('shell.notifications.label', { count: '1' }));
 
-    await test.step('the bell sits in the middle of its button', async () => {
+    await test.step('with something unread, Tasu\'s round avatar sits in the middle of the button, beside the count', async () => {
       const button = await bell(page).boundingBox();
-      const icon = await bell(page).locator('svg').boundingBox();
+      const icon = await bell(page).locator('[data-part="tasu"]').boundingBox();
       expect(button).not.toBeNull();
       expect(icon).not.toBeNull();
       expect(Math.abs(icon!.x + icon!.width / 2 - (button!.x + button!.width / 2)), 'horizontally').toBeLessThanOrEqual(1);
