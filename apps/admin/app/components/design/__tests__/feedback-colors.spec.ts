@@ -37,7 +37,7 @@ describe('the colors of errors and warnings', () => {
     expect(striped).toEqual([]);
   });
 
-  it.each(['error', 'warning'] as const)('keeps the words of the %s state at AA on its own ground, and its edge visible on it and on white', (kind) => {
+  it.each(['error', 'warning', 'success'] as const)('keeps the words of the %s state at AA on its own ground, and its edge visible on it and on white', (kind) => {
     const ground = token(`--color-${kind}-bg`);
     const line = token(`--color-${kind}-line`);
     expect(ground).not.toBe('');

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, toRef, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
@@ -23,6 +23,7 @@ const hasEscalationQueue = computed(() => agent.value !== undefined && queueTeam
 const hasHelpDesk = computed(() => agent.value !== undefined && helpDeskTeams(agent.value, productId.value, directory.value.teams).length > 0);
 // SP-13d: the first steps of a claimed self-hosted installation, for its administrator, everywhere but on their own page.
 const { steps: firstSteps } = useFirstSteps();
+refreshFirstStepsOnNavigation(toRef(() => route.path), firstSteps);
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());

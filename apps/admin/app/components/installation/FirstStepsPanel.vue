@@ -4,6 +4,7 @@ import type { FirstSteps } from '@tasuke/sdk';
 import { isKnownStep, STEP_LINKS } from '../../utils/installation';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiIcon from '../ui/UiIcon.vue';
 
 type Provider = FirstSteps['justInTime']['providers'][number];
 
@@ -11,6 +12,8 @@ type Provider = FirstSteps['justInTime']['providers'][number];
  * SP-13d, the «Primeros pasos» of a claimed installation (presentational): each step done or pending from the organization's state (the API reads it), with the screen where
  * it is done. The just-in-time step offers one click, after a confirmation that says what it does, on every provider where the API would take it; a provider of the
  * environment gets the entry to add to its variable instead. The parent sends the actions and reads the steps again.
+ * A done step is green with a check, a pending one white; the whole row is the way to its screen through its one real link (stretched over the row), so the keyboard and a
+ * screen reader still meet a single link per step, and the JIT buttons stay above it.
  */
 const props = withDefaults(defineProps<{ steps: FirstSteps; busy?: boolean }>(), { busy: false });
 const emit = defineEmits<{ enableJit: [providerId: string, domain: string]; dismiss: [] }>();
@@ -56,8 +59,15 @@ function confirm(): void {
         :class="{ 'steps__step--done': step.done }"
         data-part="step"
         :data-step="step.id"
+        :data-done="step.done ? 'true' : 'false'"
       >
         <h3 class="steps__title">
+          <UiIcon
+            v-if="step.done"
+            class="steps__check"
+            name="check"
+            data-part="check"
+          />
           {{ t(`firstSteps.steps.${step.id}.title`) }}
           <span
             class="cfg-tag"
@@ -178,31 +188,63 @@ function confirm(): void {
 
 .steps__list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* A step is a card: white while pending, green with a check once done. Its link is stretched over the whole card (the ::after below), so a click anywhere on it goes to its screen. */
 .steps__step {
+  position: relative;
   display: grid;
   gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-line);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.steps__step--done {
+  background: var(--color-success-bg);
+  border-color: var(--color-success-line);
+}
+
+/* Under the pointer the edge thickens (an inset ring: nothing moves), on either ground. */
+.steps__step:hover {
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+
+.steps__step--done:hover {
+  box-shadow: inset 0 0 0 1px var(--color-success-line);
+}
+
+/* The focus of the row's link is drawn on the whole row, which is what a click there does. */
+.steps__step:has(.steps__link:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .steps__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-md);
 }
 
-.steps__step--done .steps__title {
-  color: var(--color-ink-muted);
+.steps__check {
+  color: var(--color-success-line);
 }
 
 .steps__jit,
 .steps__providers {
+  position: relative;
+  z-index: 1; /* its buttons stay above the row's stretched link */
   display: grid;
   gap: var(--space-2);
+  cursor: auto;
 }
 
 .steps__providers {
@@ -216,6 +258,17 @@ function confirm(): void {
   justify-self: start;
   font-weight: 700;
   color: var(--color-ink);
+}
+
+.steps__link:focus-visible {
+  outline: none; /* drawn on the row instead */
+}
+
+.steps__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
 }
 
 .steps__foot {

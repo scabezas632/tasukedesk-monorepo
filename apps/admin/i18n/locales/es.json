@@ -2520,7 +2520,7 @@
     },
     "card": {
       "title": "Primeros pasos de la instalación",
-      "text": "Te faltan {count} pasos para que la mesa de ayuda empiece a trabajar.",
+      "text": "Te falta {count} paso para que la mesa de ayuda empiece a trabajar. | Te faltan {count} pasos para que la mesa de ayuda empiece a trabajar.",
       "open": "Ver los pasos"
     },
     "toast": {

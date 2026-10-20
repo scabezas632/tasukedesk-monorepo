@@ -2520,7 +2520,7 @@
     },
     "card": {
       "title": "First steps of the installation",
-      "text": "{count} steps are left for the help desk to start working.",
+      "text": "{count} step is left for the help desk to start working. | {count} steps are left for the help desk to start working.",
       "open": "See the steps"
     },
     "toast": {

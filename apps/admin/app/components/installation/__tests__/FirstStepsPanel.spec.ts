@@ -31,6 +31,19 @@ describe('the first steps of the installation (SP-13d)', () => {
     wrapper.unmount();
   });
 
+  it('marks a done step with a check and a pending one without, and makes the way to do it the link of the whole row', () => {
+    const wrapper = make(steps());
+    const [done, pending] = wrapper.findAll('[data-part="step"]');
+    expect(done?.attributes('data-done')).toBe('true');
+    expect(done?.find('[data-part="check"]').exists()).toBe(true);
+    expect(pending?.attributes('data-done')).toBe('false');
+    expect(pending?.find('[data-part="check"]').exists()).toBe(false);
+    const link = pending!.get('a.steps__link');
+    expect(link.text()).toBe(es.firstSteps.steps.CONNECT_MAILBOX.action);
+    expect(pending!.findAll('a')).toHaveLength(1); // one real link per row: the row is clickable through it, never a second target
+    wrapper.unmount();
+  });
+
   it('turns JIT on for the administrator\'s domain only after a confirmation that explains it', async () => {
     const wrapper = make(steps());
     await wrapper.get('[data-part="enable-jit"]').trigger('click');

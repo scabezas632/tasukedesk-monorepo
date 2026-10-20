@@ -20,7 +20,7 @@ const count = computed(() => pendingSteps(props.steps));
       <h2 id="first-steps-card">
         {{ t('firstSteps.card.title') }}
       </h2>
-      <p>{{ t('firstSteps.card.text', { count }) }}</p>
+      <p>{{ t('firstSteps.card.text', { count }, count) }}</p>
     </div>
     <NuxtLink
       class="card__link"
