@@ -119,7 +119,7 @@ export type ThreadParentView =
 
 /** A reply in a thread, already cut to its audience: an external channel never gets a text, a name, a note or an assignment. */
 /** The steps of an escalation a ticket's thread tells (ADR-0055): a closed set, as the escalations events said them. */
-export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
+export const ESCALATION_STEPS = ['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
 export type EscalationStep = (typeof ESCALATION_STEPS)[number];
 
 /** ADR-0056 §4: the help desk's buttons on a step of an escalation in the ticket's thread: a note, and an answer when the step asked for information. */
@@ -167,6 +167,8 @@ export type ThreadReplyView =
       readonly content?: EscalationStepContent;
       /** ADR-0070 §2: the copy in the ticket's thread of the team's channel (told to the team, never with the help desk's buttons). */
       readonly thread?: 'TEAM';
+      /** ADR-0071 §9: a `RELEASED` step a person did, told as a warning that the team must take it again; absent for the system's release. */
+      readonly releasedByAgent?: true;
     }
   /** A note of an escalation of the ticket (ADR-0056 §3), with its author and text. Internal channels only. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly authorName: string | null; readonly body: string };

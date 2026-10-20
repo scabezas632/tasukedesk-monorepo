@@ -27,6 +27,7 @@ type ThreadEvent = (typeof EVENTS)[number];
 const ESCALATION_EVENTS = {
   'escalations.escalation-opened': 'OPENED',
   'escalations.escalation-taken': 'TAKEN',
+  'escalations.escalation-assigned': 'ASSIGNED',
   'escalations.information-requested': 'INFORMATION_REQUESTED',
   'escalations.information-provided': 'INFORMATION_PROVIDED',
   'escalations.escalation-redirected': 'REDIRECTED',
@@ -55,7 +56,10 @@ function noteUpdatesOf(payload: unknown): SlackThreadUpdate[] {
   ]);
 }
 
-/** ADR-0070 §2: the steps also told in the ticket's thread of the team's channel (only while the organization shows message content: decided when posting). */
+/**
+ * ADR-0070 §2: the steps also told in the ticket's thread of the team's channel (only while the organization shows message content: decided when posting). A
+ * release by a person also goes there, whatever the setting (ADR-0071 §9).
+ */
 const TEAM_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'REDIRECTED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED']);
 
 /**
@@ -66,14 +70,23 @@ const TEAM_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED
 function escalationUpdatesOf(type: EscalationEvent, payload: unknown): SlackThreadUpdate[] {
   const parsed = (escalationsEventSchemas[type] as z.ZodType).safeParse(payload);
   if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
-  const { escalationId, ticketIds, teamId, requestId, redirectCount } = parsed.data as { escalationId: string; ticketIds: string[]; teamId: string; requestId?: string; redirectCount?: number };
+  const { escalationId, ticketIds, teamId, requestId, redirectCount, releasedBy } = parsed.data as {
+    escalationId: string;
+    ticketIds: string[];
+    teamId: string;
+    requestId?: string;
+    redirectCount?: number;
+    releasedBy?: string | null;
+  };
   const event = ESCALATION_EVENTS[type];
   const reachesTeam = type === 'escalations.escalation-opened' || type === 'escalations.escalation-redirected';
-  const exact = { ...(requestId === undefined ? {} : { requestId }), ...(redirectCount === undefined ? {} : { leg: redirectCount }) };
+  // ADR-0071 §9: a release by a person (never the system's) is a warning, told also to the team that must take it.
+  const byAgent = type === 'escalations.escalation-released' && typeof releasedBy === 'string';
+  const exact = { ...(requestId === undefined ? {} : { requestId }), ...(redirectCount === undefined ? {} : { leg: redirectCount }), ...(byAgent ? { releasedByAgent: true as const } : {}) };
   return ticketIds.flatMap((ticketId): SlackThreadUpdate[] => [
     ...(reachesTeam ? [{ kind: 'TEAM_THREAD' as const, ticketId, teamId }] : []),
     { kind: 'ESCALATION', ticketId, escalationId, event, ...exact },
-    ...(TEAM_STEPS.has(event) ? [{ kind: 'ESCALATION' as const, ticketId, escalationId, event, ...exact, teamId }] : []),
+    ...(TEAM_STEPS.has(event) || byAgent ? [{ kind: 'ESCALATION' as const, ticketId, escalationId, event, ...exact, teamId }] : []),
   ]);
 }
 

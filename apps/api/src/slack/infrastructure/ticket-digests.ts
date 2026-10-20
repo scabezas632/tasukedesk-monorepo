@@ -61,6 +61,7 @@ function stepTextOf(escalation: EscalationSnapshot, step: EscalationStep, exact:
     case 'RETURNED':
       return escalation.closure?.kind === step ? text(escalation.closure.text) : undefined;
     case 'TAKEN':
+    case 'ASSIGNED':
     case 'RELEASED':
       return undefined;
   }

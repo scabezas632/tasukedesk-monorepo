@@ -7,8 +7,8 @@ import type { SlackChannelBindings } from './ports/slack-channels.js';
 import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
-const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
-/** ADR-0070 §2: the steps with a text; `TAKEN` and `RELEASED` have none. */
+const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
+/** ADR-0070 §2: the steps with a text; `TAKEN`, `ASSIGNED` and `RELEASED` have none. */
 const STEPS_WITH_TEXT: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED']);
 /** ADR-0070 §2: the steps also told in the ticket's thread of the team's channel, only while the organization shows message content. */
 const TEAM_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'REDIRECTED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED']);
@@ -48,6 +48,8 @@ export type SlackThreadUpdate =
       readonly requestId?: string | undefined;
       readonly leg?: number | undefined;
       readonly teamId?: string | undefined;
+      /** ADR-0071 §9: a `RELEASED` step a person did (absent for the system's, and on updates queued before it). */
+      readonly releasedByAgent?: true | undefined;
     }
   /** ADR-0056 §3: a note of an escalation of the ticket, in its thread of the product channel (`teamId` null) or of the team channel. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null };
@@ -166,7 +168,10 @@ export class PostSlackThreadUpdate {
    * help desk's.
    */
   private async teamStep(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }> & { readonly teamId: string }, ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
-    if (!TEAM_STEPS.has(update.event) || ticket.productId === null) return DONE;
+    if (ticket.productId === null) return DONE;
+    // ADR-0071 §9: a release by a person is told to the team that must take it, whatever the setting: the step carries no text a person wrote.
+    if (update.event === 'RELEASED' && update.releasedByAgent === true) return this.teamRelease(update.teamId, ticket, claimant);
+    if (!TEAM_STEPS.has(update.event)) return DONE;
     if (!(await this.deps.content.isOn())) return DONE;
     const binding = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TEAM', teamId: update.teamId }));
     if (binding === undefined) return DONE;
@@ -178,6 +183,18 @@ export class PostSlackThreadUpdate {
     if (!opened.ok) return opened.outcome;
     const view: ThreadReplyView = { kind: 'ESCALATION', event: update.event, thread: 'TEAM', ...(content === undefined ? {} : { content }) };
     return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
+  }
+
+  /** ADR-0071 §9: the warning of a release by a person in the ticket's thread of the team's channel (opened when missing); never in a shared channel. */
+  private async teamRelease(teamId: string, ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
+    const binding = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TEAM', teamId }));
+    if (binding === undefined) return DONE;
+    const audience = await this.audienceOf(binding);
+    if (audience === undefined) return RETRY;
+    if (audience === 'EXTERNAL') return DONE;
+    const opened = await this.openThread(ticket, binding, claimant);
+    if (!opened.ok) return opened.outcome;
+    return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply({ kind: 'ESCALATION', event: 'RELEASED', thread: 'TEAM', releasedByAgent: true }), claimant);
   }
 
   /**
@@ -312,7 +329,8 @@ export class PostSlackThreadUpdate {
   private async escalationStep(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<ThreadReplyView> {
     const content = await this.stepContent(update, ticket);
     const actions = OPEN_STEPS.has(update.event) ? { actions: { ticketId: ticket.id, escalationId: update.escalationId, answer: update.event === 'INFORMATION_REQUESTED' } } : {};
-    return { kind: 'ESCALATION', event: update.event, ...actions, ...(content === undefined ? {} : { content }) };
+    const released = update.event === 'RELEASED' && update.releasedByAgent === true ? { releasedByAgent: true as const } : {};
+    return { kind: 'ESCALATION', event: update.event, ...actions, ...(content === undefined ? {} : { content }), ...released };
   }
 
   /**

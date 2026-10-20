@@ -16,6 +16,7 @@ export const TICKET_THREAD_EVENT_TYPES: readonly string[] = [
   'ticketing.reply-delivered',
   'escalations.escalation-opened',
   'escalations.escalation-taken',
+  'escalations.escalation-assigned',
   'escalations.information-requested',
   'escalations.information-provided',
   'escalations.escalation-redirected',

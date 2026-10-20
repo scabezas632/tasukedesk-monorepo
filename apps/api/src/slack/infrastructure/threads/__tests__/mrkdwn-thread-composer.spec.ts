@@ -123,7 +123,7 @@ describe('the mrkdwn of the threads', () => {
 
   it('tells each step of an escalation in a line, in both languages, with nothing a person wrote', () => {
     const en = new MrkdwnThreadComposer('en', 'https://desk.example.com');
-    const events = ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
+    const events = ['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'RELEASED'] as const;
     const lines = events.map((event) => es.reply({ kind: 'ESCALATION', event }));
     expect(lines[0]).toBe(':arrow_heading_up: Ticket derivado a un equipo especialista');
     expect(en.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Escalation resolved: the help desk has something to tell the customer');
@@ -131,6 +131,16 @@ describe('the mrkdwn of the threads', () => {
     expect(en.reply({ kind: 'ESCALATION', event: 'RELEASED' })).toBe(':arrows_counterclockwise: The escalation went back, untaken, to the specialist team queue');
     expect(new Set(lines).size).toBe(events.length);
     for (const event of events) expect(en.reply({ kind: 'ESCALATION', event })).not.toBe('');
+  });
+
+  // ADR-0071 §5, §9: an assignment and a release by a person are told as facts, without names.
+  it('tells an assignment and a release by a person, in both languages, without names', () => {
+    const en = new MrkdwnThreadComposer('en', undefined);
+    expect(es.reply({ kind: 'ESCALATION', event: 'ASSIGNED' })).toBe(':bust_in_silhouette: La derivación se asignó a un miembro del equipo especialista');
+    expect(en.reply({ kind: 'ESCALATION', event: 'ASSIGNED' })).toBe(':bust_in_silhouette: The escalation was assigned to a member of the specialist team');
+    expect(es.reply({ kind: 'ESCALATION', event: 'RELEASED', releasedByAgent: true })).toBe(':warning: Se soltó la derivación y espera que alguien del equipo la tome');
+    expect(en.reply({ kind: 'ESCALATION', event: 'RELEASED', releasedByAgent: true })).toBe(':warning: The escalation was released and waits for someone on the team to take it');
+    expect(es.reply({ kind: 'ESCALATION', event: 'RELEASED', releasedByAgent: true, thread: 'TEAM' })).toBe(':warning: Se soltó la derivación y espera que alguien del equipo la tome');
   });
 
   // ADR-0070 §2, §3: with the organization's integration content on, a step shows its text, escaped and quoted, under its line.

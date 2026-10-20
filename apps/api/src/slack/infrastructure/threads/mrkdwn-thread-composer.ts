@@ -33,6 +33,7 @@ const COPY = {
     stepReason: '*Motivo*',
     stepSummary: '*Resumen*',
     stepRedirectReason: '*Motivo de la redirección*',
+    releasedByAgent: ':warning: Se soltó la derivación y espera que alguien del equipo la tome',
     escalationToTeam: { OPENED: ':arrow_heading_up: Derivación recibida por este equipo', REDIRECTED: ':twisted_rightwards_arrows: Derivación redirigida a este equipo' },
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Tomar',
@@ -49,6 +50,7 @@ const COPY = {
     escalation: {
       OPENED: ':arrow_heading_up: Ticket derivado a un equipo especialista',
       TAKEN: ':raising_hand: El equipo especialista tomó la derivación',
+      ASSIGNED: ':bust_in_silhouette: La derivación se asignó a un miembro del equipo especialista',
       INFORMATION_REQUESTED: ':question: El equipo especialista pidió información a la mesa de ayuda',
       INFORMATION_PROVIDED: ':speech_balloon: La mesa de ayuda respondió a la derivación',
       REDIRECTED: ':twisted_rightwards_arrows: Derivación redirigida a otro equipo',
@@ -83,6 +85,7 @@ const COPY = {
     stepReason: '*Reason*',
     stepSummary: '*Summary*',
     stepRedirectReason: '*Reason for the redirection*',
+    releasedByAgent: ':warning: The escalation was released and waits for someone on the team to take it',
     escalationToTeam: { OPENED: ':arrow_heading_up: Escalation received by this team', REDIRECTED: ':twisted_rightwards_arrows: Escalation redirected to this team' },
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Take',
@@ -99,6 +102,7 @@ const COPY = {
     escalation: {
       OPENED: ':arrow_heading_up: Ticket escalated to a specialist team',
       TAKEN: ':raising_hand: The specialist team took the escalation',
+      ASSIGNED: ':bust_in_silhouette: The escalation was assigned to a member of the specialist team',
       INFORMATION_REQUESTED: ':question: The specialist team asked the help desk for information',
       INFORMATION_PROVIDED: ':speech_balloon: The help desk answered the escalation',
       REDIRECTED: ':twisted_rightwards_arrows: Escalation redirected to another team',
@@ -234,7 +238,13 @@ export class MrkdwnThreadComposer implements ThreadComposer {
         return this.mirrored(view);
       case 'ESCALATION': {
         // ADR-0070 §2: in the team's thread, an opening and a redirection are told as reaching this team.
-        const heading = view.thread === 'TEAM' && (view.event === 'OPENED' || view.event === 'REDIRECTED') ? copy.escalationToTeam[view.event] : copy.escalation[view.event];
+        // ADR-0071 §9: a release by a person is a warning, in both threads.
+        const heading =
+          view.event === 'RELEASED' && view.releasedByAgent === true
+            ? copy.releasedByAgent
+            : view.thread === 'TEAM' && (view.event === 'OPENED' || view.event === 'REDIRECTED')
+              ? copy.escalationToTeam[view.event]
+              : copy.escalation[view.event];
         return view.content === undefined ? heading : this.step(heading, view.content, view.actions !== undefined);
       }
       case 'ESCALATION_NOTE':

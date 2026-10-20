@@ -555,15 +555,30 @@ describe('posting a ticket update to its Slack thread', () => {
   // ADR-0056 §4: the steps that leave the escalation open carry the help desk's buttons, so it never needs the team channels.
   it('gives the steps that leave an escalation open the help desk buttons, «Responder» only to a request for information', async () => {
     await run({ kind: 'OPENED', ticketId: TICKET });
-    for (const event of ['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED', 'RESOLVED', 'RETURNED'] as const) await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event });
+    for (const event of ['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED', 'RESOLVED', 'RETURNED'] as const) await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event });
 
     const replies = poster.posts.filter((posted) => posted.threadTs !== undefined);
     expect(replies.map((posted) => posted.blocks)).toEqual([
-      ...['OPENED', 'TAKEN'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]),
+      ...['OPENED', 'TAKEN', 'ASSIGNED'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]), // ADR-0071 §5: assigned, still open
       [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: true } }],
       ...['INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED'].map(() => [{ actions: { ticketId: TICKET, escalationId: ESCALATION, answer: false } }]), // ADR-0065: released, still open
       undefined,
       undefined,
+    ]);
+  });
+
+  // ADR-0071 §5, §9: an assignment is a fact without names; a release by a person is a warning that the team must take it, with the help desk buttons.
+  it('tells an assignment and a release by a person as facts, with no text whatever the content setting', async () => {
+    content.on = true;
+    await run({ kind: 'OPENED', ticketId: TICKET });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'ASSIGNED' });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'RELEASED', releasedByAgent: true });
+    await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'RELEASED' });
+    const actions = { ticketId: TICKET, escalationId: ESCALATION, answer: false };
+    expect(composer.replies).toEqual([
+      { kind: 'ESCALATION', event: 'ASSIGNED', actions },
+      { kind: 'ESCALATION', event: 'RELEASED', actions, releasedByAgent: true },
+      { kind: 'ESCALATION', event: 'RELEASED', actions },
     ]);
   });
 
@@ -770,6 +785,30 @@ describe('posting a ticket update to its Slack thread', () => {
         await run(step('RESOLVED'));
 
         expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'INFORMATION_PROVIDED', thread: 'TEAM' }]);
+      });
+
+      // ADR-0071 §9: the team that must take it again reads it in its own thread, the setting on or off: the step has no text a person wrote.
+      it.each([false, true])('tells a release by a person in the team thread, with the content setting %s, without buttons', async (on) => {
+        content.on = on;
+        await run({ ...step('RELEASED'), releasedByAgent: true });
+
+        expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'RELEASED', thread: 'TEAM', releasedByAgent: true }]);
+        expect(teamReplies().map((posted) => posted.blocks)).toEqual([undefined]);
+      });
+
+      it('gives a release by a person nothing in a team channel shared with another organization (golden rule 2)', async () => {
+        await bindings.put(binding(`TEAM:${TEAM}`, 'G0SHARED', true));
+        await run({ ...step('RELEASED'), releasedByAgent: true });
+
+        expect(poster.posts).toEqual([]);
+      });
+
+      it('tells the team thread nothing of an assignment, and nothing of the system\'s release', async () => {
+        content.on = true;
+        await run(step('ASSIGNED'));
+        await run(step('RELEASED'));
+
+        expect(poster.posts).toEqual([]);
       });
 
       it('gives a team channel shared with another organization nothing (golden rule 2)', async () => {
