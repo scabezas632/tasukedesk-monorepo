@@ -47,6 +47,7 @@ import type {
   ConfigureCustomerIdentityRequest,
   ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
+  ConfigureIntegrationContentRequest,
   ConfigureReplySettingsRequest,
   ConnectSlackAppRequest,
   Contact,
@@ -86,6 +87,7 @@ import type {
   IdentityProviderList,
   InstallationSetup,
   InstallationStatus,
+  IntegrationContent,
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
   LinkContactCompanyRequest,
@@ -1875,6 +1877,62 @@ return tasukeFetch<GmailClientConfigured>(getInstallationSettingsConfigureGmailU
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureGmailClientRequest)
+  }
+);}
+
+
+
+export const getInstallationSettingsIntegrationContentUrl = () => {
+
+
+
+
+  return `/v1/installation/integration-content`
+}
+
+export const installationSettingsIntegrationContent = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<IntegrationContent> => {
+
+  return tasukeFetch<IntegrationContent>(getInstallationSettingsIntegrationContentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsConfigureIntegrationContentUrl = () => {
+
+
+
+
+  return `/v1/installation/integration-content`
+}
+
+export const installationSettingsConfigureIntegrationContent = async (configureIntegrationContentRequest: ConfigureIntegrationContentRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<IntegrationContent> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<IntegrationContent>(getInstallationSettingsConfigureIntegrationContentUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureIntegrationContentRequest)
   }
 );}
 
