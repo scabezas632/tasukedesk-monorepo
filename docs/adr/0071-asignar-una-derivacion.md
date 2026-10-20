@@ -53,10 +53,19 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   (ADR-0055 §1 y §6).
 
 ### 2. Asignar y reasignar: `AssignEscalation` *(propuesto)*
-- **Quién:** cualquier miembro activo del equipo del tramo actual, la misma regla que tomar (ADR-0055 §1), en la política
-  `EscalationPolicy.canAssign` *(propuesto)*. No hace falta ser quien la tiene ni ser `SUPERVISOR`. La mesa de ayuda y un
-  `SUPERVISOR` del producto que no es miembro del equipo no asignan ni sueltan (pregunta abierta 2).
-- **A quién:** cualquier miembro activo del equipo del tramo actual (punto 1), quien actúa incluido.
+- **Quién** (decisión del 2026-10-20), en la política `EscalationPolicy.canAssign` *(propuesto)*:
+  - cualquier miembro activo del equipo del tramo actual, la misma regla que tomar (ADR-0055 §1). No hace falta ser quien la
+    tiene ni ser `SUPERVISOR`;
+  - un **`SUPERVISOR` del producto**, aunque no sea miembro del equipo destino. Es la misma regla con que la política ya deja
+    resolver y leer la cola a un supervisor (`supervises`, `escalation.policy.ts`): un agente con rol `SUPERVISOR` **o
+    superior** en el producto de la derivación ([ADR-0017](0017-roles-y-permisos.md); `hasAtLeast`, `actor-ref.ts`). Así que
+    un `PRODUCT_ADMIN` del producto también puede. Las marcas `TENANT_ADMIN` y `PLATFORM_ADMIN` no suman un rol de producto
+    (ADR-0017, ADR-0030): sin un rol `SUPERVISOR` o superior en el producto, no asignan;
+  - **la mesa de ayuda dueña del ticket no asigna ni suelta**: un miembro suyo sin rol de supervisor recibe 403. Quien es
+    a la vez de la mesa de ayuda y `SUPERVISOR` del producto puede, por su rol.
+- Asigne quien asigne, el asignado es siempre un miembro activo del equipo del tramo actual (punto 1): un supervisor que no
+  es miembro no puede asignársela a sí mismo.
+- **A quién:** cualquier miembro activo del equipo del tramo actual (punto 1), quien actúa incluido si es miembro.
 - **Desde qué estados:**
 
 | Estado | Con quién la tiene | Resultado |
@@ -104,10 +113,10 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
 ### 5. Avisos
 - **Campana:** el asignado recibe un aviso personal, `ESCALATION_ASSIGNED` *(propuesto)*, con tipo, ticket (id y número) y
   producto, sin texto ni datos del cliente, como todo aviso (ADR-0056 §2, regla de oro 7). Quien actúa no recibe aviso de su
-  propio acto: asignarse a uno mismo no avisa.
+  propio acto: asignarse a uno mismo no avisa; si asigna un supervisor, el asignado sí recibe el aviso.
 - **Campana, a quien la tenía** (decisión del 2026-10-20): en una reasignación, quien la tenía recibe un aviso personal,
-  `ESCALATION_UNASSIGNED` *(propuesto)*, «Ya no tienes esta derivación», **solo si la reasignó otra persona**. Si quien la
-  tenía la reasigna, no recibe nada. Lleva lo mismo que todo aviso: tipo, ticket (id y número) y producto, sin texto, sin
+  `ESCALATION_UNASSIGNED` *(propuesto)*, «Ya no tienes esta derivación», **solo si la reasignó otra persona**, un
+  miembro del equipo o un supervisor del producto. Si quien la tenía la reasigna, no recibe nada. Lleva lo mismo que todo aviso: tipo, ticket (id y número) y producto, sin texto, sin
   nombres ni datos del cliente; quién la tiene ahora lo muestra el panel al abrir la derivación. Sale de `previousAgentId`
   del evento (punto 4); una asignación desde `PENDING` o de una liberada no tiene a quién avisar.
 - **Slack:** un paso nuevo del hilo del ticket, `ASSIGNED` *(propuesto)*, en el canal del producto, como los demás pasos de
@@ -133,7 +142,8 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
 
 ### 8. Superficies *(propuesto)*
 - **API:** `PUT /v1/escalations/:id/assignee` con `{ agentId }`, que responde la derivación. Errores: 404 para quien no ve la
-  derivación (como el detalle), 403 `ESCALATION_ACTION_NOT_ALLOWED` para quien la ve pero no es del equipo destino, 422
+  derivación (como el detalle), 403 `ESCALATION_ACTION_NOT_ALLOWED` para quien la ve pero no es del equipo destino ni `SUPERVISOR`
+  del producto (la mesa de ayuda dueña), 422
   `ASSIGNEE_NOT_IN_TEAM`, y 409 `INVALID_ESCALATION_TRANSITION` en una cerrada. `POST /v1/escalations/:id/take` no cambia.
 - **SDK:** el método sale del OpenAPI regenerado (`pnpm turbo run generate`).
 - **Panel:** en la derivación (`apps/admin/app/pages/escalations/[id].vue`), junto a «Tomar», una acción **«Asignar»** con
@@ -149,8 +159,9 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   - `AWAITING_INFORMATION` con alguien → sigue en `AWAITING_INFORMATION`, sin nadie: la pregunta abierta sigue esperando a
     la mesa de ayuda y, al responderse, pasa a `PENDING` (ADR-0065 §2). Mientras tanto se puede asignar (punto 2);
   - `PENDING`, una sin nadie o una cerrada: se rechaza (409 `INVALID_ESCALATION_TRANSITION`).
-- **Quién:** cualquier miembro activo del equipo del tramo actual, no solo quien la tiene. Como cualquier miembro puede
-  reasignarla, incluso a sí mismo (punto 2), limitar el soltar a quien la tiene no protegería nada. Lo decide la política,
+- **Quién:** los mismos que asignan (punto 2): cualquier miembro activo del equipo del tramo actual, no solo quien la
+  tiene, y un `SUPERVISOR` o superior del producto aunque no sea miembro; nunca la mesa de ayuda dueña por serlo. Como
+  ellos pueden reasignarla, limitar el soltar a quien la tiene no protegería nada. Lo decide la política,
   `EscalationPolicy.canRelease` *(propuesto)*, igual que `canAssign`.
 - **Relojes** *(propuesto)*: el reloj de tomar **no se reinicia** y queda cumplido, como en la liberación de ADR-0065 §2 y
   en la reasignación (punto 3): mide cuánto tardó el equipo en hacerse cargo la primera vez. El de resolver sigue corriendo,
@@ -164,7 +175,8 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   del historial del ticket (`ticket-activity.ts`) gana `releasedBy`: «X soltó la derivación que tenía Y» en lugar de «el
   sistema la liberó».
 - **Campana:** un aviso nuevo, `ESCALATION_RELEASED` *(propuesto)*, a los miembros activos del equipo del tramo actual, la
-  misma audiencia que `ESCALATION_OPENED` (una derivación nueva para mi equipo), salvo quien la soltó. Con tipo, ticket (id y
+  misma audiencia que `ESCALATION_OPENED` (una derivación nueva para mi equipo), salvo quien la soltó. Si la soltó un supervisor que no es miembro del equipo,
+  avisa a todos los miembros, quien la tenía incluido. Con tipo, ticket (id y
   número) y producto, sin texto (ADR-0056 §2, regla de oro 7). La liberación del sistema sigue sin avisar al equipo
   (ADR-0065 §2).
 - **Slack:** el paso `RELEASED` toma, cuando lo soltó una persona, un texto de advertencia: «:warning: Se soltó la
@@ -179,7 +191,7 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
 - **API:** `POST /v1/escalations/:id/release` *(propuesto)*, sin cuerpo, como `/take`; responde la derivación. Mismos 404,
   403 `ESCALATION_ACTION_NOT_ALLOWED` y 409 que asignar (punto 8). Slack no suelta (punto 6).
 - **Panel** *(propuesto)*: en la derivación, una acción **«Soltar»**, con confirmación, visible para los miembros del equipo
-  destino mientras alguien la tiene. Textos por i18n.
+  destino y los `SUPERVISOR` o más del producto mientras alguien la tiene. Textos por i18n.
 - **Dominio:** `Escalation.release` acepta, además del sistema, a un agente; quién puede es del caso de uso, como hoy.
 - **Razón:** quien no puede seguir con una derivación la devuelve a su equipo sin elegir a otro y sin sacarla del equipo; el
   equipo se entera en la campana y en su canal, porque una derivación soltada vuelve a necesitar que alguien la tome.
@@ -204,6 +216,8 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   `AssignEscalation`, «Soltar derivación» → `ReleaseEscalation`), [04](../04-casos-de-uso.md) (tabla de casos de uso) y [06](../06-integraciones.md) (pasos del hilo).
 
 ## Alternativas consideradas
+- **Que la mesa de ayuda asigne o suelte:** descartado por la decisión del 2026-10-20; la mesa de ayuda deriva al
+  equipo, y repartir dentro del equipo es del equipo y de sus supervisores.
 - **Solo `SUPERVISOR` asigna:** más control, pero el equipo depende de una persona para repartir; tomar ya es de cualquier
   miembro.
 - **Solo quien la tiene la pasa a otro:** si quien la tiene no está, nadie puede moverla (el caso que ADR-0065 resuelve solo
@@ -221,6 +235,5 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   equipo.
 
 ## Preguntas abiertas
-1. **Asignar desde fuera del equipo.** ¿Pueden asignar (y soltar) también la mesa de ayuda dueña del ticket o un `SUPERVISOR` del
-   producto que no es miembro del equipo destino (este último ya ve la cola, `canReadQueue`)? Este ADR dice que no: solo
-   los miembros del equipo destino.
+No quedan preguntas abiertas: el dueño del producto decidió todas el 2026-10-20 (reasignar, soltar, el aviso a quien la
+tenía y quién asigna desde fuera del equipo).
