@@ -226,7 +226,7 @@ describe('the page of a contact', () => {
     listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
-    const table = wrapper.get('table.inbox');
+    const table = wrapper.get('.inbox table');
     expect(table.attributes('aria-label')).toBe(es.contacts.history.title);
     expect(table.find('[data-part="contact"]').exists()).toBe(false);
     expect(table.findAll('thead th').map((th) => th.text())).not.toContain(es.inbox.table.client);

@@ -69,8 +69,16 @@ const { t, locale } = useI18n();
   display: grid;
   margin: 0;
   padding: 0;
+  overflow: clip;
   list-style: none;
-  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised); /* one raised sheet; its rows stay flat */
+}
+
+.triage__row:last-child {
+  border-bottom: 0;
 }
 
 .triage__row {

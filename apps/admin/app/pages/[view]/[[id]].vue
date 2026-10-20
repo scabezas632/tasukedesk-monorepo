@@ -487,12 +487,17 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     grid-template-columns: minmax(0, 1fr) var(--detail-width);
   }
 
+  /* The open ticket is the highest layer of the page: a pane on its own shadow beside the list (DESIGN.md, the Three Heights Rule). */
   .workspace__detail {
     position: sticky;
-    top: 0;
-    height: 100vh;
+    top: var(--space-3);
+    height: calc(100vh - 2 * var(--space-3));
+    margin: var(--space-3) var(--space-3) var(--space-3) 0;
     overflow-y: auto;
-    border-inline-start: 1px solid var(--color-line);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line-tint);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-pane);
   }
 
   /* ADR-0068: «Ampliar». The ticket takes the whole workspace; the list stays loaded, hidden, for the previous and next ticket. */
@@ -504,8 +509,15 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     display: none;
   }
 
+  /* Widened, the ticket is the work area itself: no pane, its side column is raised instead (TicketDetail). */
   .workspace--full .workspace__detail {
-    border-inline-start: none;
+    top: 0;
+    height: 100vh;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 

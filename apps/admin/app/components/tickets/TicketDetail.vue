@@ -694,11 +694,15 @@ const onTouchEnd = (event: TouchEvent): void => {
   grid-column: 2;
   display: block;
   position: sticky;
-  top: 0;
+  top: var(--space-3);
   align-self: start;
-  max-height: 100vh;
+  max-height: calc(100vh - 2 * var(--space-3));
+  margin: var(--space-3);
   overflow-y: auto;
-  border-inline-start: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised); /* widened, the side column is a raised surface on the canvas, not a pane */
 }
 
 .detail--wide .detail__body {

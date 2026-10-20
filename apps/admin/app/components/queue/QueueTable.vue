@@ -1,15 +1,26 @@
 <script setup lang="ts">
+import { computed, useAttrs } from 'vue';
 /**
  * The base of a queue table (the inbox, a team's escalations): a white table on the canvas, one dense line per row (`QueueRow`), the priority tape first. Explicit roles keep the table a table when the phone layout
  * restyles its cells. Whoever shows it gives the header cells (`head` slot, the tape one with the class `col-tape`) and the rows, and names the columns that give way by the width of the nearest `queue` container
  * and where each cell goes on a phone (`grid-template-areas` of `.row`; the tape and the summary are `tape` and `summary`).
  */
 defineProps<{ label: string }>();
+// The sheet takes the class of whoever shows the table (their scoped styles hang from it); every other attribute (a `data-part`, a test id) names the table itself.
+defineOptions({ inheritAttrs: false });
+const attrs = useAttrs();
+const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) => name !== 'class')));
 </script>
 
 <template>
-  <table
-    class="queue-table"
+  <!-- The list is one raised sheet on the canvas; its rows stay flat inside it (DESIGN.md, the Flat Row Rule). -->
+  <div
+    class="queue-sheet"
+    :class="attrs.class"
+  >
+    <table
+      v-bind="tableAttrs"
+      class="queue-table"
     role="table"
     :aria-label="label"
   >
@@ -25,15 +36,28 @@ defineProps<{ label: string }>();
       <slot />
     </tbody>
   </table>
+  </div>
 </template>
 
 <style scoped>
+.queue-sheet {
+  margin-inline: var(--space-4);
+  overflow: clip; /* the head and the last row keep inside the rounded corners; not a scroll container, so nothing sticky changes */
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
 .queue-table {
   width: 100%;
   table-layout: fixed; /* the subject is the column that gives way, with an ellipsis */
   border-collapse: collapse;
   background: var(--color-surface);
-  border-block: 1px solid var(--color-line); /* the list is its own block on the canvas: a line above its head and under its last row */
+}
+
+.queue-table tbody :deep(tr:last-child > td) {
+  border-bottom: 0; /* the sheet's own edge closes the list */
 }
 
 .queue-table__head :deep(.col-tape) {
@@ -54,6 +78,10 @@ defineProps<{ label: string }>();
 
 /* Phone: each row is a block of lines, laid out by the grid areas of whoever shows the table. The head is for assistive technology only. */
 @media (max-width: 47.99rem) {
+  .queue-sheet {
+    margin-inline: var(--space-2);
+  }
+
   .queue-table,
   .queue-table tbody {
     display: block;

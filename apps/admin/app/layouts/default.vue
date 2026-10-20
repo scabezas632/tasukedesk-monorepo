@@ -141,6 +141,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
   min-height: 100vh;
+  background: var(--color-rail); /* the rail is the back layer: it shows in the corner where the work area tucks under it */
 }
 
 /* The rail is a stacking context of its own (sticky), painted before the main column: it is lifted above the page (the layer of the shell's chrome, the top bar's on a phone),
@@ -180,10 +181,11 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   background: var(--color-rail-divider);
 }
 
-/* Every screen of the panel lies on the plain canvas; its sections, tables and cards are white surfaces on it. */
+/* Every screen of the panel lies on the plain canvas, tucked under the rail with a large rounded corner; its sections, tables and cards are white raised surfaces on it (DESIGN.md, the Plain Canvas Rule). */
 .shell__main {
   min-width: 0;
   background: var(--color-ground);
+  border-start-start-radius: var(--radius-work);
   outline: none;
 }
 
@@ -211,6 +213,12 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+    background: var(--color-ground);
+  }
+
+  /* Under the phone's top bar the canvas is square: the bar is a bar, not a rail to tuck under. */
+  .shell__main {
+    border-start-start-radius: 0;
   }
 
   .topbar {

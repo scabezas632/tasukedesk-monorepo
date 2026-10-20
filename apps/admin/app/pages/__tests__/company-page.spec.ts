@@ -192,7 +192,7 @@ describe('the page of a company', () => {
     listOutcome = [() => ({ items: [item('tk1', 'UNO-1'), { ...item('tk2', 'DOS-1'), productId: 'p2', statusId: 's-dos', statusCategory: 'OPEN', assigneeId: 'a9' }], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
-    const table = wrapper.get('table.inbox');
+    const table = wrapper.get('.inbox table');
     expect(table.attributes('aria-label')).toBe(es.companies.history.title);
     const rows = table.findAll('tbody tr');
     expect(rows[0]?.get('.row__seal [data-part="status"]').text()).toBe('Nuevo');
