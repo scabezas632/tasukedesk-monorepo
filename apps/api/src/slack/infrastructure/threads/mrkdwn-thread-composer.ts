@@ -1,5 +1,5 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
+import type { EscalationStepContent, SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
 import { actionValueOf, SlackAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 
@@ -28,6 +28,8 @@ const COPY = {
     replySentExternal: ':outbox_tray: Se respondió al cliente (léelo en Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'adjunto' : 'adjuntos'} en Tasuke Desk_`,
     cut: '_(continúa en Tasuke Desk)_',
+    stepReason: '*Motivo*',
+    stepSummary: '*Resumen*',
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Tomar',
       [SlackAction.ESCALATE]: 'Derivar',
@@ -72,6 +74,8 @@ const COPY = {
     replySentExternal: ':outbox_tray: The customer was answered (read it in Tasuke Desk)',
     attachments: (count: number) => `_${count} ${count === 1 ? 'attachment' : 'attachments'} in Tasuke Desk_`,
     cut: '_(continues in Tasuke Desk)_',
+    stepReason: '*Reason*',
+    stepSummary: '*Summary*',
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Take',
       [SlackAction.ESCALATE]: 'Escalate',
@@ -126,6 +130,20 @@ const escapedCut = (text: string, max: number): string => {
 };
 
 const quote = (text: string): string => text.split('\n').map((line) => `> ${line}`).join('\n');
+
+/**
+ * `text` escaped and quoted in at most `max` UTF-16 units, cut between characters: never inside an escape or a surrogate pair (a line break costs its new
+ * quote mark). `cut` says whether something was left out.
+ */
+const quotedCut = (text: string, max: number): { readonly quoted: string; readonly cut: boolean } => {
+  let quoted = '> ';
+  for (const character of text) {
+    const next = character === '\n' ? '\n> ' : escapeMrkdwn(character);
+    if (quoted.length + next.length > max) return { quoted, cut: true };
+    quoted += next;
+  }
+  return { quoted, cut: false };
+};
 
 /**
  * Writes the threads in Slack mrkdwn, in the installation's language (`SLACK_LOCALE`), with a link to the ticket in the panel when `PUBLIC_URL` is known.
@@ -204,7 +222,7 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       case 'REPLY_SENT':
         return this.mirrored(view);
       case 'ESCALATION':
-        return copy.escalation[view.event];
+        return view.content === undefined ? copy.escalation[view.event] : this.step(copy.escalation[view.event], view.content, view.actions !== undefined);
       case 'ESCALATION_NOTE':
         return this.quoted(copy.escalationNote(view.authorName === null ? null : escapeMrkdwn(view.authorName)), view.body, 0);
     }
@@ -226,6 +244,45 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     const lines = [heading, quote(escapeMrkdwn(cut ? characters.slice(0, MAX_MIRRORED_CHARACTERS).join('') : body))];
     if (cut) lines.push(copy.cut);
     if (attachments > 0) lines.push(copy.attachments(attachments));
+    return lines.join('\n');
+  }
+
+  /**
+   * ADR-0070 §2, §3: a step of an escalation with its text, quoted and escaped under the step's line (the reason and the summary under their labels). A text
+   * that is cut ends with the mark and the link to the ticket. A step with buttons goes in one section block: its whole text fits in
+   * `MAX_SECTION_CHARACTERS` (the budget is what the line, the labels, the mark and the link leave); a step without buttons cuts each text at
+   * `MAX_MIRRORED_CHARACTERS` characters, as a mirrored message.
+   */
+  private step(heading: string, content: EscalationStepContent, inSection: boolean): string {
+    const copy = this.copy;
+    const parts = content.text.kind === 'TEXT' ? [{ label: undefined, text: content.text.text }] : [{ label: copy.stepReason, text: content.text.reason }, { label: copy.stepSummary, text: content.text.summary }];
+    const link = this.linkTo(content.ticketId, false);
+    const mark = link === undefined ? copy.cut : `${copy.cut} ${link}`;
+    const lines = [heading];
+    let cut = false;
+    let left = MAX_SECTION_CHARACTERS - heading.length - (mark.length + 1);
+    for (const part of parts) {
+      if (cut) break;
+      if (!inSection) {
+        const characters = Array.from(part.text);
+        cut = characters.length > MAX_MIRRORED_CHARACTERS;
+        if (part.label !== undefined) lines.push(part.label);
+        lines.push(quote(escapeMrkdwn(cut ? characters.slice(0, MAX_MIRRORED_CHARACTERS).join('') : part.text)));
+        continue;
+      }
+      const labelCost = part.label === undefined ? 0 : part.label.length + 1;
+      const room = left - labelCost - 1;
+      if (room <= 2) {
+        cut = true;
+        break;
+      }
+      const quoted = quotedCut(part.text, room);
+      if (part.label !== undefined) lines.push(part.label);
+      lines.push(quoted.quoted);
+      left -= labelCost + 1 + quoted.quoted.length;
+      cut = quoted.cut;
+    }
+    if (cut) lines.push(mark);
     return lines.join('\n');
   }
 

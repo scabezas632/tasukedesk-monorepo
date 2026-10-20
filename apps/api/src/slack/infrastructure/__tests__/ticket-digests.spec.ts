@@ -96,6 +96,42 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     });
   });
 
+  describe('the text of an escalation step (ADR-0070 ยง2)', () => {
+    const anEscalation = (): Escalation =>
+      Escalation.open(
+        { productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target: { id: SPECIALISTS, productId: PRODUCT, level: 2 }, reason: `Pide ${SNAPSHOT_EMAIL}`, summary: 'Login fails' },
+        ctx,
+      ).unwrap();
+
+    it('reads the reason and the summary of the opening, with the e-mail replaced', async () => {
+      await run(async () => {
+        const escalation = anEscalation();
+        await escalations.save(escalation);
+        expect(await digests.escalationStepOf(escalation.id, 'OPENED')).toEqual({ ticketIds: [ticketId], text: { kind: 'REASON_AND_SUMMARY', reason: 'Pide [correo del cliente]', summary: 'Login fails' } });
+      });
+    });
+
+    it('reads the closing text of a resolution or a return, only for the way it closed', async () => {
+      await run(async () => {
+        const resolved = anEscalation();
+        resolved.take(ctx).unwrap();
+        resolved.resolve('Fixed in 4.2', ctx).unwrap();
+        await escalations.save(resolved);
+        expect(await digests.escalationStepOf(resolved.id, 'RESOLVED')).toEqual({ ticketIds: [ticketId], text: { kind: 'TEXT', text: 'Fixed in 4.2' } });
+        expect(await digests.escalationStepOf(resolved.id, 'RETURNED')).toBeUndefined();
+      });
+    });
+
+    it('has no text for a step without one, for the steps whose exact text is not named yet, nor for an escalation it does not have', async () => {
+      await run(async () => {
+        const escalation = anEscalation();
+        await escalations.save(escalation);
+        for (const step of ['TAKEN', 'RELEASED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED'] as const) expect(await digests.escalationStepOf(escalation.id, step)).toBeUndefined();
+        expect(await digests.escalationStepOf('00000000-0000-7000-8000-0000000000ee', 'OPENED')).toBeUndefined();
+      });
+    });
+  });
+
   it('writes the mark in the installation language', async () => {
     const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts }, 'en');
     await aMessage(`Mail me at ${SNAPSHOT_EMAIL}`);

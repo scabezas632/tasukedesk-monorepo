@@ -22,6 +22,8 @@ import { StoreTicketDigests } from './infrastructure/ticket-digests.js';
 import { CachedSlackChannelAudiences } from './infrastructure/web-api/slack-channel-audiences.js';
 import { WebApiSlackPoster } from './infrastructure/web-api/slack-poster.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
+import { IntegrationContentSwitch } from '../installation/application/integration-content.js';
+import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
@@ -144,7 +146,7 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
@@ -299,6 +301,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         config: ConfigType<typeof slackConfig>,
         clock: Clock,
         echoes: SlackNoteEchoes,
+        content: IntegrationContentSwitch,
       ) =>
         new PostSlackThreadUpdate({
           connected: connectedOf(app),
@@ -310,11 +313,12 @@ class SlackHandlerRegistration implements OnModuleInit {
           audiences: new CachedSlackChannelAudiences(channels, clock, () => app.current()?.workspace.teamId),
           composer: new MrkdwnThreadComposer(config.locale, config.panelUrl),
           echoes,
+          content,
           clock,
           logger: new NestAppLogger('SlackThreads'),
           postTimeoutMs: config.timeoutMs,
         }),
-      inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, SLACK_CHANNEL_DIRECTORY, slackConfig.KEY, CLOCK, SLACK_NOTE_ECHOES],
+      inject: [INSTALLATION_SLACK_APP, SLACK_TICKET_DIGESTS, SLACK_CHANNEL_BINDINGS, TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, SLACK_CHANNEL_DIRECTORY, slackConfig.KEY, CLOCK, SLACK_NOTE_ECHOES, IntegrationContentSwitch],
     },
     {
       provide: SLACK_THREAD_ORDER,

@@ -39,7 +39,7 @@ describe('the Slack thread of a ticket', () => {
     slack.reset();
     slack.addChannel({ id: 'C0SUPPORT', name: 'soporte-aaa' });
     slack.addChannel({ id: 'C0SHARED', name: 'acme-compartido', isExtShared: true });
-    await Promise.all(['slack_channel_bindings', 'slack_threads', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['slack_channel_bindings', 'slack_threads', 'scheduled_tasks', 'integration_settings'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.http.put('/v1/installation/slack').set(world.owner).send({ botToken: BOT, appToken: APP }).expect(200);
   });
 
@@ -92,6 +92,22 @@ describe('the Slack thread of a ticket', () => {
     const productReplies = slack.posts.filter((posted) => posted.channel === 'C0SUPPORT' && posted.threadTs !== undefined).map((reply) => reply.text);
     expect(productReplies).toEqual(expect.arrayContaining([':arrow_heading_up: Ticket derivado a un equipo especialista', ':raising_hand: El equipo especialista tomó la derivación']));
     expect(JSON.stringify(slack.posts)).not.toMatch(/Canary reason|Canary summary/);
+  });
+
+  // ADR-0070: once the organization turns the message content in integrations on, the opening of an escalation carries its reason and summary in the product
+  // thread, with the customer's e-mail replaced (§6).
+  it('shows the reason and the summary of an escalation once the organization turns the content on, never the customer\'s e-mail', async () => {
+    await chooseProductChannel('C0SUPPORT');
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
+    const ticketId = await openAsCustomer();
+    await deliver();
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: `Canary reason, wrote to ${SECRET_EMAIL}`, summary: 'Canary summary' }).expect(201);
+    await deliver();
+
+    const opened = slack.posts.find((posted) => posted.channel === 'C0SUPPORT' && posted.text.startsWith(':arrow_heading_up:'));
+    expect(opened?.text).toBe([':arrow_heading_up: Ticket derivado a un equipo especialista', '*Motivo*', '> Canary reason, wrote to [correo del cliente]', '*Resumen*', '> Canary summary'].join('\n'));
+    expect(JSON.stringify(slack.posts)).not.toContain(SECRET_EMAIL);
   });
 
   it('posts once per event: a redelivered outbox event schedules nothing more', async () => {

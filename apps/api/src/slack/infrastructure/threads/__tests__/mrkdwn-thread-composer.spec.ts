@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SlackAction } from '../../inbound/slack-actions.js';
-import { MAX_MIRRORED_CHARACTERS, MrkdwnThreadComposer } from '../mrkdwn-thread-composer.js';
+import { MAX_MIRRORED_CHARACTERS, MAX_SECTION_CHARACTERS, MrkdwnThreadComposer } from '../mrkdwn-thread-composer.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const internalParent = { audience: 'INTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN', subject: 'Cannot sign in', contactName: 'Jane Customer', companyName: 'Acme' } as const;
@@ -131,5 +131,47 @@ describe('the mrkdwn of the threads', () => {
     expect(en.reply({ kind: 'ESCALATION', event: 'RELEASED' })).toBe(':arrows_counterclockwise: The escalation went back, untaken, to the specialist team queue');
     expect(new Set(lines).size).toBe(events.length);
     for (const event of events) expect(en.reply({ kind: 'ESCALATION', event })).not.toBe('');
+  });
+
+  // ADR-0070 §2, §3: with the organization's integration content on, a step shows its text, escaped and quoted, under its line.
+  describe('the text of an escalation step (ADR-0070)', () => {
+    const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+    const actions = { ticketId: TICKET, escalationId: ESCALATION, answer: false };
+    const LINK = `<https://desk.example.com/inbox/${TICKET}|Abrir en Tasuke Desk>`;
+
+    it('quotes the reason and the summary of an opening under their labels, escaped so that nothing can mention or link', () => {
+      const text = es.reply({ kind: 'ESCALATION', event: 'OPENED', actions, content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: 'Ping <!channel> & @here', summary: 'Línea 1\nLínea 2' } } });
+
+      expect(text).toBe([':arrow_heading_up: Ticket derivado a un equipo especialista', '*Motivo*', '> Ping &lt;!channel&gt; &amp; @here', '*Resumen*', '> Línea 1', '> Línea 2'].join('\n'));
+    });
+
+    it('quotes the closing text of a step without buttons, in English too', () => {
+      expect(new MrkdwnThreadComposer('en', undefined).reply({ kind: 'ESCALATION', event: 'RETURNED', content: { ticketId: TICKET, text: { kind: 'TEXT', text: 'Not ours' } } })).toBe(
+        [':leftwards_arrow_with_hook: Escalation returned to the help desk', '> Not ours'].join('\n'),
+      );
+    });
+
+    it('cuts a long text of a step without buttons at the mirrored length, with the mark and the link to the ticket', () => {
+      const text = es.reply({ kind: 'ESCALATION', event: 'RESOLVED', content: { ticketId: TICKET, text: { kind: 'TEXT', text: 'x'.repeat(MAX_MIRRORED_CHARACTERS + 50) } } });
+
+      expect(text).toContain(`> ${'x'.repeat(MAX_MIRRORED_CHARACTERS)}\n`);
+      expect(text).not.toContain('x'.repeat(MAX_MIRRORED_CHARACTERS + 1));
+      expect(text.split('\n').at(-1)).toBe(`_(continúa en Tasuke Desk)_ ${LINK}`);
+    });
+
+    it('keeps a step with buttons within one section, never cutting inside an escape or an emoji, with the mark and the link', () => {
+      const view = { kind: 'ESCALATION', event: 'OPENED', actions, content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: '<&>'.repeat(400), summary: '😀\n'.repeat(3000) } } } as const;
+      const section = es.replyBlocks(view)?.[0] as { text: { text: string } };
+
+      expect(section.text.text.length).toBeLessThanOrEqual(MAX_SECTION_CHARACTERS);
+      expect(section.text.text).toBe(es.reply(view));
+      expect(section.text.text.split('\n').at(-1)).toBe(`_(continúa en Tasuke Desk)_ ${LINK}`);
+      expect(section.text.text).not.toMatch(/&(?:a|am|amp|l|g)?$/m);
+      expect(section.text.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    });
+
+    it('writes the step alone when the view carries no text, as before', () => {
+      expect(es.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Derivación resuelta: la mesa de ayuda tiene algo que contarle al cliente');
+    });
   });
 });

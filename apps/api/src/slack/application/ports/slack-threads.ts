@@ -36,11 +36,37 @@ export interface EscalationNoteDigest {
   readonly body: string;
 }
 
-/** Application port: the ticket and message facts a thread is written from. `undefined` for one the organization does not have. */
+/** The text of a step of an escalation (ADR-0070 §2): its opening's reason and summary, or the one text of the step. What people wrote: never logged. */
+export type EscalationStepText = { readonly kind: 'REASON_AND_SUMMARY'; readonly reason: string; readonly summary: string } | { readonly kind: 'TEXT'; readonly text: string };
+
+/** A step of an escalation with its text (ADR-0070 §2): the tickets of its escalation and what was written. Internal channels only, never logged. */
+export interface EscalationStepDigest {
+  readonly ticketIds: readonly string[];
+  readonly text: EscalationStepText;
+}
+
+/**
+ * Application port: the ticket and message facts a thread is written from. `undefined` for one the organization does not have. Every text a person wrote comes
+ * with the exact e-mail of the ticket's contact already replaced (ADR-0070 §6).
+ */
 export interface TicketDigests {
   ticketOf(ticketId: string): Promise<TicketDigest | undefined>;
   messageOf(messageId: string): Promise<MessageDigest | undefined>;
   escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined>;
+  /**
+   * ADR-0070 §2: the text of a step of an escalation, as it is now: the reason and summary of `OPENED`, the closing text of `RESOLVED` and of `RETURNED`.
+   * `undefined` for a step without text, one whose text is gone, and for now the steps whose exact text the update does not name yet (a request for
+   * information and its answer need its `requestId`; a redirection, which leg).
+   */
+  escalationStepOf(escalationId: string, step: EscalationStep): Promise<EscalationStepDigest | undefined>;
+}
+
+/**
+ * Application port (ADR-0070): whether the organization shows the content of messages in integrations. Read when each post is composed (§4), never when its
+ * event happened: a post waiting in the queue follows the value in force when it leaves.
+ */
+export interface IntegrationContent {
+  isOn(): Promise<boolean>;
 }
 
 /** Who reads a channel: the organization (`INTERNAL`) or also another organization (`EXTERNAL`, Slack Connect), which never sees internal content. */
@@ -92,6 +118,12 @@ export interface EscalationStepActions {
   readonly answer: boolean;
 }
 
+/** ADR-0070 §2: the text of a step as a thread shows it, with the ticket whose panel page continues a text that was cut. */
+export interface EscalationStepContent {
+  readonly ticketId: string;
+  readonly text: EscalationStepText;
+}
+
 export type ThreadReplyView =
   | { readonly kind: 'ASSIGNED'; readonly assigneeName: string | null }
   | { readonly kind: 'STATUS_CHANGED'; readonly to: StatusCategory }
@@ -99,8 +131,11 @@ export type ThreadReplyView =
   | { readonly kind: 'DISCARDED' }
   | { readonly kind: 'TRIAGED_AWAY'; readonly productName: string | null }
   | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly authorName?: string | null; readonly body?: string; readonly attachments?: number }
-  /** A step of an escalation of the ticket (SP-18), as a fact: never its reason, summary, question, answer or notes. Internal channels only. */
-  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep; readonly actions?: EscalationStepActions }
+  /**
+   * A step of an escalation of the ticket (SP-18), as a fact; with its text (`content`) only when the organization turned the message content in integrations
+   * on (ADR-0070), with the ticket the text's link leads to. Internal channels only.
+   */
+  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep; readonly actions?: EscalationStepActions; readonly content?: EscalationStepContent }
   /** A note of an escalation of the ticket (ADR-0056 §3), with its author and text. Internal channels only. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly authorName: string | null; readonly body: string };
 

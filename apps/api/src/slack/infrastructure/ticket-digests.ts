@@ -7,7 +7,8 @@ import type { MessageRepository } from '../../ticketing/domain/message.repositor
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TicketSnapshot } from '../../ticketing/domain/ticket.js';
-import type { EscalationNoteDigest, MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
+import type { EscalationNoteDigest, EscalationStep, EscalationStepDigest, EscalationStepText, MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
+import type { EscalationSnapshot } from '../../escalations/domain/escalation.js';
 import type { SlackLocale } from './slack.config.js';
 
 export interface TicketDigestSources {
@@ -35,6 +36,26 @@ function withoutAddresses(text: string, addresses: readonly string[], mark: stri
   // The longest first, so that an address inside another one never leaves a piece of the longer one behind.
   const pattern = new RegExp([...wanted].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'giu');
   return text.replace(pattern, () => mark);
+}
+
+/**
+ * ADR-0070 §2: the text of a step as the escalation keeps it now. A closing text only for the way it closed. A request for information, its answer and a
+ * redirection are not read: their update does not name the request or the leg yet, and the text shown must be that one, never «the last one».
+ */
+function stepTextOf(escalation: EscalationSnapshot, step: EscalationStep): EscalationStepText | undefined {
+  switch (step) {
+    case 'OPENED':
+      return { kind: 'REASON_AND_SUMMARY', reason: escalation.reason, summary: escalation.summary };
+    case 'RESOLVED':
+    case 'RETURNED':
+      return escalation.closure?.kind === step ? { kind: 'TEXT', text: escalation.closure.text } : undefined;
+    case 'TAKEN':
+    case 'RELEASED':
+    case 'INFORMATION_REQUESTED':
+    case 'INFORMATION_PROVIDED':
+    case 'REDIRECTED':
+      return undefined;
+  }
 }
 
 /**
@@ -83,6 +104,20 @@ export class StoreTicketDigests implements TicketDigests {
     const name = await this.sources.agents.displayNameOf(note.authorId);
     const body = withoutAddresses(note.body, await this.addressesOfTickets(escalation.ticketIds), this.mark);
     return { ticketIds: escalation.ticketIds, authorName: name.isSome() ? name.unwrap() : null, body };
+  }
+
+  async escalationStepOf(escalationId: string, step: EscalationStep): Promise<EscalationStepDigest | undefined> {
+    const found = await this.sources.escalations.findById(escalationId);
+    if (found.isNone()) return undefined;
+    const escalation = found.unwrap();
+    const text = stepTextOf(escalation.toSnapshot(), step);
+    if (text === undefined) return undefined;
+    const addresses = await this.addressesOfTickets(escalation.ticketIds);
+    const clean = (value: string): string => withoutAddresses(value, addresses, this.mark);
+    return {
+      ticketIds: escalation.ticketIds,
+      text: text.kind === 'TEXT' ? { kind: 'TEXT', text: clean(text.text) } : { kind: 'REASON_AND_SUMMARY', reason: clean(text.reason), summary: clean(text.summary) },
+    };
   }
 
   async messageOf(messageId: string): Promise<MessageDigest | undefined> {

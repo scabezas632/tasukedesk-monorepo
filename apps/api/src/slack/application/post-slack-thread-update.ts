@@ -4,10 +4,15 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf, slackChannelTargetOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, EscalationStep, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
 const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
+/**
+ * ADR-0070 §2: the steps whose text a thread can show today. `TAKEN` and `RELEASED` have none; a request for information, its answer and a redirection wait
+ * until their update names the exact request or leg (never «the last one»).
+ */
+const STEPS_WITH_TEXT: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'RESOLVED', 'RETURNED']);
 
 /** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
 const CLOCK_SKEW_MS = 5_000;
@@ -56,6 +61,8 @@ export interface PostSlackThreadUpdateDeps {
   readonly composer: ThreadComposer;
   /** The notes written from a Slack thread (SP-19): not mirrored back into the channel they came from. */
   readonly echoes: SlackNoteEchoes;
+  /** ADR-0070: whether the organization shows message content in integrations, read when each post is composed. */
+  readonly content: IntegrationContent;
   readonly clock: Clock;
   readonly logger: AppLogger;
   /** The Web API client's timeout: an unanswered post left at most this long before it was found unanswered. */
@@ -227,9 +234,7 @@ export class PostSlackThreadUpdate {
         // Golden rule 2: an escalation is internal. A shared channel learns of it only through the status of the ticket (internal review reads ON_HOLD).
         // ADR-0056 §4: a step that leaves it open carries the help desk's buttons (a note; an answer to a request for information).
         if (audience === 'EXTERNAL') return undefined;
-        return OPEN_STEPS.has(update.event)
-          ? { kind: 'ESCALATION', event: update.event, actions: { ticketId: ticket.id, escalationId: update.escalationId, answer: update.event === 'INFORMATION_REQUESTED' } }
-          : { kind: 'ESCALATION', event: update.event };
+        return this.escalationStep(update, ticket);
       case 'ASSIGNED':
         return audience === 'EXTERNAL' ? undefined : { kind: 'ASSIGNED', assigneeName: ticket.assigneeName };
       case 'STATUS_CHANGED':
@@ -252,6 +257,24 @@ export class PostSlackThreadUpdate {
         return { kind: update.kind, authorName: message.authorName, body: message.body, attachments: message.attachments };
       }
     }
+  }
+
+  /** An escalation step in an internal channel: the help desk's buttons while it stays open (ADR-0056 §4), and its text when the organization shows it. */
+  private async escalationStep(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<ThreadReplyView> {
+    const content = await this.stepContent(update, ticket);
+    const actions = OPEN_STEPS.has(update.event) ? { actions: { ticketId: ticket.id, escalationId: update.escalationId, answer: update.event === 'INFORMATION_REQUESTED' } } : {};
+    return { kind: 'ESCALATION', event: update.event, ...actions, ...(content === undefined ? {} : { content }) };
+  }
+
+  /**
+   * ADR-0070 §2: the text of the step, only while the organization shows message content in integrations (read now, §4), and only when the escalation is still
+   * the ticket's; otherwise the step is told as the fact alone.
+   */
+  private async stepContent(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<EscalationStepContent | undefined> {
+    if (!STEPS_WITH_TEXT.has(update.event) || !(await this.deps.content.isOn())) return undefined;
+    const step = await this.deps.tickets.escalationStepOf(update.escalationId, update.event);
+    if (step === undefined || !step.ticketIds.includes(ticket.id)) return undefined;
+    return { ticketId: ticket.id, text: step.text };
   }
 
   private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string, blocks?: readonly SlackBlock[]): Promise<ThreadOutcome> {
