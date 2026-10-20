@@ -56,6 +56,14 @@ describe('MongoTicketActivityStore', () => {
     expect(line?.fact).toEqual({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null });
   });
 
+  it('reads a release stored before ADR-0071 as released by nobody (the system)', async () => {
+    await model.deleteMany({});
+    await store.append([activityEntry(1, { fact: { type: 'ESCALATION_RELEASED', escalationId: activityTicket(9), teamId: activityTicket(8), agentId: activityTicket(7), releasedBy: null }, actor: { type: 'SYSTEM', id: null } })]);
+    await db.connection.collection(TICKET_ACTIVITY_COLLECTION).updateOne({ eventId: toBinary(activityEvent(1)) }, { $unset: { 'facts.releasedBy': '' } });
+    const [line] = await store.page({ ticketId: activityTicket(1), limit: 50, escalationIds: [activityTicket(9)] });
+    expect(line?.fact).toEqual({ type: 'ESCALATION_RELEASED', escalationId: activityTicket(9), teamId: activityTicket(8), agentId: activityTicket(7), releasedBy: null });
+  });
+
   describe('a write that fails', () => {
     const failingWith = (error: object) => {
       const lines = scoped(model);

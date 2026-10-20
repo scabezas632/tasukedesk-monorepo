@@ -47,6 +47,14 @@ describe('AuditProjectionHandler', () => {
     ]);
   });
 
+  // ADR-0071 §4: who assigned it (the actor), to whom and from whom, by id.
+  it('keeps who assigned an escalation, to whom and from whom', async () => {
+    const entries = new InMemoryAuditEntries();
+    const payload = { escalationId: '00000000-0000-7000-8000-0000000000e1', agentId: '00000000-0000-7000-8000-0000000000e2', previousAgentId: '00000000-0000-7000-8000-0000000000e3', level: 2 };
+    await new AuditProjectionHandler(entries).handle({ ...envelope, type: 'escalations.escalation-assigned', aggregateType: 'Escalation', payload });
+    expect(entries.entries[0]).toMatchObject({ actor: { type: 'AGENT', id: 'agent-1' }, facts: payload });
+  });
+
   it('is idempotent on its own: handling the same event twice leaves one entry', async () => {
     const entries = new InMemoryAuditEntries();
     const handler = new AuditProjectionHandler(entries);

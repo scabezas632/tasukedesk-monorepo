@@ -29,7 +29,9 @@ export type TicketActivityFact =
   | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
   | { readonly type: 'TICKET_TRIAGED'; readonly productId: string; readonly ownerTeamId: string; readonly statusId: string }
   | ({ readonly type: 'ESCALATION_OPENED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED' | 'TICKET_LINKED' | 'TICKET_UNLINKED' } & Escalation)
-  | ({ readonly type: 'ESCALATION_TAKEN' | 'ESCALATION_RELEASED'; readonly agentId: string } & Escalation)
+  | ({ readonly type: 'ESCALATION_TAKEN'; readonly agentId: string } & Escalation)
+  | ({ readonly type: 'ESCALATION_ASSIGNED'; readonly agentId: string; readonly previousAgentId: string | null } & Escalation)
+  | ({ readonly type: 'ESCALATION_RELEASED'; readonly agentId: string; readonly releasedBy: string | null } & Escalation)
   | ({ readonly type: 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_INFORMATION_PROVIDED'; readonly requestId: string } & Escalation)
   | ({ readonly type: 'ESCALATION_REDIRECTED'; readonly fromTeamId: string } & Escalation)
   | { readonly type: 'ACKNOWLEDGEMENT_SENT' | 'ESCALATION_NOTICE_SENT' | 'NOT_SUPPORT_NOTICE_SENT' }

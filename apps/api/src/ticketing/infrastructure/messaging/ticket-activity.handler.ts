@@ -15,6 +15,7 @@ type Payload<T extends EventType> = z.infer<(typeof schemas)[T]>;
 const ESCALATION_STEPS = {
   'escalations.escalation-opened': 'ESCALATION_OPENED',
   'escalations.escalation-taken': 'ESCALATION_TAKEN',
+  'escalations.escalation-assigned': 'ESCALATION_ASSIGNED',
   'escalations.information-requested': 'ESCALATION_INFORMATION_REQUESTED',
   'escalations.information-provided': 'ESCALATION_INFORMATION_PROVIDED',
   'escalations.escalation-redirected': 'ESCALATION_REDIRECTED',
@@ -25,8 +26,8 @@ const ESCALATION_STEPS = {
 type EscalationStep = keyof typeof ESCALATION_STEPS;
 
 /**
- * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking and the release of one whose
- * agent was deactivated (ADR-0065), and the system's notices, SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery
+ * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -147,8 +148,16 @@ function escalationStepFacts(type: EscalationStep, payload: unknown): ReadonlyAr
   const fact: TicketActivityFact = (() => {
     switch (type) {
       case 'escalations.escalation-taken':
-      case 'escalations.escalation-released':
-        return { type: ESCALATION_STEPS[type], ...escalation, agentId: (step as Payload<typeof type>).agentId };
+        return { type: 'ESCALATION_TAKEN', ...escalation, agentId: (step as Payload<typeof type>).agentId };
+      case 'escalations.escalation-assigned': {
+        const { agentId, previousAgentId } = step as Payload<typeof type>;
+        return { type: 'ESCALATION_ASSIGNED', ...escalation, agentId, previousAgentId };
+      }
+      case 'escalations.escalation-released': {
+        // ADR-0071 §9: who released it; a release recorded before (the system's, ADR-0065) names nobody.
+        const { agentId, releasedBy } = step as Payload<typeof type>;
+        return { type: 'ESCALATION_RELEASED', ...escalation, agentId, releasedBy: releasedBy ?? null };
+      }
       case 'escalations.information-requested':
       case 'escalations.information-provided':
         return { type: ESCALATION_STEPS[type], ...escalation, requestId: (step as Payload<typeof type>).requestId };

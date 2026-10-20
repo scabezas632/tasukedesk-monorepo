@@ -49,14 +49,19 @@ export const ticketActivityEntrySchema = z
     fact('TICKET_TRIAGED', { productId: id, ownerTeamId: id, statusId: id }),
     fact('ESCALATION_OPENED', escalation),
     fact('ESCALATION_TAKEN', { ...escalation, agentId: id }),
+    /** ADR-0071 §4: the actor chose who holds it: `agentId` the new taker, `previousAgentId` the one it had (`null`: nobody). */
+    fact('ESCALATION_ASSIGNED', { ...escalation, agentId: id, previousAgentId: id.nullable() }),
     fact('ESCALATION_INFORMATION_REQUESTED', { ...escalation, requestId: id }),
     fact('ESCALATION_INFORMATION_PROVIDED', { ...escalation, requestId: id }),
     /** `teamId` is the team it went to; `fromTeamId` the one it left. */
     fact('ESCALATION_REDIRECTED', { ...escalation, fromTeamId: id }),
     fact('ESCALATION_RESOLVED', escalation),
     fact('ESCALATION_RETURNED', escalation),
-    /** ADR-0065: deactivating the agent who took it (`agentId`) put the escalation back in the queue of its team, untaken. */
-    fact('ESCALATION_RELEASED', { ...escalation, agentId: id }),
+    /**
+     * The escalation went back to the queue of its team, untaken, from the agent who had it (`agentId`): released by `releasedBy` (ADR-0071 §9), or by the
+     * system when that agent was deactivated (ADR-0065, `null`).
+     */
+    fact('ESCALATION_RELEASED', { ...escalation, agentId: id, releasedBy: id.nullable() }),
     /** ADR-0066: the ticket was linked to (or unlinked from) an open escalation. Only on the ticket itself; the escalation's past is on its own page. */
     fact('TICKET_LINKED', escalation),
     fact('TICKET_UNLINKED', escalation),

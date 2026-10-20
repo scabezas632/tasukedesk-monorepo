@@ -16,8 +16,14 @@ const binaryOf = (value: string) => {
   return id === undefined ? undefined : toBinary(id);
 };
 
-/** The fields a line written before they existed reads as: an SLA mark stored before its target travelled has none. */
-const defaultsOf = (type: string): Record<string, null> => (type === 'SLA_AT_RISK' || type === 'SLA_BREACHED' ? { targetMinutes: null } : {});
+/**
+ * The fields a line written before they existed reads as: an SLA mark stored before its target travelled has none, and a release stored before ADR-0071 was
+ * the system's (nobody released it).
+ */
+function defaultsOf(type: string): Record<string, null> {
+  if (type === 'SLA_AT_RISK' || type === 'SLA_BREACHED') return { targetMinutes: null };
+  return type === 'ESCALATION_RELEASED' ? { releasedBy: null } : {};
+}
 
 const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
   ticketId: fromBinary(doc.ticketId),

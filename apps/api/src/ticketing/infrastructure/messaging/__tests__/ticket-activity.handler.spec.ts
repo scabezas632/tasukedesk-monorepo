@@ -113,7 +113,13 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['escalations.escalation-redirected', { ...leg, fromTeamId: OTHER_TEAM, redirectCount: 1 }, { type: 'ESCALATION_REDIRECTED', escalationId: ESCALATION, teamId: TEAM, fromTeamId: OTHER_TEAM }],
     ['escalations.escalation-resolved', leg, { type: 'ESCALATION_RESOLVED', escalationId: ESCALATION, teamId: TEAM }],
     ['escalations.escalation-returned', leg, { type: 'ESCALATION_RETURNED', escalationId: ESCALATION, teamId: TEAM }],
-    ['escalations.escalation-released', { ...leg, agentId: OTHER_AGENT }, { type: 'ESCALATION_RELEASED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT }],
+    // ADR-0065: a release recorded before ADR-0071 names nobody who released it (the system).
+    ['escalations.escalation-released', { ...leg, agentId: OTHER_AGENT }, { type: 'ESCALATION_RELEASED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT, releasedBy: null }],
+    // ADR-0071 §9: «X soltó la derivación que tenía Y».
+    ['escalations.escalation-released', { ...leg, agentId: OTHER_AGENT, releasedBy: AGENT }, { type: 'ESCALATION_RELEASED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT, releasedBy: AGENT }],
+    // ADR-0071 §4: who assigned it (the actor), the new taker and the one it had.
+    ['escalations.escalation-assigned', { ...leg, agentId: OTHER_AGENT, previousAgentId: AGENT }, { type: 'ESCALATION_ASSIGNED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT, previousAgentId: AGENT }],
+    ['escalations.escalation-assigned', { ...leg, agentId: OTHER_AGENT, previousAgentId: null }, { type: 'ESCALATION_ASSIGNED', escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT, previousAgentId: null }],
   ])('fans %s out to every ticket linked when it happened', async (type, payload, fact) => {
     const entries = await project(envelope(type, { ...payload, ticketIds: [TICKET, OTHER_TICKET, THIRD_TICKET] }));
     expect(entries).toEqual([line(fact, TICKET), line(fact, OTHER_TICKET), line(fact, THIRD_TICKET)]);
@@ -149,7 +155,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(28);
+    expect(types).toHaveLength(29);
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {
