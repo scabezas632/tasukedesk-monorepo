@@ -167,6 +167,7 @@ function choose(id: string, close: () => void): void {
 .switcher__name--prefix {
   font-family: var(--font-title);
   letter-spacing: 0.06em;
+  flex-shrink: 0;
   white-space: nowrap; /* a prefix is at most five capitals: it fits the rail whole, never cut or wrapped */
 }
 
