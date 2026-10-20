@@ -93,7 +93,7 @@ Lo que no cambia, se encienda o no:
 | `TAKEN`, `RELEASED` | ninguno (no hay texto) | como hoy | sin cambios |
 | `INFORMATION_REQUESTED` | la pregunta | sí, con sus botones | **nuevo:** sí, sin botones |
 | `INFORMATION_PROVIDED` | la respuesta | sí | **nuevo:** sí |
-| `REDIRECTED` | el motivo | sí | **nuevo:** en el hilo del equipo nuevo, con motivo y resumen (como `OPENED`) |
+| `REDIRECTED` | el motivo | sí | **nuevo:** en el hilo del equipo nuevo, con el motivo y el resumen de la derivación (como `OPENED`) y además el motivo de la redirección (aclarado 2026-10-20 por decisión del usuario) |
 | `RESOLVED` | el texto de cierre | sí | sin cambios |
 | `RETURNED` | el motivo | sí | sin cambios |
 | `ESCALATION_NOTE` | ya tiene texto (ADR-0056 §3) | sin cambios | sin cambios |

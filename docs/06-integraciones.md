@@ -75,7 +75,11 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   del ticket; nunca en un canal `external`. Con la configuración de la organización «Mostrar el contenido de los
   mensajes en las integraciones» apagada (lo predeterminado), cada paso es solo el hecho, sin textos. Encendida
   ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md)), el paso lleva su texto en los canales
-  internos: el motivo y el resumen al abrirse, y el texto de cierre al resolverse o devolverse; escapado, citado y
+  internos: el motivo y el resumen al abrirse, la pregunta y la respuesta de cada pedido de información, el motivo de
+  una redirección y el texto de cierre al resolverse o devolverse. El hilo del canal del equipo destino recibe, sin
+  botones, la apertura y la redirección hacia él (motivo y resumen de la derivación, y el motivo de la redirección), la
+  pregunta y la respuesta. Los adjuntos de los mensajes del ticket se listan por nombre, con enlace al ticket en el
+  panel, nunca el archivo. Todo texto va escapado, citado y
   recortado con «(continúa en Tasuke Desk)» y el enlace al ticket. La configuración se lee al armar cada publicación y
   no edita lo ya publicado. En todo texto que llega a Slack se reemplaza el correo exacto del contacto del ticket por
   «[correo del cliente]», se encienda o no. Cada nota
