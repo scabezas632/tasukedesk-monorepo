@@ -34,6 +34,7 @@ sofisticado, sino en descuidar esos básicos.
 | Vistas guardadas y colas como carriles (por agente, tipo o estado) | JSM, Zendesk | Parcial | Cola por equipo y bandeja personal en [04](04-casos-de-uso.md) (Consultas); las vistas guardadas siguen en el backlog de [08](08-roadmap.md) |
 | Paleta de comandos (Cmd+K) y atajos de teclado | Intercom | Nuevo | Panel |
 | IA para agentes: resúmenes, borradores y traducción | Intercom | Nuevo | Puerto de IA, ahora local y desactivado por defecto (decisión del 2026-10-09; ver [12](12-modelo-de-producto.md)). Ver conflicto C15 en §5 |
+| Consultar la mesa desde un asistente de IA (por ejemplo en Slack) mediante un servidor MCP de solo lectura | Varios | Nuevo | Adaptador sobre la API pública y el SDK; actúa como el agente que pregunta, con su token y sus permisos (reglas de oro 3 y 9); sin notas internas en canales `external` ni datos de contacto (reglas 2 y 7); desactivado por defecto y activado por la organización. Autohospedado: cada organización elige el asistente y el proveedor de IA; versión alojada: IA local (ver C15). Necesita su propio ADR (anotado el 2026-10-20) |
 | Todo lo que hace la UI se puede hacer por la API | Plain | Cubierto | [ADR-0016](adr/0016-api-first-y-consumidores.md) (API-first); el versionado `/v1` ya está implementado y se comprueba en CI ([ADR-0022](adr/0022-entorno-local-y-ci.md)). Declararlo como principio público del producto |
 | Usuarios máquina para bots e integraciones | Plain | Parcial | Ya existe el actor `SERVICE` con API keys acotadas por producto ([ADR-0016](adr/0016-api-first-y-consumidores.md), [ADR-0011](adr/0011-autenticacion.md), [09](09-autenticacion.md)); `ActorRef` en [ADR-0017](adr/0017-roles-y-permisos.md). Falta un tipo de actor propio para usuarios máquina, distinto de las API keys de servicio |
 | Webhooks salientes firmados con HMAC | Plain | Parcial | Webhooks salientes en el backlog de [08](08-roadmap.md) (la línea incluye firma, reintentos y registro de entregas) |
@@ -323,6 +324,9 @@ conserva la del análisis que originó esta sección.
   **localmente**, dentro de la instalación y sin terceros; desactivada por defecto y solo con
   sugerencias (precategorización, borradores de respuesta) que un humano confirma. Necesita su
   propio ADR; hasta que se acepte, el conflicto sigue abierto.
+- **Aclaración (dueño del producto, 2026-10-20):** la IA local es una exigencia de la **versión
+  alojada**. En el modo autohospedado cada organización puede usar el modelo o el proveedor de IA que
+  quiera, bajo su propia responsabilidad.
 
 ### C16 — Los ADR 0028 a 0031 no declaran qué ADR aceptados precisan
 
