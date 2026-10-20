@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { EscalationState } from '../domain/escalation.js';
 import type { Escalation } from '../domain/escalation.js';
-import { EscalationActionNotAllowedError, EscalationNotFoundError, InvalidEscalationTargetError } from '../domain/escalation.errors.js';
+import { AssigneeNotInTeamError, EscalationActionNotAllowedError, EscalationNotFoundError, InvalidEscalationTargetError } from '../domain/escalation.errors.js';
 import type {
   EscalationLimitReachedError,
   EscalationTransitionNotAllowedError,
@@ -15,6 +15,7 @@ import type {
 } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
 import type { EscalationParties } from './escalation.policy.js';
+import type { EscalationAgentAccess } from './ports/escalation-agent-access.js';
 
 /** Every command on an existing escalation: an identified actor (golden rule 3) and the escalation, by the id the caller typed. */
 export interface EscalationCommand {
@@ -32,7 +33,7 @@ export interface EscalationChange {
 /** The errors every command on an existing escalation can answer. */
 export type EscalationCommandError = EscalationNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError | InvalidEscalationDataError | ConcurrencyError;
 
-type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER' | 'EITHER_SIDE';
+type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER' | 'EITHER_SIDE' | 'ASSIGNER' | 'RELEASER';
 
 const partiesOf = (escalation: Escalation): EscalationParties => ({
   productId: escalation.productId,
@@ -51,6 +52,10 @@ function allowedBy(policy: EscalationDeps['policy'], rule: Rule, actor: ActorRef
       return policy.canResolve(actor, parties);
     case 'EITHER_SIDE':
       return policy.canAddNote(actor, parties);
+    case 'ASSIGNER':
+      return policy.canAssign(actor, parties);
+    case 'RELEASER':
+      return policy.canRelease(actor, parties);
   }
 }
 
@@ -65,6 +70,8 @@ async function runCommand<T, E>(
   command: EscalationCommand,
   rule: Rule,
   act: (escalation: Escalation, ctx: DomainContext) => Promise<Result<T, E>> | Result<T, E>,
+  /** Whether the outcome changed nothing (an assignment to who holds it already): then nothing is written, not even the clocks. */
+  unchanged: (outcome: T) => boolean = () => false,
 ): Promise<Result<T, E | EscalationCommandError>> {
   const { escalations, policy, unitOfWork, contexts } = deps;
   const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
@@ -80,6 +87,7 @@ async function runCommand<T, E>(
     const wasOpen = escalation.isOpen;
     const acted = await act(escalation, ctx);
     if (acted.isErr()) return acted;
+    if (unchanged(acted.unwrap())) return acted;
     await deps.levelSla.follow(escalation, ctx);
     const saved = await escalations.save(escalation);
     if (saved.isErr()) return saved;
@@ -120,6 +128,55 @@ export class TakeEscalation {
 
   execute(command: EscalationCommand): Promise<Result<EscalationChange, EscalationCommandError>> {
     return runCommand(this.deps, command, 'TARGET_TEAM', (escalation, ctx) => escalation.take(ctx).map(() => changed(escalation)));
+  }
+}
+
+/**
+ * "Asignar derivación" (ADR-0071 §2): a member of the team of the current leg, or a SUPERVISOR or more of the product, chooses who holds it among the ACTIVE
+ * members of that team (§1), on the same leg. The membership is read from Tasuke when the command runs (golden rule 9): the team's members (agents leave every
+ * team when deactivated or when they lose their role) and the agent's role in the product now, which also refuses one deactivated seconds ago (§7). Assigning
+ * it to who holds it changes nothing and records nothing. From `PENDING` it meets the time to take (the clocks follow every change, ADR-0058 §6).
+ */
+export class AssignEscalation {
+  constructor(
+    private readonly deps: EscalationDeps,
+    private readonly agents: EscalationAgentAccess,
+  ) {}
+
+  execute(command: EscalationCommand & { readonly agentId: string }): Promise<Result<EscalationChange, EscalationCommandError | AssigneeNotInTeamError>> {
+    const assigned = runCommand(
+      this.deps,
+      command,
+      'ASSIGNER',
+      async (escalation, ctx): Promise<Result<EscalationChange & { readonly wrote: boolean }, EscalationCommandError | AssigneeNotInTeamError>> => {
+        const agentId = canonicalUuid(command.agentId);
+        if (agentId === undefined || !(await this.isActiveMember(agentId, escalation))) return Err(new AssigneeNotInTeamError());
+        return escalation.assign(agentId, ctx).map((wrote) => ({ ...changed(escalation), wrote }));
+      },
+      (outcome) => !outcome.wrote,
+    );
+    return assigned.then((result) => result.map(({ escalationId, state }) => ({ escalationId, state })));
+  }
+
+  private async isActiveMember(agentId: string, escalation: Escalation): Promise<boolean> {
+    const team = await this.deps.teams.find(escalation.teamId);
+    if (team.isNone() || !team.unwrap().memberIds.includes(agentId)) return false;
+    return (await this.agents.roleIn(agentId, escalation.productId)).isSome();
+  }
+}
+
+/**
+ * "Soltar derivación" (ADR-0071 §9): the same people who assign it let go of who holds it, back to the queue of the SAME team, untaken, on the same leg; not a
+ * return (it stays with the team) nor a redirect, and the ticket does not move. The clocks are brought in line first, so the time to take stays met.
+ */
+export class ReleaseEscalation {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(command: EscalationCommand): Promise<Result<EscalationChange, EscalationCommandError>> {
+    return runCommand(this.deps, command, 'RELEASER', async (escalation, ctx) => {
+      await this.deps.levelSla.follow(escalation, ctx); // the time to take is met at the take before the taker goes
+      return escalation.release(ctx).map(() => changed(escalation));
+    });
   }
 }
 

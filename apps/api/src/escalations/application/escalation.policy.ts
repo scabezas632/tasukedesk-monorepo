@@ -26,6 +26,8 @@ const supervises = (actor: ActorRef, productId: string): actor is Agent => isAge
  * - Any active member of the team of the CURRENT leg takes, asks for information, redirects and returns.
  * - Both sides, the help desk that owns the ticket and the team of the current leg, add notes (ADR-0056 §1, amending ADR-0055 §6).
  * - Only the agent who took the current leg, or a member of its team with SUPERVISOR or more in the product, resolves.
+ * - Choosing who holds it (assigning, reassigning) and releasing it: any member of the team of the current leg, or a SUPERVISOR or more of the product even
+ *   outside that team (ADR-0071 §2, §9). Never the help desk for being it.
  * - Reading an escalation: those two teams and the SUPERVISORs of the product (who see every team of it, ADR-0017). Nobody else learns it exists.
  */
 export class EscalationPolicy {
@@ -47,6 +49,16 @@ export class EscalationPolicy {
   canResolve(actor: ActorRef, escalation: EscalationParties): boolean {
     if (!memberOf(actor, escalation.productId, escalation.teamId)) return false;
     return (escalation.takerId !== null && actor.agentId === escalation.takerId) || supervises(actor, escalation.productId);
+  }
+
+  /** ADR-0071 §2: who may choose who holds the escalation. Whom they may choose (an active member of the team) is the use case's. */
+  canAssign(actor: ActorRef, escalation: EscalationParties): boolean {
+    return this.isTargetMember(actor, escalation) || supervises(actor, escalation.productId);
+  }
+
+  /** ADR-0071 §9: the same people who assign it release it; limiting it to who holds it would protect nothing, since they can reassign it. */
+  canRelease(actor: ActorRef, escalation: EscalationParties): boolean {
+    return this.canAssign(actor, escalation);
   }
 
   canRead(actor: ActorRef, escalation: EscalationParties): boolean {

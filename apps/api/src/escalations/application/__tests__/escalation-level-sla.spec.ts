@@ -3,6 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import {
   FakeEscalatedTickets,
+  FakeEscalationAgentAccess,
   FakeEscalationTeamDirectory,
   FakeEscalationTicketDigests,
   FakeLevelSlaTermsDirectory,
@@ -21,7 +22,7 @@ import type { LegSlaSnapshot } from '../../domain/level-sla.js';
 import { EscalationPolicy } from '../escalation.policy.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
-import { ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
+import { AssignEscalation, ProvideEscalationInformation, RedirectEscalation, ReleaseEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { SlaReadUnavailableError } from '../ports/sla-read-unavailable.error.js';
 import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaViews } from '../level-sla-views.js';
@@ -43,6 +44,7 @@ const agent = (agentId: string, teamIds: string[], role: ProductRole = 'AGENT'):
 const HELPER = agent('00000000-0000-7000-8000-00000000a001', [HELP_DESK]);
 const SPECIALIST = agent('00000000-0000-7000-8000-00000000a002', [TECH]);
 const BILLER = agent('00000000-0000-7000-8000-00000000a006', [BILLING]);
+const COLLEAGUE_ID = '00000000-0000-7000-8000-00000000a003';
 
 const T0 = new Date('2026-03-02T10:00:00.000Z');
 const at = (minutes: number): Date => new Date(T0.getTime() + minutes * 60_000);
@@ -63,7 +65,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
     const teams = new FakeEscalationTeamDirectory();
     teams.put({ id: HELP_DESK, productId: PRODUCT, level: 1, memberIds: [] });
-    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [COLLEAGUE_ID] });
     teams.put({ id: BILLING, productId: PRODUCT, level: 2, memberIds: [] });
     teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [] });
     digests = new FakeEscalationTicketDigests();
@@ -123,6 +125,23 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     advance(20);
     expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
     expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(20), breachedAt: null });
+  });
+
+  // ADR-0071 §3, §9: assigning from PENDING meets the time to take; reassigning and releasing never restart it, and the time to resolve keeps running.
+  it('meets the time to take when it is assigned from PENDING, and keeps it met through a reassignment and a release', async () => {
+    const agents = new FakeEscalationAgentAccess();
+    agents.grant(COLLEAGUE_ID, PRODUCT);
+    agents.grant('00000000-0000-7000-8000-00000000a002', PRODUCT);
+    const id = await escalate();
+    advance(10);
+    expectOk(await new AssignEscalation(deps, agents).execute({ actor: SPECIALIST, escalationId: id, agentId: COLLEAGUE_ID }));
+    expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(10) });
+    advance(20);
+    expectOk(await new ReleaseEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    expect(current(id)).toMatchObject({ take: { state: 'STOPPED', metAt: at(10) }, resolve: { state: 'RUNNING', dueAt: at(240) } });
+    advance(5);
+    expectOk(await new TakeEscalation(deps).execute({ actor: agent(COLLEAGUE_ID, [TECH]), escalationId: id }));
+    expect(current(id)?.take).toMatchObject({ metAt: at(10) });
   });
 
   it('pauses the time to resolve while it waits for information and resumes it when answered', async () => {

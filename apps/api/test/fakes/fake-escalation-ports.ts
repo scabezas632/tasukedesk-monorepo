@@ -1,11 +1,12 @@
 import type { EscalatedTicket, EscalatedTickets } from '../../src/escalations/application/ports/escalated-tickets.js';
 import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketSlaFacts, EscalationTicketCustomer } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
+import type { EscalationAgentAccess } from '../../src/escalations/application/ports/escalation-agent-access.js';
 import type { EscalationTeam, EscalationTeamDirectory } from '../../src/escalations/application/ports/escalation-team.directory.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../src/escalations/application/ports/level-sla-terms.directory.js';
 import type { LevelSlaPriority, LevelSlaTargets } from '../../src/escalations/domain/level-sla.js';
 import { BusinessCalendar } from '../../src/shared/kernel/business-calendar.js';
 import { hasAtLeast, roleIn } from '../../src/shared/kernel/actor-ref.js';
-import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
+import type { ActorRef, ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainContext } from '../../src/shared/kernel/domain-context.js';
 import { None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -53,6 +54,24 @@ export class FakeEscalationTeamDirectory implements EscalationTeamDirectory {
   find(teamId: string): Promise<Option<EscalationTeam>> {
     const team = this.teams.get(canonicalUuid(teamId) ?? '');
     return Promise.resolve(team === undefined ? None : Some(team));
+  }
+}
+
+/** The role each agent holds in each product now, set by the test; `None` for any other (a deactivated agent holds none). */
+export class FakeEscalationAgentAccess implements EscalationAgentAccess {
+  private readonly roles = new Map<string, ProductRole>();
+
+  grant(agentId: string, productId: string, role: ProductRole = 'AGENT'): void {
+    this.roles.set(`${agentId}:${productId}`, role);
+  }
+
+  revoke(agentId: string, productId: string): void {
+    this.roles.delete(`${agentId}:${productId}`);
+  }
+
+  roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
+    const role = this.roles.get(`${agentId}:${productId}`);
+    return Promise.resolve(role === undefined ? None : Some(role));
   }
 }
 

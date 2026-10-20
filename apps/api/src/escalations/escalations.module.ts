@@ -56,7 +56,17 @@ import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { EscalateTicket } from './application/escalate-ticket.js';
 import { LinkTicketToEscalation } from './application/link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from './application/unlink-ticket-from-escalation.js';
-import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from './application/escalation-actions.js';
+import {
+  AddEscalationNote,
+  AssignEscalation,
+  ProvideEscalationInformation,
+  RedirectEscalation,
+  ReleaseEscalation,
+  RequestEscalationInformation,
+  ResolveEscalation,
+  ReturnEscalation,
+  TakeEscalation,
+} from './application/escalation-actions.js';
 import type { EscalationDeps } from './application/escalation-deps.js';
 import { EscalationPolicy } from './application/escalation.policy.js';
 import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
@@ -179,6 +189,9 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     },
     useCase(EscalateTicket),
     useCase(TakeEscalation),
+    // ADR-0071: assigning reads the agent's role in the product now (the same identity adapter as the release of a deactivated agent).
+    { provide: AssignEscalation, useFactory: (deps: EscalationDeps, agents: EscalationAgentAccess) => new AssignEscalation(deps, agents), inject: [ESCALATION_DEPS, AGENT_PRODUCT_ACCESS] },
+    useCase(ReleaseEscalation),
     useCase(RequestEscalationInformation),
     useCase(ProvideEscalationInformation),
     useCase(ResolveEscalation),

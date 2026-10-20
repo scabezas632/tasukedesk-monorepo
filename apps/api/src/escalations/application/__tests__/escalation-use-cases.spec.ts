@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeEscalatedTickets, FakeEscalationAgentAccess, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -12,6 +12,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import type { EscalatedTicketPlace } from '../ports/escalated-tickets.js';
 import {
+  AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
   EscalationNotFoundError,
@@ -28,7 +29,7 @@ import { LevelSlaViews } from '../level-sla-views.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
-import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
+import { AddEscalationNote, AssignEscalation, ProvideEscalationInformation, RedirectEscalation, ReleaseEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
 import type { HelpDeskTickets } from '../ports/help-desk-tickets.js';
 
@@ -60,6 +61,8 @@ const PRODUCT_SUPERVISOR = agent('00000000-0000-7000-8000-00000000a005', [], 'SU
 const BILLER = agent('00000000-0000-7000-8000-00000000a006', [BILLING]);
 const OUTSIDER = agent('00000000-0000-7000-8000-00000000a007', [OTHER_TEAM], 'PRODUCT_ADMIN', OTHER_PRODUCT);
 const DEVELOPER = agent('00000000-0000-7000-8000-00000000a008', [DEV]);
+const HELP_DESK_SUPERVISOR = agent('00000000-0000-7000-8000-00000000a009', [HELP_DESK], 'SUPERVISOR');
+const idOf = (actor: ActorRef): string => (actor.type === 'AGENT' ? actor.agentId : '');
 const CUSTOMER: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000d1', productId: PRODUCT, companyScope: false };
 
 describe('escalation use cases (docs/04, ADR-0055)', () => {
@@ -67,6 +70,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
   let tickets: FakeEscalatedTickets;
   let deps: EscalationDeps;
   let ticketDigests: FakeEscalationTicketDigests;
+  let agents: FakeEscalationAgentAccess;
   const DIGEST = { id: TICKET, number: 'IBU-7', subject: 'Cannot log in', excerpt: 'It fails since Monday', priority: 'HIGH' } as const;
   const DIGEST_2 = { id: TICKET_2, number: 'IBU-8', subject: null, excerpt: 'Billing question', priority: 'NORMAL' } as const;
 
@@ -75,11 +79,13 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     tickets = new FakeEscalatedTickets();
     const teams = new FakeEscalationTeamDirectory();
     teams.put({ id: HELP_DESK, productId: PRODUCT, level: 1, memberIds: [] });
-    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [] });
+    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [SPECIALIST, COLLEAGUE, TECH_LEAD].map(idOf) });
     teams.put({ id: BILLING, productId: PRODUCT, level: 2, memberIds: [] });
     teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [] });
     teams.put({ id: ONBOARDING, productId: PRODUCT, level: 2, memberIds: [] });
     teams.put({ id: OTHER_TEAM, productId: OTHER_PRODUCT, level: 2, memberIds: [] });
+    agents = new FakeEscalationAgentAccess();
+    for (const actor of [HELPER, SPECIALIST, COLLEAGUE, TECH_LEAD, PRODUCT_SUPERVISOR, BILLER, DEVELOPER, HELP_DESK_SUPERVISOR]) agents.grant(idOf(actor), PRODUCT);
     tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
     tickets.put({ id: TICKET_2, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'NEW' });
     ticketDigests = new FakeEscalationTicketDigests();
@@ -180,6 +186,117 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
 
     it('answers "not found" for an id that is not one', async () => {
       expectErr(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: 'nope' }), EscalationNotFoundError);
+    });
+  });
+
+  // ADR-0071 §1, §2: any member of the team of the current leg or a SUPERVISOR and above of the product chooses, among the active members of that team.
+  describe('AssignEscalation (ADR-0071)', () => {
+    const assign = (actor: ActorRef, escalationId: string, agentId: string) => new AssignEscalation(deps, agents).execute({ actor, escalationId, agentId });
+    const outboxTypes = () => escalations.outbox.map((event) => event.type);
+
+    it.each<[string, ActorRef]>([
+      ['a member', SPECIALIST],
+      ['a supervisor of the team', TECH_LEAD],
+      ['a product supervisor outside the team', PRODUCT_SUPERVISOR],
+      ['a help desk member who supervises the product', HELP_DESK_SUPERVISOR],
+    ])('lets %s assign a PENDING escalation to a member: IN_PROGRESS, with them as its taker', async (_, actor) => {
+      const id = await anEscalation();
+      expect(expectOk(await assign(actor, id, idOf(COLLEAGUE)))).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
+      expect(escalations.snapshots().find((s) => s.id === id)?.legs.at(-1)?.takenBy).toBe(idOf(COLLEAGUE));
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-assigned', payload: { agentId: idOf(COLLEAGUE), previousAgentId: null } });
+    });
+
+    it.each<[string, ActorRef, new () => Error]>([
+      ['the help desk', HELPER, EscalationActionNotAllowedError],
+      ['another team', BILLER, EscalationNotFoundError],
+      ['another product', OUTSIDER, EscalationNotFoundError],
+      ['the customer', CUSTOMER, EscalationNotFoundError],
+    ])('refuses %s, writing nothing', async (_, actor, error) => {
+      const id = await anEscalation();
+      const before = outboxTypes();
+      expectErr(await assign(actor, id, idOf(COLLEAGUE)), error as never);
+      expect(outboxTypes()).toEqual(before);
+    });
+
+    it('takes it when a member assigns it to themselves', async () => {
+      const id = await anEscalation();
+      expectOk(await assign(SPECIALIST, id, idOf(SPECIALIST)));
+      expect(escalations.outbox.at(-1)?.type).toBe('escalations.escalation-taken');
+    });
+
+    it.each<[string, string]>([
+      ['an agent of another team', idOf(BILLER)],
+      ['an agent of the help desk', idOf(HELPER)],
+      ['a product supervisor who is not a member (themselves)', idOf(PRODUCT_SUPERVISOR)],
+      ['a value that is not an agent id', 'jane@example.test'],
+    ])('refuses %s as the assignee (422), writing nothing', async (_, agentId) => {
+      const id = await anEscalation();
+      const before = outboxTypes();
+      expectErr(await assign(PRODUCT_SUPERVISOR, id, agentId), AssigneeNotInTeamError);
+      expect(outboxTypes()).toEqual(before);
+    });
+
+    it('refuses a member who no longer holds a role in the product (deactivated, before leaving the team; ADR-0071 §7)', async () => {
+      const id = await anEscalation();
+      agents.revoke(idOf(COLLEAGUE), PRODUCT);
+      expectErr(await assign(SPECIALIST, id, idOf(COLLEAGUE)), AssigneeNotInTeamError);
+    });
+
+    it('reassigns one somebody holds, naming who had it; a reassignment to who holds it changes nothing', async () => {
+      const id = await takenBy(SPECIALIST);
+      expect(expectOk(await assign(TECH_LEAD, id, idOf(COLLEAGUE))).state).toBe('IN_PROGRESS');
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-assigned', payload: { agentId: idOf(COLLEAGUE), previousAgentId: idOf(SPECIALIST) }, actor: { type: 'AGENT', id: idOf(TECH_LEAD) } });
+      const before = outboxTypes();
+      const version = escalations.snapshots().find((s) => s.id === id)?.version;
+      expectOk(await assign(SPECIALIST, id, idOf(COLLEAGUE)));
+      expect(outboxTypes()).toEqual(before);
+      expect(escalations.snapshots().find((s) => s.id === id)?.version).toBe(version);
+    });
+
+    it('refuses a closed escalation (409)', async () => {
+      const id = await takenBy();
+      expectOk(await new ResolveEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, resolution: 'Fixed' }));
+      expectErr(await assign(SPECIALIST, id, idOf(COLLEAGUE)), EscalationTransitionNotAllowedError);
+    });
+
+    it('answers "not found" for an id that is not one', async () => {
+      expectErr(await assign(SPECIALIST, 'nope', idOf(COLLEAGUE)), EscalationNotFoundError);
+    });
+  });
+
+  // ADR-0071 §9: back to the queue of the same team, untaken, on the same leg; the same people who assign.
+  describe('ReleaseEscalation (ADR-0071 §9)', () => {
+    const release = (actor: ActorRef, escalationId: string) => new ReleaseEscalation(deps).execute({ actor, escalationId });
+
+    it.each<[string, ActorRef]>([
+      ['the agent who holds it', SPECIALIST],
+      ['another member', COLLEAGUE],
+      ['a product supervisor outside the team', PRODUCT_SUPERVISOR],
+    ])('lets %s release an IN_PROGRESS escalation: PENDING, untaken, naming who released it', async (_, actor) => {
+      const id = await takenBy(SPECIALIST);
+      expect(expectOk(await release(actor, id))).toEqual({ escalationId: id, state: 'PENDING' });
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-released', payload: { agentId: idOf(SPECIALIST), releasedBy: idOf(actor) } });
+      expect(escalations.snapshots().find((s) => s.id === id)?.legs).toHaveLength(1);
+      expect(tickets.closed).toEqual([]);
+    });
+
+    it('keeps one that waits for information waiting', async () => {
+      const id = await takenBy();
+      expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which browser?' }));
+      expect(expectOk(await release(COLLEAGUE, id)).state).toBe('AWAITING_INFORMATION');
+    });
+
+    it.each<[string, ActorRef, new () => Error]>([
+      ['the help desk', HELPER, EscalationActionNotAllowedError],
+      ['another team', BILLER, EscalationNotFoundError],
+      ['the customer', CUSTOMER, EscalationNotFoundError],
+    ])('refuses %s', async (_, actor, error) => {
+      const id = await takenBy();
+      expectErr(await release(actor, id), error as never);
+    });
+
+    it('refuses one nobody holds (409)', async () => {
+      expectErr(await release(SPECIALIST, await anEscalation()), EscalationTransitionNotAllowedError);
     });
   });
 
