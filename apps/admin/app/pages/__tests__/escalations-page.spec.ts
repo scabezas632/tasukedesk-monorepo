@@ -7,7 +7,7 @@ import es from '../../../i18n/locales/es.json';
 import { createLookup } from '../../utils/directory';
 import { toasts } from '../../utils/toasts';
 import type { Directory } from '../../utils/directory';
-import { escalation, helpDesk, specialist } from '../../components/escalations/__tests__/fixtures';
+import { escalation, helpDesk, specialist, supervisor } from '../../components/escalations/__tests__/fixtures';
 import QueuePage from '../escalations/index.vue';
 import EscalationPage from '../escalations/[id].vue';
 
@@ -21,10 +21,13 @@ const directory: Directory = {
   topics: [],
   teams: [
     { id: 'desk', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [], productId: 'p' },
-    { id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: [], productId: 'p' },
+    { id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: ['tomas', 'sara'], productId: 'p' },
     { id: 'billing', name: 'Facturación', level: 3, helpDesk: false, memberIds: [], productId: 'p' },
   ],
-  agents: [{ id: 'tomas', displayName: 'Tomás Técnico', active: true }],
+  agents: [
+    { id: 'tomas', displayName: 'Tomás Técnico', active: true },
+    { id: 'sara', displayName: 'Sara Supervisora', active: true },
+  ],
   companies: [],
 };
 
@@ -239,6 +242,71 @@ describe('the page of one escalation', () => {
     const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain(es.errors.ESCALATION_NOT_FOUND);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0071 §8, §9: «Asignar» among the active members of the team, «Soltar» after a confirmation; the help desk is offered neither.
+describe('assigning and releasing an escalation', () => {
+  beforeEach(() => {
+    route.params = { id: 'e1' };
+    route.path = '/escalations/e1';
+  });
+
+  it('assigns it to a member of the team the agent chooses, says so and reads it again', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['PUT /api/escalations/e1/assignee'] = () => ({ escalationId: 'e1', state: 'IN_PROGRESS' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="release"]').exists()).toBe(false); // nobody holds it
+    await wrapper.get('[data-part="assign"]').trigger('click');
+    const options = wrapper.findAll('dialog select option').map((option) => option.text());
+    expect(options).toEqual(expect.arrayContaining(['Sara Supervisora', 'Tomás Técnico']));
+    await wrapper.get('dialog select').setValue('sara');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'PUT')).toEqual([{ url: '/api/escalations/e1/assignee', method: 'PUT', body: { agentId: 'sara' } }]);
+    expect(calls.filter((call) => call.url === '/api/escalations/e1')).toHaveLength(2);
+    expect(toasts.value.map((toast) => toast.message)).toContain(es.escalations.toast.assigned);
+    wrapper.unmount();
+  });
+
+  it('keeps the dialog open with why when the API refuses the assignee', async () => {
+    answers['GET /api/escalations/e1'] = () => escalation();
+    answers['PUT /api/escalations/e1/assignee'] = refusal('ASSIGNEE_NOT_IN_TEAM');
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await wrapper.get('[data-part="assign"]').trigger('click');
+    await wrapper.get('dialog select').setValue('tomas');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('dialog').text()).toContain(es.errors.ASSIGNEE_NOT_IN_TEAM);
+    wrapper.unmount();
+  });
+
+  it('releases it after the agent confirms, and says so', async () => {
+    me.value = supervisor;
+    answers['GET /api/escalations/e1'] = () => escalation({ state: 'IN_PROGRESS', takerId: 'tomas' });
+    answers['POST /api/escalations/e1/release'] = () => ({ escalationId: 'e1', state: 'PENDING' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await wrapper.get('[data-part="release"]').trigger('click');
+    expect(wrapper.get('dialog').text()).toContain('Tecnología');
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([{ url: '/api/escalations/e1/release', method: 'POST' }]);
+    expect(toasts.value.map((toast) => toast.message)).toContain(es.escalations.toast.released);
+    wrapper.unmount();
+  });
+
+  it('offers the help desk neither', async () => {
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = () => escalation({ state: 'IN_PROGRESS', takerId: 'tomas' });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="assign"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="release"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

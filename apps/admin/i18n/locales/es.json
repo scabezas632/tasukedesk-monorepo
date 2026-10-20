@@ -63,6 +63,7 @@
     "SUBJECT_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket puede cambiar su asunto.",
     "ASSIGNMENT_NOT_ALLOWED": "Solo un agente del producto del ticket puede cambiar a quién está asignado.",
     "ASSIGNEE_NOT_IN_PRODUCT": "Esa persona no es un agente activo del producto del ticket.",
+    "ASSIGNEE_NOT_IN_TEAM": "Esa persona no es un miembro activo del equipo de la derivación.",
     "TICKET_DISCARD_NOT_ALLOWED": "Solo el equipo dueño del ticket puede descartarlo o restaurarlo.",
     "TICKET_NOT_DISCARDABLE": "Este ticket ya no se puede descartar: solo los tickets nuevos y sin respuesta pública.",
     "TICKET_NOT_RESTORABLE": "Este ticket ya no se puede restaurar: pasaron más de 30 días.",
@@ -571,6 +572,10 @@
         "summary": "{actor} tomó la derivación a {team}",
         "detail": "Equipo: {team}. Agente: {agent}."
       },
+      "ESCALATION_ASSIGNED": {
+        "summary": "{actor} asignó a {agent} la derivación a {team}",
+        "detail": "Equipo: {team}. {from} → {to}"
+      },
       "ESCALATION_INFORMATION_REQUESTED": {
         "summary": "{actor} pidió información en la derivación a {team}",
         "detail": "Equipo: {team}. Agente: {actor}."
@@ -594,6 +599,10 @@
       "ESCALATION_RELEASED": {
         "summary": "La derivación a {team} volvió a la cola del equipo (agente desactivado)",
         "detail": "Equipo: {team}. Agente desactivado: {agent}."
+      },
+      "ESCALATION_RELEASED_BY_AGENT": {
+        "summary": "{actor} soltó la derivación a {team}",
+        "detail": "Equipo: {team}. La tenía: {agent}."
       },
       "TICKET_LINKED": {
         "summary": "{actor} vinculó el ticket a la derivación a {team}",
@@ -704,6 +713,9 @@
         "ESCALATION_INFORMATION_REQUESTED": "El especialista pidió información en la derivación de {number}",
         "ESCALATION_RESOLVED": "Se resolvió la derivación de {number}",
         "ESCALATION_RETURNED": "Devolvieron la derivación de {number}",
+        "ESCALATION_ASSIGNED": "Te asignaron la derivación de {number}",
+        "ESCALATION_UNASSIGNED": "Ya no tienes la derivación de {number}",
+        "ESCALATION_RELEASED": "Soltaron la derivación de {number}: espera que alguien del equipo la tome",
         "SLA_AT_RISK": "El ticket {number} está en riesgo de vencer su SLA",
         "SLA_BREACHED": "El ticket {number} venció su SLA",
         "ESCALATION_SLA_AT_RISK": "La derivación del ticket {number} está en riesgo de vencer su plazo",
@@ -2672,6 +2684,8 @@
     },
     "actions": {
       "take": "Tomar",
+      "assign": "Asignar",
+      "release": "Soltar",
       "requestInformation": "Solicitar información",
       "provideInformation": "Responder a la derivación",
       "resolve": "Resolver",
@@ -2730,11 +2744,20 @@
         "label": "Nota",
         "hint": "La ven la mesa de ayuda y el equipo de la derivación; nunca el cliente.",
         "submit": "Agregar"
+      },
+      "assign": {
+        "title": "Asignar la derivación",
+        "agent": "Miembro del equipo",
+        "choose": "Elige a quién asignarla",
+        "submit": "Asignar",
+        "noMembers": "No hay otros miembros activos en el equipo de esta derivación."
       }
     },
     "toast": {
       "created": "Ticket derivado",
       "taken": "Derivación tomada",
+      "assigned": "Derivación asignada.",
+      "released": "Soltaste la derivación: volvió a la cola del equipo.",
       "informationRequested": "Pregunta enviada a la mesa de ayuda",
       "informationProvided": "Respuesta enviada",
       "resolved": "Derivación resuelta",
@@ -2810,6 +2833,11 @@
       "confirm": "El ticket {number} deja de estar en esta derivación. Si no le quedan otras derivaciones abiertas, vuelve a la mesa de ayuda.",
       "submit": "Desvincular",
       "origin": "El ticket con el que se creó la derivación no se puede desvincular."
+    },
+    "release": {
+      "title": "Soltar la derivación",
+      "confirm": "La derivación vuelve sin nadie a la cola de {team}, en el mismo equipo. Cualquier miembro podrá tomarla o asignarla.",
+      "submit": "Soltar"
     },
     "mine": {
       "title": "Mis derivaciones",

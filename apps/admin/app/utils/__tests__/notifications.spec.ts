@@ -51,7 +51,7 @@ describe('the bell', () => {
     expect(ticketPathOf(notice())).toBe('/inbox/t1');
   });
 
-  it.each(['ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED'] as const)('opens the ticket of %s with its escalations in view (ADR-0055, ADR-0056, ADR-0058 §6)', (kind) => {
+  it.each(['ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED'] as const)('opens the ticket of %s with its escalations in view (ADR-0055, ADR-0056, ADR-0058 §6)', (kind) => {
     expect(ticketPathOf(notice({ kind }))).toBe('/inbox/t1#escalations');
   });
 

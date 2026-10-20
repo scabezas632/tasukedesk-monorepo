@@ -3,8 +3,8 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, escalationCapabilities, pendingQuestion } from '../../utils/escalations';
-import type { TextActionKind } from '../../utils/escalations';
+import { REDIRECT_LIMIT, escalationCapabilities, escalationStaffing, pendingQuestion } from '../../utils/escalations';
+import type { EscalationStaffing, TextActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -17,10 +17,15 @@ import EscalationStateChip from './EscalationStateChip.vue';
  * the teams, its information requests, its notes and how it closed, and how it stands against its level target (ADR-0058 §6) at the `now` of its parent. The buttons are the actions the agent may take (`escalationCapabilities`); the API decides. Presentational:
  * it asks its parent through events. Nothing of the customer is shown here (golden rule 7).
  */
-const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; now: number; busy?: boolean; headingLevel?: 2 | 3 | 4 }>(), { busy: false, headingLevel: 3 });
+/** `staffing`: the screen also offers «Asignar» and «Soltar» (ADR-0071 §8, §9), the escalation page; the ticket's panel does not. */
+const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; now: number; busy?: boolean; headingLevel?: 2 | 3 | 4; staffing?: boolean }>(), {
+  busy: false,
+  headingLevel: 3,
+  staffing: false,
+});
 /** The headings inside the card are one level under its title. */
 const subheading = computed(() => `h${String(props.headingLevel + 1)}`);
-const emit = defineEmits<{ take: []; act: [kind: TextActionKind] }>();
+const emit = defineEmits<{ take: []; act: [kind: TextActionKind]; assign: []; release: [] }>();
 const { t, locale } = useI18n();
 const limitId = useId();
 
@@ -34,7 +39,8 @@ const takenLate = computed(() => {
   const at = takenLateAt(props.escalation.sla);
   return at === undefined ? undefined : slaBadgeTitle({ tone: 'breached', clock: 'take', at }, (key, params) => (params === undefined ? t(key) : t(key, params)), date, LEVEL_SLA_TITLES);
 });
-const anyAction = computed(() => Object.values(capabilities.value).some(Boolean));
+const staffing = computed<EscalationStaffing>(() => (props.staffing ? escalationStaffing(props.me, props.escalation) : { assign: false, release: false }));
+const anyAction = computed(() => Object.values(capabilities.value).some(Boolean) || staffing.value.assign || staffing.value.release);
 </script>
 
 <template>
@@ -126,6 +132,24 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
         @click="emit('take')"
       >
         {{ t('escalations.actions.take') }}
+      </UiButton>
+      <UiButton
+        v-if="staffing.assign"
+        variant="secondary"
+        data-part="assign"
+        :busy="busy"
+        @click="emit('assign')"
+      >
+        {{ t('escalations.actions.assign') }}
+      </UiButton>
+      <UiButton
+        v-if="staffing.release"
+        variant="secondary"
+        data-part="release"
+        :busy="busy"
+        @click="emit('release')"
+      >
+        {{ t('escalations.actions.release') }}
       </UiButton>
       <UiButton
         v-if="capabilities.resolve"

@@ -127,6 +127,18 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  // ADR-0071 §5, §9: an escalation assigned to the agent, taken from them, or released back to their team.
+  it('words the assignments and the releases of an escalation', () => {
+    const more: BellItem[] = (['ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED'] as const).map((kind, index) => ({ ...items[0], id: `a${String(index)}`, kind, ticketNumber: 'IBU-9' }) as BellItem);
+    const wrapper = mountBell({ open: true, items: more });
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'Te asignaron la derivación de IBU-9',
+      'Ya no tienes la derivación de IBU-9',
+      'Soltaron la derivación de IBU-9: espera que alguien del equipo la tome',
+    ]);
+    wrapper.unmount();
+  });
+
   it('asks to open a notice and to mark all read', async () => {
     const wrapper = mountBell({ open: true });
     await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');

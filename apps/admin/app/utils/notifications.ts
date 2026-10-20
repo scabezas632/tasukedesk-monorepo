@@ -45,6 +45,10 @@ const ESCALATION_KINDS: ReadonlySet<string> = new Set([
   'ESCALATION_RETURNED',
   'ESCALATION_SLA_AT_RISK',
   'ESCALATION_SLA_BREACHED',
+  // ADR-0071 §5, §9: assigned to the agent, taken from them, released back to their team.
+  'ESCALATION_ASSIGNED',
+  'ESCALATION_UNASSIGNED',
+  'ESCALATION_RELEASED',
 ]);
 
 /** Where a notice takes the agent: its ticket in the inbox; an escalation notice, the ticket with its escalations in view. */

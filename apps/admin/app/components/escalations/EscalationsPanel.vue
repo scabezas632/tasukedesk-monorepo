@@ -4,7 +4,7 @@ import type { AgentMe, AgentTicketView, Escalation, EscalationQueue, EscalationS
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { escalationTargets, escalationTicketsUrl, isOpenEscalation, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { escalationTargets, escalationTicketsUrl, isOpenEscalation, isTextActionKind, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -303,7 +303,7 @@ const submitAction = (action: EscalationAction): void => {
     />
     <EscalationActionDialog
       v-if="runner.state.dialog !== undefined"
-      :kind="runner.state.dialog?.kind === 'take' ? undefined : runner.state.dialog?.kind"
+      :kind="runner.state.dialog !== undefined && isTextActionKind(runner.state.dialog.kind) ? runner.state.dialog.kind : undefined"
       :teams="redirectTargets"
       :question="acting === undefined ? undefined : pendingQuestion(acting)?.question"
       :busy="runner.state.busy"

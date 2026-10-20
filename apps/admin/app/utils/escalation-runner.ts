@@ -19,7 +19,7 @@ export interface EscalationRunnerState {
 
 /**
  * Runs the actions on escalations of one screen (the ticket's panel, the escalation page): one at a time, through the BFF. An action with words goes through its dialog, which stays open
- * with the reason when the API refuses; one without (take) says the refusal in a toast. Whatever went through, or found the escalation changed, makes the screen read it again.
+ * with the reason when the API refuses (so does the choice of an assignee and the confirmation of a release); one without (take) says the refusal in a toast. Whatever went through, or found the escalation changed, makes the screen read it again.
  */
 export function createEscalationRunner({ api, notify, onChanged }: { readonly api: Api; readonly notify: (notice: Notice) => void; readonly onChanged: () => void }) {
   const state = reactive<EscalationRunnerState>({ dialog: undefined, busy: false, error: undefined });
@@ -32,7 +32,8 @@ export function createEscalationRunner({ api, notify, onChanged }: { readonly ap
     /** Only the dialog that sent the action takes its outcome; another one the agent opened meanwhile stays as it is. */
     const ownDialog = (): boolean => state.dialog?.escalationId === escalationId && state.dialog.kind === action.kind;
     try {
-      await api(request.url, request.body === undefined ? { method: 'POST' } : { method: 'POST', body: request.body });
+      const method = request.method ?? 'POST';
+      await api(request.url, request.body === undefined ? { method } : { method, body: request.body });
       if (ownDialog()) state.dialog = undefined;
       notify({ kind: 'success', key: request.successKey });
       onChanged();

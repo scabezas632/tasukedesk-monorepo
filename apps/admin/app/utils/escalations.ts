@@ -1,4 +1,5 @@
-import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, Team } from '@tasuke/sdk';
+import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, ProductAgent, Team } from '@tasuke/sdk';
+import type { Lookup } from './directory';
 import { problemMessageKey } from './problem';
 import type { Priority } from './triage';
 
@@ -86,6 +87,34 @@ export function escalationCapabilities(me: AgentMe, escalation: Parties): Escala
   };
 }
 
+/** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
+export interface EscalationStaffing {
+  readonly assign: boolean;
+  readonly release: boolean;
+}
+
+/**
+ * ADR-0071 §2, §9: the team it is at and the SUPERVISORs and above of the product assign an open escalation and release one somebody holds while it is worked; the help desk does
+ * not for being it. This only hides what the API would refuse; the API decides.
+ */
+export function escalationStaffing(me: AgentMe, escalation: Parties): EscalationStaffing {
+  const role = me.memberships.some((membership) => membership.productId === escalation.productId);
+  const allowed = (role && me.teamIds.includes(escalation.teamId)) || supervises(me, escalation.productId);
+  const worked = escalation.state === 'IN_PROGRESS' || escalation.state === 'AWAITING_INFORMATION';
+  return { assign: allowed && isOpenEscalation(escalation.state), release: allowed && worked && escalation.takerId !== null };
+}
+
+/** ADR-0071 §1: whom an escalation can be assigned to: the active members of the team it is at, by name, but who holds it already. The API decides. */
+export function escalationAssignees(lookup: Lookup, escalation: Pick<Escalation, 'teamId' | 'takerId'>): ProductAgent[] {
+  const team = lookup.teams().find((candidate) => candidate.id === escalation.teamId);
+  if (team === undefined) return [];
+  return team.memberIds
+    .filter((id) => id !== escalation.takerId)
+    .map((id) => lookup.agent(id))
+    .filter((agent): agent is ProductAgent => agent !== undefined && agent.active)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
 /** ADR-0066 §2: an escalation keeps 50 tickets at most. */
 export const MAX_LINKED_TICKETS = 50;
 
@@ -154,12 +183,16 @@ export function pendingQuestion(escalation: Pick<Escalation, 'informationRequest
 /** Everything an agent does to an escalation. The text is the question, the answer, the resolution note, the reason or the note, as the action needs. */
 export type EscalationAction =
   | { readonly kind: 'take' }
+  /** ADR-0071: who holds it from now on, and letting go of who holds it. */
+  | { readonly kind: 'assign'; readonly agentId: string }
+  | { readonly kind: 'release' }
   | { readonly kind: 'request-information' | 'provide-information' | 'resolve' | 'return' | 'note'; readonly text: string }
   | { readonly kind: 'redirect'; readonly text: string; readonly teamId: string };
 
 export type EscalationActionKind = EscalationAction['kind'];
 /** The actions that carry words, asked for in a dialog. */
-export type TextActionKind = Exclude<EscalationActionKind, 'take'>;
+export type TextActionKind = Exclude<EscalationActionKind, 'take' | 'assign' | 'release'>;
+export const isTextActionKind = (kind: EscalationActionKind): kind is TextActionKind => kind !== 'take' && kind !== 'assign' && kind !== 'release';
 
 /**
  * What the queue shows of the ticket of an escalation (the BFF names it): its number, its subject and the start of its first customer message (ADR-0039; the team reads the whole conversation anyway,
@@ -174,6 +207,8 @@ export interface QueueTicket {
 
 export interface EscalationRequest {
   readonly url: string;
+  /** Every action is a POST but the assignment (ADR-0071 §8). */
+  readonly method?: 'PUT';
   readonly body?: Record<string, string>;
   readonly successKey: string;
 }
@@ -184,6 +219,10 @@ export function escalationRequestOf(escalationId: string, action: EscalationActi
   switch (action.kind) {
     case 'take':
       return { url: `${base}/take`, successKey: 'escalations.toast.taken' };
+    case 'assign':
+      return { url: `${base}/assignee`, method: 'PUT', body: { agentId: action.agentId }, successKey: 'escalations.toast.assigned' };
+    case 'release':
+      return { url: `${base}/release`, successKey: 'escalations.toast.released' };
     case 'request-information':
       return { url: `${base}/request-information`, body: { question: action.text }, successKey: 'escalations.toast.informationRequested' };
     case 'provide-information':

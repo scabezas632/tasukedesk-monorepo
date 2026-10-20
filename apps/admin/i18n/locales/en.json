@@ -63,6 +63,7 @@
     "SUBJECT_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket can change its subject.",
     "ASSIGNMENT_NOT_ALLOWED": "Only an agent of the ticket's product can change who it is assigned to.",
     "ASSIGNEE_NOT_IN_PRODUCT": "That person is not an active agent of the ticket's product.",
+    "ASSIGNEE_NOT_IN_TEAM": "That person is not an active member of the escalation's team.",
     "TICKET_DISCARD_NOT_ALLOWED": "Only the team that owns the ticket can discard or restore it.",
     "TICKET_NOT_DISCARDABLE": "This ticket can no longer be discarded: only new tickets with no public reply.",
     "TICKET_NOT_RESTORABLE": "This ticket can no longer be restored: more than 30 days have passed.",
@@ -571,6 +572,10 @@
         "summary": "{actor} took the escalation to {team}",
         "detail": "Team: {team}. Agent: {agent}."
       },
+      "ESCALATION_ASSIGNED": {
+        "summary": "{actor} assigned the escalation to {team} to {agent}",
+        "detail": "Team: {team}. {from} → {to}"
+      },
       "ESCALATION_INFORMATION_REQUESTED": {
         "summary": "{actor} asked for information on the escalation to {team}",
         "detail": "Team: {team}. Agent: {actor}."
@@ -594,6 +599,10 @@
       "ESCALATION_RELEASED": {
         "summary": "The escalation to {team} went back to the team queue (agent deactivated)",
         "detail": "Team: {team}. Deactivated agent: {agent}."
+      },
+      "ESCALATION_RELEASED_BY_AGENT": {
+        "summary": "{actor} released the escalation to {team}",
+        "detail": "Team: {team}. It was held by: {agent}."
       },
       "TICKET_LINKED": {
         "summary": "{actor} linked the ticket to the escalation to {team}",
@@ -704,6 +713,9 @@
         "ESCALATION_INFORMATION_REQUESTED": "The specialist asked for information on the escalation of {number}",
         "ESCALATION_RESOLVED": "The escalation of {number} was resolved",
         "ESCALATION_RETURNED": "The escalation of {number} was returned",
+        "ESCALATION_ASSIGNED": "You were assigned the escalation of {number}",
+        "ESCALATION_UNASSIGNED": "You no longer have the escalation of {number}",
+        "ESCALATION_RELEASED": "The escalation of {number} was released and waits for someone on the team to take it",
         "SLA_AT_RISK": "Ticket {number} is at risk of breaching its SLA",
         "SLA_BREACHED": "Ticket {number} breached its SLA",
         "ESCALATION_SLA_AT_RISK": "The escalation of ticket {number} is at risk of breaching its target",
@@ -2672,6 +2684,8 @@
     },
     "actions": {
       "take": "Take",
+      "assign": "Assign",
+      "release": "Release",
       "requestInformation": "Request information",
       "provideInformation": "Answer the escalation",
       "resolve": "Resolve",
@@ -2730,11 +2744,20 @@
         "label": "Note",
         "hint": "The help desk and the team of the escalation see it; never the customer.",
         "submit": "Add"
+      },
+      "assign": {
+        "title": "Assign the escalation",
+        "agent": "Team member",
+        "choose": "Choose who gets it",
+        "submit": "Assign",
+        "noMembers": "There are no other active members in the team of this escalation."
       }
     },
     "toast": {
       "created": "Ticket escalated",
       "taken": "Escalation taken",
+      "assigned": "Escalation assigned.",
+      "released": "You released the escalation: it went back to the team queue.",
       "informationRequested": "Question sent to the help desk",
       "informationProvided": "Answer sent",
       "resolved": "Escalation resolved",
@@ -2810,6 +2833,11 @@
       "confirm": "Ticket {number} leaves this escalation. If it has no other open escalations, it goes back to the help desk.",
       "submit": "Unlink",
       "origin": "The ticket the escalation was created for cannot be unlinked."
+    },
+    "release": {
+      "title": "Release the escalation",
+      "confirm": "The escalation goes back, unassigned, to the {team} queue, in the same team. Any member can take it or assign it.",
+      "submit": "Release"
     },
     "mine": {
       "title": "My escalations",

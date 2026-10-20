@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe, Escalation, Team } from '@tasuke/sdk';
+import { createLookup } from '../directory';
 import type { EscalationSummary } from '@tasuke/sdk';
 import {
   canLinkTicket,
   canUnlinkTicket,
   escalationCapabilities,
+  escalationAssignees,
   escalationRequestOf,
+  escalationStaffing,
   escalationTargets,
   escalationTicketsUrl,
   helpDeskTeams,
@@ -300,5 +303,57 @@ describe('the request of each action on an escalation', () => {
     [{ kind: 'note', text: 'Revisando' } as const, '/api/escalations/e%201/notes', { body: 'Revisando' }, 'escalations.toast.noteAdded'],
   ])('%o', (action, url, body, successKey) => {
     expect(escalationRequestOf('e 1', action)).toEqual({ url, ...(body === undefined ? {} : { body }), successKey });
+  });
+});
+
+describe('the request of assigning and releasing an escalation (ADR-0071 §8, §9)', () => {
+  it('assigns with a PUT of the agent, and releases with a POST without words', () => {
+    expect(escalationRequestOf('e 1', { kind: 'assign', agentId: 'sara' })).toEqual({ url: '/api/escalations/e%201/assignee', method: 'PUT', body: { agentId: 'sara' }, successKey: 'escalations.toast.assigned' });
+    expect(escalationRequestOf('e 1', { kind: 'release' })).toEqual({ url: '/api/escalations/e%201/release', successKey: 'escalations.toast.released' });
+  });
+});
+
+// ADR-0071 §2, §9: the team it is at and the SUPERVISORs and above of the product, never the help desk for being it. The API decides.
+describe('who the panel offers to assign and release an escalation', () => {
+  const member = agent();
+  const desk = agent({ id: 'desk-agent', teamIds: ['desk'] });
+  const productSupervisor = agent({ id: 'boss', teamIds: [], memberships: [{ productId: 'p', role: 'SUPERVISOR' }] });
+  const productAdmin = agent({ id: 'admin', teamIds: [], memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] });
+  const otherProduct = agent({ id: 'other', memberships: [{ productId: 'q', role: 'SUPERVISOR' }] });
+
+  it('offers a member to assign an open escalation, and to release one somebody holds while it is worked', () => {
+    expect(escalationStaffing(member, escalation())).toEqual({ assign: true, release: false });
+    expect(escalationStaffing(member, escalation({ state: 'IN_PROGRESS', takerId: 'sara' }))).toEqual({ assign: true, release: true });
+    expect(escalationStaffing(member, escalation({ state: 'AWAITING_INFORMATION', takerId: 'sara' }))).toEqual({ assign: true, release: true });
+    expect(escalationStaffing(member, escalation({ state: 'AWAITING_INFORMATION', takerId: null }))).toEqual({ assign: true, release: false });
+  });
+
+  it('offers the same to a SUPERVISOR or more of the product outside the team', () => {
+    expect(escalationStaffing(productSupervisor, escalation({ state: 'IN_PROGRESS', takerId: 'me' }))).toEqual({ assign: true, release: true });
+    expect(escalationStaffing(productAdmin, escalation())).toEqual({ assign: true, release: false });
+  });
+
+  it('offers nothing to the help desk, to another product, or once it is closed', () => {
+    expect(escalationStaffing(desk, escalation({ state: 'IN_PROGRESS', takerId: 'me' }))).toEqual({ assign: false, release: false });
+    expect(escalationStaffing(otherProduct, escalation({ state: 'IN_PROGRESS', takerId: 'me' }))).toEqual({ assign: false, release: false });
+    expect(escalationStaffing(member, escalation({ state: 'RESOLVED', takerId: 'me' }))).toEqual({ assign: false, release: false });
+  });
+
+  it('lists the active members of the team it is at by name, but who holds it', () => {
+    const lookup = createLookup({
+      defaultNewStatusId: '',
+      statuses: [],
+      topics: [],
+      teams: [{ id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: ['tomas', 'sara', 'gone', 'unknown'], productId: 'p' }],
+      agents: [
+        { id: 'tomas', displayName: 'Tomás', active: true },
+        { id: 'sara', displayName: 'Sara', active: true },
+        { id: 'gone', displayName: 'Ida', active: false },
+      ],
+      companies: [],
+    });
+    expect(escalationAssignees(lookup, escalation()).map((agent) => agent.id)).toEqual(['sara', 'tomas']);
+    expect(escalationAssignees(lookup, escalation({ takerId: 'sara', state: 'IN_PROGRESS' })).map((agent) => agent.id)).toEqual(['tomas']);
+    expect(escalationAssignees(lookup, escalation({ teamId: 'billing' }))).toEqual([]);
   });
 });

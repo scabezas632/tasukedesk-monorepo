@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Escalation } from '@tasuke/sdk';
+import AssignEscalationDialog from '../../components/escalations/AssignEscalationDialog.vue';
 import EscalationActionDialog from '../../components/escalations/EscalationActionDialog.vue';
 import EscalationCard from '../../components/escalations/EscalationCard.vue';
 import ConfigDialog from '../../components/config/ConfigDialog.vue';
@@ -8,7 +9,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { canUnlinkTicket, escalationTargets, escalationTicketsUrl, isOriginTicket, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isOriginTicket, isTextActionKind, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -16,7 +17,8 @@ import { pushToast } from '../../utils/toasts';
 /**
  * One escalation (ADR-0055), where its team works it: the escalation in full with the actions the agent may take, and the ticket it is about, which opens read only for the target
  * team (ADR-0055 §6). After a redirect the escalation is no longer this team's, so the agent goes back to the queue. It lists every linked ticket, the origin one marked, and lets the
- * help desk unlink the others while it is open (ADR-0066 §5, §7).
+ * help desk unlink the others while it is open (ADR-0066 §5, §7). The team it is at and the supervisors of the product assign it to a member of that team and release it back to its queue,
+ * after a confirmation (ADR-0071 §8, §9).
  */
 const { t, te } = useI18n();
 const route = useRoute();
@@ -109,6 +111,16 @@ async function unlink(): Promise<void> {
   }
 }
 const redirectTargets = computed(() => (escalation.value === undefined ? [] : escalationTargets(lookup.value.teams(), escalation.value.productId, escalation.value.teamId)));
+/** The dialog on screen, by what it asks: words (a text action), an assignee, or the confirmation of a release. */
+const dialogKind = computed(() => runner.state.dialog?.kind);
+const textKind = computed(() => (dialogKind.value !== undefined && isTextActionKind(dialogKind.value) ? dialogKind.value : undefined));
+const assignees = computed(() => (escalation.value === undefined ? [] : escalationAssignees(lookup.value, escalation.value)));
+function assign(agentId: string): void {
+  if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'assign', agentId });
+}
+function release(): void {
+  if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'release' });
+}
 </script>
 
 <template>
@@ -168,8 +180,11 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         :now="now"
         :busy="runner.state.busy"
         :heading-level="2"
+        staffing
         @take="runner.run(escalation.id, { kind: 'take' })"
         @act="openAction"
+        @assign="openAction('assign')"
+        @release="openAction('release')"
       >
         <template #ticket>
           <ul
@@ -216,8 +231,8 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         </template>
       </EscalationCard>
       <EscalationActionDialog
-        v-if="runner.state.dialog !== undefined"
-        :kind="runner.state.dialog.kind === 'take' ? undefined : runner.state.dialog.kind"
+        v-if="textKind !== undefined"
+        :kind="textKind"
         :teams="redirectTargets"
         :question="pendingQuestion(escalation)?.question"
         :busy="runner.state.busy"
@@ -225,6 +240,27 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
         @submit="submit"
         @close="runner.close()"
       />
+      <AssignEscalationDialog
+        v-if="dialogKind === 'assign'"
+        open
+        :agents="assignees"
+        :busy="runner.state.busy"
+        :error="runner.state.error"
+        @submit="assign"
+        @close="runner.close()"
+      />
+      <ConfigDialog
+        v-if="dialogKind === 'release'"
+        open
+        :title="t('escalations.release.title')"
+        :submit-label="t('escalations.release.submit')"
+        :busy="runner.state.busy"
+        :error="runner.state.error"
+        @submit="release"
+        @close="runner.close()"
+      >
+        <p>{{ t('escalations.release.confirm', { team: lookup.teamName(escalation.teamId) ?? '—' }) }}</p>
+      </ConfigDialog>
       <ConfigDialog
         v-if="unlinking !== undefined"
         :open="unlinking !== undefined"

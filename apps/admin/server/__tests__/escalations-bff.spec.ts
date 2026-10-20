@@ -162,6 +162,7 @@ describe('one escalation', () => {
 
   const cases = [
     ['takes it', 'take', undefined, { escalationId: ESCALATION, state: 'IN_PROGRESS' }],
+    ['releases it back to the team queue (ADR-0071 §9)', 'release', undefined, { escalationId: ESCALATION, state: 'PENDING' }],
     ['asks the help desk for information', 'request-information', { question: '¿Qué versión usa?' }, { escalationId: ESCALATION, requestId: SECOND, state: 'AWAITING_INFORMATION' }],
     ['answers the question of the specialists', 'provide-information', { answer: 'La 4.2' }, { escalationId: ESCALATION, state: 'IN_PROGRESS' }],
     ['resolves it with a note', 'resolve', { resolution: 'Corregido en la 4.3' }, { escalationId: ESCALATION, state: 'RESOLVED' }],
@@ -185,6 +186,22 @@ describe('one escalation', () => {
     const empty = Object.fromEntries(Object.entries(body ?? {}).map(([key, value]) => [key, key === 'teamId' ? value : '  ']));
     expect((await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/${action}`, empty)).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/escalations/${ESCALATION}/${action}`, { ...body, extra: true })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  // ADR-0071 §8: the one action that is a PUT, with the agent it names.
+  it('assigns it: the API gets the agent as the agent sent it, and the answer comes back as it is', async () => {
+    const answer = { escalationId: ESCALATION, state: 'IN_PROGRESS' };
+    api.stub('PUT', `/v1/escalations/${ESCALATION}/assignee`, { status: 200, body: answer });
+    const response = await mutate(jar, 'PUT', `/api/escalations/${ESCALATION}/assignee`, { agentId: TEAM });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    expect(callTo('PUT', `/v1/escalations/${ESCALATION}/assignee`)?.body).toEqual({ agentId: TEAM });
+  });
+
+  it('refuses an assignee that is not an id or a field it does not know, without asking the API', async () => {
+    expect((await mutate(jar, 'PUT', `/api/escalations/${ESCALATION}/assignee`, { agentId: 'Tomás' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/escalations/${ESCALATION}/assignee`, { agentId: TEAM, extra: true })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 

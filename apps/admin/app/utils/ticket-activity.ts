@@ -27,6 +27,7 @@ const TOLD: Record<FactType, true> = {
   TICKET_TRIAGED: true,
   ESCALATION_OPENED: true,
   ESCALATION_TAKEN: true,
+  ESCALATION_ASSIGNED: true,
   ESCALATION_INFORMATION_REQUESTED: true,
   ESCALATION_INFORMATION_PROVIDED: true,
   ESCALATION_REDIRECTED: true,
@@ -145,8 +146,17 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'TICKET_TRIAGED':
       return said(entry.type, { product: context.productName(entry.productId) ?? '—', team: team(entry.ownerTeamId), status: status(entry.statusId) });
     case 'ESCALATION_TAKEN':
-    case 'ESCALATION_RELEASED':
       return said(entry.type, { team: team(entry.teamId), agent: agent(entry.agentId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
+    case 'ESCALATION_RELEASED': {
+      // ADR-0071 §9: «X soltó la derivación que tenía Y»; the system's release (ADR-0065) keeps its words. One recorded before names nobody.
+      const type = (entry.releasedBy ?? null) === null ? entry.type : 'ESCALATION_RELEASED_BY_AGENT';
+      return said(type, { team: team(entry.teamId), agent: agent(entry.agentId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
+    }
+    case 'ESCALATION_ASSIGNED': {
+      // ADR-0071 §4: who assigned it (the actor), the one it had and the new one.
+      const to = agent(entry.agentId);
+      return said(entry.type, { team: team(entry.teamId), from: agent(entry.previousAgentId), to }, { team: team(entry.teamId), agent: to }, [escalationLink(entry.escalationId)]);
+    }
     case 'ESCALATION_REDIRECTED':
       return said(entry.type, { from: team(entry.fromTeamId), team: team(entry.teamId) }, { team: team(entry.teamId) }, [escalationLink(entry.escalationId)]);
     case 'ESCALATION_OPENED':

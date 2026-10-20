@@ -29,6 +29,16 @@ describe('the actions on an escalation', () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  // ADR-0071 §8: assigning is a PUT of the agent, the only action that is not a POST.
+  it('sends an assignment with its method and the agent it names', async () => {
+    const { api, notify, actions } = runner();
+    actions.open('e1', 'assign');
+    expect(await actions.run('e1', { kind: 'assign', agentId: 'sara' })).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/escalations/e1/assignee', { method: 'PUT', body: { agentId: 'sara' } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'escalations.toast.assigned' });
+    expect(actions.state.dialog).toBeUndefined();
+  });
+
   it('keeps the dialog open with the reason of a refusal, and announces nothing', async () => {
     const { notify, changed, actions } = runner(() => Promise.reject(refusal('ESCALATION_LIMIT_REACHED')));
     actions.open('e1', 'resolve');
