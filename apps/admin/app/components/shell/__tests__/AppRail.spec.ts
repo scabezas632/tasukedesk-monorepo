@@ -63,6 +63,56 @@ describe('the rail', () => {
     expect(directory.get('a').text()).toBe('Empresas');
   });
 
+  describe('the product configuration in groups (DESIGN.md, Target layout)', () => {
+    const admin = {
+      product: [
+        item('teams', 'shell.product.teams', '/product/teams'),
+        item('statuses', 'shell.product.statuses', '/product/statuses'),
+        item('sla', 'shell.product.sla', '/product/sla'),
+        item('replies', 'shell.product.replies', '/product/replies'),
+      ],
+      platform: null,
+      directory: null,
+    };
+    const toggle = (wrapper: ReturnType<typeof mountRail>, id: string) => wrapper.get(`[data-part="group-${id}"] button`);
+    const list = (wrapper: ReturnType<typeof mountRail>, id: string) => wrapper.get(`[data-part="group-${id}"] ul`);
+
+    it('names each group by its words and its count of entries, closed until pressed', () => {
+      const wrapper = mountRail({ ...base, navigation: admin });
+      const groups = wrapper.findAll('[data-part="product-section"] > [data-part^="group-"]').map((group) => group.attributes('data-part'));
+      expect(groups).toEqual(['group-people', 'group-tickets', 'group-channels']);
+      expect(toggle(wrapper, 'tickets').text()).toContain('Tickets');
+      expect(toggle(wrapper, 'tickets').get('[data-part="group-count"]').text()).toBe('2');
+      expect(toggle(wrapper, 'tickets').attributes('aria-expanded')).toBe('false');
+      expect(list(wrapper, 'tickets').attributes('hidden')).toBeDefined();
+      expect(toggle(wrapper, 'tickets').attributes('aria-controls')).toBe(list(wrapper, 'tickets').attributes('id'));
+    });
+
+    it('opens a group on press and closes it on the next one', async () => {
+      const wrapper = mountRail({ ...base, navigation: admin });
+      await toggle(wrapper, 'channels').trigger('click');
+      expect(toggle(wrapper, 'channels').attributes('aria-expanded')).toBe('true');
+      expect(list(wrapper, 'channels').attributes('hidden')).toBeUndefined();
+      expect(list(wrapper, 'channels').get('a').text()).toBe('Respuestas');
+      await toggle(wrapper, 'channels').trigger('click');
+      expect(toggle(wrapper, 'channels').attributes('aria-expanded')).toBe('false');
+    });
+
+    it('keeps open the group that holds the current page, and marks the page', async () => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath: '/product/statuses', navigation: admin });
+      expect(toggle(wrapper, 'tickets').attributes('aria-expanded')).toBe('true');
+      await toggle(wrapper, 'tickets').trigger('click');
+      expect(toggle(wrapper, 'tickets').attributes('aria-expanded')).toBe('true');
+      expect(list(wrapper, 'tickets').get('a[aria-current="page"]').text()).toBe('Estados');
+      expect(toggle(wrapper, 'people').attributes('aria-expanded')).toBe('false');
+    });
+
+    it('opens the only group when there is no other to tell it from (a member who reads the SLA)', () => {
+      const wrapper = mountRail({ ...base, navigation: { product: [item('sla', 'shell.product.sla', '/product/sla')], platform: null, directory: null } });
+      expect(toggle(wrapper, 'tickets').attributes('aria-expanded')).toBe('true');
+    });
+  });
+
   it('is visibly a switcher when there is more than one product', () => {
     const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
     expect(wrapper.get('[data-part="trigger"]').text()).toContain('Cambiar');

@@ -96,6 +96,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         :view="view"
         :agent-name="agent?.displayName ?? ''"
         :navigation="navigation"
+        :current-path="route.path"
         :triage="triage.data.value ?? null"
         :triage-active="route.path.startsWith('/triage')"
         :escalations="hasEscalationQueue"

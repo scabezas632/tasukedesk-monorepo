@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entitledEntries, navigation, pickProduct, searchProducts, VIEWS } from '../navigation';
+import { entitledEntries, groupProductEntries, holdsPath, navigation, pickProduct, PRODUCT_GROUPS, searchProducts, VIEWS } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
 const P1 = 'p1';
@@ -115,5 +115,38 @@ describe('the product in use', () => {
     expect(searchProducts(catalog, 'FACTURACION').map((p) => p.id)).toEqual(['p3']);
     expect(searchProducts(catalog, '  ').map((p) => p.id)).toEqual([P1, P2, 'p3']);
     expect(searchProducts(catalog, 'zzz')).toEqual([]);
+  });
+});
+
+// DESIGN.md, Target layout: the product's configuration is read in three groups, told apart by their words.
+describe('the groups of the product configuration', () => {
+  const admin = me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+
+  it('split the entries of the admin into Personas, Tickets and Canales, in that order', () => {
+    const groups = groupProductEntries(navigation(admin, P1).product ?? []);
+    expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
+      ['people', ['teams', 'identity']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'sla']],
+      ['channels', ['replies', 'mailbox', 'slack']],
+    ]);
+  });
+
+  it('leave out a group with no entry for this agent: a member who reads the SLA has the Tickets group alone', () => {
+    expect(groupProductEntries(navigation(me(), P1).product ?? []).map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([['tickets', ['sla']]]);
+    expect(groupProductEntries([])).toEqual([]);
+  });
+
+  it('place every product entry a role may get in exactly one group, so the rail never loses a screen', () => {
+    const grouped = PRODUCT_GROUPS.flatMap((group) => [...group.entries]);
+    expect([...grouped].sort()).toEqual(entitledEntries(admin, P1).product.map((item) => item.id).sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+  });
+
+  it('know the group that holds a page: its own address or one below it', () => {
+    const items = [{ id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' }];
+    expect(holdsPath(items, '/product/sla')).toBe(true);
+    expect(holdsPath(items, '/product/sla/policies')).toBe(true);
+    expect(holdsPath(items, '/product/slack')).toBe(false);
+    expect(holdsPath(items, '/inbox')).toBe(false);
   });
 });

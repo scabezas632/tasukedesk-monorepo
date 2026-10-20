@@ -65,6 +65,33 @@ export function navigation(me: AgentMe, productId: string | undefined, built: Re
   return { product: shown(entitled.product), platform: shown(entitled.platform), directory: shown(entitled.directory) };
 }
 
+/**
+ * The groups of the product's configuration in the rail (DESIGN.md, Target layout): Personas, Tickets and Canales, told apart by their words, never by a colour. Every product entry a role may get
+ * belongs to exactly one of them.
+ */
+export const PRODUCT_GROUPS = [
+  { id: 'people', entries: ['teams', 'identity'] },
+  { id: 'tickets', entries: ['statuses', 'workflow', 'topics', 'sla'] },
+  { id: 'channels', entries: ['replies', 'mailbox', 'slack'] },
+] as const;
+export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id'];
+
+export interface NavGroup {
+  readonly id: ProductGroupId;
+  readonly items: NavItem[];
+}
+
+/** The product entries the rail shows, in their groups and in the groups' order; a group with no entry for this agent is left out. */
+export function groupProductEntries(items: readonly NavItem[]): NavGroup[] {
+  return PRODUCT_GROUPS.flatMap((group) => {
+    const inGroup = group.entries.flatMap((id) => items.filter((item) => item.id === id));
+    return inGroup.length === 0 ? [] : [{ id: group.id, items: inGroup }];
+  });
+}
+
+/** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
+export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
+
 export interface ProductRef {
   readonly id: string;
   readonly name: string;

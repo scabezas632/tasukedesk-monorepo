@@ -2,11 +2,17 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
+import { openProductGroups } from './support/rail';
 import { agent } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
 const productLink = (page: Page, entry: string): Locator => page.locator('[data-part="product-section"]').getByRole('link', { name: message(`shell.product.${entry}`) });
+/** Goes to a configuration screen from the rail, opening its group first. */
+async function openEntry(page: Page, entry: string): Promise<void> {
+  await openProductGroups(page);
+  await productLink(page, entry).click();
+}
 const toast = (page: Page, key: string): Locator => page.getByRole('status').filter({ hasText: message(key) });
 
 /** A second agent with a role in the product, made through the API. */
@@ -26,13 +32,15 @@ test.describe('the configuration of a product', () => {
     await addAgent(world.productId, 'AGENT', 'Barbara Liskov');
     await signIn(page, world.agent);
 
-    await test.step('the Product section is in the rail, with the screens that exist', async () => {
+    await test.step('the Product section is in the rail, with the screens that exist in its three groups', async () => {
       const section = page.locator('[data-part="product-section"]');
-      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(section.getByRole('button')).toHaveText(['people', 'tickets', 'channels'].map((group) => new RegExp(message(`shell.product.groups.${group}`))));
+      await openProductGroups(page);
+      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
     });
 
     await test.step('creates a team of level 2', async () => {
-      await productLink(page, 'teams').click();
+      await openEntry(page, 'teams');
       await expect(page.getByRole('heading', { name: message('config.teams.title'), level: 1 })).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' })).toContainText(message('config.teams.helpDesk'));
       await page.getByRole('button', { name: message('config.teams.add') }).click();
@@ -63,7 +71,7 @@ test.describe('the configuration of a product', () => {
     });
 
     await test.step('adds a topic', async () => {
-      await productLink(page, 'topics').click();
+      await openEntry(page, 'topics');
       await page.getByRole('button', { name: message('config.topics.add') }).click();
       await dialog(page).getByLabel(message('config.name.label')).fill('Pagos');
       await dialog(page).getByRole('button', { name: message('common.add') }).click();
@@ -72,7 +80,7 @@ test.describe('the configuration of a product', () => {
     });
 
     await test.step('renames a status, and the inbox filters see the new name', async () => {
-      await productLink(page, 'statuses').click();
+      await openEntry(page, 'statuses');
       const row = page.getByRole('row').filter({ hasText: 'Nuevo' }).first();
       await row.getByRole('button', { name: message('config.statuses.rename') }).click();
       await dialog(page).getByLabel(message('config.name.label')).fill('Recién llegado');
@@ -94,7 +102,7 @@ test.describe('the configuration of a product', () => {
     const world = await seedWorkspace();
     const renamed = `Renombrado ${world.prefix}`;
     await signIn(page, world.agent);
-    await productLink(page, 'teams').click();
+    await openEntry(page, 'teams');
     const general = page.getByRole('region', { name: message('config.general.title') });
 
     await test.step('renames the product from the General section of the teams screen; the prefix stays', async () => {
@@ -224,7 +232,7 @@ test.describe('the configuration of a product', () => {
   test('shows the customer identity as issuer and host only, and configures it', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
-    await productLink(page, 'identity').click();
+    await openEntry(page, 'identity');
     await expect(page.getByText(message('config.identity.empty.title'))).toBeVisible();
     await page.getByRole('button', { name: message('config.identity.configure') }).click();
     await dialog(page).getByLabel(message('config.identity.dialog.issuer')).fill(`https://acme-${world.prefix.toLowerCase()}.test`);
@@ -242,7 +250,7 @@ test.describe('the configuration of a product', () => {
   test('configures pasted public keys and the allowed origins of the widget, showing the kids and the origins and never a key', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
-    await productLink(page, 'identity').click();
+    await openEntry(page, 'identity');
     await page.getByRole('button', { name: message('config.identity.configure') }).click();
     await dialog(page).getByLabel(message('config.identity.dialog.issuer')).fill(`https://acme-${world.prefix.toLowerCase()}.test`);
     await dialog(page).getByLabel(message('config.identity.dialog.keySource')).selectOption('PUBLIC_KEYS');

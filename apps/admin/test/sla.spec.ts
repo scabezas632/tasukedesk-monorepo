@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
+import { openProductGroups } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
@@ -27,6 +28,7 @@ test.describe('the SLA of a product', () => {
     await signIn(page, world.agent);
 
     await test.step('the entry is in the Product section of the rail, and the screen says how changes apply', async () => {
+      await openProductGroups(page);
       await page.locator('[data-part="product-section"]').getByRole('link', { name: message('shell.product.sla'), exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: message('config.sla.title') })).toBeVisible();
       await expect(page.getByRole('tab', { name: message('config.sla.tabs.general') })).toHaveAttribute('aria-selected', 'true');

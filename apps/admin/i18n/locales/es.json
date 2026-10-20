@@ -666,6 +666,12 @@
     },
     "product": {
       "title": "Producto",
+      "groups": {
+        "people": "Personas",
+        "tickets": "Tickets",
+        "channels": "Canales",
+        "count": "{n} página | {n} páginas"
+      },
       "teams": "Equipos",
       "statuses": "Estados",
       "workflow": "Flujo",
