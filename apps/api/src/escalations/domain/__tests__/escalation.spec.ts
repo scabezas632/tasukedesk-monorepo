@@ -311,7 +311,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect(escalation.redirectCount).toBe(0);
       expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: null, takenAt: null })]);
       expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
-        ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST }, { type: 'SYSTEM', id: 'agent-deactivated' }],
+        ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, releasedBy: null }, { type: 'SYSTEM', id: 'agent-deactivated' }],
       ]);
       quiet(escalation);
       expectOk(escalation.take(ctxOf(HELPER))); // the team takes it again
@@ -370,8 +370,20 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect([working.isReleasable, waiting.isReleasable]).toEqual([true, true]);
     });
 
-    it('is the system\'s alone: an agent never releases', () => {
-      expect(expectErr(taken().release(specialist()), InvalidEscalationDataError).field).toBe('actor');
+    // ADR-0071 §9: a person lets go of it too, the same release; who may is the use case's.
+    it('lets an agent release it as well, naming who released it next to who had it', () => {
+      const escalation = taken();
+      expectOk(escalation.release(ctxOf(HELPER)));
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.takerId).toBeNull();
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
+        ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, releasedBy: HELPER }, { type: 'AGENT', id: HELPER }],
+      ]);
+    });
+
+    it('refuses a contact or a service: only an agent or the system releases', () => {
+      const service = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000e1', scopes: [] } });
+      expect(expectErr(taken().release(service), InvalidEscalationDataError).field).toBe('actor');
     });
 
     it('releases the current leg only: a leg taken before a redirect keeps who took it', () => {
@@ -382,6 +394,93 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expectOk(escalation.release(system()));
       expect(escalation.toSnapshot().legs.map((leg) => leg.takenBy)).toEqual([SPECIALIST, null]);
       expect(escalation.redirectCount).toBe(1);
+    });
+  });
+
+  // ADR-0071 §2: choosing who holds the current leg; which agents may be chosen and who may choose is the use case's.
+  describe('assign (ADR-0071)', () => {
+    const ASSIGNEE = '00000000-0000-7000-8000-00000000a003';
+    const assigned = (escalation: Escalation) => escalation.peekEvents().map((e) => [e.type, e.payload, e.actor]);
+
+    it('puts a PENDING escalation IN_PROGRESS with the assignee as its taker, the time to take met now, and says who had it (nobody)', () => {
+      const escalation = anEscalation();
+      clock.advance({ minutes: 7 });
+      expect(expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)))).toBe(true);
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: ASSIGNEE, takenAt: clock.now() })]);
+      expect(assigned(escalation)).toEqual([
+        ['escalations.escalation-assigned', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: ASSIGNEE, previousAgentId: null }, { type: 'AGENT', id: HELPER }],
+      ]);
+    });
+
+    it('is taking it when the agent assigns it to themselves from PENDING: the same transition and the same event', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(SPECIALIST, specialist()));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+      expect(types(escalation)).toEqual(['escalations.escalation-taken']);
+      expect(escalation.peekEvents()[0]?.payload).toEqual({ escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST });
+    });
+
+    it('reassigns an IN_PROGRESS escalation on the same leg, keeping when it was first taken', () => {
+      const escalation = taken();
+      const takenAt = escalation.toSnapshot().legs[0]?.takenAt;
+      clock.advance({ minutes: 30 });
+      expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+      expect(escalation.redirectCount).toBe(0);
+      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ takenBy: ASSIGNEE, takenAt })]);
+      expect(assigned(escalation)).toEqual([
+        ['escalations.escalation-assigned', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: ASSIGNEE, previousAgentId: SPECIALIST }, { type: 'AGENT', id: HELPER }],
+      ]);
+    });
+
+    it('reassigns one that waits for information, which keeps waiting', () => {
+      const escalation = taken();
+      expectOk(escalation.requestInformation('Which browser?', specialist()));
+      quiet(escalation);
+      expectOk(escalation.assign(ASSIGNEE, specialist()));
+      expect(escalation.state).toBe(EscalationState.AWAITING_INFORMATION);
+      expect(escalation.takerId).toBe(ASSIGNEE);
+      expect(escalation.peekEvents()[0]?.payload).toMatchObject({ agentId: ASSIGNEE, previousAgentId: SPECIALIST });
+    });
+
+    it('assigns one released while it waited (ADR-0065 §2): it keeps waiting, and the answer then puts it IN_PROGRESS', () => {
+      const escalation = taken();
+      expectOk(escalation.requestInformation('Which browser?', specialist()));
+      expectOk(escalation.release(new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } })));
+      quiet(escalation);
+      expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)));
+      expect(escalation.state).toBe(EscalationState.AWAITING_INFORMATION);
+      expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: ASSIGNEE, takenAt: clock.now() });
+      expect(escalation.peekEvents()[0]?.payload).toMatchObject({ agentId: ASSIGNEE, previousAgentId: null });
+      quiet(escalation);
+      expectOk(escalation.provideInformation('Firefox', helpDesk));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+    });
+
+    it('changes nothing and records nothing when the agent already holds it', () => {
+      const escalation = taken();
+      const before = escalation.toSnapshot();
+      expect(expectOk(escalation.assign(SPECIALIST, ctxOf(HELPER)))).toBe(false);
+      expect(escalation.toSnapshot()).toEqual(before);
+      expect(types(escalation)).toEqual([]);
+    });
+
+    it('refuses a closed escalation, recording nothing', () => {
+      const resolved = taken();
+      expectOk(resolved.resolve('Fixed', specialist()));
+      const returned = anEscalation();
+      expectOk(returned.returnToHelpDesk('Not ours', specialist()));
+      for (const [escalation, state] of [[quiet(resolved), 'RESOLVED'], [quiet(returned), 'RETURNED']] as const) {
+        expect(expectErr(escalation.assign(ASSIGNEE, specialist()), EscalationTransitionNotAllowedError).state).toBe(state);
+        expect(types(escalation)).toEqual([]);
+      }
+    });
+
+    it('refuses an actor that is not an agent and a value that is not an agent id', () => {
+      const system = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' } });
+      expect(expectErr(anEscalation().assign(ASSIGNEE, system), InvalidEscalationDataError).field).toBe('actor');
+      expect(expectErr(anEscalation().assign('not-an-id', specialist()), InvalidEscalationDataError).field).toBe('agentId');
     });
   });
 

@@ -1,7 +1,7 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** The fields of an escalation and of its commands that can be invalid. Named, never their value: they are text people wrote (golden rule 7). */
-export type EscalationField = 'productId' | 'ticketIds' | 'ownerTeamId' | 'teamId' | 'level' | 'reason' | 'summary' | 'question' | 'answer' | 'note' | 'resolution' | 'actor';
+export type EscalationField = 'productId' | 'ticketIds' | 'ownerTeamId' | 'teamId' | 'level' | 'reason' | 'summary' | 'question' | 'answer' | 'note' | 'resolution' | 'actor' | 'agentId';
 
 /** A value of an escalation or of a command on it is not one the model accepts. */
 export class InvalidEscalationDataError extends DomainError {
@@ -38,6 +38,17 @@ export class EscalationActionNotAllowedError extends DomainError {
   readonly code = 'ESCALATION_ACTION_NOT_ALLOWED';
   constructor() {
     super('The actor may not do this with the escalation');
+  }
+}
+
+/**
+ * ADR-0071 §1: only an active member of the team of the current leg, with a role in the product, holds an escalation. Another team's agent, one of the help
+ * desk, an inactive one or a value that is not an agent's id is refused, by the field and never its value.
+ */
+export class AssigneeNotInTeamError extends DomainError {
+  readonly code = 'ASSIGNEE_NOT_IN_TEAM';
+  constructor() {
+    super('The agent is not an active member of the team the escalation is at', { problemField: { field: 'agentId' } });
   }
 }
 

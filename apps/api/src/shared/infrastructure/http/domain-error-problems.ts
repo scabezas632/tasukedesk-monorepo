@@ -1,4 +1,5 @@
 import {
+  AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
   EscalationLimitReachedError,
@@ -394,6 +395,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [EscalatedTicketNotFoundError, 404, 'Escalated ticket not found'],
   [EscalationActionNotAllowedError, 403, 'Escalation action not allowed'],
   [EscalationTransitionNotAllowedError, 409, 'Invalid escalation transition'],
+  [AssigneeNotInTeamError, 422, 'Assignee not in team'],
   [RedirectLimitReachedError, 409, 'Redirect limit reached'],
   [InvalidEscalationTargetError, 422, 'Invalid escalation target'],
   [TicketNotEscalatableError, 409, 'Ticket not escalatable'],

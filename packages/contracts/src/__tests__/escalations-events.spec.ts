@@ -8,18 +8,20 @@ const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
 const OTHER_TEAM = '00000000-0000-7000-8000-0000000000c3';
 const AGENT = '00000000-0000-7000-8000-0000000000d1';
+const OTHER_AGENT = '00000000-0000-7000-8000-0000000000d2';
 const REQUEST = '00000000-0000-7000-8000-0000000000f1';
 
 const valid = {
   'escalations.escalation-opened': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2 },
   'escalations.escalation-taken': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT },
+  'escalations.escalation-assigned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT, previousAgentId: null },
   'escalations.information-requested': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], ownerTeamId: HELP_DESK, teamId: TEAM, level: 2, requestId: REQUEST },
   'escalations.information-provided': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, requestId: REQUEST },
   'escalations.escalation-redirected': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: TEAM, teamId: OTHER_TEAM, level: 3, redirectCount: 1 },
   'escalations.escalation-resolved': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.escalation-returned': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 },
   'escalations.note-added': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, noteId: REQUEST },
-  'escalations.escalation-released': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT },
+  'escalations.escalation-released': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT, releasedBy: OTHER_AGENT },
   'escalations.ticket-linked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
   'escalations.ticket-unlinked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
 } as const;
@@ -54,5 +56,21 @@ describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 
   it.each(['escalations.ticket-linked', 'escalations.ticket-unlinked'] as const)('refuses a %s whose ticket or window key is not an id (ADR-0066 §6)', (type) => {
     expect(escalationsEventSchemas[type].safeParse({ ...valid[type], ticketId: 'IBU-2' }).success).toBe(false);
     expect(escalationsEventSchemas[type].safeParse({ ...valid[type], windowKey: 'jane@example.test' }).success).toBe(false);
+  });
+
+  // ADR-0071 §4, §9: additive fields, ids only; the events recorded before them still parse (staging keeps them).
+  it('reads a release recorded before releasedBy existed, and the system\'s release (null)', () => {
+    const { releasedBy: _, ...before } = valid['escalations.escalation-released'];
+    expect(escalationsEventSchemas['escalations.escalation-released'].safeParse(before).success).toBe(true);
+    expect(escalationsEventSchemas['escalations.escalation-released'].safeParse({ ...before, releasedBy: null }).success).toBe(true);
+    expect(escalationsEventSchemas['escalations.escalation-released'].safeParse({ ...before, releasedBy: 'Jane' }).success).toBe(false);
+  });
+
+  it('names the agent an assignment took the escalation from by id, or null', () => {
+    const assigned = valid['escalations.escalation-assigned'];
+    expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse({ ...assigned, previousAgentId: OTHER_AGENT }).success).toBe(true);
+    expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse({ ...assigned, previousAgentId: 'Jane' }).success).toBe(false);
+    const { previousAgentId: _, ...without } = assigned;
+    expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse(without).success).toBe(false);
   });
 });

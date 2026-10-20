@@ -17,6 +17,11 @@ export const escalationsEventSchemas = {
   'escalations.escalation-opened': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level }),
   /** A member of the team of the current leg took it (`PENDING` to `IN_PROGRESS`): the end of the time to take of that leg. */
   'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
+  /**
+   * ADR-0071 §4: an agent chose who holds the current leg, other than taking it themselves: `agentId` is the new taker, `previousAgentId` the one it had
+   * (`null` from `PENDING` or once released). From `PENDING` it is also the end of the time to take of that leg. Who assigned it is the envelope's actor.
+   */
+  'escalations.escalation-assigned': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id, previousAgentId: id.nullable() }),
   /** The team asked the help desk for information (`AWAITING_INFORMATION`): the level clock pauses. `requestId` names the question, never its text. */
   'escalations.information-requested': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level, requestId: id }),
   /** The help desk answered the question (`IN_PROGRESS` again, or `PENDING` when it was released meanwhile, ADR-0065): the level clock runs again. */
@@ -29,9 +34,10 @@ export const escalationsEventSchemas = {
   'escalations.escalation-returned': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level }),
   /**
    * ADR-0065 §2: the system released the current leg of a deactivated agent (`agentId`, who had it): back to the queue of the team, untaken (`PENDING`, or still
-   * `AWAITING_INFORMATION`). Same leg: no redirect.
+   * `AWAITING_INFORMATION`). Same leg: no redirect. ADR-0071 §9: an agent may release it too: `releasedBy` names them, `null` for the system; absent on the
+   * events recorded before it existed (the system's).
    */
-  'escalations.escalation-released': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
+  'escalations.escalation-released': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id, releasedBy: id.nullable().optional() }),
   /** Somebody added a note to the escalation (ADR-0056 §1): by id, never its text; with the tickets and the team of the current leg, whose threads mirror it. */
   'escalations.note-added': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, noteId: id }),
   /**
