@@ -65,7 +65,11 @@ test.describe('the products of the organization', () => {
     });
 
     await test.step('the product switcher has it, as the product in use', async () => {
-      await expect(page.locator('[data-part="switcher-name"]')).toHaveText(name);
+      const shown = page.locator('[data-part="switcher-name"]');
+      await expect(shown).toHaveText(prefix); // the rail shows the prefix, whole, and keeps the name as its tooltip
+      await expect(shown).toHaveAttribute('title', name);
+      const clipped = await shown.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 1);
+      expect(clipped, 'the prefix is cut').toBe(false);
       await page.getByRole('button', { name: message('shell.switcher.label', { product: name }) }).click();
       await expect(page.getByRole('option', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('option', { name: new RegExp(`^Primero ${taken}`) })).toHaveAttribute('aria-selected', 'false');

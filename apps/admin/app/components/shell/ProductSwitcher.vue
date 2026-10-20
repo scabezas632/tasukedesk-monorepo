@@ -16,6 +16,9 @@ const query = ref('');
 const current = computed(() => props.products.find((product) => product.id === props.current));
 /** What the block says: the product in use, or the platform on the screens that belong to no product. */
 const name = computed(() => current.value?.name ?? t('shell.switcher.platform'));
+/** The rail is narrow: a product is shown by its prefix (two to five capitals, `IBU`), its full name kept as the tooltip, the accessible name and in the list. The platform keeps its words. */
+const short = computed(() => current.value?.prefix ?? name.value);
+const title = computed(() => (current.value === undefined ? undefined : current.value.name));
 const found = computed(() => searchProducts(props.products, query.value));
 
 function onToggle(next: boolean): void {
@@ -36,9 +39,16 @@ function choose(id: string, close: () => void): void {
       class="switcher__single"
     >
       <span
-          class="switcher__name"
-          data-part="switcher-name"
-        >{{ name }}</span>
+        class="switcher__name"
+        :class="{ 'switcher__name--prefix': title !== undefined }"
+        data-part="switcher-name"
+        :title="title"
+        :aria-hidden="title === undefined ? undefined : 'true'"
+      >{{ short }}</span>
+      <span
+        v-if="title !== undefined"
+        class="sr-only"
+      >{{ title }}</span>
     </p>
     <UiMenu
       v-else
@@ -60,8 +70,10 @@ function choose(id: string, close: () => void): void {
         />
         <span
           class="switcher__name"
+          :class="{ 'switcher__name--prefix': title !== undefined }"
           data-part="switcher-name"
-        >{{ name }}</span>
+          :title="title"
+        >{{ short }}</span>
         <span class="switcher__change">{{ t('shell.switcher.change') }}</span>
         <UiIcon
           name="chevron-down"
@@ -150,6 +162,12 @@ function choose(id: string, close: () => void): void {
   min-width: 0;
   overflow-wrap: anywhere; /* a long name ("Tasuke Desk · Plataforma") goes to a second line: it is the name of where the agent is, not something to cut */
   text-align: start;
+}
+
+.switcher__name--prefix {
+  font-family: var(--font-title);
+  letter-spacing: 0.06em;
+  white-space: nowrap; /* a prefix is at most five capitals: it fits the rail whole, never cut or wrapped */
 }
 
 .switcher :deep(.switcher__panel) {
