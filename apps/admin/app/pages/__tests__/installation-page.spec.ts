@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import IntegrationContentPanel from '../../components/installation/IntegrationContentPanel.vue';
 import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
 import { toasts } from '../../utils/toasts';
 import InstallationPage from '../platform/installation.vue';
@@ -36,6 +37,8 @@ beforeEach(() => {
     if (url === '/api/installation/slack') return Promise.resolve(slackConnected ? { ...SLACK, connected: true } : { ...SLACK, connected: false, workspace: null, connectedAt: null });
     if (url === '/api/slack/channels') return Promise.resolve({ connected: true, channels: [{ id: 'C0TRIAGE', name: 'triage', isPrivate: false, external: false }] });
     if (url === '/api/installation/slack/triage-channel') return triageFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'SLACK_UNAVAILABLE' } })) : Promise.resolve({ channel: null });
+    if (url === '/api/installation/integration-content' && options?.method === 'PUT') return Promise.resolve({ contentInIntegrations: true, updatedAt: '2026-10-20T10:00:00.000Z' });
+    if (url === '/api/installation/integration-content') return Promise.resolve({ contentInIntegrations: false, updatedAt: null });
     if (url === '/api/installation/status') return Promise.resolve(STATUS);
     if (url === '/api/installation/gmail-client') {
       return gmailFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve({ source: 'NONE', clientId: null, redirectUri: null, editable: true, connectedMailboxes: 0 });
@@ -163,6 +166,20 @@ describe('the «Instalación» page', () => {
 
     expect(api).toHaveBeenCalledWith('/api/slack/channels');
     expect(api).toHaveBeenCalledWith('/api/installation/slack/triage-channel');
+    wrapper.unmount();
+  });
+
+  // ADR-0070: the message content in integrations is a setting of the organization's Slack section, saved through the BFF.
+  it('shows the message content setting in the Slack section and saves a change, saying so', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack"] [data-part="integration-content"]').exists()).toBe(true);
+
+    (wrapper.findComponent(IntegrationContentPanel).vm as unknown as { $emit: (event: string, value: boolean) => void }).$emit('change', true);
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/installation/integration-content', { method: 'PUT', body: { contentInIntegrations: true } });
+    expect(toasts.value.at(-1)?.message).toBe('Los hilos de Slack mostrarán el contenido de los mensajes.');
     wrapper.unmount();
   });
 });

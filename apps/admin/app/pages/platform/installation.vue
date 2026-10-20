@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ChosenSlackChannel, GmailClient, GmailClientConfigured, InstallationStatus, SlackApp, SlackAppConnected, SlackChannelList } from '@tasuke/sdk';
+import type { ChosenSlackChannel, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, SlackApp, SlackAppConnected, SlackChannelList } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import GmailClientPanel from '../../components/installation/GmailClientPanel.vue';
 import InstallationStatusPanel from '../../components/installation/InstallationStatusPanel.vue';
+import IntegrationContentPanel from '../../components/installation/IntegrationContentPanel.vue';
 import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
 import SlackChannelPicker from '../../components/config/SlackChannelPicker.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -36,6 +37,8 @@ const slack = useAsyncData('installation-slack', () => (entitled.value ? api<Sla
 const slackConnected = computed(() => slack.data.value?.connected === true);
 const slackChannels = useAsyncData('installation-slack-channels', () => (slackConnected.value ? api<SlackChannelList>('/api/slack/channels') : Promise.resolve(null)), { watch: [slackConnected] });
 const triageChannel = useAsyncData('installation-slack-triage', () => (slackConnected.value ? api<ChosenSlackChannel>('/api/installation/slack/triage-channel') : Promise.resolve(null)), { watch: [slackConnected] });
+// ADR-0070: the message content in integrations, a setting of the organization read whether or not Slack is connected yet.
+const content = useAsyncData('installation-integration-content', () => (entitled.value ? api<IntegrationContent>('/api/installation/integration-content') : Promise.resolve(null)), { watch: [entitled] });
 const triageFailure = computed(() => slackChannels.error.value ?? triageChannel.error.value);
 const retryTriage = (): Promise<unknown> => Promise.all([slackChannels.refresh(), triageChannel.refresh()]);
 const retry = (): Promise<unknown> =>
@@ -44,6 +47,7 @@ const retry = (): Promise<unknown> =>
     entitled.value ? status.refresh() : undefined,
     entitled.value ? gmail.refresh() : undefined,
     entitled.value ? slack.refresh() : undefined,
+    entitled.value ? content.refresh() : undefined,
     slackConnected.value ? retryTriage() : undefined,
   ]);
 
@@ -86,6 +90,19 @@ const disconnectSlack = (): Promise<void> =>
     await api('/api/installation/slack', { method: 'DELETE' });
     return t('slack.app.toast.disconnected');
   });
+const contentBusy = ref(false);
+async function changeContent(enabled: boolean): Promise<void> {
+  contentBusy.value = true;
+  try {
+    await api<IntegrationContent>('/api/installation/integration-content', { method: 'PUT', body: { contentInIntegrations: enabled } });
+    pushToast({ kind: 'success', message: t(enabled ? 'slack.content.toast.on' : 'slack.content.toast.off') });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+  } finally {
+    contentBusy.value = false;
+  }
+  await content.refresh();
+}
 const chooseTriageChannel = (channelId: string | null): Promise<void> =>
   slackAction(async () => {
     await api<ChosenSlackChannel>('/api/installation/slack/triage-channel', { method: 'PUT', body: { channelId } });
@@ -154,6 +171,30 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
         @connect="connectSlack"
         @disconnect="disconnectSlack"
       >
+        <IntegrationContentPanel
+          v-if="content.data.value"
+          :key="`${content.data.value.contentInIntegrations}:${content.data.value.updatedAt}`"
+          :setting="content.data.value"
+          :busy="contentBusy"
+          @change="changeContent"
+        />
+        <div
+          v-else-if="content.error.value"
+          class="installation__gmail-error"
+          data-part="integration-content-error"
+        >
+          <UiState
+            kind="error"
+            :title="t('slack.content.unavailable')"
+            :code="failure(content.error.value)"
+          />
+          <UiButton
+            variant="secondary"
+            @click="content.refresh()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </div>
         <section
           v-if="slackConnected && slackChannels.data.value && triageChannel.data.value"
           class="installation__triage"

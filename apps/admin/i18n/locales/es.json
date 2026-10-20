@@ -2591,6 +2591,28 @@
       "externalNote": "Canal compartido con otra organización (Slack Connect): recibe solo el número, el estado y el enlace al panel, y el aviso de que el cliente escribió o recibió respuesta. Nunca notas internas, asignaciones, asuntos ni textos.",
       "notConnected": "Slack no está conectado en esta instalación: lo conecta el administrador en la página «Instalación».",
       "unavailable": "No pudimos leer los canales de Slack."
+    },
+    "content": {
+      "title": "Contenido de los mensajes en Slack",
+      "description": "Una configuración de toda la organización. Encendida, los hilos de Slack en canales internos muestran el texto de las derivaciones: el motivo y el resumen al abrirse y el texto de cierre.",
+      "label": "Mostrar el contenido de los mensajes en las integraciones",
+      "facts": {
+        "internal": "Solo en canales internos: el del producto, el de triage y los de los equipos.",
+        "external": "Un canal compartido con otra organización nunca recibe nada de una derivación.",
+        "attachments": "Los adjuntos nunca se suben a Slack.",
+        "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no."
+      },
+      "updatedAt": "Último cambio: {date}",
+      "confirmOff": {
+        "title": "¿Dejar de mostrar el contenido?",
+        "text": "Lo que ya se publicó sigue en Slack, bajo la retención de su workspace: apagarla no edita ni borra los mensajes anteriores. Las publicaciones siguientes no llevarán el texto.",
+        "submit": "Dejar de mostrarlo"
+      },
+      "toast": {
+        "on": "Los hilos de Slack mostrarán el contenido de los mensajes.",
+        "off": "Los hilos de Slack dejarán de mostrar el contenido de los mensajes."
+      },
+      "unavailable": "No pudimos leer la configuración del contenido en Slack."
     }
   },
   "escalations": {

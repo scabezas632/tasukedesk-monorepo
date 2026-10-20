@@ -2591,6 +2591,28 @@
       "externalNote": "A channel shared with another organization (Slack Connect): it only receives the number, the status and the panel link, and the fact that the customer wrote or was answered. Never internal notes, assignments, subjects or texts.",
       "notConnected": "Slack is not connected in this installation: the administrator connects it on the «Installation» page.",
       "unavailable": "We could not read the Slack channels."
+    },
+    "content": {
+      "title": "Message content in Slack",
+      "description": "A setting of the whole organization. When on, Slack threads in internal channels show the text of escalations: the reason and summary when one opens, and the closing text.",
+      "label": "Show message content in integrations",
+      "facts": {
+        "internal": "Internal channels only: the product, triage and team channels.",
+        "external": "A channel shared with another organization never receives anything of an escalation.",
+        "attachments": "Attachments are never uploaded to Slack.",
+        "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off."
+      },
+      "updatedAt": "Last changed: {date}",
+      "confirmOff": {
+        "title": "Stop showing the content?",
+        "text": "What was already posted stays in Slack, under its workspace's retention: turning it off neither edits nor deletes earlier messages. Later posts will not carry the text.",
+        "submit": "Stop showing it"
+      },
+      "toast": {
+        "on": "Slack threads will show message content.",
+        "off": "Slack threads will no longer show message content."
+      },
+      "unavailable": "We could not read the message content setting for Slack."
     }
   },
   "escalations": {
