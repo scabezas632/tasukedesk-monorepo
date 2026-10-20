@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../i18n/locales/es.json';
 import InvitationPage from '../invitation.vue';
+import { REDIRECT_DELAY_MS } from '../../utils/invitation-redirect';
 
 /** The page an invitation link opens (ADR-0069 §6), outside Nuxt: it reads the value from the fragment, drops it from the address and starts the sign-in through the BFF. */
 const VALUE = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
@@ -17,8 +18,10 @@ beforeEach(() => {
   assign = vi.fn<(url: string | URL) => void>();
   Object.assign(globalThis, { useApi: () => api, definePageMeta: () => undefined, useHead: () => undefined });
   vi.spyOn(window.location, 'assign').mockImplementation(assign);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
 });
@@ -31,11 +34,33 @@ async function open(address: string) {
 }
 
 describe('the invitation page', () => {
-  it('starts the sign-in with the value of the fragment and the provider of the link, and sends the browser to the provider', async () => {
+  it('starts the sign-in with the value of the fragment and the provider of the link, and sends the browser to the provider after a readable pause', async () => {
     const wrapper = await open(`/invitation?provider=google#${VALUE}`);
     expect(api).toHaveBeenCalledWith('/api/invitation', { method: 'POST', body: { invitation: VALUE, provider: 'google' } });
+    expect(assign).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="redirecting"]').text()).toBe(es.auth.invitation.redirecting);
+    expect(wrapper.get('[data-part="redirecting"]').attributes('role')).toBe('status');
+    vi.advanceTimersByTime(REDIRECT_DELAY_MS - 1);
+    expect(assign).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(assign).toHaveBeenCalledWith('https://accounts.example.com/authorize?state=s1');
     wrapper.unmount();
+  });
+
+  it('offers to continue at once, to the same address of the provider', async () => {
+    const wrapper = await open(`/invitation?provider=google#${VALUE}`);
+    const link = wrapper.get('[data-part="continue"]');
+    expect(link.element.tagName).toBe('A');
+    expect(link.attributes('href')).toBe('https://accounts.example.com/authorize?state=s1');
+    expect(link.text()).toBe(es.auth.invitation.continue);
+    wrapper.unmount();
+  });
+
+  it('does not send the browser away once the page is gone', async () => {
+    const wrapper = await open(`/invitation?provider=google#${VALUE}`);
+    wrapper.unmount();
+    vi.advanceTimersByTime(REDIRECT_DELAY_MS);
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('takes the value out of the address bar before anything else', async () => {
@@ -74,6 +99,7 @@ describe('the invitation page', () => {
     await flushPromises();
     expect(api).toHaveBeenCalledTimes(2);
     expect(api).toHaveBeenLastCalledWith('/api/invitation', { method: 'POST', body: { invitation: VALUE, provider: 'google' } });
+    vi.advanceTimersByTime(REDIRECT_DELAY_MS);
     expect(assign).toHaveBeenCalledOnce();
     wrapper.unmount();
   });

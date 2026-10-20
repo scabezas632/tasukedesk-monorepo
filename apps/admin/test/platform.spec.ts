@@ -213,6 +213,8 @@ test.describe('the administration of the platform', () => {
     async function redeem(link: string, as: { subject: string; email: string }): Promise<Page> {
       const invited = await (await browser.newContext()).newPage();
       await invited.goto(link);
+      await expect(invited.getByRole('status')).toHaveText(message('auth.invitation.redirecting')); // said long enough to be read before the page goes
+      await invited.getByRole('link', { name: message('auth.invitation.continue') }).click();
       await expect(invited.getByRole('heading', { name: 'Development identity provider' })).toBeVisible();
       await invited.getByLabel('Subject').fill(as.subject);
       await invited.getByLabel('Email').fill(as.email);
