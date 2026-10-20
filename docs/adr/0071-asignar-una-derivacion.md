@@ -105,6 +105,11 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
 - **Campana:** el asignado recibe un aviso personal, `ESCALATION_ASSIGNED` *(propuesto)*, con tipo, ticket (id y número) y
   producto, sin texto ni datos del cliente, como todo aviso (ADR-0056 §2, regla de oro 7). Quien actúa no recibe aviso de su
   propio acto: asignarse a uno mismo no avisa.
+- **Campana, a quien la tenía** (decisión del 2026-10-20): en una reasignación, quien la tenía recibe un aviso personal,
+  `ESCALATION_UNASSIGNED` *(propuesto)*, «Ya no tienes esta derivación», **solo si la reasignó otra persona**. Si quien la
+  tenía la reasigna, no recibe nada. Lleva lo mismo que todo aviso: tipo, ticket (id y número) y producto, sin texto, sin
+  nombres ni datos del cliente; quién la tiene ahora lo muestra el panel al abrir la derivación. Sale de `previousAgentId`
+  del evento (punto 4); una asignación desde `PENDING` o de una liberada no tiene a quién avisar.
 - **Slack:** un paso nuevo del hilo del ticket, `ASSIGNED` *(propuesto)*, en el canal del producto, como los demás pasos de
   la derivación (ADR-0070, contexto): «La derivación se asignó a un miembro del equipo especialista», sin nombres, igual que
   `TAKEN`. No tiene texto escrito por personas, así que la configuración de ADR-0070 no lo cambia, y un canal `external` no
@@ -188,10 +193,10 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
 ## Consecuencias
 - El equipo destino reparte su cola desde el panel sin pedirle a cada uno que tome lo suyo, y redistribuye una derivación
   cuando quien la tiene no puede seguir.
-- Quien la tiene puede perderla sin pedirlo: cualquier miembro del equipo puede reasignarla. Lo compensan el aviso al nuevo,
+- Quien la tiene puede perderla sin pedirlo: cualquier miembro del equipo puede reasignarla. Lo compensan el aviso a quien la pierde, el aviso al nuevo,
   la auditoría y el historial con el anterior.
 - `Escalation` gana `assign` *(propuesto)*; `EscalationPolicy`, `canAssign`; aparecen el evento
-  `escalations.escalation-assigned`, el aviso `ESCALATION_ASSIGNED`, la entrada de historial `ESCALATION_ASSIGNED` y el paso
+  `escalations.escalation-assigned`, los avisos `ESCALATION_ASSIGNED` y `ESCALATION_UNASSIGNED`, la entrada de historial `ESCALATION_ASSIGNED` y el paso
   de Slack `ASSIGNED`. Para soltar (punto 9): `ReleaseEscalation`, `canRelease`, `releasedBy` en
   `escalations.escalation-released` y en su entrada de historial, el aviso `ESCALATION_RELEASED` y el texto de advertencia
   del paso `RELEASED`, que también llega al hilo del equipo destino.
@@ -216,8 +221,6 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   equipo.
 
 ## Preguntas abiertas
-1. **Aviso a quien la tenía.** ¿Recibe un aviso en la campana quien pierde la derivación por una reasignación? Este ADR solo
-   avisa al nuevo.
-2. **Asignar desde fuera del equipo.** ¿Pueden asignar (y soltar) también la mesa de ayuda dueña del ticket o un `SUPERVISOR` del
+1. **Asignar desde fuera del equipo.** ¿Pueden asignar (y soltar) también la mesa de ayuda dueña del ticket o un `SUPERVISOR` del
    producto que no es miembro del equipo destino (este último ya ve la cola, `canReadQueue`)? Este ADR dice que no: solo
    los miembros del equipo destino.
