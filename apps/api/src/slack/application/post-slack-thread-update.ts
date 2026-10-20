@@ -12,11 +12,7 @@ const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED
 const STEPS_WITH_TEXT: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED']);
 /** ADR-0070 §2: the steps also told in the ticket's thread of the team's channel, only while the organization shows message content. */
 const TEAM_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'REDIRECTED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED']);
-/**
- * OPEN DECISION (ADR-0070 §2, pending product confirmation): a redirection is told in the new team's thread «con motivo y resumen (como OPENED)», the
- * escalation's reason and summary. Whether it also carries the reason of the redirection is not decided: `true` adds it (the composer already writes it).
- */
-const REDIRECT_REASON_IN_TEAM_THREAD = false;
+
 
 /** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
 const CLOCK_SKEW_MS = 5_000;
@@ -166,7 +162,7 @@ export class PostSlackThreadUpdate {
   /**
    * ADR-0070 §2: a step of an escalation in the ticket's thread of the team's channel (opened when missing), only while the organization shows message content
    * (otherwise the team thread gets nothing new, as before) and never in a channel shared with another organization. An opening and a redirection to the team
-   * carry the escalation's reason and summary; a question and its answer, their text; without its text, the step is the fact alone. No buttons: they are the
+   * carry the escalation's reason and summary (a redirection, its own reason too); a question and its answer, their text; without its text, the step is the fact alone. No buttons: they are the
    * help desk's.
    */
   private async teamStep(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }> & { readonly teamId: string }, ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
@@ -184,11 +180,14 @@ export class PostSlackThreadUpdate {
     return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
   }
 
-  /** The text of a step in the team's thread: an opening's for an opening and a redirection (see `REDIRECT_REASON_IN_TEAM_THREAD`), the step's own otherwise. */
+  /**
+   * The text of a step in the team's thread: the step's own, but for an opening and a redirection, which carry the escalation's reason and summary; a
+   * redirection also carries why it was redirected (ADR-0070 §2, clarified 2026-10-20 by the user's decision), when its update names the leg.
+   */
   private async teamStepContent(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<EscalationStepContent | undefined> {
     if (update.event !== 'OPENED' && update.event !== 'REDIRECTED') return this.textOf(update, update.event, ticket);
     const opening = await this.textOf({ ...update, requestId: undefined, leg: undefined }, 'OPENED', ticket); // the opening's text names no request or leg
-    if (opening === undefined || opening.text.kind !== 'REASON_AND_SUMMARY' || update.event !== 'REDIRECTED' || !REDIRECT_REASON_IN_TEAM_THREAD) return opening;
+    if (opening === undefined || opening.text.kind !== 'REASON_AND_SUMMARY' || update.event !== 'REDIRECTED') return opening;
     const redirect = await this.textOf(update, 'REDIRECTED', ticket);
     return redirect?.text.kind === 'TEXT' ? { ...opening, text: { ...opening.text, redirectReason: redirect.text.text } } : opening;
   }

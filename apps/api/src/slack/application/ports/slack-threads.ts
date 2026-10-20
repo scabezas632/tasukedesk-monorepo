@@ -38,7 +38,7 @@ export interface EscalationNoteDigest {
 
 /** The text of a step of an escalation (ADR-0070 §2): its opening's reason and summary, or the one text of the step. What people wrote: never logged. */
 export type EscalationStepText =
-  /** `redirectReason`: why it was redirected, for a redirection told as an opening in the new team's thread (see `REDIRECT_REASON_IN_TEAM_THREAD`). */
+  /** `redirectReason`: why it was redirected, for a redirection told as an opening in the new team's thread (ADR-0070 §2). */
   | { readonly kind: 'REASON_AND_SUMMARY'; readonly reason: string; readonly summary: string; readonly redirectReason?: string }
   | { readonly kind: 'TEXT'; readonly text: string };
 

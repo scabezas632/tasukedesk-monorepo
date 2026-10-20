@@ -697,11 +697,20 @@ describe('posting a ticket update to its Slack thread', () => {
         expect(teamReplies()[0]?.blocks).toBeUndefined();
       });
 
-      // OPEN DECISION (ADR-0070 §2): today the new team reads the escalation's reason and summary, as on an opening; whether it also reads the redirect reason
-      // is pending product confirmation (REDIRECT_REASON_IN_TEAM_THREAD).
-      it('tells a redirection to the team with the escalation\'s reason and summary, as an opening', async () => {
+      // ADR-0070 §2 (clarified 2026-10-20 by the user's decision): the new team reads the escalation's reason and summary, as on an opening, and why it was
+      // redirected to it.
+      it('tells a redirection to the team with the escalation\'s reason and summary and the reason of that redirection', async () => {
         content.on = true;
         await run(step('REDIRECTED', { leg: 1 }));
+
+        expect(composer.replies).toEqual([
+          { kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY', redirectReason: 'CANARY-REDIRECT: billing owns it' } } },
+        ]);
+      });
+
+      it('tells a redirection queued before it named its leg with the reason and summary only', async () => {
+        content.on = true;
+        await run(step('REDIRECTED'));
 
         expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY' } } }]);
       });

@@ -177,7 +177,7 @@ describe('the mrkdwn of the threads', () => {
       expect(es.reply({ kind: 'ESCALATION', event: 'INFORMATION_REQUESTED', thread: 'TEAM' })).toBe(':question: El equipo especialista pidió información a la mesa de ayuda');
     });
 
-    // OPEN DECISION (ADR-0070 §2): written only when the application passes it (REDIRECT_REASON_IN_TEAM_THREAD).
+    // ADR-0070 §2 (clarified 2026-10-20): a redirection in the new team's thread also says why it was redirected.
     it('writes the reason of a redirection under the summary when the view carries it', () => {
       const text = { kind: 'REASON_AND_SUMMARY', reason: 'Login fails', summary: 'Since 4.1', redirectReason: 'Billing <owns> it' } as const;
       expect(es.reply({ kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text } }).split('\n').slice(-2)).toEqual(['*Motivo de la redirección*', '> Billing &lt;owns&gt; it']);
