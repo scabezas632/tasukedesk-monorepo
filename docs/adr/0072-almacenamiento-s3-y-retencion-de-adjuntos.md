@@ -1,6 +1,6 @@
 # ADR-0072: Adjuntos en S3 y retención configurable de adjuntos
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: cambio de almacén con datos; §8: retención de los adjuntos)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler en Mongo),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría, retención y anonimización),
@@ -11,8 +11,8 @@
   pendiente)
 - Origen: retroalimentación del piloto del 2026-10-19 (puntos 6, «Mover el almacenamiento a S3», y 10, «retención de
   adjuntos, 90 días por defecto»)
-- Decisiones de producto: el dueño del producto respondió las preguntas abiertas el 2026-10-20 (ver
-  [Preguntas abiertas](#preguntas-abiertas)); la aceptación del ADR es aparte.
+- Decidida por: el dueño del producto (decisión de producto del 2026-10-20, punto por punto; ver
+  [Preguntas abiertas](#preguntas-abiertas))
 - Fecha: 2026-10-20
 
 ## Resumen
