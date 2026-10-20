@@ -9,6 +9,8 @@ import StatusSeal from '../tickets/StatusSeal.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiMenu from '../ui/UiMenu.vue';
+import UiState from '../ui/UiState.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ConfigDialog from './ConfigDialog.vue';
 
@@ -22,6 +24,12 @@ const { t, te } = useI18n();
 const groups = computed(() => statusGroups(props.statuses));
 const actions = (status: Status) => statusActions(status, props.defaultNewStatusId);
 const isDefault = (status: Status): boolean => status.id === props.defaultNewStatusId;
+const hasActions = (status: Status): boolean => Object.values(actions(status)).some(Boolean);
+/** A press in the «⋯» menu closes it first, then acts (a dialog takes the focus from there). */
+const fromMenu = (close: (returnFocus?: boolean) => void, act: () => unknown): void => {
+  close(false);
+  void act();
+};
 
 // Making a status the default has no dialog: a refusal is said next to the tables.
 const notice = ref<string>();
@@ -107,112 +115,151 @@ async function archive(): Promise<void> {
       {{ t(problemMessageKey(notice, (key) => te(key))) }}
     </p>
 
-    <section
-      v-for="group in groups"
-      :key="group.category"
-      class="group"
-      :data-category="group.category"
+    <!-- One table for the whole catalog: a seal row heads each category, so the columns are the same from one category to the next (DESIGN.md, summary cards). -->
+    <table
+      class="cfg-table statuses"
+      role="table"
+      :aria-label="t('config.statuses.catalog')"
     >
-      <h2>
-        <StatusSeal
-          :category="group.category"
-          :name="t(`tickets.category.${group.category}`)"
-        />
-        <span class="cfg-muted group__count">{{ group.statuses.length }}</span>
-      </h2>
-      <p
-        v-if="group.statuses.length === 0"
-        class="cfg-muted"
-      >
-        {{ t('config.statuses.categoryEmpty') }}
-      </p>
-      <table
-        v-else
-        class="cfg-table"
-        role="table"
-        :aria-label="t('config.statuses.table', { category: t(`tickets.category.${group.category}`) })"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col" role="columnheader">
-              {{ t('config.statuses.status') }}
-            </th>
-            <th scope="col" role="columnheader">
-              {{ t('config.statuses.detail') }}
-            </th>
-            <th
-              scope="col"
-              role="columnheader"
-              class="cfg-table__actions"
-            >
-              {{ t('config.actions') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            role="row"
-            v-for="status in group.statuses"
-            :key="status.id"
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">
+            {{ t('config.statuses.status') }}
+          </th>
+          <th scope="col" role="columnheader">
+            {{ t('config.statuses.detail') }}
+          </th>
+          <th
+            scope="col"
+            role="columnheader"
+            class="statuses__menu-col"
           >
-            <td role="cell" :data-label="t('config.statuses.status')">
-              <span
-                class="cfg-strong"
-                data-part="name"
-              >{{ status.name }}</span>
-            </td>
-            <td role="cell" :data-label="t('config.statuses.detail')">
-              <span
-                v-if="isDefault(status)"
-                class="cfg-tag"
-                data-part="default"
-                :title="t('config.statuses.defaultHint')"
-              >{{ t('config.statuses.default') }}</span>
-              <span
-                v-if="status.syncRole"
-                class="cfg-tag"
-                data-part="sync-role"
-                :title="t('config.statuses.syncRoleLabel', { role: t(`config.statuses.syncRole.${status.syncRole}`) })"
-              >{{ t(`config.statuses.syncRole.${status.syncRole}`) }}</span>
-              <span
-                v-if="status.archived"
-                class="cfg-tag cfg-tag--archived"
-                data-part="archived"
-              >{{ t('config.archived') }}</span>
-            </td>
-            <td role="cell" :data-label="t('config.actions')">
-              <div class="cfg-actions">
-                <UiButton
-                  v-if="actions(status).makeDefault"
-                  variant="secondary"
-                  data-part="make-default"
-                  :busy="defaulting.busy.value"
-                  @click="makeDefault(status)"
-                >
-                  {{ t('config.statuses.makeDefault') }}
-                </UiButton>
-                <UiButton
-                  v-if="actions(status).rename"
-                  variant="quiet"
-                  data-part="rename"
-                  @click="openRename(status)"
-                >
-                  {{ t('config.statuses.rename') }}
-                </UiButton>
-                <UiButton
-                  v-if="actions(status).archive"
-                  variant="quiet"
-                  data-part="archive"
-                  @click="openArchive(status)"
-                >
-                  {{ t('config.statuses.archive') }}
-                </UiButton>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+            <span class="sr-only">{{ t('config.actions') }}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody
+        v-for="group in groups"
+        :key="group.category"
+        role="rowgroup"
+        class="statuses__group"
+        :data-category="group.category"
+      >
+        <tr
+          role="row"
+          class="statuses__seal-row"
+        >
+          <th
+            scope="rowgroup"
+            colspan="3"
+            role="rowheader"
+          >
+            <span class="statuses__seal">
+              <StatusSeal
+                :category="group.category"
+                :name="t(`tickets.category.${group.category}`)"
+              />
+              <span class="cfg-muted statuses__count">{{ group.statuses.length }}</span>
+            </span>
+          </th>
+        </tr>
+        <tr
+          v-if="group.statuses.length === 0"
+          role="row"
+        >
+          <td
+            role="cell"
+            colspan="3"
+            class="statuses__empty"
+          >
+            <UiState
+              kind="empty"
+              :title="t('config.statuses.categoryEmpty')"
+            />
+          </td>
+        </tr>
+        <tr
+          v-for="status in group.statuses"
+          :key="status.id"
+          role="row"
+        >
+          <td role="cell" :data-label="t('config.statuses.status')">
+            <span
+              class="cfg-strong"
+              data-part="name"
+            >{{ status.name }}</span>
+          </td>
+          <td role="cell" :data-label="t('config.statuses.detail')">
+            <span
+              v-if="isDefault(status)"
+              class="cfg-tag"
+              data-part="default"
+              :title="t('config.statuses.defaultHint')"
+            >{{ t('config.statuses.default') }}</span>
+            <span
+              v-if="status.syncRole"
+              class="cfg-tag"
+              data-part="sync-role"
+              :title="t('config.statuses.syncRoleLabel', { role: t(`config.statuses.syncRole.${status.syncRole}`) })"
+            >{{ t(`config.statuses.syncRole.${status.syncRole}`) }}</span>
+            <span
+              v-if="status.archived"
+              class="cfg-tag cfg-tag--archived"
+              data-part="archived"
+            >{{ t('config.archived') }}</span>
+          </td>
+          <td
+            role="cell"
+            class="statuses__menu"
+            :data-label="t('config.actions')"
+          >
+            <UiMenu
+              v-if="hasActions(status)"
+              :label="t('config.statuses.more', { status: status.name })"
+              part="status-menu"
+              floating
+              panel-class="statuses__panel"
+            >
+              <template #trigger>
+                <span
+                  class="statuses__dots"
+                  aria-hidden="true"
+                >⋯</span>
+              </template>
+              <template #default="{ close }">
+                <div class="statuses__items">
+                  <UiButton
+                    v-if="actions(status).makeDefault"
+                    variant="quiet"
+                    data-part="make-default"
+                    :busy="defaulting.busy.value"
+                    @click="fromMenu(close, () => makeDefault(status))"
+                  >
+                    {{ t('config.statuses.makeDefault') }}
+                  </UiButton>
+                  <UiButton
+                    v-if="actions(status).rename"
+                    variant="quiet"
+                    data-part="rename"
+                    @click="fromMenu(close, () => openRename(status))"
+                  >
+                    {{ t('config.statuses.rename') }}
+                  </UiButton>
+                  <UiButton
+                    v-if="actions(status).archive"
+                    variant="quiet"
+                    data-part="archive"
+                    @click="fromMenu(close, () => openArchive(status))"
+                  >
+                    {{ t('config.statuses.archive') }}
+                  </UiButton>
+                </div>
+              </template>
+            </UiMenu>
+          </td>
+        </tr>
+      </tbody>
+    </table>
 
     <ConfigDialog
       :open="adding"
@@ -283,27 +330,79 @@ async function archive(): Promise<void> {
   font-weight: 600;
 }
 
-.group {
-  display: grid;
-  gap: var(--space-2);
+.statuses__menu-col {
+  width: 4rem; /* one «⋯» per row: the name and its details keep the room */
 }
 
-.group h2 {
-  display: flex;
+.statuses__menu {
+  text-align: end;
+}
+
+/* The seal row heads its category inside the one table: the seal and its word large, the count beside it. */
+.statuses__seal-row th {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  text-transform: none;
+  letter-spacing: 0;
+  background: var(--color-surface);
+}
+
+.statuses__group + .statuses__group .statuses__seal-row th {
+  border-top: 1px solid var(--color-line);
+}
+
+.statuses__seal {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.group h2 :deep(.seal__word) {
+.statuses__seal :deep(.seal__word) {
   font-family: var(--font-title);
   font-size: var(--text-md);
   font-weight: 800;
   color: var(--color-ink);
 }
 
-.group__count {
-  margin-inline-start: var(--space-1);
+.statuses__count {
   font-size: var(--text-sm);
   font-weight: 400;
+}
+
+.statuses__empty :deep(.state) {
+  padding: var(--space-1) 0;
+}
+
+.statuses__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The menu opens under its button, against the end of the row, as wide as its longest action. */
+.statuses :deep(.statuses__panel) {
+  inset-inline: auto 0;
+  min-width: 14rem;
+  padding: var(--space-1);
+  text-align: start;
+}
+
+.statuses__items {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.statuses__items :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+@media (max-width: 47.99rem) {
+  .statuses__seal-row th {
+    display: block;
+  }
+
+  .statuses__menu {
+    text-align: start;
+  }
 }
 </style>

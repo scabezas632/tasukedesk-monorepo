@@ -1081,7 +1081,8 @@
       "archiveTitle": "Archivar {status}",
       "archiveText": "Los estados no se borran: los tickets que lo tienen lo conservan, pero no se podrá elegir para tickets nuevos.",
       "archiveSubmit": "Archivar estado",
-      "table": "Estados de la categoría {category}",
+      "catalog": "Estados del producto",
+      "more": "Más acciones para {status}",
       "addTitle": "Nuevo estado",
       "status": "Estado",
       "detail": "Detalle"

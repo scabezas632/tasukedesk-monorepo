@@ -1081,7 +1081,8 @@
       "archiveTitle": "Archive {status}",
       "archiveText": "Statuses are not deleted: tickets that have it keep it, but it can no longer be chosen for new tickets.",
       "archiveSubmit": "Archive status",
-      "table": "Statuses of the {category} category",
+      "catalog": "Statuses of the product",
+      "more": "More actions for {status}",
       "addTitle": "New status",
       "status": "Status",
       "detail": "Detail"

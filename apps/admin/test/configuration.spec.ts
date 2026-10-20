@@ -81,7 +81,8 @@ test.describe('the configuration of a product', () => {
 
     await test.step('renames a status, and the inbox filters see the new name', async () => {
       await openEntry(page, 'statuses');
-      const row = page.getByRole('row').filter({ hasText: 'Nuevo' }).first();
+      const row = page.getByRole('row').filter({ has: page.locator('[data-part="name"]', { hasText: /^Nuevo$/ }) });
+      await row.getByRole('button', { name: message('config.statuses.more', { status: 'Nuevo' }) }).click();
       await row.getByRole('button', { name: message('config.statuses.rename') }).click();
       await dialog(page).getByLabel(message('config.name.label')).fill('Recién llegado');
       await dialog(page).getByRole('button', { name: message('common.save') }).click();
@@ -133,16 +134,16 @@ test.describe('the configuration of a product', () => {
     });
   });
 
-  test('the status tables of the categories share their columns, so the eye keeps its place from one group to the next', async ({ page }) => {
+  test('the status catalog is one table, a seal row heading each category, so the eye keeps its columns from one category to the next', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/product/statuses');
-    const tables = page.locator('section[data-category] table');
-    await expect(tables.first()).toBeVisible();
-    expect(await tables.count()).toBeGreaterThan(1);
-    const columns = await tables.evaluateAll((all) => all.map((table) => [...table.querySelectorAll('thead th')].map((cell) => Math.round(cell.getBoundingClientRect().left))));
-    for (const table of columns) expect(table).toEqual(columns[0]);
+    const table = page.getByRole('table', { name: message('config.statuses.catalog') });
+    await expect(table).toBeVisible();
+    await expect(page.locator('table')).toHaveCount(1);
+    await expect(table.locator('tbody[data-category]')).toHaveCount(6);
+    await expect(page.getByRole('button', { name: message('config.statuses.add') })).toBeVisible(); // the main action, in the header of the screen
   });
 
   test('archives a topic after asking, and a refused rename says why', async ({ page }) => {

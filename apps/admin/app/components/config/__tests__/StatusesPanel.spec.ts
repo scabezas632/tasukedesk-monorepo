@@ -22,16 +22,26 @@ function make(submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn((
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const section = (wrapper: W, category: string) => wrapper.get(`section[data-category="${category}"]`);
-const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.get('[data-part="name"]').text() === name)!;
+const section = (wrapper: W, category: string) => wrapper.get(`tbody[data-category="${category}"]`);
+const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.find('[data-part="name"]').exists() && r.get('[data-part="name"]').text() === name)!;
+/** The secondary actions of a status live in its «⋯» menu: opens it and gives the row. */
+const openMenu = async (wrapper: W, name: string) => {
+  await row(wrapper, name).get('[data-part="status-menu"]').trigger('click');
+  return row(wrapper, name);
+};
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
 
 describe('the statuses of a product', () => {
-  it('shows the six fixed categories in order, each with its statuses, so the catalog is read by category and not by name', () => {
+  it('shows the six fixed categories in order in one table, a seal row heading each, so the catalog is read by category and not by name', () => {
     const { wrapper } = make();
-    expect(wrapper.findAll('section[data-category]').map((s) => s.attributes('data-category'))).toEqual(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+    expect(wrapper.findAll('table')).toHaveLength(1);
+    expect(wrapper.findAll('tbody[data-category]').map((s) => s.attributes('data-category'))).toEqual(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+    const head = section(wrapper, 'OPEN').get('tr:first-child th');
+    expect(head.attributes('scope')).toBe('rowgroup');
+    expect(head.attributes('colspan')).toBe('3');
+    expect(head.find('.seal').exists()).toBe(true);
     expect(section(wrapper, 'NEW').findAll('[data-part="name"]').map((n) => n.text())).toEqual(['Nuevo', 'Nuevo urgente']);
-    expect(section(wrapper, 'CLOSED').text()).toContain(es.config.statuses.categoryEmpty);
+    expect(section(wrapper, 'CLOSED').get('.state').text()).toContain(es.config.statuses.categoryEmpty); // the shared empty state, not a loose line
     wrapper.unmount();
   });
 
@@ -44,14 +54,26 @@ describe('the statuses of a product', () => {
     wrapper.unmount();
   });
 
-  it('offers on each status only what the API would not refuse for certain', () => {
+  it('offers on each status, in its «⋯» menu, only what the API would not refuse for certain', async () => {
     const { wrapper } = make();
-    const actions = (name: string) => ['rename', 'archive', 'make-default'].filter((part) => row(wrapper, name).find(`[data-part="${part}"]`).exists());
-    expect(actions('En progreso')).toEqual(['rename', 'archive']);
-    expect(actions('Nuevo')).toEqual(['rename']); // the default status is not archived, and is the default already
-    expect(actions('Nuevo urgente')).toEqual(['rename', 'archive', 'make-default']);
-    expect(actions('Reabierto')).toEqual(['rename']); // a sync role keeps it alive
-    expect(actions('Antiguo')).toEqual([]);
+    const actions = async (name: string) => {
+      if (!row(wrapper, name).find('[data-part="status-menu"]').exists()) return [];
+      const opened = await openMenu(wrapper, name);
+      return ['make-default', 'rename', 'archive'].filter((part) => opened.find(`[data-part="${part}"]`).exists());
+    };
+    expect(await actions('En progreso')).toEqual(['rename', 'archive']);
+    expect(await actions('Nuevo')).toEqual(['rename']); // the default status is not archived, and is the default already
+    expect(await actions('Nuevo urgente')).toEqual(['make-default', 'rename', 'archive']);
+    expect(await actions('Reabierto')).toEqual(['rename']); // a sync role keeps it alive
+    expect(await actions('Antiguo')).toEqual([]); // no menu at all
+    wrapper.unmount();
+  });
+
+  it('keeps the actions column narrow: a named «⋯» per row, no wide column of buttons', () => {
+    const { wrapper } = make();
+    expect(wrapper.find('th.cfg-table__actions').exists()).toBe(false);
+    expect(row(wrapper, 'En progreso').get('[data-part="status-menu"]').attributes('aria-label')).toBe(es.config.statuses.more.replace('{status}', 'En progreso'));
+    expect(row(wrapper, 'En progreso').find('[data-part="rename"]').exists()).toBe(false); // closed until asked
     wrapper.unmount();
   });
 
@@ -125,7 +147,7 @@ describe('adding a status', () => {
 describe('renaming a status', () => {
   it('starts from the current name and sends the new one trimmed', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'En progreso').get('[data-part="rename"]').trigger('click');
+    await (await openMenu(wrapper, 'En progreso')).get('[data-part="rename"]').trigger('click');
     const dialog = dialogOf(wrapper, 'Renombrar En progreso');
     const input = dialog.get('input');
     expect((input.element as HTMLInputElement).value).toBe('En progreso');
@@ -138,7 +160,7 @@ describe('renaming a status', () => {
 
   it('asks for nothing when the name did not change', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'En progreso').get('[data-part="rename"]').trigger('click');
+    await (await openMenu(wrapper, 'En progreso')).get('[data-part="rename"]').trigger('click');
     await dialogOf(wrapper, 'Renombrar En progreso').get('form').trigger('submit');
     await flushPromises();
     expect(submit).not.toHaveBeenCalled();
@@ -149,7 +171,7 @@ describe('renaming a status', () => {
 describe('archiving a status', () => {
   it('asks first, saying what archiving means, and archives only on confirmation', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'En progreso').get('[data-part="archive"]').trigger('click');
+    await (await openMenu(wrapper, 'En progreso')).get('[data-part="archive"]').trigger('click');
     const dialog = dialogOf(wrapper, 'Archivar En progreso');
     expect(dialog.text()).toContain(es.config.statuses.archiveText);
     expect(submit).not.toHaveBeenCalled();
@@ -162,7 +184,7 @@ describe('archiving a status', () => {
   it('says why the API refused, for example that the current workflow uses the status', async () => {
     const submit = vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'STATUS_REFERENCED_BY_WORKFLOW' }));
     const { wrapper } = make(submit);
-    await row(wrapper, 'En progreso').get('[data-part="archive"]').trigger('click');
+    await (await openMenu(wrapper, 'En progreso')).get('[data-part="archive"]').trigger('click');
     const dialog = dialogOf(wrapper, 'Archivar En progreso');
     await dialog.get('form').trigger('submit');
     await flushPromises();
@@ -174,13 +196,13 @@ describe('archiving a status', () => {
 describe('the default new status', () => {
   it('is changed with one press on another NEW status, and a refusal is said next to the table', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'Nuevo urgente').get('[data-part="make-default"]').trigger('click');
+    await (await openMenu(wrapper, 'Nuevo urgente')).get('[data-part="make-default"]').trigger('click');
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'status.default', productId: 'p', statusId: 's-new2' });
     wrapper.unmount();
 
     const refusing = make(vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'STATUS_ARCHIVED' })));
-    await row(refusing.wrapper, 'Nuevo urgente').get('[data-part="make-default"]').trigger('click');
+    await (await openMenu(refusing.wrapper, 'Nuevo urgente')).get('[data-part="make-default"]').trigger('click');
     await flushPromises();
     expect(refusing.wrapper.get('[data-part="notice"]').text()).toBe(es.errors.STATUS_ARCHIVED);
     refusing.wrapper.unmount();
