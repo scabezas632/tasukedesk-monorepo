@@ -11,21 +11,26 @@
   pendiente)
 - Origen: retroalimentación del piloto del 2026-10-19 (puntos 6, «Mover el almacenamiento a S3», y 10, «retención de
   adjuntos, 90 días por defecto»)
+- Decisiones de producto: el dueño del producto respondió las preguntas abiertas el 2026-10-20 (ver
+  [Preguntas abiertas](#preguntas-abiertas)); la aceptación del ADR es aparte.
 - Fecha: 2026-10-20
 
 ## Resumen
 Dos decisiones que van juntas:
 
 1. **Almacén.** El adaptador S3 ya existe; lo que falta es **pasar el piloto de GridFS a S3 sin perder los adjuntos que
-   staging ya tiene**. Se propone un almacén de transición (escribe en S3, lee de S3 y luego de GridFS) y un comando de
-   copia idempotente y reanudable. GridFS sigue siendo el valor por defecto de la instalación propia.
-2. **Retención.** Una configuración de la organización, **«Conservar los adjuntos»**, de **90 días por defecto**, contados
-   desde que el ticket se resolvió, se cerró o se descartó. Una tarea del scheduler borra el contenido vencido; el ticket
-   conserva el nombre del archivo y lo muestra como **«Expirado»**. Las reglas de ciclo de vida de S3 no aplican la
-   retención: solo limpian lo que la aplicación ya borró.
+   staging ya tiene**. Se propone un almacén de transición genérico (escribe en el nuevo, lee del nuevo y luego del
+   anterior) y un comando de copia verificada, idempotente y reanudable, que sirve **de cualquier almacén a cualquier
+   otro** (GridFS a S3, S3 a GridFS, un bucket a otro). Es parte del producto, con una guía para quien opera una
+   instalación propia. GridFS sigue siendo el valor por defecto de la instalación propia.
+2. **Retención.** Una configuración de la organización, **«Conservar los adjuntos»**, de **90 días por defecto** (7 a
+   3.650, sin «conservar siempre»), contados por defecto desde que el ticket se resolvió, se cerró o se descartó, o, si la
+   organización lo elige, desde la subida del adjunto. Una tarea del scheduler borra el contenido **y el nombre** del
+   archivo vencido; el ticket muestra **«Adjunto expirado»** con el tipo y el tamaño. **Nada se borra hasta que un
+   `TENANT_ADMIN` guarda la configuración** y confirma cuántos archivos se borrarán. Las reglas de ciclo de vida de S3 no
+   aplican la retención: solo limpian lo que la aplicación ya borró.
 
-Los nombres marcados *(propuesto)* todavía no existen en el código. Las decisiones de producto que este ADR no puede
-derivar de ADRs o documentos existentes están en [Preguntas abiertas](#preguntas-abiertas), con una recomendación.
+Los nombres marcados *(propuesto)* todavía no existen en el código.
 
 ## Contexto
 
@@ -62,8 +67,8 @@ derivar de ADRs o documentos existentes están en [Preguntas abiertas](#pregunta
 ### Lo que pidió el piloto
 - Staging corre en EKS con MongoDB Atlas y, según la retroalimentación del piloto, con el valor por defecto del chart,
   GridFS (sus valores viven fuera de este repositorio; confirmarlo antes del paso 2 de la migración): los adjuntos ocupan
-  almacenamiento de Atlas, que es caro y tiene tope por nivel (por eso existe P10). **Staging tiene datos del piloto desde el
-  2026-10-19**: cambiar `store` a `s3` sin más dejaría los adjuntos existentes sin contenido, y descargarlos daría 500.
+  almacenamiento de Atlas, que es caro y tiene tope por nivel (por eso existe P10). **Staging tiene datos del piloto desde
+  el 2026-10-19**: cambiar `store` a `s3` sin más dejaría los adjuntos existentes sin contenido, y descargarlos daría 500.
 - No hay forma de copiar adjuntos entre almacenes. El framework de migraciones
   (`apps/api/src/shared/infrastructure/migrations/migration.ts`) solo recibe la base de datos (`up(db)`) y corre al
   iniciar, antes de servir: no es el lugar para mover gigabytes a S3.
@@ -97,10 +102,10 @@ derivar de ADRs o documentos existentes están en [Preguntas abiertas](#pregunta
   instala con `docker compose up`); disco local (no sobrevive al contenedor ni sirve con réplicas, ADR-0049).
 
 ### 2. Configuración y credenciales
-- **Decisión:** sin variables nuevas para el almacén. En EKS, **IRSA** (rol del ServiceAccount de la API, sin claves
-  estáticas). Fuera de AWS, claves de un usuario de IAM solo si se piden explícitamente (como hoy en el instalador).
-  Cifrado: SSE-KMS con la clave del bucket cuando se configura, si no SSE-S3; el adaptador lo pide en cada `put`. El
-  bucket sigue privado, solo TLS, con el rol limitado a `<prefijo>/*`.
+- **Decisión:** sin variables nuevas para el almacén vigente. En EKS, **IRSA** (rol del ServiceAccount de la API, sin
+  claves estáticas). Fuera de AWS, claves de un usuario de IAM solo si se piden explícitamente (como hoy en el
+  instalador). Cifrado: SSE-KMS con la clave del bucket cuando se configura, si no SSE-S3; el adaptador lo pide en cada
+  `put`. El bucket sigue privado, solo TLS, con el rol limitado a `<prefijo>/*`.
 - Para la retención (punto 6) el rol **no** necesita permisos nuevos: borrar ya está permitido.
 - **Razón:** lo que pide el punto 6 de la retroalimentación ya está construido; el trabajo es de operación y de migración.
 
@@ -111,67 +116,91 @@ derivar de ADRs o documentos existentes están en [Preguntas abiertas](#pregunta
   (punto 8) debe dejar de descargarse en el acto. Con los límites de ADR-0049 §2 (10 MB por archivo) el ancho de banda
   de la API no justifica la excepción. Si algún día la justifica, será otro ADR con medición.
 
-### 4. Cambio de almacén con datos: almacén de transición y copia reanudable
-- **Decisión:** un procedimiento de tres pasos, sin ventana de mantenimiento:
-  1. **Transición.** Una variable nueva, `ATTACHMENT_STORE_PREVIOUS=gridfs` *(propuesto)*, envuelve el almacén elegido
-     en un `FallbackAttachmentStore` *(propuesto)*: `put` escribe solo en el nuevo; `open` lee del nuevo y, si no está,
-     del anterior; `delete` borra en los dos. Las subidas nuevas ya van a S3 y las descargas de lo viejo siguen
-     funcionando.
-  2. **Copia.** Un comando de la imagen, `attachments copy-store` *(propuesto, junto a `migrate` y `doctor`)*, recorre
-     las organizaciones y sus filas de `attachments` en orden de `_id`, lee de GridFS, escribe en S3 y **compara el
-     SHA-256 que mide el `put` con el de la fila**: si no coincide, no cuenta como copiado y lo informa por id. Es
-     **idempotente** (escribir un id dos veces reemplaza el contenido, contrato del puerto) y **reanudable**: guarda el
-     último `_id` copiado por organización en una colección `attachment_store_copies` *(propuesto)* y retoma desde ahí;
-     `--verify` recorre todo sin copiar y cuenta lo que falta. Copia también los adjuntos `PENDING` y salta los
-     `DELETING` y los expirados (punto 7).
-  3. **Cierre.** Cuando `--verify` informa cero faltantes en todas las organizaciones, se quita
-     `ATTACHMENT_STORE_PREVIOUS`. El bucket GridFS `attachment_contents` se borra después, con un paso documentado y
-     **después del siguiente respaldo**, no en automático.
-- Mientras hay transición, la prueba de preparación corre sobre los dos almacenes y el log de la copia lleva solo ids,
-  conteos y bytes (regla de oro 7).
+### 4. Cambio de almacén con datos: de cualquier almacén a cualquier otro
+- **Decisión:** un procedimiento genérico de tres pasos, sin ventana de mantenimiento, que es **parte del producto** y
+  sirve en los dos sentidos y entre dos buckets: GridFS → S3, S3 → GridFS, un bucket (o prefijo, o endpoint) → otro.
+  1. **Transición.** Variables nuevas describen el almacén **anterior** con la misma forma que el vigente:
+     `ATTACHMENT_STORE_PREVIOUS=gridfs|s3` *(propuesto)* y, si es S3, `ATTACHMENT_PREVIOUS_S3_BUCKET`, `_REGION`,
+     `_PREFIX`, `_KMS_KEY_ID`, `_ENDPOINT` *(propuesto)*. La configuración rechaza al arrancar un anterior igual al
+     vigente. Con ellas, un `FallbackAttachmentStore` *(propuesto)* envuelve a los dos: `put` escribe solo en el
+     vigente; `open` lee del vigente y, si no está, del anterior; `delete` borra en los dos. Las subidas nuevas ya van al
+     vigente y las descargas de lo viejo siguen funcionando.
+  2. **Copia verificada.** Un comando de la imagen, `attachments copy-store` *(propuesto, junto a `migrate` y `doctor`)*,
+     copia del anterior al vigente según esas mismas variables. Recorre las organizaciones y sus filas de `attachments`
+     en orden de `_id`, lee del anterior, escribe en el vigente y **compara el SHA-256 que mide el `put` con el de la
+     fila**: si no coincide, no cuenta como copiado y lo informa por id. Es **idempotente** (escribir un id dos veces
+     reemplaza el contenido, contrato del puerto) y **reanudable**: guarda el último `_id` copiado por organización en
+     una colección `attachment_store_copies` *(propuesto)*, identificada por el par (anterior, vigente), y retoma desde
+     ahí. `--verify` recorre todo sin copiar y cuenta lo que falta. Copia también los adjuntos `PENDING` y salta los
+     `DELETING`, los `EXPIRING` y los `EXPIRED` (punto 7).
+  3. **Cierre.** Cuando `--verify` informa cero faltantes en todas las organizaciones, se quitan las variables del
+     anterior. El almacén anterior se borra después, a mano y **después del siguiente respaldo** del vigente, nunca en
+     automático.
+- Mientras hay transición, la prueba de preparación corre sobre los dos almacenes; el log y la métrica de la copia llevan
+  solo ids, conteos y bytes (regla de oro 7).
+- **Guía para quien opera:** la implementación incluye una guía nueva,
+  `docs/14-operacion/06-cambiar-el-almacen-de-adjuntos.md` *(propuesto)*, enlazada desde
+  [13 · Configuración](../13-instalacion/03-configuracion.md) (sección «Adjuntos») y desde la operación en Kubernetes
+  (`docs/15-despliegue-en-kubernetes/07-operacion.md`, con el Job). Cubre: prerequisitos (respaldo, permisos del almacén
+  nuevo, `doctor`), los pasos para Compose y para Kubernetes, cómo verificar (`--verify`, la métrica, una descarga de
+  prueba), cómo reanudar un corte, cómo volver atrás antes del cierre (intercambiar vigente y anterior) y cuándo y cómo
+  borrar el almacén anterior. La guía es parte de la entrega, no un pendiente.
 - **Razón:** staging tiene datos del piloto y no admite perder adjuntos; las migraciones de esquema corren al iniciar,
-  solo con la base, y no deben mover bytes a S3. La transición sirve igual a cualquier instalación propia que pase de
-  GridFS a MinIO o a S3 más adelante, y al revés.
-- **Descartado:** detener la API y copiar en una ventana (sencillo, pero el corte crece con el volumen y un fallo a la
-  mitad deja la instalación detenida); copiar dentro de una migración de esquema (bloquea el arranque, sin acceso al
-  almacén); guardar en cada fila en qué almacén está (otra migración de datos, y la transición la hace innecesaria).
+  solo con la base, y no deben mover bytes. Una instalación propia que empieza en GridFS tiene que poder pasar a MinIO o
+  a S3 (o volver) sin ayuda del equipo.
+- **Descartado:** detener la API y copiar en una ventana (el corte crece con el volumen y un fallo a la mitad deja la
+  instalación detenida); copiar dentro de una migración de esquema (bloquea el arranque, sin acceso al almacén); una
+  herramienta solo GridFS → S3 (cada nuevo caso pediría otra); guardar en cada fila en qué almacén está (otra migración
+  de datos, y la transición la hace innecesaria).
 
-### 5. Retención: alcance y valor por defecto
-- **Decisión:** una configuración **de la organización**, «Conservar los adjuntos», en días, **90 por defecto**, con un
-  mínimo de 7 y un máximo de 3.650 *(ver pregunta 2 sobre «sin límite»)*. Se guarda en el contexto de instalación, en
-  una colección nueva `retention_settings` *(propuesto)*, un documento por organización (`attachmentRetentionDays`,
-  `updatedAt`, `updatedBy`); **sin documento, rige el valor por defecto (90)**. La lee `ticketing` por un puerto.
+### 5. Retención: alcance, valor por defecto y rango
+- **Decisión:** una configuración **de la organización**, «Conservar los adjuntos», en días: **90 por defecto, de 7 a
+  3.650**. **No existe la opción «conservar siempre».** Se guarda en el contexto de instalación, en una colección nueva
+  `retention_settings` *(propuesto)*, un documento por organización (`attachmentRetentionDays`,
+  `attachmentRetentionStartsFrom` del punto 6, `configuredAt`, `configuredBy`); **sin documento, rigen los valores por
+  defecto, pero la purga solo informa** (punto 10).
+- **Preparada para excepciones por producto:** el puerto que lee `ticketing` es
+  `AttachmentRetentionReader.policyFor(tenantId, productId)` *(propuesto)* desde el inicio, aunque hoy devuelva el valor
+  de la organización para todos los productos. Una excepción por producto se agregaría como un campo opcional
+  `productOverrides` (por id de producto, con días y modo) en el mismo documento: un documento sin ese campo sigue siendo
+  válido, así que no hace falta migración, y la tarea del punto 7 ya agrupa por producto.
 - **Quién la cambia:** solo `TENANT_ADMIN`, en la política del caso de uso `ConfigureAttachmentRetention`
   *(propuesto)* (regla de oro 9), en una página «Retención de datos» de la configuración de la organización. Un
   `PRODUCT_ADMIN` la lee.
 - **Razón:** es una política de privacidad y de costo de la organización entera, como la configuración de ADR-0070; un
-  solo valor se explica y se audita fácil. 07 dice «por producto»: queda como pregunta (pregunta 1), sin cerrarle el
-  paso (el documento puede ganar excepciones por producto sin migración).
+  solo valor se explica y se audita fácil. Sin «conservar siempre», toda instalación tiene un plazo finito.
 
-### 6. Desde cuándo cuenta: el ticket resuelto, cerrado o descartado
-- **Decisión:** el plazo de un adjunto empieza cuando **su ticket entra por última vez en la categoría `SOLVED` o
-  `CLOSED`, o se descarta**. Un ticket abierto conserva todos sus adjuntos. Si el ticket se reabre (ADR-0035), el reloj
-  se detiene y vuelve a empezar al resolverse de nuevo; lo ya expirado no vuelve.
-- El ticket gana `retentionStartsAt` *(propuesto)*: se fija al entrar en `SOLVED`, `CLOSED` o `DISCARDED` y vuelve a
-  `null` al salir de ellas. Es lo que consulta la tarea del punto 7, con un índice por organización.
-- **Razón:** con la fecha de subida, un ticket largo perdería las capturas que todavía se están usando; contar desde el
-  cierre cumple «para tickets cerrados» de 07 y es lo que un agente espera. Se cuenta desde `SOLVED` y no solo desde
-  `CLOSED` porque muchos flujos nunca pasan a `CLOSED` (ver pregunta 3).
-- **Descartado:** contar desde la subida (pregunta 3); solo una regla de ciclo de vida de S3 (punto 7).
+### 6. Desde cuándo cuenta: configurable, por defecto el ticket resuelto
+- **Decisión:** `attachmentRetentionStartsFrom` *(propuesto)*, por organización, con dos modos:
+  - **`TICKET_RESOLVED` (por defecto):** el plazo empieza cuando **el ticket entra por última vez en `SOLVED` o
+    `CLOSED`, o se descarta**. Un ticket abierto conserva sus adjuntos. Si se reabre (ADR-0035), el reloj se detiene y
+    vuelve a empezar al resolverse de nuevo; lo ya expirado no vuelve.
+  - **`UPLOADED`:** el plazo empieza en la subida (o recepción) de cada adjunto, esté como esté el ticket.
+- El ticket gana `retentionStartsAt` *(propuesto)* para el primer modo: se fija al entrar en `SOLVED`, `CLOSED` o
+  `DISCARDED` y vuelve a `null` al salir de ellas, con un índice por organización. El segundo modo usa `uploadedAt` del
+  adjunto, que ya existe.
+- **Cambiar de modo** muestra antes cuántos adjuntos (y bytes) expirarían con el modo nuevo y pide confirmación, igual
+  que acortar el plazo (punto 10).
+- **Razón:** contar desde el cierre cumple «para tickets cerrados» de 07 y no borra lo que un ticket abierto usa; contar
+  desde la subida es más estricto y algunas organizaciones lo prefieren por privacidad. Se cuenta desde `SOLVED` y no
+  solo desde `CLOSED` porque muchos flujos nunca pasan a `CLOSED`.
 
 ### 7. Quién borra: una tarea del scheduler, no el ciclo de vida de S3
 - **Decisión:** una tarea recurrente por organización, `ticketing.expire-attachments` *(propuesto)*, en el scheduler de
   Mongo ([ADR-0006](0006-scheduler-en-mongo.md), nunca demoras del broker), una vez al día y en lotes, igual que
   `PurgePendingAttachments`:
-  1. Busca tickets con `retentionStartsAt` anterior a «ahora menos los días configurados» y adjuntos `LINKED`.
+  1. Busca adjuntos `LINKED` vencidos según el modo: de tickets con `retentionStartsAt` anterior a «ahora menos los
+     días», o con `uploadedAt` anterior a esa fecha.
   2. Reclama cada adjunto con un cambio condicional `LINKED → EXPIRING` *(propuesto)*, para no competir con otra corrida.
-  3. Borra el contenido en el almacén (idempotente) y deja la fila en `EXPIRED` *(propuesto)* con `expiredAt`.
+  3. Borra el contenido en el almacén (idempotente; en transición, en los dos) y deja la fila en `EXPIRED`
+     *(propuesto)* con `expiredAt`, **sin nombre** (punto 8).
   4. Una corrida que muere deja filas `EXPIRING` que la siguiente termina.
+  5. Sin configuración guardada, la tarea **solo informa** (punto 10): calcula, registra y no borra.
 - Entra todo adjunto del ticket: los del cliente (incluidas las imágenes en línea del correo), los del agente, los de
   notas internas y los **derivados** (HTML original y texto completo). El cuerpo del mensaje no se toca: es del
   anonimizador de ADR-0021.
 - **S3:** el ciclo de vida del bucket **no** aplica la retención. Se mantienen sus reglas actuales (abortar multiparte,
-  expirar versiones anteriores), que limpian lo que la aplicación borró.
+  expirar versiones anteriores a los 35 días), que limpian lo que la aplicación borró.
 - **Razón:** la retención depende del ticket (cierre, reapertura) y de una configuración por organización que S3 no
   conoce; una expiración por edad del objeto borraría adjuntos de tickets abiertos y dejaría filas apuntando a nada
   (descargas con 500). Además, GridFS necesita la tarea de todos modos: con una sola implementación, la instalación
@@ -179,50 +208,67 @@ derivar de ADRs o documentos existentes están en [Preguntas abiertas](#pregunta
 - **Descartado:** solo ciclo de vida de S3 (no sabe del ticket, no sirve en GridFS); las dos cosas como fuentes de
   verdad (dos relojes que no coinciden).
 
-### 8. Qué muestra el ticket de un adjunto expirado
-- **Decisión:** la fila del adjunto queda. El panel y el widget muestran el **nombre**, el tipo y el tamaño, sin enlace
-  de descarga ni vista previa, con la marca **«Expirado»** y, al pasar el cursor, «Se borró el DD/MM/AAAA según la
-  política de retención». El contrato `Attachment` gana `expiredAt` *(propuesto, opcional)*; los textos van por claves
-  de i18n.
-- **Descarga:** `410 Gone` con `ATTACHMENT_EXPIRED` *(propuesto)* para quien puede leer el mensaje; quien no puede sigue
-  recibiendo 404 (no se revela que existe). `OpenAttachment` revisa el estado antes de abrir el almacén, así que un
-  expirado nunca da 500.
+### 8. Qué queda de un adjunto expirado
+- **Decisión:** al expirar se borran el contenido **y el nombre del archivo** (el campo bajo `pii`), sin esperar al
+  anonimizador de la Fase 4. La fila queda solo con id, ticket, mensaje, tipo, tamaño y `expiredAt`; el SHA-256 también
+  se borra (identifica el contenido).
+- **Conversación:** el panel y el widget muestran **«Adjunto expirado»** con el tipo y el tamaño, sin nombre, sin enlace
+  de descarga y sin vista previa; al pasar el cursor, «Se borró el DD/MM/AAAA según la política de retención». Los textos
+  van por claves de i18n. En el contrato, `Attachment.filename` pasa a ser nulo solo cuando hay `expiredAt`
+  *(propuesto)*, y el SDK y el panel lo tratan como un caso propio.
+- **Descarga:** `410 Gone` con `ATTACHMENT_EXPIRED` *(propuesto)* para quien puede leer el mensaje: Problem Details sin
+  nombre de archivo ni `Content-Disposition`. Quien no puede leer el mensaje sigue recibiendo 404 (no se revela que
+  existe). `OpenAttachment` revisa el estado antes de abrir el almacén, así que un expirado nunca da 500.
 - **Reenviar:** un adjunto expirado no se puede vincular a un mensaje nuevo (ya no es `PENDING`).
-- **Razón:** la conversación sigue legible («el cliente mandó `factura.pdf`») sin conservar el archivo. El nombre es dato
-  personal (ADR-0049 §1) y se queda bajo `pii` hasta el anonimizador (pregunta 4).
+- **Razón:** el nombre de un archivo puede ser personal (ADR-0049 §1); borrarlo con el contenido cumple el fin de la
+  retención (privacidad) sin depender de una fase que no existe, y «Adjunto expirado» con tipo y tamaño basta para que la
+  conversación se entienda.
 
 ### 9. Auditoría de las purgas
 - **Decisión:** cada lote emite por el outbox `ticketing.attachments-expired` *(propuesto)* por ticket, con `ticketId`,
-  los `attachmentIds`, la cantidad y los bytes, y el actor `SYSTEM`. Nunca nombres. La proyección de auditoría lo
-  registra (ADR-0021) y la actividad del ticket muestra «Expiraron N adjuntos» en el historial
-  ([ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) §3). Un cambio de la configuración emite
-  `installation.attachment-retention-configured` *(propuesto)* con `{ days }` y el actor.
+  los `attachmentIds`, la cantidad, los bytes y el modo que rigió, y el actor `SYSTEM`. Nunca nombres ni SHA-256. La
+  proyección de auditoría lo registra (ADR-0021) y la actividad del ticket muestra «Expiraron N adjuntos» en el
+  historial ([ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) §3), sin nombres. Guardar la
+  configuración emite `installation.attachment-retention-configured` *(propuesto)* con `{ days, startsFrom }`, el actor
+  y cuántos adjuntos confirmó que expirarían.
+- Mientras solo informa, la tarea registra `attachments_expiry_previewed` con `count` y `bytes`, sin evento de dominio.
 - Log: `attachments_expired` con `count` y `bytes`; métrica `tasuke_attachments_expired_total` *(propuesto)*. Sin
   nombres, sin correos, sin contenido (regla de oro 7).
-- **Razón:** borrar datos de clientes debe quedar trazable: quién fijó el plazo, cuándo se borró qué, en qué ticket.
+- **Razón:** borrar datos de clientes debe quedar trazable: quién fijó el plazo y el modo, cuántos archivos aceptó
+  borrar, cuándo se borró qué y en qué ticket.
 
-### 10. Cambiar el plazo y conservación por excepción
-- **Decisión:** el plazo vigente se lee en cada corrida. **Acortarlo** aplica a lo existente en la siguiente corrida:
-  el panel avisa cuántos adjuntos y bytes expirarían y pide confirmación. **Alargarlo** no recupera lo ya borrado.
-- **Conservación por excepción** (retención legal sobre un ticket): fuera de esta primera versión (pregunta 5). El
-  diseño la admite sin migración: la tarea saltaría los tickets marcados.
-- **Razón:** acortar el plazo es la acción con efecto irreversible, así que se confirma con el número; la conservación
-  legal no la pidió el piloto.
+### 10. Activación, cambios del plazo o del modo y conservación por excepción
+- **Activación:** **nada se borra hasta que un `TENANT_ADMIN` guarda la configuración en el panel.** Hasta entonces la
+  tarea solo informa, y la página «Retención de datos» muestra cuántos adjuntos y bytes expirarían con los valores por
+  defecto. Al guardar, el panel muestra cuántos archivos se borrarán en la siguiente corrida y pide confirmación; recién
+  entonces se guarda el documento y la tarea empieza a borrar.
+- **Cambios:** el plazo y el modo vigentes se leen en cada corrida. **Acortar el plazo o cambiar de modo** muestra el
+  mismo conteo y pide confirmación. **Alargar el plazo** no recupera lo ya borrado.
+- **Conservación por excepción (retención legal):** fuera de esta versión. Evolución posible, registrada aquí: una marca
+  por ticket «Conservar adjuntos», que solo pone o quita un `TENANT_ADMIN`, auditada con su evento, y que la tarea del
+  punto 7 respeta saltando esos tickets. El diseño la admite sin migración (un campo opcional del ticket).
+- **Razón:** borrar es irreversible, así que se confirma con el número y lo decide una persona con permiso; la
+  conservación legal no la pidió el piloto.
 
 ## Consecuencias
 - El piloto deja de crecer en Atlas por los adjuntos; la API necesita el rol IRSA y el bucket ya aplicados en staging.
-- Un adjunto deja de guardarse para siempre: a los 90 días del cierre su contenido se borra. Es un cambio visible para los
-  agentes; las notas de versión y la página de configuración lo explican.
+- Un adjunto deja de guardarse para siempre, una vez que el `TENANT_ADMIN` guarda la configuración: a los 90 días (por
+  defecto) del cierre, o de la subida, se borran su contenido y su nombre. Es un cambio visible para los agentes; las
+  notas de versión y la página de configuración lo explican.
 - **El contenido borrado persiste un tiempo fuera de la aplicación:** con versionado, S3 lo guarda como versión anterior
-  hasta 35 días (`noncurrent_version_expiration_days`); en GridFS, en los respaldos de `mongodump` hasta que rotan. La
-  guía de operación debe decirlo; acortar los 35 días es opción de quien opera.
-- Con S3, `mongodump` ya no respalda los adjuntos: [14 · Respaldo](../14-operacion/02-respaldo-y-restauracion.md) debe
-  explicar que el respaldo del contenido es el versionado del bucket y que una restauración de la base a una fecha
-  anterior puede tener filas cuyo contenido ya expiró.
-- Cambios previstos: `Attachment` gana los estados `EXPIRING` y `EXPIRED` y `expiredAt`; el ticket, `retentionStartsAt`;
-  `OpenAttachment`, el caso expirado (410); el contrato y el SDK, `expiredAt` y el error; el contexto de instalación, la
-  configuración y su página; la imagen, el comando `attachments copy-store`; el chart, `ATTACHMENT_STORE_PREVIOUS`.
-- ADR-0049 §8 se actualiza al aceptarse este ADR: los adjuntos ya no esperan al anonimizador.
+  hasta 35 días más (`noncurrent_version_expiration_days`, que se mantiene); en GridFS, en los respaldos de `mongodump`
+  hasta que rotan. **La retención efectiva es el plazo configurado más hasta 35 días** en S3; la página de configuración,
+  la guía de operación y [14 · Respaldo](../14-operacion/02-respaldo-y-restauracion.md) lo dicen.
+- Con S3, `mongodump` ya no respalda los adjuntos: 14 · Respaldo debe explicar que el respaldo del contenido es el
+  versionado del bucket y que una restauración de la base a una fecha anterior puede tener filas cuyo contenido ya
+  expiró (se muestran como expiradas tras la siguiente corrida).
+- Cambios previstos: `Attachment` gana los estados `EXPIRING` y `EXPIRED`, `expiredAt` y el nombre nulo al expirar; el
+  ticket, `retentionStartsAt`; `OpenAttachment`, el caso expirado (410); el contrato y el SDK, `expiredAt`, el nombre
+  nulo y el error; el contexto de instalación, la configuración, su vista previa y su página; la imagen, el comando
+  `attachments copy-store` y el almacén de transición; el chart y el instalador, las variables del almacén anterior; la
+  documentación, la guía del punto 4.
+- ADR-0049 §8 se actualiza al aceptarse este ADR: los adjuntos ya no esperan al anonimizador, ni para el contenido ni
+  para el nombre.
 
 ## Migración y despliegue
 Staging tiene datos del piloto: todo cambio de forma lleva migración hacia adelante, idempotente.
@@ -232,15 +278,16 @@ Staging tiene datos del piloto: todo cambio de forma lleva migración hacia adel
 2. **Pasar a S3.** Desplegar con `store: s3` y `ATTACHMENT_STORE_PREVIOUS=gridfs`. Desde ahí, las subidas nuevas van a
    S3.
 3. **Copiar.** Correr `attachments copy-store` como Job de Kubernetes con el mismo ServiceAccount; si se corta, volver a
-   correrlo. `--verify` hasta cero faltantes.
-4. **Cerrar la transición.** Quitar `ATTACHMENT_STORE_PREVIOUS`, esperar el siguiente respaldo y borrar
+   correrlo. `--verify` hasta cero faltantes. Es el mismo procedimiento que describe la guía del punto 4.
+4. **Cerrar la transición.** Quitar las variables del almacén anterior, esperar el siguiente respaldo y borrar
    `attachment_contents` con el paso documentado.
 5. **Retención.** Migración de organización `YYYY-MM-DD-NNN-ticket-retention-starts-at` *(propuesto)*: fija
    `retentionStartsAt` en los tickets ya resueltos, cerrados o descartados (con `statusChangedAt` o `discardedAt`, que es
-   la mejor fecha disponible) e índice. Es idempotente (solo escribe donde falta).
-6. **Activación sin sorpresas.** La tarea `ticketing.expire-attachments` arranca **en modo informe** durante la primera
-   versión que la incluye: calcula y registra cuántos adjuntos expirarían, sin borrar, y el panel lo muestra al
-   `TENANT_ADMIN`. Borra desde la versión siguiente o cuando el administrador guarda la configuración (pregunta 6).
+   la mejor fecha disponible) e índice. Es idempotente (solo escribe donde falta). Ninguna fila de `attachments` cambia
+   de forma hasta que expira.
+6. **Activación.** La tarea `ticketing.expire-attachments` se despliega solo informando en todas las organizaciones.
+   Empieza a borrar en cada organización cuando su `TENANT_ADMIN` guarda la configuración y confirma el conteo (punto
+   10).
 
 Los pasos 1 a 4 no dependen de la retención: se pueden entregar primero.
 
@@ -249,7 +296,8 @@ Los pasos 1 a 4 no dependen de la retención: se pueden entregar primero.
 - La retención del cuerpo de los mensajes, de los contactos, del outbox y de la auditoría: sigue en el anonimizador de
   la Fase 4 (ADR-0021).
 - Copias que ya salieron de Tasuke Desk: adjuntos enviados por correo al cliente o descargados por un agente.
-- Conservación legal por ticket (punto 10, pregunta 5).
+- Conservación legal por ticket: evolución posible descrita en el punto 10.
+- Excepciones por producto: el diseño las admite sin migración (punto 5), pero no se construyen.
 - Antivirus (ADR-0049 §5) y los límites de tamaño (ADR-0049 §2), que no cambian.
 - Las firmas ruidosas del correo entrante (punto 9 de la retroalimentación del piloto), aunque sus imágenes en línea son
   adjuntos alcanzados por esta retención.
@@ -257,56 +305,28 @@ Los pasos 1 a 4 no dependen de la retención: se pueden entregar primero.
 ## Alternativas descartadas
 - **Solo reglas de ciclo de vida de S3:** sin noción del ticket ni de la organización, dejan filas sin contenido y no
   sirven en GridFS.
-- **Contar desde la subida:** más simple y más privado, pero borra lo que un ticket abierto todavía usa.
-- **Borrar la fila del adjunto al expirar:** la conversación perdería el rastro de qué se adjuntó.
-- **Retención por producto desde el inicio:** más fina, pero más difícil de explicar y de auditar; queda abierta.
+- **«Conservar siempre»:** dejaría instalaciones sin plazo, contra el fin de privacidad del pedido.
+- **Conservar el nombre del archivo expirado:** mantiene un dato personal sin el archivo que lo justificaba.
+- **Borrar la fila del adjunto al expirar:** la conversación perdería el rastro de que hubo un adjunto.
+- **Retención por producto desde el inicio:** más fina, pero más difícil de explicar y de auditar; queda preparada.
+- **Purgar desde el despliegue con los valores por defecto:** borraría de golpe adjuntos de tickets resueltos hace
+  meses sin que nadie lo decidiera.
 - **Ventana de mantenimiento para la copia:** el corte depende del volumen y un fallo deja la instalación detenida.
 
 ## Preguntas abiertas
+No queda ninguna. El dueño del producto las respondió el **2026-10-20**:
 
-1. **¿Alcance de la configuración: organización o producto?**
-   - Opciones: (a) un valor por organización; (b) un valor por producto; (c) un valor por organización con excepciones
-     por producto.
-   - **Recomendación: (a) ahora**, como ADR-0070, y (c) cuando un producto lo pida; el documento lo admite sin migración.
-     07 dice «por producto»: si el dueño del producto lo considera un requisito, (c) desde el inicio.
-
-2. **¿Rango del plazo? ¿Se permite «sin límite»?**
-   - Opciones: (a) 7 a 3.650 días, sin «sin límite»; (b) igual, más «conservar siempre»; (c) valores fijos (30, 90, 180,
-     365).
-   - **Recomendación: (b)**, con «conservar siempre» detrás de una confirmación y señalado en la página: una
-     instalación propia puede tener otra política legal. Si se prefiere forzar la privacidad, (a).
-
-3. **¿Desde cuándo cuenta el plazo?**
-   - Opciones: (a) desde que el ticket entra en `SOLVED`, `CLOSED` o se descarta, y se reinicia al reabrir; (b) solo
-     desde `CLOSED`; (c) desde la subida del adjunto; (d) lo que ocurra después entre (a) y (c).
-   - **Recomendación: (a)**. (b) deja para siempre los tickets de flujos que nunca cierran; (c) borra lo que un ticket
-     abierto usa; (d) en la práctica equivale a (a) con más reglas.
-
-4. **¿Se conserva el nombre del archivo expirado?**
-   - Opciones: (a) sí, hasta el anonimizador (ADR-0021); (b) se reemplaza por «Archivo expirado» y se conserva solo el
-     tipo y el tamaño.
-   - **Recomendación: (a)**, como pidió el piloto: la conversación queda legible y el nombre ya está bajo `pii`. Si la
-     organización prioriza privacidad, (b) podría ser una opción de la misma página más adelante.
-
-5. **¿Hace falta conservación legal (retención por excepción) en esta versión?**
-   - Opciones: (a) no, más adelante; (b) una marca por ticket «Conservar adjuntos», solo `TENANT_ADMIN`, auditada; (c)
-     excluir por etiqueta o por producto.
-   - **Recomendación: (a)**. El piloto no la pidió y el diseño la admite sin migración; si aparece un caso legal, (b).
-
-6. **¿Cómo se activa la purga en una instalación con datos?**
-   - Opciones: (a) borra desde que se despliega, con 90 días por defecto; (b) modo informe en la primera versión y
-     borrado desde la siguiente o cuando el administrador guarda la configuración; (c) apagada hasta que un
-     administrador la active.
-   - **Recomendación: (b)**. (a) puede borrar de golpe adjuntos de tickets resueltos hace meses en staging sin aviso; (c)
-     contradice el valor por defecto de 90 días que pidió el piloto.
-
-7. **¿Cambio de almacén con transición o con ventana de mantenimiento?**
-   - Opciones: (a) almacén de transición y copia reanudable (punto 4); (b) detener la API, copiar y cambiar.
-   - **Recomendación: (a)**. Con el volumen actual del piloto (b) sería corta, pero (a) no tiene corte, se reanuda y sirve
-     para cualquier instalación que cambie de almacén. Si se prefiere menos código, (b) con el mismo comando de copia.
-
-8. **¿Se acortan los 35 días de versiones anteriores del bucket?**
-   - Opciones: (a) se mantienen 35 días (respaldo ante un borrado por error); (b) se bajan a 7 días para que lo expirado
-     desaparezca antes; (c) se apaga el versionado.
-   - **Recomendación: (a)**, documentado como parte de la retención efectiva (90 días + hasta 35); (b) si la política de
-     privacidad de la organización pide un plazo total más corto. (c) pierde el único respaldo del contenido en S3.
+1. **Alcance:** configuración de la organización; preparada para excepciones por producto sin migración (punto 5).
+2. **Rango:** 7 a 3.650 días, 90 por defecto, sin «conservar siempre» (punto 5).
+3. **Desde cuándo cuenta:** configurable por organización entre el ticket resuelto, cerrado o descartado, con reinicio
+   al reabrir (por defecto), y la subida del adjunto; cambiar de modo muestra el conteo y pide confirmación (punto 6).
+4. **Nombre del archivo:** se borra al expirar junto con el contenido; el ticket muestra «Adjunto expirado» con tipo y
+   tamaño, sin depender del anonimizador de la Fase 4 (puntos 8 y 9).
+5. **Conservación legal:** fuera de esta versión; evolución posible como marca por ticket de un `TENANT_ADMIN`, auditada
+   (punto 10).
+6. **Activación:** nada se borra hasta que un `TENANT_ADMIN` guarda la configuración y confirma el conteo; hasta
+   entonces la tarea solo informa (puntos 7 y 10).
+7. **Cambio de almacén:** almacén de transición y copia verificada y reanudable, genérica de cualquier almacén a
+   cualquier otro, parte del producto, con una guía para quien opera (punto 4).
+8. **Versiones anteriores del bucket:** se mantienen los 35 días; el contenido borrado puede persistir hasta el plazo de
+   retención más 35 días (Consecuencias).
