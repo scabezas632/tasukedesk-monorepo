@@ -487,6 +487,11 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     grid-template-columns: minmax(0, 1fr) var(--detail-width);
   }
 
+  /* Beside the pane the list's sheet keeps a narrow gutter: the room goes to the subject, which the column widths are measured for. */
+  .workspace--open .queue :deep(.queue-sheet) {
+    margin-inline-end: var(--space-2);
+  }
+
   /* The open ticket is the highest layer of the page: a pane on its own shadow beside the list (DESIGN.md, the Three Heights Rule). */
   .workspace__detail {
     position: sticky;

@@ -54,7 +54,7 @@ test.describe('the products of the organization', () => {
       await dialog(page).getByRole('button', { name: message('platform.products.createSubmit') }).click();
       await page.waitForURL(/\/product\/teams$/);
       await expect(page.getByRole('heading', { name: message('config.teams.title'), level: 1 })).toBeVisible();
-      await expect(page.locator('.cfg__product')).toHaveText(name);
+      await expect(page.locator('[data-part="context"]')).toContainText(name);
       await expect(page.getByRole('main')).toContainText('Mesa de ayuda');
     });
 

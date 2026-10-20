@@ -41,7 +41,7 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
 
 <style scoped>
 .queue-sheet {
-  margin-inline: var(--space-4);
+  margin-inline: var(--space-3);
   overflow: clip; /* the head and the last row keep inside the rounded corners; not a scroll container, so nothing sticky changes */
   background: var(--color-surface);
   border: 1px solid var(--color-line-tint);

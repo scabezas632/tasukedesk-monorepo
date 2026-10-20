@@ -114,7 +114,7 @@ test.describe('the configuration of a product', () => {
       await dialog(page).getByRole('button', { name: message('config.general.renameSubmit') }).click();
       await expect(toast(page, 'config.toast.productRenamed')).toBeVisible();
       await expect(general.locator('[data-part="product-name"]')).toHaveText(renamed);
-      await expect(page.locator('.cfg__product')).toHaveText(renamed); // the screen title reads the products of the workspace again
+      await expect(page.locator('[data-part="context"]')).toContainText(renamed); // the screen title reads the products of the workspace again
     });
 
     await test.step('renames the help desk; it stays the help desk, with its members', async () => {
