@@ -38,6 +38,8 @@ export class WebApiSlackPoster implements SlackPoster {
         channel: request.channelId,
         text: request.text,
         mrkdwn: true,
+        // ADR-0070 §3: an `@channel` or `@here` typed as text never notifies, even if Slack's default changes (entities are escaped by the composer).
+        link_names: false,
         ...(request.blocks === undefined ? {} : { blocks: [...request.blocks] }),
         unfurl_links: false,
         unfurl_media: false,

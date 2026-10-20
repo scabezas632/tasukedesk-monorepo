@@ -41,6 +41,14 @@ describe('WebApiSlackPoster', () => {
     expect(slack.calls[0]?.token).toBe(BOT);
   });
 
+  // ADR-0070 §3: an `@channel` or `@here` typed as text never notifies, whatever Slack's default becomes; links are not unfurled.
+  it('posts with mrkdwn on, names never linked and nothing unfurled', async () => {
+    await poster.post({ channelId: 'C0SUPPORT', ticketId: TICKET, threadTs: undefined, text: 'Ping @channel' });
+
+    expect(slack.calls[0]?.body).toMatchObject({ mrkdwn: 'true', link_names: 'false', unfurl_links: 'false', unfurl_media: 'false' });
+    expect(slack.calls[0]?.body).not.toHaveProperty('parse');
+  });
+
   it('answers the wait a 429 asks for, without retrying by itself', async () => {
     slack.rateLimit('chat.postMessage', 7);
 
