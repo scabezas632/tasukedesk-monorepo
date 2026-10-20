@@ -43,6 +43,10 @@ panel. El widget para clientes va después del correo. Lo rigen
 [ADR-0048](adr/0048-canal-de-correo.md), [ADR-0049](adr/0049-adjuntos.md) y
 [ADR-0050](adr/0050-acuse-de-recibo-configurable.md), aceptadas el 2026-10-11.
 
+**El App Home de Slack, antes que el widget (decisión del dueño del producto, 2026-10-20):** los agentes de la
+organización del piloto trabajan en Slack y sus clientes llegan por correo, así que el App Home (Fase 3) entra en el
+piloto y el widget para clientes va después. El diseño lo propone [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md) (Propuesta).
+
 - Ingreso por correo con hilado y filtro de correo automático (ADR-0024), por una casilla de Gmail con sondeo y
   remitente autenticado para hilar ([ADR-0048](adr/0048-canal-de-correo.md)); IMAP/SMTP después.
 - Correo, de [11](11-oportunidades-y-paridad.md): recorte de la cita del mensaje anterior (se guarda
@@ -109,7 +113,8 @@ por el equipo destino, y en Slack tomar, derivar, solicitar información, devolv
 [ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md). También entra en el piloto (decisión del dueño del
 producto, 2026-10-18) vincular y desvincular varios tickets a una derivación desde el panel, que rige
 [ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (construido en el panel; en Slack llega con el
-App Home, fuera del piloto). Fuera del piloto: la respuesta común, los borradores compartidos, la sugerencia de
+App Home, que entra en el piloto antes que el widget por decisión del dueño del producto del 2026-10-20,
+[ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Propuesta). Fuera del piloto: la respuesta común, los borradores compartidos, la sugerencia de
 derivaciones similares y resolver con derivaciones abiertas.
 
 - Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
@@ -130,8 +135,10 @@ derivaciones similares y resolver con derivaciones abiertas.
   el ticket. Requiere un ADR que decida quién puede cerrar la derivación de otro equipo, el motivo de cierre, el
   aviso al equipo derivado y la auditoría. La regla de oro 6 no cambia: las derivaciones se cierran antes de
   resolver. Fuera del piloto.
-- Canales de Slack por equipo (un hilo por derivación en el canal del equipo destino, en el piloto, ADR-0054 §6);
-  App Home (fuera del piloto).
+- Canales de Slack por equipo (un hilo por derivación en el canal del equipo destino, en el piloto, ADR-0054 §6).
+- App Home de Slack: entra en el piloto antes que el widget para clientes (decisión del dueño del producto,
+  2026-10-20). Bandeja personal de cada agente, con vincular y desvincular tickets a una derivación (ADR-0066 §7); el
+  diseño lo propone [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md) (Propuesta).
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
   `ReplyToCustomer` (ADR-0003). Fuera del piloto.
 - Sugerencia de derivaciones abiertas similares al derivar. Fuera del piloto.
@@ -217,7 +224,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Webhooks salientes, firmados con HMAC, con reintentos y registro de entregas.
 - Slack, deseables después del piloto ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md),
   Aceptada): recordatorios por mensaje directo y el comando `/tasuke` para crear tickets
-  ([ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md), Propuesta). App Home sigue en la Fase 3, fuera del piloto.
+  ([ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md), Propuesta). App Home sigue en la Fase 3 y entra en el
+  piloto antes que el widget (decisión del dueño del producto, 2026-10-20; [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Propuesta).
 - Portal de clientes propio (recordatorio, no comprometido; decisión del dueño del producto, 2026-10-09): una
   página por organización con «Mis solicitudes» que reutilice los componentes del widget. Hoy el cliente ya ve
   sus tickets con el widget dentro del producto, con la API o por correo. Si se retoma, el punto difícil es
