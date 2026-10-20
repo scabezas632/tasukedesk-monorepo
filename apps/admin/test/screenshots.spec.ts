@@ -106,7 +106,7 @@ async function ageTickets(page: Page, made: readonly Made[]): Promise<void> {
 test.describe('screenshots for design review', () => {
   test('the inbox with a ticket open on a desktop, and on a phone', async ({ page }) => {
     mkdirSync(directory, { recursive: true });
-    const world = await seedWorkspace({ companyName: 'Constructora Andes' });
+    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` }) // company names are unique across the run: every spec tags its own;
     const made = await mixStatuses(world, await realisticInbox(world));
     const urgent = made[0]!;
     await world.asAgent.ticketsAddNote(urgent.id, { body: 'Ya lo vimos con infraestructura: el servicio de facturación no responde desde las 10:40.\nPedir al cliente el número de la última factura emitida antes de escalar.' });

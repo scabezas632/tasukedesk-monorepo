@@ -85,7 +85,7 @@ test.describe('the inbox', () => {
 
   // The subject is what the agent scans: with the detail open the list is narrow, and a short subject must still read whole beside its number.
   test('does not cut a short subject while the detail is open beside the list', async ({ page }) => {
-    const world = await seedWorkspace({ companyName: 'Constructora Andes' });
+    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` }) // company names are unique across the run: every spec tags its own;
     const short = await world.openTicket({ body: 'Necesito que me envíen de nuevo el certificado de la última obra', subject: 'Reenvío de certificado' });
     await world.openTicket({ body: 'Una sugerencia sobre el listado', subject: 'Exportar obras a planilla' });
     await page.setViewportSize({ width: 1440, height: 900 });
