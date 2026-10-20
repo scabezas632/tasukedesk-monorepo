@@ -1434,7 +1434,6 @@
     },
     "acknowledgement": {
       "firstUse": {
-        "text": "Todavía no se envía ningún acuse: los clientes que escriben por correo no saben si su mensaje llegó.",
         "action": "Empezar con el texto predeterminado"
       },
       "title": "Acuse de recibo",
@@ -1471,7 +1470,6 @@
     },
     "escalationNotice": {
       "firstUse": {
-        "text": "Todavía no se avisa a nadie: el cliente no sabe que otro equipo revisa su consulta.",
         "action": "Empezar con el texto predeterminado"
       },
       "title": "Aviso de derivación",

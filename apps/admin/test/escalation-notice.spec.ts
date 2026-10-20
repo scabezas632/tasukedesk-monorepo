@@ -20,6 +20,10 @@ test.describe('the escalation notice to the customer', () => {
     const firstName = message('config.escalationNotice.sample.firstName');
 
     await test.step('it is off, and says when it is not sent', async () => {
+      // Decided 2026-10-20: while it is off the card shows only its first use; the editor opens from its button, on the default text, still off.
+      await expect(panel.getByRole('textbox')).toHaveCount(0);
+      await panel.getByRole('button', { name: message('config.escalationNotice.firstUse.action') }).click();
+      await expect(text).toHaveValue(/\{\{ticket\.number\}\}/);
       await expect(toggle).not.toBeChecked();
       await expect(panel.locator('[data-part="esc-not-sent"]')).toContainText(message('config.escalationNotice.notSent.onePerWindow'));
     });

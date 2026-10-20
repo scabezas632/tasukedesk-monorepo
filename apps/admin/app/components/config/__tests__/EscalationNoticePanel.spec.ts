@@ -15,6 +15,13 @@ function make(settings: { enabled: boolean; template: string | null; defaultTemp
   return { wrapper, submit };
 }
 type W = ReturnType<typeof make>['wrapper'];
+/** An off card shows its editor once its first use starts (decided 2026-10-20): the editor's tests start it first. */
+async function started(...args: Parameters<typeof make>) {
+  const made = make(...args);
+  const start = made.wrapper.find('[data-part="esc-start"]');
+  if (start.exists()) await start.trigger('click');
+  return made;
+}
 const toggle = (wrapper: W) => wrapper.get('[data-part="esc-enabled"] input');
 const template = (wrapper: W) => wrapper.get('[data-part="esc-template"] textarea');
 const preview = (wrapper: W) => wrapper.get('[data-part="esc-preview"]');
@@ -22,8 +29,8 @@ const withName = (wrapper: W) => wrapper.get('[data-part="esc-preview-named"]');
 const withoutName = (wrapper: W) => wrapper.get('[data-part="esc-preview-unnamed"]');
 
 describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
-  it('starts off, lists every case in which it is not sent, and previews the sender and the subject as the customer will see them', () => {
-    const { wrapper } = make();
+  it('starts off, lists every case in which it is not sent, and previews the sender and the subject as the customer will see them', async () => {
+    const { wrapper } = await started();
     expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(false);
     const notSent = wrapper.get('[data-part="esc-not-sent"]');
     for (const reason of Object.values(es.config.escalationNotice.notSent)) expect(notSent.text()).toContain(reason);
@@ -34,7 +41,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('offers the default text and previews it both with a first name and without one', async () => {
-    const { wrapper } = make();
+    const { wrapper } = await started();
     await wrapper.get('[data-part="esc-use-default"]').trigger('click');
     expect((template(wrapper).element as HTMLTextAreaElement).value).toBe(DEFAULT);
     expect(withName(wrapper).text()).toContain(es.config.escalationNotice.previewWithName.replace('{name}', es.config.escalationNotice.sample.firstName));
@@ -46,7 +53,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('inserts the first name from the picker where the cursor is, without typing the braces', async () => {
-    const { wrapper } = make();
+    const { wrapper } = await started();
     await template(wrapper).setValue('Hola  gracias');
     const area = template(wrapper).element as HTMLTextAreaElement;
     area.setSelectionRange(5, 5);
@@ -60,7 +67,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('names the subject as a field the API would refuse and does not save', async () => {
-    const { wrapper, submit } = make();
+    const { wrapper, submit } = await started();
     await template(wrapper).setValue('Sobre {{ticket.subject}}');
     expect(wrapper.text()).toContain(es.config.escalationNotice.templateUnknown.replace('{fields}', 'ticket.subject'));
     expect(wrapper.get('[data-part="esc-save"]').attributes('disabled')).toBeDefined();
@@ -70,7 +77,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('measures the text as the API does, with no maxlength on the field', async () => {
-    const { wrapper } = make();
+    const { wrapper } = await started();
     expect(template(wrapper).attributes('maxlength')).toBeUndefined();
     await template(wrapper).setValue('\u{1F600}'.repeat(2000));
     expect(wrapper.get('[data-part="esc-save"]').attributes('disabled')).toBeUndefined();
@@ -81,7 +88,8 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('cannot be turned on without a text', async () => {
-    const { wrapper, submit } = make();
+    const { wrapper, submit } = await started();
+    await template(wrapper).setValue(''); // the first use starts from the default text
     await toggle(wrapper).setValue(true);
     expect(wrapper.text()).toContain(es.config.escalationNotice.templateRequired);
     await wrapper.get('form').trigger('submit');
@@ -90,7 +98,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('saves the switch and the trimmed text', async () => {
-    const { wrapper, submit } = make();
+    const { wrapper, submit } = await started();
     await toggle(wrapper).setValue(true);
     await template(wrapper).setValue('  Ticket {{ticket.number}}  ');
     await wrapper.get('form').trigger('submit');
@@ -100,7 +108,7 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
   });
 
   it('saves an empty text as none while it is off', async () => {
-    const { wrapper, submit } = make({ enabled: false, template: 'x', defaultTemplate: DEFAULT });
+    const { wrapper, submit } = await started({ enabled: false, template: 'x', defaultTemplate: DEFAULT });
     await template(wrapper).setValue('   ');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
@@ -108,8 +116,8 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
     wrapper.unmount();
   });
 
-  it('shows what is configured', () => {
-    const { wrapper } = make({ enabled: true, template: 'Ticket {{ticket.number}}', defaultTemplate: DEFAULT });
+  it('shows what is configured', async () => {
+    const { wrapper } = await started({ enabled: true, template: 'Ticket {{ticket.number}}', defaultTemplate: DEFAULT });
     expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(true);
     expect((template(wrapper).element as HTMLTextAreaElement).value).toBe('Ticket {{ticket.number}}');
     wrapper.unmount();
@@ -118,8 +126,8 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
 
 // DESIGN.md, Target layout: a summary card with its title, one purpose line, its state tag at the head's trailing edge and its own action in the foot.
 describe('the card of the escalationNotice on the replies screen', () => {
-  it('is a raised card headed by its title and purpose, with its saved state in a tag', () => {
-    const { wrapper } = make();
+  it('is a raised card headed by its title and purpose, with its saved state in a tag and its save in the foot', async () => {
+    const { wrapper } = await started();
     const card = wrapper.get('section.cfg-card');
     expect(card.get('h2').text()).toBe(es.config.escalationNotice.title);
     expect(card.get('[data-part="card-purpose"]').text()).toBe(es.config.escalationNotice.description);
@@ -131,16 +139,21 @@ describe('the card of the escalationNotice on the replies screen', () => {
     on.unmount();
   });
 
-  it('shows the first use while it is off: a sentence and the action that sets it up from the default text', async () => {
-    const { wrapper } = make();
+  // Decided 2026-10-20: an off card shows only Tasu, its purpose and the button; the editor appears once the first use starts, prefilled with the default text.
+  it('hides the editor while it is off until its first use starts, then shows it with the default text, still off until saved', async () => {
+    const { wrapper, submit } = make();
+    expect(wrapper.find('form').exists()).toBe(false);
     const firstUse = wrapper.get('[data-part="first-use"]');
-    expect(firstUse.text()).toContain(es.config.escalationNotice.firstUse.text);
+    expect(firstUse.findAll('button').map((button) => button.text())).toEqual([es.config.escalationNotice.firstUse.action]);
     await firstUse.get('button').trigger('click');
-    expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.find('[data-part="first-use"]').exists()).toBe(false);
     expect((template(wrapper).element as HTMLTextAreaElement).value).toBe(DEFAULT);
+    expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
     wrapper.unmount();
     const on = make({ enabled: true, template: 'Hola', defaultTemplate: DEFAULT }).wrapper;
     expect(on.find('[data-part="first-use"]').exists()).toBe(false);
+    expect(on.find('form').exists()).toBe(true);
     on.unmount();
   });
 

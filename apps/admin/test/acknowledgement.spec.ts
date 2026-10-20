@@ -18,6 +18,10 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
     const preview = panel.locator('[data-part="ack-preview"]');
 
     await test.step('it is off, and says when it is never sent', async () => {
+      // Decided 2026-10-20: while it is off the card shows only its first use; the editor opens from its button, on the default text, still off.
+      await expect(panel.getByRole('textbox')).toHaveCount(0);
+      await panel.getByRole('button', { name: message('config.acknowledgement.firstUse.action') }).click();
+      await expect(text).toHaveValue(/\{\{ticket\.number\}\}/);
       await expect(toggle).not.toBeChecked();
       await expect(panel.locator('[data-part="ack-not-sent"]')).toContainText(message('config.acknowledgement.notSent.unauthenticated'));
     });

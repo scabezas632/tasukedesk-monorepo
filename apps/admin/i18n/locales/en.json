@@ -1434,7 +1434,6 @@
     },
     "acknowledgement": {
       "firstUse": {
-        "text": "No acknowledgement is sent yet: customers who write by e-mail do not know their message arrived.",
         "action": "Start from the default text"
       },
       "title": "Acknowledgement",
@@ -1471,7 +1470,6 @@
     },
     "escalationNotice": {
       "firstUse": {
-        "text": "Nobody is told yet: the customer does not know another team is looking at their question.",
         "action": "Start from the default text"
       },
       "title": "Escalation notice",

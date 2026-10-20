@@ -57,10 +57,14 @@ function useDefault(): void {
   template.value = props.settings.defaultTemplate;
 }
 
-/** The first use: start from the default text, switched on, with the cursor in the text; nothing is saved until «Guardar». */
+/** While it is off, the card shows only its first use; the editor appears once that starts (decided 2026-10-20). */
+const started = ref(false);
+const showEditor = computed(() => props.settings.enabled || started.value);
+
+/** The first use: the editor opens on the default text (an earlier text is kept), still off, with the cursor in it; nothing is saved until «Guardar». */
 async function start(): Promise<void> {
   if (template.value.trim() === '') template.value = props.settings.defaultTemplate;
-  enabled.value = true;
+  started.value = true;
   await nextTick();
   root.value?.querySelector<HTMLTextAreaElement>('[data-part="esc-template"] textarea')?.focus();
 }
@@ -94,9 +98,8 @@ async function save(): Promise<void> {
     class="esc"
   >
     <ConfigFirstUse
-      v-if="!settings.enabled"
+      v-if="!showEditor"
       :tasu="tasu"
-      :text="t('config.escalationNotice.firstUse.text')"
     >
       <UiButton
         variant="secondary"
@@ -107,6 +110,7 @@ async function save(): Promise<void> {
       </UiButton>
     </ConfigFirstUse>
     <form
+      v-if="showEditor"
       class="esc__form"
       data-part="esc-form"
       @submit.prevent="save"
