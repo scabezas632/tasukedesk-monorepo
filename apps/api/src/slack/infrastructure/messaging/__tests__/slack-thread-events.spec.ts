@@ -55,11 +55,11 @@ describe('the Slack thread events', () => {
   const ESCALATION = { escalationId: '00000000-0000-7000-8000-0000000000e9', productId: PRODUCT, ticketIds: [TICKET] };
   const escalationEnvelope = (type: string, payload: Record<string, unknown>) => ({ ...envelope(type, payload), aggregateType: 'Escalation', aggregateId: ESCALATION.escalationId });
   it.each([
-    ['escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'OPENED' }]],
-    ['escalations.escalation-redirected', { ...ESCALATION, fromTeamId: OTHER_TEAM, teamId: TEAM, level: 3, redirectCount: 1 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'REDIRECTED' }]],
+    ['escalations.escalation-opened', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'OPENED' }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'OPENED', teamId: TEAM }]],
+    ['escalations.escalation-redirected', { ...ESCALATION, fromTeamId: OTHER_TEAM, teamId: TEAM, level: 3, redirectCount: 1 }, [{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'REDIRECTED', leg: 1 }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'REDIRECTED', leg: 1, teamId: TEAM }]],
     ['escalations.escalation-taken', { ...ESCALATION, teamId: TEAM, level: 2, agentId: AGENT }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'TAKEN' }]],
-    ['escalations.information-requested', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_REQUESTED' }]],
-    ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_PROVIDED' }]],
+    ['escalations.information-requested', { ...ESCALATION, ownerTeamId: OTHER_TEAM, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_REQUESTED', requestId: MESSAGE }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_REQUESTED', requestId: MESSAGE, teamId: TEAM }]],
+    ['escalations.information-provided', { ...ESCALATION, teamId: TEAM, level: 2, requestId: MESSAGE }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_PROVIDED', requestId: MESSAGE }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'INFORMATION_PROVIDED', requestId: MESSAGE, teamId: TEAM }]],
     ['escalations.escalation-resolved', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RESOLVED' }]],
     ['escalations.escalation-returned', { ...ESCALATION, teamId: TEAM, level: 2 }, [{ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION.escalationId, event: 'RETURNED' }]],
     // ADR-0065 §2: a release by the system is told in the ticket's thread like any other step.
@@ -104,6 +104,7 @@ describe('the Slack thread events', () => {
     expect(scheduler.tasks.map((task) => [task.sequence, task.payload['order']])).toEqual([
       [{ key: `slack-thread:${TICKET}`, position: '000000000012.0000' }, { number: 12 }],
       [{ key: `slack-thread:${TICKET}`, position: '000000000012.0001' }, { number: 12 }],
+      [{ key: `slack-thread:${TICKET}`, position: '000000000012.0002' }, { number: 12 }],
     ]);
     await order.acknowledge(TICKET, 11);
     for (let number = 1; number < 11; number += 1) await order.acknowledge(TICKET, number);
@@ -163,6 +164,17 @@ describe('the Slack post task', () => {
     expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'RESOLVED' }))).toEqual({ kind: 'COMPLETED' });
     expect(seen.map(([update]) => update)).toEqual([{ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: PRODUCT }, { kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'RESOLVED' }]);
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'REOPENED' }))).rejects.toThrow(PermanentHandlerError);
+  });
+
+  // ADR-0070 §2: the information steps name their request, a redirection its leg, and a team's copy its team; a task queued before them still parses.
+  it('accepts the exact request, the leg and the team of an escalation step, each optional', async () => {
+    const seen: Array<[SlackThreadUpdate, string]> = [];
+    const step = { kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'INFORMATION_PROVIDED', requestId: MESSAGE, teamId: PRODUCT };
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run(step))).toEqual({ kind: 'COMPLETED' });
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'REDIRECTED', leg: 2 }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen.map(([update]) => update)).toEqual([step, { kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'REDIRECTED', leg: 2 }]);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ ...step, leg: 3 }))).rejects.toThrow(PermanentHandlerError);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ ...step, requestId: 'not-an-id' }))).rejects.toThrow(PermanentHandlerError);
   });
 
   it('accepts a note of an escalation for either thread (ADR-0056 §3)', async () => {

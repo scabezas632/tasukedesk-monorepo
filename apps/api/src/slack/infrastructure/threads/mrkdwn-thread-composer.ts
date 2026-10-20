@@ -30,6 +30,8 @@ const COPY = {
     cut: '_(continúa en Tasuke Desk)_',
     stepReason: '*Motivo*',
     stepSummary: '*Resumen*',
+    stepRedirectReason: '*Motivo de la redirección*',
+    escalationToTeam: { OPENED: ':arrow_heading_up: Derivación recibida por este equipo', REDIRECTED: ':twisted_rightwards_arrows: Derivación redirigida a este equipo' },
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Tomar',
       [SlackAction.ESCALATE]: 'Derivar',
@@ -76,6 +78,8 @@ const COPY = {
     cut: '_(continues in Tasuke Desk)_',
     stepReason: '*Reason*',
     stepSummary: '*Summary*',
+    stepRedirectReason: '*Reason for the redirection*',
+    escalationToTeam: { OPENED: ':arrow_heading_up: Escalation received by this team', REDIRECTED: ':twisted_rightwards_arrows: Escalation redirected to this team' },
     buttons: {
       [SlackAction.TAKE_TICKET]: 'Take',
       [SlackAction.ESCALATE]: 'Escalate',
@@ -221,8 +225,11 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       case 'INTERNAL_NOTE':
       case 'REPLY_SENT':
         return this.mirrored(view);
-      case 'ESCALATION':
-        return view.content === undefined ? copy.escalation[view.event] : this.step(copy.escalation[view.event], view.content, view.actions !== undefined);
+      case 'ESCALATION': {
+        // ADR-0070 §2: in the team's thread, an opening and a redirection are told as reaching this team.
+        const heading = view.thread === 'TEAM' && (view.event === 'OPENED' || view.event === 'REDIRECTED') ? copy.escalationToTeam[view.event] : copy.escalation[view.event];
+        return view.content === undefined ? heading : this.step(heading, view.content, view.actions !== undefined);
+      }
       case 'ESCALATION_NOTE':
         return this.quoted(copy.escalationNote(view.authorName === null ? null : escapeMrkdwn(view.authorName)), view.body, 0);
     }
@@ -255,7 +262,15 @@ export class MrkdwnThreadComposer implements ThreadComposer {
    */
   private step(heading: string, content: EscalationStepContent, inSection: boolean): string {
     const copy = this.copy;
-    const parts = content.text.kind === 'TEXT' ? [{ label: undefined, text: content.text.text }] : [{ label: copy.stepReason, text: content.text.reason }, { label: copy.stepSummary, text: content.text.summary }];
+    const text = content.text;
+    const parts =
+      text.kind === 'TEXT'
+        ? [{ label: undefined, text: text.text }]
+        : [
+            { label: copy.stepReason, text: text.reason },
+            { label: copy.stepSummary, text: text.summary },
+            ...(text.redirectReason === undefined ? [] : [{ label: copy.stepRedirectReason, text: text.redirectReason }]),
+          ];
     const link = this.linkTo(content.ticketId, false);
     const mark = link === undefined ? copy.cut : `${copy.cut} ${link}`;
     const lines = [heading];

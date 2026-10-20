@@ -37,7 +37,16 @@ export interface EscalationNoteDigest {
 }
 
 /** The text of a step of an escalation (ADR-0070 §2): its opening's reason and summary, or the one text of the step. What people wrote: never logged. */
-export type EscalationStepText = { readonly kind: 'REASON_AND_SUMMARY'; readonly reason: string; readonly summary: string } | { readonly kind: 'TEXT'; readonly text: string };
+export type EscalationStepText =
+  /** `redirectReason`: why it was redirected, for a redirection told as an opening in the new team's thread (see `REDIRECT_REASON_IN_TEAM_THREAD`). */
+  | { readonly kind: 'REASON_AND_SUMMARY'; readonly reason: string; readonly summary: string; readonly redirectReason?: string }
+  | { readonly kind: 'TEXT'; readonly text: string };
+
+/** Which request (an information step) or which leg (a redirection, by its number) a step's text is of (ADR-0070 §2). */
+export interface EscalationStepRef {
+  readonly requestId?: string | undefined;
+  readonly leg?: number | undefined;
+}
 
 /** A step of an escalation with its text (ADR-0070 §2): the tickets of its escalation and what was written. Internal channels only, never logged. */
 export interface EscalationStepDigest {
@@ -54,11 +63,11 @@ export interface TicketDigests {
   messageOf(messageId: string): Promise<MessageDigest | undefined>;
   escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined>;
   /**
-   * ADR-0070 §2: the text of a step of an escalation, as it is now: the reason and summary of `OPENED`, the closing text of `RESOLVED` and of `RETURNED`.
-   * `undefined` for a step without text, one whose text is gone, and for now the steps whose exact text the update does not name yet (a request for
-   * information and its answer need its `requestId`; a redirection, which leg).
+   * ADR-0070 §2: the text of a step of an escalation, as it is now: the reason and summary of `OPENED`, the question or the answer of the request `exact`
+   * names, the reason of the redirection whose leg it names, the closing text of `RESOLVED` and of `RETURNED`. `undefined` for a step without text, one whose
+   * text is gone, and one without the request or the leg it needs.
    */
-  escalationStepOf(escalationId: string, step: EscalationStep): Promise<EscalationStepDigest | undefined>;
+  escalationStepOf(escalationId: string, step: EscalationStep, exact?: EscalationStepRef): Promise<EscalationStepDigest | undefined>;
 }
 
 /**
@@ -135,7 +144,14 @@ export type ThreadReplyView =
    * A step of an escalation of the ticket (SP-18), as a fact; with its text (`content`) only when the organization turned the message content in integrations
    * on (ADR-0070), with the ticket the text's link leads to. Internal channels only.
    */
-  | { readonly kind: 'ESCALATION'; readonly event: EscalationStep; readonly actions?: EscalationStepActions; readonly content?: EscalationStepContent }
+  | {
+      readonly kind: 'ESCALATION';
+      readonly event: EscalationStep;
+      readonly actions?: EscalationStepActions;
+      readonly content?: EscalationStepContent;
+      /** ADR-0070 §2: the copy in the ticket's thread of the team's channel (told to the team, never with the help desk's buttons). */
+      readonly thread?: 'TEAM';
+    }
   /** A note of an escalation of the ticket (ADR-0056 §3), with its author and text. Internal channels only. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly authorName: string | null; readonly body: string };
 

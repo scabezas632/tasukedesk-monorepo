@@ -170,6 +170,19 @@ describe('the mrkdwn of the threads', () => {
       expect(section.text.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
     });
 
+    it('tells the team in its own thread that the escalation reached it, with the reason and the summary, in both languages', () => {
+      const text = { kind: 'REASON_AND_SUMMARY', reason: 'Login fails', summary: 'Since 4.1' } as const;
+      expect(es.reply({ kind: 'ESCALATION', event: 'OPENED', thread: 'TEAM', content: { ticketId: TICKET, text } }).split('\n')).toEqual([':arrow_heading_up: Derivación recibida por este equipo', '*Motivo*', '> Login fails', '*Resumen*', '> Since 4.1']);
+      expect(new MrkdwnThreadComposer('en', undefined).reply({ kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text } }).split('\n')[0]).toBe(':twisted_rightwards_arrows: Escalation redirected to this team');
+      expect(es.reply({ kind: 'ESCALATION', event: 'INFORMATION_REQUESTED', thread: 'TEAM' })).toBe(':question: El equipo especialista pidió información a la mesa de ayuda');
+    });
+
+    // OPEN DECISION (ADR-0070 §2): written only when the application passes it (REDIRECT_REASON_IN_TEAM_THREAD).
+    it('writes the reason of a redirection under the summary when the view carries it', () => {
+      const text = { kind: 'REASON_AND_SUMMARY', reason: 'Login fails', summary: 'Since 4.1', redirectReason: 'Billing <owns> it' } as const;
+      expect(es.reply({ kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text } }).split('\n').slice(-2)).toEqual(['*Motivo de la redirección*', '> Billing &lt;owns&gt; it']);
+    });
+
     it('writes the step alone when the view carries no text, as before', () => {
       expect(es.reply({ kind: 'ESCALATION', event: 'RESOLVED' })).toBe(':white_check_mark: Derivación resuelta: la mesa de ayuda tiene algo que contarle al cliente');
     });

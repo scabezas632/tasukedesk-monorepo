@@ -8,11 +8,15 @@ import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepConte
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
 const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
+/** ADR-0070 §2: the steps with a text; `TAKEN` and `RELEASED` have none. */
+const STEPS_WITH_TEXT: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED']);
+/** ADR-0070 §2: the steps also told in the ticket's thread of the team's channel, only while the organization shows message content. */
+const TEAM_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'REDIRECTED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED']);
 /**
- * ADR-0070 §2: the steps whose text a thread can show today. `TAKEN` and `RELEASED` have none; a request for information, its answer and a redirection wait
- * until their update names the exact request or leg (never «the last one»).
+ * OPEN DECISION (ADR-0070 §2, pending product confirmation): a redirection is told in the new team's thread «con motivo y resumen (como OPENED)», the
+ * escalation's reason and summary. Whether it also carries the reason of the redirection is not decided: `true` adds it (the composer already writes it).
  */
-const STEPS_WITH_TEXT: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'RESOLVED', 'RETURNED']);
+const REDIRECT_REASON_IN_TEAM_THREAD = false;
 
 /** Added to the client timeout where the search of an unanswered parent starts: Slack's clock and ours may differ by a few seconds. */
 const CLOCK_SKEW_MS = 5_000;
@@ -35,8 +39,20 @@ export type SlackThreadUpdate =
   | { readonly kind: 'CUSTOMER_MESSAGE' | 'INTERNAL_NOTE' | 'REPLY_SENT'; readonly ticketId: string; readonly messageId: string }
   /** SP-18: an escalation reached a team (opened or redirected to it): the ticket's thread in that team's channel. */
   | { readonly kind: 'TEAM_THREAD'; readonly ticketId: string; readonly teamId: string }
-  /** SP-18: a step of an escalation of the ticket, told in the ticket's thread. */
-  | { readonly kind: 'ESCALATION'; readonly ticketId: string; readonly escalationId: string; readonly event: EscalationStep }
+  /**
+   * SP-18: a step of an escalation of the ticket, told in the ticket's thread. ADR-0070 §2: an information step names its request (`requestId`) and a
+   * redirection its leg (`leg`, the redirection's number), so the text shown is that one, never «the last one»; with `teamId`, it is the copy for the
+   * ticket's thread in that team's channel. All optional: an update queued before them is told as the fact alone.
+   */
+  | {
+      readonly kind: 'ESCALATION';
+      readonly ticketId: string;
+      readonly escalationId: string;
+      readonly event: EscalationStep;
+      readonly requestId?: string | undefined;
+      readonly leg?: number | undefined;
+      readonly teamId?: string | undefined;
+    }
   /** ADR-0056 §3: a note of an escalation of the ticket, in its thread of the product channel (`teamId` null) or of the team channel. */
   | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null };
 
@@ -94,6 +110,7 @@ export class PostSlackThreadUpdate {
     const ticket = await this.deps.tickets.ticketOf(update.ticketId);
     if (ticket === undefined) return DONE;
     if (update.kind === 'ESCALATION_NOTE') return this.escalationNote(update, ticket, claimant);
+    if (update.kind === 'ESCALATION' && update.teamId !== undefined) return this.teamStep({ ...update, teamId: update.teamId }, ticket, claimant);
     const binding = await this.deps.bindings.find(slackChannelKeyOf(ticket.productId === null ? { kind: 'TRIAGE' } : { kind: 'PRODUCT', productId: ticket.productId }));
     // A classified ticket opens its product thread (when the product has a channel), then says so in its triage thread.
     if (update.kind === 'TRIAGED') {
@@ -144,6 +161,36 @@ export class PostSlackThreadUpdate {
     const opened = await this.openThread(ticket, binding, claimant);
     if (!opened.ok) return opened.outcome;
     return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply({ kind: 'ESCALATION_NOTE', authorName: note.authorName, body: note.body }), claimant);
+  }
+
+  /**
+   * ADR-0070 §2: a step of an escalation in the ticket's thread of the team's channel (opened when missing), only while the organization shows message content
+   * (otherwise the team thread gets nothing new, as before) and never in a channel shared with another organization. An opening and a redirection to the team
+   * carry the escalation's reason and summary; a question and its answer, their text; without its text, the step is the fact alone. No buttons: they are the
+   * help desk's.
+   */
+  private async teamStep(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }> & { readonly teamId: string }, ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
+    if (!TEAM_STEPS.has(update.event) || ticket.productId === null) return DONE;
+    if (!(await this.deps.content.isOn())) return DONE;
+    const binding = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'TEAM', teamId: update.teamId }));
+    if (binding === undefined) return DONE;
+    const audience = await this.audienceOf(binding);
+    if (audience === undefined) return RETRY;
+    if (audience === 'EXTERNAL') return DONE;
+    const content = await this.teamStepContent(update, ticket);
+    const opened = await this.openThread(ticket, binding, claimant);
+    if (!opened.ok) return opened.outcome;
+    const view: ThreadReplyView = { kind: 'ESCALATION', event: update.event, thread: 'TEAM', ...(content === undefined ? {} : { content }) };
+    return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant);
+  }
+
+  /** The text of a step in the team's thread: an opening's for an opening and a redirection (see `REDIRECT_REASON_IN_TEAM_THREAD`), the step's own otherwise. */
+  private async teamStepContent(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<EscalationStepContent | undefined> {
+    if (update.event !== 'OPENED' && update.event !== 'REDIRECTED') return this.textOf(update, update.event, ticket);
+    const opening = await this.textOf({ ...update, requestId: undefined, leg: undefined }, 'OPENED', ticket); // the opening's text names no request or leg
+    if (opening === undefined || opening.text.kind !== 'REASON_AND_SUMMARY' || update.event !== 'REDIRECTED' || !REDIRECT_REASON_IN_TEAM_THREAD) return opening;
+    const redirect = await this.textOf(update, 'REDIRECTED', ticket);
+    return redirect?.text.kind === 'TEXT' ? { ...opening, text: { ...opening.text, redirectReason: redirect.text.text } } : opening;
   }
 
   /**
@@ -272,9 +319,14 @@ export class PostSlackThreadUpdate {
    */
   private async stepContent(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, ticket: TicketDigest): Promise<EscalationStepContent | undefined> {
     if (!STEPS_WITH_TEXT.has(update.event) || !(await this.deps.content.isOn())) return undefined;
-    const step = await this.deps.tickets.escalationStepOf(update.escalationId, update.event);
-    if (step === undefined || !step.ticketIds.includes(ticket.id)) return undefined;
-    return { ticketId: ticket.id, text: step.text };
+    return this.textOf(update, update.event, ticket);
+  }
+
+  /** The text of `step` of the update's escalation (its exact request or leg), while the escalation is still the ticket's. */
+  private async textOf(update: Extract<SlackThreadUpdate, { kind: 'ESCALATION' }>, step: EscalationStep, ticket: TicketDigest): Promise<EscalationStepContent | undefined> {
+    const digest = await this.deps.tickets.escalationStepOf(update.escalationId, step, { requestId: update.requestId, leg: update.leg });
+    if (digest === undefined || !digest.ticketIds.includes(ticket.id)) return undefined;
+    return { ticketId: ticket.id, text: digest.text };
   }
 
   private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string, blocks?: readonly SlackBlock[]): Promise<ThreadOutcome> {

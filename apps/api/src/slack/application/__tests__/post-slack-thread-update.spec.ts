@@ -5,7 +5,7 @@ import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memo
 import { InMemorySlackNoteEchoes } from '../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, IntegrationContent, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, EscalationStepRef, IntegrationContent, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -15,6 +15,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 const NOTE = '00000000-0000-7000-8000-0000000000d2';
+const REQUEST = '00000000-0000-7000-8000-0000000000d3';
 const binding = (key: SlackChannelBinding['key'], channelId: string, external = false): SlackChannelBinding => ({ key, channelId, channelName: channelId.toLowerCase(), external, updatedAt: NOW });
 
 const aTicket = (overrides: Partial<TicketDigest> = {}): TicketDigest => ({
@@ -41,10 +42,15 @@ class FakeDigests implements TicketDigests {
   escalationSteps = new Map<string, EscalationStepDigest>([
     [`${ESCALATION}:OPENED`, { ticketIds: [TICKET], text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY' } }],
     [`${ESCALATION}:RESOLVED`, { ticketIds: [TICKET], text: { kind: 'TEXT', text: 'CANARY-CLOSURE: fixed in 4.2' } }],
+    [`${ESCALATION}:INFORMATION_REQUESTED:${REQUEST}`, { ticketIds: [TICKET], text: { kind: 'TEXT', text: 'CANARY-QUESTION: which build?' } }],
+    [`${ESCALATION}:INFORMATION_PROVIDED:${REQUEST}`, { ticketIds: [TICKET], text: { kind: 'TEXT', text: 'CANARY-ANSWER: 4.1' } }],
+    [`${ESCALATION}:REDIRECTED:1`, { ticketIds: [TICKET], text: { kind: 'TEXT', text: 'CANARY-REDIRECT: billing owns it' } }],
   ]);
-  escalationStepOf = (escalationId: string, step: EscalationStep): Promise<EscalationStepDigest | undefined> => {
-    this.stepReads.push(`${escalationId}:${step}`);
-    return Promise.resolve(this.escalationSteps.get(`${escalationId}:${step}`));
+  escalationStepOf = (escalationId: string, step: EscalationStep, exact: EscalationStepRef = {}): Promise<EscalationStepDigest | undefined> => {
+    const ref = [exact.requestId, exact.leg].filter((part) => part !== undefined).join(':');
+    const key = `${escalationId}:${step}${ref === '' ? '' : `:${ref}`}`;
+    this.stepReads.push(key);
+    return Promise.resolve(this.escalationSteps.get(key));
   };
 }
 
@@ -605,6 +611,28 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'RESOLVED' }, { kind: 'ESCALATION', event: 'RETURNED' }]);
     });
 
+    it('gives a request for information its question, the answer its answer and a redirection its reason, each the exact one the update names', async () => {
+      content.on = true;
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'INFORMATION_REQUESTED', requestId: REQUEST });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'INFORMATION_PROVIDED', requestId: REQUEST });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'REDIRECTED', leg: 1 });
+
+      expect(composer.replies.map((view) => (view.kind === 'ESCALATION' ? view.content?.text : undefined))).toEqual([
+        { kind: 'TEXT', text: 'CANARY-QUESTION: which build?' },
+        { kind: 'TEXT', text: 'CANARY-ANSWER: 4.1' },
+        { kind: 'TEXT', text: 'CANARY-REDIRECT: billing owns it' },
+      ]);
+      expect(composer.replies[0]).toMatchObject({ actions: { answer: true } });
+    });
+
+    it('tells an update queued before it named the request or the leg as the fact alone', async () => {
+      content.on = true;
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'INFORMATION_REQUESTED' });
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'REDIRECTED' });
+
+      expect(composer.replies.map((view) => view.kind === 'ESCALATION' && view.content !== undefined)).toEqual([false, false]);
+    });
+
     it('asks nothing for a step without text', async () => {
       content.on = true;
       await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'TAKEN' });
@@ -647,6 +675,72 @@ describe('posting a ticket update to its Slack thread', () => {
     it('posts nothing for a team without a channel', async () => {
       expect(await post.openTeamThread(TEAM, TICKET, 'task-1')).toEqual({ kind: 'DONE' });
       expect(poster.posts).toEqual([]);
+    });
+
+    // ADR-0070 §2: with the content on, the team reads in its own thread what it needs: the opening, a redirection to it, its question and the answer.
+    describe('the steps of the escalation in the team thread (ADR-0070)', () => {
+      const step = (event: EscalationStep, exact: { requestId?: string; leg?: number } = {}) => ({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event, ...exact, teamId: TEAM }) as const;
+      const teamReplies = () => poster.posts.filter((posted) => posted.channelId === 'G0TEAM' && posted.threadTs !== undefined);
+      beforeEach(() => bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM')));
+
+      it('posts nothing there while the setting is off, not even the thread', async () => {
+        expect(await run(step('INFORMATION_REQUESTED', { requestId: REQUEST }))).toEqual({ kind: 'DONE' });
+        expect(poster.posts).toEqual([]);
+      });
+
+      it('tells the opening with its reason and summary, opening the team thread when missing', async () => {
+        content.on = true;
+        await run(step('OPENED'));
+
+        expect(poster.posts.map((posted) => [posted.channelId, posted.threadTs === undefined ? 'parent' : 'reply'])).toEqual([['G0TEAM', 'parent'], ['G0TEAM', 'reply']]);
+        expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'OPENED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY' } } }]);
+        expect(teamReplies()[0]?.blocks).toBeUndefined();
+      });
+
+      // OPEN DECISION (ADR-0070 §2): today the new team reads the escalation's reason and summary, as on an opening; whether it also reads the redirect reason
+      // is pending product confirmation (REDIRECT_REASON_IN_TEAM_THREAD).
+      it('tells a redirection to the team with the escalation\'s reason and summary, as an opening', async () => {
+        content.on = true;
+        await run(step('REDIRECTED', { leg: 1 }));
+
+        expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'REDIRECTED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'REASON_AND_SUMMARY', reason: 'CANARY-REASON', summary: 'CANARY-SUMMARY' } } }]);
+      });
+
+      it('tells the question and the answer without the help desk buttons', async () => {
+        content.on = true;
+        await run(step('INFORMATION_REQUESTED', { requestId: REQUEST }));
+        await run(step('INFORMATION_PROVIDED', { requestId: REQUEST }));
+
+        expect(composer.replies).toEqual([
+          { kind: 'ESCALATION', event: 'INFORMATION_REQUESTED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'TEXT', text: 'CANARY-QUESTION: which build?' } } },
+          { kind: 'ESCALATION', event: 'INFORMATION_PROVIDED', thread: 'TEAM', content: { ticketId: TICKET, text: { kind: 'TEXT', text: 'CANARY-ANSWER: 4.1' } } },
+        ]);
+        expect(teamReplies().map((posted) => posted.blocks)).toEqual([undefined, undefined]);
+      });
+
+      it('tells the fact alone when the text is gone, and nothing for a step the team thread does not tell', async () => {
+        content.on = true;
+        await run(step('INFORMATION_PROVIDED'));
+        await run(step('RESOLVED'));
+
+        expect(composer.replies).toEqual([{ kind: 'ESCALATION', event: 'INFORMATION_PROVIDED', thread: 'TEAM' }]);
+      });
+
+      it('gives a team channel shared with another organization nothing (golden rule 2)', async () => {
+        content.on = true;
+        await bindings.put(binding(`TEAM:${TEAM}`, 'G0SHARED', true));
+        await run(step('OPENED'));
+
+        expect(poster.posts).toEqual([]);
+      });
+
+      it('posts nothing for a team without a channel', async () => {
+        content.on = true;
+        await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+        await run({ ...step('OPENED'), teamId: '00000000-0000-7000-8000-0000000000b9' });
+
+        expect(poster.posts).toEqual([]);
+      });
     });
 
     // ADR-0056 §3: a note of the escalation reaches both threads, with its author and text, in internal channels only.

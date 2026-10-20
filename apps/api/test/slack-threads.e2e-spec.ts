@@ -110,6 +110,32 @@ describe('the Slack thread of a ticket', () => {
     expect(JSON.stringify(slack.posts)).not.toContain(SECRET_EMAIL);
   });
 
+  // ADR-0070 §2: the specialists read in their own channel the opening, the question they asked and the help desk's answer.
+  it('tells the team channel the opening, the question and the answer once the content is on', async () => {
+    slack.addChannel({ id: 'G0SPECIALISTS', name: 'especialistas' });
+    await chooseProductChannel('C0SUPPORT');
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.http.put(`/v1/teams/${team}/slack-channel`).set(await world.productAdminOf(w.productA)).send({ channelId: 'G0SPECIALISTS' }).expect(200);
+    await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
+    const ticketId = await openAsCustomer();
+    await deliver();
+    const escalated = await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: 'Canary reason', summary: 'Canary summary' }).expect(201);
+    const escalationId = (escalated.body as { escalationId: string }).escalationId;
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/take`), w.agent(w.grace)).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/request-information`), w.agent(w.grace)).send({ question: 'Canary question' }).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/provide-information`), w.agent(w.ada)).send({ answer: 'Canary answer' }).expect(200);
+    await deliver();
+
+    const teamReplies = slack.posts.filter((posted) => posted.channel === 'G0SPECIALISTS' && posted.threadTs !== undefined).map((reply) => reply.text);
+    expect(teamReplies).toEqual([
+      [':arrow_heading_up: Derivación recibida por este equipo', '*Motivo*', '> Canary reason', '*Resumen*', '> Canary summary'].join('\n'),
+      [':question: El equipo especialista pidió información a la mesa de ayuda', '> Canary question'].join('\n'),
+      [':speech_balloon: La mesa de ayuda respondió a la derivación', '> Canary answer'].join('\n'),
+    ]);
+    const productReplies = slack.posts.filter((posted) => posted.channel === 'C0SUPPORT' && posted.threadTs !== undefined).map((reply) => reply.text);
+    expect(productReplies).toEqual(expect.arrayContaining([[':question: El equipo especialista pidió información a la mesa de ayuda', '> Canary question'].join('\n')]));
+  });
+
   it('posts once per event: a redelivered outbox event schedules nothing more', async () => {
     await chooseProductChannel('C0SUPPORT');
     await openAsCustomer();

@@ -17,7 +17,8 @@ const updateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('STATUS_CHANGED'), ticketId: id, to: z.enum(STATUS_CATEGORIES as [StatusCategory, ...StatusCategory[]]) }),
   z.strictObject({ kind: z.enum(['CUSTOMER_MESSAGE', 'INTERNAL_NOTE', 'REPLY_SENT']), ticketId: id, messageId: id }),
   z.strictObject({ kind: z.literal('TEAM_THREAD'), ticketId: id, teamId: id }),
-  z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, escalationId: id, event: z.enum(ESCALATION_STEPS) }),
+  // ADR-0070 §2: the request, the leg and the team are optional, so a task queued before them still parses.
+  z.strictObject({ kind: z.literal('ESCALATION'), ticketId: id, escalationId: id, event: z.enum(ESCALATION_STEPS), requestId: id.optional(), leg: z.int().min(1).max(2).optional(), teamId: id.optional() }),
   z.strictObject({ kind: z.literal('ESCALATION_NOTE'), ticketId: id, escalationId: id, noteId: id, teamId: id.nullable() }),
 ]);
 

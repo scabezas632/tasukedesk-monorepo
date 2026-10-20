@@ -122,7 +122,34 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 Â
       });
     });
 
-    it('has no text for a step without one, for the steps whose exact text is not named yet, nor for an escalation it does not have', async () => {
+    it('reads the exact question and answer of a request, and the reason of the exact redirection', async () => {
+      await run(async () => {
+        const escalation = anEscalation();
+        escalation.take(ctx).unwrap();
+        const first = escalation.requestInformation(`Which build? ${CURRENT_EMAIL}`, ctx).unwrap();
+        escalation.provideInformation('4.1', ctx).unwrap();
+        const second = escalation.requestInformation('Which browser?', ctx).unwrap();
+        await escalations.save(escalation);
+
+        expect(await digests.escalationStepOf(escalation.id, 'INFORMATION_REQUESTED', { requestId: first })).toEqual({ ticketIds: [ticketId], text: { kind: 'TEXT', text: 'Which build? [correo del cliente]' } });
+        expect(await digests.escalationStepOf(escalation.id, 'INFORMATION_PROVIDED', { requestId: first })).toEqual({ ticketIds: [ticketId], text: { kind: 'TEXT', text: '4.1' } });
+        expect(await digests.escalationStepOf(escalation.id, 'INFORMATION_REQUESTED', { requestId: second })).toMatchObject({ text: { kind: 'TEXT', text: 'Which browser?' } });
+        expect(await digests.escalationStepOf(escalation.id, 'INFORMATION_PROVIDED', { requestId: second })).toBeUndefined(); // not answered yet
+      });
+    });
+
+    it('reads the reason of the redirection its leg names, never another one', async () => {
+      await run(async () => {
+        const escalation = anEscalation();
+        escalation.redirect({ id: '00000000-0000-7000-8000-0000000000d3', productId: PRODUCT, level: 2 }, 'Belongs to billing', ctx).unwrap();
+        await escalations.save(escalation);
+
+        expect(await digests.escalationStepOf(escalation.id, 'REDIRECTED', { leg: 1 })).toMatchObject({ text: { kind: 'TEXT', text: 'Belongs to billing' } });
+        expect(await digests.escalationStepOf(escalation.id, 'REDIRECTED', { leg: 2 })).toBeUndefined();
+      });
+    });
+
+    it('has no text for a step without one, nor without the request or the leg it needs, nor for an escalation it does not have', async () => {
       await run(async () => {
         const escalation = anEscalation();
         await escalations.save(escalation);
