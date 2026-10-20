@@ -147,7 +147,7 @@ la tiene en el tramo actual (el `takenBy` de hoy): no es el asignado del ticket 
   `ASSIGNEE_NOT_IN_TEAM`, y 409 `INVALID_ESCALATION_TRANSITION` en una cerrada. `POST /v1/escalations/:id/take` no cambia.
 - **SDK:** el método sale del OpenAPI regenerado (`pnpm turbo run generate`).
 - **Panel:** en la derivación (`apps/admin/app/pages/escalations/[id].vue`), junto a «Tomar», una acción **«Asignar»** con
-  la lista de miembros activos del equipo del tramo actual, visible solo para ellos mientras está abierta. Textos por i18n.
+  la lista de miembros activos del equipo del tramo actual, visible para quienes pueden asignar (los miembros del equipo destino y un supervisor del producto, §2) mientras está abierta. Textos por i18n.
 
 ### 9. Soltar una derivación: `ReleaseEscalation` *(propuesto)*
 - **Decisión** (del 2026-10-20): una persona puede **soltar** una derivación. Vuelve a la cola del **mismo equipo**, sin
