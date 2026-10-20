@@ -138,6 +138,10 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   `external`.
 - **Errores.** Un rechazo del caso de uso se muestra por su código (`errors.<code>` en español o inglés), nunca con el
   mensaje interno; un código sin texto propio muestra un mensaje genérico. El log guarda el código, nunca lo escrito.
+  Como los botones de una derivación son los mismos para todos en el canal, su rechazo dice el motivo: quien no es
+  miembro del equipo que tiene la derivación lo lee al tomarla, pedir información, devolverla o redirigirla; pedir
+  información sobre una derivación que nadie tomó pide tomarla primero; y una derivación ya resuelta o devuelta se
+  informa como cerrada. Cualquier otro rechazo de una derivación se muestra por su código, como el resto.
 
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo

@@ -5,6 +5,7 @@ import { InMemorySlackChannelBindings } from '../../../../../test/in-memory/in-m
 import { InMemorySlackNoteEchoes } from '../../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../../test/in-memory/in-memory-slack-threads.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { EscalationTransitionNotAllowedError } from '../../../../escalations/domain/escalation.errors.js';
 import type { AgentActorRef } from '../../../../identity/application/actor-ref.assembler.js';
 import { DomainError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
@@ -636,6 +637,54 @@ describe('translating what comes in from Slack', () => {
       await translator.handle({ ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'x' }, { channelId: 'G0SPECIALISTS', escalationId: ESCALATION }), userId: 'U0GRACE' });
 
       expect(responder.said()).toEqual([copy.errors['REDIRECT_LIMIT_REACHED']]);
+    });
+
+    // Why the escalation refused, never the generic "No puedes hacer eso": the four buttons are the same for everyone in the channel.
+    describe('saying why an escalation refused', () => {
+      const atTeam = { channelId: 'G0SPECIALISTS', escalationId: ESCALATION };
+      const targetTeamCommands = [
+        ['taking it', 'takeEscalation', press(SlackAction.TAKE_ESCALATION, { ...inTeam, userId: 'U0ADA' })],
+        ['asking for information', 'requestInformation', { ...submit(SlackView.REQUEST_INFORMATION, { question: 'x' }, atTeam), userId: 'U0ADA' }],
+        ['returning it', 'returnEscalation', { ...submit(SlackView.RETURN_ESCALATION, { reason: 'x' }, atTeam), userId: 'U0ADA' }],
+        ['redirecting it', 'redirectEscalation', { ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'x' }, atTeam), userId: 'U0ADA' }],
+      ] as const;
+
+      it.each(targetTeamCommands)('tells an agent who is not a member of the team the escalation is at so, when %s', async (_, useCase, inbound) => {
+        useCases[useCase].refuse('ESCALATION_ACTION_NOT_ALLOWED');
+        await translator.handle(inbound);
+
+        expect(responder.said()).toEqual([copy.escalationNotTargetMember]);
+        expect(logger.warnings).toEqual([{ event: 'slack_action_refused', fields: { code: 'ESCALATION_ACTION_NOT_ALLOWED' } }]);
+      });
+
+      it('tells the specialist that asks on an escalation nobody took yet to take it first', async () => {
+        useCases.requestInformation.next = Err(new EscalationTransitionNotAllowedError('PENDING'));
+        await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: 'x' }, atTeam), userId: 'U0GRACE' });
+
+        expect(responder.said()).toEqual([copy.escalationNotTaken]);
+      });
+
+      it.each([
+        ...targetTeamCommands,
+        ['adding a note', 'addEscalationNote', submit(SlackView.ADD_ESCALATION_NOTE, { escalation: ESCALATION, note: 'x' })],
+        ['answering it', 'provideInformation', submit(SlackView.PROVIDE_ESCALATION_INFORMATION, { escalation: ESCALATION, answer: 'x' })],
+      ] as const)('tells the agent the escalation is already closed, when %s', async (_, useCase, inbound) => {
+        for (const state of ['RESOLVED', 'RETURNED']) {
+          useCases[useCase].next = Err(new EscalationTransitionNotAllowedError(state));
+          await translator.handle(inbound);
+        }
+
+        expect(responder.said()).toEqual([copy.escalationClosed, copy.escalationClosed]);
+      });
+
+      it('keeps the text of the code for any other state, and the generic one for a refusal of the help desk side', async () => {
+        useCases.takeEscalation.next = Err(new EscalationTransitionNotAllowedError('IN_PROGRESS'));
+        await translator.handle(press(SlackAction.TAKE_ESCALATION, inTeam));
+        useCases.addEscalationNote.refuse('ESCALATION_ACTION_NOT_ALLOWED');
+        await translator.handle({ ...submit(SlackView.ADD_ESCALATION_NOTE, { escalation: ESCALATION, note: 'x' }), userId: 'U0GRACE' });
+
+        expect(responder.said()).toEqual([copy.errors['INVALID_ESCALATION_TRANSITION'], copy.errors['ESCALATION_ACTION_NOT_ALLOWED']]);
+      });
     });
   });
 

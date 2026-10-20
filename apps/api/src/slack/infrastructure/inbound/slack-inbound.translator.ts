@@ -2,6 +2,7 @@ import type { AgentActorRef } from '../../../identity/application/actor-ref.asse
 import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
 import type { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
 import type { ListTicketEscalations } from '../../../escalations/application/escalation-queries.js';
+import { EscalationTransitionNotAllowedError } from '../../../escalations/domain/escalation.errors.js';
 import type { GetStatusCatalog } from '../../../products/application/get-status-catalog.js';
 import type { GetWorkflowVersion } from '../../../products/application/get-workflow-version.js';
 import type { ListTeams } from '../../../products/application/list-teams.js';
@@ -70,8 +71,13 @@ export interface SlackInboundDeps {
 
 /** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
 const OPEN_ESCALATION_STATES = new Set(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
+/** ADR-0055 §5: a RESOLVED or RETURNED escalation is closed. */
+const CLOSED_ESCALATION_STATES = new Set(['RESOLVED', 'RETURNED']);
 /** The most teams a modal offers (one page of the listing; a product has a handful). */
 const TEAMS_PAGE = 100;
+
+/** Whose command on an escalation it is (escalation.policy): the team the escalation is at, or another side (the help desk, either side). */
+type EscalationSide = 'TARGET_TEAM' | 'OTHER';
 
 type Action = Extract<InboundEnvelope, { kind: 'ACTION' }>;
 type Submission = Extract<InboundEnvelope, { kind: 'SUBMISSION' }>;
@@ -186,7 +192,7 @@ export class SlackInboundTranslator {
     }
     const added = await this.deps.useCases.addEscalationNote.execute({ actor, escalationId: open.id, body });
     if (added.isErr()) {
-      await this.refuse(to, added.unwrapErr());
+      await this.refuse(to, added.unwrapErr(), this.escalationRefusalText(added.unwrapErr(), 'OTHER'));
       return undefined;
     }
     return added.unwrap().noteId;
@@ -228,7 +234,7 @@ export class SlackInboundTranslator {
       case SlackAction.TAKE_ESCALATION: {
         const escalation = await this.openEscalationOf(to, actor, inbound);
         if (escalation === undefined) return;
-        return this.outcome(to, await useCases.takeEscalation.execute({ actor, escalationId: escalation.id }), copy.escalationTaken);
+        return this.escalationOutcome(to, await useCases.takeEscalation.execute({ actor, escalationId: escalation.id }), copy.escalationTaken, 'TARGET_TEAM');
       }
       case SlackAction.REQUEST_INFORMATION:
       case SlackAction.RETURN_ESCALATION:
@@ -258,15 +264,20 @@ export class SlackInboundTranslator {
       case SlackView.REPLY_CONFIRM:
         return this.sendReply(to, actor, inbound);
       case SlackView.REQUEST_INFORMATION:
-        return this.outcome(to, await useCases.requestInformation.execute({ actor, escalationId, question: value(ModalInput.QUESTION) }), copy.informationRequested);
+        return this.escalationOutcome(to, await useCases.requestInformation.execute({ actor, escalationId, question: value(ModalInput.QUESTION) }), copy.informationRequested, 'TARGET_TEAM');
       case SlackView.RETURN_ESCALATION:
-        return this.outcome(to, await useCases.returnEscalation.execute({ actor, escalationId, reason: value(ModalInput.REASON) }), copy.escalationReturned);
+        return this.escalationOutcome(to, await useCases.returnEscalation.execute({ actor, escalationId, reason: value(ModalInput.REASON) }), copy.escalationReturned, 'TARGET_TEAM');
       case SlackView.REDIRECT_ESCALATION:
-        return this.outcome(to, await useCases.redirectEscalation.execute({ actor, escalationId, teamId: value(ModalInput.TEAM), reason: value(ModalInput.REASON) }), copy.escalationRedirected);
+        return this.escalationOutcome(
+          to,
+          await useCases.redirectEscalation.execute({ actor, escalationId, teamId: value(ModalInput.TEAM), reason: value(ModalInput.REASON) }),
+          copy.escalationRedirected,
+          'TARGET_TEAM',
+        );
       case SlackView.ADD_ESCALATION_NOTE:
-        return this.outcome(to, await useCases.addEscalationNote.execute({ actor, escalationId: value(ModalInput.ESCALATION), body: value(ModalInput.NOTE) }), copy.escalationNoteAdded);
+        return this.escalationOutcome(to, await useCases.addEscalationNote.execute({ actor, escalationId: value(ModalInput.ESCALATION), body: value(ModalInput.NOTE) }), copy.escalationNoteAdded, 'OTHER');
       case SlackView.PROVIDE_ESCALATION_INFORMATION:
-        return this.outcome(to, await useCases.provideInformation.execute({ actor, escalationId: value(ModalInput.ESCALATION), answer: value(ModalInput.ANSWER) }), copy.informationProvided);
+        return this.escalationOutcome(to, await useCases.provideInformation.execute({ actor, escalationId: value(ModalInput.ESCALATION), answer: value(ModalInput.ANSWER) }), copy.informationProvided, 'OTHER');
     }
   }
 
@@ -461,10 +472,31 @@ export class SlackInboundTranslator {
     await this.say(to, done);
   }
 
+  /** The outcome of a command on an escalation: a refusal says why when its code and state tell it (`escalationRefusalText`). */
+  private async escalationOutcome(to: EphemeralTarget, result: Result<unknown, DomainError>, done: string, side: EscalationSide): Promise<void> {
+    if (result.isErr()) return this.refuse(to, result.unwrapErr(), this.escalationRefusalText(result.unwrapErr(), side));
+    await this.say(to, done);
+  }
+
+  /**
+   * Why an escalation command was refused, from what the use case answered and never beyond it: a refused command of the team the escalation is at
+   * (escalation.policy, `TARGET_TEAM`) means the agent is not a member of it; the state machine names the state it refused in (an escalation nobody took yet,
+   * or a closed one). Anything else is told from its code. The same buttons show for everyone in the channel, so the reason is the only guide.
+   */
+  private escalationRefusalText(error: DomainError, side: EscalationSide): string {
+    const { copy } = this.deps;
+    if (side === 'TARGET_TEAM' && error.code === 'ESCALATION_ACTION_NOT_ALLOWED') return copy.escalationNotTargetMember;
+    if (error instanceof EscalationTransitionNotAllowedError) {
+      if (CLOSED_ESCALATION_STATES.has(error.state)) return copy.escalationClosed;
+      if (side === 'TARGET_TEAM' && error.state === 'PENDING') return copy.escalationNotTaken;
+    }
+    return errorTextOf(copy, error.code);
+  }
+
   /** A refusal, told from its code (errors-and-results): never the error's message. */
-  private async refuse(to: EphemeralTarget, error: DomainError): Promise<void> {
+  private async refuse(to: EphemeralTarget, error: DomainError, said: string = errorTextOf(this.deps.copy, error.code)): Promise<void> {
     this.deps.logger.warn('slack_action_refused', { code: error.code });
-    await this.say(to, errorTextOf(this.deps.copy, error.code));
+    await this.say(to, said);
   }
 
   private say(to: EphemeralTarget, message: string): Promise<void> {
