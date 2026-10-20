@@ -47,7 +47,7 @@ export interface AttachmentSnapshot {
   readonly size: number;
   readonly sha256: string;
   readonly scanStatus: ScanStatus;
-  /** PERSONAL DATA (a name may say who or what): stored under `pii`, never in an event, a log line, a span or an integration (golden rule 7). */
+  /** PERSONAL DATA (a name may say who or what): stored under `pii`, never in an event, a log line or a span; it reaches an integration only as the linked name ADR-0070 allows (golden rule 7). */
   readonly filename: string;
   readonly state: AttachmentState;
   /** The message it belongs to once `LINKED`; `null` while pending. Its visibility is the message's (golden rule 2). */
