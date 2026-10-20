@@ -6,6 +6,7 @@ import type { SubmitAction } from '../../composables/useDialogAction';
 import { problemMessageKey } from '../../utils/problem';
 import { MAX_SIGNATURE_CHARACTERS, previewSignature, SIGNATURE_FIELDS, signatureTooLong, unknownSignatureFields } from '../../utils/reply-settings';
 import UiButton from '../ui/UiButton.vue';
+import ConfigCard from './ConfigCard.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -58,6 +59,11 @@ async function save(): Promise<void> {
 </script>
 
 <template>
+  <ConfigCard
+    :title="t('config.replies.card.title')"
+    :purpose="t('config.replies.card.purpose')"
+    state="configured"
+  >
   <form
     class="replies"
     data-part="replies-form"
@@ -125,7 +131,7 @@ async function save(): Promise<void> {
       data-part="customer-language"
     />
 
-    <div class="replies__actions">
+    <div class="replies__actions cfg-card__foot">
       <p
         v-if="action.error.value"
         class="replies__error"
@@ -144,13 +150,13 @@ async function save(): Promise<void> {
       </UiButton>
     </div>
   </form>
+  </ConfigCard>
 </template>
 
 <style scoped>
 .replies {
   display: grid;
   gap: var(--space-4);
-  max-width: 44rem;
 }
 
 .replies__group {

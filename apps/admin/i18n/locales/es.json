@@ -1393,6 +1393,10 @@
     },
     "breadcrumb": "Ruta de navegación",
     "replies": {
+      "card": {
+        "title": "Respuestas al cliente",
+        "purpose": "Cómo y cuándo sale lo que escribe la mesa de ayuda: el tiempo para deshacer, el remitente, la firma y el idioma."
+      },
       "title": "Respuestas al cliente",
       "description": "Cómo salen las respuestas de este producto: el tiempo para deshacer, el nombre del remitente, la firma y el idioma de los textos del sistema. La dirección siempre es la casilla del producto.",
       "window": "Tiempo para deshacer (segundos)",
@@ -1429,6 +1433,10 @@
       "signatureTooLong": "La firma admite hasta {max} caracteres."
     },
     "acknowledgement": {
+      "firstUse": {
+        "text": "Todavía no se envía ningún acuse: los clientes que escriben por correo no saben si su mensaje llegó.",
+        "action": "Empezar con el texto predeterminado"
+      },
       "title": "Acuse de recibo",
       "description": "Una respuesta automática a cada ticket nuevo que llega por correo, con su número, para que el cliente sepa que llegó. Sale desde la casilla del producto, en el mismo hilo, a nombre del equipo.",
       "enabled": "Enviar un acuse de recibo a los tickets nuevos por correo",
@@ -1462,6 +1470,10 @@
       "save": "Guardar acuse"
     },
     "escalationNotice": {
+      "firstUse": {
+        "text": "Todavía no se avisa a nadie: el cliente no sabe que otro equipo revisa su consulta.",
+        "action": "Empezar con el texto predeterminado"
+      },
       "title": "Aviso de derivación",
       "description": "Un correo automático al cliente cuando su ticket se deriva a otro equipo, para que sepa que sigue en curso. Sale desde la casilla del producto, en el mismo hilo, a nombre del equipo, y nunca dice a qué equipo se derivó ni por qué.",
       "enabled": "Avisar al cliente cuando su ticket se deriva",

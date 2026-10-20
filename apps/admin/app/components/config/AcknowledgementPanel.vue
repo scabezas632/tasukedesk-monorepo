@@ -8,6 +8,8 @@ import { insertField } from '../../utils/template-fields';
 import type { AcknowledgementField } from '../../utils/acknowledgement';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
+import ConfigCard from './ConfigCard.vue';
+import ConfigFirstUse from './ConfigFirstUse.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 
@@ -45,6 +47,14 @@ function useDefault(): void {
   template.value = props.settings.defaultTemplate;
 }
 
+/** The first use: start from the default text, switched on, with the cursor in the text; nothing is saved until «Guardar». */
+async function start(): Promise<void> {
+  if (template.value.trim() === '') template.value = props.settings.defaultTemplate;
+  enabled.value = true;
+  await nextTick();
+  root.value?.querySelector<HTMLTextAreaElement>('[data-part="ack-template"] textarea')?.focus();
+}
+
 async function insert(field: AcknowledgementField): Promise<void> {
   const area = root.value?.querySelector<HTMLTextAreaElement>('[data-part="ack-template"] textarea');
   const inserted = insertField(template.value, field, area?.selectionStart);
@@ -64,20 +74,27 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <section
+  <ConfigCard
+    :title="t('config.acknowledgement.title')"
+    :purpose="t('config.acknowledgement.description')"
+    :state="settings.enabled ? 'on' : 'off'"
+  >
+  <div
     ref="root"
     class="ack"
-    aria-labelledby="ack-title"
   >
-    <h2
-      id="ack-title"
-      class="ack__title"
+    <ConfigFirstUse
+      v-if="!settings.enabled"
+      :text="t('config.acknowledgement.firstUse.text')"
     >
-      {{ t('config.acknowledgement.title') }}
-    </h2>
-    <p class="ack__note">
-      {{ t('config.acknowledgement.description') }}
-    </p>
+      <UiButton
+        variant="secondary"
+        data-part="ack-start"
+        @click="start"
+      >
+        {{ t('config.acknowledgement.firstUse.action') }}
+      </UiButton>
+    </ConfigFirstUse>
     <form
       class="ack__form"
       data-part="ack-form"
@@ -160,7 +177,7 @@ async function save(): Promise<void> {
         </ul>
       </div>
 
-      <div class="ack__actions">
+      <div class="ack__actions cfg-card__foot">
         <p
           v-if="action.error.value"
           class="ack__error"
@@ -179,23 +196,16 @@ async function save(): Promise<void> {
         </UiButton>
       </div>
     </form>
-  </section>
+  </div>
+  </ConfigCard>
 </template>
 
 <style scoped>
 .ack {
   display: grid;
-  gap: var(--space-3);
-  max-width: 44rem;
-  margin-block-start: var(--space-6);
-  padding-block-start: var(--space-5);
-  border-top: 1px solid var(--color-line);
+  gap: var(--space-4);
 }
 
-.ack__title {
-  margin: 0;
-  font-size: var(--text-lg);
-}
 
 .ack__form {
   display: grid;

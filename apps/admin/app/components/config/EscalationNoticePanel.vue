@@ -9,6 +9,8 @@ import type { EscalationNoticeField } from '../../utils/escalation-notice';
 import { problemMessageKey } from '../../utils/problem';
 import { insertField } from '../../utils/template-fields';
 import UiButton from '../ui/UiButton.vue';
+import ConfigCard from './ConfigCard.vue';
+import ConfigFirstUse from './ConfigFirstUse.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 
@@ -55,6 +57,14 @@ function useDefault(): void {
   template.value = props.settings.defaultTemplate;
 }
 
+/** The first use: start from the default text, switched on, with the cursor in the text; nothing is saved until «Guardar». */
+async function start(): Promise<void> {
+  if (template.value.trim() === '') template.value = props.settings.defaultTemplate;
+  enabled.value = true;
+  await nextTick();
+  root.value?.querySelector<HTMLTextAreaElement>('[data-part="esc-template"] textarea')?.focus();
+}
+
 async function insert(field: EscalationNoticeField): Promise<void> {
   const area = root.value?.querySelector<HTMLTextAreaElement>('[data-part="esc-template"] textarea');
   const inserted = insertField(template.value, field, area?.selectionStart);
@@ -74,20 +84,27 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <section
+  <ConfigCard
+    :title="t('config.escalationNotice.title')"
+    :purpose="t('config.escalationNotice.description')"
+    :state="settings.enabled ? 'on' : 'off'"
+  >
+  <div
     ref="root"
     class="esc"
-    aria-labelledby="esc-title"
   >
-    <h2
-      id="esc-title"
-      class="esc__title"
+    <ConfigFirstUse
+      v-if="!settings.enabled"
+      :text="t('config.escalationNotice.firstUse.text')"
     >
-      {{ t('config.escalationNotice.title') }}
-    </h2>
-    <p class="esc__note">
-      {{ t('config.escalationNotice.description') }}
-    </p>
+      <UiButton
+        variant="secondary"
+        data-part="esc-start"
+        @click="start"
+      >
+        {{ t('config.escalationNotice.firstUse.action') }}
+      </UiButton>
+    </ConfigFirstUse>
     <form
       class="esc__form"
       data-part="esc-form"
@@ -180,7 +197,7 @@ async function save(): Promise<void> {
         </ul>
       </div>
 
-      <div class="esc__actions">
+      <div class="esc__actions cfg-card__foot">
         <p
           v-if="action.error.value"
           class="esc__error"
@@ -199,23 +216,16 @@ async function save(): Promise<void> {
         </UiButton>
       </div>
     </form>
-  </section>
+  </div>
+  </ConfigCard>
 </template>
 
 <style scoped>
 .esc {
   display: grid;
-  gap: var(--space-3);
-  max-width: 44rem;
-  margin-block-start: var(--space-6);
-  padding-block-start: var(--space-5);
-  border-top: 1px solid var(--color-line);
+  gap: var(--space-4);
 }
 
-.esc__title {
-  margin: 0;
-  font-size: var(--text-lg);
-}
 
 .esc__form {
   display: grid;

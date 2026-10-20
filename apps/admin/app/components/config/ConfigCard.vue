@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { useId } from 'vue';
+import UiStateTag from '../ui/UiStateTag.vue';
+import type { ConfigState } from '../ui/UiStateTag.vue';
+
+/**
+ * A summary card of a configuration screen (DESIGN.md, Target layout): a raised surface headed by its title and one purpose line in muted ink, its state tag at the head's trailing edge
+ * (the Word-And-Mark State Rule). What it holds comes in the default slot; its own action goes in a `.cfg-card__foot` there, never the screen's main action.
+ */
+defineProps<{ title: string; purpose: string; state?: ConfigState }>();
+const headingId = `card-${useId()}`;
+</script>
+
+<template>
+  <section
+    class="cfg-card config-card"
+    :aria-labelledby="headingId"
+  >
+    <header class="config-card__head">
+      <div class="config-card__heading">
+        <h2 :id="headingId">
+          {{ title }}
+        </h2>
+        <p
+          class="config-card__purpose"
+          data-part="card-purpose"
+        >
+          {{ purpose }}
+        </p>
+      </div>
+      <UiStateTag
+        v-if="state"
+        :state="state"
+      />
+    </header>
+    <slot />
+  </section>
+</template>
+
+<style scoped>
+.config-card {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 48rem;
+}
+
+.config-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.config-card__heading {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.config-card__heading h2 {
+  font-size: var(--text-lg);
+}
+
+.config-card__purpose {
+  max-width: 60ch;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+</style>

@@ -1393,6 +1393,10 @@
     },
     "breadcrumb": "Breadcrumb",
     "replies": {
+      "card": {
+        "title": "Replies to the customer",
+        "purpose": "How and when what the help desk writes goes out: the time to undo, the sender, the signature and the language."
+      },
       "title": "Replies to the customer",
       "description": "How the replies of this product leave: the time to undo, the sender name, the signature and the language of the system texts. The address is always the product mailbox.",
       "window": "Time to undo (seconds)",
@@ -1429,6 +1433,10 @@
       "signatureTooLong": "The signature takes up to {max} characters."
     },
     "acknowledgement": {
+      "firstUse": {
+        "text": "No acknowledgement is sent yet: customers who write by e-mail do not know their message arrived.",
+        "action": "Start from the default text"
+      },
       "title": "Acknowledgement",
       "description": "An automatic reply to every new ticket that arrives by email, with its number, so the customer knows it arrived. It leaves from the product mailbox, in the same thread, in the name of the team.",
       "enabled": "Send an acknowledgement to new email tickets",
@@ -1462,6 +1470,10 @@
       "save": "Save acknowledgement"
     },
     "escalationNotice": {
+      "firstUse": {
+        "text": "Nobody is told yet: the customer does not know another team is looking at their question.",
+        "action": "Start from the default text"
+      },
       "title": "Escalation notice",
       "description": "An automatic email to the customer when their ticket is escalated to another team, so they know it is still in progress. It leaves from the product mailbox, in the same thread, in the name of the team, and never says which team it went to or why.",
       "enabled": "Notify the customer when their ticket is escalated",

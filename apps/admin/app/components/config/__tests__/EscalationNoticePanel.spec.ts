@@ -113,3 +113,33 @@ describe('the escalation notice editor of a product (ADR-0053 §3)', () => {
     wrapper.unmount();
   });
 });
+
+// DESIGN.md, Target layout: a summary card with its title, one purpose line, its state tag at the head's trailing edge and its own action in the foot.
+describe('the card of the escalationNotice on the replies screen', () => {
+  it('is a raised card headed by its title and purpose, with its saved state in a tag', () => {
+    const { wrapper } = make();
+    const card = wrapper.get('section.cfg-card');
+    expect(card.get('h2').text()).toBe(es.config.escalationNotice.title);
+    expect(card.get('[data-part="card-purpose"]').text()).toBe(es.config.escalationNotice.description);
+    expect(card.get('header [data-part="state-tag"]').attributes('data-state')).toBe('off');
+    expect(card.find('.cfg-card__foot [data-part="esc-save"]').exists()).toBe(true);
+    wrapper.unmount();
+    const on = make({ enabled: true, template: 'Hola', defaultTemplate: DEFAULT }).wrapper;
+    expect(on.get('[data-part="state-tag"]').attributes('data-state')).toBe('on');
+    on.unmount();
+  });
+
+  it('shows the first use while it is off: a sentence and the action that sets it up from the default text', async () => {
+    const { wrapper } = make();
+    const firstUse = wrapper.get('[data-part="first-use"]');
+    expect(firstUse.text()).toContain(es.config.escalationNotice.firstUse.text);
+    await firstUse.get('button').trigger('click');
+    expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(true);
+    expect((template(wrapper).element as HTMLTextAreaElement).value).toBe(DEFAULT);
+    wrapper.unmount();
+    const on = make({ enabled: true, template: 'Hola', defaultTemplate: DEFAULT }).wrapper;
+    expect(on.find('[data-part="first-use"]').exists()).toBe(false);
+    on.unmount();
+  });
+});
+

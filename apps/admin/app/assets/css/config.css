@@ -22,6 +22,16 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* The foot of a summary card: its own action, under a line, apart from what the card holds. */
+.cfg-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
 .cfg-table th {
   padding: var(--space-2) var(--space-3);
   text-align: start;
