@@ -185,9 +185,23 @@ const currentProductName = computed(() => productList.value.find((product) => pr
 /* Every screen of the panel lies on the plain canvas, tucked under the rail with a large rounded corner; its sections, tables and cards are white raised surfaces on it (DESIGN.md, the Plain Canvas Rule). */
 .shell__main {
   min-width: 0;
+  margin-top: var(--work-inset);
   background: var(--color-ground);
   border-start-start-radius: var(--radius-work);
+  box-shadow: inset 1px 1px 0 var(--color-work-edge);
   outline: none;
+}
+
+/* The rail runs on as a thin strip across the top of the work area and stays there while the page scrolls under it, so the work area always reads as tucked under the rail. */
+.shell::before {
+  content: '';
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: var(--rail-width) 0;
+  z-index: 25;
+  height: var(--work-inset);
+  background: var(--color-rail);
+  pointer-events: none;
 }
 
 .topbar {
@@ -217,9 +231,15 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     background: var(--color-ground);
   }
 
-  /* Under the phone's top bar the canvas is square: the bar is a bar, not a rail to tuck under. */
+  /* Under the phone's top bar the canvas is square and meets the bar: the bar is a bar, not a rail to tuck under. */
   .shell__main {
+    margin-top: 0;
     border-start-start-radius: 0;
+    box-shadow: none;
+  }
+
+  .shell::before {
+    display: none;
   }
 
   .topbar {

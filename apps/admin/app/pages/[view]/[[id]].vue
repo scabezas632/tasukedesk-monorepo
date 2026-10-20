@@ -516,8 +516,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
   /* Widened, the ticket is the work area itself: no pane, its side column is raised instead (TicketDetail). */
   .workspace--full .workspace__detail {
-    top: 0;
-    height: 100vh;
+    top: var(--work-inset);
+    height: calc(100vh - var(--work-inset));
     margin: 0;
     background: transparent;
     border: 0;

@@ -12,7 +12,7 @@ const RULES: ReadonlyArray<readonly [RegExp, Exclude<TokenScale, 'other'>]> = [
   [/^--(font|text|leading)(-|$)/, 'type'],
   [/^--space-/, 'space'],
   [/^--(radius|shadow|focus|chevron)(-|$)/, 'shape'],
-  [/^--(rail|detail|band|row|tap|control|ease|motion)(-|$)/, 'layout'],
+  [/^--(rail|detail|band|row|tap|control|ease|motion|work)(-|$)/, 'layout'],
 ];
 
 export function scaleOf(name: string): TokenScale {

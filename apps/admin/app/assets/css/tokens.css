@@ -15,6 +15,7 @@
   --color-rail-edge: rgb(255 255 255 / 0.35); /* the edge of a control on the rail */
   --color-rail-edge-current: #ff7d61; /* the coral inset edge of the page you are on */
   --color-focus-on-rail: #ffffff; /* the focus ring where the ground is navy: the action navy would vanish */
+  --color-work-edge: rgb(255 255 255 / 0.6); /* the thin light edge where the work area tucks under the rail's strip: a drawn line, not an elevation */
   /* The layers, from back to front: the rail, the canvas (ground), the raised surfaces (lists, cards, messages: --shadow-raised), the open ticket pane (--shadow-pane), and what pops above
      the page (dialogs, menus, toasts: --shadow-pop). Every surface is white; the layer is told by its shadow, never by a new color. */
   --color-ground: #eceff6; /* the canvas: a plain page tinted towards indigo, a step darker than the surfaces so each one reads as its own block. Never a pattern */
@@ -132,6 +133,7 @@
 
   /* Layout */
   --rail-width: 12.5rem;
+  --work-inset: 0.5rem; /* the strip of rail above the work area (desktop): the rail runs across the top and the work area tucks under it */
   --detail-width: 28.75rem;
   --band-width: 5rem;
   --row-height: 2.75rem;

@@ -244,7 +244,7 @@ Private content, refusals and differences are told apart by pattern and words, n
 
 **Key Characteristics:**
 - A 200 px indigo rail (torii mark, product switcher, views, role sections). The current page has a coral inset edge. Below 64rem the rail becomes an indigo top bar with a drawer.
-- A plain canvas tinted towards indigo (`#eceff6`) under the work area, with no pattern, its top-leading corner rounded (20 px) where it tucks under the rail. Lists, cards and messages on it are white raised surfaces; the open ticket pane is the highest layer. Rows inside a list stay flat.
+- A plain canvas tinted towards indigo (`#eceff6`) under the work area, with no pattern, its top-leading corner rounded (20 px) where it tucks under the rail, which runs on as a thin 8 px strip across the top of the work area. Lists, cards and messages on it are white raised surfaces; the open ticket pane is the highest layer. Rows inside a list stay flat.
 - Washi tape with zig-zag cut ends, used only for priority. A round hanko with a kanji, used only for status.
 - Three faces with fixed territories: M PLUS Rounded 1c heavy for titles, Zen Kaku Gothic New for the interface, Klee One for the date line and seal kanji only.
 - Hatch plus a sentence for every refused, blocked, absent or failed state.
@@ -358,7 +358,7 @@ Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surf
 
 **The Flat Row Rule.** Rows inside a list or table carry no shadow and do not lift on hover or selection. A selected row is a wash. Keyboard focus is the ring. A chip, a control, a tape and a seal carry no shadow either.
 
-**The Plain Canvas Rule.** The ground under the work area is one flat colour tinted towards indigo (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. Its top-leading corner is rounded with `--radius-work` where it tucks under the rail (not on the phone's top bar). A section, table or card on it is a white surface (`--color-surface`) with the raised shadow, the faint indigo edge (`--color-line-tint`) and `--radius-card` corners (`.cfg-card` for a configuration section that is not a table; the inbox list is one raised sheet). A table has a sunken head row (`--color-surface-sunken`), a 1 px `--color-line` between rows and the sunken wash on the row under the pointer; no zebra stripes.
+**The Plain Canvas Rule.** The ground under the work area is one flat colour tinted towards indigo (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. The rail runs on as a thin strip (`--work-inset`, 8 px) across the top of the work area and stays there while the page scrolls; the canvas tucks under the rail and the strip with its top-leading corner rounded by `--radius-work` and a 1 px light inner edge (`--color-work-edge`, a drawn line, not a shadow). On the phone's top bar there is no strip and no corner. A section, table or card on it is a white surface (`--color-surface`) with the raised shadow, the faint indigo edge (`--color-line-tint`) and `--radius-card` corners (`.cfg-card` for a configuration section that is not a table; the inbox list is one raised sheet). A table has a sunken head row (`--color-surface-sunken`), a 1 px `--color-line` between rows and the sunken wash on the row under the pointer; no zebra stripes.
 
 ## Shapes
 
