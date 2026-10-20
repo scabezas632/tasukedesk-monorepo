@@ -4,9 +4,10 @@
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)
+- Complementa: [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (§7: el reflejo en Slack de un correo
+  del cliente omite la firma detectada; §6, correo y teléfono del contacto, sin cambios)
 - Relacionada con: [ADR-0034](0034-nucleo-de-tickets.md) (§4: normalización del cuerpo),
   [ADR-0049](0049-adjuntos.md) (§4: descarga autorizada y vista previa de imágenes raster),
-  [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (§6: correo y teléfono del contacto en Slack),
   [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (la retención borra los adjuntos derivados, también el
   HTML original)
 - Origen: retroalimentación del piloto del 2026-10-19 (el correo del cliente se lee con ruido: firmas, imágenes y
@@ -73,7 +74,8 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
     `cid:` que le corresponde (`email.inlineImages` *(propuesto)*: desplazamiento, largo e id). La correspondencia sale
     del HTML (el `alt` o el nombre de la imagen `cid:` en ese orden de aparición).
   - **`[image: X]` sin imagen guardada, dentro de la firma** (una imagen remota, que nunca se descarga): se quita.
-    Fuera de la firma se conserva, porque su texto alternativo puede decir algo.
+    Fuera de la firma se conserva en el cuerpo, porque su texto alternativo puede decir algo (confirmado por el dueño
+    del producto el 2026-10-20).
   - La limpieza ocurre antes de calcular `quoteStart` y `signatureStart`, que se miden sobre el texto final. Después se
     aplica la normalización de siempre (NFC, sin NUL; ADR-0034 §4) y el límite de largo de ADR-0048 §6.
 - **Panel:** cada `[image: X]` registrado se reemplaza en su lugar por la imagen, **solo si es raster**, descargada por
@@ -101,8 +103,14 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
 - **Cuerpo:** guarda el texto completo, también la firma. El panel la pliega tras **«Firma»** (desplegable), como la
   cita; el orden es texto, firma, cita.
 - **Respuesta:** la firma del cliente nunca entra en una cita saliente (punto 3).
+- **Slack:** cuando el texto de un correo del cliente se refleja en un hilo interno (ADR-0070 §7, mensajes del ticket
+  en los hilos internos), se omite lo que va desde `signatureStart`: Slack muestra solo lo que escribió el cliente. Un
+  mensaje sin firma detectada se refleja como hoy. El corte se hace del lado de ticketing, antes de que el texto llegue
+  al contexto de Slack, igual que el reemplazo de ADR-0070 §6, que se sigue aplicando al texto que queda.
 - **Razón:** el HTML es la señal más fiable cuando existe; las otras dos cubren el correo sin marcas. Plegar en vez de
-  borrar mantiene la regla de ADR-0048 §6: un recorte equivocado se corrige mirando lo plegado.
+  borrar mantiene la regla de ADR-0048 §6: un recorte equivocado se corrige mirando lo plegado. Dejar la firma fuera de
+  Slack sirve a la regla de oro 7: la firma suele traer el teléfono, el cargo y la dirección del cliente, y las
+  integraciones reciben menos datos personales.
 - **Alternativas descartadas:**
   - *Borrar la firma del cuerpo:* un falso positivo perdería texto del cliente sin vuelta atrás.
   - *Un modelo de lenguaje:* no es determinista, cuesta por mensaje y enviaría el texto del cliente a un tercero.
@@ -146,6 +154,7 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
 
 ## Consecuencias
 - El agente lee el mensaje del cliente sin firma ni ruido, y la abre si la necesita.
+- Los hilos internos de Slack ya no muestran la firma de un correo del cliente con firma detectada.
 - El cliente recibe respuestas más cortas, sin su propia firma citada.
 - **Cambio visible en staging:** las respuestas dejan de citar hasta que el `PRODUCT_ADMIN` elija la cita.
 - El cuerpo guardado de un correo nuevo ya no es idéntico a la parte `text/plain`; el original exacto queda en el HTML
@@ -158,7 +167,7 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
 
 ## Rollout
 1. **API:** limpieza, `signatureStart`, `inlineImages` y el log `signature_detected`, con pruebas sobre los correos
-   sintéticos. El cuerpo y el contrato cambian solo para correo nuevo.
+   sintéticos. El cuerpo y el contrato cambian solo para correo nuevo. El reflejo en Slack corta en `signatureStart`.
 2. **Respuesta:** `quoteMode` en `ReplySettings`, lectura de un producto sin el campo como `NONE`, y el corte por firma
    en `deliver-reply.ts`. Se avisa al piloto antes de desplegar, porque las respuestas dejan de citar.
 3. **Panel:** la firma plegada, las imágenes en línea y el selector de cita en los ajustes del producto **esperan al
@@ -175,5 +184,9 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
   heurística.
 
 ## Preguntas abiertas
-1. **Firma en las integraciones.** ¿El texto de un correo que se refleja en Slack (ADR-0070) debe omitir la firma
-   detectada, o se refleja completo como hoy? Este ADR no lo cambia.
+Ninguna. El dueño del producto las respondió el **2026-10-20**:
+
+1. **`[image: X]` sin imagen guardada:** se quita solo dentro de la firma; fuera de ella se conserva en el cuerpo
+   (punto 1).
+2. **Firma en las integraciones:** el reflejo en Slack de un correo del cliente omite la firma detectada; un mensaje sin
+   firma detectada se refleja como hoy (punto 2).
