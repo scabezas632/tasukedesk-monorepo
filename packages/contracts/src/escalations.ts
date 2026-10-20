@@ -51,6 +51,10 @@ export type ReturnEscalationRequest = z.infer<typeof returnEscalationRequestSche
 export const redirectEscalationRequestSchema = z.strictObject({ teamId: id, reason }).meta({ id: 'RedirectEscalationRequest' });
 export type RedirectEscalationRequest = z.infer<typeof redirectEscalationRequestSchema>;
 
+/** `PUT /v1/escalations/:id/assignee` (ADR-0071 §2, §8): the agent who holds the escalation from now on, an active member of the team it is at. */
+export const assignEscalationRequestSchema = z.strictObject({ agentId: id }).meta({ id: 'AssignEscalationRequest' });
+export type AssignEscalationRequest = z.infer<typeof assignEscalationRequestSchema>;
+
 /** `POST /v1/escalations/:id/notes` (ADR-0055 §6). */
 export const escalationNoteRequestSchema = z.strictObject({ body: text }).meta({ id: 'EscalationNoteRequest' });
 export type EscalationNoteRequest = z.infer<typeof escalationNoteRequestSchema>;

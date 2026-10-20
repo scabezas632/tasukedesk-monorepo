@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  assignEscalationRequestSchema,
   escalationChangeSchema,
   escalationInformationRequestedSchema,
   escalationNoteCreatedSchema,
@@ -17,6 +18,7 @@ import {
   returnEscalationRequestSchema,
 } from '@tasuke/contracts';
 import type {
+  AssignEscalationRequest,
   Escalation,
   EscalationChange,
   EscalationInformationRequested,
@@ -39,7 +41,17 @@ import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/h
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../../application/escalation-actions.js';
+import {
+  AddEscalationNote,
+  AssignEscalation,
+  ProvideEscalationInformation,
+  RedirectEscalation,
+  ReleaseEscalation,
+  RequestEscalationInformation,
+  ResolveEscalation,
+  ReturnEscalation,
+  TakeEscalation,
+} from '../../application/escalation-actions.js';
 import { GetEscalation, ListTeamEscalations } from '../../application/escalation-queries.js';
 import { LinkTicketToEscalation } from '../../application/link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from '../../application/unlink-ticket-from-escalation.js';
@@ -62,6 +74,8 @@ type EscalationTicketPath = z.infer<typeof escalationTicketPath>;
 export class EscalationsController {
   constructor(
     private readonly takeEscalation: TakeEscalation,
+    private readonly assignEscalation: AssignEscalation,
+    private readonly releaseEscalation: ReleaseEscalation,
     private readonly requestInformation: RequestEscalationInformation,
     private readonly provideInformation: ProvideEscalationInformation,
     private readonly resolveEscalation: ResolveEscalation,
@@ -101,6 +115,26 @@ export class EscalationsController {
   @ApiProblems(401, 403, 404, 409, 500)
   async take(@Param({ schema: escalationPath }) path: EscalationPath, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
     return orProblem(await this.takeEscalation.execute({ actor, escalationId: path.id }));
+  }
+
+  /**
+   * "Asignar" (ADR-0071 §2, §8): a member of the team it is at, or a SUPERVISOR or more of the product, chooses who holds it among the active members of that
+   * team (422 `ASSIGNEE_NOT_IN_TEAM` otherwise); the help desk gets a 403. Assigning it to who holds it changes nothing.
+   */
+  @Put(':id/assignee')
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async assign(@Param({ schema: escalationPath }) path: EscalationPath, @Body({ schema: assignEscalationRequestSchema }) body: AssignEscalationRequest, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.assignEscalation.execute({ actor, escalationId: path.id, agentId: body.agentId }));
+  }
+
+  /** "Soltar" (ADR-0071 §9): the same people let go of who holds it, back to the queue of the same team, untaken (409 when nobody holds it or once closed). */
+  @Post(':id/release')
+  @HttpCode(200)
+  @ApiOk(escalationChangeSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async release(@Param({ schema: escalationPath }) path: EscalationPath, @CurrentActor() actor: AgentActorRef): Promise<EscalationChange> {
+    return orProblem(await this.releaseEscalation.execute({ actor, escalationId: path.id }));
   }
 
   /** "Solicitar información" (ADR-0055 §4): the team asks the help desk, never the customer. */

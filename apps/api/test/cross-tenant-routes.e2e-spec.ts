@@ -245,6 +245,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/escalations': (_, b) => [probe('attacker', 'GET', `/v1/escalations?teamId=${b.specialistsId}`, 403), probe('attacker', 'GET', `/v1/escalations?teamId=${b.helpDeskId}`, 403)],
   'GET /v1/escalations/{id}': (_, b) => [probe('attacker', 'GET', `/v1/escalations/${b.escalationId}`, NOT_FOUND)],
   'POST /v1/escalations/{id}/take': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/take`, NOT_FOUND)],
+  'PUT /v1/escalations/{id}/assignee': (_, b) => [probe('attacker', 'PUT', `/v1/escalations/${b.escalationId}/assignee`, NOT_FOUND, { agentId: b.bobId })],
+  'POST /v1/escalations/{id}/release': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/release`, NOT_FOUND)],
   'POST /v1/escalations/{id}/request-information': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/request-information`, NOT_FOUND, { question: 'Hijack' })],
   'POST /v1/escalations/{id}/provide-information': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/provide-information`, NOT_FOUND, { answer: 'Hijack' })],
   'POST /v1/escalations/{id}/resolve': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/resolve`, NOT_FOUND, { resolution: 'Hijack' })],

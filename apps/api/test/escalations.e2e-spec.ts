@@ -111,6 +111,35 @@ describe('escalations through the app', () => {
     await w.http.post(`/v1/escalations/${escalationId}/take`).expect(401);
   });
 
+  // ADR-0071 §2, §8, §9: a product supervisor outside the team assigns it to a member and releases it; the help desk may not; nobody else learns it exists.
+  it('assigns an escalation to a member of its team and releases it back to the team queue, with its problems, notices and history', async () => {
+    const ticketId = await openTicket();
+    const { escalationId: id } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    const assign = (who: Record<string, string>, agentId: string) => w.as(w.http.put(`/v1/escalations/${id}/assignee`), who).send({ agentId });
+
+    expect(w.problem(await assign(w.agent(w.bob), w.grace).expect(404))).toMatchObject({ code: 'ESCALATION_NOT_FOUND' });
+    expect(w.problem(await assign(w.agent(w.ada), w.grace).expect(403))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' });
+    expect(w.problem(await assign(w.agent(w.sam), w.sam).expect(422))).toMatchObject({ code: 'ASSIGNEE_NOT_IN_TEAM', field: 'agentId' });
+    expect(w.problem(await assign(w.agent(w.sam), w.ada).expect(422))).toMatchObject({ code: 'ASSIGNEE_NOT_IN_TEAM' });
+    expect(w.problem(await act(id, 'release', w.agent(w.sam)).expect(409))).toMatchObject({ code: 'INVALID_ESCALATION_TRANSITION' }); // nobody holds it
+
+    expect((await assign(w.agent(w.sam), w.grace).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
+    await assign(w.agent(w.sam), w.grace).expect(200); // the same taker: nothing new
+    expect(w.problem(await act(id, 'release', w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' });
+    expect((await act(id, 'release', w.agent(w.sam)).expect(200)).body).toEqual({ escalationId: id, state: 'PENDING' });
+
+    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }, { sort: { aggregateVersion: 1 } }).toArray();
+    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-assigned', 'escalations.escalation-released']);
+    await w.dispatcher.drain();
+    const notices = (await w.as(w.http.get('/v1/me/notifications'), w.agent(w.grace)).expect(200)).body as { items: Array<{ kind: string; ticketId: string }> };
+    expect(notices.items.map((n) => n.kind)).toEqual(['ESCALATION_RELEASED', 'ESCALATION_ASSIGNED', 'ESCALATION_OPENED']);
+    const history = (await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body as { items: Array<Record<string, unknown>> };
+    expect(history.items.filter((line) => line['type'] === 'ESCALATION_ASSIGNED' || line['type'] === 'ESCALATION_RELEASED')).toMatchObject([
+      { type: 'ESCALATION_RELEASED', agentId: w.grace, releasedBy: w.sam, actor: { type: 'AGENT', id: w.sam } },
+      { type: 'ESCALATION_ASSIGNED', agentId: w.grace, previousAgentId: null, actor: { type: 'AGENT', id: w.sam } },
+    ]);
+  });
+
   it('lists the escalations of a ticket and the queue of a team, without their texts', async () => {
     const ticketId = await openTicket();
     const { escalationId } = (await escalate(ticketId, 201)).body as { escalationId: string };
