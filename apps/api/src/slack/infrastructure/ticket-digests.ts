@@ -1,11 +1,14 @@
 import type { CompanyRepository } from '../../contacts/domain/company.repository.js';
+import type { ContactRepository } from '../../contacts/domain/contact.repository.js';
 import type { EscalationRepository } from '../../escalations/domain/escalation.repository.js';
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import type { TicketSnapshot } from '../../ticketing/domain/ticket.js';
 import type { EscalationNoteDigest, MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
+import type { SlackLocale } from './slack.config.js';
 
 export interface TicketDigestSources {
   readonly tickets: TicketRepository;
@@ -14,14 +17,41 @@ export interface TicketDigestSources {
   readonly companies: CompanyRepository;
   readonly agents: AgentDirectory;
   readonly escalations: Pick<EscalationRepository, 'findById'>;
+  readonly contacts: Pick<ContactRepository, 'findById'>;
+}
+
+/** ADR-0070 §6: what stands for the customer's e-mail in a text posted to Slack, in the installation's language. */
+const EMAIL_MARK: Record<SlackLocale, string> = { es: '[correo del cliente]', en: "[customer's e-mail]" };
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * ADR-0070 §6: the EXACT addresses given (any letter case: an address is the same in every case) replaced by `mark`. No generic pattern: another address a
+ * person wrote (a product's support address, say) is legitimate data and stays.
+ */
+function withoutAddresses(text: string, addresses: readonly string[], mark: string): string {
+  const wanted = addresses.filter((address) => address.trim() !== '');
+  if (wanted.length === 0) return text;
+  // The longest first, so that an address inside another one never leaves a piece of the longer one behind.
+  const pattern = new RegExp([...wanted].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'giu');
+  return text.replace(pattern, () => mark);
 }
 
 /**
  * `TicketDigests` over the stores of the ticketing, products and contacts contexts and the identity context's agent names: what a thread may say, read in
- * the organization of the task. The contact's e-mail is never read out of the snapshot (golden rule 7); a name that cannot be found is left out.
+ * the organization of the task. The contact's e-mail never leaves here (golden rule 7): it is read only to replace its exact occurrences in every text a person
+ * wrote (the subject, a mirrored message, a note of an escalation) by a mark, whatever the integration content setting says (ADR-0070 §6), so the Slack
+ * context never holds it. Both addresses count: the one the ticket kept and the one the contact has now. A name that cannot be found is left out.
  */
 export class StoreTicketDigests implements TicketDigests {
-  constructor(private readonly sources: TicketDigestSources) {}
+  private readonly mark: string;
+
+  constructor(
+    private readonly sources: TicketDigestSources,
+    locale: SlackLocale,
+  ) {
+    this.mark = EMAIL_MARK[locale];
+  }
 
   async ticketOf(ticketId: string): Promise<TicketDigest | undefined> {
     const found = await this.sources.tickets.findById(ticketId);
@@ -36,7 +66,7 @@ export class StoreTicketDigests implements TicketDigests {
       number: ticket.number,
       productId: ticket.productId,
       productName: product?.isSome() === true ? product.unwrap().toSnapshot().name : null,
-      subject: ticket.subject ?? (ticket.excerpt === '' ? null : ticket.excerpt),
+      subject: this.redacted(ticket.subject ?? (ticket.excerpt === '' ? null : ticket.excerpt), await this.addressesOf([ticket])),
       contactName: ticket.contact.displayName,
       companyName: company?.isSome() === true ? company.unwrap().toSnapshot().name : null,
       assigneeName: assignee?.isSome() === true ? assignee.unwrap() : null,
@@ -51,28 +81,54 @@ export class StoreTicketDigests implements TicketDigests {
     const note = escalation.toSnapshot().notes.find((candidate) => candidate.id === noteId);
     if (note === undefined) return undefined;
     const name = await this.sources.agents.displayNameOf(note.authorId);
-    return { ticketIds: escalation.ticketIds, authorName: name.isSome() ? name.unwrap() : null, body: note.body };
+    const body = withoutAddresses(note.body, await this.addressesOfTickets(escalation.ticketIds), this.mark);
+    return { ticketIds: escalation.ticketIds, authorName: name.isSome() ? name.unwrap() : null, body };
   }
 
   async messageOf(messageId: string): Promise<MessageDigest | undefined> {
     const found = await this.sources.messages.findById(messageId);
     if (found.isNone()) return undefined;
     const message = found.unwrap().toSnapshot();
+    const foundTicket = await this.sources.tickets.findById(message.ticketId);
+    const ticket = foundTicket.isSome() ? foundTicket.unwrap().toSnapshot() : undefined;
     let authorName: string | null;
     if (message.author.type === 'AGENT') {
       const name = await this.sources.agents.displayNameOf(message.author.id);
       authorName = name.isSome() ? name.unwrap() : null;
     } else {
-      const ticket = await this.sources.tickets.findById(message.ticketId);
-      authorName = ticket.isSome() && ticket.unwrap().contactId === message.author.id ? ticket.unwrap().toSnapshot().contact.displayName : null;
+      authorName = ticket !== undefined && ticket.contactId === message.author.id ? ticket.contact.displayName : null;
     }
     return {
       ticketId: message.ticketId,
       visibility: message.visibility,
       author: message.author.type === 'AGENT' ? 'AGENT' : 'CUSTOMER',
       authorName,
-      body: message.body,
+      body: withoutAddresses(message.body, ticket === undefined ? [] : await this.addressesOf([ticket]), this.mark),
       attachments: message.attachmentIds.length,
     };
+  }
+
+  private redacted(text: string | null, addresses: readonly string[]): string | null {
+    return text === null ? null : withoutAddresses(text, addresses, this.mark);
+  }
+
+  /** The addresses of the contacts of these tickets: as each ticket kept it, and as its contact has it now (a contact that is gone adds none). */
+  private async addressesOf(tickets: readonly TicketSnapshot[]): Promise<readonly string[]> {
+    const addresses = new Set<string>();
+    for (const ticket of tickets) {
+      addresses.add(ticket.contact.email);
+      const contact = await this.sources.contacts.findById(ticket.contactId);
+      if (contact.isSome()) addresses.add(contact.unwrap().toSnapshot().email);
+    }
+    return [...addresses];
+  }
+
+  private async addressesOfTickets(ticketIds: readonly string[]): Promise<readonly string[]> {
+    const tickets: TicketSnapshot[] = [];
+    for (const ticketId of ticketIds) {
+      const found = await this.sources.tickets.findById(ticketId);
+      if (found.isSome()) tickets.push(found.unwrap().toSnapshot());
+    }
+    return this.addressesOf(tickets);
   }
 }

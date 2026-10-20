@@ -22,7 +22,8 @@ import { StoreTicketDigests } from './infrastructure/ticket-digests.js';
 import { CachedSlackChannelAudiences } from './infrastructure/web-api/slack-channel-audiences.js';
 import { WebApiSlackPoster } from './infrastructure/web-api/slack-poster.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
-import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
+import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
+import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
 import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
@@ -267,9 +268,17 @@ class SlackHandlerRegistration implements OnModuleInit {
     // docs/06, ADR-0054 §8: a thread per ticket, its updates as replies, posted by the scheduler at each channel's pace.
     {
       provide: SLACK_TICKET_DIGESTS,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, products: ProductRepository, companies: CompanyRepository, agents: AgentDirectory, escalations: EscalationRepository): TicketDigests =>
-        new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY],
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        products: ProductRepository,
+        companies: CompanyRepository,
+        agents: AgentDirectory,
+        escalations: EscalationRepository,
+        contacts: ContactRepository,
+        config: ConfigType<typeof slackConfig>,
+      ): TicketDigests => new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations, contacts }, config.locale),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY, CONTACT_REPOSITORY, slackConfig.KEY],
     },
     {
       provide: SLACK_NOTE_ECHOES,
