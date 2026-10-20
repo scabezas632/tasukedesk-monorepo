@@ -144,8 +144,8 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
   padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   font-weight: 600;
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
 }
 

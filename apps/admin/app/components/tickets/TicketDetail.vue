@@ -650,8 +650,8 @@ const onTouchEnd = (event: TouchEvent): void => {
 .detail__stale {
   margin: 0;
   padding: var(--space-2) var(--space-4);
-  background: var(--blocked-bg) var(--hatch);
-  border-bottom: 1px solid var(--color-line);
+  background: var(--color-warning-bg);
+  border-bottom: 1px solid var(--color-warning-line);
   font-size: var(--text-sm);
 }
 

@@ -327,7 +327,8 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
 
 .filters__input[aria-invalid='true'] {
   border-width: 2px;
-  background: var(--hatch), var(--color-surface);
+  background: var(--color-error-bg);
+  border-color: var(--color-error-line);
 }
 
 .filters__go {

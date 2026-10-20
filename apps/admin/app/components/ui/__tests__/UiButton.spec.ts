@@ -45,7 +45,7 @@ describe('the button', () => {
     expect(wrapper.emitted('click')).toBeUndefined();
   });
 
-  it('keeps a blocked look with words for the reason: hatched, described, and not pressable', () => {
+  it('keeps a blocked look with words for the reason: gray with a dashed edge, described, and not pressable', () => {
     const wrapper = mount(UiButton, { props: { blocked: true, blockedReason: 'Necesitas el rol de supervisor' }, slots: { default: 'Resolver' } });
     expect(wrapper.attributes('aria-disabled')).toBe('true');
     expect(wrapper.classes()).toContain('btn--blocked');

@@ -15,6 +15,8 @@
     "invitation": {
       "title": "Vincular tu cuenta",
       "starting": "Te estamos llevando a tu proveedor de identidad para que inicies sesión…",
+      "redirecting": "Te llevamos a tu proveedor de identidad en unos segundos para que inicies sesión…",
+      "continue": "Continuar ahora",
       "toLogin": "Ir a iniciar sesión"
     },
     "setup": {
@@ -2134,7 +2136,7 @@
       },
       "domain-conflict": {
         "title": "Bloqueo y conflicto",
-        "text": "Una negativa se dibuja con trama y palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
+        "text": "Un movimiento bloqueado va en gris con borde punteado y palabras, un conflicto en amarillo con palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
       },
       "domain-seal": {
         "title": "Sello de estado",
@@ -2518,7 +2520,7 @@
     },
     "card": {
       "title": "Primeros pasos de la instalación",
-      "text": "Te faltan {count} pasos para que la mesa de ayuda empiece a trabajar.",
+      "text": "Te falta {count} paso para que la mesa de ayuda empiece a trabajar. | Te faltan {count} pasos para que la mesa de ayuda empiece a trabajar.",
       "open": "Ver los pasos"
     },
     "toast": {

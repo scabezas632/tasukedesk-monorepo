@@ -584,8 +584,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   margin: var(--space-3) var(--space-4);
   padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
 }
 

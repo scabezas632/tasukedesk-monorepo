@@ -360,8 +360,8 @@ async function publish(): Promise<void> {
 .editor__refusal,
 .editor__problems {
   padding: var(--space-3) var(--space-4);
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
   font-weight: 600;
 }

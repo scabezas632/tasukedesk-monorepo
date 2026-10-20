@@ -65,9 +65,14 @@
   --note-text: #4a3b12; /* the text written in a note: 9.9:1 on the note surface */
   --note-tape: #fbbf24; /* the strip of amber tape that pins it; slate on it is 10.6:1 */
 
-  /* Refusals and blocked states: a hatch and words, never color alone */
-  --hatch-ink: rgb(17 24 39 / 0.16);
-  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch-ink) 5px 6px);
+  /* Errors, warnings and done things: a plain ground with an edge of the same hue, and always words (never color alone). Slate ink on either ground is above 14:1; each edge is 3:1 or more on
+     its ground and on white (tests: feedback-colors.spec.ts). Blocked or archived things that are neither are plain gray. */
+  --color-error-bg: #fdecec; /* a pale red */
+  --color-error-line: #b42318;
+  --color-warning-bg: #fef6d8; /* a pale yellow, lighter and cooler than an internal note */
+  --color-warning-line: #9a6700;
+  --color-success-bg: #e8f5ec; /* a pale green: something done (a first step) */
+  --color-success-line: #1f7a3a;
   --blocked-bg: #f3f4f6;
 
   /* Type */

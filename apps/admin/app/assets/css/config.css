@@ -112,7 +112,7 @@
 }
 
 .cfg-tag--archived {
-  background: var(--blocked-bg) var(--hatch);
+  background: var(--blocked-bg);
 }
 
 .cfg-chips {

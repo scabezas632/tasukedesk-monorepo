@@ -232,8 +232,8 @@ const loadMore = (): void => {
 .activity__more-error {
   margin: 0;
   padding: var(--space-1) var(--space-2);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
   font-weight: 600;

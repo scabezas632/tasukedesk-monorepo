@@ -21,7 +21,6 @@ const byScale = Object.fromEntries([...SCALES, 'other' as const].map((scale) => 
 
 const isColor = (value: string): boolean => /^(#|rgb|hsl|oklch|color\()/.test(value);
 const kind = (name: string): string => {
-  if (name === '--hatch') return 'hatch';
   if (name === '--shadow-pop') return 'shadow';
   if (name === '--focus-ring' || name === '--focus-offset') return 'focus';
   if (name.startsWith('--radius-')) return 'radius';
@@ -50,12 +49,7 @@ const inkOf = (name: string): string | undefined => (name.startsWith('--triage-'
         >
           <div class="tok__sample">
             <span
-              v-if="kind(token.name) === 'hatch'"
-              class="tok__swatch"
-              style="background: var(--hatch), var(--blocked-bg)"
-            />
-            <span
-              v-else-if="isColor(token.value)"
+              v-if="isColor(token.value)"
               class="tok__swatch"
               :style="{ background: `var(${token.name})`, color: inkOf(token.name) }"
             >{{ inkOf(token.name) ? t('design.tokens.ink') : '' }}</span>

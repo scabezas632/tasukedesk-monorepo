@@ -39,6 +39,15 @@ test.describe('the notification bell', () => {
     await expect(badge(page)).toHaveText('1');
     await expect(bell(page)).toHaveAttribute('aria-label', message('shell.notifications.label', { count: '1' }));
 
+    await test.step('the bell sits in the middle of its button', async () => {
+      const button = await bell(page).boundingBox();
+      const icon = await bell(page).locator('svg').boundingBox();
+      expect(button).not.toBeNull();
+      expect(icon).not.toBeNull();
+      expect(Math.abs(icon!.x + icon!.width / 2 - (button!.x + button!.width / 2)), 'horizontally').toBeLessThanOrEqual(1);
+      expect(Math.abs(icon!.y + icon!.height / 2 - (button!.y + button!.height / 2)), 'vertically').toBeLessThanOrEqual(1);
+    });
+
     await test.step('the list names the ticket and the product, and the notice is unread', async () => {
       await bell(page).click();
       const notice = page.locator('[data-part="notification"]').filter({ hasText: ticket.number });

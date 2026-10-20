@@ -288,11 +288,11 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
   font-size: var(--text-sm);
 }
 
-/* A refusal: the hatch and words, never color alone (as the configuration dialogs say theirs). */
+/* A refusal: the red error ground and words, never color alone (as the configuration dialogs say theirs). */
 .escalation-page__error {
   padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
   font-weight: 600;
 }

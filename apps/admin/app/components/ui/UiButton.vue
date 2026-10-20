@@ -3,7 +3,7 @@ import { computed } from 'vue';
 
 /**
  * A button. Action (navy) is the one look that says "press me for the main thing"; secondary and quiet step back from it; link has no padding of its own, so it lines up with the text it sits beside; icon is a button that is only a picture (give it an `aria-label`); rail is the look on the navy rail, with the focus ring of the rail. The triage colors are never used here.
- * `blocked` is for a move the API refused with a reason: hatched, with the reason in words, and not pressable.
+ * `blocked` is for a move the API refused with a reason: gray with a dashed edge, with the reason in words, and not pressable.
  */
 const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet' | 'link' | 'icon' | 'rail'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string }>(), {
   variant: 'action',
@@ -135,7 +135,7 @@ const inert = computed(() => props.disabled || props.busy);
 }
 
 .btn--blocked {
-  background: var(--hatch), var(--blocked-bg);
+  background: var(--blocked-bg);
   color: var(--color-ink);
   border: 1px dashed var(--color-line-strong);
   cursor: not-allowed;

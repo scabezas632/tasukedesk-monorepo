@@ -354,8 +354,8 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
   display: grid;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
 }
 

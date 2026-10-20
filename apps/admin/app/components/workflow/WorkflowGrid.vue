@@ -8,7 +8,7 @@ import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 
 /**
  * Two versions (or a version and a draft) on one grid: a row for every step either has, always in the order of the statuses, so a step keeps its row from one side to the other and only what
- * changed moves. A side where the step does not exist says so, hatched and in words. With no `rightLabel` it is just one version, read.
+ * changed moves. A side where the step does not exist says so, on a gray ground and in words. With no `rightLabel` it is just one version, read.
  */
 const props = defineProps<{ rows: readonly CompareRow[]; lookup: Lookup; leftLabel: string; rightLabel?: string }>();
 const { t } = useI18n();
@@ -182,11 +182,11 @@ const changeText = (row: CompareRow): string => (row.kind === 'changed' ? t('con
   width: 11rem;
 }
 
-/* A side where the step does not exist: the hatch and words, never color alone (the same grammar as a refusal). */
+/* A side where the step does not exist: a plain gray ground with a dashed edge, and words. */
 .grid__absent {
   display: block;
   padding: var(--space-1) var(--space-2);
-  background: var(--hatch), var(--blocked-bg);
+  background: var(--blocked-bg);
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
@@ -198,9 +198,9 @@ const changeText = (row: CompareRow): string => (row.kind === 'changed' ? t('con
   white-space: normal;
 }
 
-/* A row that changed is marked as a whole: a patterned leading edge (never color) and heavier step names. An unchanged row says nothing, so the differences are what the eye finds. */
+/* A row that changed is marked as a whole: a solid ink leading edge (never a hue) and heavier step names. An unchanged row says nothing, so the differences are what the eye finds. */
 .grid__row--marked {
-  background: repeating-linear-gradient(135deg, var(--color-ink) 0 2px, transparent 2px 4px) no-repeat left / 6px 100%;
+  background: linear-gradient(var(--color-ink), var(--color-ink)) no-repeat left / 4px 100%;
 }
 
 .grid__row--marked .cfg-strong {

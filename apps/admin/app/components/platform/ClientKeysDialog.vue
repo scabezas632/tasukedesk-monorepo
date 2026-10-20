@@ -302,8 +302,8 @@ async function remove(kid: string): Promise<void> {
   margin: 0;
   padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
 }
 </style>

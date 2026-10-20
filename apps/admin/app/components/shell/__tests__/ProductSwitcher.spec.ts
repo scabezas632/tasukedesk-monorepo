@@ -13,10 +13,13 @@ const products = [
 const make = (current = 'p1') => mount(ProductSwitcher, { props: { products, current }, attachTo: document.body });
 
 describe('the product switcher', () => {
-  it('shows the product in use and keeps the list closed', () => {
+  it('shows the prefix of the product in use, with its full name as the accessible name and the tooltip, and keeps the list closed', () => {
     const wrapper = make();
     const trigger = wrapper.get('[data-part="trigger"]');
-    expect(trigger.text()).toContain('iBuilder');
+    const name = wrapper.get('[data-part="switcher-name"]');
+    expect(name.text()).toBe('IBU');
+    expect(name.attributes('title')).toBe('iBuilder');
+    expect(trigger.attributes('aria-label')).toBe(es.shell.switcher.label.replace('{product}', 'iBuilder'));
     expect(trigger.attributes('aria-expanded')).toBe('false');
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
     wrapper.unmount();
@@ -60,10 +63,13 @@ describe('the product switcher', () => {
     wrapper.unmount();
   });
 
-  it('is only a label when there is one product: nothing to switch to', () => {
+  it('is only a label when there is one product: nothing to switch to, its prefix shown and its full name said', () => {
     const wrapper = mount(ProductSwitcher, { props: { products: [products[0]!], current: 'p1' } });
     expect(wrapper.find('button').exists()).toBe(false);
-    expect(wrapper.text()).toContain('iBuilder');
+    const name = wrapper.get('[data-part="switcher-name"]');
+    expect(name.text()).toBe('IBU');
+    expect(name.attributes('title')).toBe('iBuilder');
+    expect(wrapper.get('.sr-only').text()).toBe('iBuilder');
   });
 
   it('names the platform instead of leaving an empty block when no product is in use', () => {

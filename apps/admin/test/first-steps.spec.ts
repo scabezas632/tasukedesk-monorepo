@@ -35,6 +35,16 @@ test.describe('the first steps of a claimed installation', () => {
       await expect(jit.locator('[data-part="enable-jit"]')).toHaveCount(0);
     });
 
+    await test.step('a click anywhere on a step goes to its screen, where the card says what is left', async () => {
+      const title = await page.locator('[data-step="REVIEW_TRIAGE"] h3').boundingBox(); // the title, not the words of the link: the whole row is the link
+      expect(title).not.toBeNull();
+      await page.mouse.click(title!.x + 8, title!.y + title!.height / 2);
+      await page.waitForURL(/\/triage$/);
+      await expect(page.locator('[data-part="first-steps-card"]')).toBeVisible();
+      await page.goto('/platform/first-steps');
+      await expect(page.locator('[data-part="step"]')).toHaveCount(5);
+    });
+
     await test.step('putting them away hides the card for the organization', async () => {
       await page.getByRole('button', { name: message('firstSteps.dismiss') }).click();
       await expect(page.locator('[data-part="dismissed"]')).toHaveText(message('firstSteps.dismissed'));

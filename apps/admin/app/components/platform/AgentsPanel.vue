@@ -814,8 +814,8 @@ async function runConfirmed(): Promise<void> {
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
   font-weight: 600;
 }

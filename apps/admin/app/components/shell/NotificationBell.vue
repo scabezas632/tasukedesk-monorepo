@@ -195,8 +195,10 @@ const textOf = (item: BellItem): string => {
   position: relative;
   display: grid;
   place-items: center;
+  place-content: center; /* the rail button packs its content at the start (justify-content), which left the icon's track at the left edge of the square */
   width: var(--tap);
   height: var(--tap);
+  padding: 0; /* nor its inline padding, wider than this square leaves */
 }
 
 .bell__badge {

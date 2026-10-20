@@ -79,7 +79,7 @@ const name = (id: string | undefined): string => cellText(id, props.lookup.statu
 </template>
 
 <style scoped>
-/* A refusal that is also a decision: the hatch and words, never color alone. */
+/* A refusal that is also a decision: the yellow warning ground and words, never color alone. */
 .conflict {
   display: grid;
   gap: var(--space-4);
@@ -93,8 +93,8 @@ const name = (id: string | undefined): string => cellText(id, props.lookup.statu
   display: grid;
   gap: var(--space-1);
   padding: var(--space-3);
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
 }
 

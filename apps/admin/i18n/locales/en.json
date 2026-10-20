@@ -15,6 +15,8 @@
     "invitation": {
       "title": "Link your account",
       "starting": "Taking you to your identity provider to sign in…",
+      "redirecting": "Taking you to your identity provider in a few seconds to sign in…",
+      "continue": "Continue now",
       "toLogin": "Go to sign in"
     },
     "setup": {
@@ -2134,7 +2136,7 @@
       },
       "domain-conflict": {
         "title": "Blocked and conflict",
-        "text": "A refusal is drawn with a hatch and words, never with color alone: the blocked move and the conflict of two people editing at once."
+        "text": "A blocked move is gray with a dashed edge and words, a conflict yellow with words, never color alone: the blocked move and the conflict of two people editing at once."
       },
       "domain-seal": {
         "title": "Status seal",
@@ -2518,7 +2520,7 @@
     },
     "card": {
       "title": "First steps of the installation",
-      "text": "{count} steps are left for the help desk to start working.",
+      "text": "{count} step is left for the help desk to start working. | {count} steps are left for the help desk to start working.",
       "open": "See the steps"
     },
     "toast": {
