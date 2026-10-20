@@ -2,7 +2,9 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
+import { defineComponent, h, nextTick } from 'vue';
 import ConfigPage from '../ConfigPage.vue';
+import ConfigPageAction from '../ConfigPageAction.vue';
 
 const make = (props: Record<string, unknown> = {}) =>
   mount(ConfigPage, {
@@ -78,5 +80,37 @@ describe('the frame of a configuration screen', () => {
     const wrapper = make({ state: 'noProduct', productName: '' });
     expect(wrapper.text()).toContain(es.config.noProduct.title);
     expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+  });
+
+  it('says what the screen is for in every state, not only when it is ready', () => {
+    for (const state of ['ready', 'loading', 'error', 'forbidden', 'noProduct'] as const) {
+      expect(make({ state }).get('[data-part="description"]').text()).toBe('Quién atiende');
+    }
+  });
+
+  it('says where the screen is above the title: its group of the rail and the product', () => {
+    const wrapper = make({ group: 'people' });
+    const context = wrapper.get('[data-part="context"]');
+    expect(context.text().replace(/\s+/g, ' ')).toBe(`${es.shell.product.groups.people} · iBuilder`);
+    const head = wrapper.get('header.cfg__head').element;
+    expect(context.element.compareDocumentPosition(wrapper.get('h1').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(head.contains(context.element)).toBe(true);
+    expect(make({ productName: '', audience: 'platform', state: 'forbidden' }).get('[data-part="context"]').text()).toBe(es.shell.platform.title);
+  });
+
+  // DESIGN.md, Target layout: the screen's main action lives in the header, as its one action button; the panel that owns it puts it there.
+  it('puts the main action of the panel in its header', async () => {
+    const Panel = defineComponent({ setup: () => () => h('div', { 'data-part': 'panel' }, [h(ConfigPageAction, null, { default: () => h('button', { 'data-part': 'main' }, 'Añadir') })]) });
+    const wrapper = mount(ConfigPage, { props: { title: 'Equipos', productName: 'iBuilder', state: 'ready' }, slots: { default: () => h(Panel) }, attachTo: document.body });
+    await nextTick();
+    const actions = wrapper.get('header.cfg__head [data-part="actions"]');
+    expect(actions.find('[data-part="main"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="panel"]').find('[data-part="main"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('leaves the action where the panel put it when there is no frame to hold it', () => {
+    const wrapper = mount(ConfigPageAction, { slots: { default: '<button data-part="main">Añadir</button>' } });
+    expect(wrapper.find('[data-part="main"]').exists()).toBe(true);
   });
 });

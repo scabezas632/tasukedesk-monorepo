@@ -11,6 +11,7 @@ import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts 
 import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiChip from '../ui/UiChip.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -266,12 +267,14 @@ async function runConfirmed(): Promise<void> {
         :options="filterOptions"
         @update:model-value="(value) => emit('update:filter', value)"
       />
-      <UiButton
-        data-part="register"
-        @click="openRegister"
-      >
-        {{ t('platform.agents.register') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          data-part="register"
+          @click="openRegister"
+        >
+          {{ t('platform.agents.register') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
 
     <p

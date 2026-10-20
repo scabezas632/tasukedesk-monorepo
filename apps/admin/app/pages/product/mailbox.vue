@@ -26,6 +26,7 @@ useHead({ title: () => t('mailboxes.productTitle') });
 
 <template>
   <ConfigPage
+    group="channels"
     :title="t('mailboxes.productTitle')"
     :description="t('mailboxes.productDescription')"
     :product-name="productName"

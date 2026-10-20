@@ -7,6 +7,7 @@ import { browserTimeZone, cleanPrefix, cleanProductName, productFieldOf, timeZon
 import type { CreatedProduct, NewProduct } from '../../utils/products';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -105,14 +106,14 @@ async function create(): Promise<void> {
 
 <template>
   <div class="panel">
-    <div class="panel__bar">
+    <ConfigPageAction>
       <UiButton
         data-part="new-product"
         @click="openCreate"
       >
         {{ t('platform.products.create') }}
       </UiButton>
-    </div>
+    </ConfigPageAction>
 
     <UiState
       v-if="rows.length === 0"
@@ -297,10 +298,6 @@ async function create(): Promise<void> {
   gap: var(--space-3);
 }
 
-.panel__bar {
-  display: flex;
-  justify-content: flex-end;
-}
 
 .prefix {
   font-family: var(--font-title);

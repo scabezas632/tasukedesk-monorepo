@@ -7,6 +7,7 @@ import { problemMessageKey } from '../../utils/problem';
 import { CATEGORY_ORDER, cleanName, statusActions, statusGroups } from '../../utils/product-config';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -88,14 +89,14 @@ async function archive(): Promise<void> {
 
 <template>
   <div class="panel">
-    <div class="panel__bar">
+    <ConfigPageAction>
       <UiButton
         data-part="new-status"
         @click="openAdd"
       >
         {{ t('config.statuses.add') }}
       </UiButton>
-    </div>
+    </ConfigPageAction>
 
     <p
       v-if="notice"
@@ -273,10 +274,6 @@ async function archive(): Promise<void> {
   gap: var(--space-4);
 }
 
-.panel__bar {
-  display: flex;
-  justify-content: flex-end;
-}
 
 .panel__notice {
   padding: var(--space-2) var(--space-3);

@@ -10,6 +10,7 @@ import type { KeyRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -114,12 +115,14 @@ async function revoke(): Promise<void> {
         :options="filterOptions"
         @update:model-value="(value) => emit('update:filter', value)"
       />
-      <UiButton
-        data-part="create"
-        @click="openCreate"
-      >
-        {{ t('platform.keys.create') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          data-part="create"
+          @click="openCreate"
+        >
+          {{ t('platform.keys.create') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
 
     <p

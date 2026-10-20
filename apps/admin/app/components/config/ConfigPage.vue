@@ -1,19 +1,29 @@
 <script setup lang="ts">
+import { computed, provide, useId } from 'vue';
+import type { ProductGroupId } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
+import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
 
 /**
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for), the way up when the screen is inside another (`breadcrumb`, above the title in every state) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
+ * The context line above the title says where the screen is (its group of the rail, or the organization, and the product); the description stays in every state, so a screen that failed or is
+ * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`.
  */
-withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; breadcrumb?: { label: string; to: string } }>(), {
+const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; group?: ProductGroupId; breadcrumb?: { label: string; to: string } }>(), {
   description: undefined,
   breadcrumb: undefined,
   code: undefined,
   audience: 'product',
+  group: undefined,
 });
 const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
+
+const section = computed(() => (props.group !== undefined ? t(`shell.product.groups.${props.group}`) : props.audience === 'platform' ? t('shell.platform.title') : ''));
+const actionsId = `cfg-actions-${useId()}`;
+provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
 </script>
 
 <template>
@@ -33,21 +43,33 @@ const { t } = useI18n();
     </nav>
     <header class="cfg__head">
       <div class="cfg__title">
+        <p
+          v-if="section || productName"
+          class="cfg__context"
+          data-part="context"
+        >
+          <span v-if="section">{{ section }}</span>
+          <span
+            v-if="section && productName"
+            aria-hidden="true"
+          > · </span>
+          <span v-if="productName">{{ productName }}</span>
+        </p>
         <h1>{{ title }}</h1>
         <p
-          v-if="productName"
-          class="cfg__product"
+          v-if="description"
+          class="cfg__description"
+          data-part="description"
         >
-          {{ productName }}
+          {{ description }}
         </p>
       </div>
+      <div
+        :id="actionsId"
+        class="cfg__actions"
+        data-part="actions"
+      />
     </header>
-    <p
-      v-if="description && state === 'ready'"
-      class="cfg__description"
-    >
-      {{ description }}
-    </p>
     <UiState
       v-if="state === 'loading'"
       kind="loading"
@@ -125,18 +147,37 @@ const { t } = useI18n();
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-3) var(--space-5);
 }
 
-.cfg__product {
-  margin-top: var(--space-1);
+.cfg__title {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 24rem;
+}
+
+/* Where the screen is, in plain muted words above the title (not label caps: those are for term labels). */
+.cfg__context {
   font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-ink-muted);
 }
 
 .cfg__description {
   max-width: 70ch;
   color: var(--color-ink-muted);
+}
+
+/* The screen's one main action, at the header's trailing edge; empty when the screen has none or is not ready. */
+.cfg__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cfg__actions:empty {
+  display: none;
 }
 
 @media (max-width: 47.99rem) {

@@ -9,6 +9,7 @@ useHead({ title: () => t('config.topics.title') });
 
 <template>
   <ConfigPage
+    group="tickets"
     :title="t('config.topics.title')"
     :description="t('config.topics.description')"
     :product-name="productName"

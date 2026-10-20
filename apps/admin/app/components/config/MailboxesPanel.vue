@@ -10,6 +10,7 @@ import { problemMessageKey } from '../../utils/problem';
 import ConfigDialog from './ConfigDialog.vue';
 import MailboxDialog from './MailboxDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from './ConfigPageAction.vue';
 import UiState from '../ui/UiState.vue';
 
 /**
@@ -70,13 +71,15 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
       <p class="cfg-muted panel__help">
         {{ t('mailboxes.help') }}
       </p>
-      <UiButton
-        v-if="canRegister"
-        data-part="register"
-        @click="openRegister"
-      >
-        {{ t('mailboxes.register') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          v-if="canRegister"
+          data-part="register"
+          @click="openRegister"
+        >
+          {{ t('mailboxes.register') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
     <p
       v-if="connectError"

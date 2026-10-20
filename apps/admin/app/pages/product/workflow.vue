@@ -18,6 +18,7 @@ const teams = computed(() => directory.value.teams);
 
 <template>
   <ConfigPage
+    group="tickets"
     :title="t('config.workflow.title')"
     :description="t('config.workflow.description')"
     :product-name="productName"

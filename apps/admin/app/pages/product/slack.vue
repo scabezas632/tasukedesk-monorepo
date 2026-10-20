@@ -56,6 +56,7 @@ const reload = (): Promise<unknown> => Promise.all([retry(), channels.refresh(),
 
 <template>
   <ConfigPage
+    group="channels"
     :title="t('slack.channels.productTitle')"
     :description="t('slack.channels.productDescription')"
     :product-name="productName"

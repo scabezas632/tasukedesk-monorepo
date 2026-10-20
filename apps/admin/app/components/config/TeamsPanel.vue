@@ -8,6 +8,7 @@ import { UNKNOWN } from '../../utils/directory';
 import { cleanName, levelValue, memberCandidates, memberViews, teamRows } from '../../utils/product-config';
 import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
@@ -120,14 +121,14 @@ async function addMember(): Promise<void> {
 
 <template>
   <div class="panel">
-    <div class="panel__bar">
+    <ConfigPageAction>
       <UiButton
         data-part="new-team"
         @click="openCreate"
       >
         {{ t('config.teams.add') }}
       </UiButton>
-    </div>
+    </ConfigPageAction>
 
     <p
       v-if="notice"
@@ -347,10 +348,6 @@ async function addMember(): Promise<void> {
   gap: var(--space-3);
 }
 
-.panel__bar {
-  display: flex;
-  justify-content: flex-end;
-}
 
 .panel__notice {
   padding: var(--space-2) var(--space-3);

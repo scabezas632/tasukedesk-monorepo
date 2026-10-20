@@ -6,6 +6,7 @@ import type { SubmitAction } from '../../composables/useDialogAction';
 import { cleanCompanyName, searchCompanies } from '../../utils/companies';
 import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -50,13 +51,15 @@ async function create(): Promise<void> {
         type="search"
         :label="t('config.companies.search')"
       />
-      <UiButton
-        v-if="canManage"
-        data-part="new-company"
-        @click="openCreate"
-      >
-        {{ t('config.companies.add') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          v-if="canManage"
+          data-part="new-company"
+          @click="openCreate"
+        >
+          {{ t('config.companies.add') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
     <p
       v-if="!canManage"

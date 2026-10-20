@@ -7,6 +7,7 @@ import { providerRows } from '../../utils/identity-providers';
 import type { ProviderRow } from '../../utils/identity-providers';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiState from '../ui/UiState.vue';
 import ClientKeysDialog from './ClientKeysDialog.vue';
 import IdentityProviderDialog from './IdentityProviderDialog.vue';
@@ -69,12 +70,14 @@ const keysProvider = computed(() => props.providers.find((provider) => provider.
       <p class="cfg-muted panel__help">
         {{ t('platform.providers.help') }}
       </p>
-      <UiButton
-        data-part="create"
-        @click="openCreate"
-      >
-        {{ t('platform.providers.create') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          data-part="create"
+          @click="openCreate"
+        >
+          {{ t('platform.providers.create') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
 
     <UiState

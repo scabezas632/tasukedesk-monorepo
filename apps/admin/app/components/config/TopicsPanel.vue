@@ -7,6 +7,7 @@ import { cleanName } from '../../utils/product-config';
 import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, moveTargets, topicPath, topicRows } from '../../utils/topic-tree';
 import type { TopicRow } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
+import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
@@ -126,12 +127,14 @@ async function restore(): Promise<void> {
       >
         {{ t('config.topics.recommendation') }}
       </p>
-      <UiButton
-        data-part="new-topic"
-        @click="openAdd()"
-      >
-        {{ t('config.topics.add') }}
-      </UiButton>
+      <ConfigPageAction>
+        <UiButton
+          data-part="new-topic"
+          @click="openAdd()"
+        >
+          {{ t('config.topics.add') }}
+        </UiButton>
+      </ConfigPageAction>
     </div>
 
     <UiState
