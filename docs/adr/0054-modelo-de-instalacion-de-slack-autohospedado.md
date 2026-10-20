@@ -135,6 +135,9 @@ shortcut «Enviar al cliente» sobre un mensaje y `/tasuke`, que sigue en estado
   un `429` se reintenta en el instante que indica `Retry-After`.
 - Los mensajes de Slack llevan el mínimo de datos personales (regla de oro 7): nombre del contacto, empresa y enlace al
   panel, nunca su correo ni su teléfono.
+  [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) agrega una configuración de la organización, apagada
+  por defecto, que lleva a los canales internos el texto de los pasos de la derivación; el correo exacto del contacto
+  se reemplaza en todo texto escrito por personas.
 - Un canal compartido con otra organización (Slack Connect, `is_ext_shared`) se trata como `external` y nunca recibe
   contenido interno (regla de oro 2).
 

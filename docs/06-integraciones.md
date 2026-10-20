@@ -72,7 +72,13 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   el lease.
 - **Derivaciones.** Al abrirse o redirigirse una derivación se abre el hilo del ticket en el canal del equipo destino, y
   cada paso (derivada, tomada, información pedida y respondida, redirigida, resuelta, devuelta) se cuenta en el hilo
-  del ticket, como hecho y sin textos (motivo, resumen, pregunta ni respuesta); nunca en un canal `external`. Cada nota
+  del ticket; nunca en un canal `external`. Con la configuración de la organización «Mostrar el contenido de los
+  mensajes en las integraciones» apagada (lo predeterminado), cada paso es solo el hecho, sin textos. Encendida
+  ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md)), el paso lleva su texto en los canales
+  internos: el motivo y el resumen al abrirse, y el texto de cierre al resolverse o devolverse; escapado, citado y
+  recortado con «(continúa en Tasuke Desk)» y el enlace al ticket. La configuración se lee al armar cada publicación y
+  no edita lo ya publicado. En todo texto que llega a Slack se reemplaza el correo exacto del contacto del ticket por
+  «[correo del cliente]», se encienda o no. Cada nota
   de la derivación (ADR-0056 §3) se publica con su autor y su texto en el hilo del ticket del canal del producto y en el
   del canal del equipo destino actual; nunca en un canal `external`, y no se repite en el canal desde el que se escribió.
 - **Usuarios.** `SlackUserDirectory` mapea un usuario de Slack a un agente activo por el correo de `users.info`, con

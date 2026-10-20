@@ -90,7 +90,15 @@ Slack is an OPTIONAL inbound adapter and outbound notifier (ADR-0037): the panel
   `⏳ Sending to <contact name> (<company>) in 30 s · [Undo] [Send now]`; on delivery
   `chat.update` it to `📤 Sent`. Undo reopens the modal with the text prefilled.
   Show "Customer just replied" if a customer message arrives during the window.
-- **Never show customer email or phone** in Slack. Use name, company and a panel link.
+- **Never show customer email or phone** in what Tasuke Desk composes for Slack. Use name, company and a panel link. Text people
+  wrote is a different matter (ADR-0070): `StoreTicketDigests` replaces the EXACT e-mail of the ticket's contact (as the ticket kept
+  it and as the contact has it now) by a mark in every such text before it reaches the Slack context, whatever the configuration;
+  never a generic pattern.
+- **Message content in integrations** (ADR-0070): one setting per organization (`integration_settings`, installation context, off
+  without a document), read through the `IntegrationContent` port when each post is composed, never when its event happened, and
+  never editing what was already posted. On, escalation steps in internal threads carry their text (escaped, quoted, cut between
+  characters with the mark and the ticket link; a step with buttons fits one section block). Off, everything is a fact as before.
+  An `external` channel gets nothing of an escalation either way, and attachments are never uploaded.
 - Other actions: take, change status/priority, escalate (modal: team, reason, summary),
   redirect/return escalation, request information, close.
 - **App Home**: personal queue (my open tickets, pending communication, SLA at risk).
