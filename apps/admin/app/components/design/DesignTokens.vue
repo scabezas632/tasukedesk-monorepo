@@ -21,7 +21,7 @@ const byScale = Object.fromEntries([...SCALES, 'other' as const].map((scale) => 
 
 const isColor = (value: string): boolean => /^(#|rgb|hsl|oklch|color\()/.test(value);
 const kind = (name: string): string => {
-  if (name === '--shadow-pop') return 'shadow';
+  if (name.startsWith('--shadow-')) return 'shadow';
   if (name === '--focus-ring' || name === '--focus-offset') return 'focus';
   if (name.startsWith('--radius-')) return 'radius';
   if (name.startsWith('--font-')) return 'font';

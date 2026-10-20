@@ -1,5 +1,6 @@
 /*
- * Design tokens of the admin panel. The world: a working planner. An indigo rail, white work surfaces with 1 px edges on a calm neutral canvas, slate ink.
+ * Design tokens of the admin panel. The world: a working planner in layers (DESIGN.md, 2026-10-20). An indigo rail behind, a canvas tinted towards indigo tucked under it, white work
+ * surfaces floating on soft indigo-tinted shadows, the open ticket as the highest layer, slate ink.
  * Priority is a strip of flat washi tape and status is a round hanko seal: both families are reserved for what they mean and are never a button or an ornament.
  * Action color is indigo. Vermilion (the hanko red) is used for the solved seal and for nothing else.
  */
@@ -14,15 +15,18 @@
   --color-rail-edge: rgb(255 255 255 / 0.35); /* the edge of a control on the rail */
   --color-rail-edge-current: #ff7d61; /* the coral inset edge of the page you are on */
   --color-focus-on-rail: #ffffff; /* the focus ring where the ground is navy: the action navy would vanish */
-  --color-ground: #f3f4f7; /* the canvas: the plain page under the work surfaces, a step darker than them so a section, a table or a card reads as its own block */
+  /* The layers, from back to front: the rail, the canvas (ground), the raised surfaces (lists, cards, messages: --shadow-raised), the open ticket pane (--shadow-pane), and what pops above
+     the page (dialogs, menus, toasts: --shadow-pop). Every surface is white; the layer is told by its shadow, never by a new color. */
+  --color-ground: #eceff6; /* the canvas: a plain page tinted towards indigo, a step darker than the surfaces so each one reads as its own block. Never a pattern */
   --color-surface: #ffffff;
-  --color-surface-sunken: #f4f5f9;
-  --color-selected: #e8eefb; /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
+  --color-surface-sunken: #f4f6fa;
+  --color-selected: #e4eaf9; /* the solved seal's word is 4.52:1 on it, the tightest pair of the panel (tests: layers.spec.ts) */ /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
-  --color-line: #e5e7eb; /* the brand gray: a rule between rows and cards */
-  --color-line-strong: #76839a; /* 3.9:1 on white: the edge of a control */
+  --color-line: #e2e6ee; /* a rule between rows and inside a card */
+  --color-line-tint: rgb(23 37 84 / 0.06); /* the faint indigo edge of a raised surface or the pane: the shadow does the separating, the edge only keeps it crisp */
+  --color-line-strong: #76839a; /* 3.9:1 on white, 3.3:1 on the canvas: the edge of a control */
   --color-ink: #111827;
-  --color-ink-muted: #4b5563; /* 7.6:1 on white, 6.7:1 on the ground */
+  --color-ink-muted: #4b5563; /* 7.6:1 on white, 6.6:1 on the canvas, 6.3:1 on the selected row */
 
   /* Brand colors that are not text: decorative accents only (the rail edge, the mascot moments) */
   --brand-coral: #ff7d61;
@@ -75,6 +79,21 @@
   --color-success-line: #1f7a3a;
   --blocked-bg: #f3f4f6;
 
+  /* State tags of a configuration summary card: the word plus a mark (a dot or a check), never color alone. On is green; off and configured stay neutral, configured carries a green check.
+     The word is 4.5:1 or more on its fill and the mark 3:1 or more (tests: layers.spec.ts). */
+  --color-state-on-bg: var(--color-success-bg);
+  --color-state-on-ink: #17602d; /* 6.8:1 on the green fill */
+  --color-state-on-line: var(--color-success-line);
+  --color-state-on-mark: var(--color-success-line); /* the filled dot */
+  --color-state-off-bg: var(--color-surface);
+  --color-state-off-ink: var(--color-ink-muted);
+  --color-state-off-line: var(--color-line);
+  --color-state-off-mark: var(--color-ink-muted); /* the hollow dot */
+  --color-state-configured-bg: var(--color-surface);
+  --color-state-configured-ink: var(--color-ink);
+  --color-state-configured-line: var(--color-line);
+  --color-state-configured-mark: var(--color-success-line); /* the check */
+
   /* Type */
   --font-ui: 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-title: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif; /* titles, ticket numbers, tape codes */
@@ -100,8 +119,13 @@
   /* Shape and depth */
   --control-height: 2.25rem; /* every select and compact control of the panel */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --shadow-pop: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12);
+  --radius-md: 12px; /* buttons, inputs, rail items, messages, dialogs */
+  --radius-card: 14px; /* a raised surface: the inbox sheet, a configuration card, the ticket pane */
+  --radius-work: 20px; /* the top-leading corner of the work area, where it tucks under the rail */
+  /* Three levels of elevation, tinted with the rail's indigo (never black). Rows never carry one: a selected row is a wash. */
+  --shadow-raised: 0 1px 2px rgb(23 37 84 / 0.06), 0 6px 16px -6px rgb(23 37 84 / 0.12); /* lists, cards, messages on the canvas */
+  --shadow-pane: 0 2px 4px rgb(23 37 84 / 0.06), 0 22px 44px -14px rgb(23 37 84 / 0.26); /* the open ticket pane, the highest layer of the page */
+  --shadow-pop: 0 12px 28px rgb(23 37 84 / 0.22), 0 2px 6px rgb(23 37 84 / 0.12); /* above the page: dialogs, menus, the product switcher, toasts, the login card */
   --focus-ring: 3px solid var(--color-focus);
   --focus-offset: 2px;
 
