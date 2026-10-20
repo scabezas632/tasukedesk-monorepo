@@ -294,6 +294,16 @@ PENDING ──take──▶ IN_PROGRESS ──resolve(note)──▶ RESOLVED
 
 Redirect and return are also allowed from `IN_PROGRESS`.
 
+ADR-0071: who holds the current leg can be **assigned** (`AssignEscalation`, also a reassignment) and **released**
+(`ReleaseEscalation`), always on the same leg. Assign from `PENDING` → `IN_PROGRESS` (meets the time to take; assigning it
+to oneself is taking it, event `escalation-taken`); from `IN_PROGRESS`/`AWAITING_INFORMATION` it changes the holder only
+(event `escalation-assigned` with `agentId` and `previousAgentId`; `takenAt` and the clocks unchanged). Release: held
+`IN_PROGRESS` → `PENDING`, held `AWAITING_INFORMATION` stays without holder (the answer then gives `PENDING`); event
+`escalation-released` with `releasedBy` (`null` for the system's release of ADR-0065). Who: any active member of the
+target team or a `SUPERVISOR`+ of the product (`EscalationPolicy.canAssign`/`canRelease`), never the help desk for being
+it. The assignee is always an active member of the current team with a role in the product (`ASSIGNEE_NOT_IN_TEAM`).
+Slack only takes («Tomar»); assigning and releasing are the panel's.
+
 - Redirect is a change **within the same escalation**; history is preserved.
 - After the max redirects (2 per escalation in the pilot, ADR-0055 §3), a further redirect is
   refused and the escalation can only be resolved or returned. There is no "escalate to a
@@ -391,6 +401,8 @@ product that knows the contact (a token of the product identified them, or they 
 | Derivación | `Escalation` |
 | Derivar | `EscalateTicket` |
 | Redirigir derivación | `RedirectEscalation` |
+| Asignar derivación (y reasignar) | `AssignEscalation` |
+| Soltar derivación | `ReleaseEscalation` |
 | Devolver a mesa de ayuda | `ReturnEscalation` |
 | Solicitar información | `RequestInformation` |
 | Respuesta rápida | `CannedResponse` |

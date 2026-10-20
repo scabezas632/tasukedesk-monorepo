@@ -178,6 +178,10 @@ the tests and `docs/` in the same PR.
 - [x] Each linked ticket follows the escalation window rules (opens or joins a window, one ADR-0053 notice per window)
       and golden rule 6 (no `SOLVED` while the escalation is open).
 - [x] The level SLA follows the linked ticket with the strictest resolution target for the current level.
+- [x] Only an active member of the team of the current leg, with a role in the product, holds an escalation; assigning
+      and releasing are for that team and the product's SUPERVISORs and above, never the help desk for being it (ADR-0071).
+- [x] Assigning and releasing stay on the same leg: no redirect, the ticket does not move, the time to take stays met.
+- [x] Nobody is notified of their own assignment or release; the system's release notifies nobody (ADR-0065 §2).
 
 ## Intake and integrations
 - [ ] Every inbound event maps to an identified actor or is rejected.

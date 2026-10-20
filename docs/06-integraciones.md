@@ -71,8 +71,12 @@ notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App 
   actualización va al hilo registrado. La conexión de Socket Mode tiene un tiempo máximo de apertura (30 s), menor que
   el lease.
 - **Derivaciones.** Al abrirse o redirigirse una derivación se abre el hilo del ticket en el canal del equipo destino, y
-  cada paso (derivada, tomada, información pedida y respondida, redirigida, resuelta, devuelta) se cuenta en el hilo
-  del ticket; nunca en un canal `external`. Con la configuración de la organización «Mostrar el contenido de los
+  cada paso (derivada, tomada, asignada, información pedida y respondida, redirigida, resuelta, devuelta, liberada) se
+  cuenta en el hilo del ticket; nunca en un canal `external`. La asignación se cuenta sin nombres («La derivación se
+  asignó a un miembro del equipo especialista», ADR-0071 §5). Soltada por una persona, el paso es una advertencia («Se
+  soltó la derivación y espera que alguien del equipo la tome») en el hilo del ticket y en el del canal del equipo
+  destino actual, se encienda o no la configuración de abajo (no tiene texto escrito por personas); la liberación del
+  sistema sigue solo en el hilo del ticket. Con la configuración de la organización «Mostrar el contenido de los
   mensajes en las integraciones» apagada (lo predeterminado), cada paso es solo el hecho, sin textos. Encendida
   ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md)), el paso lleva su texto en los canales
   internos: el motivo y el resumen al abrirse, la pregunta y la respuesta de cada pedido de información, el motivo de
@@ -137,10 +141,10 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
 - **Botones del hilo de la derivación** (canal del equipo): **Tomar derivación** (`TakeEscalation`), **Solicitar
   información** (modal con la pregunta; `RequestEscalationInformation`), **Devolver** (modal con el motivo;
   `ReturnEscalation`) y **Redirigir** (modal con otro equipo especialista del producto y el motivo;
-  `RedirectEscalation`). Actúan sobre la derivación abierta del ticket en el equipo de ese canal. Resolver se hace
-  desde el panel.
+  `RedirectEscalation`). Actúan sobre la derivación abierta del ticket en el equipo de ese canal. Resolver, asignar y
+  soltar se hacen desde el panel (ADR-0071 §6).
 - **Botones de la mesa de ayuda en el hilo del ticket** (canal del producto, ADR-0056 §4): cada paso de una derivación
-  que la deja abierta (derivada, tomada, información pedida y respondida, redirigida) se publica con **Nota a la
+  que la deja abierta (derivada, tomada, asignada, información pedida y respondida, redirigida, liberada) se publica con **Nota a la
   derivación** (modal con la derivación y el texto; `AddEscalationNote`) y, en una solicitud de información, con
   **Responder a la derivación** (modal con la derivación y la respuesta; `ProvideEscalationInformation`). El modal
   ofrece las derivaciones abiertas del ticket que el agente puede leer (para responder, solo las que esperan

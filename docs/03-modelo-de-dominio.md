@@ -457,6 +457,15 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
   tomar y sin redirección nueva; `AWAITING_INFORMATION` sigue esperando la respuesta, sin quien la tomó, y al responderse pasa a
   `PENDING` en lugar de `IN_PROGRESS`. El reloj de tomar queda cumplido, el ticket no se mueve y el equipo no recibe aviso. Evento
   `escalations.escalation-released`.
+- Quién la tiene se puede **asignar** y **soltar** ([ADR-0071](adr/0071-asignar-una-derivacion.md)), siempre en el mismo tramo.
+  Asignan y sueltan los miembros activos del equipo destino y los `SUPERVISOR` o más del producto, aunque no sean del
+  equipo; nunca la mesa de ayuda por serlo. Solo puede tenerla un miembro activo del equipo del tramo actual (422
+  `ASSIGNEE_NOT_IN_TEAM`). Asignar desde `PENDING` la pasa a `IN_PROGRESS` y cumple el reloj de tomar (asignársela a uno
+  mismo es tomarla); en `IN_PROGRESS` o `AWAITING_INFORMATION` cambia quien la tiene sin tocar los relojes (evento
+  `escalations.escalation-assigned`, con el nuevo y el anterior). Soltarla es la liberación de arriba hecha por una
+  persona: vuelve sin nadie a la cola del mismo equipo, el reloj de tomar sigue cumplido y el evento
+  `escalations.escalation-released` nombra a quien la soltó (`releasedBy`). Avisa al asignado, a quien la perdió y, al
+  soltarla, a los miembros del equipo; nunca a quien actuó.
 - Redirigir mantiene la misma derivación e historial y guarda un tramo nuevo con el equipo y la instantánea de su
   nivel. Si el destino es del mismo nivel, el reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen
   las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
@@ -582,6 +591,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Derivación | `Escalation` |
 | Derivar | `EscalateTicket` |
 | Tomar derivación | `TakeEscalation` |
+| Asignar derivación (también reasignar, ADR-0071) | `AssignEscalation` (evento `escalations.escalation-assigned`) |
+| Soltar derivación (una persona, ADR-0071) | `ReleaseEscalation` (evento `escalations.escalation-released` con `releasedBy`) |
 | Liberar derivación (al desactivar a quien la tomó, ADR-0065) | `Escalation.release` (evento `EscalationReleased`) |
 | Redirigir derivación | `RedirectEscalation` |
 | Devolver a mesa de ayuda | `ReturnEscalation` |
