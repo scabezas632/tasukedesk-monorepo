@@ -72,8 +72,12 @@ stop and ask.
 5. Custom statuses always belong to a fixed `StatusCategory`; SLA, analytics and
    automations work on categories, not status names.
 6. A ticket cannot move to a `SOLVED` category status while it has open escalations.
-7. Integrations receive minimal personal data: no customer email or phone in Slack
-   messages, Linear issues or internal notifications.
+7. Integrations receive minimal personal data. The customer's email and phone never appear
+   in what Tasuke Desk composes for Slack messages, Linear issues or internal notifications,
+   whatever the configuration. Text written by people reaches only internal Slack channels:
+   ticket messages as today, and escalation dialogue only when the organization turns on
+   message content in integrations (ADR-0070). Attachments are never uploaded to an
+   integration; at most their file names, linking to the ticket in the panel.
 8. The domain layer imports nothing from NestJS, Mongoose, RabbitMQ or Slack SDKs.
 9. Guards only authenticate and produce an `ActorRef`; authorization lives in use-case
    policies. Roles and team memberships always come from Tasuke Desk, never from claims
