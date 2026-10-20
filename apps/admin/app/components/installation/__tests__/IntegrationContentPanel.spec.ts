@@ -16,6 +16,8 @@ describe('the message content in integrations', () => {
     const box = wrapper.get('[data-part="integration-content"] input[type="checkbox"]');
     expect((box.element as HTMLInputElement).checked).toBe(false);
     expect(wrapper.text()).toContain('Mostrar el contenido de los mensajes en las integraciones');
+    expect(wrapper.text()).toContain('la pregunta y la respuesta de cada pedido de información');
+    expect(wrapper.text()).toContain('se listan por nombre');
 
     await box.setValue(true);
 

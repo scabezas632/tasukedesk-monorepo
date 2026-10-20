@@ -1095,6 +1095,36 @@ describe('the Slack channels (docs/06, ADR-0054)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // ADR-0070: the message content in integrations, read and changed through the API, which decides who may change it.
+  it('reads the message content setting and passes a change to the API as it is', async () => {
+    const off = { contentInIntegrations: false, updatedAt: null };
+    const on = { contentInIntegrations: true, updatedAt: '2026-10-20T10:00:00.000Z' };
+    api.stub('GET', '/v1/installation/integration-content', { status: 200, body: off });
+    api.stub('PUT', '/v1/installation/integration-content', { status: 200, body: on });
+
+    expect(await (await send(jar, '/api/installation/integration-content')).json()).toEqual(off);
+    const changed = await mutate(jar, 'PUT', '/api/installation/integration-content', { contentInIntegrations: true });
+
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual(on);
+    expect(callTo('PUT', '/v1/installation/integration-content')?.body).toEqual({ contentInIntegrations: true });
+  });
+
+  it('refuses a change that is not a flag, or with a field it does not know, without asking the API', async () => {
+    expect((await mutate(jar, 'PUT', '/api/installation/integration-content', { contentInIntegrations: 'yes' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', '/api/installation/integration-content', { contentInIntegrations: true, productId: PRODUCT })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the refusal of a product administrator as the API answers it', async () => {
+    api.stub('PUT', '/v1/installation/integration-content', { status: 403, code: 'INSUFFICIENT_ROLE' });
+
+    const refused = await mutate(jar, 'PUT', '/api/installation/integration-content', { contentInIntegrations: true });
+
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
+  });
+
   it('passes the two tokens of the Slack app to the API and never keeps or answers them', async () => {
     api.stub('PUT', '/v1/installation/slack', { status: 200, body: { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' } } });
 

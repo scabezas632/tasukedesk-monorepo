@@ -2594,12 +2594,12 @@
     },
     "content": {
       "title": "Message content in Slack",
-      "description": "A setting of the whole organization. When on, Slack threads in internal channels show the text of escalations: the reason and summary when one opens, and the closing text.",
+      "description": "A setting of the whole organization. When on, Slack threads in internal channels show the text of escalations: the reason and summary when one opens, the question and answer of each request for information, the reason for a redirection and the closing text. The specialist team's channel receives the opening, a redirection to it, the question and the answer.",
       "label": "Show message content in integrations",
       "facts": {
         "internal": "Internal channels only: the product, triage and team channels.",
         "external": "A channel shared with another organization never receives anything of an escalation.",
-        "attachments": "Attachments are never uploaded to Slack.",
+        "attachments": "Attachments are never uploaded to Slack: they are listed by name, linking to the ticket in the panel.",
         "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off."
       },
       "updatedAt": "Last changed: {date}",

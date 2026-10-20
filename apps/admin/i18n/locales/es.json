@@ -2594,12 +2594,12 @@
     },
     "content": {
       "title": "Contenido de los mensajes en Slack",
-      "description": "Una configuración de toda la organización. Encendida, los hilos de Slack en canales internos muestran el texto de las derivaciones: el motivo y el resumen al abrirse y el texto de cierre.",
+      "description": "Una configuración de toda la organización. Encendida, los hilos de Slack en canales internos muestran el texto de las derivaciones: el motivo y el resumen al abrirse, la pregunta y la respuesta de cada pedido de información, el motivo de una redirección y el texto de cierre. El canal del equipo especialista recibe la apertura, la redirección hacia él, la pregunta y la respuesta.",
       "label": "Mostrar el contenido de los mensajes en las integraciones",
       "facts": {
         "internal": "Solo en canales internos: el del producto, el de triage y los de los equipos.",
         "external": "Un canal compartido con otra organización nunca recibe nada de una derivación.",
-        "attachments": "Los adjuntos nunca se suben a Slack.",
+        "attachments": "Los adjuntos nunca se suben a Slack: se listan por nombre, con un enlace al ticket en el panel.",
         "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no."
       },
       "updatedAt": "Último cambio: {date}",
