@@ -22,6 +22,7 @@ import type {
   ApiKeyList,
   ApiKeysListParams,
   AssignCompanySlaPolicyRequest,
+  AssignEscalationRequest,
   AssignTicketRequest,
   Attachment,
   AttachmentsDownloadParams,
@@ -1189,6 +1190,42 @@ export const escalationsGet = async (id: string, options?: Parameters<typeof tas
 
 
 
+export const getEscalationsAssignUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/assignee`
+}
+
+export const escalationsAssign = async (id: string,
+    assignEscalationRequest: AssignEscalationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<EscalationChange>(getEscalationsAssignUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignEscalationRequest)
+  }
+);}
+
+
+
 export const getEscalationsNoteUrl = (id: string,) => {
 
 
@@ -1292,6 +1329,27 @@ return tasukeFetch<EscalationChange>(getEscalationsRedirectUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(redirectEscalationRequest)
+  }
+);}
+
+
+
+export const getEscalationsReleaseUrl = (id: string,) => {
+
+
+
+
+  return `/v1/escalations/${encodeURIComponent(String(id))}/release`
+}
+
+export const escalationsRelease = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationChange> => {
+
+  return tasukeFetch<EscalationChange>(getEscalationsReleaseUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 
