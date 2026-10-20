@@ -7,7 +7,7 @@ export type TokenScale = 'color' | 'triage' | 'type' | 'space' | 'shape' | 'layo
 export const SCALES: readonly Exclude<TokenScale, 'other'>[] = ['color', 'triage', 'type', 'space', 'shape', 'layout'];
 
 const RULES: ReadonlyArray<readonly [RegExp, Exclude<TokenScale, 'other'>]> = [
-  [/^--(color|note|hatch|blocked|brand)(-|$)/, 'color'],
+  [/^--(color|note|blocked|brand)(-|$)/, 'color'],
   [/^--(triage|tape|seal)-/, 'triage'],
   [/^--(font|text|leading)(-|$)/, 'type'],
   [/^--space-/, 'space'],

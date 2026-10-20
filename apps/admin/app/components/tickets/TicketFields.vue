@@ -276,7 +276,7 @@ function pickStatus(value: string): void {
   color: var(--color-ink-muted);
 }
 
-/* A refused move is hatched, as a blocked button was: the reason in words, beside the name of the move. */
+/* A refused move is on the red error ground: the reason in words, beside the name of the move. */
 .fields__refused {
   display: grid;
   gap: var(--space-1);
@@ -287,8 +287,8 @@ function pickStatus(value: string): void {
 
 .fields__refused li {
   padding: var(--space-1) var(--space-2);
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
 }
 

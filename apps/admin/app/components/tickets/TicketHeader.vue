@@ -321,12 +321,12 @@ defineExpose({ settle });
   border-radius: var(--radius-md);
 }
 
-/* A refusal: the hatch and words, never color alone (tokens.css). */
+/* A refusal: the red error ground and words, never color alone (tokens.css). */
 .head__error {
   margin: 0;
   padding: var(--space-1) var(--space-2);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
   font-weight: 600;

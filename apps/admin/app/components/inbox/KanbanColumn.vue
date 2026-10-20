@@ -257,8 +257,8 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
   font-weight: 600;
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
 }
 

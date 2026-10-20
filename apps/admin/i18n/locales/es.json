@@ -2136,7 +2136,7 @@
       },
       "domain-conflict": {
         "title": "Bloqueo y conflicto",
-        "text": "Una negativa se dibuja con trama y palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
+        "text": "Un movimiento bloqueado va en gris con borde punteado y palabras, un conflicto en amarillo con palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
       },
       "domain-seal": {
         "title": "Sello de estado",

@@ -213,8 +213,8 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 .my-escalations__stale {
   padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
 }
 

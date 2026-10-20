@@ -5,7 +5,7 @@ import UiTasu from './UiTasu.vue';
 import type { TasuPose } from './UiTasu.vue';
 
 /**
- * Loading, empty and error in one voice. An error is always a sentence chosen by its API code (never `title` or `detail`), with a hatch so that it is not only a color. A page-level state can
+ * Loading, empty and error in one voice. An error is always a sentence chosen by its API code (never `title` or `detail`), on the red error ground with its edge, never the color alone. A page-level state can
  * carry Tasu (`pose`) for the key moments: the art is decorative, the title and the sentence beside it are the message.
  */
 const props = defineProps<{ kind: 'loading' | 'empty' | 'error'; title?: string; description?: string; code?: string; pose?: TasuPose }>();
@@ -74,8 +74,8 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
 }
 
 .state--error {
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-md);
 }
 
@@ -92,11 +92,6 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
   flex: 0 1 auto;
   justify-items: center;
   max-inline-size: 28rem;
-}
-
-/* With Tasu beside it the error is a white card with the dashed edge: the hatch would run behind the mascot. The words and the edge still say it is not a normal state. */
-.state--error.state--pose {
-  background: var(--color-surface);
 }
 
 .state--error .state__text {

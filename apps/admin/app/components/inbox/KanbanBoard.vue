@@ -307,16 +307,16 @@ const announcement = computed(() => {
   margin-top: var(--space-1);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-md);
 }
 
 .kanban__stale {
   padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
 }
 </style>

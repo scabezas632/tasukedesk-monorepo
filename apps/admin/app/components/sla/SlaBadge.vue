@@ -73,7 +73,7 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
 }
 
 .sla--paused {
-  background: var(--hatch), var(--color-surface-sunken);
+  background: var(--color-surface-sunken);
   border-style: dashed;
 }
 

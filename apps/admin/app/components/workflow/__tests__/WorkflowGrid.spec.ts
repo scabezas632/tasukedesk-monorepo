@@ -57,7 +57,7 @@ describe('two versions on one grid', () => {
     wrapper.unmount();
   });
 
-  it('says in words, hatched, on the side where a step does not exist, and shows its conditions where it does', () => {
+  it('says in words, on a gray ground, on the side where a step does not exist, and shows its conditions where it does', () => {
     const wrapper = mountGrid();
     const added = rowOf(wrapper, 'wait>prog');
     expect(added.get('[data-part="left"]').text()).toBe(es.config.workflow.compare.absent);

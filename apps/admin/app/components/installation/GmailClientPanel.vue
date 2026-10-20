@@ -212,8 +212,8 @@ function cancel(): void {
 
 .gmail__warning {
   padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
 }
 </style>

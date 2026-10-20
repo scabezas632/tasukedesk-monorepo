@@ -354,8 +354,8 @@ async function addMember(): Promise<void> {
 
 .panel__notice {
   padding: var(--space-2) var(--space-3);
-  background: var(--blocked-bg) var(--hatch);
-  border: 1px solid var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
   font-weight: 600;
 }

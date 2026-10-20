@@ -343,7 +343,8 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 
 .sla__control[aria-invalid='true'] {
   border-width: 2px;
-  background: var(--hatch), var(--color-surface);
+  background: var(--color-error-bg);
+  border-color: var(--color-error-line);
 }
 
 .sla__error {

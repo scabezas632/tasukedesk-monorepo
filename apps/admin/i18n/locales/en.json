@@ -2136,7 +2136,7 @@
       },
       "domain-conflict": {
         "title": "Blocked and conflict",
-        "text": "A refusal is drawn with a hatch and words, never with color alone: the blocked move and the conflict of two people editing at once."
+        "text": "A blocked move is gray with a dashed edge and words, a conflict yellow with words, never color alone: the blocked move and the conflict of two people editing at once."
       },
       "domain-seal": {
         "title": "Status seal",

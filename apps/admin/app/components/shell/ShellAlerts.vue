@@ -53,8 +53,8 @@ const { t, te } = useI18n();
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  background: var(--hatch), var(--blocked-bg);
-  border: 1px dashed var(--color-line-strong);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-md);
 }
 </style>
