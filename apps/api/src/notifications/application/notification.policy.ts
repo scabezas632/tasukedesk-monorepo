@@ -13,6 +13,12 @@ export type NotificationFact =
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticket: NotifiedTicket }
   /** An escalation was opened, or redirected, to a team (`escalations.escalation-opened` / `-redirected`). The caller reads the active members of the TARGET team. */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
+  /** ADR-0071 §5: an escalation of the ticket was assigned to `assigneeId` (`escalations.escalation-assigned`); `by` is who assigned it. */
+  | { readonly kind: 'ESCALATION_ASSIGNED'; readonly ticket: NotifiedTicket; readonly assigneeId: string; readonly by: ActorSummary }
+  /** ADR-0071 §5: an escalation of the ticket was reassigned away from `previousAgentId`; `by` is who reassigned it. */
+  | { readonly kind: 'ESCALATION_UNASSIGNED'; readonly ticket: NotifiedTicket; readonly previousAgentId: string; readonly by: ActorSummary }
+  /** ADR-0071 §9: a person released an escalation of the ticket; the caller reads the ACTIVE members of the team of its current leg. */
+  | { readonly kind: 'ESCALATION_RELEASED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
   /** A step of an escalation of the ticket the help desk must hear of (ADR-0056 §2): information requested, resolved, returned. `by` is the actor of the event. */
   | { readonly kind: EscalationStepKind; readonly ticket: NotifiedTicket; readonly by: ActorSummary }
   /**
@@ -49,6 +55,8 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - A public customer message: the agent the ticket is assigned to, if any.
  * - An escalation opened (or redirected) to a team: every active member of that team, except whoever did it.
  * - An escalation of the ticket asks for information, is resolved or is returned: the agent the ticket is assigned to, if any, unless they did it (ADR-0056 §2).
+ * - An escalation assigned to an agent: that agent, unless they assigned it to themselves; reassigned away from one: that one, unless they passed it on
+ *   (ADR-0071 §5). Released by a person: every active member of its team, except whoever released it (ADR-0071 §9).
  * - A customer clock of the ticket is at risk or breached: the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help
  *   desk (ADR-0058 §5, ADR-0025).
  * - A level target of an escalation is at risk or breached: who took its current leg or, while nobody did, the SUPERVISORs and above of its team (ADR-0058 §6).
@@ -65,7 +73,12 @@ export class NotificationPolicy {
       case 'CUSTOMER_MESSAGE':
         return fact.ticket.assigneeId === null ? [] : [fact.ticket.assigneeId];
       case 'ESCALATION_OPENED':
+      case 'ESCALATION_RELEASED':
         return [...new Set(fact.activeTeamMemberIds)].filter((id) => !isActor(fact.by, id));
+      case 'ESCALATION_ASSIGNED':
+        return isActor(fact.by, fact.assigneeId) ? [] : [fact.assigneeId];
+      case 'ESCALATION_UNASSIGNED':
+        return isActor(fact.by, fact.previousAgentId) ? [] : [fact.previousAgentId];
       case 'ESCALATION_INFORMATION_REQUESTED':
       case 'ESCALATION_RESOLVED':
       case 'ESCALATION_RETURNED': {

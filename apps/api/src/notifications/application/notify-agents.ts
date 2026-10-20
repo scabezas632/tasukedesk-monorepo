@@ -20,6 +20,11 @@ export type NotificationTrigger =
    * team (it reads them; this context does not know teams) and the actor of the event.
    */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
+  /** ADR-0071 §5: an escalation of the ticket was assigned to `assigneeId`, or reassigned away from `previousAgentId`, by `by`. */
+  | { readonly kind: 'ESCALATION_ASSIGNED'; readonly ticketId: string; readonly assigneeId: string; readonly by: ActorSummary }
+  | { readonly kind: 'ESCALATION_UNASSIGNED'; readonly ticketId: string; readonly previousAgentId: string; readonly by: ActorSummary }
+  /** ADR-0071 §9: a person released an escalation of the ticket: the handler reads the ACTIVE members of the team of its current leg. */
+  | { readonly kind: 'ESCALATION_RELEASED'; readonly ticketId: string; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
   /** A step of an escalation of the ticket that its assignee hears of (ADR-0056 §2); the ticket says who that is. */
   | { readonly kind: EscalationStepKind; readonly ticketId: string; readonly by: ActorSummary }
   /** A customer clock of the ticket is at risk or breached (ADR-0058 §5). */
@@ -59,7 +64,12 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
     case 'CUSTOMER_MESSAGE':
       return { kind: 'CUSTOMER_MESSAGE', ticket };
     case 'ESCALATION_OPENED':
-      return { kind: 'ESCALATION_OPENED', ticket, activeTeamMemberIds: trigger.activeTeamMemberIds, by: trigger.by };
+    case 'ESCALATION_RELEASED':
+      return { kind: trigger.kind, ticket, activeTeamMemberIds: trigger.activeTeamMemberIds, by: trigger.by };
+    case 'ESCALATION_ASSIGNED':
+      return { kind: 'ESCALATION_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by };
+    case 'ESCALATION_UNASSIGNED':
+      return { kind: 'ESCALATION_UNASSIGNED', ticket, previousAgentId: trigger.previousAgentId, by: trigger.by };
     case 'ESCALATION_INFORMATION_REQUESTED':
     case 'ESCALATION_RESOLVED':
     case 'ESCALATION_RETURNED':

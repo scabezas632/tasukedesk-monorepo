@@ -9,6 +9,8 @@ import type { EscalationTeamDirectory } from '../../application/ports/escalation
 
 const OPENED = 'escalations.escalation-opened';
 const REDIRECTED = 'escalations.escalation-redirected';
+const ASSIGNED = 'escalations.escalation-assigned';
+const RELEASED = 'escalations.escalation-released';
 const REASON = 'escalation-notifications';
 
 /** ADR-0056 §2: the steps the agent the ticket is assigned to hears of, each as its kind of notice. */
@@ -24,13 +26,15 @@ const isAssigneeStep = (type: string): type is AssigneeStep => Object.hasOwn(ASS
  * SP-17: the personal notices of an escalation. One that reaches a team, opened to it or redirected to it, is told to the ACTIVE members of that team (agents
  * leave every team when they are deactivated or lose their role, so the members are the active ones). ADR-0056 §2: one that asks the help desk for information,
  * is resolved or is returned is told to the agent each linked ticket is assigned to (the ticket says who, when the event is handled; none when it has nobody).
+ * ADR-0071: an assignment is told to the new taker and, on a reassignment, to the one it was taken from; a release by a person to the active members of the
+ * team of its current leg (the system's release tells nobody, ADR-0065 §2).
  * The actor of the event is never told of their own act (`NotificationPolicy`). One notice per recipient, event and ticket: the inbox of this consumer and the
  * store's key both hold it.
  */
 export class EscalationNotificationsHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'escalations-agent-notifications';
-  readonly eventTypes = [OPENED, REDIRECTED, ...(Object.keys(ASSIGNEE_STEPS) as AssigneeStep[])];
+  readonly eventTypes = [OPENED, REDIRECTED, ...(Object.keys(ASSIGNEE_STEPS) as AssigneeStep[]), ASSIGNED, RELEASED];
 
   constructor(
     private readonly notify: NotifyAgents,
@@ -38,7 +42,13 @@ export class EscalationNotificationsHandler implements EventHandler {
   ) {}
 
   async handle(event: EventEnvelope): Promise<void> {
-    const triggers = isAssigneeStep(event.type) ? this.assigneeTriggers(event, event.type) : await this.teamTriggers(event);
+    const triggers = isAssigneeStep(event.type)
+      ? this.assigneeTriggers(event, event.type)
+      : event.type === ASSIGNED
+        ? this.assignmentTriggers(event)
+        : event.type === RELEASED
+          ? await this.releaseTriggers(event)
+          : await this.teamTriggers(event);
     for (const { ticketId, trigger, many } of triggers) {
       const result = await this.notify.execute({
         actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON },
@@ -54,6 +64,24 @@ export class EscalationNotificationsHandler implements EventHandler {
     const team = await this.teams.find(teamId);
     if (team.isNone()) return []; // a team is never deleted: nothing to tell
     return ticketIds.map((ticketId) => ({ ticketId, many: ticketIds.length > 1, trigger: { kind: 'ESCALATION_OPENED', ticketId, activeTeamMemberIds: team.unwrap().memberIds, by: event.actor } }));
+  }
+
+  /** ADR-0071 §5: the new taker, and the one it was taken from (none from `PENDING` or once released); the policy leaves out whoever did it. */
+  private assignmentTriggers(event: EventEnvelope): Array<{ ticketId: string; trigger: NotificationTrigger; many: boolean }> {
+    const { ticketIds, agentId, previousAgentId } = parse(event, escalationsEventSchemas[ASSIGNED]);
+    return ticketIds.flatMap((ticketId) => [
+      { ticketId, many: ticketIds.length > 1, trigger: { kind: 'ESCALATION_ASSIGNED' as const, ticketId, assigneeId: agentId, by: event.actor } },
+      ...(previousAgentId === null ? [] : [{ ticketId, many: ticketIds.length > 1, trigger: { kind: 'ESCALATION_UNASSIGNED' as const, ticketId, previousAgentId, by: event.actor } }]),
+    ]);
+  }
+
+  /** ADR-0071 §9: a release by a person reaches the active members of the team; the system's (no `releasedBy`) reaches nobody (ADR-0065 §2). */
+  private async releaseTriggers(event: EventEnvelope): Promise<Array<{ ticketId: string; trigger: NotificationTrigger; many: boolean }>> {
+    const { ticketIds, teamId, releasedBy } = parse(event, escalationsEventSchemas[RELEASED]);
+    if (releasedBy === undefined || releasedBy === null) return [];
+    const team = await this.teams.find(teamId);
+    if (team.isNone()) return [];
+    return ticketIds.map((ticketId) => ({ ticketId, many: ticketIds.length > 1, trigger: { kind: 'ESCALATION_RELEASED', ticketId, activeTeamMemberIds: team.unwrap().memberIds, by: event.actor } }));
   }
 
   private assigneeTriggers(event: EventEnvelope, type: AssigneeStep): Array<{ ticketId: string; trigger: NotificationTrigger; many: boolean }> {

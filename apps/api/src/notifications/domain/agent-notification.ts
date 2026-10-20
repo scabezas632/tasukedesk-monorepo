@@ -1,7 +1,7 @@
 /**
  * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. The escalations context feeds the escalation
- * kinds: `ESCALATION_OPENED` to the team it reaches, three steps to the agent the ticket is assigned to (ADR-0056 §2), and the two level SLA notices
- * (ADR-0058 §6) to who took the escalation or the supervisors of its team.
+ * kinds: `ESCALATION_OPENED` to the team it reaches, three steps to the agent the ticket is assigned to (ADR-0056 §2), the two level SLA notices
+ * (ADR-0058 §6) to who took the escalation or the supervisors of its team, and its assignments and releases by a person (ADR-0071 §5, §9).
  */
 export const NotificationKind = {
   TICKET_ASSIGNED: 'TICKET_ASSIGNED',
@@ -10,6 +10,12 @@ export const NotificationKind = {
   ESCALATION_INFORMATION_REQUESTED: 'ESCALATION_INFORMATION_REQUESTED',
   ESCALATION_RESOLVED: 'ESCALATION_RESOLVED',
   ESCALATION_RETURNED: 'ESCALATION_RETURNED',
+  /** ADR-0071 §5: an escalation was assigned to the agent by somebody else. */
+  ESCALATION_ASSIGNED: 'ESCALATION_ASSIGNED',
+  /** ADR-0071 §5: somebody else reassigned an escalation the agent held («Ya no tienes esta derivación»). */
+  ESCALATION_UNASSIGNED: 'ESCALATION_UNASSIGNED',
+  /** ADR-0071 §9: a person released an escalation of the agent's team: it waits for somebody to take it. */
+  ESCALATION_RELEASED: 'ESCALATION_RELEASED',
   /** ADR-0058 §5: a customer clock of the ticket entered its last quarter, or reached its target. `slaClock` says which. */
   SLA_AT_RISK: 'SLA_AT_RISK',
   SLA_BREACHED: 'SLA_BREACHED',

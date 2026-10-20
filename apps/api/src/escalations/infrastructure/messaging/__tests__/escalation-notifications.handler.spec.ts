@@ -21,6 +21,13 @@ const GRACE = '00000000-0000-7000-8000-00000000a002';
 const LINUS = '00000000-0000-7000-8000-00000000a003';
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 
+const teamsOf = (): FakeEscalationTeamDirectory => {
+  const teams = new FakeEscalationTeamDirectory();
+  teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [GRACE, LINUS] });
+  teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [LINUS] });
+  return teams;
+};
+
 const envelope = (type: string, payload: Record<string, unknown>, actorId = ADA): EventEnvelope => ({
   id: '00000000-0000-7000-8000-0000000000f1',
   type,
@@ -46,13 +53,10 @@ describe('EscalationNotificationsHandler (SP-17, ADR-0056 §2: the team an escal
     store = new InMemoryAgentNotifications();
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null });
-    const teams = new FakeEscalationTeamDirectory();
-    teams.put({ id: TECH, productId: PRODUCT, level: 2, memberIds: [GRACE, LINUS] });
-    teams.put({ id: DEV, productId: PRODUCT, level: 3, memberIds: [LINUS] });
-    handler = new EscalationNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }), teams);
+    handler = new EscalationNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }), teamsOf());
   });
 
-  it('has a stable inbox name and listens to openings, redirects, information requests, resolutions and returns', () => {
+  it('has a stable inbox name and listens to openings, redirects, information requests, resolutions, returns, assignments and releases', () => {
     expect(handler.consumer).toBe('escalations-agent-notifications');
     expect(handler.eventTypes).toEqual([
       'escalations.escalation-opened',
@@ -60,7 +64,54 @@ describe('EscalationNotificationsHandler (SP-17, ADR-0056 §2: the team an escal
       'escalations.information-requested',
       'escalations.escalation-resolved',
       'escalations.escalation-returned',
+      'escalations.escalation-assigned',
+      'escalations.escalation-released',
     ]);
+  });
+
+  // ADR-0071 §5: the assignee hears of it, and so does the one it was taken from, unless it was their own act.
+  describe('an assignment (ADR-0071 §5)', () => {
+    const assigned = (agentId: string, previousAgentId: string | null) => ({ escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH, level: 2, agentId, previousAgentId });
+    const told = () => store.all().map((n) => [n.recipientId, n.kind, n.ticketId, n.ticketNumber]).sort();
+
+    it('tells the assignee, when somebody else assigned it, with the ticket and nothing else', async () => {
+      await handler.handle(envelope('escalations.escalation-assigned', assigned(GRACE, null), ADA));
+      expect(told()).toEqual([[GRACE, 'ESCALATION_ASSIGNED', TICKET, 'IBU-7']]);
+    });
+
+    it('tells the new taker and the one it was taken from on a reassignment by another person', async () => {
+      await handler.handle(envelope('escalations.escalation-assigned', assigned(GRACE, LINUS), ADA));
+      expect(told()).toEqual([[GRACE, 'ESCALATION_ASSIGNED', TICKET, 'IBU-7'], [LINUS, 'ESCALATION_UNASSIGNED', TICKET, 'IBU-7']].sort());
+    });
+
+    it('tells nobody of their own act: the holder who passed it on, or the member who took it from somebody', async () => {
+      await handler.handle(envelope('escalations.escalation-assigned', assigned(GRACE, LINUS), LINUS));
+      expect(told()).toEqual([[GRACE, 'ESCALATION_ASSIGNED', TICKET, 'IBU-7']]);
+      store = new InMemoryAgentNotifications();
+      handler = new EscalationNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }), teamsOf());
+      await handler.handle(envelope('escalations.escalation-assigned', assigned(GRACE, LINUS), GRACE));
+      expect(told()).toEqual([[LINUS, 'ESCALATION_UNASSIGNED', TICKET, 'IBU-7']]);
+    });
+  });
+
+  // ADR-0071 §9: a person released it: the active members of the team, but who released it; the system's release tells nobody (ADR-0065 §2).
+  describe('a release (ADR-0071 §9)', () => {
+    const released = (releasedBy?: string | null) => ({ escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH, level: 2, agentId: GRACE, ...(releasedBy === undefined ? {} : { releasedBy }) });
+
+    it('tells the members of the team but the one who released it', async () => {
+      await handler.handle(envelope('escalations.escalation-released', released(GRACE), GRACE));
+      expect(store.all().map((n) => [n.recipientId, n.kind])).toEqual([[LINUS, 'ESCALATION_RELEASED']]);
+    });
+
+    it('tells every member, the one who had it included, when a supervisor outside the team released it', async () => {
+      await handler.handle(envelope('escalations.escalation-released', released(ADA), ADA));
+      expect(store.all().map((n) => n.recipientId).sort()).toEqual([GRACE, LINUS].sort());
+    });
+
+    it.each([null, undefined])('tells nobody of a release by the system (releasedBy %s)', async (releasedBy) => {
+      await handler.handle({ ...envelope('escalations.escalation-released', released(releasedBy)), actor: { type: 'SYSTEM', id: 'agent-deactivated' } });
+      expect(store.all()).toEqual([]);
+    });
   });
 
   describe('the assignee of the ticket (ADR-0056 §2)', () => {

@@ -27,6 +27,13 @@ describe('NotificationPolicy', () => {
     ['an escalation of a ticket nobody has was resolved', { kind: 'ESCALATION_RESOLVED', ticket: { ...ticket, assigneeId: null }, by: { type: 'AGENT', id: GRACE } }, []],
     ['an escalation resolved by the assignee themselves', { kind: 'ESCALATION_RESOLVED', ticket, by: { type: 'AGENT', id: ADA } }, []],
     ['information asked by the assignee themselves', { kind: 'ESCALATION_INFORMATION_REQUESTED', ticket, by: { type: 'AGENT', id: ADA } }, []],
+    // ADR-0071 §5, §9: the agent an escalation was assigned to, the one it was taken from and the team it went back to; never for one's own act.
+    ['an escalation assigned to somebody by a supervisor', { kind: 'ESCALATION_ASSIGNED', ticket, assigneeId: GRACE, by: { type: 'AGENT', id: SAM } }, [GRACE]],
+    ['an escalation an agent assigned to themselves', { kind: 'ESCALATION_ASSIGNED', ticket, assigneeId: GRACE, by: { type: 'AGENT', id: GRACE } }, []],
+    ['an escalation reassigned away from somebody by another member', { kind: 'ESCALATION_UNASSIGNED', ticket, previousAgentId: GRACE, by: { type: 'AGENT', id: SAM } }, [GRACE]],
+    ['an escalation its holder reassigned to another', { kind: 'ESCALATION_UNASSIGNED', ticket, previousAgentId: GRACE, by: { type: 'AGENT', id: GRACE } }, []],
+    ['an escalation released by a member: the rest of the team', { kind: 'ESCALATION_RELEASED', ticket, activeTeamMemberIds: [GRACE, SAM, GRACE], by: { type: 'AGENT', id: SAM } }, [GRACE]],
+    ['an escalation released by a supervisor outside the team: every member', { kind: 'ESCALATION_RELEASED', ticket, activeTeamMemberIds: [GRACE, SAM], by: { type: 'AGENT', id: ADA } }, [GRACE, SAM]],
     // ADR-0058 §5: an SLA notice goes to the assignee, or to the help desk's SUPERVISORs and above when nobody has the ticket.
     ['a clock of an assigned ticket at risk', { kind: 'SLA_AT_RISK', ticket, clock: 'FIRST_RESPONSE', supervisorIds: [SAM] }, [ADA]],
     ['a clock of an assigned ticket breached', { kind: 'SLA_BREACHED', ticket, clock: 'RESOLUTION', supervisorIds: [SAM] }, [ADA]],

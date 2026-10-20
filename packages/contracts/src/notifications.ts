@@ -12,9 +12,11 @@ const instant = z.iso.datetime();
  * reached its target, told to the assignee or, when nobody has the ticket, to its help desk's supervisors. `ESCALATION_SLA_AT_RISK` and `ESCALATION_SLA_BREACHED`
  * (ADR-0058 §6): the same for a level target of an escalation of the ticket, told to who took it or, while nobody did, to its team's supervisors. `REPLY_BOUNCED`
  * (ADR-0061 §7): a reply that was sent bounced, told to its author and the assignee or, when nobody has the ticket, to its help desk's supervisors.
+ * `ESCALATION_ASSIGNED` and `ESCALATION_UNASSIGNED` (ADR-0071 §5): an escalation was assigned to the agent, or taken from them, by somebody else.
+ * `ESCALATION_RELEASED` (ADR-0071 §9): a person released an escalation of the agent's team, which waits for somebody to take it.
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
