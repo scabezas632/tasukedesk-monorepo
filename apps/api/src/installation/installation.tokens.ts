@@ -10,3 +10,5 @@ export const FIRST_STEPS_FACTS = Symbol('FirstStepsFacts');
 export const FIRST_STEPS_DISMISSAL = Symbol('FirstStepsDismissal');
 /** `ConnectedMailboxes`: the organization's connected mailboxes, through the email context. */
 export const CONNECTED_MAILBOXES = Symbol('ConnectedMailboxes');
+/** `IntegrationSettings` (ADR-0070 §8): `integration_settings`, per organization. */
+export const INTEGRATION_SETTINGS = Symbol('IntegrationSettings');

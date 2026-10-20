@@ -20,6 +20,10 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  it('keeps the installation facts: whether a setting is on (ADR-0070 §5, never a text)', () => {
+    expect(factsOf({ enabled: true, text: 'Jane wrote' })).toEqual({ enabled: true });
+  });
+
   it('keeps the products facts: a team level, its change and a product prefix (never a name)', () => {
     expect(factsOf({ teamId: 't-1', productId: 'p-1', level: 1, from: 2, to: 1, prefix: 'IBU', name: 'iBuilder', members: ['a-1'] })).toEqual({
       teamId: 't-1', productId: 'p-1', level: 1, from: 2, to: 1, prefix: 'IBU',

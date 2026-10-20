@@ -35,6 +35,7 @@ import type { InstallationDiagnosis } from './application/ports/installation-dia
 import { DoctorInstallationDiagnosis } from './infrastructure/doctor-installation-diagnosis.js';
 import { InstallationSettingsController } from './infrastructure/http/installation-settings.controller.js';
 import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
+import { IntegrationSettingsModule } from './integration-settings.module.js';
 import { installationAddressesOf } from './infrastructure/installation-addresses.js';
 import type { InstallationAddresses } from './infrastructure/installation-addresses.js';
 import { OrganizationConnectedMailboxes } from './infrastructure/organization-connected-mailboxes.js';
@@ -53,7 +54,7 @@ const STATUS_READS_PER_MINUTE = 20;
  * cases). The diagnosis is the one of `doctor`, run in this process on the API's own environment.
  */
 @Module({
-  imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
+  imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
   controllers: [InstallationSettingsController],
   providers: [
     SingleModeGuard,

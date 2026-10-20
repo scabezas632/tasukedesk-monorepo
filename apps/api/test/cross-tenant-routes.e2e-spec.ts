@@ -137,6 +137,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/slack-channel': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/slack-channel`, NOT_FOUND, { channelId: null })],
   'GET /v1/teams/{teamId}/slack-channel': (_, b) => [probe('attacker', 'GET', `/v1/teams/${b.helpDeskId}/slack-channel`, NOT_FOUND)],
   'PUT /v1/teams/{teamId}/slack-channel': (_, b) => [probe('attacker', 'PUT', `/v1/teams/${b.helpDeskId}/slack-channel`, NOT_FOUND, { channelId: null })],
+  // ADR-0070 §8: the message content in integrations is a setting of A only, one document per organization.
+  'GET /v1/installation/integration-content': () => [probe('attacker', 'GET', '/v1/installation/integration-content', 200)],
+  'PUT /v1/installation/integration-content': () => [probe('attacker', 'PUT', '/v1/installation/integration-content', 200, { contentInIntegrations: false })],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.

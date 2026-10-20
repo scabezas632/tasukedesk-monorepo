@@ -1,0 +1,10 @@
+import { z } from 'zod';
+
+/**
+ * Payload contract of the installation context's events (outbox, ADR-0021). Strict on purpose: the settings of an organization are recorded as closed facts,
+ * never a text.
+ */
+export const installationEventSchemas = {
+  /** ADR-0070 §5: a TENANT_ADMIN turned the message content in integrations on or off; the actor rides on the envelope. */
+  'installation.integration-content-configured': z.strictObject({ enabled: z.boolean() }),
+} as const;

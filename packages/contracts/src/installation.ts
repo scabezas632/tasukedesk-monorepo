@@ -109,3 +109,16 @@ export type ConfigureGmailClientRequest = z.infer<typeof configureGmailClientReq
 /** How many connected mailboxes a new client id disconnected (0 for the same client with a new secret). */
 export const gmailClientConfiguredSchema = z.object({ disconnectedMailboxes: z.number().int().min(0) }).meta({ id: 'GmailClientConfigured' });
 export type GmailClientConfigured = z.infer<typeof gmailClientConfiguredSchema>;
+
+/**
+ * ADR-0070: «Mostrar el contenido de los mensajes en las integraciones», one setting per organization, off by default (`updatedAt` null: never set). On, the
+ * internal Slack threads show the text of the escalation steps and the names of the attachments; already posted messages are never edited (§4).
+ */
+export const integrationContentSchema = z
+  .object({ contentInIntegrations: z.boolean(), updatedAt: z.iso.datetime().nullable() })
+  .meta({ id: 'IntegrationContent' });
+export type IntegrationContent = z.infer<typeof integrationContentSchema>;
+
+/** ADR-0070 §5: turns the message content in integrations on or off (TENANT_ADMIN only, decided by the API). */
+export const configureIntegrationContentRequestSchema = z.strictObject({ contentInIntegrations: z.boolean() }).meta({ id: 'ConfigureIntegrationContentRequest' });
+export type ConfigureIntegrationContentRequest = z.infer<typeof configureIntegrationContentRequestSchema>;

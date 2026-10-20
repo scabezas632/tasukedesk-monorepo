@@ -1,6 +1,10 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, Put, UseGuards } from '@nestjs/common';
-import { configureGmailClientRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, justInTimeEnabledSchema } from '@tasuke/contracts';
-import type { ConfigureGmailClientRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, JustInTimeEnabled } from '@tasuke/contracts';
+import {
+  configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema,
+} from '@tasuke/contracts';
+import type { ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, JustInTimeEnabled } from '@tasuke/contracts';
+import { ConfigureIntegrationContent, GetIntegrationContent } from '../../application/integration-content.js';
+import type { IntegrationContentView } from '../../application/integration-content.js';
 import { ConfigureGmailClient, GetGmailClient } from '../../application/gmail-client.js';
 import { EnableJustInTimeForOwnDomain } from '../../../identity/application/enable-just-in-time-for-own-domain.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
@@ -33,6 +37,8 @@ export class InstallationSettingsController {
     @Inject(INSTALLATION_ADDRESSES) private readonly addresses: () => InstallationAddresses,
     private readonly getGmailClient: GetGmailClient,
     private readonly configureGmailClient: ConfigureGmailClient,
+    private readonly getContentSetting: GetIntegrationContent,
+    private readonly configureContentSetting: ConfigureIntegrationContent,
   ) {}
 
   /** The checks of `doctor` run in the API (cached for 30 s), with the return addresses to copy into the OAuth clients. Never a secret. */
@@ -107,4 +113,27 @@ export class InstallationSettingsController {
   async configureGmail(@Body({ schema: configureGmailClientRequestSchema }) body: ConfigureGmailClientRequest, @CurrentActor() actor: AgentActorRef): Promise<GmailClientConfigured> {
     return orProblem(await this.configureGmailClient.execute({ actor, clientId: body.clientId, clientSecret: body.clientSecret }));
   }
+
+  /** ADR-0070: whether the organization shows the content of messages in integrations (internal Slack threads). The organization administrator and any PRODUCT_ADMIN read it. */
+  @Get('integration-content')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(integrationContentSchema, { description: 'The message content in integrations of the organization: off while it was never set' })
+  @ApiProblems(401, 403, 404, 500)
+  async integrationContent(@CurrentActor() actor: AgentActorRef): Promise<IntegrationContent> {
+    return integrationContentOf(orProblem(await this.getContentSetting.execute({ actor })));
+  }
+
+  /**
+   * ADR-0070 §4, §5: turns the message content in integrations on or off for the whole organization (TENANT_ADMIN only, audited). Nothing already posted is
+   * edited: each later post follows the new value. Idempotent.
+   */
+  @Put('integration-content')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(integrationContentSchema, { description: 'The setting as it is now' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async configureIntegrationContent(@Body({ schema: configureIntegrationContentRequestSchema }) body: ConfigureIntegrationContentRequest, @CurrentActor() actor: AgentActorRef): Promise<IntegrationContent> {
+    return integrationContentOf(orProblem(await this.configureContentSetting.execute({ actor, enabled: body.contentInIntegrations })));
+  }
 }
+
+const integrationContentOf = (view: IntegrationContentView): IntegrationContent => ({ contentInIntegrations: view.enabled, updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString() });

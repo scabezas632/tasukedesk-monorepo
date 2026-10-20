@@ -1,0 +1,58 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { installationEventSchemas } from '@tasuke/contracts';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { ConfigureIntegrationContent, GetIntegrationContent, IntegrationContentSwitch } from './application/integration-content.js';
+import type { IntegrationSettings } from './application/ports/integration-settings.js';
+import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
+import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
+import { INTEGRATION_SETTINGS } from './installation.tokens.js';
+
+/** Registers the payload contract of every installation event before the dispatcher starts (ADR-0021). */
+@Injectable()
+class InstallationEventRegistration implements OnModuleInit {
+  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+
+  onModuleInit(): void {
+    for (const [type, schema] of Object.entries(installationEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/**
+ * ADR-0070 §8: the organization's integration settings, owned by the installation context. A module of its own so that an integration (Slack) reads the
+ * switch through `IntegrationContentSwitch` without importing the installation pages and what they need.
+ */
+@Module({
+  imports: [MongoModule, EventingModule, SharedModule],
+  providers: [
+    InstallationEventRegistration,
+    {
+      provide: INTEGRATION_SETTINGS,
+      useFactory: (models: TenantModels, tenants: TenantContext): IntegrationSettings =>
+        new MongoIntegrationSettings(new TenantScopedCollection(models.model<IntegrationSettingDoc>('IntegrationSetting', IntegrationSettingSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    { provide: GetIntegrationContent, useFactory: (settings: IntegrationSettings) => new GetIntegrationContent(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ConfigureIntegrationContent,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureIntegrationContent(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: IntegrationContentSwitch, useFactory: (settings: IntegrationSettings) => new IntegrationContentSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+  ],
+  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch],
+})
+export class IntegrationSettingsModule {}
