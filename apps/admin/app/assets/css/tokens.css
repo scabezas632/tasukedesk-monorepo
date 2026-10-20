@@ -98,6 +98,7 @@
   --font-ui: 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-title: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif; /* titles, ticket numbers, tape codes */
   --font-planner: 'Klee One', 'Zen Kaku Gothic New', serif; /* only the planner date line and the kanji of a seal */
+  --font-mono: ui-monospace, Menlo, Consolas, monospace; /* code only: a manifest, a key, a link to copy as typed. The system's own face, never a named one */
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;

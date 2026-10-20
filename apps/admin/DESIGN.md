@@ -310,6 +310,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 **Character:** The rounded heavy titles carry the brand's warmth and the hierarchy. The gothic interface face keeps the dense work legible. Klee One's handwritten stroke is used for the two places a person would write by hand in a planner: the date and the stamp.
 
 ### Hierarchy
+- **Code** (`--font-mono`, the system monospace): only what is copied as typed (a manifest, a key, a link). It names no face of its own.
 - **Headline** (800, 1.5rem, 1.25): page titles (h1, "Bandeja") and the ticket number in the header (line-height 1.1).
 - **Planner date** (Klee One 600, 1.0625rem): the date line on the page head's baseline. First letter capitalised.
 - **State title** (800, 1.25rem): the title of an empty, error or stage state.

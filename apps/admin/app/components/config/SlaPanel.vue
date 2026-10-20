@@ -270,7 +270,7 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 .sla__notice {
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-sunken);
-  border-inline-start: 4px solid var(--color-line-strong);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
 }

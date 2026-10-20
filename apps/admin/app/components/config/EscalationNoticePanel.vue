@@ -304,7 +304,13 @@ async function save(): Promise<void> {
   justify-items: start;
 }
 
+/* An error said in words on the error ground with its edge, never a colour alone. */
 .esc__error {
-  color: var(--triage-urgent-ink);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
+  border-radius: var(--radius-sm);
 }
 </style>

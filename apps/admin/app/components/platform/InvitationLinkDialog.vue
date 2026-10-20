@@ -97,7 +97,7 @@ async function copy(): Promise<void> {
   min-width: 0;
   min-height: var(--tap);
   padding: 0 var(--space-3);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--color-ink);
   background: var(--color-surface-sunken);

@@ -250,7 +250,7 @@ async function copyManifest(): Promise<void> {
   width: 100%;
   min-width: 0;
   padding: var(--space-2);
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; /* a manifest is code: copied as typed */
+  font-family: var(--font-mono); /* a manifest is code: copied as typed */
   font-size: var(--text-sm);
   color: var(--color-ink);
   background: var(--color-surface-sunken);

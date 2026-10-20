@@ -237,7 +237,7 @@ async function remove(kid: string): Promise<void> {
   flex: 1 1 14rem;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line-strong);

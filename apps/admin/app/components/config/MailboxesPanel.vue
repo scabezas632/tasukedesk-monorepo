@@ -252,11 +252,23 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
   margin: 0;
 }
 
+/* An error, or a revoked mailbox in its row, said in words on its own ground with its edge, never a colour alone. */
 .panel__error,
 .warning {
   margin: 0;
-  color: var(--triage-urgent-ink);
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
+  border-radius: var(--radius-sm);
+}
+
+.warning {
+  margin-top: var(--space-1);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-line);
 }
 
 .alias,
