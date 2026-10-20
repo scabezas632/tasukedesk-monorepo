@@ -1,6 +1,6 @@
 # ADR-0073: Firma y limpieza del correo entrante, y cita configurable en la respuesta
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)
@@ -11,7 +11,8 @@
   HTML original)
 - Origen: retroalimentación del piloto del 2026-10-19 (el correo del cliente se lee con ruido: firmas, imágenes y
   enlaces repetidos)
-- Decidida por: el dueño del producto (decisión de producto del 2026-10-20, puntos 1 a 4; ver
+- Decidida por: el dueño del producto (decisión de producto del 2026-10-20, puntos 1 a 4: cuerpo limpio, firma
+  plegada, cita configurable por producto y sin backfill; aceptada el 2026-10-20; ver
   [Preguntas abiertas](#preguntas-abiertas))
 - Fecha: 2026-10-20
 
