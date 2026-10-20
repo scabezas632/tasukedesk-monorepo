@@ -25,6 +25,7 @@ export const SECTIONS: ReadonlyArray<{ readonly id: string; readonly group: Grou
   { id: 'ui-toast', group: 'ui' },
   { id: 'ui-chip', group: 'ui' },
   { id: 'ui-menu', group: 'ui' },
+  { id: 'ui-state-tag', group: 'ui' },
   { id: 'domain-band', group: 'domain' },
   { id: 'domain-seal', group: 'domain' },
   { id: 'domain-stamp', group: 'domain' },

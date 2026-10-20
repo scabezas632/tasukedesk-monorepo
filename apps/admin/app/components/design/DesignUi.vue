@@ -9,6 +9,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import UiStateTag from '../ui/UiStateTag.vue';
 import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSortHeader from '../ui/UiSortHeader.vue';
@@ -455,6 +456,18 @@ const cycle = (): void => {
             </div>
           </template>
         </UiMenu>
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-state-tag">
+    <DesignRow>
+      <DesignSpecimen
+        v-for="state in (['on', 'off', 'configured'] as const)"
+        :key="state"
+        :caption="t(`common.stateTag.${state}`)"
+      >
+        <UiStateTag :state="state" />
       </DesignSpecimen>
     </DesignRow>
   </DesignSection>

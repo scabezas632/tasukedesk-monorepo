@@ -652,7 +652,12 @@
     "pathSeparator": " › ",
     "clearSelection": "Clear selection",
     "selectedOne": "{label}: {value}",
-    "selectedCount": "{label} ({count})"
+    "selectedCount": "{label} ({count})",
+    "stateTag": {
+      "on": "On",
+      "off": "Off",
+      "configured": "Configured"
+    }
   },
   "shell": {
     "nav": {
@@ -2135,6 +2140,10 @@
       "ui-chip": {
         "title": "UiChip",
         "text": "A small fact in a list: plain, as an active filter, with edit, with remove and disabled. Each action is named for what it does to THIS chip."
+      },
+      "ui-state-tag": {
+        "title": "UiStateTag",
+        "text": "The state of a configuration card: a mark and the word, never colour alone. Only «On» is green; off and configured stay neutral."
       },
       "ui-menu": {
         "title": "UiMenu",

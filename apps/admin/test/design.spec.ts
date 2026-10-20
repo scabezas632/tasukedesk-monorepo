@@ -75,6 +75,7 @@ const SECTIONS = [
   'ui-toast',
   'ui-chip',
   'ui-menu',
+  'ui-state-tag',
   'domain-band',
   'domain-seal',
   'domain-stamp',

@@ -39,6 +39,11 @@ describe('the Ui sections of the catalog', () => {
     expect(chips.some((chip) => chip.classes('chip--plain'))).toBe(true);
   });
 
+  it('shows the state tag on, off and configured, each with its word', () => {
+    const tags = section(mount(DesignUi), 'ui-state-tag').findAll('[data-part="state-tag"]');
+    expect(tags.map((tag) => tag.attributes('data-state'))).toEqual(['on', 'off', 'configured']);
+  });
+
   it('shows the menu closed, open in the flow, open floating and with its items', () => {
     const menus = section(mount(DesignUi), 'ui-menu');
     const triggers = menus.findAll('[data-part="menu-trigger"]');

@@ -652,7 +652,12 @@
     "pathSeparator": " › ",
     "clearSelection": "Quitar selección",
     "selectedOne": "{label}: {value}",
-    "selectedCount": "{label} ({count})"
+    "selectedCount": "{label} ({count})",
+    "stateTag": {
+      "on": "Encendido",
+      "off": "Apagado",
+      "configured": "Configurado"
+    }
   },
   "shell": {
     "nav": {
@@ -2135,6 +2140,10 @@
       "ui-chip": {
         "title": "UiChip",
         "text": "Un dato pequeño de una lista: simple, como filtro activo, con editar, con quitar y desactivado. Cada acción lleva el nombre de lo que hace a ESE chip."
+      },
+      "ui-state-tag": {
+        "title": "UiStateTag",
+        "text": "El estado de una tarjeta de configuración: una marca y la palabra, nunca solo el color. Solo «Encendido» es verde; apagado y configurado son neutros."
       },
       "ui-menu": {
         "title": "UiMenu",
