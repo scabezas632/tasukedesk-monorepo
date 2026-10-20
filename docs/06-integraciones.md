@@ -152,6 +152,10 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   miembro del equipo que tiene la derivación lo lee al tomarla, pedir información, devolverla o redirigirla; pedir
   información sobre una derivación que nadie tomó pide tomarla primero; y una derivación ya resuelta o devuelta se
   informa como cerrada. Cualquier otro rechazo de una derivación se muestra por su código, como el resto.
+  **Solicitar información** solo abre el modal sobre una derivación en curso: sobre una que nadie tomó (o que ya
+  espera información) responde de inmediato con ese rechazo, sin pedir una pregunta que se perdería. Si la derivación
+  cambia mientras el modal está abierto y el envío se rechaza, el mensaje efímero devuelve la pregunta escrita, citada,
+  para que no se pierda.
 
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo

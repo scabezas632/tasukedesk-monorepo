@@ -91,6 +91,13 @@ interface StatusOptionsTicket {
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
+/** What a person wrote, given back in an ephemeral message: escaped (`escapeMrkdwn`, as "Deshacer" does) and quoted line by line. */
+const quoted = (written: string): string =>
+  escapeMrkdwn(written)
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
+
 /**
  * SP-19 (ADR-0054 §5 and §6, ADR-0055 §7, docs/06): turns what an agent does in Slack into the command of a use case with the agent's `ActorRef`, and tells
  * them the outcome in an ephemeral message. In this order, for every envelope:
@@ -264,7 +271,7 @@ export class SlackInboundTranslator {
       case SlackView.REPLY_CONFIRM:
         return this.sendReply(to, actor, inbound);
       case SlackView.REQUEST_INFORMATION:
-        return this.escalationOutcome(to, await useCases.requestInformation.execute({ actor, escalationId, question: value(ModalInput.QUESTION) }), copy.informationRequested, 'TARGET_TEAM');
+        return this.askHelpDesk(to, actor, escalationId, value(ModalInput.QUESTION));
       case SlackView.RETURN_ESCALATION:
         return this.escalationOutcome(to, await useCases.returnEscalation.execute({ actor, escalationId, reason: value(ModalInput.REASON) }), copy.escalationReturned, 'TARGET_TEAM');
       case SlackView.REDIRECT_ESCALATION:
@@ -333,12 +340,26 @@ export class SlackInboundTranslator {
     }
   }
 
+  /**
+   * "Solicitar información" submitted (ADR-0055 §4). A refusal (the escalation changed since the modal opened, the limit of questions...) gives the question
+   * back, quoted, so that what the specialist typed is never lost.
+   */
+  private async askHelpDesk(to: EphemeralTarget, actor: AgentActorRef, escalationId: string, question: string): Promise<void> {
+    const asked = await this.deps.useCases.requestInformation.execute({ actor, escalationId, question });
+    if (asked.isOk()) return this.say(to, this.deps.copy.informationRequested);
+    const error = asked.unwrapErr();
+    const said = this.escalationRefusalText(error, 'TARGET_TEAM');
+    return this.refuse(to, error, question.trim() === '' ? said : `${said}\n${this.deps.copy.questionNotSent(quoted(question))}`);
+  }
+
   private async openEscalationModal(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
     const escalation = await this.openEscalationOf(to, actor, inbound);
     if (escalation === undefined) return;
     const { copy, responder } = this.deps;
     const withEscalation = { ...context, escalationId: escalation.id };
     if (inbound.action === SlackAction.REQUEST_INFORMATION) {
+      // Only an escalation the team works (IN_PROGRESS) takes a question: on any other the modal would only collect a question bound to be refused.
+      if (escalation.state !== 'IN_PROGRESS') return this.say(to, this.stateRefusalText(escalation.state, 'TARGET_TEAM') ?? errorTextOf(copy, 'INVALID_ESCALATION_TRANSITION'));
       await responder.openView(inbound.triggerId, requestInformationModal(copy, withEscalation));
       return;
     }
@@ -373,7 +394,7 @@ export class SlackInboundTranslator {
   }
 
   /** The open escalation of the ticket at the team whose channel the button is in (its value names the team). */
-  private async openEscalationOf(to: EphemeralTarget, actor: AgentActorRef, inbound: Action): Promise<{ readonly id: string; readonly productId: string; readonly teamId: string } | undefined> {
+  private async openEscalationOf(to: EphemeralTarget, actor: AgentActorRef, inbound: Action): Promise<{ readonly id: string; readonly productId: string; readonly teamId: string; readonly state: string } | undefined> {
     const listed = await this.deps.useCases.listEscalations.execute({ actor, ticketId: inbound.value.ticketId });
     if (listed.isErr()) {
       await this.refuse(to, listed.unwrapErr());
@@ -486,11 +507,15 @@ export class SlackInboundTranslator {
   private escalationRefusalText(error: DomainError, side: EscalationSide): string {
     const { copy } = this.deps;
     if (side === 'TARGET_TEAM' && error.code === 'ESCALATION_ACTION_NOT_ALLOWED') return copy.escalationNotTargetMember;
-    if (error instanceof EscalationTransitionNotAllowedError) {
-      if (CLOSED_ESCALATION_STATES.has(error.state)) return copy.escalationClosed;
-      if (side === 'TARGET_TEAM' && error.state === 'PENDING') return copy.escalationNotTaken;
-    }
-    return errorTextOf(copy, error.code);
+    return (error instanceof EscalationTransitionNotAllowedError ? this.stateRefusalText(error.state, side) : undefined) ?? errorTextOf(copy, error.code);
+  }
+
+  /** Why an escalation in `state` refuses a command, when the state tells it: a closed one, or (for the team it is at) one nobody took yet. */
+  private stateRefusalText(state: string, side: EscalationSide): string | undefined {
+    const { copy } = this.deps;
+    if (CLOSED_ESCALATION_STATES.has(state)) return copy.escalationClosed;
+    if (side === 'TARGET_TEAM' && state === 'PENDING') return copy.escalationNotTaken;
+    return undefined;
   }
 
   /** A refusal, told from its code (errors-and-results): never the error's message. */

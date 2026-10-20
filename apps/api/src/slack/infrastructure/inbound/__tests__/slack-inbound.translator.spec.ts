@@ -601,6 +601,7 @@ describe('translating what comes in from Slack', () => {
     });
 
     it('asks the help desk a question through its modal', async () => {
+      useCases.listEscalations.next = Ok([{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'IN_PROGRESS' }]);
       await translator.handle(press(SlackAction.REQUEST_INFORMATION, inTeam));
       const view = viewOf(responder);
       expect(view.callback_id).toBe(SlackView.REQUEST_INFORMATION);
@@ -610,6 +611,37 @@ describe('translating what comes in from Slack', () => {
       await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: '¿Qué tarjeta usó?' }, context), userId: 'U0GRACE' });
       expect(useCases.requestInformation.calls).toEqual([{ actor: GRACE, escalationId: ESCALATION, question: '¿Qué tarjeta usó?' }]);
       expect(responder.said()).toEqual([copy.informationRequested]);
+    });
+
+    // The question would be refused on submission and lost: the modal only opens on an escalation the team works (IN_PROGRESS).
+    it('does not open the question modal on an escalation nobody took yet, and says to take it first', async () => {
+      await translator.handle(press(SlackAction.REQUEST_INFORMATION, inTeam));
+
+      expect(responder.views).toEqual([]);
+      expect(useCases.requestInformation.calls).toEqual([]);
+      expect(responder.said()).toEqual([copy.escalationNotTaken]);
+    });
+
+    it('does not open the question modal while the escalation already waits for an answer', async () => {
+      useCases.listEscalations.next = Ok([{ id: ESCALATION, productId: PRODUCT, teamId: SPECIALISTS, state: 'AWAITING_INFORMATION' }]);
+      await translator.handle(press(SlackAction.REQUEST_INFORMATION, inTeam));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.errors['INVALID_ESCALATION_TRANSITION']]);
+    });
+
+    it('gives the typed question back, quoted and escaped, when asking is refused after the modal opened', async () => {
+      useCases.requestInformation.next = Err(new EscalationTransitionNotAllowedError('PENDING'));
+      await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: '¿Usó la tarjeta <Visa> & otra?\nGracias' }, { channelId: 'G0SPECIALISTS', escalationId: ESCALATION }), userId: 'U0GRACE' });
+
+      expect(responder.said()).toEqual([`${copy.escalationNotTaken}\n${copy.questionNotSent('> ¿Usó la tarjeta &lt;Visa&gt; &amp; otra?\n> Gracias')}`]);
+    });
+
+    it('gives the question back after any other refusal too, keeping its text', async () => {
+      useCases.requestInformation.refuse('ESCALATION_LIMIT_REACHED');
+      await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: '¿Qué tarjeta usó?' }, { channelId: 'G0SPECIALISTS', escalationId: ESCALATION }), userId: 'U0GRACE' });
+
+      expect(responder.said()).toEqual([`${copy.errors['ESCALATION_LIMIT_REACHED']}\n${copy.questionNotSent('> ¿Qué tarjeta usó?')}`]);
     });
 
     it('returns the escalation with its reason through its modal', async () => {
@@ -648,12 +680,14 @@ describe('translating what comes in from Slack', () => {
         ['returning it', 'returnEscalation', { ...submit(SlackView.RETURN_ESCALATION, { reason: 'x' }, atTeam), userId: 'U0ADA' }],
         ['redirecting it', 'redirectEscalation', { ...submit(SlackView.REDIRECT_ESCALATION, { team: OTHER_SPECIALISTS, reason: 'x' }, atTeam), userId: 'U0ADA' }],
       ] as const;
+      /** What a refusal of a target-team command says: asking for information also gives its question ('x') back. */
+      const refusalOf = (useCase: string, said: string): string => (useCase === 'requestInformation' ? `${said}\n${copy.questionNotSent('> x')}` : said);
 
       it.each(targetTeamCommands)('tells an agent who is not a member of the team the escalation is at so, when %s', async (_, useCase, inbound) => {
         useCases[useCase].refuse('ESCALATION_ACTION_NOT_ALLOWED');
         await translator.handle(inbound);
 
-        expect(responder.said()).toEqual([copy.escalationNotTargetMember]);
+        expect(responder.said()).toEqual([refusalOf(useCase, copy.escalationNotTargetMember)]);
         expect(logger.warnings).toEqual([{ event: 'slack_action_refused', fields: { code: 'ESCALATION_ACTION_NOT_ALLOWED' } }]);
       });
 
@@ -661,7 +695,7 @@ describe('translating what comes in from Slack', () => {
         useCases.requestInformation.next = Err(new EscalationTransitionNotAllowedError('PENDING'));
         await translator.handle({ ...submit(SlackView.REQUEST_INFORMATION, { question: 'x' }, atTeam), userId: 'U0GRACE' });
 
-        expect(responder.said()).toEqual([copy.escalationNotTaken]);
+        expect(responder.said()).toEqual([refusalOf('requestInformation', copy.escalationNotTaken)]);
       });
 
       it.each([
@@ -674,7 +708,7 @@ describe('translating what comes in from Slack', () => {
           await translator.handle(inbound);
         }
 
-        expect(responder.said()).toEqual([copy.escalationClosed, copy.escalationClosed]);
+        expect(responder.said()).toEqual([refusalOf(useCase, copy.escalationClosed), refusalOf(useCase, copy.escalationClosed)]);
       });
 
       it('keeps the text of the code for any other state, and the generic one for a refusal of the help desk side', async () => {
