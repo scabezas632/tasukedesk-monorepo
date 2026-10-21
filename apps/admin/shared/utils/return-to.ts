@@ -14,6 +14,24 @@ const REFUSED = ['/login', '/api', '/auth'];
 /** Enough rounds to see through any encoding a browser would undo; a value still encoded after them is refused. */
 const DECODE_ROUNDS = 3;
 
+/** T19: whether a path is the login page, as the refusal below reads it: in any letter case, with or without a trailing slash. */
+export const isLoginPath = (path: string): boolean => {
+  const lower = path.toLowerCase();
+  return lower === '/login' || lower === '/login/';
+};
+
+/**
+ * T19: a URL read against a base, or undefined when it does not parse. `new URL` in a `try` rather than `URL.canParse`, which browsers before Chrome 120, Firefox 115 and
+ * Safari 17 lack: this module also runs in the panel, where a throw would stop the redirect to the login page.
+ */
+export function parsedUrl(value: string, base: string | URL): URL | undefined {
+  try {
+    return new URL(value, base);
+  } catch {
+    return undefined;
+  }
+}
+
 const refusedPath = (path: string): boolean => {
   if (path.startsWith('//') || unsafe(path)) return true;
   const lower = path.toLowerCase();
@@ -52,9 +70,8 @@ function decodeOnce(value: string): string | undefined {
 export function safeReturnTo(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > RETURN_TO_MAX_LENGTH) return undefined;
   if (!raw.startsWith('/') || raw.startsWith('//') || unsafe(raw)) return undefined;
-  if (!URL.canParse(raw, BASE)) return undefined;
-  const url = new URL(raw, BASE);
-  if (url.origin !== BASE.origin) return undefined;
+  const url = parsedUrl(raw, BASE);
+  if (url === undefined || url.origin !== BASE.origin) return undefined;
   const readings = readingsOf(url.pathname);
   if (readings === undefined || readings.some(refusedPath)) return undefined;
   const normalized = `${url.pathname}${url.search}${url.hash}`;

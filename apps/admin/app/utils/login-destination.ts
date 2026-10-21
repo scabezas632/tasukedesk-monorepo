@@ -1,4 +1,7 @@
-import { safeReturnTo } from '../../shared/utils/return-to';
+import { isLoginPath, parsedUrl, safeReturnTo } from '../../shared/utils/return-to';
+
+/** A base that only lets the URL parser read a path of the panel. */
+const PANEL = 'http://panel.invalid';
 
 /**
  * The login page, with the reason a session ended (`?error=`, F85) and the page to come back to (`returnTo`): its path, query and fragment. The router's `fullPath` holds the
@@ -18,13 +21,10 @@ export function loginLocation(fullPath: string, reason?: string): string {
 
 /** The page a full path names: itself, or for the login page, the destination it was given (fragment rules below). */
 function destinationNamedBy(fullPath: string): unknown {
-  if (!URL.canParse(fullPath, PANEL)) return undefined;
-  const url = new URL(fullPath, PANEL);
-  return url.pathname === '/login' ? withLoginFragment(url.searchParams.get('returnTo'), url.hash) : fullPath;
+  const url = parsedUrl(fullPath, PANEL);
+  if (url === undefined) return undefined;
+  return isLoginPath(url.pathname) ? withLoginFragment(url.searchParams.get('returnTo'), url.hash) : fullPath;
 }
-
-/** A base that only lets the URL parser read a path of the panel. */
-const PANEL = 'http://panel.invalid';
 
 /**
  * The destination the login page was given, with the fragment the browser kept on the login page added back when the destination has none: an anonymous navigation reached the

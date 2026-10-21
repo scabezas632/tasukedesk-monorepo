@@ -1,7 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loginLocation, providerLoginHref, signedInDestination } from '../login-destination';
 
 describe('loginLocation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the destination of the login page in any letter case or with a trailing slash', () => {
+    const named = new URL(loginLocation('/inbox/t-1?product=p-1#escalations'), 'http://panel.test').searchParams.get('returnTo');
+    expect(loginLocation(`/LOGIN?returnTo=${encodeURIComponent(named ?? '')}`)).toBe(loginLocation('/inbox/t-1?product=p-1#escalations'));
+    expect(loginLocation(`/login/?returnTo=${encodeURIComponent(named ?? '')}`)).toBe(loginLocation('/inbox/t-1?product=p-1#escalations'));
+  });
+
+  it('still names the page in a browser without URL.canParse (Safari before 17)', () => {
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { canParse: undefined }));
+    expect(new URL(loginLocation('/inbox/t-1?product=p-1'), 'http://panel.test').searchParams.get('returnTo')).toBe('/inbox/t-1?product=p-1');
+  });
+
   it('names the page a signed-out agent was going to, with its query and fragment', () => {
     const location = loginLocation('/inbox/t-1?product=p-1#escalations');
     const url = new URL(location, 'http://panel.test');
