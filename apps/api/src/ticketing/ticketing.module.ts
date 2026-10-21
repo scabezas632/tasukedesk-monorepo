@@ -150,7 +150,7 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -159,6 +159,13 @@ import type { TicketActivityStore } from './application/ports/ticket-activity.st
 import type { ReadableEscalations } from './application/ports/readable-escalations.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 
+import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
+import type { AttachmentExpiryPreview } from '../installation/application/ports/attachment-expiry-preview.js';
+import { RetentionSettingsModule } from '../installation/retention-settings.module.js';
+import { ExpirableAttachmentsCounter } from './application/attachment-expiry.js';
+import type { AttachmentRetentionReader } from './application/ports/attachment-retention.reader.js';
+import { TicketingAttachmentExpiryPreview } from './infrastructure/attachment-expiry-preview.js';
+import { InstallationAttachmentRetentionReader } from './infrastructure/installation-attachment-retention.reader.js';
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
  * effects follow the delivery only (golden rule 4). Both before the runner and the dispatcher start. It also puts the attachment store in the readiness of
@@ -230,7 +237,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
@@ -266,6 +273,18 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER],
     },
     AttachmentUploadInterceptor,
+    // ADR-0072 §5, §7, §10: one count of the expirable files for the preview and the expiry, and the retention policy read from the installation context.
+    {
+      provide: ExpirableAttachmentsCounter,
+      useFactory: (tickets: TicketRepository, attachments: AttachmentRepository) => new ExpirableAttachmentsCounter(tickets, attachments),
+      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY],
+    },
+    { provide: ATTACHMENT_EXPIRY_PREVIEW, useFactory: (counter: ExpirableAttachmentsCounter): AttachmentExpiryPreview => new TicketingAttachmentExpiryPreview(counter), inject: [ExpirableAttachmentsCounter] },
+    {
+      provide: ATTACHMENT_RETENTION_READER,
+      useFactory: (retention: OrganizationAttachmentRetention, tenants: TenantContext): AttachmentRetentionReader => new InstallationAttachmentRetentionReader(retention, tenants),
+      inject: [OrganizationAttachmentRetention, TENANT_CONTEXT],
+    },
     { provide: ATTACHMENT_STORE, useFactory: (config: ConfigType<typeof attachmentsConfig>, models: TenantModels) => attachmentStoreOf(config, models), inject: [attachmentsConfig.KEY, TENANT_MODELS] },
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {
@@ -643,6 +662,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     ...SYSTEM_NOTICE_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
-  exports: [SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
+  exports: [ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
 })
 export class TicketingModule {}

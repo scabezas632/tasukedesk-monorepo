@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { installationEventSchemas, integrationContentSchema, configureIntegrationContentRequestSchema } from '../index.js';
+import {
+  attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, configureAttachmentRetentionRequestSchema, configureIntegrationContentRequestSchema, installationEventSchemas, integrationContentSchema,
+} from '../index.js';
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured']);
   });
 
   it('accepts the new value of the setting', () => {
@@ -30,5 +32,47 @@ describe('the integration content setting (ADR-0070)', () => {
     expect(configureIntegrationContentRequestSchema.safeParse({ contentInIntegrations: true }).success).toBe(true);
     expect(configureIntegrationContentRequestSchema.safeParse({ contentInIntegrations: 'true' }).success).toBe(false);
     expect(configureIntegrationContentRequestSchema.safeParse({ contentInIntegrations: true, productId: 'x' }).success).toBe(false);
+  });
+});
+
+describe('the attachment retention event (ADR-0072 §9)', () => {
+  const schema = installationEventSchemas['installation.attachment-retention-configured'];
+
+  it('accepts the days, the mode and the count the administrator confirmed', () => {
+    expect(schema.safeParse({ days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 }).success).toBe(true);
+    expect(schema.safeParse({ days: 7, startsFrom: 'UPLOADED', confirmedCount: 1200 }).success).toBe(true);
+  });
+
+  it.each([
+    ['an unknown mode', { days: 90, startsFrom: 'CLOSED', confirmedCount: 0 }],
+    ['no confirmed count', { days: 90, startsFrom: 'UPLOADED' }],
+    ['a negative count', { days: 90, startsFrom: 'UPLOADED', confirmedCount: -1 }],
+    ['anything else beside it', { days: 90, startsFrom: 'UPLOADED', confirmedCount: 0, name: 'Jane' }],
+  ])('refuses %s', (_, payload) => {
+    expect(schema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe('the attachment retention setting (ADR-0072 §5, §6, §10)', () => {
+  it('reads the days, the mode and whether the organization saved it', () => {
+    expect(attachmentRetentionSchema.safeParse({ days: 90, startsFrom: 'TICKET_RESOLVED', configured: false, configuredAt: null }).success).toBe(true);
+    expect(attachmentRetentionSchema.safeParse({ days: 30, startsFrom: 'UPLOADED', configured: true, configuredAt: '2026-10-20T10:00:00.000Z' }).success).toBe(true);
+  });
+
+  it.each([6, 3651, 90.5])('takes days from 7 to 3650 only, never %s', (days) => {
+    expect(configureAttachmentRetentionRequestSchema.safeParse({ days, startsFrom: 'UPLOADED', confirmedCount: 0 }).success).toBe(false);
+    expect(attachmentRetentionPreviewQuerySchema.safeParse({ days: String(days), startsFrom: 'UPLOADED' }).success).toBe(false);
+  });
+
+  it('takes the confirmed count with the values, and nothing else', () => {
+    expect(configureAttachmentRetentionRequestSchema.safeParse({ days: 7, startsFrom: 'UPLOADED', confirmedCount: 3 }).success).toBe(true);
+    expect(configureAttachmentRetentionRequestSchema.safeParse({ days: 3650, startsFrom: 'TICKET_RESOLVED' }).success).toBe(false);
+    expect(configureAttachmentRetentionRequestSchema.safeParse({ days: 30, startsFrom: 'UPLOADED', confirmedCount: 0, productId: 'x' }).success).toBe(false);
+  });
+
+  it('previews from the query string, and answers a count and bytes', () => {
+    expect(attachmentRetentionPreviewQuerySchema.parse({ days: '30', startsFrom: 'UPLOADED' })).toEqual({ days: 30, startsFrom: 'UPLOADED' });
+    expect(attachmentRetentionPreviewQuerySchema.safeParse({ days: '30' }).success).toBe(false);
+    expect(attachmentRetentionPreviewSchema.safeParse({ count: 2, bytes: 2048 }).success).toBe(true);
   });
 });

@@ -36,6 +36,11 @@ import { DoctorInstallationDiagnosis } from './infrastructure/doctor-installatio
 import { InstallationSettingsController } from './infrastructure/http/installation-settings.controller.js';
 import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
 import { IntegrationSettingsModule } from './integration-settings.module.js';
+import { RetentionSettingsModule } from './retention-settings.module.js';
+import { PreviewAttachmentRetention } from './application/attachment-retention.js';
+import type { AttachmentExpiryPreview } from './application/ports/attachment-expiry-preview.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { ATTACHMENT_EXPIRY_PREVIEW } from '../ticketing/ticketing.tokens.js';
 import { installationAddressesOf } from './infrastructure/installation-addresses.js';
 import type { InstallationAddresses } from './infrastructure/installation-addresses.js';
 import { OrganizationConnectedMailboxes } from './infrastructure/organization-connected-mailboxes.js';
@@ -54,7 +59,7 @@ const STATUS_READS_PER_MINUTE = 20;
  * cases). The diagnosis is the one of `doctor`, run in this process on the API's own environment.
  */
 @Module({
-  imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
+  imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
   controllers: [InstallationSettingsController],
   providers: [
     SingleModeGuard,
@@ -100,6 +105,8 @@ const STATUS_READS_PER_MINUTE = 20;
       useFactory: (client: InstallationGmailClient, mailboxes: ConnectedMailboxes, clock: Clock) => new ConfigureGmailClient(client, mailboxes, clock),
       inject: [INSTALLATION_GMAIL_CLIENT, CONNECTED_MAILBOXES, CLOCK],
     },
+    // ADR-0072 §10: the preview of the retention, counted by ticketing with the count its expiry uses.
+    { provide: PreviewAttachmentRetention, useFactory: (preview: AttachmentExpiryPreview, clock: Clock) => new PreviewAttachmentRetention(preview, clock), inject: [ATTACHMENT_EXPIRY_PREVIEW, CLOCK] },
     { provide: DismissFirstSteps, useFactory: (dismissal: FirstStepsDismissal, clock: Clock) => new DismissFirstSteps(dismissal, clock), inject: [FIRST_STEPS_DISMISSAL, CLOCK] },
   ],
 })

@@ -122,3 +122,33 @@ export type IntegrationContent = z.infer<typeof integrationContentSchema>;
 /** ADR-0070 §5: turns the message content in integrations on or off (TENANT_ADMIN only, decided by the API). */
 export const configureIntegrationContentRequestSchema = z.strictObject({ contentInIntegrations: z.boolean() }).meta({ id: 'ConfigureIntegrationContentRequest' });
 export type ConfigureIntegrationContentRequest = z.infer<typeof configureIntegrationContentRequestSchema>;
+
+/** ADR-0072 §6: from when the retention of a file counts: the last time its ticket was resolved (solved, closed or discarded), or its upload. */
+export const attachmentRetentionStartsFromSchema = z.enum(['TICKET_RESOLVED', 'UPLOADED']).meta({ id: 'AttachmentRetentionStartsFrom' });
+export type AttachmentRetentionStartsFrom = z.infer<typeof attachmentRetentionStartsFromSchema>;
+
+/** ADR-0072 §5: whole days, from 7 to 3650; there is no «keep forever». */
+const attachmentRetentionDaysSchema = z.number().int().min(7).max(3650);
+
+/**
+ * ADR-0072 §5, §10: «Conservar los adjuntos», one setting per organization. `configured` false (and `configuredAt` null): never saved, so the defaults (90 days
+ * from the resolved ticket) rule and nothing is deleted yet.
+ */
+export const attachmentRetentionSchema = z
+  .object({ days: attachmentRetentionDaysSchema, startsFrom: attachmentRetentionStartsFromSchema, configured: z.boolean(), configuredAt: z.iso.datetime().nullable() })
+  .meta({ id: 'AttachmentRetention' });
+export type AttachmentRetention = z.infer<typeof attachmentRetentionSchema>;
+
+/** ADR-0072 §10: the values to preview, from the query string. */
+export const attachmentRetentionPreviewQuerySchema = z.strictObject({ days: z.coerce.number().int().min(7).max(3650), startsFrom: attachmentRetentionStartsFromSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
+export type AttachmentRetentionPreviewQuery = z.infer<typeof attachmentRetentionPreviewQuerySchema>;
+
+/** ADR-0072 §10: how many files, and how many bytes, the next run would delete with those values. Counts only. */
+export const attachmentRetentionPreviewSchema = z.object({ count: z.number().int().min(0), bytes: z.number().int().min(0) }).meta({ id: 'AttachmentRetentionPreview' });
+export type AttachmentRetentionPreview = z.infer<typeof attachmentRetentionPreviewSchema>;
+
+/** ADR-0072 §5, §10: saves the retention (TENANT_ADMIN only, decided by the API) with the count the administrator saw and confirmed. */
+export const configureAttachmentRetentionRequestSchema = z
+  .strictObject({ days: attachmentRetentionDaysSchema, startsFrom: attachmentRetentionStartsFromSchema, confirmedCount: z.number().int().min(0) })
+  .meta({ id: 'ConfigureAttachmentRetentionRequest' });
+export type ConfigureAttachmentRetentionRequest = z.infer<typeof configureAttachmentRetentionRequestSchema>;

@@ -140,6 +140,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0070 §8: the message content in integrations is a setting of A only, one document per organization.
   'GET /v1/installation/integration-content': () => [probe('attacker', 'GET', '/v1/installation/integration-content', 200)],
   'PUT /v1/installation/integration-content': () => [probe('attacker', 'PUT', '/v1/installation/integration-content', 200, { contentInIntegrations: false })],
+  'GET /v1/installation/attachment-retention': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention', 200)],
+  'GET /v1/installation/attachment-retention/preview': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', 200)],
+  'PUT /v1/installation/attachment-retention': () => [probe('attacker', 'PUT', '/v1/installation/attachment-retention', 200, { days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 })],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.

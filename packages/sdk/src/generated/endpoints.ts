@@ -25,6 +25,8 @@ import type {
   AssignEscalationRequest,
   AssignTicketRequest,
   Attachment,
+  AttachmentRetention,
+  AttachmentRetentionPreview,
   AttachmentsDownloadParams,
   AttachmentsUploadBody,
   AuthSignInOptionsOfParams,
@@ -45,6 +47,7 @@ import type {
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
+  ConfigureAttachmentRetentionRequest,
   ConfigureCustomerIdentityRequest,
   ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
@@ -86,6 +89,7 @@ import type {
   HealthStatus,
   IdentityProviderCreated,
   IdentityProviderList,
+  InstallationSettingsAttachmentRetentionPreviewParams,
   InstallationSetup,
   InstallationStatus,
   IntegrationContent,
@@ -1800,6 +1804,90 @@ export const identityProvidersEnable = async (id: string, options?: Parameters<t
   {
     ...options,
     method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsAttachmentRetentionUrl = () => {
+
+
+
+
+  return `/v1/installation/attachment-retention`
+}
+
+export const installationSettingsAttachmentRetention = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<AttachmentRetention> => {
+
+  return tasukeFetch<AttachmentRetention>(getInstallationSettingsAttachmentRetentionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsConfigureAttachmentRetentionUrl = () => {
+
+
+
+
+  return `/v1/installation/attachment-retention`
+}
+
+export const installationSettingsConfigureAttachmentRetention = async (configureAttachmentRetentionRequest: ConfigureAttachmentRetentionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AttachmentRetention> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AttachmentRetention>(getInstallationSettingsConfigureAttachmentRetentionUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureAttachmentRetentionRequest)
+  }
+);}
+
+
+
+export const getInstallationSettingsAttachmentRetentionPreviewUrl = (params: InstallationSettingsAttachmentRetentionPreviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/installation/attachment-retention/preview?${stringifiedParams}` : `/v1/installation/attachment-retention/preview`
+}
+
+export const installationSettingsAttachmentRetentionPreview = async (params: InstallationSettingsAttachmentRetentionPreviewParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AttachmentRetentionPreview> => {
+
+  return tasukeFetch<AttachmentRetentionPreview>(getInstallationSettingsAttachmentRetentionPreviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

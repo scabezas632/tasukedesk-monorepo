@@ -13,7 +13,7 @@ import {
   TicketNotLinkableError,
   TicketNotUnlinkableError,
 } from '../../../escalations/domain/escalation.errors.js';
-import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
+import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidAttachmentRetentionDataError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
@@ -370,6 +370,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [GmailRedirectUriUnknownError, 409, 'Gmail redirect URI unknown'],
   [GmailClientMailboxesNotDisconnectedError, 409, 'Gmail client mailboxes not disconnected'],
   [InvalidGmailClientDataError, 422, 'Invalid Gmail client data'],
+  // The organization's attachment retention (ADR-0072 §5).
+  [InvalidAttachmentRetentionDataError, 422, 'Invalid attachment retention data'],
   [MailboxAddressTakenError, 409, 'Mailbox address taken'],
   [MailboxAlreadyExistsError, 409, 'Mailbox already exists'],
   [MailboxNotFoundError, 404, 'Mailbox not found'],

@@ -41,3 +41,7 @@ export const TICKET_SLA_TERMS_DIRECTORY = Symbol('TicketSlaTermsDirectory');
 export const TICKET_ACTIVITY_MODEL = Symbol('TicketActivityModel');
 /** `TicketActivityStore`: `ticket_activity`, the history of each ticket projected from the outbox (ADR-0067 §6). */
 export const TICKET_ACTIVITY_STORE = Symbol('TicketActivityStore');
+/** Implements installation's `AttachmentExpiryPreview` (ADR-0072 §10) with the count of the expiry. */
+export const ATTACHMENT_EXPIRY_PREVIEW = Symbol('AttachmentExpiryPreview');
+/** `AttachmentRetentionReader` (ADR-0072 §5): the retention policy of a product, read from the installation context. */
+export const ATTACHMENT_RETENTION_READER = Symbol('AttachmentRetentionReader');

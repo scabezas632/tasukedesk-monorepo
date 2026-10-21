@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
-  configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema,
+  attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema,
 } from '@tasuke/contracts';
-import type { ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, JustInTimeEnabled } from '@tasuke/contracts';
+import type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, JustInTimeEnabled } from '@tasuke/contracts';
 import { ConfigureIntegrationContent, GetIntegrationContent } from '../../application/integration-content.js';
 import type { IntegrationContentView } from '../../application/integration-content.js';
+import { ConfigureAttachmentRetention, GetAttachmentRetention, PreviewAttachmentRetention } from '../../application/attachment-retention.js';
+import type { AttachmentRetentionView } from '../../application/attachment-retention.js';
 import { ConfigureGmailClient, GetGmailClient } from '../../application/gmail-client.js';
 import { EnableJustInTimeForOwnDomain } from '../../../identity/application/enable-just-in-time-for-own-domain.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
@@ -39,6 +41,9 @@ export class InstallationSettingsController {
     private readonly configureGmailClient: ConfigureGmailClient,
     private readonly getContentSetting: GetIntegrationContent,
     private readonly configureContentSetting: ConfigureIntegrationContent,
+    private readonly getRetention: GetAttachmentRetention,
+    private readonly previewRetention: PreviewAttachmentRetention,
+    private readonly configureRetention: ConfigureAttachmentRetention,
   ) {}
 
   /** The checks of `doctor` run in the API (cached for 30 s), with the return addresses to copy into the OAuth clients. Never a secret. */
@@ -134,6 +139,43 @@ export class InstallationSettingsController {
   async configureIntegrationContent(@Body({ schema: configureIntegrationContentRequestSchema }) body: ConfigureIntegrationContentRequest, @CurrentActor() actor: AgentActorRef): Promise<IntegrationContent> {
     return integrationContentOf(orProblem(await this.configureContentSetting.execute({ actor, enabled: body.contentInIntegrations })));
   }
+
+  /** ADR-0072 §5, §6: «Conservar los adjuntos» of the organization; the defaults (90 days from the resolved ticket), not configured, while never saved. The organization administrator and any PRODUCT_ADMIN read it. */
+  @Get('attachment-retention')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(attachmentRetentionSchema, { description: 'The attachment retention of the organization: the defaults, not configured, while it was never saved' })
+  @ApiProblems(401, 403, 404, 500)
+  async attachmentRetention(@CurrentActor() actor: AgentActorRef): Promise<AttachmentRetention> {
+    return attachmentRetentionOf(orProblem(await this.getRetention.execute({ actor })));
+  }
+
+  /** ADR-0072 §10: how many linked files, and how many bytes, the next run would delete with these values, counted now. Deletes nothing. */
+  @Get('attachment-retention/preview')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(attachmentRetentionPreviewSchema, { description: 'What the next run would delete with these values' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async attachmentRetentionPreview(@Query({ schema: attachmentRetentionPreviewQuerySchema }) query: AttachmentRetentionPreviewQuery, @CurrentActor() actor: AgentActorRef): Promise<AttachmentRetentionPreview> {
+    return orProblem(await this.previewRetention.execute({ actor, days: query.days, startsFrom: query.startsFrom }));
+  }
+
+  /**
+   * ADR-0072 §5, §9, §10: saves the organization's attachment retention (TENANT_ADMIN only, audited with the count the administrator confirmed). From the first
+   * save the expiry deletes; saving the values already saved records nothing. 422 `INVALID_ATTACHMENT_RETENTION_DATA` out of range.
+   */
+  @Put('attachment-retention')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(attachmentRetentionSchema, { description: 'The retention as it is now' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async configureAttachmentRetention(@Body({ schema: configureAttachmentRetentionRequestSchema }) body: ConfigureAttachmentRetentionRequest, @CurrentActor() actor: AgentActorRef): Promise<AttachmentRetention> {
+    return attachmentRetentionOf(orProblem(await this.configureRetention.execute({ actor, days: body.days, startsFrom: body.startsFrom, confirmedCount: body.confirmedCount })));
+  }
 }
 
 const integrationContentOf = (view: IntegrationContentView): IntegrationContent => ({ contentInIntegrations: view.enabled, updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString() });
+
+const attachmentRetentionOf = (view: AttachmentRetentionView): AttachmentRetention => ({
+  days: view.days,
+  startsFrom: view.startsFrom,
+  configured: view.configured,
+  configuredAt: view.configuredAt === null ? null : view.configuredAt.toISOString(),
+});

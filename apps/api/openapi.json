@@ -952,6 +952,62 @@
         ],
         "type": "object"
       },
+      "AttachmentRetention": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "configuredAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "days": {
+            "maximum": 3650,
+            "minimum": 7,
+            "type": "integer"
+          },
+          "startsFrom": {
+            "$ref": "#/components/schemas/AttachmentRetentionStartsFrom"
+          }
+        },
+        "required": [
+          "days",
+          "startsFrom",
+          "configured",
+          "configuredAt"
+        ],
+        "type": "object"
+      },
+      "AttachmentRetentionPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "AttachmentRetentionStartsFrom": {
+        "enum": [
+          "TICKET_RESOLVED",
+          "UPLOADED"
+        ],
+        "type": "string"
+      },
       "AttachmentScanStatus": {
         "enum": [
           "NOT_SCANNED",
@@ -1326,6 +1382,30 @@
         "required": [
           "enabled",
           "template"
+        ],
+        "type": "object"
+      },
+      "ConfigureAttachmentRetentionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmedCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "days": {
+            "maximum": 3650,
+            "minimum": 7,
+            "type": "integer"
+          },
+          "startsFrom": {
+            "$ref": "#/components/schemas/AttachmentRetentionStartsFrom"
+          }
+        },
+        "required": [
+          "days",
+          "startsFrom",
+          "confirmedCount"
         ],
         "type": "object"
       },
@@ -14611,6 +14691,236 @@
         },
         "tags": [
           "IdentityProviders"
+        ]
+      }
+    },
+    "/v1/installation/attachment-retention": {
+      "get": {
+        "operationId": "installationSettingsAttachmentRetention",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentRetention"
+                }
+              }
+            },
+            "description": "The attachment retention of the organization: the defaults, not configured, while it was never saved"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      },
+      "put": {
+        "operationId": "installationSettingsConfigureAttachmentRetention",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureAttachmentRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentRetention"
+                }
+              }
+            },
+            "description": "The retention as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      }
+    },
+    "/v1/installation/attachment-retention/preview": {
+      "get": {
+        "operationId": "installationSettingsAttachmentRetentionPreview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": true,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 7,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startsFrom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AttachmentRetentionStartsFrom"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentRetentionPreview"
+                }
+              }
+            },
+            "description": "What the next run would delete with these values"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
         ]
       }
     },

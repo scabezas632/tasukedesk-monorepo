@@ -37,3 +37,11 @@ export class GmailClientMailboxesNotDisconnectedError extends DomainError {
     super(`The client was not changed: ${disconnected} mailboxes were disconnected and ${failed} could not be; save again`);
   }
 }
+
+/** ADR-0072 §5: the retention takes whole days from 7 to 3650 (no «keep forever»), and the confirmed count is a count. Names the field only. */
+export class InvalidAttachmentRetentionDataError extends DomainError {
+  readonly code = 'INVALID_ATTACHMENT_RETENTION_DATA';
+  constructor(readonly field: 'days' | 'confirmedCount') {
+    super(`Invalid attachment retention data: ${field}`, { problemField: { field } });
+  }
+}

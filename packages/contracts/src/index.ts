@@ -9,8 +9,8 @@ export type {
   ValidationProblemDetails,
 } from './problem-details.js';
 export { healthStatusSchema, readinessStatusSchema } from './health.js';
-export { configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationFindingSchema, installationSetupSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema } from './installation.js';
-export type { ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
+export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, attachmentRetentionStartsFromSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationFindingSchema, installationSetupSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema } from './installation.js';
+export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
 export { contactsEventSchemas } from './contacts-events.js';

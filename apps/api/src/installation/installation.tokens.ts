@@ -12,3 +12,5 @@ export const FIRST_STEPS_DISMISSAL = Symbol('FirstStepsDismissal');
 export const CONNECTED_MAILBOXES = Symbol('ConnectedMailboxes');
 /** `IntegrationSettings` (ADR-0070 §8): `integration_settings`, per organization. */
 export const INTEGRATION_SETTINGS = Symbol('IntegrationSettings');
+/** `RetentionSettings` (ADR-0072 §5): `retention_settings`, per organization. */
+export const RETENTION_SETTINGS = Symbol('RetentionSettings');

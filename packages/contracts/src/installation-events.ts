@@ -7,4 +7,10 @@ import { z } from 'zod';
 export const installationEventSchemas = {
   /** ADR-0070 §5: a TENANT_ADMIN turned the message content in integrations on or off; the actor rides on the envelope. */
   'installation.integration-content-configured': z.strictObject({ enabled: z.boolean() }),
+  /** ADR-0072 §9: a TENANT_ADMIN saved the attachment retention, with how many files they confirmed would expire; the actor rides on the envelope. */
+  'installation.attachment-retention-configured': z.strictObject({
+    days: z.number().int().min(7).max(3650),
+    startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
+    confirmedCount: z.number().int().min(0),
+  }),
 } as const;
