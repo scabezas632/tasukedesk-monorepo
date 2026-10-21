@@ -34,7 +34,8 @@ const ATTEMPTS = 3;
  * The settling of a common reply that was undone or failed (ADR-0076 §5), run by the `ticketing.settle-common-reply` task, outside the request of the undo: one
  * prepared reply at a time is withdrawn (CANCELLED, its delivery task cancelled) and the record says what each withdrawal found. A reply that had left is SENT
  * (an e-mail cannot be taken back, ADR-0008), one whose delivery failed for good is FAILED, one that is gone is MISSING. One still SENDING is left PREPARED,
- * shown «enviándose», and settled by a later run. Answers how many are still unsettled, for the task to run again.
+ * shown «enviándose»: its delivery ends it within its attempts (SENT, or FAILED once they run out) and then schedules the settling again
+ * (`CommonReplyHolds.endDelivery`), which records that final state. Answers how many are left so.
  *
  * It only reports and tidies: no reply of the record can leave meanwhile, since its delivery finds the record withdrawn (`CommonReplyHolds`).
  */

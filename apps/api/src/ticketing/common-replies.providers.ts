@@ -62,12 +62,11 @@ export class CommonReplyHandlerRegistration implements OnModuleInit {
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(RunCommonReply) private readonly run: RunCommonReply,
     @Inject(SettleCommonReply) private readonly settle: SettleCommonReply,
-    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new SendCommonReplyTaskHandler(this.run));
-    this.tasks.register(new SettleCommonReplyTaskHandler(this.settle, this.clock));
+    this.tasks.register(new SettleCommonReplyTaskHandler(this.settle));
   }
 }
 

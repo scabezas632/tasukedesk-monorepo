@@ -66,7 +66,7 @@ export interface DeliverReplyDeps {
   /** The operational metrics (SP-14): sent by channel and delay, failed by reason, transient failures and waits. Without it, none. */
   readonly metrics?: Metrics;
   /** The check of a reply held by a common reply (ADR-0076 §5); without it, a held reply is a wiring fault. */
-  readonly holds?: Pick<CommonReplyHolds, 'claim'>;
+  readonly holds?: Pick<CommonReplyHolds, 'claim' | 'endDelivery'>;
 }
 
 /**
@@ -255,7 +255,7 @@ export class DeliverReply {
 
   private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', emailMessageId?: string): Promise<TaskOutcome> {
     let kept: string | undefined;
-    await this.move(reply.id, (message) => {
+    await this.move(reply, ctx.now, (message) => {
       const marked = message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId });
       kept = message.emailMessageId;
       return marked;
@@ -290,14 +290,16 @@ export class DeliverReply {
   }
 
   private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
-    await this.move(reply.id, (message) => message.markFailed(reason, ctx));
+    await this.move(reply, ctx.now, (message) => message.markFailed(reason, ctx));
     this.metrics.increment(REPLIES_FAILED, { reason });
     return TaskOutcome.completed();
   }
 
   /** A move of a SENDING reply that nobody else moves: a conflict or a state error here is a fault, and the runner retries the run. */
-  private async move(messageId: string, change: (message: Message) => ReturnType<Message['markDelivered']>): Promise<void> {
-    const moved = await moveReply(this.deps.messages, messageId, (message) => Promise.resolve(change(message)));
+  private async move(reply: Message, now: Date, change: (message: Message) => ReturnType<Message['markDelivered']>): Promise<void> {
+    const hold = reply.heldBy;
+    // The end of a held reply's delivery: when its common reply was withdrawn meanwhile, the settling runs again to record it (ADR-0076 §5).
+    const moved = hold === undefined || this.deps.holds === undefined ? await moveReply(this.deps.messages, reply.id, (message) => Promise.resolve(change(message))) : await this.deps.holds.endDelivery(reply.id, hold, now, change);
     if (moved.isErr()) throw moved.unwrapErr();
   }
 }

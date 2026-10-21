@@ -3,6 +3,8 @@ import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { None } from '../../../shared/kernel/result.js';
 import type { Message } from '../../domain/message.js';
+import { SETTLE_COMMON_REPLY_TASK, settleTaskKeyOf } from '../common-reply-task.js';
+import { REPLY_DELIVERY_ATTEMPTS } from '../deliver-reply.js';
 import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
 import { ada, ADA, CommonReplyWorld, SECRET_BODY } from './common-reply.world.js';
 
@@ -70,6 +72,29 @@ describe('SettleCommonReply', () => {
     expectOk(await world.messages.save(leaving));
     expect(await settle()).toEqual({ unsettled: 0 });
     expect(results()).toEqual(['SENT', 'CANCELLED', 'CANCELLED']);
+  });
+
+  it('settles a reply that never leaves SENDING with the final state its own delivery gives it, scheduled again by that delivery', async () => {
+    await deliveryOf(tickets[0] as string, 'SENDING');
+    await undo();
+    expect(await settle()).toEqual({ unsettled: 1 });
+    world.scheduler.complete(settleTaskKeyOf(commonReplyId)); // the settling task completed: nothing pending waits on the reply
+    expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toEqual([]);
+
+    const stuck = await replyOf(tickets[0] as string);
+    const outcome = await world.deliver().execute({ tenantId: TEST_TENANT_ID, messageId: stuck.id, attempt: REPLY_DELIVERY_ATTEMPTS + 1 }); // its last run
+    expect(outcome).toEqual({ kind: 'COMPLETED' });
+    expect((await replyOf(tickets[0] as string)).deliveryStatus).toBe('FAILED');
+    expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toHaveLength(1);
+    expect(await settle()).toEqual({ unsettled: 0 });
+    expect(results()).toEqual(['FAILED', 'CANCELLED', 'CANCELLED']);
+  });
+
+  it('schedules no settling when a held reply of a common reply still RELEASED leaves', async () => {
+    await deliveryOf(tickets[0] as string, 'SENDING');
+    await world.deliver().execute({ tenantId: TEST_TENANT_ID, messageId: (await replyOf(tickets[0] as string)).id, attempt: 1 });
+    expect((await replyOf(tickets[0] as string)).deliveryStatus).toBe('SENT');
+    expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toEqual([]);
   });
 
   it('records MISSING a reply that is gone from the store', async () => {

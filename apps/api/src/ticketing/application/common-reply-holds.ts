@@ -10,6 +10,7 @@ import type { CommonReplyRepository } from '../domain/common-reply.repository.js
 import type { Message, ReplyHold } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
+import type { MessageNotFoundError } from '../domain/ticketing.errors.js';
 import { commonReplyTaskKeyOf, settleTaskOf } from './common-reply-task.js';
 import { moveReply } from './load-reply.js';
 
@@ -69,6 +70,20 @@ export class CommonReplyHolds {
       if (error instanceof ReplyDeliveryStateError) return { kind: 'GONE' };
       if (!(error instanceof NotReleased) || attempt >= ATTEMPTS) throw error; // the version kept moving, or the message vanished: the runner retries
     }
+  }
+
+  /**
+   * The delivery of a held reply ends (SENT or FAILED): `change` is applied and, in the same unit of work, the settling is scheduled when the record was
+   * withdrawn meanwhile, so the outcome of a reply the settling found still SENDING is recorded as its delivery ends it; the settling never waits on it.
+   */
+  async endDelivery<E>(messageId: string, hold: ReplyHold, now: Date, change: (message: Message) => Result<void, E>): Promise<Result<Message, E | MessageNotFoundError | ConcurrencyError>> {
+    return this.deps.unitOfWork.run(async () => {
+      const moved = await moveReply(this.deps.messages, messageId, (message) => Promise.resolve(change(message)));
+      if (moved.isErr()) return moved;
+      const record = await this.deps.replies.findById(hold.commonReplyId);
+      if (record.isSome() && record.unwrap().isWithdrawn) await this.deps.scheduler.schedule(settleTaskOf(hold.commonReplyId, now));
+      return moved;
+    });
   }
 
   async decide(message: Message, ctx: DomainContext): Promise<HoldDecision> {
