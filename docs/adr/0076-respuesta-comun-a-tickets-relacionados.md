@@ -2,8 +2,9 @@
 
 - Estado: Propuesta
 - Fecha: 2026-10-21
-- Origen: decisiones del dueño del producto del 2026-10-21 sobre qué agrupa los tickets, el deshacer por ticket y la
-  firma y la cita de cada producto (puntos 1, 3 y 4); el resto queda en «Preguntas abiertas».
+- Origen: decisiones del dueño del producto del 2026-10-21: qué agrupa los tickets, la firma y la cita de cada producto,
+  quién relaciona, los tickets que el agente no puede responder, un solo deshacer, los adjuntos, el tope y el alcance de
+  la relación. No quedan preguntas abiertas.
 - Complementaría a: [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§8 dejó la respuesta común para su
   propio ADR; al derivar un ticket con relacionados, estos se vinculan a la derivación con las reglas de §2 y §3)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
@@ -52,16 +53,27 @@ Lo que ya existe y este ADR reutiliza:
 ### 1. Tickets relacionados, sin derivación
 - Un ticket puede marcarse como **relacionado** con otro. El vínculo es **simétrico** (A relacionado con B es B
   relacionado con A) y no implica derivación, estado ni aviso al cliente: solo agrupa.
-- **Quién relaciona:** la regla de ADR-0066 §1 aplicada a **los dos tickets**: quien relaciona es de la mesa de ayuda
-  dueña de cada uno (`ownerTeamId`). Pueden ser de productos distintos si el agente es de las dos mesas de ayuda
-  (ADR-0025). Mismo orden de comprobaciones que derivar: 404 a quien no ve un ticket, 403 a quien lo ve sin ser de su mesa
-  de ayuda.
-- **Qué tickets:** ninguno en triage, descartado ni `CLOSED` (409 `TICKET_NOT_RELATABLE` *(propuesto)* con el motivo).
-  Un `SOLVED` se puede relacionar: no se le envía nada por relacionarlo.
-- **Alcance:** los relacionados de un ticket son los **directos**, sin cierre transitivo. Si A está relacionado con B y
-  B con C, la respuesta común desde A llega a A y B, no a C. Es predecible y acotado; en una caída, la mesa de ayuda
-  relaciona los tickets nuevos con el primero.
+- **Solo tickets del mismo producto**, y por lo tanto de la misma mesa de ayuda (ADR-0025): los dos tienen el mismo
+  `productId` y el mismo `ownerTeamId`, y se comprueban los dos. Si no, 409 `TICKET_NOT_RELATABLE` *(propuesto)* con
+  motivo `OTHER_PRODUCT`.
+- **Quién relaciona:** la regla de ADR-0066 §1: solo un miembro de la mesa de ayuda dueña de los tickets. Mismo orden de
+  comprobaciones que derivar: 404 a quien no ve un ticket, 403 a quien lo ve sin ser de su mesa de ayuda.
+- **Qué tickets:** ninguno en triage, descartado ni `CLOSED` (409 `TICKET_NOT_RELATABLE` con el motivo). Un `SOLVED` se
+  puede relacionar: no se le envía nada por relacionarlo.
+- **Alcance: solo relaciones directas.** Si A está relacionado con B y B con C, A no queda relacionado con C, y la
+  respuesta común desde A llega a A y B, no a C. Es predecible y acotado. En una caída, la mesa de ayuda relaciona todos
+  los tickets afectados con **un ticket principal** (por ejemplo, el primer reporte) y envía la respuesta común desde
+  ese ticket; el panel lo explica (punto 8).
+- **Tope:** un ticket tiene como máximo **200** relacionados, con el error de los demás topes
+  (`RELATION_LIMIT_REACHED` *(propuesto)*, `what: 'relatedTickets'`).
 - Relacionar dos tickets ya relacionados es **idempotente**, igual que en ADR-0066 §2.
+- **Si cambia la mesa de ayuda dueña de un ticket, ese ticket se desrelaciona solo** de todos sus relacionados. Hoy
+  ningún camino cambia el `ownerTeamId` de un ticket después del triage: `Ticket.triage` lo fija «para siempre»
+  (`apps/api/src/ticketing/domain/ticket.ts`) y ADR-0025 impide reclasificar la mesa de ayuda de un producto mientras
+  tenga tickets. La regla deja la invariante a salvo ante cualquier cambio de dueño futuro (otro equipo de nivel 1 del
+  producto, mover un ticket de producto): el mismo caso de uso que cambie el dueño quita sus relaciones en su unidad de
+  trabajo, y cada una se registra como un desrelacionar manual, con su evento de auditoría y actor `system`. Así una
+  relación siempre une dos tickets de la misma mesa de ayuda.
 - **Desrelacionar** (`UnrelateTickets` *(propuesto)*): mismas personas, idempotente. No toca las derivaciones: si el
   ticket ya se había vinculado a una derivación por el punto 2, sigue vinculado hasta que alguien lo desvincule con
   `UnlinkTicketFromEscalation` (ADR-0066 §5).
@@ -80,7 +92,7 @@ Lo que ya existe y este ADR reutiliza:
   derivación toma las metas por nivel del ticket que rige, que pueden acortarse; el especialista lee el ticket en solo
   lectura y su asignado recibe los avisos de ADR-0056.
 - **Regla de oro 6:** mientras la derivación siga abierta, ningún relacionado vinculado puede pasar a `SOLVED`. Un
-  relacionado que no admite el vínculo según ADR-0066 §2 (otro producto, triage, descartado, `SOLVED`, `CLOSED`) **no se
+  relacionado que no admite el vínculo según ADR-0066 §2 (triage, descartado, `SOLVED`, `CLOSED`) **no se
   vincula**: un `SOLVED` no se reabre por esto. Tampoco se vinculan los que pasen el tope de 50 tickets por derivación
   (`ESCALATION_LIMIT_REACHED`). Los que no se vincularon se muestran a quien derivó, con el motivo.
 - Una relación creada **después** de derivar no vincula sola: la mesa de ayuda usa la acción de ADR-0066 si quiere.
@@ -90,11 +102,14 @@ Lo que ya existe y este ADR reutiliza:
 - La respuesta común toma uno de dos grupos:
   - **Los relacionados de un ticket:** el ticket y sus relacionados directos (punto 1).
   - **Los tickets vinculados a una derivación** (ADR-0066).
-- Antes de enviar, el panel muestra la lista de destinatarios con una casilla por ticket. Un ticket `SOLVED` aparece
-  **desmarcado por defecto**, con el motivo, y el agente puede marcarlo; un `CLOSED` o descartado aparece sin casilla,
-  porque `ReplyToCustomer` lo rechaza (ADR-0035).
-- Solo puede enviar quien puede responder: la mesa de ayuda (regla de oro 1). Qué pasa con los tickets de una mesa de
-  ayuda a la que el agente no pertenece queda en la pregunta abierta 1.
+- Antes de enviar, el panel muestra **exactamente** qué tickets recibirán la respuesta, con una casilla por ticket. Un
+  ticket `SOLVED` aparece **desmarcado por defecto**, con el motivo, y el agente puede marcarlo; un `CLOSED` o descartado
+  aparece sin casilla, porque `ReplyToCustomer` lo rechaza (ADR-0035).
+- Solo envía la mesa de ayuda dueña de los tickets (regla de oro 1). Los dos grupos son de un solo producto (la relación
+  por el punto 1, la derivación por ADR-0066 §2), así que una respuesta común nunca apunta a un ticket que la mesa de
+  ayuda del agente no sea dueña.
+- **Tope:** como máximo **200** tickets por respuesta común. El grupo de una derivación ya tiene 50 como máximo
+  (ADR-0066 §2).
 
 ### 4. Cómo se envía: una respuesta por ticket
 - Un comando, `SendCommonReply` *(propuesto)*, guarda el pedido (`common_replies` *(propuesto)*: actor, texto, adjuntos,
@@ -108,6 +123,12 @@ Lo que ya existe y este ADR reutiliza:
   efectos en `ReplyDelivered` (estado, primera respuesta del SLA, avisos), por ticket (reglas de oro 1 y 4). Un ticket
   que `ReplyToCustomer` rechaza (por ejemplo, casilla de solo lectura o un estado que cambió mientras tanto) queda en el
   resultado con su motivo y no frena a los demás.
+- **Red de seguridad:** `ReplyToCustomer` sigue comprobando, ticket por ticket, que el actor sea de la mesa de ayuda
+  dueña (regla de oro 1). Por el punto 3 esto no debería fallar nunca; si falla (una membresía que cambió entre el
+  pedido y la tarea), ese ticket se salta y se informa con su motivo. No es un camino del producto.
+- **Adjuntos permitidos**, con los límites de ADR-0049 §2 por respuesta. El agente los sube una vez a la respuesta común
+  y la tarea **copia** cada archivo como un adjunto propio de cada ticket, que `ReplyToCustomer` vincula como hoy. La
+  retención y la purga de ADR-0072 §5 a §8 siguen siendo por ticket.
 - **Firma y cita de cada producto:** el texto es el mismo, pero cada respuesta lleva la firma de su producto
   (ADR-0048 §8), su `quoteMode` (ADR-0073 §3), su remitente y la línea con su número de ticket, como si se hubiera
   escrito en ese ticket. Todo lo resuelve `ReplyToCustomer`, como hoy.
@@ -116,18 +137,20 @@ Lo que ya existe y este ADR reutiliza:
 - **Privacidad:** cada cliente recibe **solo su copia**, al destinatario de su ticket. Nunca se envía un correo con
   varios destinatarios, ni en CC ni en CCO, y nada en el texto compuesto por Tasuke Desk revela los otros tickets ni sus
   clientes (regla de oro 7).
-- El tope de tickets por envío queda en la pregunta abierta 3.
-
-### 5. Deshacer: por ticket, y «deshacer todas» como atajo
-- Cada respuesta tiene **su propia ventana para deshacer**, la de su producto (ADR-0008). Deshacer una no deshace las
-  demás.
-- **«Deshacer todas» entra en la v1**, como un atajo que llama a `CancelReplyDelivery` por cada respuesta que siga
-  `SCHEDULED` y detiene la tarea si aún quedan tickets sin procesar. No es un deshacer atómico: cada cancelación compite
-  con su entrega como hoy, y el panel muestra cuáles se cancelaron y cuáles ya salieron.
-- **Razón:** el error que ADR-0008 quiere evitar pesa más cuanto más grande es el envío; pedirle al agente que cancele
-  ticket por ticket en una ventana de 10 segundos (el valor por defecto) no sirve. Un bucle de cancelaciones por ticket
-  conserva las reglas de oro 1 y 4 sin un deshacer nuevo. Solo el autor deshace, como hoy.
-- Si un producto tiene la ventana en 0 (envío inmediato), el panel lo advierte antes de enviar.
+### 5. Deshacer: uno solo para toda la respuesta común
+- El panel ofrece **un solo «Deshacer»** para la respuesta común. En la v1 no hay deshacer por ticket de una respuesta
+  común.
+- Por dentro, deshacer detiene la tarea si aún quedan tickets sin procesar y llama a `CancelReplyDelivery` por cada
+  respuesta que siga `SCHEDULED`, dentro de la ventana de su producto (ADR-0008). Cada cancelación compite con su entrega
+  como hoy; los efectos siguen ocurriendo solo en `ReplyDelivered` (regla de oro 4), así que una respuesta cancelada no
+  dejó nada que revertir.
+- **Si algunas respuestas ya salieron** al pulsar «Deshacer» (su ventana terminó, o el producto la tiene en 0), esas
+  **no se recuperan**: el correo no se puede retirar (ADR-0008). El panel muestra cuáles se cancelaron y cuáles ya se
+  enviaron.
+- **Razón:** el error que ADR-0008 quiere evitar pesa más cuanto más grande es el envío, y cancelar ticket por ticket en
+  una ventana de 10 segundos (el valor por defecto) no sirve. Solo el autor deshace, como hoy.
+- Si algún producto del grupo tiene la ventana en 0 (envío inmediato), el panel lo advierte antes de enviar.
+- Desrelacionar tickets es otra acción y no depende del deshacer.
 
 ### 6. Slack e integraciones
 - El reflejo no cambia: cada respuesta se refleja en el hilo de **su** ticket, como cualquier respuesta. No hay un mensaje
@@ -139,31 +162,27 @@ Lo que ya existe y este ADR reutiliza:
   `DELETE /v1/tickets/:id/related-tickets/:relatedId`; `POST /v1/common-replies` con el grupo
   (`{ kind: 'RELATED', ticketId }` o `{ kind: 'ESCALATION', escalationId }`), los tickets elegidos, el texto y los
   adjuntos; `GET /v1/common-replies/:id` para el avance y el resultado por ticket; `POST /v1/common-replies/:id/cancel`
-  para «deshacer todas». Errores en Problem Details (RFC 9457).
+  para el «Deshacer» de toda la respuesta común. Errores en Problem Details (RFC 9457).
 - Eventos con **ids solamente** (regla de oro 7): `tickets.related`, `tickets.unrelated` y
-  `tickets.common-reply-requested` *(propuestos)*. Cada respuesta individual emite los eventos de hoy. Auditoría e
+  `tickets.common-reply-requested` *(propuestos)*. `tickets.unrelated` lleva el actor: un agente, o `system` cuando la
+  relación se quitó por un cambio de dueño (punto 1). Cada respuesta individual emite los eventos de hoy. Auditoría e
   historial de cada ticket por ADR-0021 y ADR-0067.
 
 ### 8. Panel
 - En «Más acciones» del ticket: «Relacionar con otro ticket» y «Responder a los relacionados». En la página de la
   derivación, para la mesa de ayuda: «Responder a todos los tickets».
-- El diálogo muestra la lista del punto 3, la vista previa con la firma de cada producto y, después de enviar, el
-  avance por ticket y «Deshacer todas». Textos por claves i18n.
+- **Relaciones directas, explicadas:** donde se relacionan tickets y en la respuesta común, el panel explica que solo
+  cuentan las relaciones directas y recomienda relacionar todos los tickets afectados con un ticket principal y
+  responder desde él. Por ejemplo: «Solo reciben la respuesta los tickets relacionados directamente con este. Relaciona
+  los tickets de una misma caída con un ticket principal». Es un ejemplo; el texto final va por claves i18n.
+- El diálogo de la respuesta común lista **exactamente** qué tickets la recibirán antes de enviar (punto 3), con la
+  vista previa de la firma de cada producto, y después de enviar muestra el avance por ticket y el único «Deshacer».
+  Textos por claves i18n.
 
 ## Preguntas abiertas
-1. **Tickets que el agente no puede responder** (de una mesa de ayuda a la que no pertenece: la relación la hizo otro
-   agente que era de las dos mesas, o el agente dejó una de ellas). **Recomendación:** enviar a los que puede responder,
-   saltar los demás y mostrarle cuáles se saltaron y por qué, sin bloquear el envío. **Alternativa:** rechazar todo el
-   envío. Saltar resuelve el caso común (una caída) sin hacer esperar a nadie, pero un cliente puede quedar sin la
-   respuesta que sí recibieron los demás; rechazar evita ese olvido a cambio de frenar a todos por un ticket.
-2. **Adjuntos.** **Recomendación:** permitidos, con los límites de ADR-0049 §2 por respuesta; el agente sube una vez y
-   la tarea **copia** cada archivo como adjunto de cada ticket, para que la retención de ADR-0072 §6 y la purga sigan
-   siendo por ticket. El costo es el espacio: 200 tickets por 18 MB son hasta 3,6 GB por envío. **Alternativa:** un
-   archivo compartido, referenciado desde cada ticket, que ahorra espacio pero exige contar referencias antes de purgar,
-   algo que ADR-0072 no contempla. **Otra:** sin adjuntos en la v1.
-3. **Tope de tickets por envío.** **Recomendación:** 200, con el error de los demás topes. El grupo de una derivación ya
-   tiene 50 como máximo (ADR-0066 §2); el tope pesa en los relacionados, donde también conviene limitar cuántos tiene un
-   ticket (recomendación: el mismo número).
+Ninguna. El dueño del producto las respondió el **2026-10-21**: quién relaciona y los tickets que el agente no puede
+responder (punto 1 y punto 4, red de seguridad), los adjuntos (punto 4), el tope (puntos 1 y 3), el deshacer (punto 5)
+y el alcance de la relación (puntos 1 y 8).
 
 ## Consecuencias
 - La mesa de ayuda responde una caída una vez, y cada cliente recibe una respuesta normal de su ticket, con su firma,
@@ -173,6 +192,10 @@ Lo que ya existe y este ADR reutiliza:
 - Derivar un ticket con relacionados mueve más tickets y puede programar más avisos de ADR-0053: es el efecto buscado
   (ADR-0066 §3), pero la mesa de ayuda debe verlo antes de derivar, así que el diálogo de derivar indica cuántos
   relacionados se vincularán.
+- **Costo de espacio aceptado:** copiar los adjuntos a cada ticket multiplica el almacenamiento; una respuesta común a
+  200 tickets con 18 MB de adjuntos ocupa hasta 3,6 GB. A cambio, la retención y la purga de ADR-0072 no cambian. Un
+  archivo compartido entre tickets exigiría contar referencias antes de purgar, algo que ADR-0072 no contempla.
+- Un cambio futuro del dueño de un ticket tendrá que quitar sus relaciones (punto 1).
 - Aparecen dos colecciones, `ticket_relations` y `common_replies`, cuatro casos de uso (`RelateTickets`,
   `UnrelateTickets`, `SendCommonReply`, `CancelCommonReply`), dos tareas del scheduler y tres eventos, todos
   *(propuestos)*.
@@ -196,7 +219,7 @@ Lo que ya existe y este ADR reutiliza:
   regla de oro 1 (la autorización y los efectos son de cada ticket) o necesita copiar cada respuesta a los hijos, que es
   esta misma decisión con un agregado más. Padre/hijo sigue en el backlog.
 - **Macros y respuestas manuales por ticket:** no cambian nada del dominio, pero con decenas de tickets el agente repite
-  el trabajo y se le escapan tickets; tampoco ofrece un «deshacer todas».
+  el trabajo y se le escapan tickets; tampoco ofrece un deshacer para todo el envío.
 - **Solo el grupo de la derivación:** muchas caídas no necesitan a otro equipo; obligar a derivar para responder movería
   tickets a revisión interna y avisaría a los clientes sin motivo (ADR-0053).
 - **Un correo con todos los clientes en CCO:** rompe la firma y la cita por producto, la ventana por ticket y los efectos
