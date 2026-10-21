@@ -5,6 +5,7 @@ import { AppModule } from './app.module.js';
 import { appOptionsFromEnv, configureApp } from './configure-app.js';
 import { runDoctorCommand } from './doctor/doctor.command.js';
 import { runMigrateCommand } from './shared/infrastructure/migrations/migrate.command.js';
+import { runAttachmentsCommand } from './ticketing/infrastructure/attachments/copy-store/attachments.command.js';
 
 async function bootstrap(): Promise<void> {
   const options = appOptionsFromEnv(process.env); // a malformed list fails the boot before anything opens
@@ -15,9 +16,11 @@ async function bootstrap(): Promise<void> {
 }
 
 // `node dist/main.js migrate` runs the pending data migrations and exits (the image's `migrate` role, docs/14); `doctor` diagnoses the installation and
-// exits with its verdict (the `doctor` role, docs/14). Anything else starts the API.
+// exits with its verdict (the `doctor` role, docs/14); `attachments copy-store [--verify]` copies the attachments to the current store during a change of
+// store and exits with its verdict (the `attachments` role, ADR-0072 §4). Anything else starts the API.
 const command = process.argv[2];
 if (command === 'migrate') await runMigrateCommand();
 // Exits at once: an idle keep-alive socket of a provider's discovery must not hold a `helm test` pod open. stdout is synchronous on files and pipes (Linux).
 else if (command === 'doctor') process.exit(await runDoctorCommand(process.argv.slice(3)));
+else if (command === 'attachments') process.exit(await runAttachmentsCommand(process.argv.slice(3)));
 else await bootstrap();

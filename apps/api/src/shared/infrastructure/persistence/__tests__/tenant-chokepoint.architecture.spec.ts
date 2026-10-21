@@ -116,6 +116,12 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['MongoDoctorDatabase'],
     reason: 'Reads server facts and recorded migrations, and writes and deletes its own probe documents in every database of the installation.',
   },
+  // The store change copy (`attachments copy-store`, ADR-0072 §4) runs outside any tenant, over every organization location.
+  {
+    file: 'ticketing/infrastructure/attachments/copy-store/mongo-attachment-copy.database.ts',
+    classes: ['MongoAttachmentCopyDatabase'],
+    reason: "Reads the directory's tenants and each organization's attachment rows (always filtered by its tenantId), and writes only its own copy checkpoints.",
+  },
   {
     file: 'ticketing/infrastructure/attachments/gridfs-attachment.store.ts',
     classes: ['GridFsAttachmentStore'],

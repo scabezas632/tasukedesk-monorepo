@@ -1,0 +1,228 @@
+import { createHash } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { AttachmentState } from '../../domain/attachment.js';
+import { AttachmentStoreCopy, COPYABLE_ATTACHMENT_STATES } from '../attachment-store-copy.js';
+import type { AttachmentCopyCheckpoints, AttachmentCopySource, CopyableAttachment, StorePair } from '../attachment-store-copy.js';
+import type { AttachmentContentKey, ByteSource, StoredAttachmentContent } from '../ports/attachment.store.js';
+
+const ACME = TenantId('00000000-0000-7000-8000-0000000000a1');
+const GLOBEX = TenantId('00000000-0000-7000-8000-0000000000b2');
+const PAIR: StorePair = { previous: 'gridfs', current: 's3:aws/bucket/attachments' };
+
+const idOf = (n: number): string => `00000000-0000-7000-8000-${n.toString().padStart(12, '0')}`;
+const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+interface Row extends CopyableAttachment {
+  readonly tenantId: TenantId;
+  readonly state: string;
+}
+
+/** The `attachments` rows of every organization, served as the Mongo source serves them: by organization, in `_id` order, in the asked states. */
+class InMemoryCopySource implements AttachmentCopySource {
+  readonly rows: Row[] = [];
+
+  organizations(): Promise<readonly TenantId[]> {
+    return Promise.resolve([...new Set(this.rows.map((row) => row.tenantId))].sort());
+  }
+
+  rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]> {
+    const rows = this.rows
+      .filter((row) => row.tenantId === tenantId && states.includes(row.state) && (after === undefined || row.attachmentId > after))
+      .sort((a, b) => a.attachmentId.localeCompare(b.attachmentId))
+      .slice(0, limit)
+      .map(({ attachmentId, type, size, sha256 }) => ({ attachmentId, type, size, sha256 }));
+    return Promise.resolve(rows);
+  }
+}
+
+class InMemoryCheckpoints implements AttachmentCopyCheckpoints {
+  readonly last = new Map<string, string>();
+
+  lastCopied(tenantId: TenantId, pair: StorePair): Promise<string | undefined> {
+    return Promise.resolve(this.last.get(this.keyOf(tenantId, pair)));
+  }
+
+  advance(tenantId: TenantId, pair: StorePair, attachmentId: string): Promise<void> {
+    this.last.set(this.keyOf(tenantId, pair), attachmentId);
+    return Promise.resolve();
+  }
+
+  private keyOf(tenantId: TenantId, pair: StorePair): string {
+    return JSON.stringify([tenantId, pair.previous, pair.current]);
+  }
+}
+
+/** A current store that fails its `put` number `failAt` (1-based), as a store that loses the network mid-copy would. */
+class CrashingStore extends InMemoryAttachmentStore {
+  puts = 0;
+  failAt: number | undefined;
+
+  override put(key: AttachmentContentKey, content: ByteSource, options?: { readonly contentType: string }): Promise<StoredAttachmentContent> {
+    this.puts += 1;
+    if (this.puts === this.failAt) return Promise.reject(new Error('connection reset'));
+    return super.put(key, content, options);
+  }
+}
+
+describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', () => {
+  let previous: InMemoryAttachmentStore;
+  let current: CrashingStore;
+  let source: InMemoryCopySource;
+  let checkpoints: InMemoryCheckpoints;
+  let lines: string[];
+
+  const copier = (batchSize = 2): AttachmentStoreCopy =>
+    new AttachmentStoreCopy({ previous, current, source, checkpoints, pair: PAIR, batchSize, log: { log: (line) => lines.push(line), warn: (line) => lines.push(line) } });
+
+  /** A row and, unless told otherwise, its content in the previous store. */
+  async function given(tenantId: TenantId, n: number, options: { state?: string; inPrevious?: boolean; storedSha?: string; content?: string } = {}): Promise<Buffer> {
+    const bytes = Buffer.from(options.content ?? `content of ${tenantId} ${n}`);
+    source.rows.push({ tenantId, attachmentId: idOf(n), state: options.state ?? AttachmentState.LINKED, type: 'pdf', size: bytes.length, sha256: options.storedSha ?? sha256Of(bytes) });
+    if (options.inPrevious ?? true) await previous.put({ tenantId, attachmentId: idOf(n) }, [bytes], { contentType: 'application/pdf' });
+    return bytes;
+  }
+
+  beforeEach(() => {
+    previous = new InMemoryAttachmentStore();
+    current = new CrashingStore();
+    source = new InMemoryCopySource();
+    checkpoints = new InMemoryCheckpoints();
+    lines = [];
+  });
+
+  it('copies every pending and linked attachment of every organization into the current store, with its media type, and sums what it copied', async () => {
+    await given(ACME, 1);
+    await given(ACME, 2, { state: AttachmentState.PENDING });
+    await given(ACME, 3);
+    const globex = await given(GLOBEX, 4);
+
+    const report = await copier().copy();
+
+    expect([1, 2, 3].every((n) => current.has({ tenantId: ACME, attachmentId: idOf(n) }))).toBe(true);
+    expect(current.has({ tenantId: GLOBEX, attachmentId: idOf(4) })).toBe(true);
+    expect(current.contentTypes.get(`${ACME}/${idOf(1)}`)).toBe('application/pdf');
+    expect(report.organizations.map(({ tenantId, copied }) => [tenantId, copied])).toEqual([
+      [ACME, 3],
+      [GLOBEX, 1],
+    ]);
+    expect(report.total).toMatchObject({ copied: 4, alreadyPresent: 0, missing: 0, mismatched: 0 });
+    expect(report.organizations[1]?.bytes).toBe(globex.length);
+    expect(report.complete).toBe(true);
+  });
+
+  it('copies only the pending and linked states: a row being deleted or in any other state is skipped by construction', async () => {
+    expect(COPYABLE_ATTACHMENT_STATES).toEqual([AttachmentState.PENDING, AttachmentState.LINKED]);
+    await given(ACME, 1, { state: AttachmentState.DELETING });
+    await given(ACME, 2, { state: 'EXPIRING' });
+    await given(ACME, 3, { state: 'EXPIRED' });
+    await given(ACME, 4);
+
+    const report = await copier().copy();
+
+    expect([1, 2, 3].some((n) => current.has({ tenantId: ACME, attachmentId: idOf(n) }))).toBe(false);
+    expect(report.total.copied).toBe(1);
+  });
+
+  it('resumes after the last copied attachment of each organization when a run stops halfway', async () => {
+    for (const n of [1, 2, 3, 4, 5]) await given(ACME, n);
+    current.failAt = 4;
+
+    await expect(copier().copy()).rejects.toThrow('connection reset');
+    expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(3));
+
+    const resumed = await copier().copy();
+
+    expect(resumed.total.copied).toBe(2); // the fourth and the fifth only
+    expect(current.puts).toBe(6);
+    expect([1, 2, 3, 4, 5].every((n) => current.has({ tenantId: ACME, attachmentId: idOf(n) }))).toBe(true);
+  });
+
+  it('keeps one checkpoint per pair of stores: a copy towards another store starts from the beginning', async () => {
+    await given(ACME, 1);
+    await copier().copy();
+    const other = new AttachmentStoreCopy({ previous, current, source, checkpoints, pair: { previous: 'gridfs', current: 's3:aws/other/attachments' }, log: { log: () => undefined, warn: () => undefined } });
+
+    expect((await other.copy()).total.copied).toBe(1);
+  });
+
+  it('does not count as copied an attachment whose content does not measure the SHA-256 of its row, and reports it by id only', async () => {
+    await given(ACME, 1, { storedSha: 'f'.repeat(64), content: 'Jane Canary RUT' });
+    await given(ACME, 2);
+
+    const report = await copier().copy();
+
+    expect(report.total).toMatchObject({ copied: 1, mismatched: 1 });
+    expect(report.organizations[0]?.mismatchedIds).toEqual([idOf(1)]);
+    expect(report.complete).toBe(false);
+    expect(lines.some((line) => line.includes(idOf(1)) && line.includes('mismatch'))).toBe(true);
+    expect(lines.join('\n')).not.toMatch(/Canary|f{64}/);
+  });
+
+  it('counts an attachment the previous store lacks as already present when the current store has it, and as missing otherwise', async () => {
+    const bytes = await given(ACME, 1, { inPrevious: false });
+    await current.put({ tenantId: ACME, attachmentId: idOf(1) }, [bytes], { contentType: 'application/pdf' });
+    await given(ACME, 2, { inPrevious: false });
+
+    const report = await copier().copy();
+
+    expect(report.total).toMatchObject({ copied: 0, alreadyPresent: 1, missing: 1 });
+    expect(report.organizations[0]?.missingIds).toEqual([idOf(2)]);
+    expect(report.complete).toBe(false);
+  });
+
+  it('copies again what an earlier run copied once its checkpoint is gone: writing an id twice replaces it', async () => {
+    await given(ACME, 1);
+    await copier().copy();
+    checkpoints.last.clear();
+
+    expect((await copier().copy()).total.copied).toBe(1);
+    expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(true);
+  });
+
+  describe('verify', () => {
+    it('counts, per organization and in total, what the current store holds with the right content and what it lacks, ignoring the checkpoint and copying nothing', async () => {
+      await given(ACME, 1);
+      await given(ACME, 2);
+      await given(GLOBEX, 3);
+      await copier().copy();
+      await given(ACME, 4); // after the copy: the checkpoint is past nothing, verify finds it anyway
+      await given(ACME, 5, { state: AttachmentState.DELETING });
+      const putsBefore = current.puts;
+
+      const report = await copier().verify();
+
+      expect(current.puts).toBe(putsBefore);
+      expect(report.organizations.map(({ tenantId, present, missing }) => [tenantId, present, missing])).toEqual([
+        [ACME, 2, 1],
+        [GLOBEX, 1, 0],
+      ]);
+      expect(report.organizations[0]?.missingIds).toEqual([idOf(4)]);
+      expect(report.total).toMatchObject({ present: 3, missing: 1, mismatched: 0 });
+      expect(report.complete).toBe(false);
+    });
+
+    it('reports a content in the current store that does not measure the SHA-256 of its row, so a bad copy never passes', async () => {
+      await given(ACME, 1);
+      await current.put({ tenantId: ACME, attachmentId: idOf(1) }, [Buffer.from('something else')], { contentType: 'application/pdf' });
+
+      const report = await copier().verify();
+
+      expect(report.total).toMatchObject({ present: 0, missing: 0, mismatched: 1 });
+      expect(report.organizations[0]?.mismatchedIds).toEqual([idOf(1)]);
+      expect(report.complete).toBe(false);
+    });
+
+    it('is complete when every copyable attachment is in the current store', async () => {
+      await given(ACME, 1);
+      await given(GLOBEX, 2);
+      await copier().copy();
+
+      const report = await copier().verify();
+
+      expect(report.complete).toBe(true);
+      expect(report.total.present).toBe(2);
+    });
+  });
+});

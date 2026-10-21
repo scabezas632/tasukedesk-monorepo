@@ -1,0 +1,247 @@
+import { createHash } from 'node:crypto';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { AttachmentState } from '../domain/attachment.js';
+import { MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import type { AttachmentType } from '../domain/attachment-type.js';
+import type { AttachmentContentKey, AttachmentStore } from './ports/attachment.store.js';
+
+/**
+ * The states whose content is copied (ADR-0072 §4 step 2): an allow-list, so a row being deleted (`DELETING`) and any state added later (the expiry's
+ * `EXPIRING` and `EXPIRED`) are skipped by construction. A pending upload is copied too: it may still be linked.
+ */
+export const COPYABLE_ATTACHMENT_STATES: readonly AttachmentState[] = Object.freeze([AttachmentState.PENDING, AttachmentState.LINKED]);
+
+/** What the copy needs of an `attachments` row: never its file name (golden rule 7). */
+export interface CopyableAttachment {
+  readonly attachmentId: string;
+  readonly type: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+/** The two stores a copy goes between, as `attachmentStoreIdentity` names them (never a credential): what a checkpoint belongs to. */
+export interface StorePair {
+  readonly previous: string;
+  readonly current: string;
+}
+
+/** The `attachments` rows of every organization. */
+export interface AttachmentCopySource {
+  /** Every organization, in a stable order. */
+  organizations(): Promise<readonly TenantId[]>;
+  /** Up to `limit` rows of `tenantId` in one of `states`, in `_id` order, after `after` (exclusive; `undefined`, from the first). */
+  rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]>;
+}
+
+/** The last attachment a copy between `pair` went past, per organization: where a rerun resumes. */
+export interface AttachmentCopyCheckpoints {
+  lastCopied(tenantId: TenantId, pair: StorePair): Promise<string | undefined>;
+  advance(tenantId: TenantId, pair: StorePair, attachmentId: string): Promise<void>;
+}
+
+/** Constant event lines with ids, counts and bytes only. */
+export interface AttachmentCopyLog {
+  log(line: string): void;
+  warn(line: string): void;
+}
+
+export interface OrganizationCopyCounts {
+  readonly tenantId: TenantId;
+  /** Written into the current store and measured with the SHA-256 of its row. */
+  readonly copied: number;
+  /** Not in the previous store, but already in the current one (uploaded after the change, or copied by hand). */
+  readonly alreadyPresent: number;
+  /** In neither store. */
+  readonly missing: number;
+  /** Written, but measured with another SHA-256 than its row's: not counted as copied. */
+  readonly mismatched: number;
+  /** The bytes copied. */
+  readonly bytes: number;
+  readonly missingIds: readonly string[];
+  readonly mismatchedIds: readonly string[];
+}
+
+export interface CopyReport {
+  readonly organizations: readonly OrganizationCopyCounts[];
+  readonly total: Omit<OrganizationCopyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds'>;
+  /** Nothing missing nor mismatched in this run. */
+  readonly complete: boolean;
+}
+
+export interface OrganizationVerifyCounts {
+  readonly tenantId: TenantId;
+  /** In the current store, measuring the SHA-256 of its row. */
+  readonly present: number;
+  readonly missing: number;
+  /** In the current store with another content. */
+  readonly mismatched: number;
+  /** The bytes present. */
+  readonly bytes: number;
+  readonly missingIds: readonly string[];
+  readonly mismatchedIds: readonly string[];
+}
+
+export interface VerifyReport {
+  readonly organizations: readonly OrganizationVerifyCounts[];
+  readonly total: Omit<OrganizationVerifyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds'>;
+  /** Every copyable attachment is in the current store with its content: the transition can close. */
+  readonly complete: boolean;
+}
+
+export interface AttachmentStoreCopyDeps {
+  readonly previous: AttachmentStore;
+  readonly current: AttachmentStore;
+  readonly source: AttachmentCopySource;
+  readonly checkpoints: AttachmentCopyCheckpoints;
+  readonly pair: StorePair;
+  readonly log: AttachmentCopyLog;
+  /** Rows read per query (default 100). */
+  readonly batchSize?: number;
+}
+
+const DEFAULT_BATCH_SIZE = 100;
+
+/** Reads `content` to its end, measuring it. */
+async function measure(content: AsyncIterable<Uint8Array>): Promise<{ readonly size: number; readonly sha256: string }> {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of content) {
+    hash.update(chunk);
+    size += chunk.length;
+  }
+  return { size, sha256: hash.digest('hex') };
+}
+
+/** Closes a stream that will not be read (a store's response body would otherwise hold its socket). */
+async function release(content: AsyncIterable<Uint8Array>): Promise<void> {
+  await content[Symbol.asyncIterator]().return?.();
+}
+
+const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentType] ?? 'application/octet-stream';
+
+/**
+ * `attachments copy-store` (ADR-0072 §4 step 2): copies the content of every pending and linked attachment from the previous store to the current one,
+ * organization by organization and in `_id` order, and `--verify` counts what the current store still lacks.
+ *
+ * - A copy is checked with the SHA-256 the current store measured while it wrote, against the row's: a mismatch is not counted as copied and is reported by
+ *   id. So is an attachment in neither store.
+ * - Idempotent (writing an id twice replaces it) and resumable: after each row it records the row as the checkpoint of its organization and of the pair of
+ *   stores, and a rerun starts after it. A failure of a store (it throws) stops the run before the checkpoint moves, so the rerun tries that row again. A
+ *   missing or mismatched row is a fact about the data, not a failure of the run: the checkpoint moves past it (a rerun would find the same), and `verify`,
+ *   which ignores the checkpoint and measures what the current store holds, keeps reporting it until it is fixed.
+ */
+export class AttachmentStoreCopy {
+  private readonly batchSize: number;
+
+  constructor(private readonly deps: AttachmentStoreCopyDeps) {
+    this.batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
+  }
+
+  async copy(): Promise<CopyReport> {
+    const organizations: OrganizationCopyCounts[] = [];
+    for (const tenantId of await this.deps.source.organizations()) organizations.push(await this.copyOrganization(tenantId));
+    const total = {
+      copied: sum(organizations, 'copied'),
+      alreadyPresent: sum(organizations, 'alreadyPresent'),
+      missing: sum(organizations, 'missing'),
+      mismatched: sum(organizations, 'mismatched'),
+      bytes: sum(organizations, 'bytes'),
+    };
+    const complete = total.missing === 0 && total.mismatched === 0;
+    const line = `attachments_copy_finished organizations=${organizations.length} copied=${total.copied} alreadyPresent=${total.alreadyPresent} missing=${total.missing} mismatched=${total.mismatched} bytes=${total.bytes}`;
+    if (complete) this.deps.log.log(line);
+    else this.deps.log.warn(line);
+    return { organizations, total, complete };
+  }
+
+  async verify(): Promise<VerifyReport> {
+    const organizations: OrganizationVerifyCounts[] = [];
+    for (const tenantId of await this.deps.source.organizations()) organizations.push(await this.verifyOrganization(tenantId));
+    const total = { present: sum(organizations, 'present'), missing: sum(organizations, 'missing'), mismatched: sum(organizations, 'mismatched'), bytes: sum(organizations, 'bytes') };
+    const complete = total.missing === 0 && total.mismatched === 0;
+    const line = `attachments_verify_finished organizations=${organizations.length} present=${total.present} missing=${total.missing} mismatched=${total.mismatched} bytes=${total.bytes}`;
+    if (complete) this.deps.log.log(line);
+    else this.deps.log.warn(line);
+    return { organizations, total, complete };
+  }
+
+  private async copyOrganization(tenantId: TenantId): Promise<OrganizationCopyCounts> {
+    const { previous, current, checkpoints, pair, log } = this.deps;
+    const counts = { copied: 0, alreadyPresent: 0, missing: 0, mismatched: 0, bytes: 0 };
+    const missingIds: string[] = [];
+    const mismatchedIds: string[] = [];
+    const resumedAfter = await checkpoints.lastCopied(tenantId, pair);
+    if (resumedAfter !== undefined) log.log(`attachments_copy_resumed tenant=${tenantId} after=${resumedAfter}`);
+    for await (const row of this.rowsOf(tenantId, resumedAfter)) {
+      const key: AttachmentContentKey = { tenantId, attachmentId: row.attachmentId };
+      const content = await previous.open(key);
+      if (content.isSome()) {
+        const stored = await current.put(key, content.unwrap(), { contentType: mediaTypeOf(row.type) });
+        if (stored.sha256 === row.sha256) {
+          counts.copied += 1;
+          counts.bytes += stored.size;
+        } else {
+          counts.mismatched += 1;
+          mismatchedIds.push(row.attachmentId);
+          log.warn(`attachment_copy_mismatch tenant=${tenantId} attachment=${row.attachmentId} bytes=${stored.size}`);
+        }
+      } else {
+        const already = await current.open(key);
+        if (already.isSome()) {
+          await release(already.unwrap());
+          counts.alreadyPresent += 1;
+        } else {
+          counts.missing += 1;
+          missingIds.push(row.attachmentId);
+          log.warn(`attachment_copy_missing tenant=${tenantId} attachment=${row.attachmentId}`);
+        }
+      }
+      await checkpoints.advance(tenantId, pair, row.attachmentId);
+    }
+    log.log(`attachments_copy_organization tenant=${tenantId} copied=${counts.copied} alreadyPresent=${counts.alreadyPresent} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
+    return { tenantId, ...counts, missingIds, mismatchedIds };
+  }
+
+  private async verifyOrganization(tenantId: TenantId): Promise<OrganizationVerifyCounts> {
+    const { current, log } = this.deps;
+    const counts = { present: 0, missing: 0, mismatched: 0, bytes: 0 };
+    const missingIds: string[] = [];
+    const mismatchedIds: string[] = [];
+    for await (const row of this.rowsOf(tenantId, undefined)) {
+      const content = await current.open({ tenantId, attachmentId: row.attachmentId });
+      if (content.isNone()) {
+        counts.missing += 1;
+        missingIds.push(row.attachmentId);
+        log.warn(`attachment_verify_missing tenant=${tenantId} attachment=${row.attachmentId}`);
+        continue;
+      }
+      const measured = await measure(content.unwrap());
+      if (measured.sha256 === row.sha256) {
+        counts.present += 1;
+        counts.bytes += measured.size;
+      } else {
+        counts.mismatched += 1;
+        mismatchedIds.push(row.attachmentId);
+        log.warn(`attachment_verify_mismatch tenant=${tenantId} attachment=${row.attachmentId} bytes=${measured.size}`);
+      }
+    }
+    log.log(`attachments_verify_organization tenant=${tenantId} present=${counts.present} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
+    return { tenantId, ...counts, missingIds, mismatchedIds };
+  }
+
+  /** The copyable rows of `tenantId` after `after`, one batch at a time. */
+  private async *rowsOf(tenantId: TenantId, after: string | undefined): AsyncGenerator<CopyableAttachment> {
+    let cursor = after;
+    for (;;) {
+      const batch = await this.deps.source.rowsAfter(tenantId, cursor, COPYABLE_ATTACHMENT_STATES, this.batchSize);
+      yield* batch;
+      const last = batch.at(-1);
+      if (last === undefined || batch.length < this.batchSize) return;
+      cursor = last.attachmentId;
+    }
+  }
+}
+
+function sum<K extends string>(items: ReadonlyArray<Readonly<Record<K, number>>>, key: K): number {
+  return items.reduce((total, item) => total + item[key], 0);
+}

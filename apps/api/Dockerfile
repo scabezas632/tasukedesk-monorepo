@@ -46,11 +46,12 @@ COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
 #!/bin/sh
 # Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.
 # `migrate` runs the pending data migrations and exits non-zero if any fails; `doctor [--allow-warnings]` diagnoses the
-# installation and exits 0, 1 (a failure) or 2 (warnings only) (docs/14-operacion.md).
+# installation and exits 0, 1 (a failure) or 2 (warnings only) (docs/14-operacion.md); `attachments copy-store [--verify]` copies the attachments from the
+# previous store to the current one and exits 0 when nothing is missing, 1 otherwise (ADR-0072 §4).
 set -eu
 role="${TASUKE_ROLE:-api}"
 case "${1:-}" in
-  api|migrate|doctor|worker|scheduler) role="$1"; shift ;;
+  api|migrate|doctor|attachments|worker|scheduler) role="$1"; shift ;;
   "") ;;
   *) exec "$@" ;;
 esac
@@ -58,11 +59,12 @@ case "$role" in
   api) exec node dist/main.js "$@" ;;
   migrate) exec node dist/main.js migrate "$@" ;;
   doctor) exec node dist/main.js doctor "$@" ;;
+  attachments) exec node dist/main.js attachments "$@" ;;
   worker|scheduler)
     echo "tasuke: role '$role' is not available in this version; the api role runs the outbox dispatcher in process (light profile, ADR-0031)" >&2
     exit 64 ;;
   *)
-    echo "tasuke: unknown role '$role' (expected api, migrate, doctor, worker or scheduler)" >&2
+    echo "tasuke: unknown role '$role' (expected api, migrate, doctor, attachments, worker or scheduler)" >&2
     exit 64 ;;
 esac
 EOF
