@@ -62,7 +62,7 @@ describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 
 
   // ADR-0071 §4, §9: additive fields, ids only; the events recorded before them still parse (staging keeps them).
   it('reads a release recorded before releasedBy existed, and the system\'s release (null)', () => {
-    const { releasedBy: _, ...before } = valid['escalations.escalation-released'];
+    const before = Object.fromEntries(Object.entries(valid['escalations.escalation-released']).filter(([key]) => key !== 'releasedBy'));
     expect(escalationsEventSchemas['escalations.escalation-released'].safeParse(before).success).toBe(true);
     expect(escalationsEventSchemas['escalations.escalation-released'].safeParse({ ...before, releasedBy: null }).success).toBe(true);
     expect(escalationsEventSchemas['escalations.escalation-released'].safeParse({ ...before, releasedBy: 'Jane' }).success).toBe(false);
@@ -72,7 +72,7 @@ describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 
     const assigned = valid['escalations.escalation-assigned'];
     expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse({ ...assigned, previousAgentId: OTHER_AGENT }).success).toBe(true);
     expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse({ ...assigned, previousAgentId: 'Jane' }).success).toBe(false);
-    const { previousAgentId: _, ...without } = assigned;
+    const without = Object.fromEntries(Object.entries(assigned).filter(([key]) => key !== 'previousAgentId'));
     expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse(without).success).toBe(false);
   });
 
