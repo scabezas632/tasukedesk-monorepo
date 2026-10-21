@@ -118,7 +118,9 @@ producto, 2026-10-18) vincular y desvincular varios tickets a una derivación de
 App Home, que entra en el piloto antes que el widget por decisión del dueño del producto del 2026-10-20,
 [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Aceptada). También entra en el piloto (decisión del
 dueño del producto, 2026-10-21) la respuesta común a tickets relacionados, con los tickets relacionados sin derivación
-([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md), Aceptada). Fuera del piloto: los borradores
+([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md), Aceptada), y consultar la mesa desde Slackbot con un
+servidor MCP de solo lectura ([ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md), Aceptada). Fuera del
+piloto: los borradores
 compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas.
 
 - Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
@@ -145,6 +147,11 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - App Home de Slack: entra en el piloto antes que el widget para clientes (decisión del dueño del producto,
   2026-10-20). Bandeja personal de cada agente, con vincular y desvincular tickets a una derivación (ADR-0066 §7); el
   diseño lo rige [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md) (Aceptada).
+- Consultar la mesa desde Slackbot, la IA incorporada de Slack: un servidor MCP de solo lectura en `/mcp/slack`, con
+  tres herramientas (buscar tickets, leer un ticket, mis derivaciones) que actúan como el agente que pregunta y devuelven
+  solo hechos, nunca texto escrito por personas ni notas internas. Apagado por defecto, lo enciende el administrador de
+  la organización, también en la versión alojada con Slack registrado como tercero. Empieza con un spike en una app de
+  prueba. Lo rige [ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (Aceptada). En el piloto.
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
   `ReplyToCustomer` (ADR-0003). Fuera del piloto.
 - Sugerencia de derivaciones abiertas similares al derivar. Fuera del piloto.

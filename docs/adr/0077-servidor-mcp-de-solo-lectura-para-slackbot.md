@@ -1,19 +1,19 @@
 # ADR-0077: Servidor MCP de solo lectura para consultar la mesa desde Slackbot
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Decidida por: el dueño del producto (la dirección, el 2026-10-20, anotada en [11](../11-oportunidades-y-paridad.md):
   servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA externa ni claves de API; las preguntas
-  abiertas, el 2026-10-21: ver «Preguntas abiertas»). Falta la aceptación del ADR.
+  abiertas y la aceptación del ADR, el 2026-10-21, que entra en el piloto: ver «Preguntas abiertas»).
 - Fecha: 2026-10-21
 - Origen: la fila «Consultar la mesa desde un asistente de IA» de [11](../11-oportunidades-y-paridad.md) §2 («Necesita su
   propio ADR», anotado el 2026-10-20) y la pregunta abierta 1 de
   [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (cada forma de IA en Slack pide lo suyo con su propio ADR).
-- Modificaría a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§1: la instalación pasaría a recibir
-  una conexión entrante, solo para el endpoint MCP; §2: el manifiesto sumaría `mcp_servers` y `mcp:connect`; §3: el
-  secreto de firma se sumaría a los tokens sellados); [12](../12-modelo-de-producto.md) y
+- Modifica a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§1: la instalación pasa a recibir
+  una conexión entrante, solo para el endpoint MCP; §2: el manifiesto suma `mcp_servers` y `mcp:connect`; §3: el
+  secreto de firma se suma a los tokens sellados); [12](../12-modelo-de-producto.md) y
   [07](../07-requisitos-no-funcionales.md) (la IA local sin terceros es la que opera Tasuke Desk; Slack entraría en el
   registro de terceros que procesan datos de la versión alojada)
-- Complementaría a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
+- Complementa a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
   reinstalación de la app existente de «Rollout»)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (autenticación),
   [ADR-0016](0016-api-first-y-consumidores.md) (API-first y audiencias exclusivas),
