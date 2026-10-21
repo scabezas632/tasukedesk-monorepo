@@ -5,6 +5,8 @@ export const HOME_PUBLISH_SLOT_MS = 1_000;
 const MAX_INSTALLATIONS = 1_000;
 /** A reserved slot whose publication never came back for it this long after is let go. */
 const ABANDONED_AFTER_MS = 60_000;
+/** An instant this far before the latest one seen means the clock went back (an NTP step), not two runs a moment apart. */
+const CLOCK_STEP_MS = 5_000;
 
 interface Lane {
   /** The next free slot. */
@@ -13,6 +15,8 @@ interface Lane {
   pausedUntil: number;
   /** The slot handed out to each queued publication that waits for it, by who holds it. */
   readonly reserved: Map<string, number>;
+  /** The latest instant it was asked at. */
+  seen: number;
 }
 
 /**
@@ -56,14 +60,22 @@ export class InMemoryHomePublishPace implements HomePublishPace {
   private laneOf(installation: string, at: number): Lane {
     let lane = this.lanes.get(installation);
     if (lane === undefined) {
-      lane = { next: 0, pausedUntil: 0, reserved: new Map<string, number>() };
+      lane = { next: 0, pausedUntil: 0, reserved: new Map<string, number>(), seen: Number.NEGATIVE_INFINITY };
       this.lanes.set(installation, lane);
       if (this.lanes.size > MAX_INSTALLATIONS) this.forgetPast(at);
     }
+    if (!Number.isFinite(at)) return lane;
+    // The clock went back: the slots and the pause were counted on the clock before; they are forgotten.
+    if (at + CLOCK_STEP_MS < lane.seen) {
+      lane.pausedUntil = 0;
+      lane.next = 0;
+      lane.reserved.clear();
+    }
+    lane.seen = Math.max(lane.seen, at);
     for (const [who, slot] of lane.reserved) if (slot + ABANDONED_AFTER_MS < at) lane.reserved.delete(who);
-    // No slot lies further than the pause and the publications already waiting make it; one further away means the clock went back: it is forgotten.
+    // No slot lies further than the pause and the publications already waiting make it; one further away is a leftover of a clock that went back.
     const horizon = Math.max(at, lane.pausedUntil) + this.slotMs * (lane.reserved.size + 1);
-    if (Number.isFinite(at) && lane.next > horizon) {
+    if (lane.next > horizon) {
       lane.next = 0;
       lane.reserved.clear();
     }

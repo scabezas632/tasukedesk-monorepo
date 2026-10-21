@@ -51,4 +51,12 @@ describe('the pace of the Home publications', () => {
 
     expect(pace.reserve('org', T0, 'b')).toBeUndefined();
   });
+
+  it('forgets a pause asked for before a clock that went back', () => {
+    const pace = new InMemoryHomePublishPace();
+    pace.takeNow('org', at(60_000));
+    pace.pauseUntil('org', at(90_000));
+
+    expect(pace.reserve('org', T0, 'a')).toBeUndefined();
+  });
 });
