@@ -270,7 +270,18 @@ describe('the Slack Home tab (ADR-0074)', () => {
         state: { values: Object.fromEntries(Object.entries(values).map(([block, value]) => [block, { [block]: { type: 'static_select', selected_option: { value } } }])) },
       },
     });
-    const lastModal = () => slack.views.at(-1)?.view as Record<string, unknown>;
+    /** The modal as it was left: the loading one Slack opened with the trigger id, replaced by its id and hash (review finding R3-trigger-window). */
+    const lastModal = () => slack.viewUpdates.at(-1)?.view as Record<string, unknown>;
+    const loadingThenReplaced = (callbackId: string) => {
+      const loading = slack.views.at(-1)?.view as Record<string, unknown>;
+      expect(loading['callback_id']).toBe(callbackId);
+      expect(loading['submit']).toBeUndefined();
+      expect(textOf(loading)).toContain('Cargando…');
+      const replaced = slack.viewUpdates.at(-1);
+      expect(slack.calls.map((call) => call.method).filter((method) => method.startsWith('views.') && method !== 'views.publish').slice(-2)).toEqual(['views.open', 'views.update']);
+      expect(replaced?.viewId).toBe(slack.openedViewIds.at(-1));
+      expect(replaced?.hash).toEqual(expect.any(String));
+    };
 
     beforeEach(async () => {
       second = ((await w.as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL })).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
@@ -282,6 +293,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
       expect(textOf(homesOf(ADA)[0]?.view)).toContain(SlackHomeAction.LINK_TICKET);
 
       await envelope('interactive', homeAction(ADA, SlackHomeAction.LINK_TICKET, { ticketId: second }));
+      loadingThenReplaced(SlackHomeModal.LINK_TICKET);
       const link = lastModal();
       expect(link['callback_id']).toBe(SlackHomeModal.LINK_TICKET);
       expect(textOf(link)).toContain(escalationId);
@@ -294,6 +306,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
       expect(textOf(homesOf(ADA).at(-1)?.view)).toContain(SlackHomeAction.UNLINK_TICKET);
 
       await envelope('interactive', homeAction(ADA, SlackHomeAction.UNLINK_TICKET, { escalationId }));
+      loadingThenReplaced(SlackHomeModal.UNLINK_TICKET);
       const unlink = lastModal();
       expect(unlink['callback_id']).toBe(SlackHomeModal.UNLINK_TICKET);
       expect(textOf(unlink)).toContain(second);
@@ -303,7 +316,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
 
       expect((await escalationAs(w.ada)).ticketIds).not.toContain(second);
       expect(textOf(homesOf(ADA).at(-1)?.view)).toContain('Ticket desvinculado de la derivación.');
-      const said = textOf([slack.views, slack.homes]);
+      const said = textOf([slack.views, slack.viewUpdates, slack.homes]);
       expect(said).not.toContain(SECRET_EMAIL);
       expect(said).not.toContain('secreto');
       expect(said).not.toContain('Canary body');

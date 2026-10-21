@@ -300,7 +300,7 @@ export class SlackInboundTranslator {
       return false;
     }
     const statuses = (await this.statusOptions(undefined, actor, ticket)) ?? [];
-    return this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText));
+    return (await this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText))).opened;
   }
 
   /**

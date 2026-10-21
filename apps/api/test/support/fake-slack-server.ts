@@ -1,6 +1,6 @@
 /**
  * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`,
- * `conversations.history`, `chat.postMessage`, `users.info`, SP-19's answers to who acted: `chat.postEphemeral` and `views.open`, and the Home tab of ADR-0074:
+ * `conversations.history`, `chat.postMessage`, `users.info`, SP-19's answers to who acted: `chat.postEphemeral`, `views.open` and `views.update` (by view id, with Slack's `hash` check), and the Home tab of ADR-0074:
  * `views.publish` (one view per user, with Slack's `hash` check). No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
  * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
  *
@@ -53,6 +53,13 @@ export interface FakeSlackEphemeral {
 
 export interface FakeSlackView {
   readonly triggerId: string;
+  readonly view: Record<string, unknown>;
+}
+
+export interface FakeSlackViewUpdate {
+  readonly viewId: string;
+  /** The hash the replacement was sent with, if any. */
+  readonly hash: string | undefined;
   readonly view: Record<string, unknown>;
 }
 
@@ -110,6 +117,12 @@ export class FakeSlackServer {
   readonly posts: FakeSlackPost[] = [];
   readonly ephemerals: FakeSlackEphemeral[] = [];
   readonly views: FakeSlackView[] = [];
+  /** Every modal replaced (`views.update`), in order. */
+  readonly viewUpdates: FakeSlackViewUpdate[] = [];
+  /** The ids of the modals opened, in the order of `views`. */
+  readonly openedViewIds: string[] = [];
+  /** The hash of each open modal: a replacement with another hash is a `hash_conflict`, one of an unknown id `not_found`, as in Slack. */
+  private readonly viewHashes = new Map<string, string>();
   /** Every Home view published, in order (`views.publish`). */
   readonly homes: FakeSlackHome[] = [];
   /** The hash of each user's current Home view: a publication with another hash is a `hash_conflict`, as in Slack. */
@@ -187,6 +200,9 @@ export class FakeSlackServer {
     this.posts.length = 0;
     this.ephemerals.length = 0;
     this.views.length = 0;
+    this.viewUpdates.length = 0;
+    this.openedViewIds.length = 0;
+    this.viewHashes.clear();
     this.homes.length = 0;
     this.homeHashes.clear();
     this.failures.length = 0;
@@ -280,7 +296,24 @@ export class FakeSlackServer {
       case 'views.open': {
         if (typeof body['trigger_id'] !== 'string' || typeof body['view'] !== 'object' || body['view'] === null) return { ok: false, error: 'invalid_arguments' };
         this.views.push({ triggerId: body['trigger_id'], view: body['view'] as Record<string, unknown> });
-        return { ok: true, view: { id: `V${String(this.views.length).padStart(6, '0')}` } };
+        const id = `V${String(this.views.length).padStart(6, '0')}`;
+        const hash = `1760000003.${String(this.views.length).padStart(6, '0')}`;
+        this.openedViewIds.push(id);
+        this.viewHashes.set(id, hash);
+        return { ok: true, view: { ...(body['view'] as Record<string, unknown>), id, hash } };
+      }
+      case 'views.update': {
+        const viewId = body['view_id'];
+        const view = body['view'];
+        if (typeof viewId !== 'string' || typeof view !== 'object' || view === null) return { ok: false, error: 'invalid_arguments' };
+        const current = this.viewHashes.get(viewId);
+        if (current === undefined) return { ok: false, error: 'not_found' };
+        const hash = typeof body['hash'] === 'string' ? body['hash'] : undefined;
+        if (hash !== undefined && hash !== current) return { ok: false, error: 'hash_conflict' };
+        this.viewUpdates.push({ viewId, hash, view: view as Record<string, unknown> });
+        const next = `1760000004.${String(this.viewUpdates.length).padStart(6, '0')}`;
+        this.viewHashes.set(viewId, next);
+        return { ok: true, view: { ...(view as Record<string, unknown>), id: viewId, hash: next } };
       }
       case 'views.publish': {
         const userId = body['user_id'];

@@ -8,14 +8,26 @@ export interface EphemeralTarget {
   readonly threadTs: string | undefined;
 }
 
+/** A modal `views.open` opened: its id and hash, to replace it later with `views.update`; or that it did not open (logged by Slack's code). */
+export type OpenedView = { readonly opened: true; readonly viewId: string; readonly hash: string | undefined } | { readonly opened: false };
+
+/** What replaces an opened modal: its id, the hash it was opened with (Slack refuses it if the modal changed meanwhile) and the new view. */
+export interface ViewUpdate {
+  readonly viewId: string;
+  readonly hash?: string | undefined;
+  readonly view: SlackBlock;
+}
+
 /**
- * SP-19: how Tasuke answers in Slack the person who acted (`chat.postEphemeral`, `views.open`, with the bot token). An answer that cannot be delivered is
- * logged with Slack's code and dropped: it never undoes what the use case did.
+ * SP-19: how Tasuke answers in Slack the person who acted (`chat.postEphemeral`, `views.open`, `views.update`, with the bot token). An answer that cannot be
+ * delivered is logged with Slack's code and dropped: it never undoes what the use case did.
  */
 export interface SlackResponder {
   ephemeral(to: EphemeralTarget, message: { readonly text: string; readonly blocks?: readonly SlackBlock[] }): Promise<void>;
-  /** Opens a modal for the press that carries `triggerId` (Slack accepts it for 3 seconds). `false`: it did not open (logged). */
-  openView(triggerId: string, view: SlackBlock): Promise<boolean>;
+  /** Opens a modal for the press that carries `triggerId` (Slack accepts it for 3 seconds), answering its id and hash, or that it did not open (logged). */
+  openView(triggerId: string, view: SlackBlock): Promise<OpenedView>;
+  /** Replaces an opened modal (no trigger id needed). `false`: Slack refused it, e.g. the person closed it (`not_found`) or a `hash_conflict` (logged). */
+  updateView(update: ViewUpdate): Promise<boolean>;
 }
 
 /**

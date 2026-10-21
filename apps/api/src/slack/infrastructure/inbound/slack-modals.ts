@@ -147,6 +147,26 @@ export const unlinkTicketModal = (copy: SlackInboundCopy, context: HomeViewConte
     tickets.length <= RADIOS_MAX ? radios(copy.modal.ticket, ModalInput.TICKET, tickets) : select(copy.modal.ticket, ModalInput.TICKET, tickets),
   ]);
 
+/** The titles of the Home's modals, the same while loading, chosen and once something is said. */
+const homeModalTitle = (copy: SlackInboundCopy, view: SlackHomeModal): string => (view === SlackHomeModal.LINK_TICKET ? copy.modal.linkTicket : copy.modal.unlinkTicket);
+
+/**
+ * Review finding R3-trigger-window: a Home modal that only says something, with nothing to submit: «Cargando…» while its options are read (opened at once
+ * with the trigger id, which Slack takes for 3 seconds), or what to say instead of them. Same callback id and metadata as the modal it stands for, so a
+ * submission that somehow arrives is parsed as that modal's (and refused by its use case for lack of a choice).
+ */
+export const homeNoticeModal = (copy: SlackInboundCopy, view: SlackHomeModal, context: HomeViewContext, notice: string): SlackBlock => ({
+  type: 'modal',
+  callback_id: view,
+  title: plain(homeModalTitle(copy, view)),
+  close: plain(copy.modal.close),
+  private_metadata: JSON.stringify(context),
+  blocks: [{ type: 'section', text: { type: 'mrkdwn', text: notice } }],
+});
+
+/** The Home modal while its options are read. */
+export const homeLoadingModal = (copy: SlackInboundCopy, view: SlackHomeModal, context: HomeViewContext): SlackBlock => homeNoticeModal(copy, view, context, copy.modal.loading);
+
 /** The ephemeral message of a scheduled reply (ADR-0008, docs/05): when it leaves, with "Deshacer" and "Enviar ahora" bound to that reply. */
 export const scheduledReplyBlocks = (copy: SlackInboundCopy, notice: string, ids: { readonly ticketId: string; readonly messageId: string }): readonly SlackBlock[] => {
   const value = actionValueOf(ids);

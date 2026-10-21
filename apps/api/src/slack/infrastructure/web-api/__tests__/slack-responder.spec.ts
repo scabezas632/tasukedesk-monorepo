@@ -30,7 +30,7 @@ describe('WebApiSlackResponder', () => {
 
   it('answers in the thread only the person sees, and opens a modal for a trigger', async () => {
     await responder.ephemeral(to, { text: 'CANARY-TEXT' });
-    expect(await responder.openView('trigger-1', { type: 'modal' })).toBe(true);
+    expect(await responder.openView('trigger-1', { type: 'modal' })).toEqual({ opened: true, viewId: 'V000001', hash: expect.any(String) });
 
     expect(slack.ephemerals).toEqual([expect.objectContaining({ channel: 'C0SUPPORT', user: 'U0ADA', threadTs: to.threadTs, text: 'CANARY-TEXT' })]);
     expect(slack.views).toEqual([{ triggerId: 'trigger-1', view: { type: 'modal' } }]);
@@ -40,12 +40,14 @@ describe('WebApiSlackResponder', () => {
     tokens = undefined;
 
     await responder.ephemeral(to, { text: 'CANARY-TEXT' });
-    expect(await responder.openView('trigger-1', { type: 'modal' })).toBe(false);
+    expect(await responder.openView('trigger-1', { type: 'modal' })).toEqual({ opened: false });
+    expect(await responder.updateView({ viewId: 'V000001', view: { type: 'modal' } })).toBe(false);
 
     expect(slack.calls).toEqual([]);
     expect(logger.warnings.map((warning) => warning.fields)).toEqual([
       { method: 'chat.postEphemeral', code: 'not_connected' },
       { method: 'views.open', code: 'not_connected' },
+      { method: 'views.update', code: 'not_connected' },
     ]);
   });
 
@@ -53,13 +55,36 @@ describe('WebApiSlackResponder', () => {
     slack.fail('views.open', 'expired_trigger_id');
     slack.fail('chat.postEphemeral', 'internal_error');
 
-    expect(await responder.openView('trigger-1', { type: 'modal' })).toBe(false);
+    expect(await responder.openView('trigger-1', { type: 'modal' })).toEqual({ opened: false });
     await responder.ephemeral(to, { text: 'CANARY-TEXT' });
 
     expect(logger.warnings.map((warning) => warning.fields)).toEqual([
       { method: 'views.open', code: 'expired_trigger_id' },
       { method: 'chat.postEphemeral', code: 'internal_error' },
     ]);
+    expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
+  });
+
+  // Review finding R3-trigger-window: a modal opened at once with the trigger id is replaced later, by its id and with the hash it was opened with.
+  it('replaces an opened modal by its id and hash', async () => {
+    const opened = await responder.openView('trigger-1', { type: 'modal', title: 'loading' });
+    if (!opened.opened) throw new Error('the modal did not open');
+
+    expect(await responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe(true);
+
+    expect(slack.viewUpdates).toEqual([{ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } }]);
+  });
+
+  it.each([
+    ['a modal the person closed', 'not_found', 'VGONE', undefined],
+    ['a modal changed meanwhile', 'hash_conflict', 'V000001', 'stale-hash'],
+  ])('logs a replacement Slack refuses (%s) by method and code only, never the view', async (_, code, viewId, hash) => {
+    await responder.openView('trigger-1', { type: 'modal' });
+
+    expect(await responder.updateView({ viewId, ...(hash === undefined ? {} : { hash }), view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe(false);
+
+    expect(slack.viewUpdates).toEqual([]);
+    expect(logger.warnings.map((warning) => warning.fields)).toEqual([{ method: 'views.update', code }]);
     expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
   });
 });

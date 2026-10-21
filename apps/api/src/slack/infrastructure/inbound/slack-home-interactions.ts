@@ -11,15 +11,16 @@ import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
 import type { SlackHomeViewers } from '../../application/ports/slack-home.js';
-import type { TicketDigests } from '../../application/ports/slack-threads.js';
+import type { SlackBlock, TicketDigests } from '../../application/ports/slack-threads.js';
 import type { PublishSlackHome } from '../../application/publish-slack-home.js';
 import { escalationRefusalTextOf } from './escalation-refusals.js';
 import { SlackHomeAction, SlackHomeModal } from './slack-actions.js';
+import type { HomeViewContext } from './slack-actions.js';
 import { errorTextOf } from './slack-inbound-copy.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 import type { InboundEnvelope } from './slack-inbound-payloads.js';
 import type { SlackActors, SlackResponder } from './slack-inbound-ports.js';
-import { fitsMetadata, linkTicketModal, ModalInput, unlinkTicketModal } from './slack-modals.js';
+import { fitsMetadata, homeLoadingModal, homeNoticeModal, linkTicketModal, ModalInput, unlinkTicketModal } from './slack-modals.js';
 import type { ModalOption } from './slack-modals.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
@@ -44,8 +45,8 @@ export interface SlackHomeInteractionsDeps {
   readonly actors: SlackActors;
   readonly publish: Pick<PublishSlackHome, 'execute'>;
   readonly useCases: SlackHomeUseCases;
-  /** Opens the Home's modals for the press that carries the trigger id. */
-  readonly responder: Pick<SlackResponder, 'openView'>;
+  /** Opens the Home's modals for the press that carries the trigger id, loading, and replaces them once their options are read. */
+  readonly responder: Pick<SlackResponder, 'openView' | 'updateView'>;
   /** What the internal threads say of a ticket: its working subject with the contact's exact e-mail replaced (ADR-0070 §6). */
   readonly digests: Pick<TicketDigests, 'ticketOf'>;
   /** Today's texts of SP-19: what an agent is told of an outcome or a refusal anywhere in Slack. */
@@ -107,11 +108,16 @@ export class SlackHomeInteractions {
     return taken.isOk() ? copy.escalationTaken : this.refused(taken.unwrapErr(), escalationRefusalTextOf(copy, taken.unwrapErr(), 'TARGET_TEAM'));
   }
 
+  /** ADR-0074 §3: «Vincular a una derivación», loading at once, then the escalations to choose from (or what to say instead). */
+  private openLink(actor: AgentActorRef, triggerId: string, ticketId: string): Promise<string | undefined> {
+    return this.loaded(triggerId, SlackHomeModal.LINK_TICKET, { home: true, ticketId }, () => this.linkModal(actor, ticketId));
+  }
+
   /**
    * ADR-0074 §3, ADR-0066 §7: the modal of the open escalations the agent's help desk sees in «Mis derivaciones» («Todas»), of the ticket's product, but those
-   * linking it already, each named by facts (its first ticket's number, team, level and state), never by its texts. `undefined` once the modal opened.
+   * linking it already, each named by facts (its first ticket's number, team, level and state), never by its texts; or what to say when there is none.
    */
-  private async openLink(actor: AgentActorRef, triggerId: string, ticketId: string): Promise<string | undefined> {
+  private async linkModal(actor: AgentActorRef, ticketId: string): Promise<SlackBlock | string> {
     const { useCases, copy } = this.deps;
     const read = await useCases.getTicket.execute({ actor, ticketId });
     if (read.isErr()) return this.refused(read.unwrapErr(), errorTextOf(copy, read.unwrapErr().code));
@@ -128,7 +134,7 @@ export class SlackHomeInteractions {
         name: [row.tickets[0]?.number ?? '—', names.get(row.teamId) ?? copy.modal.unknownTeam, copy.modal.level(row.level), copy.escalationState[row.state] ?? row.state].join(' · '),
       }),
     );
-    return this.open(triggerId, linkTicketModal(copy, { home: true, ticketId: ticket.id }, options));
+    return linkTicketModal(copy, { home: true, ticketId: ticket.id }, options);
   }
 
   /** The open escalations of «Mis derivaciones» of `productId` not linking the ticket, at most one select's worth; a refusal's text when they cannot be read. */
@@ -146,11 +152,16 @@ export class SlackHomeInteractions {
     return found.slice(0, MAX_OPTIONS);
   }
 
+  /** ADR-0074 §3: «Desvincular», loading at once, then the linked tickets to choose from (or what to say instead). */
+  private openUnlink(actor: AgentActorRef, triggerId: string, escalationId: string): Promise<string | undefined> {
+    return this.loaded(triggerId, SlackHomeModal.UNLINK_TICKET, { home: true, escalationId }, () => this.unlinkModal(actor, escalationId));
+  }
+
   /**
    * ADR-0074 §3, ADR-0066 §5: the modal of the escalation's linked tickets the agent reads, but the one it was opened with (never unlinked), each by its number
-   * and working subject (from the threads' digest, never a message's text). `undefined` once the modal opened.
+   * and working subject (from the threads' digest, never a message's text); or what to say when there is none.
    */
-  private async openUnlink(actor: AgentActorRef, triggerId: string, escalationId: string): Promise<string | undefined> {
+  private async unlinkModal(actor: AgentActorRef, escalationId: string): Promise<SlackBlock | string> {
     const { useCases, copy, digests } = this.deps;
     const read = await useCases.getEscalation.execute({ actor, escalationId });
     if (read.isErr()) return this.refused(read.unwrapErr(), errorTextOf(copy, read.unwrapErr().code));
@@ -164,7 +175,7 @@ export class SlackHomeInteractions {
         return { id: ticket.id, name: digest?.subject == null ? number : `${number} · ${digest.subject}` };
       }),
     );
-    return this.open(triggerId, unlinkTicketModal(copy, { home: true, escalationId: escalation.id }, options));
+    return unlinkTicketModal(copy, { home: true, escalationId: escalation.id }, options);
   }
 
   /** A modal submitted: the link or the unlink, with the ids its metadata kept and the option chosen; the use case decides. */
@@ -183,10 +194,31 @@ export class SlackHomeInteractions {
     }
   }
 
-  /** Opens a modal (Slack accepts the trigger id for 3 seconds): `undefined` once it opened, else what to say (the responder logged why). */
-  private async open(triggerId: string, view: Parameters<typeof fitsMetadata>[0]): Promise<string | undefined> {
-    if (!fitsMetadata(view)) return this.deps.copy.failed;
-    return (await this.deps.responder.openView(triggerId, view)) ? undefined : this.deps.copy.failed;
+  /**
+   * Review finding R3-trigger-window: Slack takes the trigger id for 3 seconds, and the reads behind a modal's options may take longer, so the modal opens
+   * first, loading, and is replaced by its id and hash once `read` answers. What `read` says instead of a modal (a refusal, nothing to choose) or a fault is
+   * shown in it with nothing to submit, and answered to be said at the top of the Home as before. A loading modal that does not open is said there too, with
+   * nothing read. A replacement Slack refuses (the person closed the modal, or it changed meanwhile) was logged by the responder with its code: it stops there.
+   */
+  private async loaded(triggerId: string, view: SlackHomeModal, context: HomeViewContext, read: () => Promise<SlackBlock | string>): Promise<string | undefined> {
+    const { copy, responder } = this.deps;
+    const opened = await responder.openView(triggerId, homeLoadingModal(copy, view, context));
+    if (!opened.opened) return copy.failed;
+    const replace = (next: SlackBlock): Promise<boolean> => responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: next });
+    let outcome: SlackBlock | string;
+    try {
+      outcome = await read();
+    } catch (error) {
+      await replace(homeNoticeModal(copy, view, context, copy.failed));
+      throw error;
+    }
+    if (typeof outcome !== 'string' && !fitsMetadata(outcome)) outcome = copy.failed;
+    if (typeof outcome === 'string') {
+      await replace(homeNoticeModal(copy, view, context, outcome));
+      return outcome;
+    }
+    await replace(outcome);
+    return undefined;
   }
 
   /**

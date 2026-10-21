@@ -49,6 +49,8 @@ const ES = {
   modal: {
     submit: 'Enviar',
     cancel: 'Cancelar',
+    close: 'Cerrar',
+    loading: 'Cargando…',
     escalate: 'Derivar ticket',
     changeStatus: 'Cambiar estado',
     reply: 'Responder al cliente',
@@ -152,6 +154,8 @@ const EN: typeof ES = {
   modal: {
     submit: 'Send',
     cancel: 'Cancel',
+    close: 'Close',
+    loading: 'Loading…',
     escalate: 'Escalate ticket',
     changeStatus: 'Change status',
     reply: 'Reply to customer',
