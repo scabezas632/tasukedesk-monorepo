@@ -113,7 +113,7 @@ const whenOf = (at: Date, language: CustomerLanguage): string =>
 
 /**
  * The text of a reply (ADR-0048 §8): what the agent wrote, the product's signature (after the usual `-- ` line), a line with the ticket number in the
- * customer's language, and the last message of the customer quoted under a header line.
+ * customer's language, and, when there is one to quote (ADR-0073 §3), the last message of the customer under a header line; no quote, no header.
  */
 export function replyTextOf(input: { readonly body: string; readonly signature: string | null; readonly ticketNumber: string; readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null }): string {
   const texts = TEXTS[input.language];

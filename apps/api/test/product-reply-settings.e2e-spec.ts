@@ -12,10 +12,10 @@ describe('products through the app: /v1/products/:productId/reply-settings', () 
   const { w } = world;
   const read = (who: Headers, id: string) => w.as(w.http.get(`/v1/products/${id}/reply-settings`), who);
   const configure = (who: Headers, id: string, body: unknown) => w.as(w.http.put(`/v1/products/${id}/reply-settings`), who).send(body as object);
-  const settings = { undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: SIGNATURE, customerLanguage: 'en' };
+  const settings = { undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: SIGNATURE, customerLanguage: 'en', quoteMode: 'LAST_CUSTOMER_MESSAGE' };
 
   it('answers the defaults to any agent of the product until its PRODUCT_ADMIN configures them, then what was configured', async () => {
-    expect(replySettingsSchema.parse((await read(w.agent(w.ada), w.productA).expect(200)).body)).toEqual({ undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
+    expect(replySettingsSchema.parse((await read(w.agent(w.ada), w.productA).expect(200)).body)).toEqual({ undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE' });
 
     const admin = await world.productAdminOf(w.productA);
     await configure(admin, w.productA, settings).expect(204);
@@ -27,6 +27,14 @@ describe('products through the app: /v1/products/:productId/reply-settings', () 
     expect(JSON.stringify(await w.connection.collection('outbox').find().toArray())).not.toContain('agent.displayName');
   });
 
+  it('keeps the quote mode when a client that predates it leaves it out (ADR-0073 §3)', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    await configure(admin, w.productA, settings).expect(204);
+    const older = { undoWindowSeconds: 5, senderName: settings.senderName, signature: settings.signature, customerLanguage: settings.customerLanguage };
+    await configure(admin, w.productA, older).expect(204);
+    expect((await read(w.agent(w.ada), w.productA).expect(200)).body).toEqual({ ...settings, undoWindowSeconds: 5 });
+  });
+
   it('is the PRODUCT_ADMIN\'s to change: an AGENT and a SUPERVISOR get a 403 and nothing changes', async () => {
     for (const who of [w.ada, w.sam]) expect(w.problem(await configure(w.agent(who), w.productA, settings).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     expect(await w.connection.collection('products').findOne({ _id: toBinary(w.productA) })).toMatchObject({ replySettings: null });
@@ -36,6 +44,7 @@ describe('products through the app: /v1/products/:productId/reply-settings', () 
     ['the agent e-mail as a smart field', { signature: 'Write me at {{agent.email}}' }, 422, 'INVALID_REPLY_SETTINGS'],
     ['a window over a minute', { undoWindowSeconds: 61 }, 422, 'VALIDATION_FAILED'],
     ['an unknown sender name option', { senderName: 'AGENT_ONLY' }, 422, 'VALIDATION_FAILED'],
+    ['an unknown quote mode', { quoteMode: 'EVERY_MESSAGE' }, 422, 'VALIDATION_FAILED'],
     ['a field the settings do not have', { replyTo: 'x@example.test' }, 422, 'VALIDATION_FAILED'],
   ])('refuses %s, never repeating the value', async (_, change, status, code) => {
     const res = await configure(await world.productAdminOf(w.productA), w.productA, { ...settings, ...change }).expect(status);

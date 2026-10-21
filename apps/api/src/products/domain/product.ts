@@ -5,7 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { parseSignatureTemplate } from '../../shared/kernel/reply-signature.js';
-import { DEFAULT_REPLY_SETTINGS, isCustomerLanguage, isSenderNameOption, isUndoWindowSeconds } from '../../shared/kernel/reply-settings.js';
+import { DEFAULT_REPLY_SETTINGS, isCustomerLanguage, isQuoteMode, isSenderNameOption, isUndoWindowSeconds } from '../../shared/kernel/reply-settings.js';
 import type { ReplySettings } from '../../shared/kernel/reply-settings.js';
 import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '../../shared/kernel/acknowledgement-template.js';
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
@@ -188,16 +188,17 @@ export class Product extends AggregateRoot<string> {
 
   /**
    * ADR-0008, ADR-0048 §8: the undo window (whole seconds, 0 to 60), the sender name option, the signature (only the smart fields, never the agent's
-   * e-mail; trimmed and NFC, empty is none) and the customer's language. All or nothing: a field it refuses changes nothing. Idempotent; the event says
+   * e-mail; trimmed and NFC, empty is none), the customer's language and what a reply quotes (ADR-0073 §3). All or nothing: a field it refuses changes nothing. Idempotent; the event says
    * that they changed, never what they are.
    */
   configureReplySettings(input: ReplySettings, ctx: DomainContext): Result<void, InvalidReplySettingsError> {
     if (!isUndoWindowSeconds(input.undoWindowSeconds)) return Err(new InvalidReplySettingsError('undoWindowSeconds'));
     if (!isSenderNameOption(input.senderName)) return Err(new InvalidReplySettingsError('senderName'));
     if (!isCustomerLanguage(input.customerLanguage)) return Err(new InvalidReplySettingsError('customerLanguage'));
+    if (!isQuoteMode(input.quoteMode)) return Err(new InvalidReplySettingsError('quoteMode'));
     const signature = parseSignatureTemplate(input.signature ?? '');
     if (signature.isErr()) return Err(new InvalidReplySettingsError('signature', signature.unwrapErr()));
-    const next: ReplySettings = { undoWindowSeconds: input.undoWindowSeconds, senderName: input.senderName, signature: signature.unwrap(), customerLanguage: input.customerLanguage };
+    const next: ReplySettings = { undoWindowSeconds: input.undoWindowSeconds, senderName: input.senderName, signature: signature.unwrap(), customerLanguage: input.customerLanguage, quoteMode: input.quoteMode };
     if (JSON.stringify(this.replySettings) === JSON.stringify(next) && this.state.replySettings !== null) return Ok(undefined);
     this.state = { ...this.state, replySettings: next };
     this.record(eventOf(REPLY_SETTINGS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));

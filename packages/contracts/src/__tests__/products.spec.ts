@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '../index.js';
+import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema, replySettingsSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -166,5 +166,26 @@ describe('renameProductRequestSchema (PUT /v1/products/:productId/name)', () => 
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(renameProductRequestSchema)?.id).toBe('RenameProductRequest');
+  });
+});
+
+describe('the reply settings of a product (ADR-0048 §8, ADR-0073 §3)', () => {
+  const replies = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' } as const;
+
+  it('reads the quote mode with the rest of the settings', () => {
+    expect(replySettingsSchema.parse({ ...replies, quoteMode: 'NONE' }).quoteMode).toBe('NONE');
+    expect(replySettingsSchema.parse({ ...replies, quoteMode: 'LAST_CUSTOMER_MESSAGE' }).quoteMode).toBe('LAST_CUSTOMER_MESSAGE');
+    expect(replySettingsSchema.safeParse(replies).success).toBe(false);
+  });
+
+  it('takes the quote mode in a request, and accepts a request without it (an older client keeps the current mode)', () => {
+    expect(configureReplySettingsRequestSchema.parse({ ...replies, quoteMode: 'LAST_CUSTOMER_MESSAGE' }).quoteMode).toBe('LAST_CUSTOMER_MESSAGE');
+    expect(configureReplySettingsRequestSchema.parse(replies)).not.toHaveProperty('quoteMode');
+  });
+
+  it('refuses an unknown quote mode, and stays strict', () => {
+    expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quoteMode: 'EVERYTHING' }).success).toBe(false);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quoteMode: null }).success).toBe(false);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quote: 'NONE' }).success).toBe(false);
   });
 });

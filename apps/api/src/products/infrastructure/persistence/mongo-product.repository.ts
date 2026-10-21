@@ -15,6 +15,7 @@ import type { SlaPolicySet } from '../../domain/sla-policy.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
 import type { ProductDoc, SlaDoc, SlaPoliciesDoc } from './product.schema.js';
+import { QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
@@ -67,6 +68,7 @@ export class MongoProductRepository implements ProductRepository {
               senderName: doc.replySettings.senderName as SenderNameOption,
               signature: doc.replySettings.signature ?? null,
               customerLanguage: doc.replySettings.customerLanguage as CustomerLanguage,
+              quoteMode: (doc.replySettings.quoteMode ?? QuoteMode.NONE) as QuoteMode, // stored before ADR-0073: quoted nothing is the default now
             },
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },

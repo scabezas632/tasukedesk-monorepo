@@ -1002,6 +1002,14 @@ export const CustomerLanguage = {
   en: 'en',
 } as const;
 
+export type QuoteMode = typeof QuoteMode[keyof typeof QuoteMode];
+
+
+export const QuoteMode = {
+  NONE: 'NONE',
+  LAST_CUSTOMER_MESSAGE: 'LAST_CUSTOMER_MESSAGE',
+} as const;
+
 export type SenderNameOption = typeof SenderNameOption[keyof typeof SenderNameOption];
 
 
@@ -1012,6 +1020,7 @@ export const SenderNameOption = {
 
 export interface ConfigureReplySettingsRequest {
   customerLanguage: CustomerLanguage;
+  quoteMode?: QuoteMode;
   senderName: SenderNameOption;
   /**
      * @maxLength 1000
@@ -2923,6 +2932,7 @@ export interface ReplyScheduled {
 
 export interface ReplySettings {
   customerLanguage: CustomerLanguage;
+  quoteMode: QuoteMode;
   senderName: SenderNameOption;
   /** @nullable */
   signature: string | null;

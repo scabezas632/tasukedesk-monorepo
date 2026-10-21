@@ -16,6 +16,14 @@ export const CustomerLanguage = { ES: 'es', EN: 'en' } as const;
 export type CustomerLanguage = (typeof CustomerLanguage)[keyof typeof CustomerLanguage];
 export const CUSTOMER_LANGUAGES: readonly CustomerLanguage[] = Object.freeze(Object.values(CustomerLanguage));
 
+/**
+ * What a reply quotes of the conversation (ADR-0073 §3): nothing (default; the customer's mail program already shows its history), or the last customer
+ * message cut where its signature or its quoted history starts.
+ */
+export const QuoteMode = { NONE: 'NONE', LAST_CUSTOMER_MESSAGE: 'LAST_CUSTOMER_MESSAGE' } as const;
+export type QuoteMode = (typeof QuoteMode)[keyof typeof QuoteMode];
+export const QUOTE_MODES: readonly QuoteMode[] = Object.freeze(Object.values(QuoteMode));
+
 /** The undo window (ADR-0008), in whole seconds: 0 disables it, a minute is the most a customer should wait for nothing. */
 export const MAX_UNDO_WINDOW_SECONDS = 60;
 
@@ -25,11 +33,13 @@ export interface ReplySettings {
   /** A template parsed by `parseSignatureTemplate`, or `null` for no signature. */
   readonly signature: string | null;
   readonly customerLanguage: CustomerLanguage;
+  readonly quoteMode: QuoteMode;
 }
 
-/** What a product that never configured its replies uses (ADR-0048 §8): a 10 s window, the agent and product as sender, no signature, Spanish. */
-export const DEFAULT_REPLY_SETTINGS: ReplySettings = Object.freeze({ undoWindowSeconds: 10, senderName: SenderNameOption.AGENT_AND_PRODUCT, signature: null, customerLanguage: CustomerLanguage.ES });
+/** What a product that never configured its replies uses (ADR-0048 §8, ADR-0073 §3): a 10 s window, the agent and product as sender, no signature, Spanish, no quote. */
+export const DEFAULT_REPLY_SETTINGS: ReplySettings = Object.freeze({ undoWindowSeconds: 10, senderName: SenderNameOption.AGENT_AND_PRODUCT, signature: null, customerLanguage: CustomerLanguage.ES, quoteMode: QuoteMode.NONE });
 
 export const isSenderNameOption = (value: unknown): value is SenderNameOption => typeof value === 'string' && (SENDER_NAME_OPTIONS as readonly string[]).includes(value);
 export const isCustomerLanguage = (value: unknown): value is CustomerLanguage => typeof value === 'string' && (CUSTOMER_LANGUAGES as readonly string[]).includes(value);
+export const isQuoteMode = (value: unknown): value is QuoteMode => typeof value === 'string' && (QUOTE_MODES as readonly string[]).includes(value);
 export const isUndoWindowSeconds = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_UNDO_WINDOW_SECONDS;

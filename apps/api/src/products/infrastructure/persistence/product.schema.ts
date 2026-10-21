@@ -140,6 +140,8 @@ export interface ReplySettingsDoc {
   senderName: string;
   signature: string | null;
   customerLanguage: string;
+  /** ADR-0073 §3. Missing in the settings stored before it: read as `NONE`, no migration. */
+  quoteMode?: string;
 }
 
 const ReplySettingsSchema = new Schema<ReplySettingsDoc>(
@@ -148,6 +150,7 @@ const ReplySettingsSchema = new Schema<ReplySettingsDoc>(
     senderName: { type: String, required: true },
     signature: { type: String, required: false, default: null },
     customerLanguage: { type: String, required: true },
+    quoteMode: { type: String, required: false },
   },
   { _id: false },
 );

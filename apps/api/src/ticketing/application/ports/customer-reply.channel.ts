@@ -27,7 +27,10 @@ export interface OutboundConversation {
   readonly inReplyTo: string | null;
   /** The `Message-ID`s of the public messages, oldest first (the last 20), for `References`. */
   readonly references: readonly string[];
-  /** The last message of a customer, its quoted history left out, quoted under the reply. PERSONAL DATA. */
+  /**
+   * The last message of a customer, cut where its signature or its quoted history starts (ADR-0073 §3-4); `null` when nothing is left. Quoted under the reply
+   * only when the product's `quoteMode` is `LAST_CUSTOMER_MESSAGE`: the channel, which reads the product's settings, leaves it out otherwise. PERSONAL DATA.
+   */
   readonly quote: { readonly body: string; readonly at: Date } | null;
 }
 

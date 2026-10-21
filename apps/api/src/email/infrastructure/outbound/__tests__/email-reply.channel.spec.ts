@@ -28,6 +28,8 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
   let foundSent: SentMail | undefined;
   let channel: EmailReplyChannel;
   let mailboxId: string;
+  let settings: FakeReplySettingsDirectory;
+  let transport: Mailbox;
   const contexts = (): DefaultDomainContextFactory => new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 
   beforeEach(async () => {
@@ -41,7 +43,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     mailbox.connect('sealed' as SealedSecret, contexts().create({ actor: actors.tenantAdmin }));
     expectOk(await mailboxes.save(mailbox));
     mailboxId = mailbox.id;
-    const transport = stubMailbox({
+    transport = stubMailbox({
       send: (_, message) => {
         const { raw, threadId } = message as { raw: Uint8Array; threadId: string | null };
         sent.push({ raw: new TextDecoder().decode(raw), threadId });
@@ -49,7 +51,8 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
       },
       findSent: () => Promise.resolve(Ok(foundSent === undefined ? None : Some(foundSent))),
     });
-    const settings = new FakeReplySettingsDirectory();
+    settings = new FakeReplySettingsDirectory();
+    settings.set(PRODUCT, 'Producto X', { quoteMode: 'LAST_CUSTOMER_MESSAGE' });
     channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
   });
 
@@ -91,6 +94,23 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     expect(parsed.text).toContain('> Sigue sin llegar');
     expect(parsed.attachments.map((file) => file.filename)).toEqual(['guía.pdf']);
     expect((await ledger.find(DELIVERY, 1)).unwrap()).toEqual({ providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
+  });
+
+  it.each<[string, (directory: FakeReplySettingsDirectory) => void]>([
+    ['a product that quotes nothing (the default, ADR-0073 §3)', (directory) => directory.set(PRODUCT, 'Producto X', { quoteMode: 'NONE' })],
+    ['a product whose settings cannot be read', () => undefined],
+  ])('leaves the quote and its header out for %s, and keeps the body, the signature, the number and the threading', async (_, configure) => {
+    settings = new FakeReplySettingsDirectory();
+    configure(settings);
+    channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    await channel.deliver(reply());
+    const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+    expect(parsed.text).toContain('Ya salió.');
+    expect(parsed.text).toContain('Ana · Producto X');
+    expect(parsed.text).toContain('Ticket IBU-1042');
+    expect(parsed.text).not.toContain('Sigue sin llegar');
+    expect(parsed.text).not.toContain('Mensaje del');
+    expect(parsed).toMatchObject({ inReplyTo: '<second@example.org>', references: '<first@example.org> <second@example.org>' });
   });
 
   it('starts a new thread when the ticket\'s mail came through another mailbox, and replies to the mailbox itself when the subaddress is off', async () => {

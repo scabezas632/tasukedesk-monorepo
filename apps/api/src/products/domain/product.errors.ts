@@ -95,7 +95,7 @@ export class InvalidEscalationNoticeSettingsError extends DomainError {
 export class InvalidReplySettingsError extends DomainError {
   readonly code = 'INVALID_REPLY_SETTINGS';
   constructor(
-    readonly field: 'undoWindowSeconds' | 'senderName' | 'signature' | 'customerLanguage',
+    readonly field: 'undoWindowSeconds' | 'senderName' | 'signature' | 'customerLanguage' | 'quoteMode',
     readonly reason?: 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
   ) {
     super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`, { problemField: reason === undefined ? { field } : { field, reason } });

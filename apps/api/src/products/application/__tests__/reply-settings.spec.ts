@@ -47,8 +47,23 @@ describe('the reply settings of a product (ADR-0048 §8): ConfigureReplySettings
 
   it('lets the PRODUCT_ADMIN configure them, recording the change and nothing of what they are', async () => {
     expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId: productId.toUpperCase(), ...settings, correlationId: 'corr-1' }));
-    expect((await products.findById(productId)).unwrap().replySettings).toEqual(settings);
+    expect((await products.findById(productId)).unwrap().replySettings).toEqual({ ...settings, quoteMode: 'NONE' });
     expect(products.outbox.map((e) => [e.type, e.payload, e.correlationId])).toEqual([['products.reply-settings-configured', { productId }, 'corr-1']]);
+  });
+
+  it('sets the quote mode when it is given, and keeps the current one when it is left out (ADR-0073 §3: an older client changes nothing of it)', async () => {
+    const admin = member(productId, 'PRODUCT_ADMIN');
+    expectOk(await configure.execute({ actor: admin, productId, ...settings, quoteMode: 'LAST_CUSTOMER_MESSAGE' }));
+    expect((await products.findById(productId)).unwrap().replySettings.quoteMode).toBe('LAST_CUSTOMER_MESSAGE');
+
+    expectOk(await configure.execute({ actor: admin, productId, ...settings, undoWindowSeconds: 5 }));
+    expect((await products.findById(productId)).unwrap().replySettings).toEqual({ ...settings, undoWindowSeconds: 5, quoteMode: 'LAST_CUSTOMER_MESSAGE' });
+  });
+
+  it('refuses an unknown quote mode naming the field', async () => {
+    const refused = expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, ...settings, quoteMode: 'EVERYTHING' as never }), InvalidReplySettingsError);
+    expect(refused.field).toBe('quoteMode');
+    expect(products.outbox).toEqual([]);
   });
 
   it.each<[string, (productId: string) => ActorRef]>([

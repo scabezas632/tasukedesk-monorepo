@@ -78,4 +78,10 @@ describe('the text of a reply (ADR-0048 §8)', () => {
   it('says it in English for a product whose customers read English, and without a signature or a quote', () => {
     expect(replyTextOf({ body: 'Done.', signature: null, ticketNumber: 'IBU-7', language: 'en', quote: null })).toBe(['Done.', '', 'Ticket IBU-7 · To continue the conversation, reply to this email.'].join('\n'));
   });
+
+  it('ends at the number line, with the signature and no quote header, when there is no quote or only blank text to quote (ADR-0073 §3)', () => {
+    const expected = ['Ya salió.', '', '-- ', 'Ana', '', 'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.'].join('\n');
+    expect(replyTextOf({ body: 'Ya salió.', signature: 'Ana', ticketNumber: 'IBU-1042', language: 'es', quote: null })).toBe(expected);
+    expect(replyTextOf({ body: 'Ya salió.', signature: 'Ana', ticketNumber: 'IBU-1042', language: 'es', quote: { body: ' \n ', at: new Date('2026-10-12T10:00:00.000Z') } })).toBe(expected);
+  });
 });

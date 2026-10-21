@@ -83,6 +83,17 @@ describe('MongoProductRepository', () => {
     expect(policies.policies.map((p) => p.name)).toEqual(['Estándar']);
   });
 
+  it('reads the reply settings stored before ADR-0073 as quoting nothing, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureReplySettings({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en', quoteMode: 'LAST_CUSTOMER_MESSAGE' }, system()));
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $unset: { 'replySettings.quoteMode': '' } });
+
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.replySettings).toEqual({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en', quoteMode: 'NONE' });
+  });
+
   it('has exactly one unique index besides _id, the prefix per tenant: the customer issuer is unique in the global directory instead (ADR-0030 §3, §6)', async () => {
     const unique = (await products.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
     expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, prefix: 1 }]);

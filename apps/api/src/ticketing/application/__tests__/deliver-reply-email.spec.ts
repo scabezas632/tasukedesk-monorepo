@@ -38,7 +38,7 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
   const contexts = new DefaultDomainContextFactory(clock, ids);
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-intake' } });
   const ada = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] } });
-  const email = (messageId: string, quoteStart: number | null = null): EmailDetails => ({ messageId, senderAuthenticated: true, quoteStart, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] });
+  const email = (messageId: string, quoteStart: number | null = null, signatureStart: number | null = null): EmailDetails => ({ messageId, senderAuthenticated: true, quoteStart, truncated: false, rejectedAttachments: [], signatureStart, inlineImages: [] });
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
@@ -81,6 +81,47 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
       quote: { body: 'Me too', at: new Date('2026-10-12T12:02:00.000Z') },
     });
     expect(JSON.stringify(channel.handed)).not.toContain('INTERNAL');
+  });
+
+  describe('the quote: the last customer message without its signature nor its quoted history (ADR-0073 §3-4)', () => {
+    const lastCustomerMessage = async (body: string, details: EmailDetails): Promise<Date> => {
+      clock.advance({ minutes: 1 });
+      expectOk(await messages.saveReceived(expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: BO, body, email: details }, system()))));
+      return clock.now();
+    };
+    const quoteHanded = async () => {
+      await deliver.execute({ tenantId: TEST_TENANT_ID, messageId: await reply(), attempt: 1 });
+      return channel.handed[0]?.conversation?.quote;
+    };
+
+    it('cuts it where the signature starts, before the quoted history', async () => {
+      const body = 'Still nothing.\n\n--\nBo Smith\nAcme Ltd.\n\nOn Monday Jane wrote:\n> It never arrived';
+      const at = await lastCustomerMessage(body, email('third@example.org', body.indexOf('On Monday'), body.indexOf('--')));
+      expect(await quoteHanded()).toEqual({ body: 'Still nothing.', at });
+    });
+
+    it('cuts it at a signature with no quoted history after it', async () => {
+      const body = 'Still nothing.\n\nBo Smith\nAcme Ltd.';
+      await lastCustomerMessage(body, email('third@example.org', null, body.indexOf('Bo Smith')));
+      expect((await quoteHanded())?.body).toBe('Still nothing.');
+    });
+
+    it('cuts a message kept before ADR-0073, with no signature start, only at its quoted history: its signature stays (§4)', async () => {
+      const body = 'Still nothing.\nBo\n\nOn Monday Jane wrote:\n> It never arrived';
+      await lastCustomerMessage(body, email('third@example.org', body.indexOf('On Monday')));
+      expect((await quoteHanded())?.body).toBe('Still nothing.\nBo');
+    });
+
+    it('quotes nothing when nothing is left once the signature and the history are cut', async () => {
+      const body = '--\nBo Smith\n\nOn Monday Jane wrote:\n> It never arrived';
+      await lastCustomerMessage(body, email('third@example.org', body.indexOf('On Monday'), 0));
+      expect(await quoteHanded()).toBeNull();
+    });
+
+    it('quotes nothing when the message is only quoted history', async () => {
+      await lastCustomerMessage('> It never arrived', email('third@example.org', 0));
+      expect(await quoteHanded()).toBeNull();
+    });
   });
 
   it('keeps the Message-ID the reply left with, and the next reply refers to it', async () => {

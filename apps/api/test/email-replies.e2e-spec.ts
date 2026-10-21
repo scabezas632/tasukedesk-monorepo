@@ -81,7 +81,7 @@ describe('email through the app: replies', () => {
     });
     expect(parsed.messageId).toMatch(/^<AAA-1\.[0-9a-f]{32}@acme\.example\.com>$/);
     expect(parsed.text).toContain('Ya salió hoy.');
-    expect(parsed.text).toContain('> No llega');
+    expect(parsed.text).not.toContain('No llega'); // ADR-0073 §3: a product quotes nothing until its PRODUCT_ADMIN turns the quote on
     expect(parsed.attachments.map((file) => file.filename)).toEqual(['captura.png']);
     const stored = await w.connection.collection('messages').findOne({ 'reply.status': 'SENT' });
     expect(`<${String((stored?.['email'] as { messageId: string }).messageId)}>`).toBe(parsed.messageId);
@@ -90,6 +90,16 @@ describe('email through the app: replies', () => {
     await poll();
     expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
     expect(await w.connection.collection('messages').countDocuments({ 'email.messageId': 'answer@example.org' })).toBe(1);
+  });
+
+  it('quotes the customer\'s last message, without its signature, once the PRODUCT_ADMIN turns the quote on (ADR-0073 §3)', async () => {
+    const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' };
+    await w.as(w.http.put(`/v1/products/${w.productA}/reply-settings`), admin).send({ ...settings, quoteMode: 'LAST_CUSTOMER_MESSAGE' }).expect(204);
+    expect(await deliver(await reply('Ya salió hoy.'))).toEqual({ kind: 'COMPLETED' });
+    const parsed = await PostalMime.parse(google.sent(SUPPORT)[0]?.raw ?? '');
+    expect(parsed.text).toContain('Ya salió hoy.');
+    expect(parsed.text).toContain('Mensaje del ');
+    expect(parsed.text).toContain('> No llega');
   });
 
   it('never sends twice: an attempt whose answer was lost is found in the Sent mail by our Message-ID', async () => {

@@ -112,6 +112,8 @@ export type ConfigureCustomerIdentityRequest = z.infer<typeof configureCustomerI
 const senderNameOption = z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']).meta({ id: 'SenderNameOption' });
 /** The language of the system texts the customer reads (ADR-0048 §8). */
 const customerLanguage = z.enum(['es', 'en']).meta({ id: 'CustomerLanguage' });
+/** What a reply quotes (ADR-0073 §3): nothing (the default), or the last customer message without its signature nor its quoted history. */
+const quoteMode = z.enum(['NONE', 'LAST_CUSTOMER_MESSAGE']).meta({ id: 'QuoteMode' });
 /** The undo window (ADR-0008) in whole seconds: 0 disables it, a minute at most. */
 const undoWindowSeconds = z.number().int().min(0).max(60);
 /**
@@ -124,19 +126,21 @@ const signature = z.string().trim().normalize('NFC').max(MAX_SIGNATURE_LENGTH);
 
 /**
  * `GET /v1/products/:productId/reply-settings` (ADR-0008, ADR-0048 §8): how the replies of a product leave, read by every agent with a role in it: the undo window, the sender
- * name option, the signature template (`null`: none) and the customer's language. The defaults until a PRODUCT_ADMIN configures them. Configuration, not personal data.
+ * name option, the signature template (`null`: none), the customer's language and what a reply quotes (ADR-0073 §3). The defaults until a PRODUCT_ADMIN configures them.
+ * Configuration, not personal data.
  */
 export const replySettingsSchema = z
-  .object({ undoWindowSeconds, senderName: senderNameOption, signature: z.string().nullable(), customerLanguage })
+  .object({ undoWindowSeconds, senderName: senderNameOption, signature: z.string().nullable(), customerLanguage, quoteMode })
   .meta({ id: 'ReplySettings' });
 export type ReplySettings = z.infer<typeof replySettingsSchema>;
 
 /**
  * `PUT /v1/products/:productId/reply-settings`: the PRODUCT_ADMIN replaces them, all at once. STRICT. The wire bounds the signature; whether its smart fields exist is the
- * domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature`, never the text). An empty signature is none.
+ * domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature`, never the text). An empty signature is none. `quoteMode` (ADR-0073 §3) may be left out: a
+ * client that predates it keeps the product's current mode.
  */
 export const configureReplySettingsRequestSchema = z
-  .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: signature.nullable(), customerLanguage })
+  .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: signature.nullable(), customerLanguage, quoteMode: quoteMode.optional() })
   .meta({ id: 'ConfigureReplySettingsRequest' });
 export type ConfigureReplySettingsRequest = z.infer<typeof configureReplySettingsRequestSchema>;
 

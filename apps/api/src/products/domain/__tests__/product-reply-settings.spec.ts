@@ -17,11 +17,12 @@ const product = (): Product => {
   created.acknowledgeEvents(created.peekEvents());
   return created;
 };
-const settings = (overrides: Partial<ReplySettings> = {}): ReplySettings => ({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: '{{agent.displayName}} · {{product.name}}', customerLanguage: 'en', ...overrides });
+const settings = (overrides: Partial<ReplySettings> = {}): ReplySettings => ({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: '{{agent.displayName}} · {{product.name}}', customerLanguage: 'en', quoteMode: 'LAST_CUSTOMER_MESSAGE', ...overrides });
 
 describe('the reply settings of a product (ADR-0008, ADR-0048 §8, decisions P4 and P6)', () => {
-  it('starts with the defaults: a 10 s window, agent and product as sender, no signature, Spanish', () => {
+  it('starts with the defaults: a 10 s window, agent and product as sender, no signature, Spanish, no quote', () => {
     expect(product().replySettings).toEqual(DEFAULT_REPLY_SETTINGS);
+    expect(product().replySettings.quoteMode).toBe('NONE');
     expect(product().toSnapshot().replySettings).toBeNull();
   });
 
@@ -55,6 +56,7 @@ describe('the reply settings of a product (ADR-0008, ADR-0048 §8, decisions P4 
     ['a window that is not whole seconds', { undoWindowSeconds: 1.5 }, 'undoWindowSeconds', undefined],
     ['an unknown sender name option', { senderName: 'AGENT_ONLY' as never }, 'senderName', undefined],
     ['an unknown language', { customerLanguage: 'pt' as never }, 'customerLanguage', undefined],
+    ['an unknown quote mode', { quoteMode: 'ALL_MESSAGES' as never }, 'quoteMode', undefined],
     ['the agent e-mail in the signature', { signature: 'Write to {{agent.email}}' }, 'signature', 'UNKNOWN_FIELD'],
     ['an unclosed smart field', { signature: '{{agent.displayName' }, 'signature', 'MALFORMED'],
     ['a signature that is too long', { signature: 'x'.repeat(1001) }, 'signature', 'TOO_LONG'],
@@ -65,6 +67,15 @@ describe('the reply settings of a product (ADR-0008, ADR-0048 §8, decisions P4 
     expect(refused.message).not.toContain('agent.email');
     expect(p.replySettings).toEqual(DEFAULT_REPLY_SETTINGS);
     expect(p.peekEvents()).toEqual([]);
+  });
+
+  it('records a change of the quote mode alone (ADR-0073 §3)', () => {
+    const p = product();
+    expectOk(p.configureReplySettings(settings({ quoteMode: 'NONE' }), ctx));
+    p.acknowledgeEvents(p.peekEvents());
+    expectOk(p.configureReplySettings(settings(), ctx));
+    expect(p.replySettings.quoteMode).toBe('LAST_CUSTOMER_MESSAGE');
+    expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.reply-settings-configured', { productId: p.id }]]);
   });
 
   it('survives a round trip through its snapshot', () => {

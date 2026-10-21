@@ -1513,6 +1513,13 @@
           "customerLanguage": {
             "$ref": "#/components/schemas/CustomerLanguage"
           },
+          "quoteMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuoteMode"
+              }
+            ]
+          },
           "senderName": {
             "$ref": "#/components/schemas/SenderNameOption"
           },
@@ -5155,6 +5162,13 @@
         ],
         "type": "object"
       },
+      "QuoteMode": {
+        "enum": [
+          "NONE",
+          "LAST_CUSTOMER_MESSAGE"
+        ],
+        "type": "string"
+      },
       "ReadinessStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5488,6 +5502,9 @@
           "customerLanguage": {
             "$ref": "#/components/schemas/CustomerLanguage"
           },
+          "quoteMode": {
+            "$ref": "#/components/schemas/QuoteMode"
+          },
           "senderName": {
             "$ref": "#/components/schemas/SenderNameOption"
           },
@@ -5505,7 +5522,8 @@
           "undoWindowSeconds",
           "senderName",
           "signature",
-          "customerLanguage"
+          "customerLanguage",
+          "quoteMode"
         ],
         "type": "object"
       },

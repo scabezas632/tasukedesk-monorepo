@@ -2,7 +2,7 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import type { CustomerLanguage, ReplySettings, SenderNameOption } from '../../shared/kernel/reply-settings.js';
+import type { CustomerLanguage, QuoteMode, ReplySettings, SenderNameOption } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -21,6 +21,8 @@ export interface ConfigureReplySettingsCommand {
   readonly senderName: SenderNameOption;
   readonly signature: string | null;
   readonly customerLanguage: CustomerLanguage;
+  /** What a reply quotes (ADR-0073 §3). Left out (a client that predates it), the product keeps the mode it has. */
+  readonly quoteMode?: QuoteMode | undefined;
   readonly correlationId?: string;
 }
 
@@ -34,7 +36,8 @@ const loadProduct = async (products: ProductRepository, productId: string): Prom
 
 /**
  * ADR-0008, ADR-0048 §8 (decisions P4 and P6): the PRODUCT_ADMIN of the product says how its replies leave: the undo window, the sender name, the signature
- * with its smart fields and the language of the customer's system texts. Policy first; the whole set is replaced; the change is audited without its content.
+ * with its smart fields, the language of the customer's system texts and what a reply quotes (ADR-0073 §3). Policy first; the whole set is replaced, except a
+ * quote mode left out, which stays; the change is audited without its content.
  */
 export class ConfigureReplySettings {
   constructor(
@@ -54,7 +57,8 @@ export class ConfigureReplySettings {
       if (loaded.isErr()) return loaded;
       const product = loaded.unwrap();
       const { undoWindowSeconds, senderName, signature, customerLanguage } = command;
-      const configured = product.configureReplySettings({ undoWindowSeconds, senderName, signature, customerLanguage }, ctx);
+      const quoteMode = command.quoteMode ?? product.replySettings.quoteMode;
+      const configured = product.configureReplySettings({ undoWindowSeconds, senderName, signature, customerLanguage, quoteMode }, ctx);
       if (configured.isErr()) return configured;
       if (product.peekEvents().length === 0) return Ok(undefined);
       return this.products.save(product);

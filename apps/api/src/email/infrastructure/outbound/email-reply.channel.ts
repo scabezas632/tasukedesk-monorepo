@@ -1,7 +1,7 @@
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
+import { CustomerLanguage, QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
@@ -128,6 +128,8 @@ export class EmailReplyChannel implements CustomerReplyChannel {
   private async compose(reply: OutboundReply, mailbox: SupportMailbox, messageId: string): Promise<Uint8Array> {
     const settings = await this.deps.settings.replySettingsFor(reply.productId);
     const language = settings.isSome() ? settings.unwrap().customerLanguage : CustomerLanguage.ES;
+    // ADR-0073 §3: no quote nor its header unless the product asks for it; a product whose settings cannot be read gets the default, none.
+    const quotes = settings.isSome() && settings.unwrap().quoteMode === QuoteMode.LAST_CUSTOMER_MESSAGE;
     const conversation = reply.conversation;
     const [local = '', domain = ''] = mailbox.address.split('@');
     const attachments = [];
@@ -146,7 +148,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       inReplyTo: conversation?.inReplyTo ?? null,
       references: conversation?.references ?? [],
       date: this.deps.clock.now(),
-      text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote: conversation?.quote ?? null }),
+      text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote: quotes ? (conversation?.quote ?? null) : null }),
       attachments,
     });
   }

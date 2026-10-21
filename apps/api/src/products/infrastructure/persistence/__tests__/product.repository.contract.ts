@@ -127,16 +127,16 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
 
     it('persists the reply settings of a product (ADR-0048 §8), replaces them, and keeps a product that never set them on the defaults', async () => {
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
-      expectOk(configured.configureReplySettings({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en' }, ctx));
+      expectOk(configured.configureReplySettings({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en', quoteMode: 'LAST_CUSTOMER_MESSAGE' }, ctx));
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
-      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en' });
+      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en', quoteMode: 'LAST_CUSTOMER_MESSAGE' });
       expect((await stored(plain)).toSnapshot().replySettings).toBeNull();
 
       const reloaded = await stored(configured);
-      expectOk(reloaded.configureReplySettings({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' }, ctx));
+      expectOk(reloaded.configureReplySettings({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE' }, ctx));
       expectOk(await world.repository.save(reloaded));
-      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
+      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE' });
     });
 
     it('persists the acknowledgement of a product (ADR-0050), replaces it, and keeps a product that never set it off', async () => {

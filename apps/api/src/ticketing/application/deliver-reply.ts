@@ -66,6 +66,18 @@ export interface DeliverReplyDeps {
   readonly metrics?: Metrics;
 }
 
+/**
+ * What a reply may quote of the last customer message (ADR-0073 §3-4): its text up to the first of where its signature and its quoted history start, trimmed;
+ * `null` when nothing is left. A message kept before ADR-0073 has no signature start, so it is cut at its quoted history only and may keep its signature.
+ * Whether the reply quotes it at all is the product's `quoteMode`, which the channel applies.
+ */
+function quoteOf(message: Message): OutboundConversation['quote'] {
+  const { body, email, createdAt } = message.toSnapshot();
+  const cuts = [email?.signatureStart, email?.quoteStart].filter((cut): cut is number => typeof cut === 'number');
+  const text = (cuts.length === 0 ? body : body.slice(0, Math.min(...cuts))).trim();
+  return text === '' ? null : { body: text, at: createdAt };
+}
+
 /** At most this many `Message-ID`s go in `References`: the newest ones. */
 const MAX_REFERENCES = 20;
 
@@ -252,14 +264,14 @@ export class DeliverReply {
     const thread = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== replyId && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
     const seen = thread.flatMap((message) => message.emailMessageId ?? []);
     const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined);
-    const quote = lastCustomer === undefined ? null : lastCustomer.toSnapshot();
+    const quote = lastCustomer === undefined ? null : quoteOf(lastCustomer);
     const contact = contactAddress.trim().toLowerCase();
     return {
       cc: conversation.isSome() ? conversation.unwrap().participants.filter((address) => address !== contact) : [],
       threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
       inReplyTo: seen[seen.length - 1] ?? null,
       references: seen.slice(-MAX_REFERENCES),
-      quote: quote === null ? null : { body: (quote.email?.quoteStart === null || quote.email?.quoteStart === undefined ? quote.body : quote.body.slice(0, quote.email.quoteStart)).trimEnd(), at: quote.createdAt },
+      quote,
     };
   }
 
