@@ -4,7 +4,8 @@
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
 - Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (§6: vincular y desvincular se
-  muestran en el historial de cada ticket)
+  muestran en el historial de cada ticket), [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (§8: la
+  respuesta común a los tickets vinculados; derivar un ticket con relacionados los vincula con las reglas de §2 y §3)
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§8 y §9: `LinkTicketToEscalation` quedaba
   fuera del piloto; pasa a regirse por este ADR y entra en el piloto, desde el panel; complementa §1 quién actúa, §5
   el ticket con derivaciones abiertas y §6 qué ve el especialista)
@@ -131,6 +132,9 @@ los dos se repite y vuelve a comprobar.
 ### 8. Fuera de este ADR
 - La **respuesta común** a los tickets vinculados: necesita su propio ADR y siempre será un `ReplyToCustomer` por
   ticket, cada uno con su autorización, su ventana para deshacer y sus efectos en `ReplyDelivered` (reglas de oro 1 y 4).
+
+  > Decidida por [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (2026-10-21), que entra en el piloto.
+
 - La **sugerencia de derivaciones abiertas similares** al derivar ([11](../11-oportunidades-y-paridad.md)).
 - Vincular desde Slack (llega con el App Home, §7), vincular tickets de otro producto y fusionar tickets.
 
