@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
+import { specialistOf } from './support/specialist';
 
 const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
 const related = (page: Page): Locator => detail(page).locator('[data-part="related-tickets"]');
@@ -30,11 +31,14 @@ async function openTicket(page: Page, ticket: { id: string; number: string }): P
 }
 
 /**
- * Related tickets without an escalation (ADR-0076 §1, §8), on the real API: the help desk relates two tickets from «Más acciones», both histories tell it, and the relation is removed.
+ * Related tickets without an escalation (ADR-0076 §1, §2, §8), on the real API: the help desk relates two tickets from «Más acciones», both histories tell it, the relation is removed,
+ * and once related again, escalating one of them links the other to the escalation.
  */
 test.describe('related tickets', () => {
-  test('the help desk relates two tickets, sees it in both histories and unrelates them @critical', async ({ page }) => {
+  test('the help desk relates two tickets, sees it in both histories, unrelates them, and escalating one links the other @critical', async ({ page }) => {
+    test.setTimeout(90_000);
     const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
     const main = await world.openTicket({ body: 'El portal no carga', subject: 'Caída del portal' });
     const other = await world.openTicket({ body: 'No puedo entrar al portal', subject: 'Portal caído' });
     await signIn(page, world.agent);
@@ -69,6 +73,27 @@ test.describe('related tickets', () => {
       await expect(unrelate).toHaveCount(0);
       await expect(related(page)).toHaveCount(0);
       await historyShows(page, factText('TICKET_UNRELATED'));
+    });
+
+    await test.step('related again, escalating the main ticket says the other will be linked, and links it', async () => {
+      await world.asAgent.relatedTicketsRelate(main.id, { relatedTicketId: other.id });
+      await openTicket(page, main);
+      await expect(related(page).locator(`[data-related-ticket="${other.id}"]`)).toHaveCount(1);
+      await detail(page).getByRole('button', { name: message('escalations.panel.escalate') }).click();
+      const escalate = dialog(page, 'escalations.dialog.escalate.title');
+      await expect(escalate.locator('[data-part="escalate-related"]')).toHaveText(message('escalations.dialog.escalate.related', { count: 1 }).split(' | ')[0]!);
+      await escalate.getByLabel(message('escalations.dialog.escalate.team')).selectOption({ label: `${tomas.teamName} · ${message('escalations.card.level', { level: 2 })}` });
+      await escalate.getByLabel(message('escalations.dialog.escalate.reason')).fill('Caída');
+      await escalate.getByLabel(message('escalations.dialog.escalate.summary')).fill('El portal no carga para varios clientes');
+      await escalate.getByRole('button', { name: message('escalations.dialog.escalate.submit') }).click();
+      await expect(escalate).toHaveCount(0);
+      // The related ticket is linked by a scheduler task a moment after the escalation (ADR-0076 §2): the escalation page lists it once it is.
+      let escalationId: string | undefined;
+      await expect.poll(async () => (escalationId = (await world.asAgent.ticketEscalationsList(other.id)).items[0]?.id), { timeout: 20_000 }).toBeDefined();
+      await page.goto(`/escalations/${escalationId!}`);
+      const rows = page.locator('[data-linked-ticket]');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: other.number })).toHaveCount(1);
     });
   });
 });

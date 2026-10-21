@@ -352,3 +352,22 @@ describe('«Vincular a una derivación abierta» (ADR-0066 §7)', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0076 §2 and «Consecuencias»: the help desk sees, before escalating, that the related tickets will be linked too.
+describe('escalating a ticket with related tickets', () => {
+  it('says in the dialog how many related tickets will be linked too, and says nothing without them', async () => {
+    const withRelated = mount(EscalationsPanel, { props: { ticket: deskTicket(), me: helpDesk, lookup, relatedCount: 3 }, attachTo: document.body });
+    await flushPromises();
+    (withRelated.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
+    expect(withRelated.get('dialog [data-part="escalate-related"]').text()).toBe(es.escalations.dialog.escalate.related.split(' | ')[1]!.replace('{count}', '3'));
+    withRelated.unmount();
+    const alone = panel(deskTicket());
+    await flushPromises();
+    (alone.vm as unknown as { openEscalate: () => void }).openEscalate();
+    await flushPromises();
+    expect(alone.find('dialog [data-part="escalate-related"]').exists()).toBe(false);
+    alone.unmount();
+  });
+});
+

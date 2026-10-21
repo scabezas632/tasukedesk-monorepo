@@ -2861,7 +2861,8 @@
         "reason": "Reason",
         "summary": "Summary for the team",
         "hint": "The team reads it with the conversation; the customer never sees it.",
-        "submit": "Escalate"
+        "submit": "Escalate",
+        "related": "This ticket has {count} related ticket: it will be linked to the escalation too if it takes it (not when it is solved, closed or discarded), and its customer may get the escalation notice. | This ticket has {count} related tickets: the ones that take it will be linked to the escalation too (not the solved, closed or discarded ones), and their customers may get the escalation notice."
       },
       "requestInformation": {
         "title": "Request information",
@@ -3035,6 +3036,23 @@
       "noHelpDesk": {
         "title": "You are not in the help desk",
         "text": "This view lists the escalations of the tickets of the product's help desk."
+      }
+    },
+    "relatedSkips": {
+      "title": "{count} related ticket was not linked | {count} related tickets were not linked",
+      "hint": "The other related tickets were linked when the ticket was escalated. If one of these should join, link it from its ticket once it takes it.",
+      "unknownTicket": "A ticket that is no longer related",
+      "reason": {
+        "PENDING_TRIAGE": "it is in triage",
+        "DISCARDED": "it is discarded",
+        "SOLVED": "it is solved",
+        "CLOSED": "it is closed",
+        "OTHER_PRODUCT": "it belongs to another product",
+        "ESCALATION_LIMIT_REACHED": "the escalation already had 50 tickets, the maximum",
+        "NOT_ALLOWED": "whoever escalated could no longer link it",
+        "NOT_FOUND": "the ticket no longer exists or cannot be read",
+        "ESCALATION_CLOSED": "the escalation was already closed",
+        "unknown": "it could not be linked"
       }
     }
   }

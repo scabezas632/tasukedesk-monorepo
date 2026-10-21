@@ -21,7 +21,8 @@ import LinkEscalationDialog from './LinkEscalationDialog.vue';
  * `openLink`). Both dialogs sit outside the panel, so they open on a ticket whose panel is hidden. A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
  * `focus` brings it into view when the agent came for it (a notice of a new escalation).
  */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean }>(), { focus: false });
+/** `relatedCount`: how many tickets are related with this one (ADR-0076 §2); «Derivar» says they will be linked too. */
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean; relatedCount?: number }>(), { focus: false, relatedCount: 0 });
 const emit = defineEmits<{ changed: []; 'open-count': [count: number] }>();
 const { t, te } = useI18n();
 /** The time the SLA badges of the escalations read, so they age while the ticket stays open (ADR-0058 §6). Imported like the ticket's own, which hosts the panel. */
@@ -296,6 +297,7 @@ const submitAction = (action: EscalationAction): void => {
       v-if="escalating"
       :open="escalating"
       :teams="targets"
+      :related-count="relatedCount"
       :busy="escalateBusy"
       :error="escalateError"
       @submit="escalate"

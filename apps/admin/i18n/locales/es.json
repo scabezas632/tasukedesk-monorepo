@@ -2861,7 +2861,8 @@
         "reason": "Motivo",
         "summary": "Resumen para el equipo",
         "hint": "El equipo lo lee junto con la conversación; el cliente no lo ve.",
-        "submit": "Derivar"
+        "submit": "Derivar",
+        "related": "Este ticket tiene {count} ticket relacionado: también se vinculará a la derivación si lo admite (no si está resuelto, cerrado o descartado), y su cliente puede recibir el aviso de derivación. | Este ticket tiene {count} tickets relacionados: también se vincularán a la derivación los que lo admitan (no los resueltos, cerrados o descartados), y sus clientes pueden recibir el aviso de derivación."
       },
       "requestInformation": {
         "title": "Solicitar información",
@@ -3035,6 +3036,23 @@
       "noHelpDesk": {
         "title": "No eres de la mesa de ayuda",
         "text": "Esta vista lista las derivaciones de los tickets de la mesa de ayuda del producto."
+      }
+    },
+    "relatedSkips": {
+      "title": "{count} ticket relacionado no se vinculó | {count} tickets relacionados no se vincularon",
+      "hint": "Los demás relacionados se vincularon al derivar. Si alguno de estos debe sumarse, vincúlalo desde su ticket cuando lo admita.",
+      "unknownTicket": "Un ticket que ya no está relacionado",
+      "reason": {
+        "PENDING_TRIAGE": "está en triage",
+        "DISCARDED": "está descartado",
+        "SOLVED": "está resuelto",
+        "CLOSED": "está cerrado",
+        "OTHER_PRODUCT": "es de otro producto",
+        "ESCALATION_LIMIT_REACHED": "la derivación ya tenía 50 tickets, el máximo",
+        "NOT_ALLOWED": "quien derivó ya no podía vincularlo",
+        "NOT_FOUND": "el ticket ya no existe o no se puede leer",
+        "ESCALATION_CLOSED": "la derivación ya estaba cerrada",
+        "unknown": "no se pudo vincular"
       }
     }
   }

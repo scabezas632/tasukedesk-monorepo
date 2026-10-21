@@ -9,7 +9,8 @@ import UiSelect from '../ui/UiSelect.vue';
  * «Derivar» (ADR-0055 §1): the help desk chooses the target team (level 2 or more of the ticket's product), writes the reason and the summary the team needs. The summary is required;
  * nothing of it reaches the customer. It only asks: the parent sends the request, and when the API refuses its code is said here, with what was typed kept.
  */
-const props = withDefaults(defineProps<{ open: boolean; teams: readonly Team[]; busy?: boolean; error?: string }>(), { busy: false, error: undefined });
+/** `relatedCount`: the related tickets of the ticket (ADR-0076 §2), linked to the escalation too when they take it; the dialog says so before the help desk escalates. */
+const props = withDefaults(defineProps<{ open: boolean; teams: readonly Team[]; busy?: boolean; error?: string; relatedCount?: number }>(), { busy: false, error: undefined, relatedCount: 0 });
 const emit = defineEmits<{ submit: [request: { teamId: string; reason: string; summary: string }]; close: [] }>();
 const { t } = useI18n();
 
@@ -74,5 +75,20 @@ function submit(): void {
       multiline
       required
     />
+    <p
+      v-if="relatedCount > 0"
+      class="escalate__related"
+      data-part="escalate-related"
+    >
+      {{ t('escalations.dialog.escalate.related', { count: relatedCount }, relatedCount) }}
+    </p>
   </ConfigDialog>
 </template>
+
+<style scoped>
+.escalate__related {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+</style>

@@ -11,6 +11,7 @@ import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiButton from '../ui/UiButton.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
+import RelatedLinkSkips from './RelatedLinkSkips.vue';
 
 /**
  * One escalation in full (ADR-0055): its state, the team and level it is at, who took it, the reason and the summary, the question waiting for the help desk, its route through
@@ -86,6 +87,12 @@ const anyAction = computed(() => Object.values(capabilities.value).some(Boolean)
       {{ t('escalations.card.opened', { date: date(escalation.openedAt), agent: agent(escalation.openedBy) }) }}
     </p>
     <slot name="ticket" />
+    <!-- ADR-0076 §2: the related tickets left out when the ticket was escalated, sent to the help desk only. -->
+    <RelatedLinkSkips
+      v-if="escalation.relatedLinkSkips && escalation.relatedLinkSkips.length > 0"
+      :origin-ticket-id="escalation.originTicketId"
+      :skips="escalation.relatedLinkSkips"
+    />
 
     <dl class="escalation__facts">
       <dt>{{ t('escalations.card.reason') }}</dt>

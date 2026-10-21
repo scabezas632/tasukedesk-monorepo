@@ -157,3 +157,17 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     expect(card(escalation({ state: 'RESOLVED' }), helpDesk).find('[role="group"]').exists()).toBe(false);
   });
 });
+
+// ADR-0076 §2: the skips are the API's answer to the help desk only; the card shows them when the escalation carries them.
+describe('the related tickets left out of an escalation', () => {
+  it('are shown only when the escalation carries them', () => {
+    Object.assign(globalThis, { useApi: () => () => Promise.resolve({ items: [] }) });
+    const plain = card(escalation(), helpDesk);
+    expect(plain.find('[data-part="related-skips"]').exists()).toBe(false);
+    plain.unmount();
+    const skipped = card(escalation({ originTicketId: 'tk1', relatedLinkSkips: [{ ticketId: 'tk2', reason: 'CLOSED' }] }), helpDesk);
+    expect(skipped.find('[data-part="related-skips"]').exists()).toBe(true);
+    skipped.unmount();
+  });
+});
+

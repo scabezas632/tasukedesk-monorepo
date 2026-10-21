@@ -174,7 +174,10 @@ const openEscalations = ref(0);
 const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
 /** ADR-0066 §7: the owner help desk links a ticket that takes escalations to an open one; the dialog is the panel's, which works with the panel hidden. */
 const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props.me, ticket.value));
-/** ADR-0076 §1, §8: the related tickets are the owner help desk's (the team that may escalate the ticket, `capabilities.escalate`): it reads them, relates and unrelates. */
+/**
+ * ADR-0076 §1, §8: the related tickets are the owner help desk's (the team that may escalate the ticket, `capabilities.escalate`): it reads them, relates and unrelates. The section holds
+ * the list; how many there are tells «Derivar» how many will be linked too.
+ */
 const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
 const relatedCount = ref(0);
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
@@ -468,6 +471,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :me="me"
         :lookup="lookup"
         :focus="focusEscalations"
+        :related-count="relatedCount"
         @changed="escalationChanged"
         @open-count="(count) => (openEscalations = count)"
       />
