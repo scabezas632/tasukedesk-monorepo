@@ -1,12 +1,13 @@
 # ADR-0074: App Home de Slack como bandeja personal del agente
 
-- Estado: Propuesta
+- Estado: Aceptada
+- Decidida por: el dueño del producto (decisión de producto del 2026-10-20, la prioridad del App Home antes que el widget,
+  las cinco preguntas abiertas y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-20
 - Origen: decisión del dueño del producto del 2026-10-20: el App Home de Slack entra en el piloto autohospedado **antes que
   el widget para clientes**, porque los agentes de la organización del piloto trabajan en Slack y sus clientes llegan por
-  correo ([08](../08-roadmap.md)). La prioridad está decidida; el diseño de este ADR es una propuesta, con sus
-  preguntas abiertas decididas por el usuario el 2026-10-20 (ver «Preguntas abiertas»).
-- Modificaría, si se acepta: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§2: el manifiesto suma el
+  correo ([08](../08-roadmap.md)).
+- Modifica a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§2: el manifiesto suma el
   App Home; §6: App Home deja de estar fuera del piloto)
 - Complementa: [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§7: vincular y desvincular desde Slack
   llegan con el App Home), [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (§8: los vínculos se
@@ -75,7 +76,7 @@ con los mismos casos de uso y políticas que el panel; desde ahí puede **tomar*
 tickets, y todo lo demás abre el panel. Nada del Inicio llega al cliente. Los nombres marcados *(propuesto)* todavía no
 existen en el código.
 
-| Tema | Propuesta |
+| Tema | Decisión |
 |---|---|
 | Qué muestra | Cinco secciones, solo lo que el agente puede ver (punto 1) |
 | Cuánto | Hasta 5 filas por sección, «Ver todo en el panel» (punto 2) |
@@ -320,7 +321,7 @@ manifiesto.
   los casos de uso del panel ya las tienen.
 
 ## Preguntas abiertas
-Ninguna. El usuario decidió todas el 2026-10-20:
+Ninguna. El dueño del producto decidió todas el 2026-10-20:
 
 1. **Alcances de la IA:** (c), nada de IA en este paso; el Inicio no suma alcances. El asistente propio y Slackbot con un
    servidor MCP de Tasuke piden lo suyo con su propio ADR, editando la app existente y reinstalándola («Rollout»).
