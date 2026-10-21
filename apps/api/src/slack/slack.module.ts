@@ -97,7 +97,13 @@ import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, Re
 import type { EscalationRepository } from '../escalations/domain/escalation.repository.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
-import { ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { ListTickets } from '../ticketing/application/list-tickets.js';
+import { ComposeSlackHome } from './application/compose-slack-home.js';
+import { PublishSlackHome } from './application/publish-slack-home.js';
+import { BlockKitHomeViews } from './infrastructure/home/block-kit-home-views.js';
+import { RepositoryHomeTeams } from './infrastructure/home/repository-home-teams.js';
+import { WebApiSlackHomePublisher } from './infrastructure/web-api/slack-home-publisher.js';
 import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
 import { GetWorkflowVersion } from '../products/application/get-workflow-version.js';
 import { ListTeams } from '../products/application/list-teams.js';
@@ -115,7 +121,7 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
+import { SLACK_HOME, SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { MongoSlackNoteEchoes, SlackNoteEchoSchema } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoes, SlackThreadOrder } from './application/ports/slack-threads.js';
@@ -191,6 +197,30 @@ class SlackHandlerRegistration implements OnModuleInit {
         ListTeams, GetWorkflowVersion, GetStatusCatalog, AddEscalationNote, ProvideEscalationInformation,
       ],
     },
+    // ADR-0074: the Home tab, read as the agent with the panel's own use cases and policies, published with views.publish (no scope of its own).
+    {
+      provide: SLACK_HOME,
+      useFactory: (
+        listTickets: ListTickets,
+        myEscalations: ListMyHelpDeskEscalations,
+        teamEscalations: ListTeamEscalations,
+        digests: TicketDigests,
+        teams: TeamRepository,
+        clients: SlackWebClients,
+        app: InstallationSlackApp,
+        config: ConfigType<typeof slackConfig>,
+        clock: Clock,
+      ): PublishSlackHome => {
+        const logger = new NestAppLogger('SlackHome');
+        return new PublishSlackHome({
+          compose: new ComposeSlackHome({ listTickets, myEscalations, teamEscalations, digests, teams: new RepositoryHomeTeams(teams), clock, logger }),
+          views: new BlockKitHomeViews(config.locale, config.panelUrl),
+          publisher: new WebApiSlackHomePublisher(clients, app),
+          logger,
+        });
+      },
+      inject: [ListTickets, ListMyHelpDeskEscalations, ListTeamEscalations, SLACK_TICKET_DIGESTS, TEAM_REPOSITORY, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, slackConfig.KEY, CLOCK],
+    },
     {
       provide: SLACK_ENVELOPE_SINK,
       useFactory: (
@@ -207,6 +237,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         config: ConfigType<typeof slackConfig>,
         clock: Clock,
         bindings: SlackChannelBindings,
+        home: PublishSlackHome,
       ): SlackEnvelopeSink => {
         const logger = new NestAppLogger('SlackInbound');
         const translator = new SlackInboundTranslator({
@@ -220,11 +251,12 @@ class SlackHandlerRegistration implements OnModuleInit {
           copy: slackInboundCopyOf(config.locale),
           clock,
           logger,
+          home: { tenantId: DEFAULT_TENANT_ID, publish: home },
         });
         const inbox = new MongoSlackEnvelopeInbox(new TenantScopedCollection(models.model<SlackInboxDoc>('SlackInbox', SlackInboxSchema), tenants));
         return new InboxedEnvelopeSink({ inbox, translator, tenants, tenantId: DEFAULT_TENANT_ID, clock, logger });
       },
-      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK, SLACK_CHANNEL_BINDINGS],
+      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK, SLACK_CHANNEL_BINDINGS, SLACK_HOME],
     },
     {
       provide: SLACK_CONNECTION_SUPERVISOR,

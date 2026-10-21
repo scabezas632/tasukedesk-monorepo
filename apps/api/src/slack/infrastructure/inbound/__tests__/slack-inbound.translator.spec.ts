@@ -11,7 +11,8 @@ import { DomainError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { ChannelAudiences, SlackAudience, SlackBlock } from '../../../application/ports/slack-threads.js';
-import { actionValueOf, SlackAction, SlackView } from '../slack-actions.js';
+import type { PublishSlackHomeCommand } from '../../../application/publish-slack-home.js';
+import { actionValueOf, SlackAction, SlackHomeAction, SlackView } from '../slack-actions.js';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
 import type { InboundEnvelope } from '../slack-inbound-payloads.js';
 import type { EphemeralTarget, SlackActors, SlackResponder } from '../slack-inbound-ports.js';
@@ -199,8 +200,10 @@ describe('translating what comes in from Slack', () => {
   let bindings: InMemorySlackChannelBindings;
   let logger: FakeAppLogger;
   let translator: SlackInboundTranslator;
+  let homes: PublishSlackHomeCommand[];
 
   beforeEach(async () => {
+    homes = [];
     useCases = useCasesOf();
     responder = new FakeResponder();
     actors = new FakeActors();
@@ -211,7 +214,8 @@ describe('translating what comes in from Slack', () => {
     bindings = new InMemorySlackChannelBindings();
     await bindings.put({ key: `TEAM:${SPECIALISTS}`, channelId: 'G0SPECIALISTS', channelName: 'facturacion', external: false, updatedAt: NOW });
     await bindings.put({ key: `PRODUCT:${PRODUCT}`, channelId: 'C0SUPPORT', channelName: 'soporte', external: false, updatedAt: NOW });
-    translator = new SlackInboundTranslator({ useCases, actors, audiences, threads, bindings, echoes, responder, copy, clock: new FakeClock(NOW), logger });
+    const home = { tenantId: TEST_TENANT_ID, publish: { execute: (command: PublishSlackHomeCommand) => (homes.push(command), Promise.resolve({ kind: 'PUBLISHED' as const })) } };
+    translator = new SlackInboundTranslator({ useCases, actors, audiences, threads, bindings, echoes, responder, copy, clock: new FakeClock(NOW), logger, home });
     await threads.claim(TICKET, 'C0SUPPORT', 'task', NOW);
     await threads.complete(TICKET, 'C0SUPPORT', 'task', PARENT_TS, NOW);
   });
@@ -788,6 +792,40 @@ describe('translating what comes in from Slack', () => {
       expect(useCases.listEscalations.calls).toEqual([]);
       expect(useCases.addEscalationNote.calls).toEqual([]);
       expect(responder.said()).toEqual([copy.external, copy.external]);
+    });
+  });
+
+  /** ADR-0074 §4, §5: the Home tab is the agent's own view, not a channel: no audience to check, only who the Slack user is. */
+  describe('the Home tab', () => {
+    const opened = (userId: string, hash?: string): InboundEnvelope => ({ kind: 'HOME_OPENED', userId, teamId: 'T0ACME', hash });
+    const refresh = (userId: string, hash?: string): InboundEnvelope => ({ kind: 'HOME_ACTION', userId, triggerId: 't', viewId: 'V1', hash, action: SlackHomeAction.REFRESH, value: {} });
+
+    it.each([
+      ['opened', opened('U0ADA', 'h1')],
+      ['refreshed', refresh('U0ADA', 'h1')],
+    ])('publishes the Home read as the mapped agent when it is %s, over the view Slack had', async (_, inbound) => {
+      audiences.unknown = true; // no channel is involved: Slack's audiences are never asked
+
+      await translator.handle(inbound);
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: 'h1' }]);
+      expect(responder.ephemerals).toEqual([]);
+      expect(Object.values(useCases).every((useCase) => useCase.calls.length === 0)).toBe(true);
+    });
+
+    it('publishes the fixed view for a Slack user who maps to no agent, and nothing else', async () => {
+      await translator.handle(opened('U0NOBODY'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0NOBODY', actor: undefined, hash: undefined }]);
+      expect(responder.ephemerals).toEqual([]);
+      expect(logger.warnings.map((warning) => warning.event)).toEqual(['slack_actor_unmapped']);
+    });
+
+    it('lets a fault through for the sink to log, with nobody to tell in a channel', async () => {
+      actors.actorOf = () => Promise.reject(new TypeError('slack down'));
+
+      await expect(translator.handle(opened('U0ADA'))).rejects.toThrow(TypeError);
+      expect(responder.ephemerals).toEqual([]);
     });
   });
 

@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { EscalationSummaryRow } from '../../../escalations/application/escalation-queries.js';
+import { EscalationQueueNotAllowedError } from '../../../escalations/domain/escalation.errors.js';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import type { TicketListItem } from '../../../ticketing/application/list-tickets.js';
+import { ComposeSlackHome, homeSlaBadgeOf } from '../compose-slack-home.js';
+import type { HomeTeam } from '../compose-slack-home.js';
+import type { TicketDigest } from '../ports/slack-threads.js';
+
+const NOW = new Date('2026-10-20T14:00:00.000Z');
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
+const TECH = '00000000-0000-7000-8000-0000000000b2';
+const BILLING = '00000000-0000-7000-8000-0000000000b3';
+const ADA: AgentActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a9', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK, TECH, BILLING] };
+const ticketId = (n: number): string => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const escalationId = (n: number): string => `00000000-0000-7000-8000-e${String(n).padStart(11, '0')}`;
+
+const ticketItem = (n: number, overrides: Partial<TicketListItem> = {}): TicketListItem =>
+  ({
+    id: ticketId(n),
+    number: `IBU-${1000 + n}`,
+    productId: PRODUCT,
+    ownerTeamId: HELP_DESK,
+    assigneeId: ADA.agentId,
+    statusId: 's1',
+    statusCategory: 'OPEN',
+    priority: 'NORMAL',
+    topicId: null,
+    source: 'EMAIL',
+    contact: { contactId: 'c1', displayName: 'ana@acme.example', companyId: null },
+    createdAt: NOW,
+    lastMessageAt: NOW,
+    messageCount: 1,
+    subject: 'Raw subject ana@acme.example',
+    excerpt: 'Hola, soy ana@acme.example',
+    discard: null,
+    workflowVersion: 1,
+    ...overrides,
+  });
+
+const escalationItem = (n: number, overrides: Partial<EscalationSummaryRow> = {}): EscalationSummaryRow =>
+  ({
+    id: escalationId(n),
+    productId: PRODUCT,
+    ticketIds: [ticketId(n)],
+    ownerTeamId: HELP_DESK,
+    state: 'PENDING',
+    teamId: TECH,
+    level: 2,
+    takerId: null,
+    redirectCount: 0,
+    openedAt: NOW,
+    legStartedAt: NOW,
+    levelSla: null,
+    levelSlaDueKey: new Date(NOW.getTime() + n * 60_000),
+    closedAt: null,
+    tickets: [{ id: ticketId(n), number: `IBU-${1000 + n}`, subject: 'Raw', excerpt: 'Raw', priority: 'NORMAL' }],
+    sla: null,
+    ...overrides,
+  });
+
+const digest = (id: string): TicketDigest => ({
+  id,
+  number: `IBU-${1000 + Number(id.slice(-4))}`,
+  productId: PRODUCT,
+  productName: 'iBuilder',
+  subject: 'Working subject [correo del cliente]',
+  contactName: 'Ana Pérez',
+  companyName: 'Acme',
+  assigneeName: 'Ada',
+  statusCategory: 'OPEN',
+});
+
+type Page<T> = Result<{ readonly items: readonly T[]; readonly nextCursor: string | null }, DomainError>;
+
+/** A read that records what it was asked and answers what the test set; `fail` makes it throw, as an unavailable store does. */
+class Read<Q, T> {
+  readonly calls: Q[] = [];
+  answer: (query: Q) => Page<T> = () => Ok({ items: [], nextCursor: null });
+  fail = false;
+  execute = (query: Q): Promise<never> => {
+    this.calls.push(query);
+    if (this.fail) return Promise.reject(new Error('store down'));
+    return Promise.resolve(this.answer(query) as never);
+  };
+}
+
+const TEAMS: Record<string, HomeTeam> = { [HELP_DESK]: { name: 'Mesa de ayuda', level: 1 }, [TECH]: { name: 'Tecnología', level: 2 }, [BILLING]: { name: 'Facturación', level: 2 } };
+
+function setup() {
+  const tickets = new Read<object, TicketListItem>();
+  const mine = new Read<object, EscalationSummaryRow>();
+  const queues = new Read<{ readonly teamId: string }, EscalationSummaryRow>();
+  const logger = new FakeAppLogger();
+  const compose = new ComposeSlackHome({
+    listTickets: tickets,
+    myEscalations: mine,
+    teamEscalations: queues,
+    digests: { ticketOf: (id) => Promise.resolve(digest(id)) },
+    teams: { teamOf: (id) => Promise.resolve(TEAMS[id]) },
+    clock: new FakeClock(NOW),
+    logger,
+  });
+  return { tickets, mine, queues, logger, compose };
+}
+
+/** ADR-0074 §1, §2: the Home is read as the agent, with the panel's own use cases and policies; each section on its own. */
+describe('ComposeSlackHome', () => {
+  it('reads my open tickets in the inbox order, one more than it shows, with the facts the threads show', async () => {
+    const { tickets, compose } = setup();
+    tickets.answer = () => Ok({ items: [1, 2, 3, 4, 5, 6].map((n) => ticketItem(n)), nextCursor: 'next' });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(tickets.calls).toEqual([{ actor: ADA, assignees: ['me'], statusCategories: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'], sort: 'triage', limit: 6 }]);
+    expect(home.at).toEqual(NOW);
+    expect(home.myTickets).toMatchObject({ kind: 'ROWS', more: true });
+    const rows = home.myTickets.kind === 'ROWS' ? home.myTickets.rows : [];
+    expect(rows).toHaveLength(5);
+    expect(rows[0]?.ticket).toEqual({ ticketId: ticketId(1), number: 'IBU-1001', productName: 'iBuilder', subject: 'Working subject [correo del cliente]', contactName: 'Ana Pérez', companyName: 'Acme' });
+    // Golden rule 7: the list's own subject, excerpt and contact display name never reach the Home: only the digest's.
+    expect(JSON.stringify(home)).not.toContain('acme.example');
+  });
+
+  it('reads the escalations assigned to me as help desk, and marks none as mine to take', async () => {
+    const { mine, compose } = setup();
+    mine.answer = () => Ok({ items: [escalationItem(1, { state: 'AWAITING_INFORMATION', ticketIds: [ticketId(1), ticketId(7)] })], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(mine.calls).toEqual([{ actor: ADA, scope: 'assigned', limit: 6 }]);
+    expect(home.myEscalations).toEqual({
+      kind: 'ROWS',
+      more: false,
+      rows: [{ escalationId: escalationId(1), ticket: expect.objectContaining({ ticketId: ticketId(1), contactName: 'Ana Pérez' }), state: 'AWAITING_INFORMATION', teamName: 'Tecnología', level: 2, sla: null, linkedTickets: 2, yours: false }],
+    });
+  });
+
+  it('reads the queue of each specialist team of mine, nearest due first, with the ones I took marked', async () => {
+    const { queues, compose } = setup();
+    queues.answer = (query) =>
+      Ok(
+        query.teamId === TECH
+          ? { items: [escalationItem(3), escalationItem(5, { takerId: ADA.agentId, state: 'IN_PROGRESS' })], nextCursor: null }
+          : { items: [escalationItem(4, { teamId: BILLING })], nextCursor: null },
+      );
+
+    const home = await compose.execute({ actor: ADA });
+
+    // The help desk team is not a specialist queue; a supervisor's queues of teams they are not in are never read.
+    expect(queues.calls.map((call) => call.teamId)).toEqual([TECH, BILLING]);
+    expect(queues.calls[0]).toEqual({ actor: ADA, teamId: TECH, limit: 6 });
+    expect(home.teamIds).toEqual([TECH, BILLING]);
+    const rows = home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : [];
+    expect(rows.map((row) => [row.escalationId, row.teamName, row.yours])).toEqual([
+      [escalationId(3), 'Tecnología', false],
+      [escalationId(4), 'Facturación', false],
+      [escalationId(5), 'Tecnología', true],
+    ]);
+  });
+
+  it('says there are more team escalations when the queues hold more than five together', async () => {
+    const { queues, compose } = setup();
+    queues.answer = (query) => Ok({ items: (query.teamId === TECH ? [1, 2, 3] : [4, 5, 6]).map((n) => escalationItem(n)), nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(home.teamEscalations).toMatchObject({ kind: 'ROWS', more: true });
+    expect(home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : []).toHaveLength(5);
+  });
+
+  it('keeps every section on its own: a read that fails is a failed section and a refusal hides it, while the rest is read', async () => {
+    const { tickets, mine, queues, logger, compose } = setup();
+    tickets.fail = true;
+    mine.answer = () => Err(new EscalationQueueNotAllowedError());
+    queues.answer = () => Ok({ items: [escalationItem(1)], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(home.myTickets).toEqual({ kind: 'FAILED' });
+    expect(home.myEscalations).toEqual({ kind: 'HIDDEN' });
+    expect(home.teamEscalations).toMatchObject({ kind: 'ROWS' });
+    expect(logger.warnings).toHaveLength(2);
+    expect(logger.warnings).toEqual(
+      expect.arrayContaining([
+        { event: 'slack_home_section_failed', fields: { section: 'myTickets', error: 'Error' } },
+        { event: 'slack_home_section_refused', fields: { section: 'myEscalations', code: 'ESCALATION_QUEUE_NOT_ALLOWED' } },
+      ]),
+    );
+  });
+
+  it('leaves out a team queue the agent can no longer read, and fails the section when a queue cannot be read', async () => {
+    const refused = setup();
+    refused.queues.answer = (query) => (query.teamId === TECH ? Err(new EscalationQueueNotAllowedError()) : Ok({ items: [escalationItem(4, { teamId: BILLING })], nextCursor: null }));
+    const home = await refused.compose.execute({ actor: ADA });
+    expect(home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows.map((row) => row.escalationId) : []).toEqual([escalationId(4)]);
+    expect(home.teamIds).toEqual([BILLING]);
+
+    const failing = setup();
+    failing.queues.fail = true;
+    expect((await failing.compose.execute({ actor: ADA })).teamEscalations).toEqual({ kind: 'FAILED' });
+  });
+
+  it('reads no team queue for an agent in no specialist team', async () => {
+    const { queues, compose } = setup();
+
+    const home = await compose.execute({ actor: { ...ADA, teamIds: [HELP_DESK] } });
+
+    expect(queues.calls).toEqual([]);
+    expect(home.teamEscalations).toEqual({ kind: 'HIDDEN' });
+  });
+
+  // ADR-0074 §6: the digest's subject falls back to the excerpt of the first message, which is message text: only a working subject is shown.
+  it('shows no subject for a ticket without a working subject, never the excerpt of its first message', async () => {
+    const { tickets, mine, compose } = setup();
+    tickets.answer = () => Ok({ items: [ticketItem(1, { subject: null })], nextCursor: null });
+    mine.answer = () => Ok({ items: [escalationItem(2, { tickets: [{ id: ticketId(2), number: 'IBU-1002', subject: null, excerpt: 'Raw', priority: 'NORMAL' }] })], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(home.myTickets.kind === 'ROWS' ? home.myTickets.rows[0]?.ticket.subject : 'none').toBeNull();
+    expect(home.myEscalations.kind === 'ROWS' ? home.myEscalations.rows[0]?.ticket?.subject : 'none').toBeNull();
+  });
+
+  it('shows a row without the ticket\'s facts when the digest is gone, never the list\'s own texts', async () => {
+    const tickets = new Read<object, TicketListItem>();
+    tickets.answer = () => Ok({ items: [ticketItem(1)], nextCursor: null });
+    const compose = new ComposeSlackHome({
+      listTickets: tickets,
+      myEscalations: new Read<object, EscalationSummaryRow>(),
+      teamEscalations: new Read<object, EscalationSummaryRow>(),
+      digests: { ticketOf: () => Promise.resolve(undefined) },
+      teams: { teamOf: () => Promise.resolve(undefined) },
+      clock: new FakeClock(NOW),
+      logger: new FakeAppLogger(),
+    });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, sla: null }] });
+  });
+});
+
+/** ADR-0058 §4, §6: the badge is the most urgent clock, as the panel's inbox row shows it. */
+describe('homeSlaBadgeOf', () => {
+  const at = (minutes: number): Date => new Date(NOW.getTime() + minutes * 60_000);
+  const clock = (state: string, standing: string, dueAt: Date | null) => ({ state, standing, dueAt });
+
+  it.each([
+    ['a breached clock before one at risk', [clock('RUNNING', 'AT_RISK', at(10)), clock('RUNNING', 'BREACHED', at(-5))], { tone: 'BREACHED', dueAt: at(-5) }],
+    ['a clock past its due instant as breached', [clock('RUNNING', 'ON_TIME', at(-1))], { tone: 'BREACHED', dueAt: at(-1) }],
+    ['the one due first among equals', [clock('RUNNING', 'ON_TIME', at(90)), clock('RUNNING', 'ON_TIME', at(30))], { tone: 'ON_TIME', dueAt: at(30) }],
+    ['a running clock before a paused one', [clock('PAUSED', 'PAUSED', null), clock('RUNNING', 'ON_TIME', at(30))], { tone: 'ON_TIME', dueAt: at(30) }],
+    ['a paused clock alone', [clock('PAUSED', 'PAUSED', null), clock('STOPPED', 'MET', null)], { tone: 'PAUSED', dueAt: null }],
+    ['nothing for met or stopped clocks', [clock('STOPPED', 'MET', null)], null],
+  ])('shows %s', (_, clocks, expected) => {
+    expect(homeSlaBadgeOf(clocks, NOW)).toEqual(expected);
+  });
+});

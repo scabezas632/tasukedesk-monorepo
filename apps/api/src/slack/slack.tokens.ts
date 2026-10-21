@@ -27,3 +27,5 @@ export const SLACK_THREAD_ORDER = Symbol('SlackThreadOrder');
 export const SLACK_NOTE_ECHOES = Symbol('SlackNoteEchoes');
 /** `SlackInboundUseCases`: the use cases what comes in from Slack reaches (SP-19), the same as the panel's. */
 export const SLACK_USE_CASES = Symbol('SlackUseCases');
+/** `PublishSlackHome`: the Home tab of a Slack user, read as their agent and published (ADR-0074). */
+export const SLACK_HOME = Symbol('SlackHome');

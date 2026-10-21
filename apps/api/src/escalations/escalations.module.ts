@@ -210,6 +210,6 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     },
     EscalationHandlerRegistration,
   ],
-  exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, LinkTicketToEscalation, UnlinkTicketFromEscalation, GetEscalation, ListTicketEscalations],
+  exports: [EscalateTicket, TakeEscalation, RequestEscalationInformation, ProvideEscalationInformation, ResolveEscalation, ReturnEscalation, RedirectEscalation, AddEscalationNote, LinkTicketToEscalation, UnlinkTicketFromEscalation, GetEscalation, ListTicketEscalations, ListTeamEscalations, ListMyHelpDeskEscalations],
 })
 export class EscalationsModule {}

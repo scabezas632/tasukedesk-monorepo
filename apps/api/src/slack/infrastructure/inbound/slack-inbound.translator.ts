@@ -17,6 +17,8 @@ import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
 import type { ReplyToCustomer } from '../../../ticketing/application/reply-to-customer.js';
 import type { SendReplyNow } from '../../../ticketing/application/send-reply-now.js';
 import type { TransitionTicket } from '../../../ticketing/application/transition-ticket.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import type { PublishSlackHome } from '../../application/publish-slack-home.js';
 import type { SlackChannelBindings } from '../../application/ports/slack-channels.js';
 import type { SlackAck } from '../../application/ports/slack-envelope.js';
 import type { ChannelAudiences, SlackNoteEchoes, SlackThreads } from '../../application/ports/slack-threads.js';
@@ -67,6 +69,8 @@ export interface SlackInboundDeps {
   readonly copy: SlackInboundCopy;
   readonly clock: Clock;
   readonly logger: AppLogger;
+  /** ADR-0074: the Home tab of the installation's organization (Slack is single mode only, ADR-0054), published as the mapped agent. */
+  readonly home: { readonly tenantId: TenantId; readonly publish: Pick<PublishSlackHome, 'execute'> };
 }
 
 /** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
@@ -80,6 +84,7 @@ const TEAMS_PAGE = 100;
 type EscalationSide = 'TARGET_TEAM' | 'OTHER';
 
 type Action = Extract<InboundEnvelope, { kind: 'ACTION' }>;
+type HomeEnvelope = Extract<InboundEnvelope, { kind: 'HOME_OPENED' | 'HOME_ACTION' }>;
 type Submission = Extract<InboundEnvelope, { kind: 'SUBMISSION' }>;
 
 /** What the status options are read from: the ticket as an agent reads it. */
@@ -135,8 +140,7 @@ export class SlackInboundTranslator {
    * fails in silence, and let through for the sink to log. A message in a thread is answered only once it is known to be a ticket's.
    */
   async handle(inbound: InboundEnvelope): Promise<void> {
-    // ADR-0074: the Home tab is published by its own composition (rollout slice 1, task T4); until it is wired, its envelopes do nothing.
-    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return;
+    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return this.home(inbound);
     const answer: { to: EphemeralTarget | undefined } = { to: inbound.kind === 'THREAD_MESSAGE' ? undefined : this.targetOf(inbound) };
     try {
       switch (inbound.kind) {
@@ -151,6 +155,17 @@ export class SlackInboundTranslator {
       if (answer.to !== undefined) await this.say(answer.to, this.deps.copy.failed).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * ADR-0074 §4, §5: the Home tab was opened, or its Refresh pressed: it is published again, read as the agent the Slack user maps to now, over the view Slack
+   * had (its hash). The Home is the person's own view, not a channel, so there is no audience to check (golden rule 2 is about channels) and no ephemeral
+   * answer: a Slack user without an agent gets the fixed view, with no data. A fault goes to the sink, which logs its class only.
+   */
+  private async home(inbound: HomeEnvelope): Promise<void> {
+    const actor = await this.deps.actors.actorOf(inbound.userId);
+    if (actor === undefined) this.deps.logger.warn('slack_actor_unmapped', {});
+    await this.deps.home.publish.execute({ tenantId: this.deps.home.tenantId, slackUserId: inbound.userId, actor, hash: inbound.hash });
   }
 
   /**
