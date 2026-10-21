@@ -35,8 +35,10 @@ test.describe('replying to the customer', () => {
       const quote = page.getByRole('group', { name: message('config.replies.quote') });
       await expect(quote.getByRole('radio', { name: message('config.replies.quoteOption.NONE.label') })).toBeChecked();
       await quote.getByRole('radio', { name: message('config.replies.quoteOption.LAST_CUSTOMER_MESSAGE.label') }).check();
+      // The toast of the first save may still be showing: wait for this save's own answer before reloading.
+      const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname.endsWith('/reply-settings') && (response.request().postData() ?? '').includes('LAST_CUSTOMER_MESSAGE'));
       await page.getByRole('button', { name: message('config.replies.save'), exact: true }).click();
-      await expect(page.getByRole('status').filter({ hasText: message('config.toast.repliesConfigured') }).last()).toBeVisible();
+      expect((await saved).ok()).toBe(true);
       await page.reload();
       await expect(page.getByRole('group', { name: message('config.replies.quote') }).getByRole('radio', { name: message('config.replies.quoteOption.LAST_CUSTOMER_MESSAGE.label') })).toBeChecked();
     });
