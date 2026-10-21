@@ -78,6 +78,12 @@ export async function downloadAttachment(url: string, filename: string, deps: Do
     const body: unknown = await response.json().catch(() => undefined);
     return { ok: false, code: problemCode({ data: body }) };
   }
-  deps.save(await response.blob(), filename);
+  let file: Blob;
+  try {
+    file = await response.blob();
+  } catch {
+    return { ok: false, code: 'UNKNOWN' };
+  }
+  deps.save(file, filename);
   return { ok: true };
 }

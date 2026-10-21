@@ -63,4 +63,12 @@ describe('a download through the BFF', () => {
     expect(await downloadAttachment('/x', 'a', { fetch: () => Promise.reject(new TypeError('offline')), save })).toEqual({ ok: false, code: 'UNKNOWN' });
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('answers UNKNOWN and saves nothing when the body breaks off after the answer started', async () => {
+    const save = vi.fn();
+    const broken = new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('network')) }), { status: 200 });
+
+    expect(await downloadAttachment('/x', 'a', { fetch: () => Promise.resolve(broken), save })).toEqual({ ok: false, code: 'UNKNOWN' });
+    expect(save).not.toHaveBeenCalled();
+  });
 });
