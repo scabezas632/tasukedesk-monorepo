@@ -30,10 +30,10 @@ function payloadOf(raw: Readonly<Record<string, unknown>>): LevelSlaNoticePayloa
  * anybody twice for the same stretch; a priority change that took the clock out of risk starts a new stretch, told again when it re-enters.
  * The notice is recorded as an outbox fact (`escalations.level-sla-at-risk` / `-breached`, ADR-0074 §5) BEFORE any ticket is told, so the fact cannot be lost
  * once notices are stored: an outbox that is down throws before anybody is told (the scheduler retries, and if it gives up nothing was told either), and a
- * notification failing after the fact throws and the retry records the fact again, then tells nobody twice (same keys). Recording both in one unit of work is
- * not possible through these ports (the notifications context writes on its own). A fact recorded twice is harmless: its consumers are the Slack Home refresher,
- * which schedules a refresh deduplicated per user, and the audit projection, which keeps every event it gets (at least once, as every fact). A clock that
- * moved ahead runs again at its new instant; a stale task completes without a notice. A payload it never schedules fails for good.
+ * notification failing after the fact throws and the retry tells nobody twice (same keys). Recording both in one unit of work is not possible through these
+ * ports (the notifications context writes on its own). The fact is recorded under the source key of its notices (ADR-0075), so the retry does not record it
+ * again: one fact, and one audit row, per notice of a due stretch. A clock that moved ahead runs again at its new instant; a stale task completes without a
+ * notice. A payload it never schedules fails for good.
  */
 export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
   readonly type = LEVEL_SLA_NOTICE_TASK;
@@ -54,8 +54,8 @@ export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
     // One notice per due stretch (product owner, 2026-10-15): the first stretch keeps the plain key, a later one is keyed apart.
     const source = decision.round === 0 ? levelSlaNoticeKeyOf(notice) : `${levelSlaNoticeKeyOf(notice)}:${decision.round}`;
     const actor = { type: 'SYSTEM', tenantId: run.tenantId, reason: REASON } as const;
-    // The fact first: a duplicate on retry is harmless, a fact lost after its notices were stored is not (see the class comment).
-    await this.events.record([levelSlaNoticeEventOf(notice, decision, this.contexts.create({ actor }))]);
+    // The fact first, once per notice (ADR-0075): a fact lost after its notices were stored is not harmless (see the class comment).
+    await this.events.record([levelSlaNoticeEventOf(notice, decision, this.contexts.create({ actor }))], { dedupeKey: source });
     for (const ticketId of decision.ticketIds) {
       const result = await this.notify.execute({
         actor,

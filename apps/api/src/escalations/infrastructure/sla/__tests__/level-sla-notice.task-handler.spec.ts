@@ -11,6 +11,7 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
 import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
+import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
 import { NotificationPolicy } from '../../../../notifications/application/notification.policy.js';
 import { NotifyAgents as RealNotifyAgents } from '../../../../notifications/application/notify-agents.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
@@ -128,15 +129,33 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     };
     const notify = new RealNotifyAgents({ notifications: store, tickets: flaky, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), supervisors: { supervisorsOf: () => Promise.resolve([LEAD, SAM]) } });
     const check = { execute: () => Promise.resolve({ ...NOTIFY, ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0 }) } as unknown as CheckLevelSlaNotice;
-    const events = recorderOf();
+    const events = new InMemoryEventRecorder();
     const handler = new LevelSlaNoticeTaskHandler(check, notify, events, contextsOf());
     await expect(handler.handle(run(payload))).rejects.toThrow(); // the first ticket was told, the second failed: the scheduler retries the task
     expect(store.all().map((n) => [n.recipientId, n.ticketId])).toEqual([[LEAD, TICKET], [SAM, TICKET]]);
-    expect(events.recorded.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk']); // T15: the fact is already durable
+    expect(events.events.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk']); // T15: the fact is already durable
     expect(await handler.handle(run(payload))).toEqual({ kind: 'COMPLETED' });
     expect(store.all().map((n) => [n.recipientId, n.ticketId]).sort()).toEqual([[LEAD, TICKET], [SAM, TICKET], [LEAD, TICKET_2], [SAM, TICKET_2]].sort());
-    // The retry records the fact again: its only consumer (the Slack Home refresher) schedules a refresh deduplicated per user, so twice is harmless.
-    expect(events.recorded.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk', 'escalations.level-sla-at-risk']);
+    // T15b (ADR-0075): the retry records the fact under the same key as the notices, so it stays one fact (one audit row), not one per attempt.
+    expect(events.events.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk']);
+  });
+
+  it('records the fact under the identity of its notices, so a later due stretch is a fact of its own, once (ADR-0075)', async () => {
+    const keys: (string | undefined)[] = [];
+    const notify = { execute: () => Promise.resolve(Ok({ recipients: 1 })) } as unknown as NotifyAgents;
+    let round = 0;
+    const check = { execute: () => Promise.resolve({ ...NOTIFY, ticketIds: [TICKET], takerId: null, teamId: TEAM, round }) } as unknown as CheckLevelSlaNotice;
+    const recorder = new InMemoryEventRecorder();
+    const events = { record: (recorded: readonly DomainEvent[], options?: { dedupeKey?: string }) => (keys.push(options?.dedupeKey), recorder.record(recorded, options)) };
+    const handler = new LevelSlaNoticeTaskHandler(check, notify, events, contextsOf());
+    await handler.handle(run(payload));
+    await handler.handle(run(payload));
+    round = 1;
+    await handler.handle(run(payload));
+    await handler.handle(run(payload));
+    const source = levelSlaNoticeKeyOf({ escalationId: ESCALATION, leg: 1, clock: 'TAKE', kind: 'AT_RISK' });
+    expect(keys).toEqual([source, source, `${source}:1`, `${source}:1`]);
+    expect(recorder.events).toHaveLength(2);
   });
 
   it('fails for good on a payload it never schedules', async () => {
