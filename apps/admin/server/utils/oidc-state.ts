@@ -2,12 +2,12 @@ import type { H3Event } from 'h3';
 import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
 
 /**
- * The sealed, short-lived cookie that ties the return of a code-flow sign-in to the browser that started it: it holds the `state` of the API's attempt and nothing else, and it is
- * cleared on first use. The provider sends the browser back with a top-level GET navigation, which a `SameSite=Lax` cookie accompanies, so it needs none of the `None` of the
+ * The sealed, short-lived cookie that ties the return of a code-flow sign-in to the browser that started it: it holds the `state` of the API's attempt and, T18, the page the sign-in
+ * was started for (`returnTo`, already checked), and it is cleared on first use. The provider sends the browser back with a top-level GET navigation, which a `SameSite=Lax` cookie accompanies, so it needs none of the `None` of the
  * bridge's cookie. Its path is the callback's alone. It lives as long as the API's attempt (10 minutes).
  */
 export const oidcStateSession = (event: H3Event) =>
-  useSession<{ state?: string }>(event, {
+  useSession<{ state?: string; returnTo?: string }>(event, {
     // S9: `__Host-tasuke-oidc` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
     name: panelCookieName(PANEL_COOKIES.oidcState.name, useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,

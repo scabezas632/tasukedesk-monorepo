@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3';
+import { loginPageFor } from '../utils/return-to';
 import { panelSessionCookieName, sessionBelongsHere } from '../utils/session-tenant';
 
 /**
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
       forgetSessionCookie(event); // h3 would read the cleared session again from the request's own cookie
     }
   }
-  const { pathname } = getRequestURL(event);
+  const { pathname, search } = getRequestURL(event);
   if (pathname.startsWith('/api/')) {
     if (PUBLIC_API.some((pattern) => pattern.test(pathname))) return;
     const session = await getUserSession(event);
@@ -41,7 +42,8 @@ export default defineEventHandler(async (event) => {
   }
   const navigation = event.method === 'GET' && getRequestHeader(event, 'sec-fetch-mode') === 'navigate' && (getRequestHeader(event, 'accept') ?? '').includes('text/html');
   if (!navigation || PUBLIC_PAGES.has(pathname)) return;
-  if ((await getUserSession(event)).user === undefined) return sendRedirect(event, '/login', 302);
+  // T18: the login page names the page asked for (a Slack link, a bookmark), so the sign-in lands back there; the browser keeps the fragment across the redirect.
+  if ((await getUserSession(event)).user === undefined) return sendRedirect(event, loginPageFor(`${pathname}${search}`), 302);
 });
 
 /** Takes the session cookie out of this request's `Cookie` header, so every later reader of the session (the routes, nuxt-auth-utils' report) sees none. */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiTasu from '../components/ui/UiTasu.vue';
+import { providerLoginHref } from '../utils/login-destination';
 
 definePageMeta({ layout: false });
 
@@ -25,6 +26,8 @@ const failure = computed(() => {
 });
 /** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
 const ended = computed(() => endedOnArrival && failure.value === undefined);
+/** T18: the page a signed-out agent was going to (with the fragment the browser kept), handed to the BFF when a provider is chosen; the BFF checks it and seals it with the sign-in. */
+const startHref = (provider: string): string => providerLoginHref(provider, route.query.returnTo, route.hash);
 </script>
 
 <template>
@@ -72,7 +75,7 @@ const ended = computed(() => endedOnArrival && failure.value === undefined);
               <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
               <a
                 class="login__provider"
-                :href="`/api/auth/login/${encodeURIComponent(provider.name)}`"
+                :href="startHref(provider.name)"
               >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
             </li>
           </ul>

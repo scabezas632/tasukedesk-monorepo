@@ -12,6 +12,7 @@ const form = z.object({ state: z.string().min(1).max(256), subject_token: z.stri
 export default defineEventHandler(async (event) => {
   const login = await loginStateSession(event);
   const expected = login.data.state ?? '';
+  const { returnTo } = login.data;
   await login.clear();
   const parsed = form.safeParse(await readBody(event));
   if (!parsed.success || !statesMatch(expected, parsed.data.state)) {
@@ -19,5 +20,5 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, loginPage('LOGIN_STATE_INVALID'), 303);
   }
   const { subject_token: subjectToken } = parsed.data;
-  await finishSignIn(event, () => sessionClient().authOpenSession({ subjectToken, ...signInTenant(event) }, forwardedFor(clientAddressOf(event))));
+  await finishSignIn(event, () => sessionClient().authOpenSession({ subjectToken, ...signInTenant(event) }, forwardedFor(clientAddressOf(event))), returnTo);
 });

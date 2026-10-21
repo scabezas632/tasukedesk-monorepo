@@ -413,8 +413,18 @@ describe('the routes of the BFF', () => {
 
   it('sends an anonymous browser navigation to the login page before the app is served, and serves the login page itself', async () => {
     expect(await navigate('/')).toMatchObject({ status: 302, location: '/login' });
-    expect(await navigate('/tickets/123')).toMatchObject({ status: 302, location: '/login' });
+    expect(await navigate('/tickets/123')).toMatchObject({ status: 302, location: '/login?returnTo=%2Ftickets%2F123' });
     expect((await navigate('/login')).status).toBe(200);
+  });
+
+  it('names the page an anonymous navigation asked for, with its query, so the sign-in lands back there (T18; the browser keeps the fragment itself)', async () => {
+    const page = await navigate('/inbox/t-1?product=p-1');
+    expect(page.status).toBe(302);
+    expect(new URL(page.location ?? '', panelOrigin()).searchParams.get('returnTo')).toBe('/inbox/t-1?product=p-1');
+  });
+
+  it('sends an anonymous navigation to the plain login page when the page it asked for is not a safe destination (T18)', async () => {
+    expect(await navigate(`/inbox?q=${'a'.repeat(2100)}`)).toMatchObject({ status: 302, location: '/login' });
   });
 
   it('serves the app to a browser with a session', async () => {
@@ -732,5 +742,73 @@ describe('starting a sign-in from an agent invitation (ADR-0069 §6)', () => {
 
   it('serves the invitation page to an anonymous browser instead of sending it to /login', async () => {
     expect(await navigate('/invitation?provider=dev-oidc')).toMatchObject({ status: 200, location: undefined });
+  });
+});
+
+describe('returning to the requested page after signing in (T18)', () => {
+  const DESTINATION = '/inbox/t-1?product=p-1#escalations';
+  const startTo = (jar: Jar, provider: string, returnTo: string): Promise<Response> =>
+    send(jar, `/api/auth/login/${provider}?${new URLSearchParams({ returnTo }).toString()}`);
+  const stateOf = (response: Response): string => new URL(response.headers.get('location') ?? '').searchParams.get('state') ?? '';
+
+  it('lands a bridge sign-in on the page it was asked for, with its query and fragment', async () => {
+    const jar = new Jar();
+    const state = stateOf(await startTo(jar, 'dev-idp', DESTINATION));
+    const response = await callback(jar, { state, subject_token: 'good' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(DESTINATION);
+    expect((await send(jar, '/api/me')).status).toBe(200);
+  });
+
+  it('lands a code-flow sign-in on the page it was asked for', async () => {
+    const jar = new Jar();
+    const state = stateOf(await startTo(jar, 'dev-oidc', DESTINATION));
+    const response = await oidcReturn(jar, { state, code: 'good' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(DESTINATION);
+  });
+
+  it('keeps the destination sealed with the state, never in plain sight nor at the provider', async () => {
+    for (const provider of ['dev-idp', 'dev-oidc']) {
+      const response = await startTo(new Jar(), provider, DESTINATION);
+      expect(response.headers.get('location')).not.toContain('escalations');
+      const cookie = response.headers.getSetCookie().find((line) => /^tasuke-(login|oidc)=/.test(line)) ?? '';
+      expect(cookie).not.toBe('');
+      expect(cookie).not.toMatch(/inbox|escalations|product/);
+    }
+  });
+
+  it.each(['//evil.com', '/\\evil.com', 'https://evil.com', '/%2F%2Fevil.com', 'javascript:alert(1)', '/login', '/api/me', '/auth/oidc/callback', `/inbox?q=${'a'.repeat(2100)}`])(
+    'lands on the root when the destination is %s',
+    async (returnTo) => {
+      const jar = new Jar();
+      const state = stateOf(await startTo(jar, 'dev-idp', returnTo));
+      const response = await callback(jar, { state, subject_token: 'good' });
+      expect(response.headers.get('location')).toBe('/');
+    },
+  );
+
+  it('never takes the destination from the provider’s return', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    const response = await oidcReturn(jar, { state, code: 'good', returnTo: '/inbox' });
+    expect(response.headers.get('location')).toBe('/');
+  });
+
+  it('keeps the destination on the login page when the sign-in fails, so the next attempt still returns there', async () => {
+    const jar = new Jar();
+    const state = stateOf(await startTo(jar, 'dev-idp', DESTINATION));
+    const response = await callback(jar, { state, subject_token: 'bad' });
+    const location = new URL(response.headers.get('location') ?? '', panelOrigin());
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('error')).toBe('AUTHENTICATION_FAILED');
+    expect(location.searchParams.get('returnTo')).toBe(DESTINATION);
+  });
+
+  it('keeps the destination on the login page when the start fails', async () => {
+    const response = await startTo(new Jar(), 'rate-limited', DESTINATION);
+    const location = new URL(response.headers.get('location') ?? '', panelOrigin());
+    expect(location.searchParams.get('error')).toBe('RATE_LIMITED');
+    expect(location.searchParams.get('returnTo')).toBe(DESTINATION);
   });
 });

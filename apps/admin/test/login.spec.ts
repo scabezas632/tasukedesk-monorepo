@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { agent } from './support/ports';
 import { message } from './support/messages';
+import { seedWorkspace } from './support/seed';
 
 test.describe('signing in through the identity provider', () => {
   test('an agent logs in, sees their name and logs out @smoke @critical', async ({ page }) => {
@@ -38,6 +39,38 @@ test.describe('signing in through the identity provider', () => {
       await expect(page).toHaveURL(/\/login$/);
       expect((await page.request.get('/api/me')).status()).toBe(401);
     });
+  });
+
+  test('a signed-out agent opening a deep link lands on it after signing in, with its product and fragment (T18) @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const { id } = await world.openTicket({ body: 'Ticket of a Home link' });
+    const destination = `/inbox/${id}?product=${world.productId}`;
+
+    await test.step('the login page remembers where the agent was going: the BFF names the page, the browser keeps the fragment', async () => {
+      await page.goto(`${destination}#escalations`);
+      await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('returnTo') === destination && url.hash === '#escalations');
+    });
+
+    await test.step('the agent signs in with the provider', async () => {
+      await page.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) }).click();
+      await page.getByLabel('Subject').fill(world.agent.subject);
+      await page.getByLabel('Email').fill(world.agent.email);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+    });
+
+    await test.step('the panel opens the page of the link, not the root', async () => {
+      await expect(page).toHaveURL((url) => url.pathname === `/inbox/${id}` && url.searchParams.get('product') === world.productId && url.hash === '#escalations');
+      await expect(page.getByTestId('agent-name')).toHaveText(world.agent.displayName);
+    });
+  });
+
+  test('a destination outside the panel is ignored: the sign-in lands on the inbox (T18)', async ({ page }) => {
+    await page.goto(`/login?returnTo=${encodeURIComponent('//evil.example/inbox')}`);
+    await page.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) }).click();
+    await page.getByLabel('Subject').fill(agent.subject);
+    await page.getByLabel('Email').fill(agent.email);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL('/inbox');
   });
 
   test('a provider that cannot identify the agent leaves them on the login page with the reason', async ({ page }) => {

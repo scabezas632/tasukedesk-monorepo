@@ -15,6 +15,7 @@ const query = z.object({ state: z.string().min(1).max(512), code: z.string().min
 export default defineEventHandler(async (event) => {
   const attempt = await oidcStateSession(event);
   const expected = attempt.data.state ?? '';
+  const { returnTo } = attempt.data; // T18: only what the start sealed, never the return's query
   await attempt.clear();
   const received = getQuery(event);
   if (received.error !== undefined) {
@@ -27,5 +28,5 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, loginPage('LOGIN_STATE_INVALID'), 303);
   }
   const { state, code } = parsed.data;
-  await finishSignIn(event, () => sessionClient().authCompleteOidc({ state, code }, forwardedFor(clientAddressOf(event))));
+  await finishSignIn(event, () => sessionClient().authCompleteOidc({ state, code }, forwardedFor(clientAddressOf(event))), returnTo);
 });

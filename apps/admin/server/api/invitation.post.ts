@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
     );
     const state = authorizationState(authorizationUrl);
     if (state === undefined) throw new TasukeApiError({ status: 502, code: 'UNKNOWN' });
-    await (await oidcStateSession(event)).update({ state });
+    await (await oidcStateSession(event)).update({ state, returnTo: undefined }); // an invitation lands on the root, whatever an abandoned sign-in sealed
     return { location: authorizationUrl };
   } catch (error) {
     console.warn(invitationStartFailureLog(error));
