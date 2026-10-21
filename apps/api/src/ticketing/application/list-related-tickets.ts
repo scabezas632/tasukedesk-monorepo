@@ -50,12 +50,11 @@ export class ListRelatedTickets {
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
     const relations = await this.deps.relations.relatedOf(ticket.id);
-    const rows = await Promise.all(
-      relations.map(async (relation) => {
-        const found = await this.deps.tickets.findById(relation.otherThan(ticket.id));
-        return found.isSome() ? rowOf(found.unwrap(), relation.relatedAt) : undefined;
-      }),
-    );
+    const found = new Map((await this.deps.tickets.findByIds(relations.map((relation) => relation.otherThan(ticket.id)))).map((each) => [each.id, each]));
+    const rows = relations.map((relation) => {
+      const other = found.get(relation.otherThan(ticket.id));
+      return other === undefined ? undefined : rowOf(other, relation.relatedAt); // a ticket that can no longer be loaded is left out
+    });
     return Ok(rows.filter((row): row is RelatedTicketRow => row !== undefined));
   }
 }

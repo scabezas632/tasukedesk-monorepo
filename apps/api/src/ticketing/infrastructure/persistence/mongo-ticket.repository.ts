@@ -192,6 +192,12 @@ export class MongoTicketRepository implements TicketRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findByIds(ids: readonly string[]): Promise<readonly Ticket[]> {
+    const canonical = [...new Set(ids.flatMap((id) => canonicalUuid(id) ?? []))]; // BSON UUIDs would throw on a value that is not an id
+    if (canonical.length === 0) return [];
+    return (await this.tickets.find({ _id: { $in: canonical.map(toBinary) } })).map(toAggregate);
+  }
+
   async findByNumber(number: string): Promise<Option<Ticket>> {
     const doc = await this.tickets.findOne({ number }); // the unique index of the number serves it (tenant, number)
     return doc === null ? None : Some(toAggregate(doc));

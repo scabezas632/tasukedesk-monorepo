@@ -30,6 +30,8 @@ export interface RetentionStartedTicket {
 export interface TicketRepository {
   /** Any spelling of a valid id finds the ticket; a value that is not an id is `None`. */
   findById(id: string): Promise<Option<Ticket>>;
+  /** The tickets with these ids, in no order, in one read: any spelling of a valid id finds its ticket; unknown ids and values that are not ids are passed by. */
+  findByIds(ids: readonly string[]): Promise<readonly Ticket[]>;
   /** The ticket with this number (`IBU-1042`, `TRI-57`), compared exactly: an e-mail names it in our Message-ID or a subaddress (ADR-0048 §4). */
   findByNumber(number: string): Promise<Option<Ticket>>;
   /** The ticket that request opened, compared exactly (the id is the sender's). `None` for a product that is not an id. */

@@ -10,7 +10,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { Err, None } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { MAX_RELATED_TICKETS, TICKETS_RELATED, TICKETS_UNRELATED, TicketRelation } from '../../domain/ticket-relation.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -197,8 +197,19 @@ describe('related tickets (ADR-0076 §1)', () => {
       expectErr(await relate.execute({ actor: ada, ticketId: full, relatedTicketId: a }), RelationLimitReachedError);
       expectErr(await relate.execute({ actor: ada, ticketId: b, relatedTicketId: full }), RelationLimitReachedError);
       expect(relations.outbox).toHaveLength(before);
-      // a pair related already answers before the cap: relating it again is not a new relation
+      // two tickets under the cap still relate
       expect(expectOk(await relate.execute({ actor: ada, ticketId: a, relatedTicketId: b })).related).toBe(true);
+    });
+
+    it(`answers a pair related already as idempotent even when one ticket is at ${MAX_RELATED_TICKETS} related tickets: no cap error, no event`, async () => {
+      const [a, b] = [await store(), await store()];
+      expectOk(await relate.execute({ actor: ada, ticketId: a, relatedTicketId: b }));
+      const ctx = deps.contexts.create({ actor: ada });
+      for (let n = 1; n < MAX_RELATED_TICKETS; n += 1) expectOk(await relations.add(expectOk(TicketRelation.relate({ ticketId: a, relatedTicketId: ids.next(), productId: PRODUCT }, ctx))));
+      expect(await relations.countOf(a)).toBe(MAX_RELATED_TICKETS);
+      const before = relations.outbox.length;
+      expect(expectOk(await relate.execute({ actor: ada, ticketId: b, relatedTicketId: a }))).toEqual({ ticketId: b, relatedTicketId: a, related: false });
+      expect(relations.outbox).toHaveLength(before);
     });
 
     it('answers success without an event when a concurrent relate of the same pair won', async () => {
@@ -239,6 +250,25 @@ describe('related tickets (ADR-0076 §1)', () => {
       expect(expectOk(await unrelate.execute({ actor: ada, ticketId: a, relatedTicketId: closed })).unrelated).toBe(true);
     });
 
+    it('unrelates a ticket that can no longer be loaded, asking only the ticket of the path, with the event of the stored pair', async () => {
+      const [a, gone] = [await store(), await store()];
+      expectOk(await relate.execute({ actor: ada, ticketId: a, relatedTicketId: gone }));
+      relations.outbox.length = 0;
+      const withoutGone = new UnrelateTickets({
+        ...deps,
+        tickets: Object.assign(Object.create(tickets) as InMemoryTicketRepository, {
+          findById: async (id: string) => (id.toLowerCase() === gone ? None : tickets.findById(id)),
+        }),
+      });
+      expectErr(await withoutGone.execute({ actor: specialist, ticketId: a, relatedTicketId: gone }), TicketRelationNotAllowedError);
+      expect(expectOk(await withoutGone.execute({ actor: ada, ticketId: a, relatedTicketId: gone.toUpperCase() }))).toEqual({ ticketId: a, relatedTicketId: gone, unrelated: true });
+      expect(await relations.exists(a, gone)).toBe(false);
+      expect(relations.outbox.map((e) => [e.type, e.payload])).toEqual([[TICKETS_UNRELATED, { ticketId: a, relatedTicketId: gone, productId: PRODUCT }]]);
+      // with no relation left, a ticket that cannot be loaded is not found, as before
+      expectErr(await withoutGone.execute({ actor: ada, ticketId: a, relatedTicketId: gone }), TicketNotFoundError);
+      expectErr(await withoutGone.execute({ actor: ada, ticketId: a, relatedTicketId: UNKNOWN }), TicketNotFoundError);
+    });
+
     it('applies the same 404 and 403 as relating', async () => {
       const [a, b] = [await store(), await store()];
       expectOk(await relate.execute({ actor: ada, ticketId: a, relatedTicketId: b }));
@@ -272,6 +302,22 @@ describe('related tickets (ADR-0076 §1)', () => {
         relatedAt: new Date('2026-10-21T12:01:00.000Z'),
       });
       expect(JSON.stringify(items)).not.toContain('jane@acme.example.com');
+    });
+
+    it('reads the related tickets in one batch, never one ticket per relation', async () => {
+      const [main, first, second] = [await store(), await store(), await store()];
+      expectOk(await relate.execute({ actor: ada, ticketId: main, relatedTicketId: first }));
+      expectOk(await relate.execute({ actor: ada, ticketId: main, relatedTicketId: second }));
+      const calls = { findById: 0, findByIds: 0 };
+      const counted = new ListRelatedTickets({
+        ...deps,
+        tickets: Object.assign(Object.create(tickets) as InMemoryTicketRepository, {
+          findById: async (id: string) => ((calls.findById += 1), tickets.findById(id)),
+          findByIds: async (wanted: readonly string[]) => ((calls.findByIds += 1), tickets.findByIds(wanted)),
+        }),
+      });
+      expect(expectOk(await counted.execute({ actor: ada, ticketId: main })).map((item) => item.id).sort()).toEqual([first, second].sort());
+      expect(calls).toEqual({ findById: 1, findByIds: 1 }); // the ticket of the path, then its related tickets at once
     });
 
     it('is for the owner help desk only: 403 to a specialist or a SUPERVISOR outside it, 404 to whoever does not see the ticket', async () => {

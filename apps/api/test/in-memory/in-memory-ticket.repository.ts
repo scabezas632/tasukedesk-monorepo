@@ -28,6 +28,14 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
   }
 
+  findByIds(ids: readonly string[]): Promise<readonly Ticket[]> {
+    const canonical = new Set(ids.flatMap((id) => canonicalUuid(id) ?? []));
+    return Promise.resolve([...canonical].flatMap((id) => {
+      const row = this.rows.get(id);
+      return row === undefined ? [] : [Ticket.fromSnapshot(row)];
+    }));
+  }
+
   findByNumber(number: string): Promise<Option<Ticket>> {
     const row = [...this.rows.values()].find((r) => r.number === number);
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));

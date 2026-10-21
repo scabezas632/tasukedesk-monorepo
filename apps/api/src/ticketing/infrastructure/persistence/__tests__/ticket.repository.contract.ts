@@ -248,6 +248,16 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await world.repository.findById('not-a-uuid')).isNone()).toBe(true);
     });
 
+    it('finds several tickets at once by id, in any spelling, passing by unknown ids and values that are not ids', async () => {
+      const [a, b] = [aTicket(), aTicket()];
+      expectOk(await world.repository.save(a));
+      expectOk(await world.repository.save(b));
+      expectOk(await world.repository.save(aTicket()));
+      const found = await world.repository.findByIds([b.id.toUpperCase(), 'not-a-uuid', a.id, '00000000-0000-7000-8000-0000000000ff', a.id]);
+      expect(found.map((ticket) => ticket.id).sort()).toEqual([a.id, b.id].sort());
+      expect(await world.repository.findByIds([])).toEqual([]);
+    });
+
     // UUID text is case insensitive: another spelling of an id is the same ticket (an id with letters, so the two spellings differ).
     it('finds a ticket whatever the letter case of its id', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
