@@ -60,7 +60,8 @@ siempre antes de la cita. La primera fuente que encuentra una firma gana:
    («Saludos», «Atte.», «Gracias», «Regards»…). Es firma solo si hay texto antes, tiene al menos 2 líneas de hasta 60
    caracteres, al menos una línea es solo un teléfono, una URL, una dirección de correo, un dominio o un `[image: …]`
    (quizás tras una etiqueta corta como `Tel.`), y además sigue a una línea de cierre, tiene 2 de esas líneas o tiene
-   3 líneas o más. Una frase que menciona un enlace no cuenta.
+   3 líneas o más. Una frase que menciona un enlace no cuenta. Si el bloque tiene números que no son teléfonos (un
+   número de pedido o de factura, un código de seguimiento, un monto), no se pliega: es contenido del cliente.
 
 **Panel.** Muestra el texto, la firma plegada tras **«Firma»** y la cita plegada tras «Mostrar texto citado», en ese
 orden. Cada `[image: X]` registrado se reemplaza en su lugar por la imagen, solo si es raster, descargada por la ruta

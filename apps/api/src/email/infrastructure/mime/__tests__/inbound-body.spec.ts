@@ -132,8 +132,19 @@ describe('heuristicSignatureStart (ADR-0073 §2.3)', () => {
     ['a sentence that mentions a phone', 'Hola.\n\nMe pueden llamar al +56 9 1234 5678\nhoy en la tarde'],
     ['a block with a long line', 'Hola.\n\nJane Doe\nJefa de Operaciones de la gerencia regional de clientes corporativos\n+56 9 1234 5678'],
     ['no contact line at all', 'Hola.\n\nJane Doe\nJefa de Operaciones\nAcme SpA'],
+    ['a block with an order number', 'Les escribo por el despacho.\n\nPedido 48213\nRetiro en tienda\n+56 9 1234 5678'],
+    ['a block with an invoice number and an amount', 'Me cobraron dos veces.\nSaludos,\nFactura N° 0001-00012345\nTotal: $ 12.500\nwww.acme.example'],
+    ['a block with a tracking code', 'El paquete no llega.\n\nSeguimiento CX123456789CL\nJane Doe\n+56 9 1234 5678'],
+    ['a block with a short number after a label', 'Hola.\nSaludos,\nJane Doe\nCaso: 4821\nwww.acme.example'],
   ])('does not fold %s', (_, text) => {
     expect(heuristicSignatureStart(text)).toBeNull();
+  });
+
+  it.each([
+    ['labelled phones', 'Hola, no puedo entrar.\n\nJane Doe\nTel. +56 2 2345 6789\nCel. (09) 1234-5678'],
+    ['digits inside a URL and an address', 'Hola, no puedo entrar.\nSaludos,\nJane Doe\nhttps://acme.example/u/42\njane.doe2@acme.example'],
+  ])('still folds a block whose only digits are %s', (_, text) => {
+    expect(heuristicSignatureStart(text)).toBe(text.indexOf('Jane Doe'));
   });
 });
 

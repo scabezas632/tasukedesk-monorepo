@@ -145,6 +145,26 @@ const SHORT_LINE = 60;
 const CLOSING = /^(?:saludos(?: cordiales)?|un saludo|atte\.?|atentamente|cordialmente|(?:muchas )?gracias|(?:best |kind )?regards|best|thanks|cheers)[\s,.!]*$/iu;
 /** A contact line: a phone, URL, address or `[image: …]` marker, alone or after a short label such as `Tel.` or `Web:`. */
 const CONTACT_LINE = /^(?:[\p{L}.]{1,12}:?\s*)?(?:\+?[\d(][\d ().-]{5,}\d|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?|\[image: [^\]]*\])$/iu;
+/** The URLs, addresses, domains and `[image: …]` markers of a line: digits inside them are part of a contact, not content. */
+const CONTACT_TOKEN = /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?|\[image: [^\]]*\]/giu;
+/** A run of phone characters with a digit, as `trailingPhoneDigits` reads them. */
+const DIGIT_RUN = /[\d(][\d ().-]*\d|\d/g;
+/** A phone has 7 (a local number) to 15 (E.164) digits. */
+const PHONE_DIGITS = { min: 7, max: 15 } as const;
+
+/**
+ * Whether every digit of a closing-block line reads as a phone number: the line is a contact line and each run of phone characters outside its URLs and
+ * addresses is one phone (`trailingPhoneDigits` takes all its digits, 7 to 15). An order or invoice number, a tracking code or an amount is content.
+ */
+function digitsReadAsPhones(text: string): boolean {
+  const runs = text.replace(CONTACT_TOKEN, ' ').match(DIGIT_RUN) ?? [];
+  if (runs.length === 0) return true;
+  if (!CONTACT_LINE.test(text)) return false;
+  return runs.every((run) => {
+    const digits = digitsOf(run);
+    return digits.length >= PHONE_DIGITS.min && trailingPhoneDigits((length) => run.slice(-length), PHONE_DIGITS.max) === digits;
+  });
+}
 
 /**
  * Rule 4c, the closing-block heuristic. On the customer's own text (before the quote), the block is the last paragraph (the lines after the last
@@ -153,7 +173,8 @@ const CONTACT_LINE = /^(?:[\p{L}.]{1,12}:?\s*)?(?:\+?[\d(][\d ().-]{5,}\d|(?:htt
  * - some text comes before the block (a message that is only the block never folds);
  * - it has at least 2 lines and every line is at most 60 characters;
  * - at least one line is a contact line (`CONTACT_LINE`: the whole line is a phone, URL, address or `[image: …]`, maybe after a short label);
- * - and it follows a closing line (in its paragraph or as the paragraph just above), or has 2+ contact lines, or has 3+ lines.
+ * - and it follows a closing line (in its paragraph or as the paragraph just above), or has 2+ contact lines, or has 3+ lines;
+ * - every digit in it reads as a phone (`digitsReadAsPhones`), so an order number, invoice, tracking code or amount stays visible.
  * A sentence that mentions a link or a phone is not a contact line, so an ordinary last paragraph does not fold. Returns the block's first line offset.
  */
 export function heuristicSignatureStart(own: string): number | null {
@@ -167,7 +188,8 @@ export function heuristicSignatureStart(own: string): number | null {
   const closed = closing >= 0 || CLOSING.test(above.at(-1)?.text.trim() ?? '');
   const textBefore = closing > 0 || above.length > 0;
   const contacts = block.filter((line) => CONTACT_LINE.test(line.text.trim())).length;
-  const valid = textBefore && block.length >= 2 && block.every((line) => line.text.length <= SHORT_LINE) && contacts >= 1 && (closed || contacts >= 2 || block.length >= 3);
+  const valid = textBefore && block.length >= 2 && block.every((line) => line.text.length <= SHORT_LINE) && contacts >= 1 && (closed || contacts >= 2 || block.length >= 3) &&
+    block.every((line) => digitsReadAsPhones(line.text.trim()));
   return valid ? (block[0]?.start ?? null) : null;
 }
 
