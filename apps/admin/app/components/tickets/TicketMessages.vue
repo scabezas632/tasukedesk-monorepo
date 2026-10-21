@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { AgentTicketView, TicketActivityEntry } from '@tasuke/sdk';
+import { computed, ref, watch } from 'vue';
+import type { AgentTicketView, CommonReply, TicketActivityEntry } from '@tasuke/sdk';
+import { commonReplyUrl } from '../../utils/common-replies';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
@@ -62,9 +63,42 @@ const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string
   }
   if (reply.status === 'FAILED' && reply.failureReason) return `${t('tickets.delivery.FAILED')}: ${t(`tickets.delivery.failure.${reply.failureReason}`)}`;
   if (reply.status !== 'SCHEDULED') return t(`tickets.delivery.${reply.status}`);
+  if (reply.commonReplyId) return heldText(reply.commonReplyId);
   const seconds = secondsUntil(reply.sendAt, now);
   return seconds === 0 ? t('tickets.delivery.SCHEDULED_DUE') : t('tickets.delivery.SCHEDULED', { seconds });
 };
+
+/**
+ * A reply of a common reply (ADR-0076 §5) leaves with the others and is undone only from the common reply: no undo of its own and no countdown, which would count
+ * the hour-long hold. While SCHEDULED it says where the common reply is, read from it once per change of the reply: being prepared, or the shared instant once
+ * released; when it cannot be read (who is not of its help desk), that it leaves with the others.
+ */
+const commonReplies = ref<Record<string, Pick<CommonReply, 'status' | 'sendAt'>>>({});
+const heldScheduled = computed(() => [
+  ...new Set(props.messages.flatMap((message) => (message.reply?.status === 'SCHEDULED' && message.reply.commonReplyId ? [`${message.reply.commonReplyId} ${message.reply.sendAt}`] : []))),
+]);
+watch(
+  () => heldScheduled.value.join(','),
+  () => {
+    const ids = new Set(heldScheduled.value.map((key) => key.split(' ')[0] as string));
+    if (ids.size === 0) return;
+    const api = useApi();
+    for (const id of ids) {
+      api<CommonReply>(commonReplyUrl(id))
+        .then((found) => {
+          commonReplies.value = { ...commonReplies.value, [id]: { status: found.status, sendAt: found.sendAt } };
+        })
+        .catch(() => undefined); // the reply still says it leaves with the others
+    }
+  },
+  { immediate: true },
+);
+function heldText(commonReplyId: string): string {
+  const found = commonReplies.value[commonReplyId];
+  if (found?.status === 'PREPARING') return t('tickets.delivery.commonReply.preparing');
+  if (found?.status === 'RELEASED' && found.sendAt !== null) return t('tickets.delivery.commonReply.at', { time: new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium' }).format(new Date(found.sendAt)) });
+  return t('tickets.delivery.commonReply.together');
+}
 const timeline = computed(() => mergeTimeline(props.messages, props.facts));
 /**
  * The body of a public message in its parts (ADR-0048 §6, ADR-0073 §1-§2): the text with its inline images, the signature folded behind «Firma» and the quote
@@ -211,6 +245,11 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           :data-bounced="isBounced(item.message.reply) ? 'true' : undefined"
           role="status"
         >
+          <span
+            v-if="item.message.reply.commonReplyId"
+            class="delivery__mark"
+            data-part="common-reply-mark"
+          >{{ t('tickets.delivery.commonReply.mark') }}</span>
           <span class="delivery__state">{{ deliveryText(item.message.reply, now) }}</span>
           <span
             v-if="item.message.reply.status === 'SENT' && item.message.reply.deliveryDelayedAt"
@@ -223,7 +262,7 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
             data-part="channel-wait"
           >{{ t('tickets.delivery.waitingForChannel', { since: formatDateTime(item.message.reply.waitingForChannelSince, locale) }) }}</span>
           <UiButton
-            v-if="item.message.reply.status === 'SCHEDULED' && item.message.author.id === meId && secondsUntil(item.message.reply.sendAt, now) > 0"
+            v-if="item.message.reply.status === 'SCHEDULED' && !item.message.reply.commonReplyId && item.message.author.id === meId && secondsUntil(item.message.reply.sendAt, now) > 0"
             variant="quiet"
             data-part="undo"
             :busy="replyBusy === item.message.id"
@@ -319,6 +358,16 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
 }
 
 .delivery__state {
+  font-weight: 600;
+}
+
+/* A reply of a common reply: a chip with its words (sunken ground, small radius, label type), never colour alone. */
+.delivery__mark {
+  padding: 0 var(--space-1);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 

@@ -306,3 +306,53 @@ describe('«Todo»: the conversation with the facts of the history (ADR-0067 §1
     expect(wrapper.get('.thread').attributes('aria-label')).toBe(es.tickets.message.conversation);
   });
 });
+
+// ADR-0076 §5: a reply of a common reply is undone only with the others, from the common reply; in its ticket it says so, without its own undo nor the hour-long hold.
+describe('a reply that belongs to a common reply', () => {
+  const NOW = Date.parse('2026-10-08T10:00:03.000Z');
+  const HOLD = '2026-10-08T11:00:00.000Z';
+  const held = (reply: Record<string, unknown>) =>
+    ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: 'a2' }, reply: { status: 'SCHEDULED', sendAt: HOLD, sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, commonReplyId: 'cr1', ...reply } } : m));
+  const mounted = async (reply: Record<string, unknown>, answer: () => Promise<unknown>) => {
+    const api = vi.fn(answer);
+    vi.stubGlobal('useApi', () => api);
+    const wrapper = make({ messages: held(reply), now: NOW, meId: 'a2', canReply: true });
+    await flushPromises();
+    return { wrapper, api, delivery: wrapper.findAll('article')[2]!.get('[data-part="delivery"]') };
+  };
+  const at = (iso: string): string => new Intl.DateTimeFormat('es', { timeStyle: 'medium' }).format(new Date(iso));
+
+  it('says it is part of a common reply being prepared: no undo of its own and no countdown of the hold', async () => {
+    const { wrapper, api, delivery } = await mounted({}, () => Promise.resolve({ id: 'cr1', status: 'PREPARING', sendAt: null }));
+    expect(api).toHaveBeenCalledWith('/api/common-replies/cr1');
+    expect(delivery.get('[data-part="common-reply-mark"]').text()).toBe(es.tickets.delivery.commonReply.mark);
+    expect(delivery.text()).toContain(es.tickets.delivery.commonReply.preparing);
+    expect(delivery.text()).not.toContain('Se envía en');
+    expect(delivery.find('[data-part="undo"]').exists()).toBe(false);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the shared instant once the common reply was released', async () => {
+    const sendAt = '2026-10-08T10:00:13.000Z';
+    const { wrapper, delivery } = await mounted({ sendAt }, () => Promise.resolve({ id: 'cr1', status: 'RELEASED', sendAt }));
+    expect(delivery.text()).toContain(es.tickets.delivery.commonReply.at.replace('{time}', at(sendAt)));
+    expect(delivery.find('[data-part="undo"]').exists()).toBe(false);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('says it leaves with the others when the common reply cannot be read, and marks a reply that already left', async () => {
+    const unread = await mounted({}, () => Promise.reject(new Error('not found')));
+    expect(unread.delivery.text()).toContain(es.tickets.delivery.commonReply.together);
+    expect(unread.delivery.text()).not.toContain('Se envía en');
+    unread.wrapper.unmount();
+    const sent = await mounted({ status: 'SENT', sentAt: '2026-10-08T10:00:13.000Z' }, () => Promise.resolve({}));
+    expect(sent.api).not.toHaveBeenCalled();
+    expect(sent.delivery.get('[data-part="common-reply-mark"]').text()).toBe(es.tickets.delivery.commonReply.mark);
+    expect(sent.delivery.text()).toContain('Enviada');
+    sent.wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+});
+

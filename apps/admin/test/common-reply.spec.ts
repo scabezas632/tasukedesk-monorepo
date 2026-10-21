@@ -97,7 +97,17 @@ test.describe('the common reply', () => {
       expect(answer.ok()).toBe(true);
       expect(answer.request().postDataJSON()).toMatchObject({ group: { kind: 'ESCALATION', escalationId }, ticketIds: [origin.id, other.id] });
       await expect(outcomes(page, title)).toHaveCount(2);
-      for (const row of await outcomes(page, title).all()) await expect(row).toHaveAttribute('data-outcome', 'SENT', { timeout: 60_000 });
+      for (const row of await outcomes(page, title).all()) await expect(row).toHaveAttribute('data-outcome', /PREPARED|SENDING|SENT/, { timeout: 30_000 });
+    });
+
+    await test.step('in its own ticket, the reply says it is part of the common reply, with no undo of its own and no countdown of the hold', async () => {
+      await page.goto(`/inbox/${other.id}`);
+      const delivery = detail(page).locator('[data-part="delivery"]').filter({ has: page.locator('[data-part="common-reply-mark"]') });
+      await expect(delivery).toHaveCount(1);
+      await expect(delivery.locator('[data-part="common-reply-mark"]')).toHaveText(message('tickets.delivery.commonReply.mark'));
+      await expect(delivery).not.toContainText(message('tickets.delivery.SCHEDULED').split('{seconds}')[0]!.trim());
+      await expect(delivery.locator('[data-part="undo"]')).toHaveCount(0);
+      await expect(delivery).toHaveAttribute('data-status', 'SENT', { timeout: 60_000 });
     });
   });
 });

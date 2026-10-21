@@ -212,7 +212,8 @@
     "COMMON_REPLY_GROUP_NOT_FOUND": "We could not find the tickets the common reply was for. Reload the ticket and try again.",
     "COMMON_REPLY_NOT_ALLOWED": "Only the help desk that owns the tickets sends them a common reply.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Only whoever sent the common reply can undo it.",
-    "COMMON_REPLY_TICKETS_REFUSED": "The chosen tickets cannot receive the common reply. Check the list and try again."
+    "COMMON_REPLY_TICKETS_REFUSED": "The chosen tickets cannot receive the common reply. Check the list and try again.",
+    "REPLY_IN_COMMON_REPLY": "This reply is part of a common reply: it is undone as a whole, from the common reply."
   },
   "tickets": {
     "priority": {
@@ -415,7 +416,13 @@
         "OTHER": "the customer's mail server did not accept it"
       },
       "delayed": "Delivery delayed · last notice {at}",
-      "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected."
+      "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected.",
+      "commonReply": {
+        "mark": "Part of a common reply",
+        "preparing": "Being prepared: it leaves together with the other replies of the common reply.",
+        "at": "Leaves together with the others at {time}",
+        "together": "Leaves together with the other replies of the common reply."
+      }
     },
     "attachments": {
       "add": "Attach files",

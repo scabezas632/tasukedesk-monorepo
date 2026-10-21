@@ -212,7 +212,8 @@
     "COMMON_REPLY_GROUP_NOT_FOUND": "No encontramos los tickets a los que iba la respuesta común. Recarga el ticket y vuelve a intentarlo.",
     "COMMON_REPLY_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets les envía una respuesta común.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Solo quien envió la respuesta común puede deshacerla.",
-    "COMMON_REPLY_TICKETS_REFUSED": "Los tickets elegidos no pueden recibir la respuesta común. Revisa la lista y vuelve a intentarlo."
+    "COMMON_REPLY_TICKETS_REFUSED": "Los tickets elegidos no pueden recibir la respuesta común. Revisa la lista y vuelve a intentarlo.",
+    "REPLY_IN_COMMON_REPLY": "Esta respuesta es parte de una respuesta común: se deshace entera, desde la respuesta común."
   },
   "tickets": {
     "priority": {
@@ -415,7 +416,13 @@
         "OTHER": "el servidor del cliente no la aceptó"
       },
       "delayed": "Entrega demorada · último aviso {at}",
-      "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
+      "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada.",
+      "commonReply": {
+        "mark": "Parte de una respuesta común",
+        "preparing": "Preparándose: sale junto con las demás respuestas de la respuesta común.",
+        "at": "Sale junto con las demás a las {time}",
+        "together": "Sale junto con las demás respuestas de la respuesta común."
+      }
     },
     "attachments": {
       "add": "Adjuntar archivos",
