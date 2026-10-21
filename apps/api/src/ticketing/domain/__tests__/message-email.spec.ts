@@ -13,11 +13,12 @@ const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const FILE = '00000000-0000-7000-8000-0000000000f1';
+const LOGO = '00000000-0000-7000-8000-0000000000f2';
 const MESSAGE = '00000000-0000-7000-8000-0000000000b1';
 
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-12T12:00:00.000Z')), new FakeIdGenerator());
 const system = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-intake' } });
-const email = (overrides: Partial<EmailDetails> = {}): EmailDetails => ({ messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], ...overrides });
+const email = (overrides: Partial<EmailDetails> = {}): EmailDetails => ({ messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [], ...overrides });
 
 describe('a message that came by e-mail (ADR-0048 §4, §6)', () => {
   it('keeps its Message-ID, whether its sender was authenticated, where the quote starts and the files it could not keep', () => {
@@ -61,6 +62,54 @@ describe('a message that came by e-mail (ADR-0048 §4, §6)', () => {
     expectOk(reply.startSending());
     expectOk(reply.markDelivered(system(), { emailMessageId: 'IBU-1.abc@acme.example.com' }));
     expect(reply.emailMessageId).toBe('IBU-1.abc@acme.example.com');
-    expect(reply.toSnapshot().email).toEqual({ messageId: 'IBU-1.abc@acme.example.com', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] });
+    expect(reply.toSnapshot().email).toEqual({ messageId: 'IBU-1.abc@acme.example.com', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] });
+  });
+});
+
+describe('the signature and the inline images of an e-mail (ADR-0073 §1-2)', () => {
+  const body = 'Hola\n\n-- \nJane\n[image: Logo]\n\nEl lun escribió:\n> hi';
+  const signatureStart = body.indexOf('-- ');
+  const quoteStart = body.indexOf('El lun');
+  const logo = { start: body.indexOf('[image: Logo]'), length: '[image: Logo]'.length, attachmentId: LOGO };
+  const received = (overrides: Partial<EmailDetails>, attachmentIds: readonly string[] = [FILE, LOGO]) =>
+    expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: JANE, body, email: email({ quoteStart, ...overrides }), attachmentIds }, system())).toSnapshot().email;
+
+  it('keeps where the signature starts and each marker with the file it stands for', () => {
+    expect(received({ signatureStart, inlineImages: [logo] })).toMatchObject({ quoteStart, signatureStart, inlineImages: [logo] });
+  });
+
+  it('reads details given without them (a message before ADR-0073) as no signature and no inline image', () => {
+    const older = { messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart, truncated: false, rejectedAttachments: [] };
+    const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: JANE, body, email: older }, system()));
+    expect(message.toSnapshot().email).toMatchObject({ signatureStart: null, inlineImages: [] });
+  });
+
+  it.each<[string, Partial<EmailDetails>]>([
+    ['a signature past the end of the body', { signatureStart: body.length }],
+    ['a negative signature start', { signatureStart: -1 }],
+    ['a signature that is not a whole offset', { signatureStart: 1.5 }],
+    ['a signature that starts inside the quote', { signatureStart: quoteStart + 2 }],
+    ['a signature that starts where the quote does', { signatureStart: quoteStart }],
+  ])('drops %s, and keeps the message', (_, overrides) => {
+    expect(received(overrides)).toMatchObject({ quoteStart, signatureStart: null });
+  });
+
+  it.each<[string, { start: number; length: number; attachmentId: string }]>([
+    ['past the end of the body', { ...logo, start: body.length - 2 }],
+    ['of no length', { ...logo, length: 0 }],
+    ['at a negative offset', { ...logo, start: -1 }],
+    ['of a file the message does not have', { ...logo, attachmentId: '00000000-0000-7000-8000-0000000000f9' }],
+  ])('drops a marker %s, and keeps the others', (_, marker) => {
+    expect(received({ signatureStart, inlineImages: [marker, logo] })).toMatchObject({ signatureStart, inlineImages: [logo] });
+  });
+
+  it('drops a marker that overlaps the one before it, and keeps them in body order', () => {
+    const first = { start: 0, length: 4, attachmentId: FILE };
+    const overlapping = { start: 2, length: 4, attachmentId: LOGO };
+    expect(received({ inlineImages: [logo, overlapping, first] })?.inlineImages).toEqual([first, logo]);
+  });
+
+  it('drops every marker of a message without files', () => {
+    expect(received({ inlineImages: [logo] }, [])?.inlineImages).toEqual([]);
   });
 });

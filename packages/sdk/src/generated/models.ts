@@ -375,6 +375,21 @@ export const MessageEmailRejectedAttachmentsItemReason = {
   EMPTY: 'EMPTY',
 } as const;
 
+export type MessageEmailInlineImagesItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  attachmentId: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+};
+
 export type MessageEmailRejectedAttachmentsItem = {
   filename: string;
   reason: MessageEmailRejectedAttachmentsItemReason;
@@ -386,6 +401,7 @@ export type MessageEmailRejectedAttachmentsItem = {
 };
 
 export interface MessageEmail {
+  inlineImages: MessageEmailInlineImagesItem[];
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -394,6 +410,12 @@ export interface MessageEmail {
   quoteStart: number | null;
   rejectedAttachments: MessageEmailRejectedAttachmentsItem[];
   senderAuthenticated: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  signatureStart: number | null;
   truncated: boolean;
 }
 

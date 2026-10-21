@@ -120,6 +120,8 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     subject: 'My order',
     body: 'It never arrived',
     quoteStart: null,
+    signatureStart: null,
+    inlineImages: [],
     truncated: false,
     files: [],
     ...overrides,
@@ -163,10 +165,10 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     it('keeps the files it may (the derived ones, for the agents) and says which it could not keep and why', async () => {
       const { messageId } = await opened({
         files: [
-          { filename: 'captura.png', content: PNG, derived: false },
-          { filename: 'setup.exe', content: EXE, derived: false },
-          { filename: 'vacio.txt', content: new Uint8Array(), derived: false },
-          { filename: 'mensaje-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true },
+          { filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false },
+          { filename: 'setup.exe', content: EXE, derived: false, contentId: null, inline: false },
+          { filename: 'vacio.txt', content: new Uint8Array(), derived: false, contentId: null, inline: false },
+          { filename: 'mensaje-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true, contentId: null, inline: false },
         ],
       });
       const message = (await messages.findById(messageId)).unwrap().toSnapshot();
@@ -182,19 +184,52 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(message.attachmentIds).toEqual(files.map((file) => file.id));
     });
 
+    describe('the signature and the inline images (ADR-0073 §1-2)', () => {
+      const body = 'Hola\n-- \nJane\n[image: Logo]\n[image: Virus]\n[image: Lost]';
+      const marker = (label: string, contentId: string) => ({ start: body.indexOf(`[image: ${label}]`), length: `[image: ${label}]`.length, contentId });
+      const signed = (overrides: Partial<ReceiveEmailCommand> = {}): Partial<ReceiveEmailCommand> => ({
+        body,
+        signatureStart: body.indexOf('-- '),
+        inlineImages: [marker('Logo', 'logo@x'), marker('Virus', 'virus@x'), marker('Lost', 'lost@x')],
+        files: [
+          { filename: 'virus.exe', content: EXE, derived: false, contentId: 'virus@x', inline: true },
+          { filename: 'logo.png', content: PNG, derived: false, contentId: 'logo@x', inline: true },
+        ],
+        ...overrides,
+      });
+
+      it('keeps where the signature starts, and each marker with the id of the stored file it stands for; a marker of a refused or missing file is dropped', async () => {
+        const { messageId } = await opened(signed());
+        const message = (await messages.findById(messageId)).unwrap().toSnapshot();
+        const [logo] = await attachments.findByMessages([messageId]);
+        expect(logo?.toSnapshot().filename).toBe('logo.png');
+        expect(message.email).toMatchObject({ signatureStart: body.indexOf('-- '), inlineImages: [{ start: body.indexOf('[image: Logo]'), length: 13, attachmentId: logo?.id }] });
+      });
+
+      it('resolves a marker only to a file shown in place', async () => {
+        const { messageId } = await opened(signed({ files: [{ filename: 'logo.png', content: PNG, derived: false, contentId: 'logo@x', inline: false }] }));
+        expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.inlineImages).toEqual([]);
+      });
+
+      it('drops every offset when the body is replaced because the e-mail brought nothing it could keep', async () => {
+        const { messageId } = await opened({ body: '', quoteStart: 0, signatureStart: 0, inlineImages: [{ start: 0, length: 3, contentId: 'virus@x' }], files: [{ filename: 'virus.exe', content: EXE, derived: false, contentId: 'virus@x', inline: true }] });
+        expect((await messages.findById(messageId)).unwrap().toSnapshot().email).toMatchObject({ quoteStart: null, signatureStart: null, inlineImages: [] });
+      });
+    });
+
     // ADR-0072 §7: a received file is LINKED at once, so the daily expiry of the organization must exist from then on (it only reports until a save).
     it('schedules the expiry of the organization with the files it keeps, once, and not for an e-mail without files', async () => {
       await opened();
       expect(scheduler.tasks.filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK)).toHaveLength(0);
       const at = clock.now();
-      await opened({ threadId: 'thread-2', files: [{ filename: 'captura.png', content: PNG, derived: false }] });
-      await opened({ threadId: 'thread-3', files: [{ filename: 'captura.png', content: PNG, derived: false }] });
+      await opened({ threadId: 'thread-2', files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] });
+      await opened({ threadId: 'thread-3', files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] });
       expect(scheduler.pending().filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK).map((task) => [task.payload, task.runAt, task.dedupeKey])).toEqual([[{}, at, EXPIRE_ATTACHMENTS_TASK]]);
     });
 
     it('refuses the files over the size of a message, one by one, and keeps the message', async () => {
       const big = new Uint8Array(AttachmentLimits.DEFAULTS.maxFileBytes + 1).fill(0x41);
-      const { messageId } = await opened({ files: [{ filename: 'grande.txt', content: big, derived: false }] });
+      const { messageId } = await opened({ files: [{ filename: 'grande.txt', content: big, derived: false, contentId: null, inline: false }] });
       expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([{ filename: 'grande.txt', size: big.length, reason: 'TOO_LARGE' }]);
     });
 
@@ -289,7 +324,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     it('refuses (never swallows) the e-mail of an agent the note policy refuses, writing nothing and keeping no file', async () => {
       const first = await opened();
       senders.agents.set('stranger@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e7', tenantAdmin: false, memberships: [], teamIds: [] });
-      const refused = await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false }] }));
+      const refused = await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] }));
       expect(refused.isErr()).toBe(true);
       expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
       expect(store.deleted).toHaveLength(1); // the bytes it had stored are removed
@@ -298,7 +333,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     it('keeps the files of an agent\'s e-mail on the internal note (ADR-0049)', async () => {
       const first = await opened();
       senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
-      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false }] })));
+      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] })));
       expect(outcome.kind).toBe('NOTE');
       const files = await attachments.findByMessages([idsOf(outcome).messageId]);
       expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().state, file.toSnapshot().uploadedBy])).toEqual([['captura.png', 'LINKED', ADA]]);
@@ -351,12 +386,12 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const put = store.put.bind(store);
     let calls = 0;
     store.put = (...args: Parameters<typeof put>) => (++calls === 2 ? Promise.reject(new Error('the bucket is down')) : put(...args));
-    await expect(receive.execute(email({ files: [{ filename: 'a.png', content: PNG, derived: false }, { filename: 'b.png', content: PNG, derived: false }] }))).rejects.toThrow('the bucket is down');
+    await expect(receive.execute(email({ files: [{ filename: 'a.png', content: PNG, derived: false, contentId: null, inline: false }, { filename: 'b.png', content: PNG, derived: false, contentId: null, inline: false }] }))).rejects.toThrow('the bucket is down');
     expect(store.deleted).toHaveLength(1);
   });
 
   it('never shows the customer the files Tasuke derived from the e-mail, only the agents (golden rule 2 spirit, ADR-0048 §6)', async () => {
-    const { ticketId } = await opened({ files: [{ filename: 'captura.png', content: PNG, derived: false }, { filename: 'correo-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true }] });
+    const { ticketId } = await opened({ files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }, { filename: 'correo-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true, contentId: null, inline: false }] });
     const ticket = await ticketOf(ticketId);
     const read = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments);
     const customer = expectOk(await read.execute({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ticket.contactId, productId: PRODUCT, companyScope: false }, ticketId }));

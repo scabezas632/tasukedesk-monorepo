@@ -8,6 +8,7 @@ import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
+import { gmailMail } from '../src/email/infrastructure/mime/__tests__/fixtures/synthetic-mail.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const SUPPORT = 'soporte@acme.example.com';
@@ -71,8 +72,24 @@ describe('email through the app: inbound mail', () => {
     const view = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { messages: Array<{ body: string; email: unknown; attachments: Array<{ filename: string; derived?: boolean; contentType: string }> }> };
     const [message] = view.messages;
     expect(message?.body).toBe('Mira esto');
-    expect(message?.email).toEqual({ senderAuthenticated: false, quoteStart: null, truncated: false, rejectedAttachments: [{ filename: 'setup.exe', size: 8, reason: 'TYPE_NOT_ALLOWED' }] });
+    expect(message?.email).toEqual({ senderAuthenticated: false, quoteStart: null, truncated: false, rejectedAttachments: [{ filename: 'setup.exe', size: 8, reason: 'TYPE_NOT_ALLOWED' }], signatureStart: null, inlineImages: [] });
     expect(message?.attachments).toEqual([expect.objectContaining({ filename: 'correo-original.html.txt', derived: true, contentType: 'text/plain; charset=utf-8' })]);
+  });
+
+  it('shows the agents where the signature of a Gmail e-mail starts and which attachment its inline logo is (ADR-0073 §1-2)', async () => {
+    const raw = new TextDecoder().decode(gmailMail()).replace('To: soporte@help.example', `To: ${SUPPORT}\r\nMessage-ID: <signed@acme.example>`);
+    google.deliver(SUPPORT, raw);
+    await poll();
+    const ticketId = fromBinary((await tickets())[0]?._id as never);
+    type View = { messages: Array<{ body: string; email: { signatureStart: number | null; quoteStart: number | null; inlineImages: Array<{ start: number; length: number; attachmentId: string }> }; attachments: Array<{ id: string; filename: string }> }> };
+    const view = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as View;
+    const [message] = view.messages;
+    const body = message?.body ?? '';
+    expect(body.slice(message?.email.signatureStart ?? 0)).toMatch(/^-- \nJane Doe/);
+    expect(message?.email.signatureStart).toBeLessThan(message?.email.quoteStart ?? 0);
+    const logo = message?.attachments.find((file) => file.filename === 'logo.png');
+    expect(message?.email.inlineImages).toEqual([{ start: body.indexOf('[image: Logo]'), length: '[image: Logo]'.length, attachmentId: logo?.id }]);
+    expect(body).not.toContain('[image: Banner]'); // a remote image of the signature is never downloaded: its marker is removed
   });
 
   it('threads an answer back by In-Reply-To and by the subaddress, and opens a new ticket for an unauthenticated non-participant', async () => {

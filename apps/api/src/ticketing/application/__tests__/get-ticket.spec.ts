@@ -213,6 +213,18 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       });
     });
 
+    it('tells the agents where the signature of a customer e-mail starts and which file each inline image marker stands for (ADR-0073)', async () => {
+      const LOGO = '00000000-0000-7000-8000-0000000000f2';
+      const body = 'Hola\n-- \nJane\n[image: Logo]';
+      const email = { messageId: 'signed@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: 5, inlineImages: [{ start: 14, length: 13, attachmentId: LOGO }] };
+      const stored = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body, email, attachmentIds: [LOGO] }, contexts.create({ actor: customer() })));
+      expectOk(await messages.save(stored));
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.messages.find((m) => m.id === stored.id)?.email).toEqual({
+        senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: 5, inlineImages: [{ start: 14, length: 13, attachmentId: LOGO }],
+      });
+    });
+
     // ADR-0061 §4: the agents read why a reply bounced (a code, never the report's text) and when its delivery was last reported delayed.
     it('tells the agents the code of a bounced reply and when the delivery of a sent one was last reported delayed, and null for any other reply', async () => {
       const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-delivery-report' } });

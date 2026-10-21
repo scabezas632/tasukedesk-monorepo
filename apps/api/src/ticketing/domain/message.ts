@@ -46,6 +46,8 @@ export interface RejectedAttachment {
  * The e-mail facts of a message (ADR-0048). `messageId` is its `Message-ID` without the angle brackets: unique in the organization (idempotent intake, ADR-0034
  * §1, and the threading of the next answer, §4). `senderAuthenticated`: SPF or DKIM passed aligned with `From`. `quoteStart`: where the quoted history starts in
  * the body (the panel folds it; the body keeps everything). `truncated`: the body was cut at 20,000 characters and the whole text is a derived attachment.
+ * ADR-0073: `signatureStart`, where the customer's signature starts (before the quote; folded by the panel, left out of Slack), and `inlineImages`, the
+ * `[image: X]` markers of the body that stand for a file of the message. Both are measured on intake only: a message stored before them has none.
  */
 export interface EmailDetails {
   readonly messageId: string;
@@ -53,14 +55,29 @@ export interface EmailDetails {
   readonly quoteStart: number | null;
   readonly truncated: boolean;
   readonly rejectedAttachments: readonly RejectedAttachment[];
+  readonly signatureStart: number | null;
+  readonly inlineImages: readonly InlineImage[];
 }
+
+/** An `[image: X]` marker of the body (ADR-0073 §1): its offset and length, and the id of the attachment of the message it stands for. */
+export interface InlineImage {
+  readonly start: number;
+  readonly length: number;
+  readonly attachmentId: string;
+}
+
+/** The details as a message is given them: without the ADR-0073 fields, none (a reply, a message built before them). */
+export type EmailDetailsInput = Omit<EmailDetails, 'signatureStart' | 'inlineImages'> & Partial<Pick<EmailDetails, 'signatureStart' | 'inlineImages'>>;
 
 /** RFC 5322 allows 998 characters a line: a longer id is no Message-ID. */
 const MAX_EMAIL_MESSAGE_ID = 998;
 const MAX_REJECTED_ATTACHMENTS = 100;
 
-/** The details in the one form a message keeps them, or `undefined` when they break a rule (the caller says the field `email`). */
-function cleanEmailDetails(details: EmailDetails, body: string): EmailDetails | undefined {
+/**
+ * The details in the one form a message keeps them, or `undefined` when they break a rule (the caller says the field `email`). The ADR-0073 offsets are
+ * hints for the panel: one that does not fit the body (or a marker of a file the message does not have) is dropped, never a reason to refuse the message.
+ */
+function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentIds: readonly string[]): EmailDetails | undefined {
   const { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments } = details;
   if (typeof messageId !== 'string' || messageId.trim() === '' || messageId.length > MAX_EMAIL_MESSAGE_ID || /[\s<>]/.test(messageId)) return undefined;
   if (typeof senderAuthenticated !== 'boolean' || typeof truncated !== 'boolean') return undefined;
@@ -69,7 +86,30 @@ function cleanEmailDetails(details: EmailDetails, body: string): EmailDetails | 
   const listed: readonly RejectedAttachment[] = rejectedAttachments;
   const rejected = listed.map((file) => ({ filename: file.filename, size: file.size, reason: file.reason }));
   if (rejected.some((file) => typeof file.filename !== 'string' || file.filename.trim() === '' || !Number.isSafeInteger(file.size) || file.size < 0 || !REJECTED_ATTACHMENT_REASONS.includes(file.reason))) return undefined;
-  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected };
+  const signatureStart = signatureStartOf(details.signatureStart, quoteStart, body);
+  return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds) };
+}
+
+/** ADR-0073 §2: a whole offset inside the body, before the quote when there is one; anything else is no signature. */
+function signatureStartOf(signatureStart: number | null | undefined, quoteStart: number | null, body: string): number | null {
+  if (signatureStart === undefined || signatureStart === null || !Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= body.length) return null;
+  return quoteStart !== null && signatureStart >= quoteStart ? null : signatureStart;
+}
+
+/** ADR-0073 §1: the markers inside the body, of a file of the message, in body order; one that overlaps the marker before it is dropped. */
+function inlineImagesOf(markers: readonly InlineImage[] | undefined, body: string, attachmentIds: readonly string[]): InlineImage[] {
+  if (!Array.isArray(markers)) return [];
+  const listed: readonly InlineImage[] = markers;
+  const fitting = listed
+    .map((marker) => ({ start: marker.start, length: marker.length, attachmentId: marker.attachmentId }))
+    .filter((marker) => Number.isSafeInteger(marker.start) && Number.isSafeInteger(marker.length) && marker.start >= 0 && marker.length > 0 && marker.start + marker.length <= body.length && attachmentIds.includes(marker.attachmentId))
+    .sort((a, b) => a.start - b.start);
+  const kept: InlineImage[] = [];
+  for (const marker of fitting) {
+    const previous = kept.at(-1);
+    if (previous === undefined || marker.start >= previous.start + previous.length) kept.push(marker);
+  }
+  return kept;
 }
 
 /**
@@ -231,7 +271,7 @@ export class Message extends AggregateRoot<string> {
 
   /** A customer writes in a ticket that exists: by the widget or the API, or by e-mail with its `email` details and the files it brought (ADR-0048). */
   static customerMessage(
-    input: { ticketId: string; productId: string | null; contactId: string; body: string; email?: EmailDetails; attachmentIds?: readonly string[]; id?: string },
+    input: { ticketId: string; productId: string | null; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[]; id?: string },
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
@@ -253,7 +293,7 @@ export class Message extends AggregateRoot<string> {
    * nothing by itself, and its id is given because that event is recorded before it is built.
    */
   static openingMessage(
-    input: { id: string; ticketId: string; contactId: string; body: string; email?: EmailDetails; attachmentIds?: readonly string[] },
+    input: { id: string; ticketId: string; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[] },
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.id)) return invalid('messageId');
@@ -264,13 +304,13 @@ export class Message extends AggregateRoot<string> {
    * An e-mail of the customer threaded to a DISCARDED ticket (ADR-0035 §3, ADR-0048 §4): stored, so it is there if somebody restores the ticket, but it
    * announces nothing (no notification, outside the metrics) and the ticket does not move.
    */
-  static receivedOnDiscarded(input: { ticketId: string; contactId: string; body: string; email: EmailDetails; attachmentIds?: readonly string[]; id?: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static receivedOnDiscarded(input: { ticketId: string; contactId: string; body: string; email: EmailDetailsInput; attachmentIds?: readonly string[]; id?: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
     return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id ?? ctx.nextId(), ctx);
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
-  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[]; email?: EmailDetails }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
     const message = Message.create(
       MessageVisibility.INTERNAL,
@@ -388,9 +428,8 @@ export class Message extends AggregateRoot<string> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
     const emailMessageId = delivered.emailMessageId;
-    if (emailMessageId !== undefined && cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body) !== undefined) {
-      this.state.email = { messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
-    }
+    const sent = emailMessageId === undefined ? undefined : cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body, this.state.attachmentIds);
+    if (sent !== undefined) this.state.email = sent;
     this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.state.author.id }, ctx);
     return Ok(undefined);
@@ -496,7 +535,7 @@ export class Message extends AggregateRoot<string> {
 
   private static create(
     visibility: MessageVisibility,
-    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetails | undefined },
+    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput | undefined },
     id: string,
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
@@ -506,7 +545,7 @@ export class Message extends AggregateRoot<string> {
     if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
     if (attachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId)) || new Set(attachmentIds).size !== attachmentIds.length) return invalid('attachmentIds');
     if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body))) return invalid('body');
-    const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body);
+    const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body, attachmentIds);
     if (email === undefined) return invalid('email');
     return Ok(
       new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
@@ -519,7 +558,16 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
   return {
     ...snapshot,
     attachmentIds: [...(snapshot.attachmentIds ?? [])], // a message stored before ADR-0049 has none
-    ...(snapshot.email === undefined || snapshot.email === null ? {} : { email: { ...snapshot.email, rejectedAttachments: snapshot.email.rejectedAttachments.map((file) => ({ ...file })) } }), // none before ADR-0048
+    ...(snapshot.email === undefined || snapshot.email === null
+      ? {} // none before ADR-0048
+      : {
+          email: {
+            ...snapshot.email,
+            rejectedAttachments: snapshot.email.rejectedAttachments.map((file) => ({ ...file })),
+            signatureStart: snapshot.email.signatureStart ?? null, // none before ADR-0073
+            inlineImages: (snapshot.email.inlineImages ?? []).map((marker) => ({ ...marker })),
+          },
+        }),
     author: { ...snapshot.author },
     createdAt: new Date(snapshot.createdAt),
     reply:

@@ -91,7 +91,7 @@ describe('AddCustomerMessage on a ticket that waited for its customer (P18)', ()
       contactId: JANE,
       ticketId,
       body: 'Here is the data you asked for',
-      email: { messageId: `reply-${ids.next()}@mail.example.com`, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] },
+      email: { messageId: `reply-${ids.next()}@mail.example.com`, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] },
       files: { attachmentIds: [], link: () => Promise.resolve() },
     });
 

@@ -23,7 +23,8 @@ export interface MessageDoc extends VersionedDoc {
   /** ADR-0049: the files of the message, in order (ids only; what each one is lives in `attachments`). Absent on a message stored before them. */
   attachmentIds?: Binary[];
   /** ADR-0048: the e-mail facts of the message; its `Message-ID` is unique in the organization. Absent for a message that never was an e-mail. */
-  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean };
+  /** ADR-0073: `signatureStart` and `inlineImages` are offsets and file ids, never text; absent on an e-mail stored before them. */
+  email?: { messageId: string; senderAuthenticated: boolean; quoteStart: number | null; truncated: boolean; signatureStart?: number | null; inlineImages?: Array<{ start: number; length: number; attachmentId: Binary }> };
   /**
    * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
    * were not kept, with their names (ADR-0048 §6).
@@ -81,6 +82,12 @@ const EmailSchema = new Schema<NonNullable<MessageDoc['email']>>(
     senderAuthenticated: { type: Boolean, required: true },
     quoteStart: { type: Number, required: false, default: null },
     truncated: { type: Boolean, required: true },
+    signatureStart: { type: Number, required: false, default: undefined },
+    inlineImages: {
+      type: [new Schema({ start: { type: Number, required: true }, length: { type: Number, required: true }, attachmentId: { type: Schema.Types.UUID, required: true } }, { _id: false })],
+      required: false,
+      default: undefined,
+    },
   },
   { _id: false },
 );

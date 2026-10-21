@@ -38,7 +38,7 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
   const contexts = new DefaultDomainContextFactory(clock, ids);
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-intake' } });
   const ada = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] } });
-  const email = (messageId: string, quoteStart: number | null = null): EmailDetails => ({ messageId, senderAuthenticated: true, quoteStart, truncated: false, rejectedAttachments: [] });
+  const email = (messageId: string, quoteStart: number | null = null): EmailDetails => ({ messageId, senderAuthenticated: true, quoteStart, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] });
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();

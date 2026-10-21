@@ -13,7 +13,7 @@ import { AttachmentType, classifyAttachment, MEDIA_TYPE_OF } from '../domain/att
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message, RejectedAttachmentReason } from '../domain/message.js';
-import type { EmailDetails, RejectedAttachment } from '../domain/message.js';
+import type { EmailDetails, InlineImage, RejectedAttachment } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
@@ -39,6 +39,16 @@ export interface InboundFile {
   readonly filename: string;
   readonly content: Uint8Array;
   readonly derived: boolean;
+  /** Its `Content-ID`, without angle brackets (`null` without one), and whether the HTML shows it in place (`cid:`, ADR-0073 §1). */
+  readonly contentId: string | null;
+  readonly inline: boolean;
+}
+
+/** An `[image: X]` marker of the body (ADR-0073 §1), with the `Content-ID` of the inline file it stands for. */
+export interface InboundImageMarker {
+  readonly start: number;
+  readonly length: number;
+  readonly contentId: string;
 }
 
 /**
@@ -66,6 +76,10 @@ export interface ReceiveEmailCommand {
   readonly subject: string | null;
   readonly body: string;
   readonly quoteStart: number | null;
+  /** ADR-0073 §2: where the customer's signature starts in the body, before the quote; `null` without one. */
+  readonly signatureStart: number | null;
+  /** ADR-0073 §1: the markers of the body that stand for an inline file of `files`. */
+  readonly inlineImages: readonly InboundImageMarker[];
   readonly truncated: boolean;
   readonly files: readonly InboundFile[];
   readonly correlationId?: string;
@@ -121,6 +135,8 @@ interface KeptFile {
   readonly sha256: string;
   readonly scanStatus: ScanStatus;
   readonly derived: boolean;
+  /** The `Content-ID` of a file the HTML shows in place (ADR-0073 §1): what an `[image: X]` marker of the body is resolved by; `null` for any other. */
+  readonly inlineContentId: string | null;
 }
 
 /**
@@ -147,7 +163,16 @@ export class ReceiveEmail {
     const { kept, rejected } = await this.storeFiles(command, ctx);
     const keptIds = kept.map((file) => file.id);
     const body = command.body === '' && kept.length === 0 ? NO_TEXT : command.body;
-    const email: EmailDetails = { messageId: command.messageId, senderAuthenticated: command.senderAuthenticated, quoteStart: body === command.body ? command.quoteStart : null, truncated: command.truncated, rejectedAttachments: rejected };
+    const original = body === command.body; // a body replaced by NO_TEXT keeps none of the offsets
+    const email: EmailDetails = {
+      messageId: command.messageId,
+      senderAuthenticated: command.senderAuthenticated,
+      quoteStart: original ? command.quoteStart : null,
+      truncated: command.truncated,
+      rejectedAttachments: rejected,
+      signatureStart: original ? command.signatureStart : null,
+      inlineImages: original ? inlineImagesOf(command.inlineImages, kept) : [],
+    };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {
       outcome = await this.receive(command, ctx, body, email, kept);
@@ -336,7 +361,7 @@ export class ReceiveEmail {
           const id = ctx.nextId();
           const scanStatus = await scanner.scan(file.content);
           const stored = await store.put({ tenantId: command.tenantId, attachmentId: id }, [file.content], { contentType: MEDIA_TYPE_OF[type] });
-          kept.push({ id, filename, type, size: stored.size, sha256: stored.sha256, scanStatus, derived: file.derived });
+          kept.push({ id, filename, type, size: stored.size, sha256: stored.sha256, scanStatus, derived: file.derived, inlineContentId: file.inline && !file.derived ? file.contentId : null });
           total += size;
         }
       }
@@ -347,6 +372,14 @@ export class ReceiveEmail {
   private async forget(tenantId: TenantId, attachmentIds: readonly string[]): Promise<void> {
     for (const attachmentId of attachmentIds) await this.deps.files.store.delete({ tenantId, attachmentId }).catch(() => undefined);
   }
+}
+
+/** ADR-0073 §1: each marker with the id of the stored inline file of its `Content-ID`; a marker of a file refused or never sent is dropped. */
+function inlineImagesOf(markers: readonly InboundImageMarker[], kept: readonly KeptFile[]): InlineImage[] {
+  return markers.flatMap((marker) => {
+    const file = kept.find((candidate) => candidate.inlineContentId !== null && candidate.inlineContentId === marker.contentId);
+    return file === undefined ? [] : [{ start: marker.start, length: marker.length, attachmentId: file.id }];
+  });
 }
 
 /** Whether the address is the one of the ticket's contact, its requester (ADR-0048 §4), compared normalized (ADR-0032). */

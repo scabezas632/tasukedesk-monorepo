@@ -29,9 +29,18 @@ describe('mailbox contracts (ADR-0048 §2-3)', () => {
 
 describe('the e-mail details of a message (ADR-0048 §4, §6)', () => {
   it('says whether the sender was verified, where the quote starts, whether it was cut and which files were refused, with a closed set of reasons', () => {
-    const details = { senderAuthenticated: false, quoteStart: 12, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 10, reason: 'TYPE_NOT_ALLOWED' }] };
+    const details = { senderAuthenticated: false, quoteStart: 12, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 10, reason: 'TYPE_NOT_ALLOWED' }], signatureStart: null, inlineImages: [] };
     expect(messageEmailSchema.safeParse(details).success).toBe(true);
     expect(messageEmailSchema.safeParse({ ...details, rejectedAttachments: [{ filename: 'x', size: 1, reason: 'VIRUS' }] }).success).toBe(false);
     expect(messageEmailSchema.safeParse({ ...details, quoteStart: -1 }).success).toBe(false);
+  });
+
+  it('says where the signature starts and which attachment each inline image marker stands for (ADR-0073)', () => {
+    const details = { senderAuthenticated: true, quoteStart: 40, truncated: false, rejectedAttachments: [], signatureStart: 20, inlineImages: [{ start: 25, length: 13, attachmentId: '00000000-0000-7000-8000-0000000000f2' }] };
+    expect(messageEmailSchema.safeParse(details).success).toBe(true);
+    expect(messageEmailSchema.safeParse({ ...details, signatureStart: null, inlineImages: [] }).success).toBe(true);
+    expect(messageEmailSchema.safeParse({ ...details, signatureStart: -1 }).success).toBe(false);
+    expect(messageEmailSchema.safeParse({ ...details, inlineImages: [{ start: 25, length: 0, attachmentId: '00000000-0000-7000-8000-0000000000f2' }] }).success).toBe(false);
+    expect(messageEmailSchema.safeParse({ ...details, inlineImages: [{ start: 25, length: 13, attachmentId: 'logo.png' }] }).success).toBe(false);
   });
 });

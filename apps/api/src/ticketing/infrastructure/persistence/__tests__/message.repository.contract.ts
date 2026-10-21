@@ -299,6 +299,19 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         ),
       );
 
+    it('keeps where the signature starts and the inline images with their files (ADR-0073)', async () => {
+      const LOGO = '00000000-0000-7000-8000-0000000000f2';
+      const body = 'Hola\n-- \nJane\n[image: Logo]';
+      const signed = expectOk(
+        Message.customerMessage(
+          { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body, attachmentIds: [LOGO], email: { messageId: 'signed@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: 5, inlineImages: [{ start: 14, length: 13, attachmentId: LOGO }] } },
+          contextOfCurrentTenant(ctx()),
+        ),
+      );
+      expectOk(await world.repository.saveReceived(signed));
+      expect((await world.repository.findById(signed.id)).unwrap().toSnapshot().email).toMatchObject({ signatureStart: 5, inlineImages: [{ start: 14, length: 13, attachmentId: LOGO }] });
+    });
+
     it('keeps the e-mail details and finds the message by its Message-ID, the first of several in the order asked', async () => {
       const first = emailed('a@mail.example.org');
       const second = emailed('b@mail.example.org', OTHER_TICKET);

@@ -6,14 +6,14 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { domainOfAddress, withoutPlusTag } from '../domain/email-address.js';
-import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, plusNumbersOf, routeOf, senderAuthenticated, truncatedBody } from './inbound-rules.js';
+import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, plusNumbersOf, routeOf, senderAuthenticated, TRUNCATION_MARK, truncatedBody } from './inbound-rules.js';
 import type { IgnoreReason, MailboxRoute } from './inbound-rules.js';
 import type { IntakeFailureStore, IntakeFaults } from './ports/intake-failure.store.js';
 import type { MailboxAddressDirectory } from './ports/mailbox-address.directory.js';
 import type { InboundEmailParser, ParsedEmail } from './ports/inbound-email-parser.js';
 import type { FetchedMail, Mailbox, MailboxAccess, MailboxFailure } from './ports/mailbox.js';
 import type { ReceiveEmailCommand, TicketIntake } from './ports/ticket-intake.js';
-import { EMAIL_DELIVERY_REPORTS, EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES } from './email-intake.metrics.js';
+import { EMAIL_BODY_CLEANED, EMAIL_DELIVERY_REPORTS, EMAIL_IGNORED_MESSAGES, EMAIL_INBOUND_MESSAGES, EMAIL_SIGNATURES_DETECTED } from './email-intake.metrics.js';
 import type { DeliveryReportOutcome } from './email-intake.metrics.js';
 import { ReadDeliveryReport } from './read-delivery-report.js';
 import type { DeliveryReportDecision, DeliveryReportDeps } from './read-delivery-report.js';
@@ -115,8 +115,23 @@ export class ProcessInboundEmail {
     }
     if (answer.kind === 'REFUSED') return TRANSIENT_CODES.has(answer.code) ? this.deferred(context, mail.providerMessageId, answer.code) : this.quarantine(context, mail, answer.code);
     const marked = await this.deps.mailbox.markProcessed(context.access, mail.providerMessageId);
-    if (marked.isOk()) this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'ACCEPTED' });
+    if (marked.isOk()) {
+      this.metrics.increment(EMAIL_INBOUND_MESSAGES, { outcome: 'ACCEPTED' });
+      this.recordCleaning(context, mail, parsed);
+    }
     return marked;
+  }
+
+  /** ADR-0073 §5: which signal found the signature, and how much the cleaning removed; counters and closed labels only, never the text. */
+  private recordCleaning(context: InboundContext, mail: FetchedMail, parsed: ParsedEmail): void {
+    if (parsed.signatureSource !== null) {
+      this.deps.logger.info('signature_detected', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, source: parsed.signatureSource });
+      this.metrics.increment(EMAIL_SIGNATURES_DETECTED, { source: parsed.signatureSource });
+    }
+    const { links, phones, images } = parsed.cleaning;
+    if (links > 0) this.metrics.increment(EMAIL_BODY_CLEANED, { kind: 'link' }, links);
+    if (phones > 0) this.metrics.increment(EMAIL_BODY_CLEANED, { kind: 'phone' }, phones);
+    if (images > 0) this.metrics.increment(EMAIL_BODY_CLEANED, { kind: 'image' }, images);
   }
 
   /** A passing condition (an outage, a conflict): the whole poll waits and reads the message again (the cursor stays). Nothing is counted. */
@@ -187,10 +202,14 @@ export class ProcessInboundEmail {
     const recipients = [...parsed.to, ...parsed.cc].map((address) => lower(address.address));
     const references = [...parsed.inReplyTo, ...[...parsed.references].reverse()].filter((id, index, all) => all.indexOf(id) === index);
     const { body, truncated } = truncatedBody(parsed.text);
-    const quoteStart = parsed.quoteStart !== null && parsed.quoteStart < body.length ? parsed.quoteStart : null;
+    // ADR-0048 §6, ADR-0073: the offsets are measured on the whole text; what the cut leaves out (or splits) is dropped.
+    const kept = truncated ? body.length - TRUNCATION_MARK.length : body.length;
+    const quoteStart = parsed.quoteStart !== null && parsed.quoteStart < kept ? parsed.quoteStart : null;
+    const signatureStart = parsed.signatureStart !== null && parsed.signatureStart < (quoteStart ?? kept) ? parsed.signatureStart : null;
+    const inlineImages = parsed.inlineImages.filter((marker) => marker.start + marker.length <= kept).map((marker) => ({ start: marker.start, length: marker.length, contentId: marker.contentId }));
     const derived = [
-      ...(parsed.html === null ? [] : [{ filename: ORIGINAL_HTML_FILENAME, content: new TextEncoder().encode(parsed.html), derived: true }]),
-      ...(truncated ? [{ filename: FULL_TEXT_FILENAME, content: new TextEncoder().encode(parsed.text), derived: true }] : []),
+      ...(parsed.html === null ? [] : [{ filename: ORIGINAL_HTML_FILENAME, content: new TextEncoder().encode(parsed.html), derived: true, contentId: null, inline: false }]),
+      ...(truncated ? [{ filename: FULL_TEXT_FILENAME, content: new TextEncoder().encode(parsed.text), derived: true, contentId: null, inline: false }] : []),
     ];
     return {
       tenantId: context.tenantId,
@@ -208,8 +227,10 @@ export class ProcessInboundEmail {
       subject: cleanEmailSubject(parsed.subject),
       body,
       quoteStart,
+      signatureStart,
+      inlineImages,
       truncated,
-      files: [...parsed.attachments.map((file) => ({ filename: file.filename, content: file.content, derived: false })), ...derived],
+      files: [...parsed.attachments.map((file) => ({ filename: file.filename, content: file.content, derived: false, contentId: file.contentId, inline: file.inline })), ...derived],
     };
   }
 }

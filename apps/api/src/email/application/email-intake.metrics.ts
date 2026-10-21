@@ -1,5 +1,6 @@
 import { counter, gauge, histogram } from '../../shared/application/metrics.js';
 import { MAILBOX_STATUSES } from '../domain/support-mailbox.js';
+import type { SignatureSource } from './ports/inbound-email-parser.js';
 import type { IgnoreReason } from './inbound-rules.js';
 
 /** Every reason, checked by the compiler: a new reason without its label fails the build. */
@@ -45,4 +46,16 @@ export const MAILBOX_POLL_DURATION = histogram('tasuke_email_mailbox_poll_durati
 }, [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120]);
 export const SUPPORT_MAILBOXES = gauge('tasuke_email_mailboxes', 'Support mailboxes of the installation, by connection status (DISCONNECTED: the grant was revoked).', {
   status: { oneOf: MAILBOX_STATUSES },
+});
+
+/** Every signal that finds a signature (ADR-0073 §2), checked by the compiler. */
+const SIGNATURE_SOURCE_SET: Readonly<Record<SignatureSource, true>> = { html: true, delimiter: true, heuristic: true };
+/** ADR-0073 §5: counted by the signal that found it, never with any of its text. */
+export const EMAIL_SIGNATURES_DETECTED = counter('tasuke_email_signatures_detected_total', 'Customer signatures found in accepted inbound e-mails (ADR-0073), by the signal that found them.', {
+  source: { oneOf: Object.keys(SIGNATURE_SOURCE_SET) },
+});
+/** What the cleaning of an inbound body removed (ADR-0073 §1): a repeated link, a repeated phone, a marker of a remote image in the signature. */
+export const EMAIL_BODY_CLEANING_KINDS = ['link', 'phone', 'image'] as const;
+export const EMAIL_BODY_CLEANED = counter('tasuke_email_body_cleaned_total', 'Repeated links and phones and remote-image markers removed from accepted inbound e-mails (ADR-0073), by kind.', {
+  kind: { oneOf: EMAIL_BODY_CLEANING_KINDS },
 });

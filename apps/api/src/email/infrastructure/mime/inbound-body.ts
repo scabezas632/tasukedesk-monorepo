@@ -21,22 +21,51 @@ export function quoteStartOf(text: string): number | null {
  * a URL, `mailto:`, `tel:` or (between angle brackets) a bare phone number.
  */
 const LINK = /[ \t]*(?:<((?:https?:\/\/|mailto:|tel:)[^\s<>]+|\+?\d[\d ().-]{4,}\d)>|\[((?:https?:\/\/|mailto:|tel:)[^\s[\]]+)\])/gi;
-const PHONE_AT_END = /\+?[\d(][\d ().-]*\d$/;
+const PHONE_CHAR = /[\d ().-]/;
 const BOUNDARY_BEFORE = /[\s(["'¿¡:;,]/;
 const digitsOf = (value: string): string => value.replace(/\D/g, '');
+/** Room past the target the URL check reads: the one boundary character before the visible text, with margin. */
+const LINK_TAIL_MARGIN = 64;
 
-function repeats(visible: string, target: string): 'link' | 'phone' | null {
+/**
+ * The end of the text cleaned so far, `length` characters at most. Review R3-quadratic-link-cleaning: a check reads only this end, never the whole text,
+ * so the cleaning stays linear in the size of the body.
+ */
+type TailOf = (length: number) => string;
+
+/**
+ * The digits of the phone number the text ends with: its trailing run of digits, spaces and `().-`, ending in a digit (what `/\+?[\d(][\d ().-]*\d$/`
+ * matches). Read backwards, given up past `limit` digits (no longer the number looked for); a run longer than the tail read is read again on a longer one.
+ */
+function trailingPhoneDigits(tailOf: TailOf, limit: number): string | null {
+  for (let window = 4 * limit + LINK_TAIL_MARGIN; ; window *= 2) {
+    const tail = tailOf(window);
+    if (!/\d/.test(tail.at(-1) ?? '')) return null;
+    let digits = '';
+    let index = tail.length - 1;
+    for (; index >= 0 && PHONE_CHAR.test(tail[index] as string); index -= 1) {
+      const char = tail[index] as string;
+      if (char >= '0' && char <= '9') digits = char + digits;
+      if (digits.length > limit) return null;
+    }
+    if (index >= 0 || tail.length < window) return digits; // the run ends inside this tail, or the tail is the whole text
+  }
+}
+
+/** Whether the text before a link already shows its target (a URL alike without scheme or trailing slash, or the same phone digits). */
+function repeats(tailOf: TailOf, target: string): 'link' | 'phone' | null {
   if (!/^(?:https?:|mailto:)/i.test(target)) {
     const digits = digitsOf(target);
-    const shown = PHONE_AT_END.exec(visible)?.[0];
-    return shown !== undefined && digits.length >= 6 && digitsOf(shown) === digits ? 'phone' : null;
+    return digits.length >= 6 && trailingPhoneDigits(tailOf, digits.length) === digits ? 'phone' : null;
   }
   const full = target.replace(/\/$/, '');
   const bare = full.replace(/^(?:https?:\/\/|mailto:)/i, '');
-  const lower = visible.toLowerCase();
+  // Every candidate is at most `full` and a slash long, and the boundary character before it is one more: the tail decides as the whole text would.
+  const tail = tailOf(full.length + LINK_TAIL_MARGIN);
+  const lower = tail.toLowerCase();
   const found = [bare, `${bare}/`, full, `${full}/`].some((candidate) => {
     if (!lower.endsWith(candidate.toLowerCase())) return false;
-    const before = visible[visible.length - candidate.length - 1];
+    const before = tail[tail.length - candidate.length - 1];
     return before === undefined || BOUNDARY_BEFORE.test(before);
   });
   return found ? 'link' : null;
@@ -47,20 +76,28 @@ function repeats(visible: string, target: string): 'link' | 'phone' | null {
  * phone (same digits, `tel:` or bare). Any other visible text keeps its URL, as ADR-0048 §6 requires.
  */
 export function removeRepeatedLinks(text: string): { text: string; links: number; phones: number } {
-  let out = '';
+  // The cleaned text as its pieces (never empty ones), joined once at the end: a growing string read at its end on every link is flattened each time.
+  const pieces: string[] = [];
+  const keep = (piece: string): void => void (piece === '' ? undefined : pieces.push(piece));
+  const tailOf: TailOf = (length) => {
+    let tail = '';
+    for (let index = pieces.length - 1; index >= 0 && tail.length < length; index -= 1) tail = `${pieces[index] as string}${tail}`;
+    return tail.length > length ? tail.slice(-length) : tail;
+  };
   let last = 0;
   let links = 0;
   let phones = 0;
   for (const match of text.matchAll(LINK)) {
-    out += text.slice(last, match.index);
+    keep(text.slice(last, match.index));
     last = match.index + match[0].length;
     const target = match[1] ?? match[2] ?? '';
-    const kind = repeats(out, target.replace(/^tel:/i, ''));
+    const kind = repeats(tailOf, target.replace(/^tel:/i, ''));
     if (kind === 'link') links += 1;
     else if (kind === 'phone') phones += 1;
-    else out += match[0];
+    else keep(match[0]);
   }
-  return { text: out + text.slice(last), links, phones };
+  keep(text.slice(last));
+  return { text: pieces.join(''), links, phones };
 }
 
 const isBlank = (line: string): boolean => line.trim() === '';

@@ -60,6 +60,19 @@ describe('MongoMessageRepository', () => {
     expect((await repository.findById(reply.id)).unwrap().sendNumber).toBe(1);
   });
 
+  it('reads an e-mail stored before ADR-0073 as one without a signature or inline images, and stores the offsets outside `pii`', async () => {
+    await reset();
+    const FILE = '00000000-0000-7000-8000-0000000000f2';
+    const email = { messageId: 'old@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: 2, inlineImages: [{ start: 0, length: 2, attachmentId: FILE }] };
+    const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'Hi -- Jane', attachmentIds: [FILE], email }, system()));
+    expectOk(await repository.saveReceived(message));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as { email: { inlineImages: Array<{ attachmentId: unknown }> } };
+    expect(raw.email).toMatchObject({ signatureStart: 2, inlineImages: [{ start: 0, length: 2 }] });
+    expect(raw.email.inlineImages[0]?.attachmentId).toBeInstanceOf(mongo.Binary);
+    await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $unset: { 'email.signatureStart': '', 'email.inlineImages': '' } });
+    expect((await repository.findById(message.id)).unwrap().toSnapshot().email).toMatchObject({ messageId: 'old@mail.example.org', signatureStart: null, inlineImages: [] });
+  });
+
   // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
   it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {
     await reset();

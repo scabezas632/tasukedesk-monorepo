@@ -39,6 +39,26 @@ describe('removeRepeatedLinks (ADR-0073 §1)', () => {
   it('cleans every repeated link of a multi-line body', () => {
     expect(removeRepeatedLinks('Hola\nacme.example <https://acme.example>\n+56 2 2345 6789 <tel:+56223456789>\nfin').text).toBe('Hola\nacme.example\n+56 2 2345 6789\nfin');
   });
+
+  it('reads only the end of the text before a link, with the same verdict as on the whole text', () => {
+    const long = 'a'.repeat(500);
+    expect(removeRepeatedLinks(`${long} acme.example <https://acme.example>`)).toEqual({ text: `${long} acme.example`, links: 1, phones: 0 });
+    expect(removeRepeatedLinks(`${long}acme.example <https://acme.example>`).links).toBe(0); // no boundary before the text: not the URL
+    expect(removeRepeatedLinks(`${long} +56 9 1234 5678 <+56912345678>`)).toEqual({ text: `${long} +56 9 1234 5678`, links: 0, phones: 1 });
+    expect(removeRepeatedLinks('Cuenta 12 56 9 1234 5678 <+56912345678>').phones).toBe(0); // the digits before belong to the same number
+    expect(removeRepeatedLinks(`+56 9 1234 5678${' '.repeat(300)}<+56912345678>`).phones).toBe(1); // the spaces before the link are not text
+  });
+
+  // Review R3-quadratic-link-cleaning: the cleaning runs on the whole body, before the 20,000-character cut, so it must stay linear.
+  it('cleans a body of megabytes with tens of thousands of links in linear time', () => {
+    const line = 'Ver acme.example/a <https://acme.example/a> o llamar al +56 9 1234 5678 <tel:+56912345678> y otra cosa <https://x.example/b>\n';
+    const body = line.repeat(Math.ceil(2_000_000 / line.length));
+    const started = performance.now();
+    const cleaned = removeRepeatedLinks(body);
+    const elapsed = performance.now() - started;
+    expect(cleaned.links + cleaned.phones).toBe(2 * Math.ceil(2_000_000 / line.length));
+    expect(elapsed).toBeLessThan(2_000); // generous: linear takes tens of milliseconds, the quadratic one took minutes
+  });
 });
 
 describe('quoteStartOf', () => {
@@ -148,6 +168,14 @@ describe('processImageMarkers (ADR-0073 §1)', () => {
     expect(result.inlineImages).toEqual([{ start: result.text.indexOf('[image: Logo]'), length: 13, contentId: 'logo@acme' }]);
     expect(result.map(text.indexOf('Jane'))).toBe(6);
     expect(result.map(text.indexOf('+56'))).toBe(result.text.indexOf('+56'));
+  });
+
+  // Review R3-untested-last-line-cut: a marker alone on the last line takes the line break before it, so no blank line is left at the end.
+  it('removes an unmatched marker alone on the last line of the signature with the line break before it', () => {
+    const text = 'Hola\n\nJane\n[image: Banner]';
+    const result = processImageMarkers(text, { signatureStart: text.indexOf('Jane'), images: [] });
+    expect(result.text).toBe('Hola\n\nJane');
+    expect(result.removed).toBe(1);
   });
 
   it('keeps an unmatched marker outside the signature', () => {

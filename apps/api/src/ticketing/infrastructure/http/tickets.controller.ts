@@ -82,7 +82,7 @@ function toWire(view: TicketView): WireTicketView {
       ...m,
       createdAt: iso(m.createdAt),
       attachments: m.attachments.map(attachmentToWire),
-      email: m.email === null ? null : { ...m.email, rejectedAttachments: m.email.rejectedAttachments.map((file) => ({ ...file })) },
+      email: m.email === null ? null : { ...m.email, rejectedAttachments: m.email.rejectedAttachments.map((file) => ({ ...file })), inlineImages: m.email.inlineImages.map((marker) => ({ ...marker })) },
       reply:
         m.reply === null
           ? null

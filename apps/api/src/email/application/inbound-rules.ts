@@ -108,7 +108,8 @@ export function cleanEmailSubject(raw: string | null): string | null {
 
 /** ADR-0034 §4: the longest body a message keeps. */
 export const MAX_BODY = 20_000;
-const TRUNCATION_MARK = '\n\n[…]';
+/** What a cut body ends with: the text before it is the first characters of the e-mail's. */
+export const TRUNCATION_MARK = '\n\n[…]';
 const graphemes = new Intl.Segmenter('es', { granularity: 'grapheme' });
 
 /** ADR-0048 §6: a body over 20,000 characters is cut there (never inside a character) with a mark; the caller keeps the whole text as a derived file. */

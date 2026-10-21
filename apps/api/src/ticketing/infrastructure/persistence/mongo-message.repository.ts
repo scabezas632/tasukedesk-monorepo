@@ -52,6 +52,8 @@ const toAggregate = (doc: MessageDoc): Message =>
             quoteStart: doc.email.quoteStart ?? null,
             truncated: doc.email.truncated,
             rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
+            signatureStart: doc.email.signatureStart ?? null, // none before ADR-0073
+            inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
           },
         }),
   });
@@ -75,7 +77,18 @@ export class MongoMessageRepository implements MessageRepository {
           ? null
           : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode },
       ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
-      ...(s.email === undefined ? {} : { email: { messageId: s.email.messageId, senderAuthenticated: s.email.senderAuthenticated, quoteStart: s.email.quoteStart, truncated: s.email.truncated } }),
+      ...(s.email === undefined
+        ? {}
+        : {
+            email: {
+              messageId: s.email.messageId,
+              senderAuthenticated: s.email.senderAuthenticated,
+              quoteStart: s.email.quoteStart,
+              truncated: s.email.truncated,
+              ...(s.email.signatureStart === null ? {} : { signatureStart: s.email.signatureStart }),
+              ...(s.email.inlineImages.length === 0 ? {} : { inlineImages: s.email.inlineImages.map((marker) => ({ start: marker.start, length: marker.length, attachmentId: toBinary(marker.attachmentId) })) }),
+            },
+          }),
       pii: {
         body: s.body,
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),

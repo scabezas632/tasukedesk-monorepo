@@ -118,7 +118,15 @@ export interface AgentTicketView {
     /** Its files (ADR-0049), with what the scanner said. */
     readonly attachments: readonly AttachmentView[];
     /** What the e-mail channel knows of a customer's e-mail (ADR-0048 §4, §6); `null` for any other message. */
-    readonly email: { readonly senderAuthenticated: boolean; readonly quoteStart: number | null; readonly truncated: boolean; readonly rejectedAttachments: ReadonlyArray<{ readonly filename: string; readonly size: number; readonly reason: RejectedAttachmentReason }> } | null;
+    readonly email: {
+      readonly senderAuthenticated: boolean;
+      readonly quoteStart: number | null;
+      readonly truncated: boolean;
+      readonly rejectedAttachments: ReadonlyArray<{ readonly filename: string; readonly size: number; readonly reason: RejectedAttachmentReason }>;
+      /** ADR-0073: where the customer's signature starts (folded by the panel), and the `[image: X]` markers with the attachment each stands for. */
+      readonly signatureStart: number | null;
+      readonly inlineImages: ReadonlyArray<{ readonly start: number; readonly length: number; readonly attachmentId: string }>;
+    } | null;
   }>;
 }
 
@@ -269,7 +277,17 @@ export class GetTicket {
               ? null
               : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt },
           attachments: files(message),
-          email: email === undefined || author.type !== 'CONTACT' ? null : { senderAuthenticated: email.senderAuthenticated, quoteStart: email.quoteStart, truncated: email.truncated, rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })) },
+          email:
+            email === undefined || author.type !== 'CONTACT'
+              ? null
+              : {
+                  senderAuthenticated: email.senderAuthenticated,
+                  quoteStart: email.quoteStart,
+                  truncated: email.truncated,
+                  rejectedAttachments: email.rejectedAttachments.map((file) => ({ ...file })),
+                  signatureStart: email.signatureStart,
+                  inlineImages: email.inlineImages.map((marker) => ({ ...marker })),
+                },
         };
       }),
     };
