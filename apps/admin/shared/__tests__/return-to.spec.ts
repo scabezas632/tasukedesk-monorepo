@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RETURN_TO_MAX_LENGTH, loginPageFor, safeReturnTo } from '../return-to';
+import { RETURN_TO_MAX_LENGTH, loginPageFor, safeReturnTo } from '../utils/return-to';
 
 describe('safeReturnTo', () => {
   it.each([

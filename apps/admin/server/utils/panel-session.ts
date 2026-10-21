@@ -2,7 +2,7 @@ import { TasukeApiError, createClient } from '@tasuke/sdk';
 import type { AgentSession } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
 import { panelContextOf } from './panel-context';
-import { safeReturnTo } from './return-to';
+import { safeReturnTo } from '../../shared/utils/return-to';
 import { sessionBelongsHere, sessionTenantOf } from './session-tenant';
 
 /**

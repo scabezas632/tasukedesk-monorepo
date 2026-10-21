@@ -1,6 +1,6 @@
 /**
  * T18: the login page for a signed-out agent, naming the page they were going to (`returnTo`): its path, query and fragment. The router's `fullPath` holds the fragment, which a
- * browser never sends to a server; carried encoded inside the query it reaches the BFF, which checks it and seals it with the sign-in's state (server/utils/return-to.ts), so the
+ * browser never sends to a server; carried encoded inside the query it reaches the BFF, which checks it and seals it with the sign-in's state (shared/utils/return-to.ts), so the
  * provider's round trip cannot lose or change it. The root needs no destination: a sign-in lands there anyway. This side does not validate: the BFF may discard an unsafe value
  * (`safeReturnTo`), and the sign-in then lands on the root.
  */

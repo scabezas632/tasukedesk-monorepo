@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3';
-import { loginPageFor } from '../utils/return-to';
+import { loginPageFor } from '../../shared/utils/return-to';
 import { panelSessionCookieName, sessionBelongsHere } from '../utils/session-tenant';
 
 /**

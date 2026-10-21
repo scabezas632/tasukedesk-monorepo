@@ -3,7 +3,7 @@ import { isCodeFlow } from '../../../utils/agent-providers';
 import { authorizationState, newLoginState, oidcCallbackUrl, ssoRedirectUrl } from '../../../utils/login-flow';
 import { oidcStateSession } from '../../../utils/oidc-state';
 import { loginPage } from '../../../utils/panel-session';
-import { safeReturnTo } from '../../../utils/return-to';
+import { safeReturnTo } from '../../../../shared/utils/return-to';
 import { signInProviders } from '../../../utils/login-providers';
 
 /**
