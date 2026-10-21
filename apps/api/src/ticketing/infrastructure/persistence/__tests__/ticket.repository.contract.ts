@@ -277,6 +277,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'OPEN', workflowVersion: 1 }, statusChangedAt: movedAt });
     });
 
+    // ADR-0072 §6: the start of the retention of the attachments survives a reload, and a move back to work clears it in the store too.
+    it('persists when the retention of a ticket started, and its clearing when the ticket goes back to work', async () => {
+      const ticket = aTicket();
+      const solvedAt = new Date(ctx.now.getTime() + 60_000);
+      expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, { ...ctx, now: solvedAt }));
+      expectOk(await world.repository.save(ticket));
+      const loaded = await stored(ticket);
+      expect(loaded.toSnapshot().retentionStartsAt).toEqual(solvedAt);
+      expectOk(loaded.transitionTo({ statusId: STATUS, statusCategory: StatusCategory.OPEN }, { ...ctx, now: new Date(solvedAt.getTime() + 60_000) }));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(ticket)).toSnapshot().retentionStartsAt).toBeNull();
+    });
+
     it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {
       const ticket = aTicket({ topicId: TOPIC });
       expectOk(await world.repository.save(ticket));

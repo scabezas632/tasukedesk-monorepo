@@ -31,6 +31,7 @@ export function aTriageTicket(override: Partial<TicketSnapshot> & { minutes?: nu
     firstResponseAt: null,
     lastMessageAt: at,
     statusChangedAt: at,
+    retentionStartsAt: null,
     messageCount: 1,
     origin: null,
     subject: 'Which product is this?',

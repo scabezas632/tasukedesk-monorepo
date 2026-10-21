@@ -110,6 +110,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Drops the unique index of system_notices per ticket and kind (ADR-0053 §5) in every organization location: an index, never a document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-21-001-ticket-retention-starts-at.ts',
+    classes: [],
+    reason: 'Sets retentionStartsAt (ADR-0072 §6) on the SOLVED, CLOSED and discarded tickets that have none, in every organization location: of every tenant there.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

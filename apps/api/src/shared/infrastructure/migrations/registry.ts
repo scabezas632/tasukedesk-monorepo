@@ -2,9 +2,10 @@ import type { Migration } from './migration.js';
 import { directoryBaseline } from './scripts/2026-10-11-001-directory-baseline.js';
 import { organizationBaseline } from './scripts/2026-10-11-002-organization-baseline.js';
 import { systemNoticesWindowKey } from './scripts/2026-10-13-001-system-notices-window-key.js';
+import { ticketRetentionStartsAt } from './scripts/2026-10-21-001-ticket-retention-starts-at.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt];

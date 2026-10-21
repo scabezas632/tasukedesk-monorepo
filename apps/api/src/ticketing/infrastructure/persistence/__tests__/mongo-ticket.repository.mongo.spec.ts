@@ -271,6 +271,33 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot().statusChangedAt).toEqual(ticket.toSnapshot().createdAt);
   });
 
+  it('loads a ticket stored before ADR-0072, with no start of the retention of its attachments, as one without a start', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-retention');
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { retentionStartsAt: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().retentionStartsAt).toBeNull();
+  });
+
+  it('stores the start of the retention as a date, null and never absent while there is none (an update must clear it)', async () => {
+    await reset();
+    const ticket = aTicket('ext-retention');
+    expectOk(await repository.save(ticket));
+    expect((await tickets.collection.findOne({ _id: toBinary(ticket.id) }))?.retentionStartsAt).toBeNull();
+    const loaded = (await repository.findById(ticket.id)).unwrap();
+    const solvedAt = new Date('2026-07-01T10:00:00.000Z');
+    expectOk(loaded.transitionTo({ statusId: '00000000-0000-7000-8000-0000000000c2', statusCategory: StatusCategory.SOLVED }, { ...system(), now: solvedAt }));
+    expectOk(await repository.save(loaded));
+    expect((await tickets.collection.findOne({ _id: toBinary(ticket.id) }))?.retentionStartsAt).toEqual(solvedAt);
+  });
+
+  // ADR-0072 §7: the expiry task of each organization reads the tickets whose retention started before an instant: a range after the tenant. PARTIAL: only
+  // tickets whose retention runs are in it.
+  it('has an index by tenant and start of the retention, partial on the tickets that have one', async () => {
+    const indexes = await tickets.collection.indexes();
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, retentionStartsAt: 1 }))).toMatchObject({ partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+  });
+
   it('treats an origin of a kind that is not the model\'s as storage it did not write: a fault, never an outcome', async () => {
     await reset();
     const ticket = aTicket('ext-odd');

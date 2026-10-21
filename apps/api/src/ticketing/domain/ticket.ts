@@ -56,6 +56,12 @@ export interface TicketSnapshot {
    * and restore. The late effects of a delivered reply compare it with the delivery (P18): a status chosen after the reply left is newer, and stays.
    */
   statusChangedAt: Date;
+  /**
+   * When the retention of the ticket's attachments started (ADR-0072 §6, mode `TICKET_RESOLVED`): the instant it last entered a SOLVED or CLOSED status or was
+   * discarded, coming from outside those three. A move among them keeps it; leaving them (a reopening, a move back to work, a restore) clears it. `null` while
+   * the ticket is not in one of them.
+   */
+  retentionStartsAt: Date | null;
   /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
   messageCount: number;
   /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
@@ -291,6 +297,7 @@ export class Ticket extends AggregateRoot<string> {
       firstResponseAt: null,
       lastMessageAt: ctx.now,
       statusChangedAt: ctx.now,
+      retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
       messageCount: 1,
       origin,
       subject,
@@ -358,6 +365,7 @@ export class Ticket extends AggregateRoot<string> {
       firstResponseAt: null,
       lastMessageAt: ctx.now,
       statusChangedAt: ctx.now,
+      retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
       messageCount: 1,
       origin: null,
       subject,
@@ -574,7 +582,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, statusChangedAt: ctx.now };
+    this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx);
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
@@ -602,7 +610,7 @@ export class Ticket extends AggregateRoot<string> {
     if (into.statusCategory !== StatusCategory.OPEN) return invalid('statusCategory');
     if (!isCanonicalUuid(causedBy.messageId)) return invalid('messageId');
     const productId = this.state.productId as string; // a product ticket always has one
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: into.statusId, statusCategory: StatusCategory.OPEN, workflowVersion: current.workflowVersion }, statusChangedAt: ctx.now };
+    this.enter({ type: TicketStateType.PRODUCT, statusId: into.statusId, statusCategory: StatusCategory.OPEN, workflowVersion: current.workflowVersion }, ctx);
     this.record(
       eventOf(
         TICKET_REOPENED,
@@ -681,7 +689,8 @@ export class Ticket extends AggregateRoot<string> {
     if (!isCanonicalUuid(target.statusId)) return invalid('statusId');
     if (!Number.isSafeInteger(target.workflowVersion) || target.workflowVersion < 1) return invalid('workflowVersion');
     const { productId, ownerTeamId, statusId, workflowVersion } = target;
-    this.state = { ...this.state, productId, ownerTeamId, state: { type: TicketStateType.PRODUCT, statusId, statusCategory: StatusCategory.NEW, workflowVersion }, statusChangedAt: ctx.now };
+    this.state = { ...this.state, productId, ownerTeamId };
+    this.enter({ type: TicketStateType.PRODUCT, statusId, statusCategory: StatusCategory.NEW, workflowVersion }, ctx);
     this.record(eventOf(TICKET_TRIAGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, ownerTeamId, statusId, workflowVersion }, ctx));
     return Ok(undefined);
   }
@@ -700,7 +709,7 @@ export class Ticket extends AggregateRoot<string> {
     if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
     const previous = current.type === TicketStateType.PRODUCT ? { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } : null;
     const { productId } = this.state; // null for a ticket in triage
-    this.state = { ...this.state, state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous }, statusChangedAt: ctx.now };
+    this.enter({ type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous }, ctx);
     this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: previous === null ? null : previous.statusId }, ctx));
     return Ok(undefined);
   }
@@ -719,7 +728,7 @@ export class Ticket extends AggregateRoot<string> {
     if (place.statusCategory !== StatusCategory.NEW) return invalid('statusCategory');
     if (!Number.isSafeInteger(place.workflowVersion) || place.workflowVersion < 1) return invalid('workflowVersion');
     const productId = this.state.productId as string; // a discarded ticket was a product ticket
-    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion }, statusChangedAt: ctx.now };
+    this.enter({ type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion }, ctx);
     this.record(eventOf(TICKET_RESTORED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, statusId: place.statusId, workflowVersion: place.workflowVersion }, ctx));
     return Ok(undefined);
   }
@@ -913,6 +922,16 @@ export class Ticket extends AggregateRoot<string> {
     return copy({ ...this.state, version: this.version });
   }
 
+  /**
+   * The ticket enters `next` at `ctx.now`: every change of state goes through here, so its last change (`statusChangedAt`, P18) and the start of the retention of
+   * its attachments (ADR-0072 §6) move with it. The retention starts when the ticket comes into the resolved group (SOLVED, CLOSED, discarded) from outside it,
+   * stays when it moves inside the group, and clears when it leaves. A ticket stored in the group without a start (before ADR-0072's migration) starts now.
+   */
+  private enter(next: TicketState, ctx: DomainContext): void {
+    const retentionStartsAt = isResolved(next) ? (isResolved(this.state.state) ? (this.state.retentionStartsAt ?? ctx.now) : ctx.now) : null;
+    this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt };
+  }
+
   /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */
   private moveAsSystem(into: StatusMove, to: StatusCategory, from: readonly StatusCategory[], ctx: DomainContext): Result<boolean, InvalidTicketDataError> {
     if (!isCanonicalUuid(into.statusId)) return invalid('statusId');
@@ -936,9 +955,15 @@ export class Ticket extends AggregateRoot<string> {
 /** The goal that keeps a clock where it is: a retarget changes its target, never whether it runs. */
 const goalOfState = (state: SlaClockState): SlaClockGoal => (state === 'RUNNING' ? 'RUN' : state === 'PAUSED' ? 'PAUSE' : 'STOP');
 
+/** Whether a state belongs to the group whose attachments age (ADR-0072 §6): a SOLVED or CLOSED status, or the discard. */
+const isResolved = (state: TicketState): boolean =>
+  state.type === TicketStateType.DISCARDED || (state.type === TicketStateType.PRODUCT && (state.statusCategory === StatusCategory.SOLVED || state.statusCategory === StatusCategory.CLOSED));
+
 function copyState(state: TicketState): TicketState {
   return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: state.previous === null ? null : { ...state.previous } } : { ...state };
 }
+
+const copyInstant = (instant: Date | null): Date | null => (instant === null ? null : new Date(instant));
 
 function copy(snapshot: TicketSnapshot): TicketSnapshot {
   return {
@@ -950,6 +975,8 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),
     lastMessageAt: new Date(snapshot.lastMessageAt),
     statusChangedAt: new Date(snapshot.statusChangedAt),
+    // A snapshot of before ADR-0072 has no field: no start known.
+    retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
     sla: copyTicketSla(snapshot.sla ?? null),
   };
 }

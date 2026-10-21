@@ -49,6 +49,11 @@ export interface TicketDoc extends VersionedDoc {
   lastMessageAt: Date;
   /** When the ticket last entered its state (P18). Absent on a ticket stored before it existed: read as its creation. */
   statusChangedAt?: Date;
+  /**
+   * When the retention of the ticket's attachments started (ADR-0072 §6): null, never absent, while it is not SOLVED, CLOSED or discarded (an update that left the
+   * field out would keep what the document had). Absent on a ticket stored before ADR-0072, read as none; its organization migration fills the resolved ones.
+   */
+  retentionStartsAt?: Date | null;
   messageCount: number;
   /**
    * Where the ticket came from (ADR-0035): `FOLLOW_UP` (the ticket it continues) or `SPLIT` (that ticket and the message it copies; the message is
@@ -193,6 +198,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     firstResponseAt: { type: Date, required: false, default: null },
     lastMessageAt: { type: Date, required: true },
     statusChangedAt: { type: Date, required: false },
+    retentionStartsAt: { type: Date, required: false, default: null },
     messageCount: { type: Number, required: true },
     origin: { type: OriginSchema, required: false, default: null },
     pii: { type: TicketPiiSchema, required: false },
@@ -255,6 +261,9 @@ TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFil
 // The triage queue (ADR-0018): a ticket in triage has no product, owner team or assignee, so no index above serves it. A PARTIAL index of its own holds only
 // the tickets in PENDING_TRIAGE (a handful at any time), in the `triage` order of the inbox (URGENT first, then the oldest last activity), so a page reads in order.
 TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, { partialFilterExpression: { state: 'PENDING_TRIAGE' } });
+// ADR-0072 §6, §7: the expiry of attachments reads, per organization, the tickets whose retention started before an instant: a range after the tenant. PARTIAL:
+// only the tickets whose retention runs (SOLVED, CLOSED or discarded) are in it.
+TicketSchema.index({ tenantId: 1, retentionStartsAt: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });
