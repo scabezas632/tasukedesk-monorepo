@@ -292,6 +292,23 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/replies/${b.messageId}/resend`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/replies/${b.messageId}/resend`, NOT_FOUND),
   ],
+  // ADR-0076 §1: B's tickets are related only in B; from A neither the ticket nor the one it names is there, so nothing is listed, related or unrelated.
+  'GET /v1/tickets/{id}/related-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND)],
+  'POST /v1/tickets/{id}/related-tickets': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND, { relatedTicketId: b.relatedTicketId }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/related-tickets`, NOT_FOUND, { relatedTicketId: b.ticketId }),
+  ],
+  'DELETE /v1/tickets/{id}/related-tickets/{relatedTicketId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/tickets/${b.ticketId}/related-tickets/${b.relatedTicketId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/tickets/${a.ticketId}/related-tickets/${b.ticketId}`, NOT_FOUND),
+  ],
+  // ADR-0076 §3-7: a common reply of B (held in its undo window) is not found from A, and B's related tickets or escalation are no group to answer from A.
+  'POST /v1/common-replies': (_, b) => [
+    probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'RELATED', ticketId: b.ticketId }, ticketIds: [b.ticketId, b.relatedTicketId], body: 'Hijack' }),
+    probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'ESCALATION', escalationId: b.escalationId }, ticketIds: [b.ticketId], body: 'Hijack' }),
+  ],
+  'GET /v1/common-replies/{id}': (_, b) => [probe('attacker', 'GET', `/v1/common-replies/${b.commonReplyId}`, NOT_FOUND)],
+  'POST /v1/common-replies/{id}/cancel': (_, b) => [probe('attacker', 'POST', `/v1/common-replies/${b.commonReplyId}/cancel`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/priority': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/priority`, NOT_FOUND, { priority: 'URGENT' })],
   'POST /v1/tickets/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/restore`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/subject': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/subject`, NOT_FOUND, { subject: 'Hijack' })],

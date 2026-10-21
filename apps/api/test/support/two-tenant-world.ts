@@ -25,6 +25,8 @@ import { EVENT_DISPATCHER } from '../../src/shared/infrastructure/messaging/mess
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ScheduledTaskRunner } from '../../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { SingleTenantRequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -52,7 +54,7 @@ const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
   'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries', 'attachments',
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
-  'agent_notifications', 'company_sla_policies',
+  'agent_notifications', 'company_sla_policies', 'ticket_relations', 'common_replies',
 ] as const;
 
 interface TestKey {
@@ -88,6 +90,10 @@ export interface Tenant {
   readonly messageId: string;
   /** An escalation of the ticket to the specialists (ADR-0055), opened by the boss. */
   readonly escalationId: string;
+  /** A second ticket of the same customer, related with the ticket (ADR-0076 §1) by the boss. */
+  readonly relatedTicketId: string;
+  /** A common reply of the boss to the ticket and its related one (ADR-0076 §3), written and held in its undo window. */
+  readonly commonReplyId: string;
   readonly statusId: string;
   readonly topicId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -201,6 +207,13 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       const escalated = await http.post(`/v1/tickets/${ticketId}/escalations`).set(boss).send({ teamId: ids.specialistsId, reason: `Canary reason ${label}`, summary: `Canary summary ${label}` }).expect(201);
       const escalationId = (escalated.body as { escalationId: string }).escalationId;
+      const relatedTicketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Related Subject ${label}`, body: `Canary related body of ${label}` }));
+      await http.post(`/v1/tickets/${ticketId}/related-tickets`).set(boss).send({ relatedTicketId }).expect(200);
+      const commonReplyId = await created(
+        http.post('/v1/common-replies').set(boss).send({ group: { kind: 'RELATED', ticketId }, ticketIds: [ticketId, relatedTicketId], body: `Canary common reply of ${label}` }),
+      );
+      // Its replies are written now, not by the poller in the middle of a probe: the tenant's data stays as it is while the probes run.
+      await app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
       // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
@@ -227,6 +240,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         ticketId,
         messageId,
         escalationId,
+        relatedTicketId,
+        commonReplyId,
         statusId,
         topicId,
         providerId: ids.providerId,
@@ -236,6 +251,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId,
+          relatedTicketId, commonReplyId, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
