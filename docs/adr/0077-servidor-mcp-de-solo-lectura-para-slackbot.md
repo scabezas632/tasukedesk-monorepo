@@ -79,6 +79,7 @@ el 2026-10-21; lo que no dicen queda marcado **sin verificar**.
 | Límites | Una herramienta debe responder en **60 segundos** o Slackbot la aborta; cada usuario tiene hasta 5 servidores MCP activos; una herramienta sin clasificación de solo lectura se trata como de escritura y pide confirmación; el usuario elige «Allow once», «Always allow» o «Deny» por llamada | [slackbot-mcp-client](https://docs.slack.dev/ai/slackbot-mcp-client) |
 | Aprobación | Si el workspace exige aprobación, el administrador aprueba la app y **cada servidor MCP** por separado; el servidor no aparece en Slackbot hasta entonces; sumar un servidor de otro dominio pide aprobar de nuevo. Los servidores MCP están apagados por defecto hasta que un administrador los habilita | [admin-approval](https://docs.slack.dev/ai/slackbot-mcp-client/admin-approval), [blog de Slack, 2026-06-17](https://slack.com/blog/news/slackbot-mcp-security) |
 | Apps internas no publicadas | Los ejemplos instalan la app con «Install to Workspace» y presentan el Marketplace como un paso opcional; el blog dice que tanto un socio como un **desarrollador interno** pueden declarar servidores MCP. Ninguna página dice de forma explícita que una app sin publicar funcione con Slackbot, y el blog menciona la revisión del App Directory para toda app: **sin verificar** de forma concluyente | [slackbot-mcp-client](https://docs.slack.dev/ai/slackbot-mcp-client), [distributing](https://docs.slack.dev/ai/slackbot-mcp-client/distributing), [blog de Slack](https://slack.com/blog/news/slackbot-mcp-security) |
+| Distribución de una app | Tres niveles: **instalar en el propio workspace** («Install to Workspace», sin revisión ni OAuth, un token para ese workspace; es lo que hace la instalación autohospedada, ADR-0054); **distribución pública sin listar** («Activate Public Distribution» tras un checklist que solo muestra la configuración de la app; exige un flujo OAuth 2.0 de instalación y HTTPS en todas las URLs), y **Slack Marketplace** (ficha y revisión; una vez listada no se apaga con el interruptor). El checklist previo al envío de una app con MCP pide, entre otros: `mcp:connect`, URL HTTPS válida, autenticación configurada, la app instalada en el workspace, el conector visible en Slackbot, las herramientas listadas e invocadas, títulos y descripciones claros y `readOnlyHint` en cada herramienta. La página solo cubre el Marketplace: que alcance con instalar en el propio workspace queda **sin verificar** | [distribution](https://docs.slack.dev/distribution), [distributing](https://docs.slack.dev/ai/slackbot-mcp-client/distributing) |
 | Dónde se procesa | Slack usa «third-party large language models (LLMs) hosted within our secure cloud infrastructure»; los datos no salen de la infraestructura de Slack, no se usan para entrenar y los proveedores de LLM no ven ni registran prompts ni salidas | [Security for AI features in Slack](https://slack.com/help/articles/28310650165907-Security-for-AI-features-in-Slack), [blog de Slack](https://slack.com/blog/news/slackbot-mcp-security) |
 | Retención de la salida de las herramientas | Solo hay frases generales: las salidas se retienen «only as long as needed»; los resúmenes y respuestas de búsqueda son efímeros; las páginas del cliente MCP no hablan de la salida de las herramientas. **Sin verificar:** cuánto tiempo guarda Slack la conversación con Slackbot y la salida de una herramienta, y si la gobierna la retención del workspace | las mismas |
 | Socket Mode | Ninguna página dice si `mcp_servers` convive con `socket_mode_enabled: true`; todos los ejemplos usan `false`. **Sin verificar** | [slackbot-mcp-client](https://docs.slack.dev/ai/slackbot-mcp-client) |
@@ -280,7 +281,17 @@ mcp_servers:
 ## Rollout
 1. **Spike:** con una app de prueba, comprobar lo que quedó sin verificar: que una app interna sin publicar aparece en
    Slackbot, que `mcp_servers` convive con Socket Mode, que la conexión por miembro funciona con `slack_identity_auth` y
-   cuánto retiene Slack la salida.
+   cuánto retiene Slack la salida. La app de prueba solo se instala en su workspace, sin distribución pública ni
+   Marketplace, y el spike recorre los puntos del checklist de Slack que se comprueban ahí: el conector aparece en
+   Slackbot, Slackbot lista las herramientas, las invoca y devuelve resultados. Si eso funciona, el piloto no necesita
+   publicar la app.
+   - **OAuth en el piloto:** no hace falta ningún flujo nuevo. Tasuke ya es cliente OAuth 2.0 / OIDC (inicio de sesión de
+     agentes con Google, ADR-0046; conexión de Gmail, ADR-0048), pero no implementa la instalación «Add to Slack»
+     (`oauth.v2.access`): los tokens se pegan en «Instalación» (ADR-0054). Tampoco es servidor de autorización: eso es el
+     `manual_auth` del punto 6, fuera del piloto.
+   - **Versión alojada:** si el spike muestra que Slackbot exige una app distribuida, o al ofrecerlo en la versión
+     alojada (punto 9), hace falta la distribución pública con el flujo OAuth de instalación por workspace, que ya prevé
+     ADR-0054 §7 con su propio ADR.
 2. **Slice 1:** verificador (firma, workspace, agente), endpoint, `get_ticket` y la configuración del punto 8.
 3. **Slice 2:** `search_tickets` y `list_my_escalations`.
 
