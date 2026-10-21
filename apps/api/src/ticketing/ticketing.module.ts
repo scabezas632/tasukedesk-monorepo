@@ -62,6 +62,7 @@ import { TriageController } from './infrastructure/http/triage.controller.js';
 import { TRIAGE_PROVIDERS } from './triage.providers.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
+import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
@@ -701,6 +702,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
     ...SYSTEM_NOTICE_PROVIDERS,
+    ...COMMON_REPLY_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   exports: [TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],

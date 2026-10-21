@@ -37,6 +37,11 @@ export interface ReplyToCustomerCommand {
   readonly attachmentIds?: readonly string[];
   /** ADR-0058 §3 (D11): «Esperar respuesta del cliente», only while the ticket has open escalations (`ReplyMarkNotApplicableError` otherwise). */
   readonly awaitCustomerReply?: boolean;
+  /**
+   * INTERNAL, never taken from a request: the fan-out of a common reply writes each reply held (ADR-0076 §5, decision of 2026-10-21), due at this instant
+   * instead of the end of the product's window, and then releases them all together to leave at one instant. Everything else is a reply as any other.
+   */
+  readonly heldUntil?: Date;
   readonly correlationId?: string;
 }
 
@@ -101,7 +106,7 @@ export class ReplyToCustomer {
     if (found.isNone()) return Err(new ReplySettingsUnavailableError());
     const product = found.unwrap();
     const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId);
-    const sendAt = new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000);
+    const sendAt = command.heldUntil === undefined ? new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000) : new Date(command.heldUntil);
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());

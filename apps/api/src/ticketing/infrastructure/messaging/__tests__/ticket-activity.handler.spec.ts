@@ -150,8 +150,8 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     expect(entries.map((entry) => entry.actor)).toEqual([{ type: 'SYSTEM', id: null }, { type: 'SYSTEM', id: null }]);
   });
 
-  it('keeps relating and unrelating out of the ticket threads: Slack does not reflect them (ADR-0076 §6)', () => {
-    for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
+  it('keeps relating, unrelating and the common reply out of the ticket threads: Slack does not reflect them (ADR-0076 §6)', () => {
+    for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated', 'ticketing.common-reply-requested']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
   });
 
   it('names the system without an id, and keeps the id of any other actor', async () => {

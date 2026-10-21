@@ -137,6 +137,14 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
     });
 
+    it('holds the reply of a common reply until the instant it is given, its delivery task there too (ADR-0076 §5, internal only)', async () => {
+      const held = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldUntil: inSeconds(3600), correlationId: 'common-1' }));
+      expect(held.sendAt).toEqual(inSeconds(3600));
+      expect((await stored(held.messageId)).toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: inSeconds(3600) });
+      expect(scheduler.pending().map((task) => [task.dedupeKey, task.runAt])).toEqual([[deliveryKeyOf(held.messageId), inSeconds(3600)]]);
+      expect(messages.outbox.map((event) => event.correlationId)).toEqual(['common-1']);
+    });
+
     it('puts nothing personal in the task: the message id only (golden rule 7)', async () => {
       expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY }));
       expect(JSON.stringify(scheduler.tasks)).not.toMatch(/4242|acme\.example|Ada/);

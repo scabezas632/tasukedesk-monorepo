@@ -50,3 +50,8 @@ export const TICKET_RELATION_MODEL = Symbol('TicketRelationModel');
 export const TICKET_RELATION_REPOSITORY = Symbol('TicketRelationRepository');
 /** The ports the use cases of related tickets share (`TicketRelationDeps`). */
 export const RELATED_TICKETS_DEPS = Symbol('RelatedTicketsDeps');
+export const COMMON_REPLY_MODEL = Symbol('CommonReplyModel');
+/** `CommonReplyRepository`: `common_replies`, the record of each common reply (ADR-0076 §4). */
+export const COMMON_REPLY_REPOSITORY = Symbol('CommonReplyRepository');
+/** `EscalationGroupReader`: the tickets an escalation links, for a common reply (ADR-0076 §3), bound to the escalations context's reader. */
+export const ESCALATION_GROUP_READER = Symbol('EscalationGroupReader');

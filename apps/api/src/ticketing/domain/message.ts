@@ -421,6 +421,19 @@ export class Message extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /**
+   * ADR-0076 §5 (decision of 2026-10-21): a reply of a common reply is written held, and released with the others to leave at `at`, the end of the one undo
+   * window; never later than it already was due. No event, as for "Enviar ahora": the delivery is the fact (golden rule 4), and the scheduler's claim still
+   * races the undo on the same conditional update. Who may release it is the common reply's.
+   */
+  releaseAt(at: Date): Result<void, ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SCHEDULED);
+    if (reply.isErr()) return reply;
+    const details = reply.unwrap();
+    if (details.sendAt.getTime() > at.getTime()) this.moveTo({ ...details, sendAt: new Date(at) });
+    return Ok(undefined);
+  }
+
   /** The scheduler claims the reply (`SCHEDULED → SENDING`), before it hands it to the channel; no fact yet, so no event. */
   startSending(): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SCHEDULED);

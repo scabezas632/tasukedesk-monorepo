@@ -1,3 +1,4 @@
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -11,6 +12,7 @@ import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-t
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { AgentActors } from '../../../shared/application/agent-actors.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -23,6 +25,9 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import type { EscalationGroup, EscalationGroupReader } from '../ports/escalation-group.reader.js';
+import { ReplyToCustomer } from '../reply-to-customer.js';
+import { RunCommonReply } from '../run-common-reply.js';
+import type { RunCommonReplyDeps } from '../run-common-reply.js';
 import { SendCommonReply } from '../send-common-reply.js';
 import type { SendCommonReplyDeps } from '../send-common-reply.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -66,6 +71,18 @@ export class FakeEscalationGroupReader implements EscalationGroupReader {
   }
 }
 
+/** The agent each id acts as now, set by the test: absent for one that was deactivated. */
+export class FakeAgentActors implements AgentActors {
+  readonly actors = new Map<string, ActorRef>([
+    [ADA, ada],
+    [GRACE, grace],
+  ]);
+  actorOf(_tenantId: string, agentId: string): Promise<Option<Extract<ActorRef, { type: 'AGENT' }>>> {
+    const actor = this.actors.get(agentId);
+    return Promise.resolve(actor?.type === 'AGENT' ? Some(actor) : None);
+  }
+}
+
 export type Place = 'OPEN' | 'SOLVED' | 'CLOSED' | 'DISCARDED' | 'TRIAGE';
 
 /** The stores, ports and use cases of the common reply (ADR-0076 §3-5), in memory, with tickets and files the test puts in. */
@@ -88,6 +105,8 @@ export class CommonReplyWorld {
   readonly replies = new InMemoryCommonReplyRepository();
   readonly scheduler = new InMemoryScheduler(this.ids);
   readonly unitOfWork = new InMemoryUnitOfWork();
+  readonly actors = new FakeAgentActors();
+  readonly logger = new FakeAppLogger();
   private sequence = 1041;
 
   constructor() {
@@ -108,6 +127,21 @@ export class CommonReplyWorld {
 
   send(): SendCommonReply {
     return new SendCommonReply(this.sendDeps);
+  }
+
+  /** `ReplyToCustomer` as the app wires it: with the files of a reply. */
+  replyToCustomer(): ReplyToCustomer {
+    const { tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits } = this;
+    return new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits });
+  }
+
+  runDeps(reply: RunCommonReplyDeps['reply'] = this.replyToCustomer()): RunCommonReplyDeps {
+    const { replies, actors, messages, settings, attachments, store, limits, scheduler, unitOfWork, clock, logger } = this;
+    return { replies, reply, actors, messages, settings, attachments, store, limits, scheduler, unitOfWork, clock, logger };
+  }
+
+  run(reply?: RunCommonReplyDeps['reply']): RunCommonReply {
+    return new RunCommonReply(this.runDeps(reply));
   }
 
   /** A ticket of the help desk (or of another product's), in the place asked. */

@@ -1,0 +1,231 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { AttachmentState } from '../../domain/attachment.js';
+import { Ticket } from '../../domain/ticket.js';
+import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
+import type { ReplyToCustomer } from '../reply-to-customer.js';
+import { COMMON_REPLY_HOLD_MS, NOT_PROCESSED, RunCommonReply } from '../run-common-reply.js';
+import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0 } from './common-reply.world.js';
+
+const at = (ms: number): Date => new Date(T0.getTime() + ms);
+
+/** ADR-0076 §4-5 and the decision of 2026-10-21: one reply per ticket through ReplyToCustomer, all held, then released together at one instant. */
+describe('RunCommonReply (the fan-out of a common reply)', () => {
+  let world: CommonReplyWorld;
+  let tickets: string[];
+  let file: string;
+  let commonReplyId: string;
+
+  beforeEach(async () => {
+    world = new CommonReplyWorld();
+    tickets = [await world.ticket(), await world.ticket(), await world.ticket()];
+    await world.relate(tickets[0] as string, ...tickets.slice(1));
+    file = await world.upload(tickets[0] as string);
+    ({ commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, attachmentIds: [file] })));
+    world.scheduler.tasks.length = 0;
+  });
+
+  const record = () => world.replies.snapshotOf(commonReplyId);
+  const run = (runner: RunCommonReply = world.run(), closing = false) => runner.execute({ tenantId: TEST_TENANT_ID, commonReplyId, closing });
+  const repliesOf = async (ticketId: string) => (await world.messages.findByTicket(ticketId)).filter((message) => message.deliveryStatus !== undefined);
+  const deliveries = () => world.scheduler.pending().filter((task) => task.type === DELIVER_REPLY_TASK);
+  /** ReplyToCustomer that lets a second pass on the clock per reply (preparing takes time) and can look at the world while it works. */
+  const slow = (during?: (index: number) => void | Promise<void>): Pick<ReplyToCustomer, 'execute'> => {
+    const inner = world.replyToCustomer();
+    let index = 0;
+    return {
+      execute: async (command) => {
+        await during?.(index);
+        index += 1;
+        world.clock.advance({ seconds: 1 });
+        return inner.execute(command);
+      },
+    };
+  };
+
+  it('writes one reply per ticket through ReplyToCustomer, as the author, each to its own ticket, with the text and the common reply as correlation', async () => {
+    await run();
+    for (const ticketId of tickets) {
+      const [reply, ...more] = await repliesOf(ticketId);
+      expect(more).toEqual([]);
+      expect(reply?.toSnapshot()).toMatchObject({ ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: SECRET_BODY });
+    }
+    expect(world.messages.outbox.filter((event) => event.type === 'ticketing.reply-scheduled').map((event) => [event.payload['ticketId'], event.correlationId])).toEqual(
+      tickets.map((ticketId) => [ticketId, commonReplyId]),
+    );
+  });
+
+  it('signs every reply as one written on its ticket: its own ticket number (ADR-0048 §8)', async () => {
+    await run();
+    const numbers = await Promise.all(tickets.map(async (ticketId) => (await world.tickets.findById(ticketId)).unwrap().number));
+    const signatures = await Promise.all(tickets.map(async (ticketId) => (await repliesOf(ticketId))[0]?.toSnapshot().reply?.signature));
+    expect(signatures).toEqual(numbers.map((number) => `Ada Lovelace\nSoporte Acme · Acme Billing · ${number}`));
+  });
+
+  it('holds every reply until all are written, then releases them to leave together at the end of preparation plus the product window', async () => {
+    const seen: Date[][] = [];
+    await run(world.run(slow(() => void seen.push(deliveries().map((task) => task.runAt)))));
+    // while preparing, the replies written so far are due only at their hold: none can leave before the others
+    expect(seen).toEqual([[], [at(COMMON_REPLY_HOLD_MS)], [at(COMMON_REPLY_HOLD_MS), at(1000 + COMMON_REPLY_HOLD_MS)]]);
+    const sendAt = at(3000 + 10_000); // three replies took a second each, then the 10 s window of the product
+    expect(record()).toMatchObject({ status: 'RELEASED', sendAt, releasedAt: at(3000) });
+    expect(deliveries().map((task) => task.runAt)).toEqual([sendAt, sendAt, sendAt]);
+    for (const ticketId of tickets) expect((await repliesOf(ticketId))[0]?.toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt });
+    expect(record()?.tickets.map((ticket) => ticket.result.status)).toEqual(['PREPARED', 'PREPARED', 'PREPARED']);
+  });
+
+  it('copies the files to each ticket as its own upload, linked to that ticket reply, and keeps the bytes', async () => {
+    await run();
+    for (const [index, ticketId] of tickets.entries()) {
+      const copyId = record()?.tickets[index]?.attachmentIds[0] as string;
+      const [reply] = await repliesOf(ticketId);
+      expect(reply?.attachmentIds).toEqual([copyId]);
+      const copy = (await world.attachments.findById(copyId)).unwrap().toSnapshot();
+      expect(copy).toMatchObject({ ticketId, uploadedBy: ADA, state: AttachmentState.LINKED, messageId: reply?.id, filename: 'status-report.pdf' });
+      expect(world.store.has({ tenantId: TEST_TENANT_ID, attachmentId: copyId })).toBe(true);
+    }
+    expect((await world.attachments.findById(file)).unwrap().toSnapshot().state).toBe(AttachmentState.PENDING); // the upload itself is cleaned up after a day
+    expect(world.scheduler.pending().some((task) => task.type === 'ticketing.purge-pending-attachments')).toBe(true);
+  });
+
+  it('skips, with the code of the refusal, a ticket that can no longer take a reply, and goes on with the others', async () => {
+    const closed = (await world.tickets.findById(tickets[1] as string)).unwrap();
+    expectOk(await world.tickets.save(Ticket.fromSnapshot({ ...closed.toSnapshot(), state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: StatusCategory.CLOSED, workflowVersion: 1 } })));
+    await run();
+    expect(record()?.tickets.map((ticket) => ticket.result)).toEqual([
+      { status: 'PREPARED', messageId: expect.any(String) },
+      { status: 'SKIPPED', code: 'TICKET_NOT_MODIFIABLE' },
+      { status: 'PREPARED', messageId: expect.any(String) },
+    ]);
+    expect(await repliesOf(tickets[1] as string)).toEqual([]);
+    expect(record()?.status).toBe('RELEASED');
+  });
+
+  it.each([
+    ['left the help desk', (w: CommonReplyWorld) => w.actors.actors.set(ADA, { ...ada, teamIds: [] } as typeof ada), 'TICKET_NOT_FOUND'],
+    ['was deactivated', (w: CommonReplyWorld) => w.actors.actors.delete(ADA), 'REPLY_NOT_ALLOWED'],
+  ])('skips every ticket when the author %s since (golden rule 9), and releases nothing', async (_, change, code) => {
+    change(world);
+    await run();
+    expect(record()?.tickets.map((ticket) => ticket.result)).toEqual(tickets.map(() => ({ status: 'SKIPPED', code })));
+    expect(world.messages.outbox).toEqual([]);
+    expect(record()?.status).toBe('RELEASED');
+  });
+
+  it('skips a ticket whose copy cannot be made (the upload is gone), without a reply', async () => {
+    await world.store.delete({ tenantId: TEST_TENANT_ID, attachmentId: file });
+    await run();
+    expect(record()?.tickets.map((ticket) => ticket.result)).toEqual(tickets.map(() => ({ status: 'SKIPPED', code: 'ATTACHMENT_NOT_AVAILABLE' })));
+    expect(world.messages.outbox).toEqual([]);
+  });
+
+  describe('runs again and converges (ADR-0076 §4: no ticket gets two replies)', () => {
+    it('writes nothing more when it runs again after it finished', async () => {
+      await run();
+      const [events, snapshot] = [world.messages.outbox.length, record()];
+      await run();
+      expect(world.messages.outbox).toHaveLength(events);
+      expect(record()).toEqual(snapshot);
+    });
+
+    it('rethrows a fault in the middle, and the next run passes the written tickets by and reuses the copies it made', async () => {
+      let failOn: number | undefined = 1;
+      const inner = world.replyToCustomer();
+      const flaky: Pick<ReplyToCustomer, 'execute'> = {
+        execute: (command) => (command.ticketId === tickets[failOn ?? -1] ? ((failOn = undefined), Promise.reject(new Error('mongo went away'))) : inner.execute(command)),
+      };
+      await expect(run(world.run(flaky))).rejects.toThrow('mongo went away');
+      expect(record()?.tickets.map((ticket) => ticket.result.status)).toEqual(['PREPARED', 'PENDING', 'PENDING']);
+      expect(record()?.status).toBe('PREPARING');
+      const copies = world.attachments.snapshots().length;
+
+      await run(world.run(flaky));
+      for (const ticketId of tickets) expect(await repliesOf(ticketId)).toHaveLength(1);
+      expect(world.attachments.snapshots()).toHaveLength(copies + 1); // the copy of the ticket that failed was made once; the third one now
+      expect(record()?.status).toBe('RELEASED');
+    });
+
+    it('rethrows a lost race on the record, for the scheduler to run it again', async () => {
+      const inner = world.replyToCustomer();
+      const racing: Pick<ReplyToCustomer, 'execute'> = { execute: () => Promise.resolve(Err(new ConcurrencyError('Message', 'x'))) };
+      await expect(run(world.run(racing))).rejects.toBeInstanceOf(ConcurrencyError);
+      await run(world.run(inner));
+      expect(record()?.status).toBe('RELEASED');
+    });
+
+    it('the closing run writes no more replies: it leaves the pending tickets out and releases the ones written', async () => {
+      const reply = world.replyToCustomer();
+      const once: Pick<ReplyToCustomer, 'execute'> = {
+        execute: (command) => (command.ticketId === tickets[0] ? reply.execute(command) : Promise.reject(new Error('still failing'))),
+      };
+      await expect(run(world.run(once))).rejects.toThrow('still failing');
+      await run(world.run(once), true);
+      expect(record()?.tickets.map((ticket) => ticket.result)).toEqual([
+        { status: 'PREPARED', messageId: expect.any(String) },
+        { status: 'SKIPPED', code: NOT_PROCESSED },
+        { status: 'SKIPPED', code: NOT_PROCESSED },
+      ]);
+      expect(record()?.status).toBe('RELEASED');
+      expect(deliveries().map((task) => task.runAt)).toEqual([at(10_000)]);
+    });
+  });
+
+  describe('the undo meanwhile', () => {
+    it('writes nothing when the common reply was undone before it ran', async () => {
+      const cancelled = (await world.replies.findById(commonReplyId)).unwrap();
+      expectOk(cancelled.cancel(ADA, world.clock.now()));
+      expectOk(await world.replies.save(cancelled));
+      await run();
+      expect(world.messages.outbox).toEqual([]);
+      expect(record()?.status).toBe('CANCELLED');
+    });
+
+    it('stops at the next ticket once undone, and never releases', async () => {
+      const store = world.store;
+      const open = store.open.bind(store);
+      let opened = 0;
+      store.open = async (key) => {
+        opened += 1;
+        if (opened === 2) {
+          const cancelled = (await world.replies.findById(commonReplyId)).unwrap();
+          expectOk(cancelled.cancel(ADA, world.clock.now()));
+          expectOk(await world.replies.save(cancelled));
+        }
+        return open(key);
+      };
+      await run();
+      expect(record()?.tickets.map((ticket) => ticket.result.status)).toEqual(['PREPARED', 'CANCELLED', 'CANCELLED']);
+      expect(await repliesOf(tickets[1] as string)).toEqual([]);
+      expect(deliveries().map((task) => task.runAt)).toEqual([at(COMMON_REPLY_HOLD_MS)]); // still held: the undo cancels it
+      expect(world.attachments.snapshots()).toHaveLength(3); // the upload and two copies: nothing is copied for the third ticket
+      expect(record()?.status).toBe('CANCELLED');
+    });
+
+    it('releases the others and leaves alone a reply its author undid on its ticket', async () => {
+      const cancel = new CancelReplyDelivery({ tickets: world.tickets, messages: world.messages, access: world.access, scheduler: world.scheduler, unitOfWork: world.unitOfWork, contexts: world.contexts });
+      await run(
+        world.run(
+          slow(async (index) => {
+            if (index !== 2) return;
+            const [first] = await repliesOf(tickets[0] as string);
+            expectOk(await cancel.execute({ actor: ada, ticketId: tickets[0] as string, messageId: first?.id as string }));
+          }),
+        ),
+      );
+      expect((await repliesOf(tickets[0] as string))[0]?.deliveryStatus).toBe('CANCELLED');
+      expect(deliveries()).toHaveLength(2);
+      expect(record()?.status).toBe('RELEASED');
+    });
+  });
+
+  it('keeps the text out of the tasks and the log lines (golden rule 7)', async () => {
+    await run();
+    expect(JSON.stringify([world.scheduler.tasks, world.logger.lines()])).not.toContain('4242');
+    expect(world.logger.infos.map((line) => line.event)).toContain('common_reply_released');
+  });
+});

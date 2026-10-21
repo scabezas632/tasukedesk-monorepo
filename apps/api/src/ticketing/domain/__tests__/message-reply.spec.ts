@@ -157,6 +157,26 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
     });
   });
 
+  describe('releasing a held reply of a common reply (ADR-0076 §5: all its replies leave together)', () => {
+    it('makes a held reply due at the shared instant, silently', () => {
+      const message = scheduled({ sendAt: inSeconds(3600) });
+      expectOk(message.releaseAt(inSeconds(12)));
+      expect(message.deliveryStatus).toBe('SCHEDULED');
+      expect(message.toSnapshot().reply?.sendAt).toEqual(inSeconds(12));
+      expect(message.peekEvents()).toEqual([]);
+    });
+
+    it('never moves a reply later than it was due', () => {
+      const message = scheduled({ sendAt: inSeconds(5) });
+      expectOk(message.releaseAt(inSeconds(12)));
+      expect(message.toSnapshot().reply?.sendAt).toEqual(inSeconds(5));
+    });
+
+    it.each(['SENDING', 'SENT', 'FAILED', 'CANCELLED'] as const)('refuses a reply that is %s', (status) => {
+      expect(expectErr(inStatus(status).releaseAt(inSeconds(12)), ReplyDeliveryStateError).status).toBe(status);
+    });
+  });
+
   describe('delivering (the scheduler claims it: SCHEDULED → SENDING → SENT | FAILED)', () => {
     it('claims a scheduled reply silently: sending is no fact yet', () => {
       const message = scheduled();
