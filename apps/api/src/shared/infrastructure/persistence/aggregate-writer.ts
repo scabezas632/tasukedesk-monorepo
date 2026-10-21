@@ -1,5 +1,6 @@
 import type { Model } from 'mongoose';
-import type { EventRecorder } from '../../application/event-recorder.js';
+import { assertRecordOptions } from '../../application/event-recorder.js';
+import type { EventRecorder, RecordOptions } from '../../application/event-recorder.js';
 import type { UnitOfWork } from '../../application/unit-of-work.js';
 import type { AggregateRoot } from '../../kernel/aggregate-root.js';
 import type { DomainEvent } from '../../kernel/domain-event.js';
@@ -7,6 +8,7 @@ import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { Err, Ok } from '../../kernel/result.js';
 import type { Result } from '../../kernel/result.js';
 import { isDuplicateKeyOn } from './mongo-errors.js';
+import { inAmbientTransaction } from './mongo.setup.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
 import type { OutboxSequencer } from './ticket-event-sequencer.js';
@@ -103,15 +105,37 @@ export class AggregateWriter implements EventRecorder {
    * Records events that changed NO aggregate (`EventRecorder`): the facts the audit trail keeps and that no aggregate saves, such as a person being let in by the token
    * exchange. Version 0 says "no aggregate version" (an aggregate's first change is 1; the version is an ordering hint, never a gap detector). Every payload is validated
    * against its contract BEFORE anything is written (one that breaks it throws, so personal data cannot be recorded), and the rows join an enclosing unit of work.
+   *
+   * With a `dedupeKey` (ADR-0075) the event is written only when no row of its tenant holds the key: it is looked up first, in the same transaction, because a
+   * duplicate key refused by the index would abort the transaction (and with it an enclosing unit of work). Two recordings that race are told apart by the
+   * index: inside a transaction the loser is a transient write conflict the driver re-runs (and the re-run finds the winner), or a duplicate key once the winner
+   * committed. That duplicate is the quiet no-op when this call is the whole unit of work; inside an enclosing one it has already aborted it, so it is rethrown.
    */
-  async record(events: readonly DomainEvent[]): Promise<void> {
+  async record(events: readonly DomainEvent[], options?: RecordOptions): Promise<void> {
+    assertRecordOptions(events, options);
     if (events.length === 0) return;
     if (this.tenants !== undefined) assertEventsOf(this.tenants.current(), events);
-    const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0 }));
-    await this.tx.run(async (): Promise<Result<void, never>> => {
-      await this.insertOutbox(outboxDocs); // the outbox of the location of the tenant in context (ADR-0030 §2)
-      return Ok(undefined);
-    });
+    const dedupeKey = options?.dedupeKey;
+    const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0, dedupeKey }));
+    const joined = inAmbientTransaction();
+    try {
+      await this.tx.run(async (): Promise<Result<void, never>> => {
+        if (dedupeKey !== undefined && (await this.holdsKey(outboxDocs, dedupeKey))) return Ok(undefined); // recorded already: nothing to write
+        await this.insertOutbox(outboxDocs); // the outbox of the location of the tenant in context (ADR-0030 §2)
+        return Ok(undefined);
+      });
+    } catch (error) {
+      if (dedupeKey !== undefined && !joined && isDuplicateKeyOn(error, 'tenantId', 'dedupeKey')) return; // a racing recording wrote it first
+      throw error;
+    }
+  }
+
+  /** Whether a row of the tenant of `rows` already holds `dedupeKey` (read in the unit of work in progress). */
+  private async holdsKey(rows: readonly OutboxDoc[], dedupeKey: string): Promise<boolean> {
+    const [row] = rows;
+    if (row === undefined) return false;
+    await readyFor(this.outbox);
+    return (await this.outbox.exists({ tenantId: row.tenantId, dedupeKey })) !== null;
   }
 
   /**

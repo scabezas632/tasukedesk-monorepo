@@ -50,6 +50,11 @@ export interface OutboxDoc {
    * events a ticket's thread tells (`TICKET_THREAD_EVENT_TYPES`); envelope metadata, never part of a payload contract.
    */
   ticketSequence?: TicketSequenceEntry[];
+  /**
+   * ADR-0075: the identity of a fact its recorder may record again (a retried task), unique in the tenant. Only on the rows recorded with one; the rows
+   * written before it, and every other row, have no such field.
+   */
+  dedupeKey?: string;
 }
 
 export interface TicketSequenceEntry {
@@ -85,6 +90,7 @@ export const OutboxSchema = new Schema<OutboxDoc>(
     leaseExpiresAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
     lastError: { type: Schema.Types.Mixed, default: null },
+    dedupeKey: { type: String },
     ticketSequence: { type: [new Schema({ ticketId: { type: Schema.Types.UUID, required: true }, number: { type: Number, required: true } }, { _id: false })], default: undefined },
   },
   { collection: OUTBOX_COLLECTION, versionKey: false, timestamps: false, minimize: false },
@@ -95,4 +101,7 @@ OutboxSchema.index({ status: 1, nextAttemptAt: 1 });
 OutboxSchema.index({ status: 1, leaseExpiresAt: 1 });
 OutboxSchema.index({ aggregateType: 1, aggregateId: 1, aggregateVersion: 1 });
 OutboxSchema.index({ occurredAt: -1 }, { partialFilterExpression: { status: OutboxStatus.FAILED } });
+// ADR-0075: a fact recorded with a dedupe key is written once per tenant. Partial: only the rows that carry a key enter it, so it builds on the rows
+// written before it as they are, and the unique check never compares two rows without a key.
+OutboxSchema.index({ tenantId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } });
 // No TTL and no purge: events are kept after delivery (ADR-0021). Retention is pending a Phase 4 ADR.

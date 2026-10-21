@@ -19,7 +19,7 @@ export class OutboxMapper {
   ) {}
 
   /** Validates the tenant and the payload with its contract first: it throws before anything reaches the database. */
-  toDocument(event: DomainEvent, meta: { readonly aggregateVersion: number }): OutboxDoc {
+  toDocument(event: DomainEvent, meta: { readonly aggregateVersion: number; readonly dedupeKey?: string | undefined }): OutboxDoc {
     // A bug, never input: every event is built from a DomainContext, which always has the actor's tenant (ADR-0030).
     if (typeof event.tenantId !== 'string' || !isCanonicalUuid(event.tenantId)) throw new Error(`Event ${event.type} has no valid tenant`);
     const payload = this.schemas.parse(event.type, event.payload);
@@ -45,6 +45,7 @@ export class OutboxMapper {
       leaseExpiresAt: null,
       publishedAt: null,
       lastError: null,
+      ...(meta.dedupeKey === undefined ? {} : { dedupeKey: meta.dedupeKey }), // ADR-0075: only on a row recorded with one
     };
   }
 
