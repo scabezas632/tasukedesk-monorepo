@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import type { AgentMe, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createTicketCache } from '../../../utils/ticket-cache';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
+import CommonReplyDialog from '../CommonReplyDialog.vue';
+import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
 import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
 
@@ -520,6 +523,48 @@ describe('the reply that waits for the customer', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="await-customer-reply"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+});
+
+// ADR-0076 §5: a common reply sent from the ticket puts a held reply in its conversation once the fan-out prepared it, which can take a while.
+describe('a common reply sent from the ticket', () => {
+  it('reads the ticket again while the common reply is being prepared, and stops once it is not', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const statuses = ['PREPARING', 'PREPARING', 'RELEASED'];
+    type Api = (url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>;
+    const fake = (globalThis as unknown as { useApi: () => Mock<Api> }).useApi();
+    const base = fake.getMockImplementation()!;
+    fake.mockImplementation((url: string, options?: { method?: string; body?: unknown }) => {
+      if (url === '/api/common-replies/cr1') {
+        calls.push({ url, method: 'GET' });
+        const status = statuses.length > 1 ? statuses.shift() : statuses[0];
+        return Promise.resolve({ id: 'cr1', status, sendAt: status === 'RELEASED' ? '2099-01-01T00:00:00.000Z' : null, tickets: [] });
+      }
+      return base(url, options);
+    });
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    (wrapper.findComponent(TicketActions).vm as unknown as { $emit: (event: 'reply-related') => void }).$emit('reply-related');
+    await flushPromises();
+    (wrapper.findComponent(CommonReplyDialog).vm as unknown as { $emit: (event: 'sent', id: string) => void }).$emit('sent', 'cr1');
+    await flushPromises();
+    const ticketReads = (): number => calls.filter((call) => call.url === '/api/tickets/tk1' && call.method === 'GET').length;
+    const afterSend = ticketReads();
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(ticketReads()).toBe(afterSend + 1);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(ticketReads()).toBe(afterSend + 2);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    const released = ticketReads();
+    expect(released).toBe(afterSend + 3);
+    await vi.advanceTimersByTimeAsync(6000);
+    await flushPromises();
+    expect(ticketReads()).toBe(released);
+    wrapper.unmount();
+    vi.useRealTimers();
   });
 });
 

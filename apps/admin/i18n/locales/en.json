@@ -795,7 +795,8 @@
         "title": "Reply to all tickets",
         "guidance": "The tickets linked to this escalation receive the reply. Check the list before sending.",
         "origin": "origin ticket",
-        "loading": "Reading the tickets of the escalation…"
+        "loading": "Reading the tickets of the escalation…",
+        "empty": "This escalation has no linked tickets: there is nobody to reply to."
       }
     }
   },

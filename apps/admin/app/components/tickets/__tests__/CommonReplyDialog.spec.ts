@@ -322,6 +322,26 @@ describe('«Responder a todos los tickets» of an escalation (ADR-0076 §3, §8)
     wrapper.unmount();
   });
 
+  it('labels as origin only the first linked ticket, the one the files go to, and not the first one it can name', async () => {
+    escalationRead = { ...escalationRead, ticketIds: ['gone', ...escalationRead.ticketIds] };
+    const wrapper = fromEscalation();
+    await flushPromises();
+    expect(wrapper.get('[data-recipient="tk7"]').text()).not.toContain(es.tickets.commonReply.escalation.origin);
+    expect(wrapper.text()).not.toContain(es.tickets.commonReply.escalation.origin);
+    wrapper.unmount();
+  });
+
+  it('offers neither the send nor the files when the escalation has no linked tickets', async () => {
+    escalationRead = { ...escalationRead, ticketIds: [], tickets: [] };
+    const wrapper = mount(CommonReplyDialog, { props: { open: true, escalation: anEscalation({ id: 'e1', ownerTeamId: 'team1', ticketIds: [] }), me, lookup, productName: 'Portal de obras' }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.tickets.commonReply.escalation.empty);
+    expect(wrapper.find('[data-part="attachments"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="common-reply-body"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="submit"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('sends to the escalation group the tickets checked', async () => {
     const wrapper = fromEscalation();
     await flushPromises();

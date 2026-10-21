@@ -48,18 +48,19 @@ export function recipientsOf(origin: GroupTicket, related: readonly GroupTicket[
 }
 
 /**
- * The group of «Responder a todos los tickets» (ADR-0076 §3): the tickets linked to the escalation in its order, the first one being the origin ticket the API takes the files from.
- * A linked ticket the escalation does not name (one the API no longer reads) is left out. An escalation read from an API older than the status category offers every ticket.
+ * The group of «Responder a todos los tickets» (ADR-0076 §3): the tickets linked to the escalation in its order. The origin is exactly the first linked ticket (`ticketIds[0]`), the
+ * one the API takes the files from, even when the escalation no longer names it. A linked ticket the escalation does not name (one the API no longer reads) is left out. An escalation
+ * read from an API older than the status category offers every ticket.
  */
 export function escalationRecipientsOf(escalation: Pick<Escalation, 'ticketIds' | 'tickets'>): Recipient[] {
   const named = new Map(escalation.tickets.map((ticket) => [ticket.id, ticket]));
-  const group = escalation.ticketIds.flatMap((ticketId) => {
+  const originId = escalation.ticketIds[0];
+  return escalation.ticketIds.flatMap((ticketId) => {
     const ticket = named.get(ticketId);
     if (ticket === undefined) return [];
-    return [{ id: ticket.id, number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null), statusCategory: ticket.statusCategory ?? 'OPEN', discard: ticket.discarded === true ? true : null }];
+    const row: GroupTicket = { id: ticket.id, number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null), statusCategory: ticket.statusCategory ?? 'OPEN', discard: ticket.discarded === true ? true : null };
+    return [{ id: row.id, number: row.number, subject: row.subject, statusCategory: row.statusCategory, state: stateOf(row), origin: row.id === originId }];
   });
-  const [origin, ...others] = group;
-  return origin === undefined ? [] : recipientsOf(origin, others);
 }
 
 /** The tickets checked when the dialog opens: every open one; a solved one only when the agent checks it. */

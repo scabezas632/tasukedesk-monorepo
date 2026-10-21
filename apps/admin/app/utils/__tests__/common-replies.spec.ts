@@ -54,6 +54,20 @@ describe('who receives a common reply to the tickets of an escalation (ADR-0076 
     ]);
     expect(escalationRecipientsOf({ ticketIds: [], tickets: [] })).toEqual([]);
   });
+
+  it('labels as origin only the ticket the API uploads the files to (the first linked one), even when the escalation no longer names it', () => {
+    const recipients = escalationRecipientsOf({
+      ticketIds: ['gone', 'tk1', 'tk2'],
+      tickets: [
+        { id: 'tk1', number: 'IBU-1', subject: 'Caída', excerpt: 'x', priority: 'HIGH' },
+        { id: 'tk2', number: 'IBU-2', subject: null, excerpt: 'No exporta', priority: 'NORMAL' },
+      ],
+    });
+    expect(recipients.map((recipient) => [recipient.id, recipient.origin])).toEqual([
+      ['tk1', false],
+      ['tk2', false],
+    ]);
+  });
 });
 
 describe('the progress of a common reply (ADR-0076 §5)', () => {

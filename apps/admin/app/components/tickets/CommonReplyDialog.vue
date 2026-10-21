@@ -33,7 +33,8 @@ const props = withDefaults(defineProps<{ open: boolean; origin?: AgentTicketView
   productName: undefined,
 });
 /** `sent`: a common reply was sent from this ticket (its conversation has a new reply to read). */
-const emit = defineEmits<{ close: []; sent: [] }>();
+/** `sent` after a send or an undo, with the common reply's id: the ticket it was written from follows it. */
+const emit = defineEmits<{ close: []; sent: [commonReplyId: string] }>();
 const { t, te, locale } = useI18n();
 const api = useApi();
 const id = useId();
@@ -54,21 +55,30 @@ const record = ref<CommonReply>();
 const phase = computed<'compose' | 'progress'>(() => (record.value === undefined ? 'compose' : 'progress'));
 let generation = 0;
 
+/** The first linked ticket of the escalation as last read: the API uploads the files there and the list labels it origin. */
+const escalationOrigin = ref<string>();
 /** The group the reply goes to, as the API names it, and what the dialog needs of it: its product, its help desk and the ticket the files are uploaded to. */
 const source = computed(() => {
   const { escalation, origin } = props;
   if (escalation !== undefined) {
-    return { group: { kind: 'ESCALATION' as const, escalationId: escalation.id }, productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, originTicketId: escalation.ticketIds[0] ?? '' };
+    const originTicketId = escalationOrigin.value ?? escalation.ticketIds[0] ?? '';
+    return { group: { kind: 'ESCALATION' as const, escalationId: escalation.id }, productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, originTicketId };
   }
   if (origin === undefined) throw new Error('CommonReplyDialog needs an origin ticket or an escalation');
   return { group: { kind: 'RELATED' as const, ticketId: origin.id }, productId: origin.productId, ownerTeamId: origin.ownerTeamId, originTicketId: origin.id };
 });
+/** An escalation without linked tickets has nobody to reply to and no ticket to upload files to: the dialog says so and offers neither. */
+const hasGroup = computed(() => source.value.originTicketId !== '');
 const copy = computed(() => (props.escalation === undefined ? 'tickets.commonReply' : 'tickets.commonReply.escalation'));
 
 /** The tickets of the group, read now: the related tickets of the origin ticket, or the escalation again. */
 async function readGroup(): Promise<Recipient[]> {
   const { escalation, origin } = props;
-  if (escalation !== undefined) return escalationRecipientsOf(await api<Escalation>(`/api/escalations/${encodeURIComponent(escalation.id)}`));
+  if (escalation !== undefined) {
+    const fresh = await api<Escalation>(`/api/escalations/${encodeURIComponent(escalation.id)}`);
+    escalationOrigin.value = fresh.ticketIds[0] ?? '';
+    return escalationRecipientsOf(fresh);
+  }
   if (origin === undefined) return [];
   const related = await api<{ items?: RelatedTicket[] } | undefined>(relatedTicketsUrl(origin.id));
   return recipientsOf(origin, related?.items ?? []);
@@ -183,7 +193,7 @@ async function send(): Promise<void> {
   try {
     const sent = await api<CommonReplySent>(COMMON_REPLIES_URL, { method: 'POST', body: request });
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
-    emit('sent');
+    emit('sent', sent.id);
     if (!alive) return;
     write({ id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) });
     follow();
@@ -204,7 +214,7 @@ async function undo(): Promise<void> {
   try {
     const undone = await api<CommonReply>(commonReplyUrl(current.id, 'cancel'), { method: 'POST' });
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.cancelled') });
-    emit('sent');
+    emit('sent', undone.id);
     if (!alive || record.value?.id !== undone.id) return;
     write(undone);
     follow();
@@ -296,6 +306,11 @@ const recipientLabel = (recipient: Recipient): string =>
           </UiButton>
         </template>
       </UiState>
+      <UiState
+        v-else-if="!hasGroup"
+        kind="empty"
+        :title="t(`${copy}.empty`)"
+      />
       <fieldset
         v-else
         class="common__recipients"
@@ -326,6 +341,7 @@ const recipientLabel = (recipient: Recipient): string =>
           >{{ t(`tickets.commonReply.reason.${recipient.state}`) }}</span>
         </div>
       </fieldset>
+      <template v-if="hasGroup">
       <label
         class="common__field-label"
         :for="`${id}-body`"
@@ -375,6 +391,7 @@ const recipientLabel = (recipient: Recipient): string =>
       >
         {{ t('tickets.commonReply.noWindow') }}
       </p>
+      </template>
     </form>
 
     <section
@@ -433,6 +450,7 @@ const recipientLabel = (recipient: Recipient): string =>
           {{ t('common.cancel') }}
         </UiButton>
         <UiButton
+          v-if="hasGroup"
           type="submit"
           data-part="submit"
           :form="`${id}-form`"

@@ -795,7 +795,8 @@
         "title": "Responder a todos los tickets",
         "guidance": "Reciben la respuesta los tickets vinculados a esta derivación. Revisa la lista antes de enviar.",
         "origin": "ticket de origen",
-        "loading": "Leyendo los tickets de la derivación…"
+        "loading": "Leyendo los tickets de la derivación…",
+        "empty": "Esta derivación no tiene tickets vinculados: no hay a quién responder."
       }
     }
   },

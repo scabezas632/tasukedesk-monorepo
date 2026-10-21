@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { AgentMe } from '@tasuke/sdk';
+import type { AgentMe, CommonReply } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -21,6 +21,7 @@ import TopicDialog from './TopicDialog.vue';
 import NoteComposer from './NoteComposer.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 import ReplyComposer from './ReplyComposer.vue';
+import { commonReplyUrl } from '../../utils/common-replies';
 import { awaitsDelivery } from '../../utils/delivery';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
@@ -197,10 +198,34 @@ const relationChanged = (): void => {
 const canReplyRelated = computed(() => relatedCount.value > 0 && capabilities.value !== undefined && (capabilities.value.reply || capabilities.value.replyLocked));
 const { productList } = useWorkspace();
 const productName = computed(() => productList.value.find((product) => product.id === ticket.value?.productId)?.name);
-const commonReplySent = (): void => {
+/**
+ * The fan-out prepares the replies in the background, so this ticket's held reply appears a while after the send: the ticket is read again with the conversation's
+ * cadence while the common reply is being prepared, and once more when it is not (released, undone or failed). Then the reply on its way keeps it read as any other.
+ */
+const followed = ref<{ ticketId: string; commonReplyId: string }>();
+const commonReplySent = (commonReplyId: string): void => {
   activityRevision.value += 1;
+  followed.value = { ticketId: props.ticketId, commonReplyId };
   void store.refresh();
 };
+let followingRead = false;
+async function followCommonReply(current: { ticketId: string; commonReplyId: string }): Promise<void> {
+  if (current.ticketId !== props.ticketId) {
+    followed.value = undefined;
+    return;
+  }
+  if (followingRead) return;
+  followingRead = true;
+  try {
+    const found = await api<CommonReply>(commonReplyUrl(current.commonReplyId));
+    if (followed.value === current && found.status !== 'PREPARING') followed.value = undefined;
+  } catch {
+    if (followed.value === current) followed.value = undefined; // unreadable: the next reply on its way keeps the ticket read
+  } finally {
+    followingRead = false;
+  }
+  if (current.ticketId === props.ticketId) void store.refresh();
+}
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
   activityRevision.value += 1;
@@ -266,7 +291,8 @@ async function resendReply(messageId: string): Promise<void> {
 }
 const clock = useNow(1000);
 usePolling(() => {
-  if (ticket.value !== undefined && awaitsDelivery(ticket.value.messages)) void store.refresh();
+  if (followed.value !== undefined) void followCommonReply(followed.value);
+  else if (ticket.value !== undefined && awaitsDelivery(ticket.value.messages)) void store.refresh();
 }, 2000);
 
 let swipeStart: Point | undefined;

@@ -7,6 +7,8 @@ import TicketMessages from '../TicketMessages.vue';
 import { lookup, ticket, stubWorkspace } from './fixtures';
 
 stubWorkspace();
+// The conversation reads a common reply only for a held reply: elsewhere the fake API has nothing to answer.
+Object.assign(globalThis, { useApi: () => () => Promise.reject(new Error('no API in this spec')) });
 
 const make = (props: Record<string, unknown> = {}) => mount(TicketMessages, { props: { ticketId: 't1', messages: ticket().messages, contactName: 'Jane Customer', lookup, canSplit: true, ...props } });
 
@@ -339,6 +341,36 @@ describe('a reply that belongs to a common reply', () => {
     expect(delivery.text()).toContain(es.tickets.delivery.commonReply.at.replace('{time}', at(sendAt)));
     expect(delivery.find('[data-part="undo"]').exists()).toBe(false);
     wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('follows a common reply being prepared until it is released, without being mounted again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const sendAt = '2026-10-08T10:00:13.000Z';
+    const answers = [{ id: 'cr1', status: 'PREPARING', sendAt: null }, { id: 'cr1', status: 'RELEASED', sendAt }];
+    const { wrapper, api, delivery } = await mounted({}, () => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]));
+    expect(delivery.text()).toContain(es.tickets.delivery.commonReply.preparing);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(wrapper.findAll('article')[2]!.get('[data-part="delivery"]').text()).toContain(es.tickets.delivery.commonReply.at.replace('{time}', at(sendAt)));
+    const reads = api.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(api.mock.calls.length).toBe(reads);
+    wrapper.unmount();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('follows a common reply until it is undone', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const answers = [{ id: 'cr1', status: 'PREPARING', sendAt: null }, { id: 'cr1', status: 'CANCELLED', sendAt: null }];
+    const { wrapper, delivery } = await mounted({}, () => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]));
+    expect(delivery.text()).toContain(es.tickets.delivery.commonReply.preparing);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(wrapper.findAll('article')[2]!.get('[data-part="delivery"]').text()).not.toContain(es.tickets.delivery.commonReply.preparing);
+    wrapper.unmount();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

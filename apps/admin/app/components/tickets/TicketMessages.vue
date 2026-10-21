@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { AgentTicketView, CommonReply, TicketActivityEntry } from '@tasuke/sdk';
+import { usePolling } from '../../composables/usePolling';
 import { commonReplyUrl } from '../../utils/common-replies';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -70,29 +71,39 @@ const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string
 
 /**
  * A reply of a common reply (ADR-0076 §5) leaves with the others and is undone only from the common reply: no undo of its own and no countdown, which would count
- * the hour-long hold. While SCHEDULED it says where the common reply is, read from it once per change of the reply: being prepared, or the shared instant once
- * released; when it cannot be read (who is not of its help desk), that it leaves with the others.
+ * the hour-long hold. While SCHEDULED it says where the common reply is, read from it on every change of the reply and, while it is being prepared, at the cadence
+ * the conversation is read (every two seconds): being prepared, then the shared instant once released. When it cannot be read (who is not of its help desk), it
+ * says that the reply leaves with the others, and it is not asked again until the reply changes.
  */
+const api = useApi();
 const commonReplies = ref<Record<string, Pick<CommonReply, 'status' | 'sendAt'>>>({});
 const heldScheduled = computed(() => [
   ...new Set(props.messages.flatMap((message) => (message.reply?.status === 'SCHEDULED' && message.reply.commonReplyId ? [`${message.reply.commonReplyId} ${message.reply.sendAt}`] : []))),
 ]);
+const heldIds = computed(() => [...new Set(heldScheduled.value.map((key) => key.split(' ')[0] as string))]);
+const reading = new Set<string>();
+let alive = true;
+function readCommonReply(id: string): void {
+  if (reading.has(id)) return;
+  reading.add(id);
+  api<CommonReply>(commonReplyUrl(id))
+    .then((found) => {
+      if (alive) commonReplies.value = { ...commonReplies.value, [id]: { status: found.status, sendAt: found.sendAt } };
+    })
+    .catch(() => undefined) // the reply still says what it said: it leaves with the others, or the last state read
+    .finally(() => reading.delete(id));
+}
 watch(
   () => heldScheduled.value.join(','),
-  () => {
-    const ids = new Set(heldScheduled.value.map((key) => key.split(' ')[0] as string));
-    if (ids.size === 0) return;
-    const api = useApi();
-    for (const id of ids) {
-      api<CommonReply>(commonReplyUrl(id))
-        .then((found) => {
-          commonReplies.value = { ...commonReplies.value, [id]: { status: found.status, sendAt: found.sendAt } };
-        })
-        .catch(() => undefined); // the reply still says it leaves with the others
-    }
-  },
+  () => heldIds.value.forEach(readCommonReply),
   { immediate: true },
 );
+usePolling(() => {
+  for (const id of heldIds.value) if (commonReplies.value[id]?.status === 'PREPARING') readCommonReply(id);
+}, 2000);
+onBeforeUnmount(() => {
+  alive = false;
+});
 function heldText(commonReplyId: string): string {
   const found = commonReplies.value[commonReplyId];
   if (found?.status === 'PREPARING') return t('tickets.delivery.commonReply.preparing');
