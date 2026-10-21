@@ -41,7 +41,7 @@ describe('WebApiSlackResponder', () => {
 
     await responder.ephemeral(to, { text: 'CANARY-TEXT' });
     expect(await responder.openView('trigger-1', { type: 'modal' })).toEqual({ opened: false });
-    expect(await responder.updateView({ viewId: 'V000001', view: { type: 'modal' } })).toBe(false);
+    expect(await responder.updateView({ viewId: 'V000001', view: { type: 'modal' } })).toBe('FAILED');
 
     expect(slack.calls).toEqual([]);
     expect(logger.warnings.map((warning) => warning.fields)).toEqual([
@@ -70,7 +70,7 @@ describe('WebApiSlackResponder', () => {
     const opened = await responder.openView('trigger-1', { type: 'modal', title: 'loading' });
     if (!opened.opened) throw new Error('the modal did not open');
 
-    expect(await responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe(true);
+    expect(await responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe('UPDATED');
 
     expect(slack.viewUpdates).toEqual([{ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } }]);
   });
@@ -78,12 +78,27 @@ describe('WebApiSlackResponder', () => {
   it.each([
     ['a modal the person closed', 'not_found', 'VGONE', undefined],
     ['a modal changed meanwhile', 'hash_conflict', 'V000001', 'stale-hash'],
-  ])('logs a replacement Slack refuses (%s) by method and code only, never the view', async (_, code, viewId, hash) => {
+  ])('tells a replacement Slack refuses for %s as CLOSED, logged by method and code only, never the view', async (_, code, viewId, hash) => {
     await responder.openView('trigger-1', { type: 'modal' });
 
-    expect(await responder.updateView({ viewId, ...(hash === undefined ? {} : { hash }), view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe(false);
+    expect(await responder.updateView({ viewId, ...(hash === undefined ? {} : { hash }), view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe('CLOSED');
 
     expect(slack.viewUpdates).toEqual([]);
+    expect(logger.warnings.map((warning) => warning.fields)).toEqual([{ method: 'views.update', code }]);
+    expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
+  });
+
+  // Review finding R3-silent-update-failure: only a modal that is gone is left in silence; any other refusal or fault is a failure to tell.
+  it.each([
+    ['a fault of Slack', (): void => slack.fail('views.update', 'internal_error'), 'internal_error'],
+    ['an invalid view', (): void => slack.fail('views.update', 'invalid_arguments'), 'invalid_arguments'],
+  ])('tells a replacement that fails for %s as FAILED, logged by method and code only', async (_, failing, code) => {
+    const opened = await responder.openView('trigger-1', { type: 'modal' });
+    if (!opened.opened) throw new Error('the modal did not open');
+    failing();
+
+    expect(await responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: { type: 'modal', title: 'CANARY-TEXT' } })).toBe('FAILED');
+
     expect(logger.warnings.map((warning) => warning.fields)).toEqual([{ method: 'views.update', code }]);
     expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
   });

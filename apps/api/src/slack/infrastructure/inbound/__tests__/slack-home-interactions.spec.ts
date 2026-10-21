@@ -12,7 +12,7 @@ import type { PublishSlackHomeCommand } from '../../../application/publish-slack
 import type { SlackBlock, TicketDigest } from '../../../application/ports/slack-threads.js';
 import { SlackHomeAction, SlackHomeModal } from '../slack-actions.js';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
-import type { OpenedView, SlackActors, SlackResponder, ViewUpdate } from '../slack-inbound-ports.js';
+import type { OpenedView, SlackActors, SlackResponder, ViewUpdate, ViewUpdateOutcome } from '../slack-inbound-ports.js';
 import { SlackHomeInteractions } from '../slack-home-interactions.js';
 import type { HomeInbound } from '../slack-home-interactions.js';
 
@@ -68,17 +68,16 @@ class FakeResponder implements Pick<SlackResponder, 'openView' | 'updateView'> {
   readonly updates: ViewUpdate[] = [];
   /** Slack does not open the modal (an expired trigger id). */
   fails = false;
-  /** Slack does not replace it (the person closed it: `not_found`, or a `hash_conflict`); the real responder logs that by its code. */
-  updateFails = false;
+  /** What Slack answers to a replacement: the person closed the modal (`not_found`, `hash_conflict`) or another failure; the real responder logs its code. */
+  updateAnswer: ViewUpdateOutcome = 'UPDATED';
   openView(triggerId: string, view: SlackBlock): Promise<OpenedView> {
     if (this.fails) return Promise.resolve({ opened: false });
     this.views.push({ triggerId, view });
     return Promise.resolve({ opened: true, viewId: 'VMODAL1', hash: 'hash-1' });
   }
-  updateView(update: ViewUpdate): Promise<boolean> {
-    if (this.updateFails) return Promise.resolve(false);
-    this.updates.push(update);
-    return Promise.resolve(true);
+  updateView(update: ViewUpdate): Promise<ViewUpdateOutcome> {
+    if (this.updateAnswer === 'UPDATED') this.updates.push(update);
+    return Promise.resolve(this.updateAnswer);
   }
 }
 
@@ -376,13 +375,40 @@ describe('SlackHomeInteractions', () => {
     });
 
     it('stops when Slack does not replace the loading modal (closed meanwhile): nothing said again, no content logged', async () => {
-      responder.updateFails = true;
+      responder.updateAnswer = 'CLOSED';
 
       await interactions.handle(link('U0ADA'));
 
       expect(responder.views).toHaveLength(1);
       expect(homes).toEqual([]);
       expect(JSON.stringify(logger.lines())).not.toContain('IBU-1003');
+    });
+
+    // Review finding R3-silent-update-failure: a modal left loading by a failure (not a closed one) is told at the top of the Home.
+    it('says the action failed at the top of the Home when Slack fails to replace the loading modal with the escalations', async () => {
+      responder.updateAnswer = 'FAILED';
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
+    });
+
+    it('says the action failed at the top of the Home when Slack fails to replace the loading modal with what to say', async () => {
+      useCases.getTicket.refuse('TICKET_NOT_FOUND');
+      responder.updateAnswer = 'FAILED';
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
+    });
+
+    it('stays silent when the person closed the modal before what to say replaced it, beyond the Home\'s notice of the outcome', async () => {
+      useCases.getTicket.refuse('TICKET_NOT_FOUND');
+      responder.updateAnswer = 'CLOSED';
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.errors['TICKET_NOT_FOUND'] }]);
     });
 
     it('says a fault in the modal and at the top of the Home, and lets it through for the sink to log', async () => {
@@ -474,6 +500,18 @@ describe('SlackHomeInteractions', () => {
       expect(saidIn(modal())).toBe(copy.noTicketToUnlink);
       expect(modal().submit).toBeUndefined();
       expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.noTicketToUnlink }]);
+    });
+
+    it.each([
+      ['the linked tickets', () => undefined],
+      ['what to say', () => useCases.getEscalation.refuse('ESCALATION_NOT_FOUND')],
+    ])('says the action failed at the top of the Home when Slack fails to replace the loading modal with %s', async (_, arrange) => {
+      arrange();
+      responder.updateAnswer = 'FAILED';
+
+      await interactions.handle(unlink('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
     });
 
     it('tells an escalation the agent cannot read with today\'s text, in the modal and at the top of the Home', async () => {

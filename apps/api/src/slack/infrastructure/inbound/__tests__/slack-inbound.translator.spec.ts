@@ -14,7 +14,7 @@ import type { ChannelAudiences, SlackAudience, SlackBlock } from '../../../appli
 import { actionValueOf, SlackAction, SlackHomeAction, SlackHomeModal, SlackView } from '../slack-actions.js';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
 import type { InboundEnvelope } from '../slack-inbound-payloads.js';
-import type { EphemeralTarget, OpenedView, SlackActors, SlackResponder } from '../slack-inbound-ports.js';
+import type { EphemeralTarget, OpenedView, SlackActors, SlackResponder, ViewUpdateOutcome } from '../slack-inbound-ports.js';
 import type { HomeInbound } from '../slack-home-interactions.js';
 import { SlackInboundTranslator } from '../slack-inbound.translator.js';
 
@@ -80,8 +80,8 @@ class FakeResponder implements SlackResponder {
     this.order.push('view');
     return Promise.resolve({ opened: true, viewId: `V${this.views.length}`, hash: undefined });
   }
-  updateView(): Promise<boolean> {
-    return Promise.resolve(true);
+  updateView(): Promise<ViewUpdateOutcome> {
+    return Promise.resolve('UPDATED');
   }
   /** The texts said, in order. */
   said(): string[] {

@@ -19,7 +19,7 @@ import type { HomeViewContext } from './slack-actions.js';
 import { errorTextOf } from './slack-inbound-copy.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 import type { InboundEnvelope } from './slack-inbound-payloads.js';
-import type { SlackActors, SlackResponder } from './slack-inbound-ports.js';
+import type { SlackActors, SlackResponder, ViewUpdateOutcome } from './slack-inbound-ports.js';
 import { fitsMetadata, homeLoadingModal, homeNoticeModal, linkTicketModal, ModalInput, unlinkTicketModal } from './slack-modals.js';
 import type { ModalOption } from './slack-modals.js';
 
@@ -198,13 +198,14 @@ export class SlackHomeInteractions {
    * Review finding R3-trigger-window: Slack takes the trigger id for 3 seconds, and the reads behind a modal's options may take longer, so the modal opens
    * first, loading, and is replaced by its id and hash once `read` answers. What `read` says instead of a modal (a refusal, nothing to choose) or a fault is
    * shown in it with nothing to submit, and answered to be said at the top of the Home as before. A loading modal that does not open is said there too, with
-   * nothing read. A replacement Slack refuses (the person closed the modal, or it changed meanwhile) was logged by the responder with its code: it stops there.
+   * nothing read. A replacement is logged by the responder with its code when Slack refuses it: a modal the person closed (or that changed meanwhile) stops
+   * there in silence; any other failure leaves the modal loading, so the Home says the action failed (review finding R3-silent-update-failure).
    */
   private async loaded(triggerId: string, view: SlackHomeModal, context: HomeViewContext, read: () => Promise<SlackBlock | string>): Promise<string | undefined> {
     const { copy, responder } = this.deps;
     const opened = await responder.openView(triggerId, homeLoadingModal(copy, view, context));
     if (!opened.opened) return copy.failed;
-    const replace = (next: SlackBlock): Promise<boolean> => responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: next });
+    const replace = (next: SlackBlock): Promise<ViewUpdateOutcome> => responder.updateView({ viewId: opened.viewId, hash: opened.hash, view: next });
     let outcome: SlackBlock | string;
     try {
       outcome = await read();
@@ -213,12 +214,8 @@ export class SlackHomeInteractions {
       throw error;
     }
     if (typeof outcome !== 'string' && !fitsMetadata(outcome)) outcome = copy.failed;
-    if (typeof outcome === 'string') {
-      await replace(homeNoticeModal(copy, view, context, outcome));
-      return outcome;
-    }
-    await replace(outcome);
-    return undefined;
+    if (typeof outcome === 'string') return (await replace(homeNoticeModal(copy, view, context, outcome))) === 'FAILED' ? copy.failed : outcome;
+    return (await replace(outcome)) === 'FAILED' ? copy.failed : undefined;
   }
 
   /**

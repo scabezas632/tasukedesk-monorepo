@@ -19,6 +19,12 @@ export interface ViewUpdate {
 }
 
 /**
+ * What came of replacing an opened modal: `UPDATED`; `CLOSED` when the modal is gone or changed meanwhile (`not_found`, `hash_conflict`: the person closed
+ * it, nothing to tell); `FAILED` for any other refusal or fault (not connected, rate limited, an invalid view), so the person is told it failed.
+ */
+export type ViewUpdateOutcome = 'UPDATED' | 'CLOSED' | 'FAILED';
+
+/**
  * SP-19: how Tasuke answers in Slack the person who acted (`chat.postEphemeral`, `views.open`, `views.update`, with the bot token). An answer that cannot be
  * delivered is logged with Slack's code and dropped: it never undoes what the use case did.
  */
@@ -26,8 +32,8 @@ export interface SlackResponder {
   ephemeral(to: EphemeralTarget, message: { readonly text: string; readonly blocks?: readonly SlackBlock[] }): Promise<void>;
   /** Opens a modal for the press that carries `triggerId` (Slack accepts it for 3 seconds), answering its id and hash, or that it did not open (logged). */
   openView(triggerId: string, view: SlackBlock): Promise<OpenedView>;
-  /** Replaces an opened modal (no trigger id needed). `false`: Slack refused it, e.g. the person closed it (`not_found`) or a `hash_conflict` (logged). */
-  updateView(update: ViewUpdate): Promise<boolean>;
+  /** Replaces an opened modal (no trigger id needed); a refusal or fault is logged by its code (`ViewUpdateOutcome`). */
+  updateView(update: ViewUpdate): Promise<ViewUpdateOutcome>;
 }
 
 /**
