@@ -79,11 +79,13 @@ function withTenant(projection: Clause | undefined): Clause | undefined {
  */
 export class TenantScopedCollection<TDoc extends object> {
   /**
-   * The driver collection with the same scoping: `find`, `findOne` and `countDocuments` only. `countDocuments` may stop at a `limit` (ADR-0064 §5: a capped count), which
-   * only caps what the tenant's filter matches. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter.
+   * The driver collection with the same scoping: `find`, `each`, `findOne` and `countDocuments` only. `countDocuments` may stop at a `limit` (ADR-0064 §5: a capped count), which
+   * only caps what the tenant's filter matches. `each` visits the documents one at a time through a cursor (a sum over many, ADR-0072 §10), each proved to be the
+   * tenant's before `visit` sees it. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter.
    */
   readonly driver: {
     find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
+    each(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'>, visit: (doc: TDoc) => void): Promise<void>;
     findOne(filter: Clause, options?: Pick<ScopedFindOptions, 'projection'>): Promise<TDoc | null>;
     countDocuments(filter: Clause, options?: { readonly limit?: number }): Promise<number>;
   };
@@ -100,6 +102,12 @@ export class TenantScopedCollection<TDoc extends object> {
           .find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }), ...(options.limit === undefined ? {} : { limit: options.limit }) })
           .toArray();
         return this.owned(docs as unknown as TDoc[], tenantId);
+      },
+      each: async (filter, options, visit) => {
+        const tenantId = await this.located();
+        const projection = withTenant(options.projection);
+        const cursor = this.model.collection.find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }) });
+        for await (const doc of cursor) for (const owned of this.owned([doc as unknown as TDoc], tenantId)) visit(owned);
       },
       findOne: async (filter, options = {}) => {
         const tenantId = await this.located();

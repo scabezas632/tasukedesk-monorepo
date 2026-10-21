@@ -394,6 +394,7 @@
         "MESSAGE_REJECTED": "the mail server rejected it",
         "RETRIES_EXHAUSTED": "every retry failed",
         "ATTACHMENTS_NOT_CLEARED": "the antivirus did not clear an attached file in time",
+        "ATTACHMENTS_EXPIRED": "an attached file expired under the retention policy",
         "MAILBOX_READ_ONLY": "the mailbox became read-only before it was sent",
         "BOUNCED": "it bounced"
       },
@@ -638,6 +639,14 @@
       "REPLY_BOUNCED": {
         "summary": "A reply to the customer bounced",
         "detail": "Reason: {reason}. The history does not keep the address."
+      },
+      "ATTACHMENTS_EXPIRED": {
+        "summary": "{count} attachments expired under the retention policy",
+        "detail": "The content and the names of {count} files were deleted. The history does not keep their names."
+      },
+      "ATTACHMENTS_EXPIRED_ONE": {
+        "summary": "{count} attachment expired under the retention policy",
+        "detail": "The content and the name of the file were deleted. The history does not keep its name."
       }
     }
   },

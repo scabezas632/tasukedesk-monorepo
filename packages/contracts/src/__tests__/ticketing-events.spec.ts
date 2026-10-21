@@ -42,6 +42,8 @@ const valid = {
   // ADR-0058 §5: a customer clock of the ticket entered its last quarter, or reached its target: which clock, never a word of the ticket.
   'ticketing.sla-at-risk': { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' },
   'ticketing.sla-breached': { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' },
+  // ADR-0072 §9: the files of a ticket whose retention ran out, by id, with how many and their bytes: never a name nor a SHA-256.
+  'ticketing.attachments-expired': { ticketId: TICKET, attachmentIds: [MESSAGE, AGENT], count: 2, bytes: 2048, startsFrom: 'TICKET_RESOLVED' },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -59,6 +61,10 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the text of an acknowledgement', 'ticketing.acknowledgement-sent', { text: 'We received your message' }],
     ['the address of a notice', 'ticketing.not-support-notice-sent', { to: 'jane@acme.example.com' }],
     ['the team an escalation notice would reveal', 'ticketing.escalation-notice-sent', { teamId: TICKET }],
+    ['the name of an expired file', 'ticketing.attachments-expired', { filenames: ['Jane Canary - RUT.pdf'] }],
+    ['the SHA-256 of an expired file', 'ticketing.attachments-expired', { sha256: 'a'.repeat(64) }],
+    ['no file at all', 'ticketing.attachments-expired', { attachmentIds: [], count: 0 }],
+    ['a mode outside the closed set', 'ticketing.attachments-expired', { startsFrom: 'FOREVER' }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

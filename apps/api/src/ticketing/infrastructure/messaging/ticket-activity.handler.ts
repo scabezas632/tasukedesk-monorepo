@@ -27,7 +27,7 @@ type EscalationStep = keyof typeof ESCALATION_STEPS;
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks and bounces. Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -49,6 +49,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.sla-at-risk',
   'ticketing.sla-breached',
   'ticketing.reply-bounced',
+  'ticketing.attachments-expired',
   ...(Object.keys(ESCALATION_STEPS) as EscalationStep[]),
   'escalations.ticket-linked',
   'escalations.ticket-unlinked',
@@ -130,6 +131,10 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.reply-bounced': {
       const bounced = parse(type, payload);
       return [[bounced.ticketId, { type: 'REPLY_BOUNCED', messageId: bounced.messageId, reason: bounced.reason }]];
+    }
+    case 'ticketing.attachments-expired': {
+      const expired = parse(type, payload); // ADR-0072 §9: how many, never which names
+      return [[expired.ticketId, { type: 'ATTACHMENTS_EXPIRED', count: expired.count }]];
     }
     case 'escalations.ticket-linked':
     case 'escalations.ticket-unlinked': {

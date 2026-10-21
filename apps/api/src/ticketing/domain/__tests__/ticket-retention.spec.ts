@@ -120,6 +120,18 @@ describe('retentionStartsAt (when the retention of a ticket\'s attachments start
     expect(retentionOf(classified)).toBeNull();
   });
 
+  // The moves of the SYSTEM (P18 waiting for the customer and back, ADR-0055 §5 the escalation window) go through the same entry as an agent's: none of them
+  // leads into SOLVED, CLOSED or the discard, so each leaves the ticket without a start, clearing one a stored ticket kept by mistake.
+  it.each<[string, StatusCategory, (ticket: Ticket) => unknown]>([
+    ['awaitCustomer (P18)', StatusCategory.OPEN, (t) => t.awaitCustomer({ statusId: OTHER_STATUS, statusCategory: StatusCategory.WAITING_CUSTOMER }, { deliveredAt: OPENED_AT, customerWroteSince: false }, at(LATER))],
+    ['resumeForCustomer (P18)', StatusCategory.WAITING_CUSTOMER, (t) => t.resumeForCustomer({ statusId: OTHER_STATUS, statusCategory: StatusCategory.OPEN }, at(LATER))],
+    ['moveForEscalations (ADR-0055 §5)', StatusCategory.OPEN, (t) => t.moveForEscalations({ statusId: OTHER_STATUS, statusCategory: StatusCategory.ON_HOLD }, at(LATER))],
+  ])('keeps no start after the system move %s, like any move into a working status', (_, from, move) => {
+    const ticket = ticketIn(from, { retentionStartsAt: ENTERED_AT });
+    expect(expectOk(move(ticket) as never)).toBe(true);
+    expect(ticket.toSnapshot()).toMatchObject({ statusChangedAt: LATER, retentionStartsAt: null });
+  });
+
   it('reads a snapshot without the field (stored before ADR-0072) as no start, and hands out a copy of the instant', () => {
     const legacy: Partial<TicketSnapshot> = ticketIn(StatusCategory.OPEN).toSnapshot();
     delete legacy.retentionStartsAt;

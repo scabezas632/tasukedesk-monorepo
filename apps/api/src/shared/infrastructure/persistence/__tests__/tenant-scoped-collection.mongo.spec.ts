@@ -75,6 +75,19 @@ describe('TenantScopedCollection', () => {
     expect(await inB(() => things.driver.countDocuments({}))).toBe(1);
   });
 
+  // ADR-0072 §10: a sum over many documents reads them one at a time (a cursor), never all of them in memory, within the tenant of the context.
+  it('visits the documents of the tenant of the context one at a time through the driver, with the projection asked for', async () => {
+    const visit = async (inTenant: typeof inA, filter = {}) => {
+      const seen: ThingDoc[] = [];
+      await inTenant(() => things.driver.each(filter, { projection: { count: 1 } }, (doc) => void seen.push(doc)));
+      return seen;
+    };
+    expect((await visit(inA)).map((doc) => [doc.count, doc.name]).sort()).toEqual([[1, undefined], [2, undefined]]);
+    expect(ids(await visit(inB))).toEqual([B1]);
+    expect(await visit(inB, { _id: toBinary(A1) })).toEqual([]);
+    await expect(inA(() => things.driver.each({ tenantId: toBinary(OTHER_TENANT_ID) }, {}, () => undefined))).rejects.toThrow(TenantIsolationError);
+  });
+
   // ADR-0064 §5: a capped count (the columns of the board stop counting at a cap). The limit caps what the tenant's filter matches, never widens it.
   it('caps a driver count at the limit asked for, still within the tenant of the context', async () => {
     expect(await inA(() => things.driver.countDocuments({}, { limit: 1 }))).toBe(1);
@@ -159,6 +172,7 @@ describe('TenantScopedCollection', () => {
       () => things.driver.find({}),
       () => things.driver.findOne({}),
       () => things.driver.countDocuments({}),
+      () => things.driver.each({}, {}, () => undefined),
       () => things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }, { upsert: true }),
     ];
     for (const attempt of attempts) await expect(attempt()).rejects.toThrow(TenantContextError);

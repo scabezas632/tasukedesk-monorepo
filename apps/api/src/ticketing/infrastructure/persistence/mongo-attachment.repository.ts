@@ -125,14 +125,19 @@ export class MongoAttachmentRepository implements AttachmentRepository {
   }
 
   /**
-   * The sizes only, summed here: the chokepoint offers no aggregation pipeline (ADR-0030). A preview reads one small field per file, a page of tickets at a
-   * time in the `TICKET_RESOLVED` mode.
+   * The sizes only, summed here as the cursor goes: the chokepoint offers no aggregation pipeline (ADR-0030), and the files of an organization never sit in
+   * memory together. A preview reads one small field per file, a page of tickets at a time in the `TICKET_RESOLVED` mode.
    */
   async countExpirable(query: ExpirableAttachments): Promise<ExpirableTotals> {
     const filter = expirableFilter(query);
     if (filter === null) return { count: 0, bytes: 0 };
-    const docs = await this.attachments.driver.find(filter, { projection: { size: 1 } });
-    return { count: docs.length, bytes: docs.reduce((sum, doc) => sum + doc.size, 0) };
+    let count = 0;
+    let bytes = 0;
+    await this.attachments.driver.each(filter, { projection: { size: 1 } }, (doc) => {
+      count += 1;
+      bytes += doc.size;
+    });
+    return { count, bytes };
   }
 
   async findExpiring(limit: number): Promise<readonly Attachment[]> {

@@ -75,6 +75,8 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE', targetMinutes: 480 }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 }],
     ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION', targetMinutes: 1620 }, { type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: 1620 }],
     ['ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'MAILBOX_FULL' }, { type: 'REPLY_BOUNCED', messageId: MESSAGE, reason: 'MAILBOX_FULL' }],
+    // ADR-0072 §9: how many files expired, never which names nor the bytes.
+    ['ticketing.attachments-expired', { ticketId: TICKET, attachmentIds: [MESSAGE, CONTACT], count: 2, bytes: 4096, startsFrom: 'UPLOADED' }, { type: 'ATTACHMENTS_EXPIRED', count: 2 }],
   ])('writes %s as one line of its ticket', async (type, payload, fact) => {
     expect(await project(envelope(type, payload))).toEqual([line(fact)]);
   });
@@ -155,7 +157,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(29);
+    expect(types).toHaveLength(30);
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

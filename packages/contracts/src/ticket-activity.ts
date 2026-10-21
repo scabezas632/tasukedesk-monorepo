@@ -75,6 +75,8 @@ export const ticketActivityEntrySchema = z
     fact('SLA_BREACHED', slaMark),
     /** ADR-0061: a reply that was sent bounced: the message by id and the bounce code, never the address nor the report. */
     fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
+    /** ADR-0072 §9: the retention of `count` files of the ticket ran out and they were deleted by the system; never their names. */
+    fact('ATTACHMENTS_EXPIRED', { count: z.number().int().min(1) }),
   ])
   .meta({ id: 'TicketActivityEntry' });
 export type TicketActivityEntry = z.infer<typeof ticketActivityEntrySchema>;

@@ -121,6 +121,20 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(described.links).toEqual([]);
   });
 
+  // ADR-0072 §9: how many files the retention deleted, by the system; never their names.
+  it('tells the files the retention policy deleted by their count, in the singular for one', () => {
+    const system = { type: 'SYSTEM' as const, id: null };
+    expect(text(describeFact(entry({ type: 'ATTACHMENTS_EXPIRED', count: 3 }, system), context).summary)).toBe('Expiraron 3 adjuntos según la política de retención');
+    expect(text(describeFact(entry({ type: 'ATTACHMENTS_EXPIRED', count: 1 }, system), context).summary)).toBe('Expiró 1 adjunto según la política de retención');
+    setLocale('en');
+    try {
+      expect(text(describeFact(entry({ type: 'ATTACHMENTS_EXPIRED', count: 3 }, system), context).summary)).toBe('3 attachments expired under the retention policy');
+      expect(text(describeFact(entry({ type: 'ATTACHMENTS_EXPIRED', count: 1 }, system), context).summary)).toBe('1 attachment expired under the retention policy');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   it('has the line and the detail of every type of fact in Spanish and in English', () => {
     const catalogs = { es, en } as const;
     for (const [locale, catalog] of Object.entries(catalogs)) {

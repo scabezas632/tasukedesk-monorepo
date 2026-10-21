@@ -42,6 +42,7 @@ const TOLD: Record<FactType, true> = {
   SLA_AT_RISK: true,
   SLA_BREACHED: true,
   REPLY_BOUNCED: true,
+  ATTACHMENTS_EXPIRED: true,
 };
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
@@ -178,6 +179,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'REPLY_BOUNCED': {
       const reason = bounceReasonKey(entry.reason);
       return said(entry.type, { reason: t(reason ?? 'tickets.delivery.BOUNCED') });
+    }
+    case 'ATTACHMENTS_EXPIRED': {
+      // ADR-0072 §9: how many files the retention deleted, never their names; one file reads in the singular.
+      const count = { count: String(entry.count) };
+      return said(entry.count === 1 ? 'ATTACHMENTS_EXPIRED_ONE' : entry.type, count, count);
     }
     case 'SUBJECT_CHANGED':
     case 'ACKNOWLEDGEMENT_SENT':

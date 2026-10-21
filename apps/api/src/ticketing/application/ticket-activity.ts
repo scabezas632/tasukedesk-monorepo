@@ -36,7 +36,9 @@ export type TicketActivityFact =
   | ({ readonly type: 'ESCALATION_REDIRECTED'; readonly fromTeamId: string } & Escalation)
   | { readonly type: 'ACKNOWLEDGEMENT_SENT' | 'ESCALATION_NOTICE_SENT' | 'NOT_SUPPORT_NOTICE_SENT' }
   | { readonly type: 'SLA_AT_RISK' | 'SLA_BREACHED'; readonly clock: SlaClock; readonly targetMinutes: number | null }
-  | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode };
+  | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode }
+  /** ADR-0072 §9: the retention of `count` files of the ticket ran out; never their names. */
+  | { readonly type: 'ATTACHMENTS_EXPIRED'; readonly count: number };
 
 export type TicketActivityType = TicketActivityFact['type'];
 

@@ -32,6 +32,7 @@ import {
   TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
 import { AddInternalNote } from '../add-internal-note.js';
+import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
@@ -152,8 +153,19 @@ describe('attachments of messages (ADR-0049)', () => {
       await uploaded();
       clock.advance({ minutes: 5 });
       await uploaded();
-      expect(scheduler.pending()).toEqual([
+      expect(scheduler.pending().filter((task) => task.type === PURGE_PENDING_ATTACHMENTS_TASK)).toEqual([
         { id: expect.any(String), type: PURGE_PENDING_ATTACHMENTS_TASK, payload: {}, runAt: new Date(clock.now().getTime() - 5 * 60_000 + DAY_MS), dedupeKey: PURGE_PENDING_ATTACHMENTS_TASK, status: 'PENDING' },
+      ]);
+    });
+
+    // ADR-0072 §7: the daily expiry of the organization exists once it has a file (every linked upload was uploaded first); it only reports until a save.
+    it('schedules the expiry of the organization at the first upload, one task at a time', async () => {
+      const first = clock.now();
+      await uploaded();
+      clock.advance({ minutes: 5 });
+      await uploaded();
+      expect(scheduler.pending().filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK)).toEqual([
+        { id: expect.any(String), type: EXPIRE_ATTACHMENTS_TASK, payload: {}, runAt: first, dedupeKey: EXPIRE_ATTACHMENTS_TASK, status: 'PENDING' },
       ]);
     });
 

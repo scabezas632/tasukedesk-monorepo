@@ -93,6 +93,8 @@ export const ReplyFailureReason = {
   RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
   /** ADR-0049 §5: a file of the reply was found infected, or the scanner did not clear it in time: the reply never leaves with it. */
   ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
+  /** ADR-0072 §8: a file of the reply expired under the retention policy before it left: it can never be sent with it. */
+  ATTACHMENTS_EXPIRED: 'ATTACHMENTS_EXPIRED',
   /** Decision of 2026-10-12: the ticket's mailbox became READ_ONLY while the reply waited; it never leaves, and switching back does not send it. */
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
   /** ADR-0061 §4: it was SENT, and the delivery report of its current send said it bounced. Its `ReplyDelivered` happened, and its effects stay (§5). */

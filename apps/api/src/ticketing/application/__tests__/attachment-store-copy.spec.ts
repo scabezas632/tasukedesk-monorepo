@@ -78,6 +78,12 @@ class CrashingStore extends InMemoryAttachmentStore {
   duringPut: ((key: AttachmentContentKey) => void) | undefined;
   /** The content of every `put`, as it was handed over. */
   readonly handed: ByteSource[] = [];
+  /** Makes every `delete` fail, as a store that lost the network does. */
+  failDeletes = false;
+
+  override delete(key: AttachmentContentKey): Promise<void> {
+    return this.failDeletes ? Promise.reject(new Error('connection reset')) : super.delete(key);
+  }
 
   override async put(key: AttachmentContentKey, content: ByteSource, options?: { readonly contentType: string }): Promise<StoredAttachmentContent> {
     this.puts += 1;
@@ -190,6 +196,28 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     expect(report.complete).toBe(true);
     expect(lines).toContain(`attachment_copy_withdrawn tenant=${ACME} attachment=${idOf(1)}`);
     expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(2));
+  });
+
+  // A withdraw that fails leaves bytes nobody points to in the current store, and the row is no longer copyable, so a rerun would never list it: the run says
+  // so (not complete, with the id) and goes on with the next row instead of stopping.
+  it('reports a copy it could not withdraw as not complete, by id, and goes on with the next row', async () => {
+    await given(ACME, 1);
+    await given(ACME, 2);
+    current.duringPut = (key) => {
+      if (key.attachmentId === idOf(1)) {
+        source.change(ACME, idOf(1), 'EXPIRING');
+        current.failDeletes = true;
+      } else current.failDeletes = false;
+    };
+
+    const report = await copier().copy();
+
+    expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(true);
+    expect(report.complete).toBe(false);
+    expect(report.total).toMatchObject({ copied: 1, mismatched: 1 });
+    expect(report.organizations[0]?.mismatchedIds).toEqual([idOf(1)]);
+    expect(lines).toContain(`attachment_copy_withdraw_failed tenant=${ACME} attachment=${idOf(1)}`);
+    expect(lines.join('\n')).not.toContain('connection reset');
   });
 
   it('keeps one checkpoint per pair of stores: a copy towards another store starts from the beginning', async () => {

@@ -20,6 +20,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
@@ -99,7 +100,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
-      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES },
+      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
       sla: slaKeeper(slaTerms),
     });
   });
@@ -179,6 +180,16 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
         ['mensaje-original.html.txt', 'txt', true, 'LINKED'],
       ]);
       expect(message.attachmentIds).toEqual(files.map((file) => file.id));
+    });
+
+    // ADR-0072 §7: a received file is LINKED at once, so the daily expiry of the organization must exist from then on (it only reports until a save).
+    it('schedules the expiry of the organization with the files it keeps, once, and not for an e-mail without files', async () => {
+      await opened();
+      expect(scheduler.tasks.filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK)).toHaveLength(0);
+      const at = clock.now();
+      await opened({ threadId: 'thread-2', files: [{ filename: 'captura.png', content: PNG, derived: false }] });
+      await opened({ threadId: 'thread-3', files: [{ filename: 'captura.png', content: PNG, derived: false }] });
+      expect(scheduler.pending().filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK).map((task) => [task.payload, task.runAt, task.dedupeKey])).toEqual([[{}, at, EXPIRE_ATTACHMENTS_TASK]]);
     });
 
     it('refuses the files over the size of a message, one by one, and keeps the message', async () => {

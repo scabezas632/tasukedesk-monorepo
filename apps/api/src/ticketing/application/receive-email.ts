@@ -1,4 +1,5 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -22,6 +23,7 @@ import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/tic
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
 import type { AddInternalNote } from './add-internal-note.js';
+import { expireTaskOf } from './attachment-expiry.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
@@ -83,6 +85,8 @@ export interface InboundFileHandling {
   readonly scanner: MalwareScanner;
   readonly limits: AttachmentLimitsConfig;
   readonly allowedTypes: readonly AttachmentType[];
+  /** Schedules the daily expiry of the organization (ADR-0072 §7) when a received file is linked. */
+  readonly scheduler: Scheduler;
 }
 
 export interface ReceiveEmailDeps {
@@ -286,6 +290,7 @@ export class ReceiveEmail {
           if (received.isErr()) throw received.unwrapErr(); // checked before storing: a bug of ours
           await attachments.add(received.unwrap());
         }
+        if (kept.length > 0) await this.deps.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the message
         if (!options.joinConversation) return; // an agent's note: its recipients are not the ticket's participants
         const thread = { mailboxId: command.mailboxId, threadId: command.threadId };
         const found = await this.deps.conversations.findByTicket(ticketId);

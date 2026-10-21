@@ -131,6 +131,21 @@ describe('DeliverReply with the files of the reply (ADR-0049)', () => {
     expect(channel.handed).toEqual([]);
   });
 
+  // ADR-0072 §8: a file of the reply whose retention ran out (a resend of an old reply) can never be sent: a permanent, explained failure, never a retry.
+  it.each([
+    ['claimed by the expiry', false],
+    ['expired', true],
+  ])('fails a reply whose file was %s with ATTACHMENTS_EXPIRED, without calling the channel', async (_, expired) => {
+    const sent = await file(FILES.pdf, 'a.pdf', 'pdf');
+    const messageId = await replyWith([sent]);
+    expect(await attachments.claimForExpiry(sent.id)).toBe(true);
+    if (expired) expect(await attachments.markExpired(sent.id, clock.now())).toBe(true);
+
+    expect(await deliver().execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).toEqual({ kind: 'COMPLETED' });
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'ATTACHMENTS_EXPIRED' });
+    expect(channel.handed).toEqual([]);
+  });
+
   it('does not wait for the scanner forever: past the limit after the reply was due it fails with ATTACHMENTS_NOT_CLEARED, which the panel shows with a resend', async () => {
     const held = await file(FILES.pdf, 'a.pdf', 'pdf');
     const messageId = await replyWith([held]);

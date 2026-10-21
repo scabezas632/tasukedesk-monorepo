@@ -137,7 +137,8 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
  *   missing or mismatched row is a fact about the data, not a failure of the run: the checkpoint moves past it (a rerun would find the same), and `verify`,
  *   which ignores the checkpoint and measures what the current store holds, keeps reporting it until it is fixed.
  * - A copy whose row left the copyable states (or was removed) while it was written is withdrawn from the current store and not counted: deleted content
- *   never comes back.
+ *   never comes back. A withdraw the store fails is counted with the mismatches (by id, `attachment_copy_withdraw_failed`): the run is not complete, and
+ *   the copy goes on.
  */
 export class AttachmentStoreCopy {
   private readonly batchSize: number;
@@ -189,8 +190,14 @@ export class AttachmentStoreCopy {
         if (!(await this.stillCopyable(key))) {
           // The pending purge and the expiry claim the row (DELETING, EXPIRING) or remove it before they delete its content from both stores, so a delete
           // that ran while this put wrote has missed the bytes just written: withdraw them. A delete that claims the row after this check deletes them itself.
-          await current.delete(key);
-          log.log(`attachment_copy_withdrawn tenant=${tenantId} attachment=${row.attachmentId}`);
+          if (await this.withdraw(key)) log.log(`attachment_copy_withdrawn tenant=${tenantId} attachment=${row.attachmentId}`);
+          else {
+            // Bytes nobody points to stay in the current store, and the row is no longer copyable (a rerun would not list it): reported by id, with the
+            // mismatches, so the run is not complete and an operator removes them; the copy goes on with the next row.
+            counts.mismatched += 1;
+            mismatchedIds.push(row.attachmentId);
+            log.warn(`attachment_copy_withdraw_failed tenant=${tenantId} attachment=${row.attachmentId}`);
+          }
         } else if (stored.sha256 === row.sha256) {
           counts.copied += 1;
           counts.bytes += stored.size;
@@ -214,6 +221,16 @@ export class AttachmentStoreCopy {
     }
     log.log(`attachments_copy_organization tenant=${tenantId} copied=${counts.copied} alreadyPresent=${counts.alreadyPresent} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
     return { tenantId, ...counts, missingIds, mismatchedIds };
+  }
+
+  /** Deletes a copy that must not stay; false when the store failed (its error is not logged: a store's message may carry a key or a host). */
+  private async withdraw(key: AttachmentContentKey): Promise<boolean> {
+    try {
+      await this.deps.current.delete(key);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async verifyOrganization(tenantId: TenantId): Promise<OrganizationVerifyCounts> {

@@ -12,7 +12,7 @@ const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SO
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 const workflowVersion = z.number().int().min(1);
 /** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
-const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'MAILBOX_READ_ONLY']);
+const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'ATTACHMENTS_EXPIRED', 'MAILBOX_READ_ONLY']);
 /**
  * Why a SENT reply bounced (ADR-0061 §6), derived from the class and subject of the report's `Status` (RFC 3463): a closed set. Never the free text of the
  * report (its `Diagnostic-Code` may carry the customer's address).
@@ -135,4 +135,15 @@ export const ticketingEventSchemas = {
    */
   'ticketing.sla-at-risk': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
   'ticketing.sla-breached': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
+  /**
+   * ADR-0072 §9: the retention of these files of the ticket ran out and their content and names were deleted, by the system. One event per ticket and run of
+   * the expiry: the files by id, how many and their bytes, and the mode that ruled (`startsFrom`). Never a file name nor a SHA-256 (golden rule 7).
+   */
+  'ticketing.attachments-expired': z.strictObject({
+    ticketId: id,
+    attachmentIds: z.array(id).min(1),
+    count: z.number().int().min(1),
+    bytes: z.number().int().min(0),
+    startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
+  }),
 } as const;

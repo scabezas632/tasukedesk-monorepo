@@ -66,10 +66,11 @@ import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
 import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
 import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { AGGREGATE_WRITER, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { READINESS_PROBE, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -162,7 +163,9 @@ import { GetTicketActivity } from './application/get-ticket-activity.js';
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
 import type { AttachmentExpiryPreview } from '../installation/application/ports/attachment-expiry-preview.js';
 import { RetentionSettingsModule } from '../installation/retention-settings.module.js';
-import { ExpirableAttachmentsCounter } from './application/attachment-expiry.js';
+import { ExpirableAttachmentsCounter, ExpireAttachments } from './application/attachment-expiry.js';
+import { AttachmentRetentionConfiguredHandler } from './infrastructure/attachments/attachment-retention-configured.handler.js';
+import { ExpireAttachmentsTaskHandler } from './infrastructure/attachments/expire-attachments.task-handler.js';
 import type { AttachmentRetentionReader } from './application/ports/attachment-retention.reader.js';
 import { TicketingAttachmentExpiryPreview } from './infrastructure/attachment-expiry-preview.js';
 import { InstallationAttachmentRetentionReader } from './infrastructure/installation-attachment-retention.reader.js';
@@ -181,6 +184,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(DeliverReply) private readonly deliver: DeliverReply,
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
+    @Inject(ExpireAttachments) private readonly expiry: ExpireAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
     @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
@@ -200,6 +204,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
     this.events.register(new ReplyDeliveredHandler(this.effects));
     this.tasks.register(new PurgePendingAttachmentsTaskHandler(this.purge));
+    // ADR-0072 §7, §10: the daily expiry of the files whose retention ran out, brought forward when the retention is saved.
+    this.tasks.register(new ExpireAttachmentsTaskHandler(this.expiry));
+    this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
     // ADR-0050 §5, ADR-0035 §3-4: TicketOpened schedules the acknowledgement; the task sends either notice through the system notice port.
     this.events.register(new TicketOpenedAcknowledgementHandler(this.scheduler));
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
@@ -280,6 +287,14 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY],
     },
     { provide: ATTACHMENT_EXPIRY_PREVIEW, useFactory: (counter: ExpirableAttachmentsCounter): AttachmentExpiryPreview => new TicketingAttachmentExpiryPreview(counter), inject: [ExpirableAttachmentsCounter] },
+    {
+      provide: ExpireAttachments,
+      useFactory: (
+        tickets: TicketRepository, attachments: AttachmentRepository, store: AttachmentStore, retention: AttachmentRetentionReader, events: EventRecorder, unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory, metrics?: Metrics,
+      ) => new ExpireAttachments({ tickets, attachments, store, retention, events, unitOfWork, contexts, logger: new NestAppLogger(ExpireAttachments.name), metrics: metrics ?? NOOP_METRICS }),
+      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
+    },
     {
       provide: ATTACHMENT_RETENTION_READER,
       useFactory: (retention: OrganizationAttachmentRetention, tenants: TenantContext): AttachmentRetentionReader => new InstallationAttachmentRetentionReader(retention, tenants),
@@ -642,14 +657,15 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         scanner: MalwareScanner,
         config: AttachmentsConfig,
         sla: TicketSlaKeeper,
+        scheduler: Scheduler,
       ) =>
         new ReceiveEmail({
           tickets, messages, conversations, intake, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
-          files: { attachments, store, scanner, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
+          files: { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
-        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper,
+        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
       ],
     },
     TicketingHandlerRegistration,

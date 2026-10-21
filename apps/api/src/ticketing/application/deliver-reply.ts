@@ -113,6 +113,10 @@ export class DeliverReply {
     if (await this.deps.channelCheck?.isReadOnly(ticket)) return this.fail(reply, ReplyFailureReason.MAILBOX_READ_ONLY, ctx);
 
     const files = await this.filesOf(reply, run.tenantId);
+    if (files === 'EXPIRED') {
+      logger.warn('reply_delivery_attachment_expired', { messageId: reply.id });
+      return this.fail(reply, ReplyFailureReason.ATTACHMENTS_EXPIRED, ctx);
+    }
     if (files === 'INFECTED') return this.fail(reply, ReplyFailureReason.ATTACHMENTS_NOT_CLEARED, ctx);
     if (files === 'HELD') {
       const dueAt = reply.toSnapshot().reply?.sendAt ?? ctx.now;
@@ -160,9 +164,10 @@ export class DeliverReply {
 
   /**
    * The files of the reply, for the channel to attach (ADR-0049): `HELD` while the scanner is still at one (the reply waits, without spending an attempt),
-   * `INFECTED` when it found something (the reply fails: it never leaves with it). A row that is gone is a broken store, a fault.
+   * `INFECTED` when it found something (the reply fails: it never leaves with it), `EXPIRED` when the retention claimed or deleted one (ADR-0072 §8: an old
+   * reply sent again; it fails for good, explained, instead of being retried forever). A row that is gone is a broken store, a fault.
    */
-  private async filesOf(reply: Message, tenantId: TenantId): Promise<readonly OutboundAttachment[] | 'HELD' | 'INFECTED'> {
+  private async filesOf(reply: Message, tenantId: TenantId): Promise<readonly OutboundAttachment[] | 'HELD' | 'INFECTED' | 'EXPIRED'> {
     const ids = reply.attachmentIds;
     if (ids.length === 0) return [];
     const { attachments, store } = this.deps;
@@ -170,12 +175,9 @@ export class DeliverReply {
     const rows = await attachments.findByMessages([reply.id]);
     const ordered = ids.map((id) => rows.find((row) => row.id === id));
     if (ordered.some((row) => row === undefined)) throw new Error('A file of a reply is gone from the store');
-    const files = ordered.map((row) => {
-      const file = (row as NonNullable<typeof row>).toSnapshot();
-      // A reply leaves within minutes of being written, a retention runs for days: a file that expired before it left is a fault, like a row that is gone.
-      if (file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED) throw new Error('A file of a reply expired before it left');
-      return file;
-    });
+    const snapshots = ordered.map((row) => (row as NonNullable<typeof row>).toSnapshot());
+    const files = snapshots.flatMap((file) => (file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED ? [] : [file]));
+    if (files.length < snapshots.length) return 'EXPIRED';
     if (files.some((file) => file.scanStatus === ScanStatus.INFECTED)) return 'INFECTED';
     if (files.some((file) => file.scanStatus === ScanStatus.PENDING)) return 'HELD';
     return files.map((file, index) => ({

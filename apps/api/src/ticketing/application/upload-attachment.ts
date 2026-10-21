@@ -12,6 +12,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentTooLargeError, AttachmentUploadNotAllowedError, InvalidAttachmentError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { AttachmentTypeNotAllowedError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
+import { expireTaskOf } from './attachment-expiry.js';
 import { purgeTaskOf } from './pending-attachments-purge.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
@@ -98,6 +99,7 @@ export class UploadAttachment {
       throw error;
     }
     await scheduler.schedule(purgeTaskOf(ctx.now));
+    await scheduler.schedule(expireTaskOf(ctx.now)); // ADR-0072 §7: the daily expiry of the organization, once it has files (it only reports until a save)
     const row = attachment.toSnapshot();
     if (row.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
     return Ok({ attachmentId: id, filename: row.filename, contentType: attachment.contentType, size: row.size, scanStatus });

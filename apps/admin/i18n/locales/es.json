@@ -394,6 +394,7 @@
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
         "RETRIES_EXHAUSTED": "se agotaron los reintentos",
         "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo",
+        "ATTACHMENTS_EXPIRED": "un archivo adjunto expiró según la política de retención",
         "MAILBOX_READ_ONLY": "la casilla pasó a solo lectura antes de enviarla",
         "BOUNCED": "rebotó"
       },
@@ -638,6 +639,14 @@
       "REPLY_BOUNCED": {
         "summary": "Rebotó una respuesta al cliente",
         "detail": "Motivo: {reason}. El historial no guarda la dirección."
+      },
+      "ATTACHMENTS_EXPIRED": {
+        "summary": "Expiraron {count} adjuntos según la política de retención",
+        "detail": "Se borraron el contenido y el nombre de {count} archivos. El historial no guarda sus nombres."
+      },
+      "ATTACHMENTS_EXPIRED_ONE": {
+        "summary": "Expiró {count} adjunto según la política de retención",
+        "detail": "Se borraron el contenido y el nombre del archivo. El historial no guarda su nombre."
       }
     }
   },

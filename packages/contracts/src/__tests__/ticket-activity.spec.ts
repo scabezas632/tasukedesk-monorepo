@@ -51,6 +51,7 @@ const valid: Record<string, Record<string, unknown>> = {
   SLA_AT_RISK: { clock: 'FIRST_RESPONSE', targetMinutes: 480 },
   SLA_BREACHED: { clock: 'RESOLUTION', targetMinutes: null },
   REPLY_BOUNCED: { messageId: MESSAGE, reason: 'MAILBOX_FULL' },
+  ATTACHMENTS_EXPIRED: { count: 3 },
 };
 
 const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
