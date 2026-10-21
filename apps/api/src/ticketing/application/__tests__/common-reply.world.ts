@@ -161,9 +161,9 @@ export class CommonReplyWorld {
     return new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork, contexts });
   }
 
-  cancel(cancelReply: CancelCommonReplyDeps['cancelReply'] = this.cancelReplyDelivery()): CancelCommonReply {
+  cancel(overrides: Partial<CancelCommonReplyDeps> = {}): CancelCommonReply {
     const { replies, messages, scheduler, unitOfWork, clock, logger } = this;
-    return new CancelCommonReply({ replies, messages, cancelReply, scheduler, unitOfWork, clock, logger });
+    return new CancelCommonReply({ replies, messages, scheduler, unitOfWork, clock, logger, ...overrides });
   }
 
   holds(overrides: Partial<CommonReplyHoldsDeps> = {}): CommonReplyHolds {

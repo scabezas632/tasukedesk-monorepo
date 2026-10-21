@@ -138,8 +138,11 @@ describe('common replies through the app (ADR-0076)', () => {
     expect(new Set(copies.map((copy) => fromBinary(copy['ticketId'] as never)))).toEqual(new Set(tickets));
     expect(states(await read(id))).toEqual(tickets.map(() => ['PREPARED', 'SENT']));
 
-    const late = await undo(id); // after sendAt: nothing comes back, and the panel is told which left
-    expect(states(late)).toEqual(tickets.map(() => ['SENT', 'SENT']));
+    const late = await undo(id); // after sendAt: nothing comes back, and the panel is told which left once the settling ran
+    expect(late.status).toBe('CANCELLED');
+    expect(states(late)).toEqual(tickets.map(() => ['PREPARED', 'SENT']));
+    await runner.runDue();
+    expect(states(await read(id))).toEqual(tickets.map(() => ['SENT', 'SENT']));
     const events = await w.connection.collection('outbox').find({ type: 'ticketing.common-reply-requested' }).toArray();
     expect(events.map((event): unknown => event['payload'])).toEqual([{ commonReplyId: id, productId: w.productA, ticketCount: 3 }]);
     expect(JSON.stringify(events)).not.toContain('outage');
@@ -150,11 +153,26 @@ describe('common replies through the app (ADR-0076)', () => {
     await runner.runDue();
     const view = await undo(id);
     expect(view.status).toBe('CANCELLED');
-    expect(states(view)).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
-    expect(states(await undo(id))).toEqual(states(view)); // idempotent
+    expect(states(view)).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED'])); // one write: the replies settle in a task of their own
+    await runner.runDue();
+    expect(states(await read(id))).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
+    expect(states(await undo(id))).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED'])); // idempotent
     w.clock.advance({ seconds: 3600 }); // past the window and the hold
     await runner.runDue();
     expect(await ours()).toEqual([]);
+  });
+
+  it('sends nothing when the deliveries come due after the undo and before the settling ran', async () => {
+    const id = await send();
+    await runner.runDue();
+    await undo(id);
+    await w.connection.collection('scheduled_tasks').deleteMany({ type: 'ticketing.settle-common-reply' }); // the settling has not run (nor will)
+    w.clock.advance({ seconds: 11 });
+    await runner.runDue();
+    expect(await ours()).toEqual([]);
+    const replies = await w.connection.collection('messages').find({ 'reply.status': { $exists: true } }).toArray();
+    expect(replies.map((reply) => (reply['reply'] as { status: string }).status)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED']); // withdrawn at their delivery
+    expect(states(await read(id))).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED'])); // and the delivery scheduled the settling again
   });
 
   it('cancels a held reply whose hold expires without a release, never sending it alone, and marks the common reply FAILED (decision of 2026-10-21)', async () => {
@@ -227,17 +245,11 @@ describe('common replies through the app (ADR-0076)', () => {
     await running;
     await fanOut.execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false }); // the scheduler's next run, if any, writes nothing
     const replies = await w.connection.collection('messages').find({ 'reply.status': { $exists: true } }).toArray();
-    expect(replies.map((reply) => [fromBinary(reply['ticketId'] as never), (reply['reply'] as { status: string }).status])).toEqual([[tickets[0], 'CANCELLED']]);
-    const view = await read(id);
-    expect(view.status).toBe('CANCELLED');
-    expect(states(view)).toEqual([
-      ['CANCELLED', 'CANCELLED'],
-      ['CANCELLED', null],
-      ['CANCELLED', null],
-    ]);
+    expect(replies.map((reply) => fromBinary(reply['ticketId'] as never))).toEqual([tickets[0]]);
     w.clock.advance({ seconds: 3600 }); // past the hold too
     await runner.runDue();
     expect(await ours()).toEqual([]);
+    expect(await recorded(id)).toEqual({ status: 'CANCELLED', tickets: ['CANCELLED', 'CANCELLED', 'CANCELLED'], replies: ['CANCELLED'] });
   });
 
   it('answers every refusal with a problem: 404 to who does not see, 403 to who sees and is not the help desk, 409 for a ticket outside the group', async () => {

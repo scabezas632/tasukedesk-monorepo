@@ -8,12 +8,10 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { CommonReply } from '../domain/common-reply.js';
 import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
-import { DeliveryStatus } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
-import { CommonReplyCancelNotAllowedError, ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
+import { CommonReplyCancelNotAllowedError } from '../domain/ticketing.errors.js';
 import type { CommonReplyNotFoundError } from '../domain/ticketing.errors.js';
-import type { CancelReplyDelivery } from './cancel-reply-delivery.js';
-import { commonReplyTaskKeyOf } from './common-reply-task.js';
+import { commonReplyTaskKeyOf, settleTaskOf } from './common-reply-task.js';
 import { loadCommonReplyOf, viewOf } from './get-common-reply.js';
 import type { CommonReplyView } from './get-common-reply.js';
 
@@ -26,7 +24,6 @@ export interface CancelCommonReplyCommand {
 export interface CancelCommonReplyDeps {
   readonly replies: CommonReplyRepository;
   readonly messages: MessageRepository;
-  readonly cancelReply: Pick<CancelReplyDelivery, 'execute'>;
   readonly scheduler: Scheduler;
   readonly unitOfWork: UnitOfWork;
   readonly clock: Clock;
@@ -35,18 +32,19 @@ export interface CancelCommonReplyDeps {
 
 export type CancelCommonReplyError = CommonReplyNotFoundError | CommonReplyCancelNotAllowedError | ConcurrencyError;
 
-/** How many times a write of the record is decided again on a fresh read after it lost the race on the version (the fan-out writes it too). */
+/** How many times the write of the record is decided again on a fresh read after it lost the race on the version (the fan-out writes it too). */
 const ATTEMPTS = 3;
 
 /**
- * The one «Deshacer» of a common reply (ADR-0076 §5), its author's only (403 to anybody else of the help desk; 404 to whoever is not of it).
+ * The one «Deshacer» of a common reply (ADR-0076 §5), its author's only (403 to anybody else of the help desk; 404 to whoever is not of it). ONE write, so the
+ * request never waits for the replies:
  *
- * 1. The record is marked CANCELLED, conditional on its version, and the fan-out task is cancelled: from then on no run writes another reply, and a run that was
- *    writing one when the undo committed loses the race on the record and rolls that reply back.
- * 2. Every reply written (held while preparing, or released) is undone through `CancelReplyDelivery`, as its author would on its ticket: each one races its own
- *    delivery on the message, so one that already left is told apart and recorded SENT (an e-mail cannot be taken back, ADR-0008). Effects follow
- *    `ReplyDelivered` only (golden rule 4), so a cancelled reply left nothing to revert.
- * 3. What each undo found is recorded. Idempotent: undoing again settles what a failed earlier undo left, and changes nothing else.
+ * - The record is marked CANCELLED, conditional on its version, the fan-out task is cancelled and the settling task scheduled, in one unit of work. That alone
+ *   guarantees no prepared reply is delivered: every delivery of a held reply checks its record first and withdraws itself once it is withdrawn
+ *   (`CommonReplyHolds`), and a run of the fan-out writing a reply when the undo committed loses the race on the record and rolls that reply back.
+ * - The settling (`SettleCommonReply`, a scheduled task) then withdraws each prepared reply and records what it found; the readback shows the outcomes as they
+ *   settle (a prepared one stays PREPARED, with its live delivery state, until then).
+ * - Idempotent: undoing again changes nothing but schedules the settling again if it is not pending, to settle what was left; a FAILED one has nothing to undo.
  */
 export class CancelCommonReply {
   constructor(private readonly deps: CancelCommonReplyDeps) {}
@@ -60,39 +58,16 @@ export class CancelCommonReply {
     const agentId = command.actor.agentId;
 
     const cancelled = await this.write(id, async (reply) => {
-      const marked = reply.cancel(agentId, clock.now());
+      const now = clock.now();
+      const marked = reply.cancel(agentId, now);
       if (marked.isErr()) return marked;
-      await scheduler.cancelByKey(commonReplyTaskKeyOf(id));
+      await scheduler.cancelByKey(commonReplyTaskKeyOf(id)); // safe again on a retry: false once nothing is pending under it
+      if (reply.isWithdrawn) await scheduler.schedule(settleTaskOf(id, now)); // the same: one settling pending at a time
       return Ok(marked.unwrap());
     });
     if (cancelled.isErr()) return cancelled;
-
-    const outcomes = new Map<string, 'CANCELLED' | 'SENT'>();
-    for (const { ticketId, messageId } of cancelled.unwrap().preparedReplies()) {
-      const outcome = await this.undo(command, ticketId, messageId, id);
-      if (outcome !== undefined) outcomes.set(ticketId, outcome);
-    }
-    const settled = await this.write(id, (reply) => {
-      let changed = false;
-      for (const [ticketId, outcome] of outcomes) changed = reply.settle(ticketId, outcome) || changed;
-      return Promise.resolve(Ok(changed));
-    });
-    if (settled.isErr()) return settled;
-    this.deps.logger.info('common_reply_cancelled', { commonReplyId: id, cancelled: [...outcomes.values()].filter((o) => o === 'CANCELLED').length, sent: [...outcomes.values()].filter((o) => o === 'SENT').length });
-    return Ok(await viewOf(this.deps.messages, settled.unwrap()));
-  }
-
-  /** Undoes one reply as its author: CANCELLED, SENT when it had already left the queue, `undefined` when it could not be decided (left for an undo again). */
-  private async undo(command: CancelCommonReplyCommand, ticketId: string, messageId: string, commonReplyId: string): Promise<'CANCELLED' | 'SENT' | undefined> {
-    const result = await this.deps.cancelReply.execute({ actor: command.actor, ticketId, messageId, correlationId: command.correlationId ?? commonReplyId });
-    if (result.isOk()) return 'CANCELLED';
-    const error = result.unwrapErr();
-    if (!(error instanceof ReplyDeliveryStateError)) {
-      this.deps.logger.warn('common_reply_undo_undecided', { commonReplyId, messageId, code: error.code });
-      return undefined;
-    }
-    const found = await this.deps.messages.findById(messageId);
-    return found.isSome() && found.unwrap().deliveryStatus === DeliveryStatus.CANCELLED ? 'CANCELLED' : 'SENT'; // undone on its ticket already, or it left
+    this.deps.logger.info('common_reply_cancelled', { commonReplyId: id, prepared: cancelled.unwrap().preparedReplies().length });
+    return Ok(await viewOf(this.deps.messages, cancelled.unwrap()));
   }
 
   /** Applies `change` to a fresh read and saves it, in a unit of work, again on a fresh read when the save lost the race on the version. */

@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
-import { Err } from '../../../shared/kernel/result.js';
-import { CommonReplyCancelNotAllowedError, CommonReplyNotFoundError, ReplyCancelNotAllowedError } from '../../domain/ticketing.errors.js';
-import { SEND_COMMON_REPLY_TASK } from '../common-reply-task.js';
-import type { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { CommonReplyCancelNotAllowedError, CommonReplyNotFoundError } from '../../domain/ticketing.errors.js';
+import { SEND_COMMON_REPLY_TASK, SETTLE_COMMON_REPLY_TASK, settleTaskKeyOf } from '../common-reply-task.js';
 import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
 import type { ReplyToCustomer } from '../reply-to-customer.js';
 import { ada, ADA, CommonReplyWorld, grace, SECRET_BODY, specialist, stranger, T0 } from './common-reply.world.js';
 
-/** ADR-0076 §5: one undo for the whole common reply, its author's only; a reply that already left is reported, never taken back. */
+/** ADR-0076 §5: one undo for the whole common reply, its author's only, one write; the replies are withdrawn at their delivery or by the settling. */
 describe('CancelCommonReply and GetCommonReply', () => {
   let world: CommonReplyWorld;
   let tickets: string[];
@@ -46,72 +45,85 @@ describe('CancelCommonReply and GetCommonReply', () => {
     expect(world.messages.outbox).toEqual([]);
   });
 
-  it('once released and before sendAt: one undo cancels every reply and its delivery, and nothing leaves', async () => {
-    await run();
-    expect(deliveries()).toHaveLength(3);
-    const view = expectOk(await undo());
-    expect(statuses(view)).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
-    expect(deliveries()).toEqual([]);
-    expect(world.messages.outbox.filter((event) => event.type === 'ticketing.reply-cancelled')).toHaveLength(3);
-    expect(world.messages.outbox.filter((event) => event.type === 'ticketing.reply-cancelled').every((event) => event.correlationId === commonReplyId)).toBe(true);
+  describe('one write, whatever the number of replies (the request never waits for them)', () => {
+    it('marks the record CANCELLED and schedules the settling, touching no reply: they show PREPARED until they settle', async () => {
+      await run();
+      const saves = { messages: 0 };
+      const save = world.messages.save.bind(world.messages);
+      world.messages.save = (message) => ((saves.messages += 1), save(message));
+      const view = expectOk(await undo());
+      expect(view.status).toBe('CANCELLED');
+      expect(statuses(view)).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED']));
+      expect(saves.messages).toBe(0);
+      expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toEqual([
+        expect.objectContaining({ payload: { commonReplyId }, dedupeKey: settleTaskKeyOf(commonReplyId), runAt: world.clock.now() }),
+      ]);
+    });
+
+    it('once released and before sendAt: no reply leaves, even when its delivery comes before the settling', async () => {
+      await run();
+      expectOk(await undo());
+      world.clock.advance({ seconds: 10 }); // sendAt
+      expect(await world.deliverDue()).toEqual(['COMPLETED', 'COMPLETED', 'COMPLETED']);
+      expect(world.channel.handed).toEqual([]);
+      expect(world.messages.outbox.filter((event) => event.type === 'ticketing.reply-delivered')).toEqual([]);
+      for (const ticketId of tickets) expect((await replyOf(ticketId))?.deliveryStatus).toBe('CANCELLED');
+    });
+
+    it('settles the outcomes in the settling task, and the readback shows them', async () => {
+      await run();
+      expectOk(await undo());
+      await world.settle().execute({ tenantId: TEST_TENANT_ID, commonReplyId });
+      expect(statuses(expectOk(await world.get().execute({ actor: ada, commonReplyId })))).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
+      expect(deliveries()).toEqual([]);
+    });
   });
 
-  it('while preparing: cancels the held replies and the pending tickets, and a run afterwards writes nothing more', async () => {
-    const inner = world.replyToCustomer();
-    let calls = 0;
-    await expect(run({ execute: (command) => ((calls += 1), calls === 2 ? Promise.reject(new Error('mongo went away')) : inner.execute(command)) })).rejects.toThrow();
-    expect(deliveries().map((task) => task.runAt)).toEqual([new Date(T0.getTime() + 3_600_000)]); // held
-    const view = expectOk(await undo());
-    expect(statuses(view)).toEqual([
-      ['CANCELLED', 'CANCELLED'],
-      ['CANCELLED', null],
-      ['CANCELLED', null],
-    ]);
-    await run();
-    expect(world.messages.outbox.filter((event) => event.type === 'ticketing.reply-scheduled')).toHaveLength(1);
-    expect(deliveries()).toEqual([]);
-  });
-
-  it('reports SENT a reply that had already left (an e-mail is not taken back) and cancels the others', async () => {
-    await run();
-    const left = (await replyOf(tickets[1] as string))!;
-    expectOk(left.startSending());
-    expectOk(left.markDelivered(world.contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'reply-delivery' } })));
-    expectOk(await world.messages.save(left));
-    const view = expectOk(await undo());
-    expect(statuses(view)).toEqual([
-      ['CANCELLED', 'CANCELLED'],
-      ['SENT', 'SENT'],
-      ['CANCELLED', 'CANCELLED'],
-    ]);
-  });
-
-  it('records CANCELLED a reply its author had already undone on its ticket', async () => {
-    await run();
-    const first = (await replyOf(tickets[0] as string))!;
-    expectOk(await world.cancelReplyDelivery().execute({ actor: ada, ticketId: tickets[0] as string, messageId: first.id }));
-    expect(statuses(expectOk(await undo()))[0]).toEqual(['CANCELLED', 'CANCELLED']);
-  });
-
-  it('is idempotent, and an undo again settles what an earlier one could not decide', async () => {
-    await run();
-    const real = world.cancelReplyDelivery();
-    let refuseFirst = true;
-    const flaky: Pick<CancelReplyDelivery, 'execute'> = {
-      execute: (command) => (refuseFirst ? ((refuseFirst = false), Promise.resolve(Err(new ReplyCancelNotAllowedError()))) : real.execute(command)),
+  describe('the write of the undo races the fan-out on the record version', () => {
+    /** The repository whose save loses the race `times` times: each time another writer saved the record first. */
+    const racing = (times: number) => {
+      let lost = 0;
+      const saves = { count: 0 };
+      const replies = Object.create(world.replies) as typeof world.replies;
+      replies.save = async (reply) => {
+        saves.count += 1;
+        if (lost < times) {
+          lost += 1;
+          expectOk(await world.replies.save((await world.replies.findById(commonReplyId)).unwrap())); // the fan-out wrote it meanwhile
+        }
+        return world.replies.save(reply);
+      };
+      return { replies, saves };
     };
-    const first = expectOk(await world.cancel(flaky).execute({ actor: ada, commonReplyId }));
-    expect(statuses(first)).toEqual([
-      ['PREPARED', 'SCHEDULED'],
-      ['CANCELLED', 'CANCELLED'],
-      ['CANCELLED', 'CANCELLED'],
-    ]);
-    expect(world.logger.warnings.map((line) => line.fields)).toEqual([{ commonReplyId, messageId: first.tickets[0]?.messageId, code: 'REPLY_CANCEL_NOT_ALLOWED' }]);
-    const again = expectOk(await undo());
-    expect(statuses(again)).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
-    const events = world.messages.outbox.length;
-    expect(statuses(expectOk(await undo()))).toEqual(statuses(again));
-    expect(world.messages.outbox).toHaveLength(events);
+
+    it('decides again on a fresh read and succeeds, cancelling the fan-out task and scheduling one settling whatever the retries', async () => {
+      const { replies, saves } = racing(1);
+      const view = expectOk(await world.cancel({ replies }).execute({ actor: ada, commonReplyId }));
+      expect(view.status).toBe('CANCELLED');
+      expect(saves.count).toBe(2);
+      expect(world.replies.snapshotOf(commonReplyId)?.status).toBe('CANCELLED');
+      expect(world.scheduler.tasks.filter((task) => task.type === SEND_COMMON_REPLY_TASK).map((task) => task.status)).toEqual(['CANCELLED']);
+      expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toHaveLength(1);
+    });
+
+    it('answers ConcurrencyError once every attempt lost, and leaves the record as the fan-out wrote it', async () => {
+      const { replies, saves } = racing(3);
+      expectErr(await world.cancel({ replies }).execute({ actor: ada, commonReplyId }), ConcurrencyError);
+      expect(saves.count).toBe(3);
+      expect(world.replies.snapshotOf(commonReplyId)?.status).toBe('PREPARING');
+    });
+  });
+
+  it('is idempotent: an undo again writes nothing, and schedules the settling again only once the first one finished', async () => {
+    await run();
+    expectOk(await undo());
+    const version = world.replies.snapshotOf(commonReplyId)?.version;
+    expectOk(await undo());
+    expect(world.replies.snapshotOf(commonReplyId)?.version).toBe(version);
+    expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toHaveLength(1);
+    world.scheduler.complete(settleTaskKeyOf(commonReplyId));
+    expectOk(await undo());
+    expect(world.scheduler.pending().filter((task) => task.type === SETTLE_COMMON_REPLY_TASK)).toHaveLength(1);
   });
 
   describe('GetCommonReply', () => {
