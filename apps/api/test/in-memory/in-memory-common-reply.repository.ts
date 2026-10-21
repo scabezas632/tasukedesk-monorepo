@@ -5,6 +5,7 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
 
 /** Same contract as the Mongo repository: a write conditional on the version. */
@@ -13,7 +14,8 @@ export class InMemoryCommonReplyRepository implements CommonReplyRepository {
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<CommonReply>> {
-    const row = this.rows.get(id);
+    const canonical = canonicalUuid(id); // as the Mongo one: any letter case finds the row, and a value that is not an id finds nothing
+    const row = canonical === undefined ? undefined : this.rows.get(canonical);
     return Promise.resolve(row === undefined ? None : Some(CommonReply.fromSnapshot(row)));
   }
 

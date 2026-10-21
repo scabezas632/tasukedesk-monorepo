@@ -99,6 +99,12 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     expectErr(await world.repository.save(CommonReply.fromSnapshot(reply.toSnapshot())), ConcurrencyError);
   });
 
+  it('finds a record by its id in any letter case', async () => {
+    const reply = CommonReply.fromSnapshot({ ...requested().toSnapshot(), id: '00000000-0000-7000-8000-0000000000fe' }); // an id with letters
+    expectOk(await world.repository.save(reply));
+    expect((await world.repository.findById('00000000-0000-7000-8000-0000000000FE')).unwrap().id).toBe(reply.id);
+  });
+
   it('answers None for an unknown id and for a value that is not an id', async () => {
     expect((await world.repository.findById(M1)).isNone()).toBe(true);
     expect((await world.repository.findById('not-an-id')).isNone()).toBe(true);
