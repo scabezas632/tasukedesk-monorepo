@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { agent } from './support/ports';
 import { message } from './support/messages';
-import { seedWorkspace } from './support/seed';
+import { seedWorkspace, signIn } from './support/seed';
 
 test.describe('signing in through the identity provider', () => {
   test('an agent logs in, sees their name and logs out @smoke @critical', async ({ page }) => {
@@ -71,6 +71,25 @@ test.describe('signing in through the identity provider', () => {
     await page.getByLabel('Email').fill(agent.email);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/inbox');
+  });
+
+  test('an agent already signed in who opens the login page with a destination goes to it, with its fragment (T19) @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const { id } = await world.openTicket({ body: 'Ticket of a link opened while signed in' });
+    const destination = `/inbox/${id}?product=${world.productId}`;
+    await signIn(page, world.agent);
+
+    await page.goto(`/login?returnTo=${encodeURIComponent(destination)}#escalations`);
+    await expect(page).toHaveURL((url) => url.pathname === `/inbox/${id}` && url.searchParams.get('product') === world.productId && url.hash === '#escalations');
+    await expect(page.getByTestId('agent-name')).toHaveText(world.agent.displayName);
+  });
+
+  test('an agent already signed in is never sent off the panel by the login page: an unsafe destination lands on the inbox (T19)', async ({ page }) => {
+    await signIn(page, agent);
+    for (const returnTo of ['//evil.example', '/\\evil.example', 'https://evil.example', '%2F%2Fevil.example', 'javascript:alert(1)', '/api/me', '/login']) {
+      await page.goto(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      await expect(page, returnTo).toHaveURL('/inbox');
+    }
   });
 
   test('a provider that cannot identify the agent leaves them on the login page with the reason', async ({ page }) => {

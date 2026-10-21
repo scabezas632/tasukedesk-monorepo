@@ -51,6 +51,46 @@ const freshModule = async () => {
   return import('../login-redirect');
 };
 
+describe('going to the login page with the page to come back to (T19)', () => {
+  it('names the page the session ended on, with its query and fragment, alongside the reason', async () => {
+    const { redirectToLogin } = await freshModule();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => Promise.resolve());
+    await redirectToLogin(navigate, undefined, '/inbox/t-1?product=p-1#escalations');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(`/login?${new URLSearchParams({ returnTo: '/inbox/t-1?product=p-1#escalations' }).toString()}`);
+    await redirectToLogin(navigate, 'TENANT_SUSPENDED', '/inbox/t-1');
+    expect(navigate).toHaveBeenLastCalledWith('/login?error=TENANT_SUSPENDED&returnTo=%2Finbox%2Ft-1');
+  });
+
+  it.each(['/login', '/login?error=TENANT_SUSPENDED', '/', '//evil.com', '/api/me', undefined])('names no page when it is the login page, the root or not a safe one (%s)', async (page) => {
+    const { redirectToLogin } = await freshModule();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => Promise.resolve());
+    await redirectToLogin(navigate, undefined, page);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+  });
+
+  it('joins the navigation on its way whatever page each ask names: a logout and the 401 of its own request go once', async () => {
+    const { redirectToLogin } = await freshModule();
+    const wait = pending();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => wait.promise);
+    const interceptor = redirectToLogin(navigate, undefined, '/inbox/t-1');
+    const logout = redirectToLogin(navigate);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login?returnTo=%2Finbox%2Ft-1');
+    wait.finish();
+    await Promise.all([interceptor, logout]);
+  });
+
+  it('still replaces a plain navigation on its way when a later answer gives the reason, keeping the page', async () => {
+    const { redirectToLogin } = await freshModule();
+    const wait = pending();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => wait.promise);
+    const plain = redirectToLogin(navigate, undefined, '/inbox/t-1');
+    const suspended = redirectToLogin(navigate, 'TENANT_SUSPENDED', '/inbox/t-1');
+    expect(navigate.mock.calls).toEqual([['/login?returnTo=%2Finbox%2Ft-1'], ['/login?error=TENANT_SUSPENDED&returnTo=%2Finbox%2Ft-1']]);
+    wait.finish();
+    await Promise.all([plain, suspended]);
+  });
+});
+
 describe('going to the login page with the reason the session ended (F85)', () => {
   it('replaces a plain navigation on its way when a later answer gives the suspension reason', async () => {
     const { redirectToLogin } = await freshModule();

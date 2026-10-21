@@ -23,6 +23,27 @@ const suspended = { response: { status: 401, _data: { statusCode: 401, data: { c
 const plainEnd = { response: { status: 401, _data: { statusCode: 401, data: { code: 'SESSION_ENDED' } } } };
 
 describe('installApiSession (F49)', () => {
+  it('sends the agent to the login page naming the page the session ended on, so the sign-in comes back to it (T19)', async () => {
+    const installApiSession = await freshInstall();
+    const target = { $fetch: fakeFetch() };
+    const navigate = vi.fn();
+    installApiSession(target, navigate, () => undefined, () => '/inbox/t-1?product=p-1#escalations');
+    target.$fetch.chain[0]?.onResponseError?.(plainEnd);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    const url = new URL(String(navigate.mock.calls[0]?.[0]), 'http://panel.test');
+    expect(url.pathname).toBe('/login');
+    expect(url.searchParams.get('returnTo')).toBe('/inbox/t-1?product=p-1#escalations');
+  });
+
+  it('keeps the reason next to the page (T19, F84)', async () => {
+    const installApiSession = await freshInstall();
+    const target = { $fetch: fakeFetch() };
+    const navigate = vi.fn();
+    installApiSession(target, navigate, () => undefined, () => '/inbox');
+    target.$fetch.chain[0]?.onResponseError?.(suspended);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/login?error=TENANT_SUSPENDED&returnTo=%2Finbox'));
+  });
+
   it('wraps the global $fetch with the CSRF header and the end of the session on a 401', async () => {
     const installApiSession = await freshInstall();
     const target = { $fetch: fakeFetch() };
