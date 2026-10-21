@@ -70,7 +70,7 @@ run_install
 [ "$status" -eq 0 ] || { cat "$work/out.txt"; echo "the first install failed: exit status $status"; exit 1; }
 s3="$base --attachments s3 --s3-bucket acme-tasuke --s3-region sa-east-1"
 
-begin_case "GridFS kept as the previous store of GridFS is refused"
+begin_case "GridFS kept as the previous store of the default store (no --attachments) is refused"
 set_previous 'ATTACHMENT_STORE_PREVIOUS=gridfs'
 install_args=$base
 expect_refused
@@ -108,8 +108,10 @@ end_case
 begin_case "S3 kept as the previous store of GridFS is accepted"
 set_previous 'ATTACHMENT_STORE_PREVIOUS=s3' 'ATTACHMENT_PREVIOUS_S3_BUCKET=acme-tasuke' \
   'ATTACHMENT_PREVIOUS_S3_REGION=sa-east-1'
-install_args=$base
+install_args="$base --attachments gridfs"
 expect_accepted s3
+# GridFS is the API's default store: no active ATTACHMENT_STORE or ATTACHMENT_S3_* line is written for it.
+grep -q '^ATTACHMENT_STORE=\|^ATTACHMENT_S3_' "$dir/api.env" && fail "the current store is not GridFS"
 end_case
 
 if [ "$failures" -gt 0 ]; then

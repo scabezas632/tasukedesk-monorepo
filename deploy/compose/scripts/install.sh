@@ -392,6 +392,7 @@ if [ -z "$non_interactive" ]; then
     esac
   done
 fi
+# Unset or empty means gridfs; from here on $attachments is always gridfs or s3 (anything else is refused).
 case ${attachments:-gridfs} in
   gridfs) attachments=gridfs ;;
   s3)
