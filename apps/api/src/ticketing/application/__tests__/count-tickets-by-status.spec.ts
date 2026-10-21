@@ -127,6 +127,20 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
     }
   });
 
+  // ADR-0074 §1: the Home's one exact total, «N tickets of your help desk pending communication without an assignee».
+  it('counts the queue nobody has taken in the holder of a sync role, as the list with the same filters shows it', async () => {
+    statuses.setEscalationSync(PRODUCT, ARCHIVED, OPEN);
+    await seed(inOpen);
+    await seed(inOpen);
+    await seed({ ...inOpen, assigneeId: ADA });
+    await seed();
+    const query = { assignees: ['unassigned'], syncRole: 'PENDING_COMMUNICATION' } as const;
+    const counted = expectOk(await run(ada, query)).counts;
+    expect(counted.reduce((total, row) => total + row.count, 0)).toBe(2);
+    expect(counted.find((row) => row.statusId === OPEN)?.count).toBe(2);
+    expect(expectOk(await list.execute({ actor: ada, productId: PRODUCT, ...query, limit: 100 })).items).toHaveLength(2);
+  });
+
   it('takes the filters of the list: the personal inbox, the queue nobody has taken, a category', async () => {
     await seed({ ...inOpen, assigneeId: ADA });
     await seed({ ...inOpen, assigneeId: null });

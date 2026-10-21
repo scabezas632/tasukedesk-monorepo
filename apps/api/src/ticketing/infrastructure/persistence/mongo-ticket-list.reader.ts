@@ -22,6 +22,7 @@ export const TICKET_LIST_SORTS = {
   oldest: { createdAt: 1, _id: 1 },
   priority: { priorityRank: 1, createdAt: -1, _id: -1 },
   triage: { priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
+  due: { slaDueKey: 1, _id: 1 },
 } as const;
 
 /** What the store reads of a ticket for a list: everything but the address of the requester (golden rule 7: the list does not need it, so it is not even read). */
@@ -77,6 +78,12 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     if (statusId === undefined) return undefined;
     clauses.push(criteria.discarded === true ? { 'discard.previous.statusId': toBinary(statusId) } : { statusId: toBinary(statusId) });
   }
+  if (criteria.statusIds !== undefined) {
+    // ADR-0074 §1: the holders of a sync role, one per product. A value that is not an id makes the whole filter match nothing; none matches nothing.
+    const statusIds = binariesOf(criteria.statusIds);
+    if (statusIds === null) return undefined;
+    clauses.push({ [criteria.discarded === true ? 'discard.previous.statusId' : 'statusId']: anyOf(statusIds) });
+  }
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
   // The rank is what the priority indexes hold: asking for it keeps them usable; the priority itself states what the rank means.
   if (criteria.priorities !== undefined) clauses.push({ priorityRank: anyOf(criteria.priorities.map((priority) => PRIORITY_RANK[priority])), priority: anyOf(criteria.priorities) });
@@ -99,6 +106,8 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   }
   // ADR-0058 §4, «Vencidos»: breached by now. The partial indexes on `slaBreachAt` hold only dates, and `$lte` a date never matches `null`.
   if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
+  // ADR-0074 §1, «SLA at risk» (`isSlaAtRiskAsOf`): breached by now, or a running clock whose at-risk notice was handled in its stretch, while the SLA is on.
+  if (criteria.slaAtRiskAsOf !== undefined) clauses.push({ $or: [{ slaBreachAt: { $type: 'date', $lte: criteria.slaAtRiskAsOf } }, atRiskClock('firstResponse', 'FIRST_RESPONSE'), atRiskClock('resolution', 'RESOLUTION')] });
   if (criteria.assignees !== undefined) {
     // Agents and nobody, mixed: `null` is one more value of the `$in`, which matches a ticket without an assignee as `assigneeId: null` does.
     const agents = binariesOf(criteria.assignees.flatMap((assignee) => (assignee === 'UNASSIGNED' ? [] : [assignee.agentId])));
@@ -112,6 +121,14 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   }
   return { $and: clauses };
 }
+
+/** A clock of the ticket that runs, unmet, with its at-risk notice handled (`SlaNoticeKey`), on a ticket whose SLA is not suspended (a ticket of before it has no flag). */
+const atRiskClock = (field: 'firstResponse' | 'resolution', name: 'FIRST_RESPONSE' | 'RESOLUTION'): Clause => ({
+  [`sla.${field}.state`]: 'RUNNING',
+  [`sla.${field}.metAt`]: null,
+  'sla.noticesSent': `${name}.AT_RISK`,
+  'sla.suspended': { $ne: true },
+});
 
 /** One value is an equality and several an `$in`; none is an `$in` of nothing, which matches nothing. */
 const anyOf = <T>(values: readonly T[]): T | { $in: readonly T[] } => (values.length === 1 ? (values[0] as T) : { $in: values });
@@ -142,6 +159,12 @@ function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['af
   const older: Clause = { $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] };
   if (sort === 'newest') return older;
   if (sort === 'oldest') return { $or: [{ createdAt: { $gt: createdAt } }, { createdAt, _id: { $gt: toBinary(id) } }] };
+  if (sort === 'due') {
+    // ADR-0074 §1: `(slaDueKey, _id)` ascending: a later due key, or the same one and a greater id.
+    const due = after.slaDueKey;
+    if (due === undefined) return undefined; // the due key is the order: without it there is no place to start
+    return { $or: [{ slaDueKey: { $gt: due } }, { slaDueKey: due, _id: { $gt: toBinary(id) } }] };
+  }
   const rank = after.priorityRank;
   if (rank === undefined) return undefined; // a cursor of this sort always has one: without it there is no place to start
   if (sort === 'triage') {

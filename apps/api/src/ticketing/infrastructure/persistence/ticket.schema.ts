@@ -247,6 +247,8 @@ TicketSchema.index({ tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: 
 TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
 TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
+// ADR-0074 §1: the Home's «SLA at risk or breached» is the personal inbox nearest due first (`due`): the assignee, then the due key and the id, both ascending.
+TicketSchema.index({ tenantId: 1, assigneeId: 1, slaDueKey: 1, _id: 1 });
 // «Vencidos» (ADR-0058 §4): the tickets breached by now are a range on `slaBreachAt` after the scope's equality. PARTIAL: only tickets with a clock that runs or waits are in it.
 TicketSchema.index({ tenantId: 1, productId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });

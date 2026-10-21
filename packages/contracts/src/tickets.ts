@@ -457,11 +457,12 @@ export const listTicketsQuerySchema = z.strictObject({
   /**
    * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each; `triage` is the order of
    * the inbox of the panel: URGENT to LOW and, within each priority, the nearest due instant of a running SLA clock first (a breached one is due in the past, so it comes first;
-   * ADR-0058 §4), then the tickets without a running clock with the one that has WAITED LONGEST first (the oldest last activity), the id breaking a tie. A message or a change of
+   * ADR-0058 §4), then the tickets without a running clock with the one that has WAITED LONGEST first (the oldest last activity), the id breaking a tie; `due` (ADR-0074 §1) is the
+   * nearest due instant of a running SLA clock first whatever the priority, the tickets without one last, the id breaking a tie. A message or a change of
    * the clocks moves a ticket, so the position of a ticket under `triage` can change between two pages. Each
    * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). `priority` and `triage` follow values that change (a change of priority; a message moves the last activity), so a ticket that changes while somebody pages can come again in a later page or be skipped: the pages of those sorts are not a snapshot, and a client shows a ticket once by its id. `newest` and `oldest` follow the creation, which never changes.
    */
-  sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
+  sort: z.enum(['newest', 'oldest', 'priority', 'triage', 'due']).optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
   number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
   priority: oneOrMany(priority).optional(),
@@ -487,6 +488,16 @@ export const listTicketsQuerySchema = z.strictObject({
    * that breached; never a met one). `false` is no filter. Optional: a client that does not send it lists as before.
    */
   breached: z.enum(['true', 'false']).optional(),
+  /**
+   * ADR-0074 §1, «SLA en riesgo o vencido»: `true` lists only the tickets with a customer clock at risk (running with a quarter of its target or less left) or breached at the
+   * instant of the request. A clock enters it when its at-risk notice runs (ADR-0058 §5, within seconds). `false` is no filter. Optional: a client that does not send it lists as before.
+   */
+  slaAtRisk: z.enum(['true', 'false']).optional(),
+  /**
+   * ADR-0074 §1: only the tickets in the status that holds this sync role in their product, found by role and never by name (`PENDING_COMMUNICATION`: «Pendientes de comunicar»).
+   * Optional: a client that does not send it lists as before.
+   */
+  syncRole: z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().min(1).max(200).optional(),
 }); // no component of its own: the document expands the properties of a query schema into the parameters of the operation

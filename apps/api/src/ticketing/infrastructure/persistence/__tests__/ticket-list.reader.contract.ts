@@ -264,6 +264,25 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await page({ statusId: 'nuevo' })).toEqual([]);
       });
 
+      // ADR-0074 §1: the holders of a sync role, one status per product, as the use case resolves them: any of them.
+      it('narrows by any of several statuses, of a discarded ticket the one it had, and answers nothing for none or for one that is not an id', async () => {
+        const STATUS_OTHER = '00000000-0000-7000-8000-0000000000c3';
+        const [inNew, inOpen, inOther] = [
+          await seed(),
+          await seed({ state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } }),
+          await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_3, state: { type: 'PRODUCT', statusId: STATUS_OTHER, statusCategory: 'OPEN', workflowVersion: 1 } }),
+        ];
+        const gone = await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } });
+        const both = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+        expect(new Set(await page({ statusIds: [STATUS_OPEN, STATUS_OTHER], actor: both }))).toEqual(new Set([inOpen, inOther]));
+        expect(await page({ statusIds: [STATUS_OPEN, STATUS_OTHER] })).toEqual([inOpen]); // never wider than the scope
+        expect(await page({ statusIds: [STATUS_OPEN], statusId: STATUS_NEW })).toEqual([]); // both conditions hold or nothing does
+        expect(await page({ statusIds: [STATUS_OPEN], discarded: true })).toEqual([gone]);
+        expect(await page({ statusIds: [] })).toEqual([]);
+        expect(await page({ statusIds: [STATUS_NEW, 'nuevo'] })).toEqual([]);
+        expect(await page({ statusIds: [STATUS_NEW] })).toEqual([inNew]);
+      });
+
       it('never widens the scope: asking for a product or a team one cannot see answers nothing', async () => {
         await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_3 });
         const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
@@ -472,6 +491,39 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect((await page({ breachedAsOf: NOW, actor: everyone })).sort()).toEqual([t['breached'], pausedBreached].sort());
         expect(await page({ breachedAsOf: new Date(T0 + 299 * 60_000), actor: everyone })).toEqual([pausedBreached]); // the running one breaches at T0 + 300 min
         expect(await triageOf({ breachedAsOf: NOW })).toEqual([t['breached'], pausedBreached]); // the filter keeps the order of the sort
+      });
+
+      // ADR-0074 §1 (product decision 2026-10-20): «SLA at risk» is a running clock in its last quarter (its at-risk notice handled, ADR-0058 §5) or a breached ticket.
+      it('filters the tickets at risk or breached: a running clock whose at-risk notice was handled, or a breach; never a paused, met, suspended or on-time one', async () => {
+        const t = await seedClocks();
+        const atRisk = await seed({ minutes: 7, sla: { ...slaOf(met, running(800)), noticesSent: ['RESOLUTION.AT_RISK'] } });
+        const atRiskFirst = await seed({ minutes: 8, sla: { ...slaOf(running(750), running(900)), noticesSent: ['FIRST_RESPONSE.AT_RISK'] } });
+        await seed({ minutes: 9, sla: { ...slaOf(met, clockOf('PAUSED')), noticesSent: ['RESOLUTION.AT_RISK'] } }); // paused in its last quarter: not at risk now
+        await seed({ minutes: 10, sla: { ...slaOf(met, running(800)), noticesSent: ['FIRST_RESPONSE.AT_RISK'] } }); // the at-risk clock was met since
+        await seed({ minutes: 11, sla: { ...slaOf(met, running(800)), noticesSent: ['RESOLUTION.AT_RISK'], suspended: true } }); // the product's SLA is off now
+        const asked = await page({ slaAtRiskAsOf: NOW, actor: everyone });
+        expect(new Set(asked)).toEqual(new Set([t['breached'], atRisk, atRiskFirst]));
+        expect(await page({ slaAtRiskAsOf: new Date(T0 + 299 * 60_000), actor: everyone, sort: 'due' })).toEqual([atRiskFirst, atRisk]); // not breached yet at that instant
+      });
+
+      it('orders by the nearest due instant with `due` (the tickets without a running clock last) and walks it a page at a time, every ticket once', async () => {
+        const t = await seedClocks();
+        const all = (await world.reader.page({ scope: scopeOf(everyone), sort: 'due', limit: 50 })).map((r) => r.id);
+        expect(all.slice(0, 3)).toEqual([t['breached'], t['dueSoon'], t['dueLate']]);
+        expect(new Set(all.slice(3))).toEqual(new Set([t['pausedOnly'], t['noClockWaiting'], t['urgentNoClock']]));
+        for (const size of [1, 2, 4]) {
+          const seen: string[] = [];
+          let after: TicketListCriteria['after'];
+          for (;;) {
+            const rows = await world.reader.page({ scope: scopeOf(everyone), sort: 'due', limit: size, ...(after === undefined ? {} : { after }) });
+            seen.push(...rows.map((r) => r.id));
+            const last = rows.at(-1);
+            if (rows.length < size || last === undefined) break;
+            after = { createdAt: last.createdAt, id: last.id, slaDueKey: slaDueKeyOf(last.sla) };
+          }
+          expect(seen, `pages of ${String(size)}`).toEqual(all);
+        }
+        expect(await world.reader.page({ scope: scopeOf(everyone), sort: 'due', limit: 5, after: { createdAt: new Date(T0), id: t['breached'] as string } })).toEqual([]); // no due key: no place to start
       });
     });
 

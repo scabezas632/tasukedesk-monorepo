@@ -13,12 +13,15 @@ import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
 
 type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
 
-/** Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the nearest due instant and the last activity. */
+/**
+ * Where a row sits in the order of `sort`: what a cursor carries and what a walk continues after. `triage` orders by the nearest due instant and the last activity, `due`
+ * by the nearest due instant alone.
+ */
 const positionOf = (sort: TicketSort, row: TicketListRow): ListCursorWithRank => ({
   createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt,
   id: row.id,
   ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[row.priority] } : {}),
-  ...(sort === 'triage' ? { slaDueKey: slaDueKeyOf(row.sla) } : {}),
+  ...(sort === 'triage' || sort === 'due' ? { slaDueKey: slaDueKeyOf(row.sla) } : {}),
 });
 
 export const DEFAULT_PAGE_SIZE = 25;
@@ -28,7 +31,7 @@ export const MAX_PAGE_SIZE = 100;
 export interface ListTicketsQuery extends TicketListFilterQuery {
   /** An agent, authenticated with a Tasuke access token. A list is for agents. */
   readonly actor: ActorRef;
-  /** `newest` (the default), `oldest`, `priority` (URGENT first, the newest first within each) or `triage` (URGENT first, the longest wait first within each). Each has cursors of its own. */
+  /** `newest` (the default), `oldest`, `priority` (URGENT first, the newest first within each) `triage` (URGENT first, the longest wait first within each) or `due` (the nearest SLA due instant first). Each has cursors of its own. */
   readonly sort?: string;
   /** Tickets per page, from 1 to 100; 25 when it is not given. */
   readonly limit?: number;
@@ -66,7 +69,8 @@ export function pageOf(query: { readonly limit?: number; readonly cursor?: strin
  * The order is `sort` (A5): `newest` by default, `oldest`, `priority`, or `triage` (priority, then the nearest due instant of a running SLA clock, then the longest wait,
  * ADR-0058 §4); each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
  * exact `number`, the `priority` and the `topic` (alone, or with its subtopics: `topicScope=subtree`, ADR-0042) only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
- * `breached` keeps the tickets breached at the instant of the request, and every row carries its SLA read at that instant (ADR-0058 §4), unless the product's SLA is off now.
+ * `breached` keeps the tickets breached at the instant of the request and `slaAtRisk` the ones at risk or breached (ADR-0074 §1); `syncRole` the ones in the holder of
+ * that role in each product (ADR-0074 §1); `due` orders by the nearest due instant alone. Every row carries its SLA read at that instant (ADR-0058 §4), unless the product's SLA is off now.
  */
 export class ListTickets {
   constructor(

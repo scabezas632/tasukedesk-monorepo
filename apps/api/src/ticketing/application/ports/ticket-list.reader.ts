@@ -46,9 +46,14 @@ export interface TicketListCriteria {
   readonly statusCategories?: readonly StatusCategory[];
   /** ADR-0064 §5: one status, a column of the board. Of a discarded ticket it reads the status it had, like the category. */
   readonly statusId?: string;
+  /**
+   * ADR-0074 §1: any of these statuses (the holders of a sync role, one per product, as the use case resolved them). Of a discarded ticket, the status it had. Empty:
+   * none, so nothing.
+   */
+  readonly statusIds?: readonly string[];
   /** Any of these agents, or nobody (`UNASSIGNED`), mixed at will. */
   readonly assignees?: readonly AssigneeFilter[];
-  /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4). */
+  /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4); `due` is that due instant alone (ADR-0074 §1). */
   readonly sort?: TicketSort;
   readonly priorities?: readonly TicketPriority[];
   /** The tickets whose topic is one of these (ADR-0042: topics alone, or with their subtopics). Empty: none. */
@@ -67,8 +72,13 @@ export interface TicketListCriteria {
    */
   readonly breachedAsOf?: Date;
   /**
+   * ADR-0074 §1, «SLA at risk»: only the tickets at risk or breached at this instant (`isSlaAtRiskAsOf`): breached as `breachedAsOf` says, or with a running clock
+   * whose at-risk notice was handled in its current stretch.
+   */
+  readonly slaAtRiskAsOf?: Date;
+  /**
    * Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is for `priority` and `triage`; `slaDueKey` (`slaDueKeyOf`)
-   * is for `triage`, which has no place to start without it.
+   * is for `triage` and `due`, which have no place to start without it.
    */
   readonly after?: TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
   /** The most rows to answer, in the order of `sort`. */

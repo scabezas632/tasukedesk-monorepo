@@ -5,6 +5,7 @@ import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
+import { isSlaAtRiskAsOf } from '../../src/ticketing/application/sla-at-risk.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
 const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
@@ -63,6 +64,8 @@ export class InMemoryTicketListReader implements TicketListReader {
     const topics = criteria.topicIds?.map((id) => canonicalUuid(id));
     const status = criteria.statusId === undefined ? undefined : canonicalUuid(criteria.statusId);
     if (criteria.statusId !== undefined && status === undefined) return Promise.resolve([]); // not an id: nothing, like the store
+    const statuses = criteria.statusIds?.map((id) => canonicalUuid(id));
+    if (statuses?.some((id) => id === undefined) === true) return Promise.resolve([]); // one that is not an id: nothing, like the store
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
     const assignees = criteria.assignees?.map((assignee) => (assignee === 'UNASSIGNED' ? null : canonicalUuid(assignee.agentId)));
@@ -86,6 +89,11 @@ export class InMemoryTicketListReader implements TicketListReader {
         return rank > last || (rank === last && (due > lastDue || (due === lastDue && (active > at || (active === at && s.id > id)))));
       }
       if (sort === 'oldest') return time(s) > at || (time(s) === at && s.id > id);
+      if (sort === 'due') {
+        if (after.slaDueKey === undefined) return false; // no place to start without it, like the store
+        const [due, lastDue] = [slaDueKeyOf(s.sla ?? null).getTime(), after.slaDueKey.getTime()];
+        return due > lastDue || (due === lastDue && s.id > id);
+      }
       const newer = time(s) < at || (time(s) === at && s.id < id);
       if (sort === 'newest') return newer;
       const [rank, last] = [PRIORITY_RANK[s.priority], after.priorityRank ?? -1];
@@ -94,6 +102,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     const order = (a: TicketSnapshot, b: TicketSnapshot): number => {
       if (sort === 'oldest') return time(a) - time(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       if (sort === 'priority') return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || newestFirst(a, b);
+      if (sort === 'due') return slaDueKeyOf(a.sla ?? null).getTime() - slaDueKeyOf(b.sla ?? null).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       if (sort === 'triage') {
         const due = (t: TicketSnapshot): number => slaDueKeyOf(t.sla ?? null).getTime();
         return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || due(a) - due(b) || a.lastMessageAt.getTime() - b.lastMessageAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -107,6 +116,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => teams === undefined || (s.ownerTeamId !== null && teams.includes(s.ownerTeamId)))
       .filter((s) => criteria.statusCategories === undefined || criteria.statusCategories.some((category) => placeOf(s)?.statusCategory === category))
       .filter((s) => status === undefined || placeOf(s)?.statusId === status)
+      .filter((s) => statuses === undefined || statuses.includes(placeOf(s)?.statusId))
       .filter((s) => assignees === undefined || assignees.includes(s.assigneeId))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))
@@ -118,6 +128,7 @@ export class InMemoryTicketListReader implements TicketListReader {
         const breachAt = slaBreachAtOf(s.sla ?? null);
         return breachAt !== null && breachAt <= criteria.breachedAsOf;
       })
+      .filter((s) => criteria.slaAtRiskAsOf === undefined || isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskAsOf))
       .filter(afterCursor)
       .sort(order)
       .slice(0, criteria.limit);

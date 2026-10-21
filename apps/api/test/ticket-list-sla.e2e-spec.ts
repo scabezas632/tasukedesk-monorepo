@@ -50,6 +50,27 @@ describe('the SLA in the inbox (ADR-0058 §4)', () => {
     expect(customerView).not.toHaveProperty('sla');
   });
 
+  // ADR-0074 §1: the Home's «SLA at risk or breached», nearest due first; a ticket enters it when its at-risk notice runs (ADR-0058 §5).
+  it('lists the tickets at risk or breached nearest due first, and no ticket in a pending-communication status yet', async () => {
+    to('2036-06-02T14:00:00.000Z');
+    const first = await open();
+    to('2036-06-02T15:00:00.000Z');
+    const second = await open();
+    to('2036-06-02T16:00:00.000Z'); // 12:00: neither is in its last quarter
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    expect(await list('slaAtRisk=true')).toEqual([]);
+    to('2036-06-02T22:30:00.000Z'); // 18:30: `first` breached, `second` at risk (7 of 8 hours)
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue(); // the at-risk notices run
+    expect((await list('slaAtRisk=true&sort=due')).map((r) => r.id)).toEqual([first, second]);
+    expect((await list('slaAtRisk=false')).map((r) => r.id).sort()).toEqual([first, second].sort());
+    expect(await list('syncRole=PENDING_COMMUNICATION')).toEqual([]); // nothing was escalated
+  });
+
+  it('refuses an at-risk flag that is not true or false and a sync role outside the fixed set', async () => {
+    await w.as(w.http.get('/v1/tickets?slaAtRisk=yes'), await agent(w.sam)).expect(422);
+    await w.as(w.http.get('/v1/tickets?syncRole=Pendiente'), await agent(w.sam)).expect(422);
+  });
+
   it('refuses a breached flag that is not true or false, and an old triage cursor without its due key', async () => {
     await w.as(w.http.get('/v1/tickets?breached=yes'), await agent(w.sam)).expect(422);
     const old = Buffer.from(JSON.stringify(['t', START.getTime(), '00000000-0000-7000-8000-000000000001', 2])).toString('base64url');

@@ -20773,7 +20773,8 @@
                 "newest",
                 "oldest",
                 "priority",
-                "triage"
+                "triage",
+                "due"
               ],
               "type": "string"
             }
@@ -20873,6 +20874,31 @@
               "enum": [
                 "true",
                 "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRisk",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncRole",
+            "required": false,
+            "schema": {
+              "enum": [
+                "INTERNAL_REVIEW",
+                "PENDING_COMMUNICATION",
+                "REOPEN"
               ],
               "type": "string"
             }
@@ -21230,6 +21256,31 @@
               "enum": [
                 "true",
                 "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slaAtRisk",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncRole",
+            "required": false,
+            "schema": {
+              "enum": [
+                "INTERNAL_REVIEW",
+                "PENDING_COMMUNICATION",
+                "REOPEN"
               ],
               "type": "string"
             }

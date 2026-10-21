@@ -499,6 +499,7 @@ describe('MongoTicketListReader', () => {
         { tenantId: 1, productId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, the nearest due, the longest wait
         { tenantId: 1, ownerTeamId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
         { tenantId: 1, assigneeId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, assigneeId: 1, slaDueKey: 1, _id: 1 }, // ADR-0074 §1: my tickets nearest due first (the Home's «SLA at risk»)
         { tenantId: 1, productId: 1, slaBreachAt: 1 }, // ADR-0058 §4: «Vencidos»
         { tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 },
         { tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic

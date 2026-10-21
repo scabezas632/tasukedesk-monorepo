@@ -16,6 +16,12 @@ import type { TicketSlaReadout } from './ticket-sla-readout.js';
 const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
+/**
+ * ADR-0074 §1: the sync roles a list filters by (ADR-0020, ADR-0055 §5), each found in a product by role and never by name. Ticketing knows them by these words only:
+ * the catalog is the products context's. A closed set: the HTTP contract refuses any other word before it reaches the use case.
+ */
+export const LIST_SYNC_ROLES = ['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN'] as const;
+export type ListSyncRole = (typeof LIST_SYNC_ROLES)[number];
 /** The most distinct values one filter of the list takes: a few teams, topics or agents to combine, never a way around paging. */
 export const MAX_FILTER_VALUES = 20;
 
@@ -64,6 +70,10 @@ export interface TicketListFilterQuery {
   readonly discarded?: boolean;
   /** ADR-0058 §4, «Vencidos»: only the tickets with a customer clock breached at the instant of the request. `false` is no filter. */
   readonly breached?: boolean;
+  /** ADR-0074 §1, «SLA en riesgo»: only the tickets at risk (a quarter of a target or less left) or breached at the instant of the request. `false` is no filter. */
+  readonly slaAtRisk?: boolean;
+  /** ADR-0074 §1: only the tickets in the status that holds this sync role in their product (`PENDING_COMMUNICATION`: «Pendientes de comunicar»). */
+  readonly syncRole?: ListSyncRole;
 }
 
 /** What the store is asked, without the order, the position or the size of a page. */
@@ -109,7 +119,34 @@ export class TicketListFilters {
     const topicIds = await this.topicIdsOf(filters.topicIds, query.topicScope);
     const narrowed = { ...filters, ...(topicIds === undefined ? {} : { topicIds }) };
     const scope = await this.historyScopeOf(granted.scope, narrowed);
-    return Ok({ ...narrowed, ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}), scope });
+    const statusIds = query.syncRole === undefined ? undefined : await this.holdersOf(query.syncRole, filters.productId === undefined ? granted.scope.memberProductIds : [filters.productId]);
+    return Ok({
+      ...narrowed,
+      ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}),
+      ...(query.slaAtRisk === true ? { slaAtRiskAsOf: this.sla.now() } : {}),
+      ...(statusIds === undefined ? {} : { statusIds }),
+      scope,
+    });
+  }
+
+  /** ADR-0074 §1: the status that holds `role` in each of the products, found by role (golden rule 5); a product without one adds none, so none at all lists nothing. */
+  private async holdersOf(role: ListSyncRole, productIds: readonly string[]): Promise<readonly string[]> {
+    const holderOf = (productId: string) => {
+      switch (role) {
+        case 'PENDING_COMMUNICATION':
+          return this.statuses.pendingCommunicationStatusOf(productId);
+        case 'INTERNAL_REVIEW':
+          return this.statuses.internalReviewStatusOf(productId);
+        case 'REOPEN':
+          return this.statuses.reopenStatusOf(productId);
+        default: {
+          const unknown: never = role;
+          throw new Error(`Unknown sync role: ${String(unknown)}`);
+        }
+      }
+    };
+    const holders = await Promise.all(productIds.map(holderOf));
+    return holders.flatMap((holder) => (holder.isSome() ? [holder.unwrap().statusId] : []));
   }
 
   private filtersOf(query: TicketListFilterQuery, agentId: string): Result<Omit<ResolvedTicketFilters, 'scope'>, InvalidTicketQueryError> {

@@ -5075,6 +5075,8 @@ companyId?: string;
 contactId?: string;
 discarded?: TicketsListDiscarded;
 breached?: TicketsListBreached;
+slaAtRisk?: TicketsListSlaAtRisk;
+syncRole?: TicketsListSyncRole;
 /**
  * @minimum 1
  * @maximum 100
@@ -5107,6 +5109,7 @@ export const TicketsListSort = {
   oldest: 'oldest',
   priority: 'priority',
   triage: 'triage',
+  due: 'due',
 } as const;
 
 export type TicketsListPriorityItem = typeof TicketsListPriorityItem[keyof typeof TicketsListPriorityItem];
@@ -5141,6 +5144,23 @@ export type TicketsListBreached = typeof TicketsListBreached[keyof typeof Ticket
 export const TicketsListBreached = {
   true: 'true',
   false: 'false',
+} as const;
+
+export type TicketsListSlaAtRisk = typeof TicketsListSlaAtRisk[keyof typeof TicketsListSlaAtRisk];
+
+
+export const TicketsListSlaAtRisk = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type TicketsListSyncRole = typeof TicketsListSyncRole[keyof typeof TicketsListSyncRole];
+
+
+export const TicketsListSyncRole = {
+  INTERNAL_REVIEW: 'INTERNAL_REVIEW',
+  PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+  REOPEN: 'REOPEN',
 } as const;
 
 export type TicketsStatusCountsParams = {
@@ -5190,6 +5210,8 @@ companyId?: string;
 contactId?: string;
 discarded?: TicketsStatusCountsDiscarded;
 breached?: TicketsStatusCountsBreached;
+slaAtRisk?: TicketsStatusCountsSlaAtRisk;
+syncRole?: TicketsStatusCountsSyncRole;
 /**
  * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(,[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}){0,49}$
  */
@@ -5240,6 +5262,23 @@ export type TicketsStatusCountsBreached = typeof TicketsStatusCountsBreached[key
 export const TicketsStatusCountsBreached = {
   true: 'true',
   false: 'false',
+} as const;
+
+export type TicketsStatusCountsSlaAtRisk = typeof TicketsStatusCountsSlaAtRisk[keyof typeof TicketsStatusCountsSlaAtRisk];
+
+
+export const TicketsStatusCountsSlaAtRisk = {
+  true: 'true',
+  false: 'false',
+} as const;
+
+export type TicketsStatusCountsSyncRole = typeof TicketsStatusCountsSyncRole[keyof typeof TicketsStatusCountsSyncRole];
+
+
+export const TicketsStatusCountsSyncRole = {
+  INTERNAL_REVIEW: 'INTERNAL_REVIEW',
+  PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+  REOPEN: 'REOPEN',
 } as const;
 
 export type TicketsActivityParams = {

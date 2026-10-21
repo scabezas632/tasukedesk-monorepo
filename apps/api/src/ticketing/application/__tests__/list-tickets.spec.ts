@@ -246,6 +246,36 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
+  // ADR-0074 §1: «Pendientes de comunicar» is a sync role (golden rule 5: never a status name); each product has its own holder of it.
+  describe('the filter by sync role', () => {
+    const PENDING = '00000000-0000-7000-8000-0000000000d1';
+    const OTHER_PENDING = '00000000-0000-7000-8000-0000000000d2';
+    const REVIEW = '00000000-0000-7000-8000-0000000000d3';
+    const pendingIn = (statusId: string) => ({ state: { type: 'PRODUCT', statusId, statusCategory: 'OPEN', workflowVersion: 1 } }) as const;
+    const both = { ...supervisor, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' as const }, { productId: OTHER_PRODUCT, role: 'SUPERVISOR' as const }] };
+
+    it('lists the tickets in the holder of the role of each product the agent reads, and only those', async () => {
+      statuses.setEscalationSync(PRODUCT, REVIEW, PENDING);
+      statuses.setEscalationSync(OTHER_PRODUCT, '00000000-0000-7000-8000-0000000000d4', OTHER_PENDING);
+      const [, pending, otherPending] = [await seed(), await seed(pendingIn(PENDING)), await seed({ productId: OTHER_PRODUCT, ...pendingIn(OTHER_PENDING) })];
+      await seed(pendingIn(REVIEW));
+      expect(new Set(expectOk(await run(both, { syncRole: 'PENDING_COMMUNICATION' })).items.map((i) => i.id))).toEqual(new Set([pending, otherPending]));
+      expect(expectOk(await run(both, { syncRole: 'PENDING_COMMUNICATION', productId: PRODUCT })).items.map((i) => i.id)).toEqual([pending]);
+      expect(expectOk(await run(supervisor, { syncRole: 'PENDING_COMMUNICATION' })).items.map((i) => i.id)).toEqual([pending]); // never wider than the scope
+    });
+
+    it('lists nothing for a product with no holder of the role', async () => {
+      await seed(pendingIn(PENDING));
+      expect(expectOk(await run(supervisor, { syncRole: 'PENDING_COMMUNICATION' })).items).toEqual([]);
+    });
+
+    it('asks the store for no status at all when the agent has no product with a holder of the role', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectOk(await run(ada, { syncRole: 'REOPEN' })).items).toEqual([]);
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ statusIds: [] });
+    });
+  });
+
   describe('the pages', () => {
     it('are 25 tickets by default, each answering where the next begins, until the last answers none', async () => {
       for (let i = 0; i < 27; i += 1) await seed({ minutes: i });
@@ -615,6 +645,19 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect((await idsOf({ breached: true })).sort()).toEqual([breached, pausedLate].sort());
       expect(await idsOf({ breached: true, sort: 'triage' })).toEqual([breached, pausedLate]); // the running one's due instant first, then the paused one
       expect(await idsOf({ breached: false })).toHaveLength(4); // false asks for no filter
+    });
+
+    // ADR-0074 §1: «SLA at risk or breached», nearest due first: the Home's first section.
+    it('lists the tickets at risk or breached with `slaAtRisk`, at the instant of the request, nearest due first with `due`', async () => {
+      const breached = await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 480 * 60_000) })) });
+      const atRisk = await seed({ sla: { ...slaOf(met, clockAt('RUNNING', { targetMinutes: 700, dueAt: new Date(T0 + 700 * 60_000) })), noticesSent: ['RESOLUTION.AT_RISK'] } });
+      await seed({ sla: slaOf(met, clockAt('RUNNING', { dueAt: new Date(T0 + 900 * 60_000) })) }); // still on time
+      await seed();
+      expect(await idsOf({ slaAtRisk: true, sort: 'due' })).toEqual([breached, atRisk]);
+      expect(await idsOf({ slaAtRisk: false })).toHaveLength(4); // false asks for no filter
+      expect(await walk({ slaAtRisk: true, sort: 'due' })).toEqual([breached, atRisk]);
+      const first = expectOk(await run(supervisor, { sort: 'due', limit: 1 }));
+      expect(decodeListCursor(first.nextCursor as string).unwrap()).toMatchObject({ sort: 'due', id: breached, slaDueKey: new Date(T0 + 480 * 60_000) });
     });
 
     it('orders the triage list by the nearest due instant within each priority and pages it with that key in the cursor', async () => {
