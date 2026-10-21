@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
+import { describe, expect, it, vi } from 'vitest';
+import { attachmentUrl, downloadAttachment, formatBytes, isDownloadable, isExpired, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
 
 describe('attachments in the panel (ADR-0049)', () => {
   it('previews only the raster images the API shows inline, and only when they may be downloaded', () => {
@@ -31,5 +31,36 @@ describe('attachments in the panel (ADR-0049)', () => {
     expect(refusalOf({ size: 0 }, 0)).toBe('INVALID_ATTACHMENT');
     expect(refusalOf({ size: MAX_FILE_BYTES + 1 }, 0)).toBe('ATTACHMENT_TOO_LARGE');
     expect(refusalOf({ size: 1 }, MAX_FILES)).toBe('TOO_MANY_ATTACHMENTS');
+  });
+});
+
+// ADR-0072 §8: a row that is about to expire still has its name, so the panel only learns at the download that its retention ran out (410 ATTACHMENT_EXPIRED).
+describe('a download through the BFF', () => {
+  const problem = (status: number, code: string): Response =>
+    new Response(JSON.stringify({ statusCode: status, data: { code } }), { status, headers: { 'content-type': 'application/json' } });
+
+  it('saves the file under its name when the BFF hands it over', async () => {
+    const save = vi.fn();
+    const fetcher = vi.fn(() => Promise.resolve(new Response('bytes', { status: 200 })));
+
+    expect(await downloadAttachment('/api/tickets/t1/attachments/a1', 'Cotización.pdf', { fetch: fetcher, save })).toEqual({ ok: true });
+
+    expect(fetcher).toHaveBeenCalledWith('/api/tickets/t1/attachments/a1', { credentials: 'same-origin' });
+    expect(save).toHaveBeenCalledWith(expect.any(Blob), 'Cotización.pdf');
+  });
+
+  it('saves nothing and answers the code of the problem when the file expired meanwhile', async () => {
+    const save = vi.fn();
+    const outcome = await downloadAttachment('/api/tickets/t1/attachments/a1', 'captura.png', { fetch: () => Promise.resolve(problem(410, 'ATTACHMENT_EXPIRED')), save });
+
+    expect(outcome).toEqual({ ok: false, code: 'ATTACHMENT_EXPIRED' });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('answers UNKNOWN for a failure that is not a problem, or no answer at all', async () => {
+    const save = vi.fn();
+    expect(await downloadAttachment('/x', 'a', { fetch: () => Promise.resolve(new Response('<html>', { status: 502 })), save })).toEqual({ ok: false, code: 'UNKNOWN' });
+    expect(await downloadAttachment('/x', 'a', { fetch: () => Promise.reject(new TypeError('offline')), save })).toEqual({ ok: false, code: 'UNKNOWN' });
+    expect(save).not.toHaveBeenCalled();
   });
 });

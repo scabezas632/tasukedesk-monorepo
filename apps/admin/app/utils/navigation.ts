@@ -12,9 +12,9 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention']);
 
-/** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5). */
+/** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
   readonly installation?: boolean;
 }
@@ -24,6 +24,9 @@ const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem
 /** Whether the agent administers this product: the PRODUCT_ADMIN role in it. The platform flag alone configures no product (ADR-0017). */
 export const administersProduct = (me: AgentMe, productId: string | undefined): boolean =>
   productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
+
+/** Whether the agent has the PRODUCT_ADMIN role in some product, whichever. */
+export const administersAnyProduct = (me: AgentMe): boolean => me.memberships.some((membership) => membership.role === 'PRODUCT_ADMIN');
 
 /** Whether the agent has a role in this product, whichever. */
 export const memberOfProduct = (me: AgentMe, productId: string | undefined): boolean => productId !== undefined && me.memberships.some((membership) => membership.productId === productId);
@@ -41,7 +44,11 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
       : memberOfProduct(me, productId)
         ? items('product', ['sla'])
         : [],
-    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : [],
+    platform: [
+      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : []),
+      // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
+      ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
+    ],
     directory: [
       ...(readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : []),
       ...(readsContacts ? [{ id: 'contacts', labelKey: 'shell.directory.contacts', to: '/contacts' }] : []),

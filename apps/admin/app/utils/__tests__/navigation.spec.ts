@@ -54,10 +54,20 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the «Instalación» page to the organization admin of a self-hosted installation only (ADR-0052 §5)', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual({ id: 'installation', labelKey: 'shell.platform.installation', to: '/platform/installation' });
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.find((item) => item.id === 'installation')).toEqual({ id: 'installation', labelKey: 'shell.platform.installation', to: '/platform/installation' });
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('installation');
     expect(entitledEntries(me(), P1, { installation: true }).platform).toEqual([]);
     expect(navigation(me({ platformAdmin: true }), P1, undefined, { installation: true }).platform?.map((item) => item.id)).toContain('installation');
+  });
+
+  // ADR-0072 §5: «Retención de datos» of a self-hosted installation, saved by the organization admin and read by the admin of any product.
+  it('give the «Retención de datos» page to the organization admin and to a product admin of any product, on a self-hosted installation only', () => {
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual({ id: 'retention', labelKey: 'shell.platform.retention', to: '/platform/retention' });
+    const productAdmin = me({ memberships: [{ productId: P2, role: 'PRODUCT_ADMIN' }] });
+    expect(entitledEntries(productAdmin, P1, { installation: true }).platform.map((item) => item.id)).toEqual(['retention']);
+    expect(entitledEntries(productAdmin, P1).platform).toEqual([]);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1, { installation: true }).platform).toEqual([]);
+    expect(navigation(productAdmin, P1, undefined, { installation: true }).platform?.map((item) => item.id)).toEqual(['retention']);
   });
 
   it('do not mistake a supervisor for an admin', () => {

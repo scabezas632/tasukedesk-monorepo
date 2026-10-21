@@ -1,4 +1,5 @@
 import type { Attachment } from '@tasuke/sdk';
+import { problemCode } from './problem';
 
 /**
  * ADR-0049 §2: the limits the panel checks before it uploads, so that an agent hears at once what the API would answer. They are the installation's defaults;
@@ -14,7 +15,7 @@ export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scan
 /** ADR-0049 §5: a file the scanner holds back is shown blocked, never offered. */
 export const isDownloadable = (attachment: Pick<Attachment, 'scanStatus'>): boolean => attachment.scanStatus !== 'PENDING' && attachment.scanStatus !== 'INFECTED';
 
-/** ADR-0072 §8: a file whose retention ran out has no bytes and no name left: it is never offered (its own «Adjunto expirado» line is ADR-0072 T8). */
+/** ADR-0072 §8: a file whose retention ran out has no bytes and no name left: it is shown as «Adjunto expirado» and never offered. */
 export const isExpired = (attachment: Pick<Attachment, 'expiredAt'>): boolean => attachment.expiredAt !== null;
 
 /** The BFF route of a file: the panel never sees the API's address, its token or where the bytes are stored. */
@@ -40,4 +41,43 @@ export function refusalOf(file: { readonly size: number }, alreadyAttached: numb
   if (file.size === 0) return 'INVALID_ATTACHMENT';
   if (file.size > MAX_FILE_BYTES) return 'ATTACHMENT_TOO_LARGE';
   return undefined;
+}
+
+export type DownloadOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
+
+export interface DownloadDeps {
+  readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
+  readonly save: (blob: Blob, filename: string) => void;
+}
+
+/** Hands the browser a file it already holds, under its name: a link to an object URL that lives only for the click. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * A download through the BFF that can fail with words (ADR-0072 §8): a file about to expire still carries its name, so only the download learns that its retention
+ * ran out (410 ATTACHMENT_EXPIRED). The file is fetched first and saved only when it arrived; a refusal answers the code of its problem (UNKNOWN when there is none).
+ */
+export async function downloadAttachment(url: string, filename: string, deps: DownloadDeps = { fetch: (input, init) => fetch(input, init), save: saveBlob }): Promise<DownloadOutcome> {
+  let response: Response;
+  try {
+    response = await deps.fetch(url, { credentials: 'same-origin' });
+  } catch {
+    return { ok: false, code: 'UNKNOWN' };
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    return { ok: false, code: problemCode({ data: body }) };
+  }
+  deps.save(await response.blob(), filename);
+  return { ok: true };
 }

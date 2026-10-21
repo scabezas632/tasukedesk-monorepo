@@ -1125,6 +1125,47 @@ describe('the Slack channels (docs/06, ADR-0054)', () => {
     expect(await refused.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
   });
 
+  // ADR-0072 §5, §10: «Retención de datos», read, previewed and saved through the API, which decides who may save it (TENANT_ADMIN) and the range of days.
+  it('reads the attachment retention, previews a change and passes the save with its confirmed count to the API as it is', async () => {
+    const defaults = { days: 90, startsFrom: 'TICKET_RESOLVED', configured: false, configuredAt: null };
+    const saved = { days: 30, startsFrom: 'UPLOADED', configured: true, configuredAt: '2026-10-21T10:00:00.000Z' };
+    api.stub('GET', '/v1/installation/attachment-retention', { status: 200, body: defaults });
+    api.stub('GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', { status: 200, body: { count: 12, bytes: 4096 } });
+    api.stub('PUT', '/v1/installation/attachment-retention', { status: 200, body: saved });
+
+    expect(await (await send(jar, '/api/installation/attachment-retention')).json()).toEqual(defaults);
+    expect(await (await send(jar, '/api/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED')).json()).toEqual({ count: 12, bytes: 4096 });
+    const changed = await mutate(jar, 'PUT', '/api/installation/attachment-retention', { days: 30, startsFrom: 'UPLOADED', confirmedCount: 12 });
+
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual(saved);
+    expect(callTo('PUT', '/v1/installation/attachment-retention')?.body).toEqual({ days: 30, startsFrom: 'UPLOADED', confirmedCount: 12 });
+    expect(callTo('GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a malformed preview or save of the retention without asking the API', async () => {
+    for (const query of ['days=thirty&startsFrom=UPLOADED', 'days=30&startsFrom=FOREVER', 'startsFrom=UPLOADED', 'days=30&startsFrom=UPLOADED&productId=p1']) {
+      expect((await send(jar, `/api/installation/attachment-retention/preview?${query}`)).status, query).toBe(422);
+    }
+    for (const body of [{ days: 30, startsFrom: 'UPLOADED' }, { days: '30', startsFrom: 'UPLOADED', confirmedCount: 0 }, { days: 30, startsFrom: 'NEVER', confirmedCount: 0 }, { days: 30, startsFrom: 'UPLOADED', confirmedCount: 0, keepForever: true }]) {
+      expect((await mutate(jar, 'PUT', '/api/installation/attachment-retention', body)).status, JSON.stringify(body)).toBe(422);
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the refusal of a product administrator, and a term out of range, as the API answers them', async () => {
+    api.stub('PUT', '/v1/installation/attachment-retention', { status: 403, code: 'INSUFFICIENT_ROLE' });
+    api.stub('GET', '/v1/installation/attachment-retention/preview?days=3&startsFrom=UPLOADED', { status: 422, code: 'INVALID_ATTACHMENT_RETENTION_DATA' });
+
+    const refused = await mutate(jar, 'PUT', '/api/installation/attachment-retention', { days: 30, startsFrom: 'UPLOADED', confirmedCount: 0 });
+    const outOfRange = await send(jar, '/api/installation/attachment-retention/preview?days=3&startsFrom=UPLOADED');
+
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
+    expect(outOfRange.status).toBe(422);
+    expect(await outOfRange.json()).toMatchObject({ data: { code: 'INVALID_ATTACHMENT_RETENTION_DATA' } });
+  });
+
   it('passes the two tokens of the Slack app to the API and never keeps or answers them', async () => {
     api.stub('PUT', '/v1/installation/slack', { status: 200, body: { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' } } });
 
@@ -1181,5 +1222,20 @@ describe('the invitation of an agent to link their account (ADR-0069)', () => {
   it('refuses an agent id that is not one, without asking the API', async () => {
     expect((await mutate(jar, 'DELETE', '/api/agents/not-an-id/invitations')).status).toBe(422);
     expect(api.calls).toHaveLength(0);
+  });
+});
+
+// ADR-0072 §8: a file whose retention ran out answers 410 ATTACHMENT_EXPIRED; the panel learns why from the problem, never from a broken download.
+describe('the download of an expired file', () => {
+  const FILE = 'cf1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a13';
+
+  it('forwards the 410 ATTACHMENT_EXPIRED of the API as a problem, with no file headers', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/attachments/${FILE}`, { status: 410, code: 'ATTACHMENT_EXPIRED' });
+
+    const response = await send(jar, `/api/tickets/${TICKET}/attachments/${FILE}`);
+
+    expect(response.status).toBe(410);
+    expect(response.headers.get('content-disposition')).toBeNull();
+    expect(await response.json()).toMatchObject({ data: { code: 'ATTACHMENT_EXPIRED' } });
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import TicketMessages from '../TicketMessages.vue';
@@ -194,15 +194,35 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.text()).toContain('Sin analizar');
   });
 
-  // ADR-0072 §8: «Adjunto expirado» is ADR-0072 T8; until then an expired file is offered neither as a link nor as a preview.
-  it('offers no link and no preview for an expired file', () => {
-    const expired = { id: 'f9', filename: null, contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: '2027-01-11T03:00:00.000Z' };
+  // ADR-0072 §8: an expired file keeps its place in the conversation as «Adjunto expirado», with its type and size and nothing to open.
+  it('shows an expired file as «Adjunto expirado», with its type, its size and when it was deleted, and no name, link or preview', () => {
+    const expired = { id: 'f9', filename: null, contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: '2027-01-11T12:00:00.000Z' };
     const [first, ...rest] = ticket().messages;
     const wrapper = make({ messages: [{ ...first, attachments: [expired] }, ...rest] });
+    const item = wrapper.get('[data-part="attachment-expired"]');
+    expect(item.text()).toContain('Adjunto expirado');
+    expect(item.text()).toContain('image/png · 2 KB');
+    expect(item.attributes('title')).toBe('Se borró el 11 ene 2027 según la política de retención');
+    expect(item.find('a').exists()).toBe(false);
     expect(wrapper.find('[data-part="attachment-download"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="attachment-thumbnail"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="attachment-blocked"]').exists()).toBe(false);
     expect(wrapper.html()).not.toContain('/attachments/f9');
+  });
+
+  // ADR-0072 §8: a file about to expire still has its name; when its retention runs out before the click, the BFF forwards 410 ATTACHMENT_EXPIRED.
+  it('says the file was deleted under the retention policy when the download answers 410, instead of saving a broken file', async () => {
+    const fetcher = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ statusCode: 410, data: { code: 'ATTACHMENT_EXPIRED' } }), { status: 410 })));
+    vi.stubGlobal('fetch', fetcher);
+    const file = { id: 'f2', filename: 'Cotización.pdf', contentType: 'application/pdf', size: 1536, scanStatus: 'CLEAN' as const, expiredAt: null };
+    const [first, ...rest] = ticket().messages;
+    const wrapper = make({ messages: [{ ...first, attachments: [file] }, ...rest] });
+
+    await wrapper.get('[data-part="attachment-download"]').trigger('click');
+    await flushPromises();
+
+    expect(fetcher).toHaveBeenCalledWith('/api/tickets/t1/attachments/f2', { credentials: 'same-origin' });
+    expect(wrapper.get('[data-part="attachment-error"]').text()).toBe('El archivo se borró según la política de retención de adjuntos.');
+    vi.unstubAllGlobals();
   });
 });
 

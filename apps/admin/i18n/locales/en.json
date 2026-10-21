@@ -203,7 +203,8 @@
     "INVALID_SLA_POLICY_NAME": "The policy name must have 1 to 60 characters.",
     "SLA_POLICY_NAME_TAKEN": "There is already a policy with that name in this product.",
     "SLA_POLICY_LIMIT_REACHED": "This product already has 20 policies, the maximum. Delete one to create another.",
-    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "The default policy cannot be deleted: make another one the default first."
+    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "The default policy cannot be deleted: make another one the default first.",
+    "INVALID_ATTACHMENT_RETENTION_DATA": "The retention term must be a whole number of days between 7 and 3650."
   },
   "tickets": {
     "priority": {
@@ -425,7 +426,9 @@
         "CLEAN": "Scanned",
         "INFECTED": "Blocked: the antivirus found a problem"
       },
-      "derived": "Made from the e-mail · agents only"
+      "derived": "Made from the e-mail · agents only",
+      "expired": "Expired attachment",
+      "expiredOn": "Deleted on {date} under the retention policy"
     },
     "email": {
       "unverified": "Unverified sender",
@@ -704,7 +707,8 @@
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
-      "installation": "Installation"
+      "installation": "Installation",
+      "retention": "Data retention"
     },
     "directory": {
       "title": "Directory",
@@ -2514,6 +2518,54 @@
       "failed": "Could not copy: select the text and copy it by hand."
     },
     "firstStepsLink": "See the first steps"
+  },
+  "retention": {
+    "title": "Data retention",
+    "description": "How long the organization keeps the files attached to tickets. It applies to every product.",
+    "unavailable": "We could not read the attachment retention.",
+    "card": {
+      "title": "Keep attachments",
+      "purpose": "Once the term is over, the content and the name of each file are deleted; the ticket shows «Expired attachment» with its type and size."
+    },
+    "summary": "Keep attachments {days} days from {start}",
+    "summaryStart": {
+      "TICKET_RESOLVED": "the ticket being solved, closed or discarded",
+      "UPLOADED": "the upload of the attachment"
+    },
+    "configuredAt": "Saved on {date}.",
+    "notConfigured": "No attachment is deleted yet: the retention applies once the organization administrator saves it.",
+    "defaultPreview": "With the default values, {count} attachment ({size}) would expire. | With the default values, {count} attachments ({size}) would expire.",
+    "start": "Set up the retention",
+    "days": {
+      "label": "Days attachments are kept",
+      "hint": "Between {min} and {max} days.",
+      "invalid": "Type a whole number of days between {min} and {max}."
+    },
+    "startsFrom": {
+      "legend": "When the term starts",
+      "TICKET_RESOLVED": {
+        "label": "When the ticket is solved, closed or discarded",
+        "hint": "An open ticket keeps its attachments; if the ticket is reopened, the term starts again when it is solved again."
+      },
+      "UPLOADED": {
+        "label": "When the attachment is uploaded",
+        "hint": "Each file counts from its upload or receipt, whatever the state of the ticket."
+      }
+    },
+    "save": "Save",
+    "notes": {
+      "longer": "A longer term does not bring back what was already deleted.",
+      "versioning": "The effective retention may be up to 35 days longer in S3 because of the bucket versioning."
+    },
+    "readOnly": "Only the organization administrator can change the retention.",
+    "confirm": {
+      "title": "Confirm the retention",
+      "text": "The next run will delete {count} attachment ({size}). The content and the name are deleted and cannot be recovered. | The next run will delete {count} attachments ({size}). The content and the name are deleted and cannot be recovered.",
+      "submit": "Confirm and save"
+    },
+    "toast": {
+      "saved": "Attachment retention saved."
+    }
   },
   "firstSteps": {
     "title": "First steps",

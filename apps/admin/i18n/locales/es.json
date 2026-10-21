@@ -203,7 +203,8 @@
     "INVALID_SLA_POLICY_NAME": "El nombre de la política debe tener de 1 a 60 caracteres.",
     "SLA_POLICY_NAME_TAKEN": "Ya hay una política con ese nombre en este producto.",
     "SLA_POLICY_LIMIT_REACHED": "Este producto ya tiene 20 políticas, el máximo. Elimina una para crear otra.",
-    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "La política por defecto no se puede eliminar: marca otra como por defecto primero."
+    "DEFAULT_SLA_POLICY_NOT_DELETABLE": "La política por defecto no se puede eliminar: marca otra como por defecto primero.",
+    "INVALID_ATTACHMENT_RETENTION_DATA": "El plazo de retención debe ser un número entero de días entre 7 y 3650."
   },
   "tickets": {
     "priority": {
@@ -425,7 +426,9 @@
         "CLEAN": "Analizado",
         "INFECTED": "Bloqueado: el antivirus encontró un problema"
       },
-      "derived": "Generado del correo · solo agentes"
+      "derived": "Generado del correo · solo agentes",
+      "expired": "Adjunto expirado",
+      "expiredOn": "Se borró el {date} según la política de retención"
     },
     "email": {
       "unverified": "Remitente no verificado",
@@ -704,7 +707,8 @@
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
-      "installation": "Instalación"
+      "installation": "Instalación",
+      "retention": "Retención de datos"
     },
     "directory": {
       "title": "Directorio",
@@ -2514,6 +2518,54 @@
       "failed": "No se pudo copiar: selecciona el texto y cópialo a mano."
     },
     "firstStepsLink": "Ver los primeros pasos"
+  },
+  "retention": {
+    "title": "Retención de datos",
+    "description": "Cuánto tiempo guarda la organización los archivos adjuntos de los tickets. Aplica a todos los productos.",
+    "unavailable": "No pudimos leer la retención de adjuntos.",
+    "card": {
+      "title": "Conservar los adjuntos",
+      "purpose": "Pasado el plazo se borran el contenido y el nombre de cada archivo; el ticket muestra «Adjunto expirado» con su tipo y su tamaño."
+    },
+    "summary": "Conservar los adjuntos {days} días desde {start}",
+    "summaryStart": {
+      "TICKET_RESOLVED": "el ticket resuelto, cerrado o descartado",
+      "UPLOADED": "la subida del adjunto"
+    },
+    "configuredAt": "Guardada el {date}.",
+    "notConfigured": "Todavía no se borra ningún adjunto: la retención empieza a aplicarse cuando el administrador de la organización la guarda.",
+    "defaultPreview": "Con los valores por defecto expiraría {count} adjunto ({size}). | Con los valores por defecto expirarían {count} adjuntos ({size}).",
+    "start": "Configurar la retención",
+    "days": {
+      "label": "Días que se conservan los adjuntos",
+      "hint": "Entre {min} y {max} días.",
+      "invalid": "Escribe un número entero de días entre {min} y {max}."
+    },
+    "startsFrom": {
+      "legend": "Desde cuándo cuenta el plazo",
+      "TICKET_RESOLVED": {
+        "label": "Desde que el ticket se resuelve, se cierra o se descarta",
+        "hint": "Un ticket abierto conserva sus adjuntos; si el ticket se reabre, el plazo vuelve a empezar al resolverse de nuevo."
+      },
+      "UPLOADED": {
+        "label": "Desde la subida del adjunto",
+        "hint": "Cada archivo cuenta desde que se subió o se recibió, esté como esté el ticket."
+      }
+    },
+    "save": "Guardar",
+    "notes": {
+      "longer": "Alargar el plazo no recupera lo ya borrado.",
+      "versioning": "La retención efectiva puede ser de hasta 35 días más en S3 por el versionado del bucket."
+    },
+    "readOnly": "Solo el administrador de la organización puede cambiar la retención.",
+    "confirm": {
+      "title": "Confirmar la retención",
+      "text": "En la siguiente corrida se borrará {count} adjunto ({size}). El contenido y el nombre se borran y no se pueden recuperar. | En la siguiente corrida se borrarán {count} adjuntos ({size}). El contenido y el nombre se borran y no se pueden recuperar.",
+      "submit": "Confirmar y guardar"
+    },
+    "toast": {
+      "saved": "Retención de adjuntos guardada."
+    }
   },
   "firstSteps": {
     "title": "Primeros pasos",
