@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.4.0 — 2026-10-21
 
-Publicada desde la etiqueta `v0.4.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.4.0` (commit `a3e14f70`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 ### Qué trae
 
@@ -203,6 +203,14 @@ la comprobación de compatibilidad los ignora solo frente a `v0.3.0`.
   ([ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md)) está decidido, pero no construido.
 - Alargar la retención no recupera los adjuntos ya borrados, y la limpieza del correo de ADR-0073 solo se aplica al
   correo nuevo.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.4.0` (`sha256:a7099afb8226aa2c4eec3d79e481ce7457a9346c5ce8b4dab2d9269060bcf59a`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.4.0` (`sha256:90299c85dad97739ca932d9e372498c00c1f63764ae6cae73abe19b820ded7f0`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.4.0` (`sha256:48202c59c2cec7d7051bd1a78e5790cdf404ae24d5f99aef7da1585fc8be5152`) |
 
 ## 0.3.0 — 2026-10-19
 
