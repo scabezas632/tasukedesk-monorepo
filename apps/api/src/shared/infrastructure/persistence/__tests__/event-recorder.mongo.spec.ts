@@ -78,10 +78,10 @@ describe('AggregateWriter as the EventRecorder (outbox, ADR-0075)', () => {
       expect((await outbox.find().sort({ _id: 1 }).lean()).map((row) => fromBinary(row._id))).toEqual([first.id, beside.id]);
     });
 
-    it('records a key once even when two recordings race', async () => {
+    it('records a key once even when two recordings race, and the loser resolves quietly', async () => {
       await outbox.deleteMany({});
       const outcomes = await Promise.allSettled([writer.record([fact('a')], { dedupeKey: 'notice:race' }), writer.record([fact('b')], { dedupeKey: 'notice:race' })]);
-      expect(outcomes.some((outcome) => outcome.status === 'fulfilled')).toBe(true);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(['fulfilled', 'fulfilled']);
       expect(await outbox.countDocuments({ dedupeKey: 'notice:race' })).toBe(1);
     });
   });
