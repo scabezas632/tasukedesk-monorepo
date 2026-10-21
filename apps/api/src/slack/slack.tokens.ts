@@ -29,3 +29,5 @@ export const SLACK_NOTE_ECHOES = Symbol('SlackNoteEchoes');
 export const SLACK_USE_CASES = Symbol('SlackUseCases');
 /** `PublishSlackHome`: the Home tab of a Slack user, read as their agent and published (ADR-0074). */
 export const SLACK_HOME = Symbol('SlackHome');
+/** ADR-0074 §5: `SlackHomeViewers`, who opened the Home lately. */
+export const SLACK_HOME_VIEWERS = Symbol('SlackHomeViewers');

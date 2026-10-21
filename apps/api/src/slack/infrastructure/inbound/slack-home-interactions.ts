@@ -5,9 +5,11 @@ import type { UnlinkTicketFromEscalation } from '../../../escalations/applicatio
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { ListTeams } from '../../../products/application/list-teams.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
+import type { SlackHomeViewers } from '../../application/ports/slack-home.js';
 import type { TicketDigests } from '../../application/ports/slack-threads.js';
 import type { PublishSlackHome } from '../../application/publish-slack-home.js';
 import { escalationRefusalTextOf } from './escalation-refusals.js';
@@ -47,6 +49,9 @@ export interface SlackHomeInteractionsDeps {
   readonly digests: Pick<TicketDigests, 'ticketOf'>;
   /** Today's texts of SP-19: what an agent is told of an outcome or a refusal anywhere in Slack. */
   readonly copy: SlackInboundCopy;
+  /** ADR-0074 §5: who opened the Home lately, the only ones republished when something of theirs changes. */
+  readonly viewers: Pick<SlackHomeViewers, 'opened' | 'forget'>;
+  readonly clock: Clock;
   readonly logger: AppLogger;
 }
 
@@ -70,11 +75,16 @@ export class SlackHomeInteractions {
     const actor = await this.deps.actors.actorOf(inbound.userId);
     if (actor === undefined) {
       this.deps.logger.warn('slack_actor_unmapped', {});
+      // Nothing of theirs is republished until they open it again as an agent.
+      await this.deps.viewers.forget(inbound.userId);
       // Opened or Refresh: over the view Slack had; an action: the fixed view, read now.
       const refreshed = inbound.kind === 'HOME_OPENED' || (inbound.kind === 'HOME_ACTION' && inbound.action === SlackHomeAction.REFRESH);
       return this.publish(inbound.userId, undefined, refreshed ? inbound.hash : undefined);
     }
-    if (inbound.kind === 'HOME_OPENED') return this.publish(inbound.userId, actor, inbound.hash);
+    if (inbound.kind === 'HOME_OPENED') {
+      await this.deps.viewers.opened(inbound.userId, actor.agentId, this.deps.clock.now());
+      return this.publish(inbound.userId, actor, inbound.hash);
+    }
     if (inbound.kind === 'HOME_SUBMISSION') return this.acted(inbound.userId, actor, () => this.submitted(inbound, actor));
     const { value, triggerId } = inbound;
     switch (inbound.action) {

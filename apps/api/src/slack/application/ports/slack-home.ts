@@ -130,3 +130,19 @@ export interface SlackHomeViews {
   /** ADR-0074 §4: the fixed view of a Slack user who maps to no active agent: no data, no buttons, only the way to sign in to the panel. */
   unmapped(): SlackHomeView;
 }
+
+/** ADR-0074 §5: how long after their last opening a Slack user's Home is still republished when something of theirs changes. */
+export const SLACK_HOME_VIEW_RETENTION_MS = 14 * 86_400_000;
+
+/**
+ * ADR-0074 §5, §6: who opened the Home lately, per organization: the Slack user, the agent they mapped to and when, ids and instants only. Kept
+ * `SLACK_HOME_VIEW_RETENTION_MS` after the last opening; only they get a republication, so a Slack user who never looks costs nothing.
+ */
+export interface SlackHomeViewers {
+  /** The Slack user opened the Home as that agent at `at` (a later opening moves it on, an earlier one changes nothing). */
+  opened(slackUserId: string, agentId: string, at: Date): Promise<void>;
+  /** The Slack user maps to no agent now: nothing is republished for them until they open the Home again. */
+  forget(slackUserId: string): Promise<void>;
+  /** The Slack users who opened the Home as one of these agents at `since` or later. */
+  slackUsersOf(agentIds: readonly string[], since: Date): Promise<string[]>;
+}

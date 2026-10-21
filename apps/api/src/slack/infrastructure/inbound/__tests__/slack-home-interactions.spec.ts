@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { InMemorySlackHomeViewers } from '../../../../../test/in-memory/in-memory-slack-home-viewers.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { EscalationTransitionNotAllowedError } from '../../../../escalations/domain/escalation.errors.js';
 import type { AgentActorRef } from '../../../../identity/application/actor-ref.assembler.js';
@@ -133,8 +135,11 @@ describe('SlackHomeInteractions', () => {
   let homes: PublishSlackHomeCommand[];
   let interactions: SlackHomeInteractions;
   let responder: FakeResponder;
+  let viewers: InMemorySlackHomeViewers;
+  const clock = new FakeClock(new Date('2026-10-20T12:00:00.000Z'));
 
   beforeEach(() => {
+    viewers = new InMemorySlackHomeViewers();
     homes = [];
     useCases = useCasesOf();
     actors = new FakeActors();
@@ -142,7 +147,7 @@ describe('SlackHomeInteractions', () => {
     const publish = { execute: (command: PublishSlackHomeCommand) => (homes.push(command), Promise.resolve({ kind: 'PUBLISHED' as const })) };
     responder = new FakeResponder();
     const digests = { ticketOf: (id: string) => Promise.resolve(id === SECOND ? digest(SECOND, 'IBU-1002') : id === THIRD ? digest(THIRD, 'IBU-1003') : undefined) };
-    interactions = new SlackHomeInteractions({ tenantId: TEST_TENANT_ID, actors, publish, useCases, responder, digests, copy, logger });
+    interactions = new SlackHomeInteractions({ tenantId: TEST_TENANT_ID, actors, publish, useCases, responder, digests, copy, viewers, clock, logger });
   });
 
   const nothingExecuted = (): boolean => Object.values(useCases).every((useCase) => useCase.calls.length === 0);
@@ -163,6 +168,23 @@ describe('SlackHomeInteractions', () => {
 
       expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0NOBODY', actor: undefined, hash: undefined }]);
       expect(logger.warnings.map((warning) => warning.event)).toEqual(['slack_actor_unmapped']);
+    });
+
+    // ADR-0074 §5: only who opened the Home lately gets a republication, so each opening is recorded (ids and the instant only).
+    it('records that the mapped agent opened the Home, and not a press of Refresh', async () => {
+      await interactions.handle(opened('U0ADA', 'h1'));
+      clock.advance({ minutes: 1 });
+      await interactions.handle(refresh('U0ADA', 'h2'));
+
+      expect([...viewers.entries]).toEqual([['U0ADA', { agentId: ADA.agentId, lastOpenedAt: new Date('2026-10-20T12:00:00.000Z') }]]);
+    });
+
+    it('forgets a Slack user who opens the Home and maps to no agent now', async () => {
+      await viewers.opened('U0NOBODY', ADA.agentId, clock.now());
+
+      await interactions.handle(opened('U0NOBODY'));
+
+      expect(viewers.entries.size).toBe(0);
     });
 
     it('lets a fault through for the sink to log', async () => {

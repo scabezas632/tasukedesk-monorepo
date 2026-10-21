@@ -89,7 +89,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
     slack.addUser({ id: ADA, email: 'ada@acme.example.com' });
     slack.addUser({ id: GRACE, email: 'grace@acme.example.com' });
     slack.addUser({ id: NOBODY, email: 'nobody@elsewhere.example' });
-    await Promise.all(['slack_inbox', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['slack_inbox', 'scheduled_tasks', 'slack_home_views'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: 'ada@acme.example.com' } });
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.grace) }, { $set: { email: 'grace@acme.example.com' } });
     await w.http.put('/v1/installation/slack').set(world.owner).send({ botToken: BOT, appToken: APP }).expect(200);
@@ -127,6 +127,16 @@ describe('the Slack Home tab (ADR-0074)', () => {
     expect(text).toContain('*Tuya*');
     expect(text).not.toContain('Mis tickets');
     expect(text).not.toContain(SECRET_EMAIL);
+  });
+
+  it('records who opened the Home, with ids and the instant only, and forgets a Slack user who maps to no agent', async () => {
+    await envelope('events_api', opened(ADA));
+    await envelope('events_api', opened(NOBODY));
+
+    const views = await w.connection.collection('slack_home_views').find({}).toArray();
+    expect(views.map((view) => view['slackUserId'] as string)).toEqual([ADA]);
+    expect(Object.keys(views[0] ?? {}).sort()).toEqual(['_id', 'agentId', 'lastOpenedAt', 'slackUserId', 'tenantId']);
+    expect(views[0]?.['lastOpenedAt']).toEqual(w.clock.now());
   });
 
   it('publishes only the fixed view to a Slack user who maps to no agent', async () => {
