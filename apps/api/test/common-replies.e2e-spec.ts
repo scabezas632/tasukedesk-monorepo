@@ -162,6 +162,18 @@ describe('common replies through the app (ADR-0076)', () => {
     expect(await ours()).toEqual([]);
   });
 
+  it('names the common reply in each ticket\'s conversation, and refuses the undo of one ticket\'s reply: the undo is the common reply\'s', async () => {
+    const id = await send();
+    await runner.runDue();
+    const prepared = (await read(id)).tickets[1];
+    const ticket = (await w.as(w.http.get(`/v1/tickets/${prepared?.ticketId}`), w.agent(w.ada)).expect(200)).body as { messages: Array<{ id: string; reply: { status: string; commonReplyId?: string | null } | null }> };
+    expect(ticket.messages.find((message) => message.id === prepared?.messageId)?.reply).toMatchObject({ status: 'SCHEDULED', commonReplyId: id });
+    const refused = await w.as(w.http.post(`/v1/tickets/${prepared?.ticketId}/replies/${prepared?.messageId}/cancel`), w.agent(w.ada)).expect(409);
+    expect(refused.headers['content-type']).toContain('application/problem+json');
+    expect(w.problem(refused)).toMatchObject({ code: 'REPLY_IN_COMMON_REPLY' });
+    expect(states(await read(id))).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED']));
+  });
+
   it('sends nothing when the deliveries come due after the undo and before the settling ran', async () => {
     const id = await send();
     await runner.runDue();

@@ -52,6 +52,7 @@ import {
   TransitionValidationFailedError,
   TicketNotRelatableError,
   CommonReplyCancelNotAllowedError,
+  ReplyInCommonReplyError,
   CommonReplyGroupNotFoundError,
   CommonReplyNotAllowedError,
   CommonReplyNotFoundError,
@@ -208,6 +209,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CommonReplyGroupNotFoundError(), 404, 'Common reply group not found', 'COMMON_REPLY_GROUP_NOT_FOUND'],
     [new CommonReplyNotAllowedError(), 403, 'Common reply not allowed', 'COMMON_REPLY_NOT_ALLOWED'],
     [new CommonReplyCancelNotAllowedError(), 403, 'Common reply cancel not allowed', 'COMMON_REPLY_CANCEL_NOT_ALLOWED'],
+    [new ReplyInCommonReplyError(), 409, 'Reply in common reply', 'REPLY_IN_COMMON_REPLY'],
     [new CommonReplyTicketsRefusedError('NOT_IN_GROUP'), 409, 'Common reply tickets refused', 'COMMON_REPLY_TICKETS_REFUSED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });

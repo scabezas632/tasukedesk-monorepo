@@ -245,6 +245,20 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(replyOf(delayed.id)).toMatchObject({ status: 'SENT', bounceCode: null, deliveryDelayedAt: reportedAt });
       expect(replyOf(failed.id)).toMatchObject({ failureReason: 'RECIPIENT_REJECTED', bounceCode: null, deliveryDelayedAt: null });
     });
+
+    // ADR-0076 §5: a reply of a common reply is undone with the others, so the agents are told which common reply holds it (its id only).
+    it('tells the agents the common reply a reply belongs to, and null for any other reply', async () => {
+      const COMMON_REPLY = '00000000-0000-7000-8000-0000000000f9';
+      const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
+      const held = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Fixed', signature: null, senderName: 'Ada', sendAt: clock.now(), heldBy: { commonReplyId: COMMON_REPLY, until: clock.now() } }, ctx));
+      expectOk(await messages.save(held));
+      const own = await replyIn('SCHEDULED', 'Mine');
+
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const replyOf = (id: string) => (view.viewer === 'AGENT' ? view.messages.find((m) => m.id === id)?.reply : undefined);
+      expect(replyOf(held.id)).toMatchObject({ status: 'SCHEDULED', commonReplyId: COMMON_REPLY });
+      expect(replyOf(own.id)).toMatchObject({ status: 'SCHEDULED', commonReplyId: null });
+    });
   });
 
   // ADR-0061 §8: the panel warns that the contact's address bounced, with the date and the code, never the address (the agent does not see it, ADR-0057).

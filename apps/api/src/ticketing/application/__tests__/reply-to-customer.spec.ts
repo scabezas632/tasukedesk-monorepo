@@ -20,6 +20,7 @@ import {
   InvalidMessageDataError,
   MessageNotFoundError,
   ReplyCancelNotAllowedError,
+  ReplyInCommonReplyError,
   ReplyDeliveryInProgressError,
   ReplyDeliveryStateError,
   MailboxReadOnlyError,
@@ -235,6 +236,17 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled', 'ticketing.reply-cancelled']);
     });
 
+    it('refuses the undo of a reply held by a common reply, which is undone as a whole (ADR-0076 §5), and leaves its delivery in place', async () => {
+      const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
+      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
+      const before = scheduler.pending();
+
+      expectErr(await cancel.execute({ actor: ada, ticketId, messageId }), ReplyInCommonReplyError);
+      expect((await stored(messageId)).deliveryStatus).toBe('SCHEDULED');
+      expect(scheduler.pending()).toEqual(before);
+      expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
+    });
+
     it('refuses another member of the team: only the author undoes', async () => {
       const messageId = await scheduledBy();
       expectErr(await cancel.execute({ actor: grace, ticketId, messageId }), ReplyCancelNotAllowedError);
@@ -281,6 +293,15 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
       expect(expectOk(await sendNow.execute({ actor: ada, ticketId, messageId }))).toEqual({ messageId, sendAt: clock.now() });
       expect(scheduler.pending()).toEqual([]);
+    });
+
+    it('takes «Enviar ahora» on a reply held by a common reply and leaves it due with the others: nothing moves earlier (owner decision of 2026-10-21)', async () => {
+      const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
+      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
+
+      expect(expectOk(await sendNow.execute({ actor: ada, ticketId, messageId }))).toEqual({ messageId, sendAt: inSeconds(3600) });
+      expect((await stored(messageId)).toSnapshot().reply?.sendAt).toEqual(inSeconds(3600));
+      expect(scheduler.pending().map((task) => task.runAt)).toEqual([inSeconds(3600)]);
     });
 
     it('refuses another member of the team: only the author ends the window', async () => {

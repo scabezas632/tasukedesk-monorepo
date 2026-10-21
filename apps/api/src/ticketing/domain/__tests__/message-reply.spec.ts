@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { DeliveryStatus, Message } from '../message.js';
 import type { ScheduleReplyInput } from '../message.js';
-import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplySendNowNotAllowedError } from '../ticketing.errors.js';
+import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplyInCommonReplyError, ReplySendNowNotAllowedError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -200,6 +200,21 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       const leaving = held();
       expectOk(leaving.startSending());
       expect(expectErr(leaving.withdrawHeld(asSystem()), ReplyDeliveryStateError).status).toBe('SENDING');
+    });
+
+    it('refuses the undo of its author on its own ticket: the undo is the common reply\'s, one for every ticket (ADR-0076 §5)', () => {
+      const message = held();
+      expectErr(message.cancelDelivery(ADA, asAgent()), ReplyInCommonReplyError);
+      expect(message.deliveryStatus).toBe('SCHEDULED');
+      expect(message.peekEvents()).toEqual([]);
+      expectErr(held().cancelDelivery(GRACE, asAgent(GRACE)), ReplyCancelNotAllowedError); // whoever is not its author is told so first
+    });
+
+    it('takes «Enviar ahora» of its author and still leaves with the others: its time stays the joint send\'s (owner decision of 2026-10-21)', () => {
+      const message = held();
+      expectOk(message.sendNow(ADA, asAgent()));
+      expect(message.toSnapshot().reply?.sendAt).toEqual(inSeconds(3600));
+      expect(message.deliveryStatus).toBe('SCHEDULED');
     });
 
     it('is no longer held once resent by an agent on its ticket: a resend is a send of its own', () => {

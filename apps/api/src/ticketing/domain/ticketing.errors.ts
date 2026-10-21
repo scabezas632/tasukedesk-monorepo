@@ -320,6 +320,17 @@ export class ReplyCancelNotAllowedError extends DomainError {
   }
 }
 
+/**
+ * ADR-0076 §5: a reply that a common reply holds is undone with the others, from the common reply (one «Deshacer» for every ticket); there is no undo of one
+ * ticket's reply in v1.
+ */
+export class ReplyInCommonReplyError extends DomainError {
+  readonly code = 'REPLY_IN_COMMON_REPLY';
+  constructor() {
+    super('This reply belongs to a common reply, which is undone as a whole');
+  }
+}
+
 /** Only the author of a reply ends its undo window early ("Enviar ahora", ADR-0008), as only the author undoes it. */
 export class ReplySendNowNotAllowedError extends DomainError {
   readonly code = 'REPLY_SEND_NOW_NOT_ALLOWED';

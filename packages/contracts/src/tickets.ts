@@ -149,7 +149,8 @@ export const replyBounceCodeSchema = bounceCodeSchema.meta({ id: 'ReplyBounceCod
  * it was written (ADR-0048 §8: what the panel shows is what leaves). The signature may name the agent: agents only, like the body. `waitingForChannelSince`:
  * since when a reply that is SENDING waits for its channel (no mailbox configured, a disconnected one, ADR-0048 §9), `null` while it does not wait. `bounceCode`: why
  * a reply that FAILED with `BOUNCED` bounced (ADR-0061 §6), `null` for any other. `deliveryDelayedAt`: when the last report that the delivery of a SENT reply is delayed
- * arrived (ADR-0061 §4: it stays SENT), `null` without one; a resend clears both.
+ * arrived (ADR-0061 §4: it stays SENT), `null` without one; a resend clears both. `commonReplyId`: the common reply that holds the reply, by id (ADR-0076 §5:
+ * it is undone with the others from the common reply, never on its own), `null` for any other; optional on the wire only so that an older answer still reads.
  */
 export const replyDeliverySchema = z
   .object({
@@ -161,6 +162,7 @@ export const replyDeliverySchema = z
     waitingForChannelSince: instant.nullable(),
     bounceCode: replyBounceCodeSchema.nullable(),
     deliveryDelayedAt: instant.nullable(),
+    commonReplyId: id.nullable().optional(),
   })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;

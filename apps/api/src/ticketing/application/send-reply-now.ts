@@ -35,7 +35,8 @@ export type SendReplyNowError = TicketNotFoundError | MessageNotFoundError | Rep
  * "Enviar ahora" (ADR-0008, docs/04): the author of a reply ends its undo window while it is `SCHEDULED`. The reply becomes due now and its one delivery task
  * (by its dedupe key) is moved to now, in one unit of work. Nothing else changes: the delivery is still the only fact and the only trigger of the side effects
  * (golden rule 4), and the scheduler's claim races an undo on the same conditional update. A task the scheduler already started is left alone: the reply is
- * leaving anyway. Who may do it is who may undo it: only the author, never the customer.
+ * leaving anyway. Who may do it is who may undo it: only the author, never the customer. A reply a common reply holds keeps its time and leaves with the others
+ * (owner decision of 2026-10-21): the answer is when that is, and its task is moved to it (no earlier).
  */
 export class SendReplyNow {
   constructor(private readonly deps: SendReplyNowDeps) {}

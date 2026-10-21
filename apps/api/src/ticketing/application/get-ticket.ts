@@ -142,6 +142,8 @@ export interface AgentReplyView {
   readonly bounceCode: BounceCode | null;
   /** When the last report that the delivery of a SENT reply is delayed arrived (ADR-0061 §4); `null` without one. */
   readonly deliveryDelayedAt: Date | null;
+  /** The common reply that holds this reply, by id (ADR-0076 §5: it is undone with the others, never alone); `null` for any other reply. */
+  readonly commonReplyId: string | null;
 }
 
 export type TicketView = CustomerTicketView | AgentTicketView;
@@ -275,7 +277,7 @@ export class GetTicket {
           reply:
             reply === null
               ? null
-              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt },
+              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt, commonReplyId: reply.heldBy?.commonReplyId ?? null },
           attachments: files(message),
           email:
             email === undefined || author.type !== 'CONTACT'

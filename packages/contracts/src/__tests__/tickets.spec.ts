@@ -768,6 +768,16 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     expect(replyDeliverySchema.safeParse({ ...delivery, sentAt: '2026-06-01T12:00:12.000Z', failureReason: 'BOUNCED' }).success).toBe(true); // ADR-0061 §4: a SENT reply that bounced
   });
 
+  it('names the common reply a reply belongs to by its id only, null for any other and optional for older answers (ADR-0076 §5)', async () => {
+    const { replyDeliverySchema } = await import('../index.js');
+    const delivery = { status: 'SCHEDULED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null };
+    const commonReplyId = '00000000-0000-7000-8000-0000000000f9';
+    expect(replyDeliverySchema.parse({ ...delivery, commonReplyId })).toEqual({ ...delivery, commonReplyId });
+    expect(replyDeliverySchema.parse({ ...delivery, commonReplyId: null })).toEqual({ ...delivery, commonReplyId: null });
+    expect(replyDeliverySchema.parse(delivery)).toEqual(delivery);
+    expect(replyDeliverySchema.safeParse({ ...delivery, commonReplyId: 'outage' }).success).toBe(false);
+  });
+
   // ADR-0061 §4, §6: why a reply bounced is a code of a closed set, never the text of the report; a delay is an instant.
   it('carries the bounce code of a bounced reply and when its delivery was last reported delayed', async () => {
     const { replyDeliverySchema } = await import('../index.js');

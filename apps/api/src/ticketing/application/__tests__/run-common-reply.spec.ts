@@ -14,8 +14,7 @@ import {
   TicketNotFoundError,
   TicketNotModifiableError,
 } from '../../domain/ticketing.errors.js';
-import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
-import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
+import { DELIVER_REPLY_TASK, deliveryKeyOf } from '../reply-delivery-task.js';
 import type { ReplyToCustomer, ReplyToCustomerError } from '../reply-to-customer.js';
 import { COMMON_REPLY_HOLD_MS, NOT_PROCESSED, RunCommonReply } from '../run-common-reply.js';
 import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0 } from './common-reply.world.js';
@@ -281,14 +280,16 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
       expect(record()?.status).toBe('CANCELLED');
     });
 
-    it('releases the others and leaves alone a reply its author undid on its ticket', async () => {
-      const cancel = new CancelReplyDelivery({ tickets: world.tickets, messages: world.messages, access: world.access, scheduler: world.scheduler, unitOfWork: world.unitOfWork, contexts: world.contexts });
+    it('releases the others and leaves alone a reply already withdrawn while the others were prepared', async () => {
       await run(
         world.run(
           slow(async (index) => {
             if (index !== 2) return;
             const [first] = await repliesOf(tickets[0] as string);
-            expectOk(await cancel.execute({ actor: ada, ticketId: tickets[0] as string, messageId: first?.id as string }));
+            if (first === undefined) throw new Error('the first reply was written');
+            expectOk(first.withdrawHeld(world.contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'reply-delivery' } })));
+            expectOk(await world.messages.save(first));
+            await world.scheduler.cancelByKey(deliveryKeyOf(first.id)); // as the settling does
           }),
         ),
       );

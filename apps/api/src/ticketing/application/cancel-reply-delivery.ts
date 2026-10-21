@@ -8,7 +8,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { ReplyCancelNotAllowedError } from '../domain/ticketing.errors.js';
-import type { MessageNotFoundError, ReplyDeliveryStateError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { MessageNotFoundError, ReplyDeliveryStateError, ReplyInCommonReplyError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadReplyOf, moveReply } from './load-reply.js';
 import { deliveryKeyOf } from './reply-delivery-task.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -29,12 +29,13 @@ export interface CancelReplyDeliveryDeps {
   readonly contexts: DomainContextFactory;
 }
 
-export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyDeliveryStateError | ConcurrencyError;
+export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
 
 /**
  * The undo (ADR-0008, docs/04): the author of a reply cancels it while it is `SCHEDULED`. Cancel and send race on the same conditional update (the message
  * version): the scheduler's claim and this cancel cannot both win, and the loser decides again on what the winner left. The pending delivery task is
- * cancelled in the same unit of work (the handler would find the reply CANCELLED anyway). The text comes back for the author to edit and send again.
+ * cancelled in the same unit of work (the handler would find the reply CANCELLED anyway). The text comes back for the author to edit and send again. A reply
+ * a common reply holds is refused (`ReplyInCommonReplyError`, ADR-0076 §5): its undo is the common reply's.
  */
 export class CancelReplyDelivery {
   constructor(private readonly deps: CancelReplyDeliveryDeps) {}

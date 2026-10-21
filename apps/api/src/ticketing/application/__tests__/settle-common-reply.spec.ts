@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { expectOk } from '../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { None } from '../../../shared/kernel/result.js';
 import type { Message } from '../../domain/message.js';
+import { ReplyInCommonReplyError } from '../../domain/ticketing.errors.js';
 import { SETTLE_COMMON_REPLY_TASK, settleTaskKeyOf } from '../common-reply-task.js';
 import { REPLY_DELIVERY_ATTEMPTS } from '../deliver-reply.js';
 import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
@@ -106,9 +107,11 @@ describe('SettleCommonReply', () => {
     expect(results()).toEqual(['MISSING', 'CANCELLED', 'CANCELLED']);
   });
 
-  it('records CANCELLED a reply its author had already undone on its ticket', async () => {
+  it('records CANCELLED a reply already withdrawn before it ran; its author could not undo it alone on its ticket (ADR-0076 §5)', async () => {
     const first = await replyOf(tickets[0] as string);
-    expectOk(await world.cancelReplyDelivery().execute({ actor: ada, ticketId: tickets[0] as string, messageId: first.id }));
+    expectErr(await world.cancelReplyDelivery().execute({ actor: ada, ticketId: tickets[0] as string, messageId: first.id }), ReplyInCommonReplyError);
+    expectOk(first.withdrawHeld(world.contexts.create({ actor: system })));
+    expectOk(await world.messages.save(first));
     await undo();
     await settle();
     expect(results()).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED']);
