@@ -140,6 +140,11 @@ describe('heuristicSignatureStart (ADR-0073 §2.3)', () => {
     expect(heuristicSignatureStart(text)).toBeNull();
   });
 
+  it('leaves a signature with a postal address unfolded, on purpose: customer content must never hide behind «Firma»', () => {
+    const text = 'Hola, no puedo entrar.\nSaludos,\nJane Doe\nAv. Apoquindo 3000, piso 5\n+56 2 2345 6789';
+    expect(heuristicSignatureStart(text)).toBeNull();
+  });
+
   it.each([
     ['labelled phones', 'Hola, no puedo entrar.\n\nJane Doe\nTel. +56 2 2345 6789\nCel. (09) 1234-5678'],
     ['digits inside a URL and an address', 'Hola, no puedo entrar.\nSaludos,\nJane Doe\nhttps://acme.example/u/42\njane.doe2@acme.example'],

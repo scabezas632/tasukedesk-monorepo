@@ -143,10 +143,12 @@ function delimiterSignatureStart(own: string): number | null {
 
 const SHORT_LINE = 60;
 const CLOSING = /^(?:saludos(?: cordiales)?|un saludo|atte\.?|atentamente|cordialmente|(?:muchas )?gracias|(?:best |kind )?regards|best|thanks|cheers)[\s,.!]*$/iu;
+/** The non-phone contacts of a line, shared by `CONTACT_LINE` and `CONTACT_TOKEN`: a URL, an address, a domain or an `[image: …]` marker. */
+const CONTACT_TOKEN_SOURCE = String.raw`(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?|\[image: [^\]]*\]`;
 /** A contact line: a phone, URL, address or `[image: …]` marker, alone or after a short label such as `Tel.` or `Web:`. */
-const CONTACT_LINE = /^(?:[\p{L}.]{1,12}:?\s*)?(?:\+?[\d(][\d ().-]{5,}\d|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?|\[image: [^\]]*\])$/iu;
+const CONTACT_LINE = new RegExp(String.raw`^(?:[\p{L}.]{1,12}:?\s*)?(?:\+?[\d(][\d ().-]{5,}\d|${CONTACT_TOKEN_SOURCE})$`, 'iu');
 /** The URLs, addresses, domains and `[image: …]` markers of a line: digits inside them are part of a contact, not content. */
-const CONTACT_TOKEN = /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?|\[image: [^\]]*\]/giu;
+const CONTACT_TOKEN = new RegExp(CONTACT_TOKEN_SOURCE, 'giu');
 /** A run of phone characters with a digit, as `trailingPhoneDigits` reads them. */
 const DIGIT_RUN = /[\d(][\d ().-]*\d|\d/g;
 /** A phone has 7 (a local number) to 15 (E.164) digits. */
@@ -174,7 +176,9 @@ function digitsReadAsPhones(text: string): boolean {
  * - it has at least 2 lines and every line is at most 60 characters;
  * - at least one line is a contact line (`CONTACT_LINE`: the whole line is a phone, URL, address or `[image: …]`, maybe after a short label);
  * - and it follows a closing line (in its paragraph or as the paragraph just above), or has 2+ contact lines, or has 3+ lines;
- * - every digit in it reads as a phone (`digitsReadAsPhones`), so an order number, invoice, tracking code or amount stays visible.
+ * - every digit in it reads as a phone (`digitsReadAsPhones`), so an order number, invoice, tracking code or amount stays visible. On purpose, this
+ *   also leaves a signature with a postal address (a street or floor number) unfolded: customer content must never hide, and an unfolded signature is
+ *   harmless.
  * A sentence that mentions a link or a phone is not a contact line, so an ordinary last paragraph does not fold. Returns the block's first line offset.
  */
 export function heuristicSignatureStart(own: string): number | null {
