@@ -204,7 +204,10 @@
     "SLA_POLICY_NAME_TAKEN": "Ya hay una política con ese nombre en este producto.",
     "SLA_POLICY_LIMIT_REACHED": "Este producto ya tiene 20 políticas, el máximo. Elimina una para crear otra.",
     "DEFAULT_SLA_POLICY_NOT_DELETABLE": "La política por defecto no se puede eliminar: marca otra como por defecto primero.",
-    "INVALID_ATTACHMENT_RETENTION_DATA": "El plazo de retención debe ser un número entero de días entre 7 y 3650."
+    "INVALID_ATTACHMENT_RETENTION_DATA": "El plazo de retención debe ser un número entero de días entre 7 y 3650.",
+    "TICKET_NOT_RELATABLE": "Estos tickets no se pueden relacionar: son de otro producto, o uno está en triage, descartado o cerrado.",
+    "RELATION_LIMIT_REACHED": "Uno de los tickets ya tiene 200 relacionados, el máximo. Quita alguna relación para agregar otra.",
+    "TICKET_RELATION_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets los relaciona."
   },
   "tickets": {
     "priority": {
@@ -516,7 +519,8 @@
         "escalation": "Ver la derivación",
         "newTicket": "Abrir el ticket nuevo",
         "SPLIT": "Abrir el ticket de origen",
-        "FOLLOW_UP": "Abrir el ticket anterior"
+        "FOLLOW_UP": "Abrir el ticket anterior",
+        "relatedTicket": "Abrir el otro ticket"
       },
       "unknown": {
         "summary": "{actor} registró un cambio",
@@ -651,6 +655,58 @@
       "ATTACHMENTS_EXPIRED_ONE": {
         "summary": "Expiró {count} adjunto según la política de retención",
         "detail": "Se borraron el contenido y el nombre del archivo. El historial no guarda su nombre."
+      },
+      "TICKET_RELATED": {
+        "summary": "{actor} relacionó el ticket con otro ticket",
+        "detail": "Los dos tickets quedaron relacionados: una respuesta común desde uno llega al otro."
+      },
+      "TICKET_UNRELATED": {
+        "summary": "{actor} quitó la relación con otro ticket",
+        "detail": "Los tickets ya no están relacionados. Las derivaciones a las que se vinculó no cambian."
+      }
+    },
+    "related": {
+      "title": "Tickets relacionados",
+      "count": "{count} ticket relacionado | {count} tickets relacionados",
+      "loadError": "No pudimos leer los tickets relacionados.",
+      "open": "Abrir {number}",
+      "noSubject": "Sin asunto",
+      "mark": {
+        "CLOSED": "Cerrado · no recibe respuestas",
+        "DISCARDED": "Descartado · no recibe respuestas"
+      },
+      "relate": {
+        "action": "Relacionar con otro ticket",
+        "title": "Relacionar con otro ticket",
+        "guidance": "Solo cuentan las relaciones directas: una respuesta común desde este ticket llega a los tickets relacionados con él, no a los relacionados con ellos. En una caída, relaciona todos los tickets afectados con un ticket principal (por ejemplo, el primer reporte) y responde desde ese ticket.",
+        "number": "Número del ticket",
+        "numberHint": "Por ejemplo, IBU-1042. Sin número se muestran los más recientes de esta mesa de ayuda.",
+        "find": "Buscar",
+        "candidates": "Ticket que se relaciona con este",
+        "none": "No hay tickets que se puedan relacionar con este: ninguno de esta mesa de ayuda lo admite, o ya están relacionados.",
+        "loading": "Buscando tickets…",
+        "submit": "Relacionar"
+      },
+      "notRelatable": {
+        "SAME_TICKET": "Un ticket no se puede relacionar consigo mismo.",
+        "OTHER_PRODUCT": "Ese ticket es de otro producto o de otra mesa de ayuda: solo se relacionan tickets de la misma.",
+        "PENDING_TRIAGE": "Ese ticket todavía está en triage: sácalo de triage antes de relacionarlo.",
+        "DISCARDED": "Ese ticket está descartado y no se puede relacionar.",
+        "CLOSED": "Ese ticket está cerrado y no se puede relacionar."
+      },
+      "limitReached": "Uno de los tickets ya tiene 200 relacionados, el máximo. Quita alguna relación para agregar otra.",
+      "unrelate": {
+        "action": "Quitar relación",
+        "label": "Quitar la relación con {number}",
+        "title": "Quitar la relación",
+        "confirm": "{number} deja de estar relacionado con este ticket. Si ya se vinculó a una derivación, sigue vinculado.",
+        "submit": "Quitar relación"
+      },
+      "toast": {
+        "related": "Tickets relacionados.",
+        "alreadyRelated": "Los tickets ya estaban relacionados.",
+        "unrelated": "Se quitó la relación.",
+        "alreadyUnrelated": "Los tickets ya no estaban relacionados."
       }
     }
   },

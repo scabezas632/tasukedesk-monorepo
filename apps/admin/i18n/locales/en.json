@@ -204,7 +204,10 @@
     "SLA_POLICY_NAME_TAKEN": "There is already a policy with that name in this product.",
     "SLA_POLICY_LIMIT_REACHED": "This product already has 20 policies, the maximum. Delete one to create another.",
     "DEFAULT_SLA_POLICY_NOT_DELETABLE": "The default policy cannot be deleted: make another one the default first.",
-    "INVALID_ATTACHMENT_RETENTION_DATA": "The retention term must be a whole number of days between 7 and 3650."
+    "INVALID_ATTACHMENT_RETENTION_DATA": "The retention term must be a whole number of days between 7 and 3650.",
+    "TICKET_NOT_RELATABLE": "These tickets cannot be related: they belong to another product, or one is in triage, discarded or closed.",
+    "RELATION_LIMIT_REACHED": "One of the tickets already has 200 related tickets, the maximum. Remove a relation to add another.",
+    "TICKET_RELATION_NOT_ALLOWED": "Only the help desk that owns the tickets relates them."
   },
   "tickets": {
     "priority": {
@@ -516,7 +519,8 @@
         "escalation": "View the escalation",
         "newTicket": "Open the new ticket",
         "SPLIT": "Open the original ticket",
-        "FOLLOW_UP": "Open the previous ticket"
+        "FOLLOW_UP": "Open the previous ticket",
+        "relatedTicket": "Open the other ticket"
       },
       "unknown": {
         "summary": "{actor} recorded a change",
@@ -651,6 +655,58 @@
       "ATTACHMENTS_EXPIRED_ONE": {
         "summary": "{count} attachment expired under the retention policy",
         "detail": "The content and the name of the file were deleted. The history does not keep its name."
+      },
+      "TICKET_RELATED": {
+        "summary": "{actor} related the ticket to another ticket",
+        "detail": "The two tickets are related: a common reply from one reaches the other."
+      },
+      "TICKET_UNRELATED": {
+        "summary": "{actor} removed the relation with another ticket",
+        "detail": "The tickets are no longer related. The escalations it was linked to do not change."
+      }
+    },
+    "related": {
+      "title": "Related tickets",
+      "count": "{count} related ticket | {count} related tickets",
+      "loadError": "We could not read the related tickets.",
+      "open": "Open {number}",
+      "noSubject": "No subject",
+      "mark": {
+        "CLOSED": "Closed · takes no replies",
+        "DISCARDED": "Discarded · takes no replies"
+      },
+      "relate": {
+        "action": "Relate to another ticket",
+        "title": "Relate to another ticket",
+        "guidance": "Only direct relations count: a common reply from this ticket reaches the tickets related to it, not the ones related to them. In an outage, relate every affected ticket to one main ticket (for example, the first report) and reply from that ticket.",
+        "number": "Ticket number",
+        "numberHint": "For example, IBU-1042. Without a number, the newest tickets of this help desk are shown.",
+        "find": "Search",
+        "candidates": "Ticket to relate to this one",
+        "none": "No ticket can be related to this one: none of this help desk takes it, or they are already related.",
+        "loading": "Looking for tickets…",
+        "submit": "Relate"
+      },
+      "notRelatable": {
+        "SAME_TICKET": "A ticket cannot be related to itself.",
+        "OTHER_PRODUCT": "That ticket belongs to another product or help desk: only tickets of the same one are related.",
+        "PENDING_TRIAGE": "That ticket is still in triage: take it out of triage before relating it.",
+        "DISCARDED": "That ticket is discarded and cannot be related.",
+        "CLOSED": "That ticket is closed and cannot be related."
+      },
+      "limitReached": "One of the tickets already has 200 related tickets, the maximum. Remove a relation to add another.",
+      "unrelate": {
+        "action": "Remove relation",
+        "label": "Remove the relation with {number}",
+        "title": "Remove the relation",
+        "confirm": "{number} is no longer related to this ticket. If it was already linked to an escalation, it stays linked.",
+        "submit": "Remove relation"
+      },
+      "toast": {
+        "related": "Tickets related.",
+        "alreadyRelated": "The tickets were already related.",
+        "unrelated": "The relation was removed.",
+        "alreadyUnrelated": "The tickets were no longer related."
       }
     }
   },

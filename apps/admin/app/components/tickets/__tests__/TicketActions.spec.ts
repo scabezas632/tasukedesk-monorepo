@@ -192,3 +192,23 @@ describe('«Vincular a una derivación abierta» behind «Más acciones»', () =
     wrapper.unmount();
   });
 });
+
+// ADR-0076 §8: «Relacionar con otro ticket» behind «Más acciones», for the owner help desk on a ticket that takes relations (the parent decides: `canRelate`).
+describe('relating the ticket with another one', () => {
+  it('is offered behind «Más acciones» and asks the parent to open its dialog', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canRelate: true });
+    expect(wrapper.find('[data-part="relate-ticket"]').exists()).toBe(false);
+    await openMore(wrapper);
+    const relate = wrapper.get('[data-part="menu-panel"] [data-part="relate-ticket"]');
+    expect(relate.text()).toBe(es.tickets.related.relate.action);
+    await relate.trigger('click');
+    expect(wrapper.emitted('relate')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is not offered when the parent says the ticket cannot be related', () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canRelate: false });
+    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

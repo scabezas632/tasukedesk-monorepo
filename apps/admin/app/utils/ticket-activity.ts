@@ -43,6 +43,8 @@ const TOLD: Record<FactType, true> = {
   SLA_BREACHED: true,
   REPLY_BOUNCED: true,
   ATTACHMENTS_EXPIRED: true,
+  TICKET_RELATED: true,
+  TICKET_UNRELATED: true,
 };
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
@@ -185,6 +187,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       const count = { count: String(entry.count) };
       return said(entry.count === 1 ? 'ATTACHMENTS_EXPIRED_ONE' : entry.type, count, count);
     }
+    case 'TICKET_RELATED':
+    case 'TICKET_UNRELATED':
+      // ADR-0076 §1: the fact names the other ticket by id only; the line says it and the link opens it.
+      return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.relatedTicket`, to: ticketPath(entry.relatedTicketId) }]);
     case 'SUBJECT_CHANGED':
     case 'ACKNOWLEDGEMENT_SENT':
     case 'ESCALATION_NOTICE_SENT':

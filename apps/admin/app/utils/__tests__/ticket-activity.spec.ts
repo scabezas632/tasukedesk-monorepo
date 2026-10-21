@@ -52,6 +52,8 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     ['a redirect', { type: 'ESCALATION_REDIRECTED', escalationId: 'x1', teamId: 'tech', fromTeamId: 'help' }, 'Samuel redirigió la derivación a Tecnología', 'Mesa de ayuda → Tecnología'],
     ['a link', { type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }, 'Samuel vinculó el ticket a la derivación a Tecnología', 'Equipo actual: Tecnología.'],
     ['an unlink', { type: 'TICKET_UNLINKED', escalationId: 'x1', teamId: 'tech' }, 'Samuel desvinculó el ticket de la derivación a Tecnología', 'Equipo actual: Tecnología.'],
+    ['a relation', { type: 'TICKET_RELATED', relatedTicketId: 'tk7' }, 'Samuel relacionó el ticket con otro ticket', 'Los dos tickets quedaron relacionados: una respuesta común desde uno llega al otro.'],
+    ['an unrelation', { type: 'TICKET_UNRELATED', relatedTicketId: 'tk7' }, 'Samuel quitó la relación con otro ticket', 'Los tickets ya no están relacionados. Las derivaciones a las que se vinculó no cambian.'],
   ])('%s', (_, fact, line, detail) => {
     const described = describeFact(entry(fact), context);
     expect(text(described.summary)).toBe(line);
@@ -108,10 +110,12 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(released.links).toEqual([{ key: 'tickets.activity.link.escalation', to: '/escalations/x1' }]);
   });
 
-  it('links an escalation fact to its escalation, and a split or a born ticket to the other ticket', () => {
+  it('links an escalation fact to its escalation, and a split, a born or a related ticket to the other ticket', () => {
     expect(describeFact(entry({ type: 'TICKET_LINKED', escalationId: 'x1', teamId: 'tech' }), context).links).toEqual([{ key: 'tickets.activity.link.escalation', to: '/escalations/x1' }]);
     expect(describeFact(entry({ type: 'TICKET_SPLIT', newTicketId: 'tk9', messageId: 'm1' }), context).links).toEqual([{ key: 'tickets.activity.link.newTicket', to: '/inbox/tk9' }]);
     expect(describeFact(entry({ type: 'TICKET_OPENED', source: 'WEB', contactId: 'ct1', originKind: 'SPLIT', originTicketId: 'tk1' }), context).links).toEqual([{ key: 'tickets.activity.link.SPLIT', to: '/inbox/tk1' }]);
+    expect(describeFact(entry({ type: 'TICKET_RELATED', relatedTicketId: 'tk7' }), context).links).toEqual([{ key: 'tickets.activity.link.relatedTicket', to: '/inbox/tk7' }]);
+    expect(describeFact(entry({ type: 'TICKET_UNRELATED', relatedTicketId: 'tk7' }), context).links).toEqual([{ key: 'tickets.activity.link.relatedTicket', to: '/inbox/tk7' }]);
     expect(describeFact(entry({ type: 'PRIORITY_CHANGED', from: 'LOW', to: 'HIGH' }), context).links).toEqual([]);
   });
 

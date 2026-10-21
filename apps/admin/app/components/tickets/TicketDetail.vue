@@ -33,6 +33,8 @@ import TicketActivity from './TicketActivity.vue';
 import { readActivityView, storeActivityView } from '../../utils/ticket-activity';
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
+import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import { canRelateTickets } from '../../utils/ticket-relations';
 
 /**
  * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`) and the selector of the «Actividad» area, the activity (ADR-0067: the conversation, the history or both), the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
@@ -172,6 +174,15 @@ const openEscalations = ref(0);
 const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
 /** ADR-0066 §7: the owner help desk links a ticket that takes escalations to an open one; the dialog is the panel's, which works with the panel hidden. */
 const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props.me, ticket.value));
+/** ADR-0076 §1, §8: the related tickets are the owner help desk's (the team that may escalate the ticket, `capabilities.escalate`): it reads them, relates and unrelates. */
+const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
+const relatedCount = ref(0);
+const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
+const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(ownerHelpDesk.value, ticket.value));
+/** A relation changed: the history of the ticket has a new fact. */
+const relationChanged = (): void => {
+  activityRevision.value += 1;
+};
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
   activityRevision.value += 1;
@@ -293,8 +304,10 @@ const onTouchEnd = (event: TouchEvent): void => {
         @discard="store.discard"
         @restore="store.restore"
         :can-link="canLink"
+        :can-relate="canRelate"
         @escalate="escalations?.openEscalate()"
         @link="escalations?.openLink()"
+        @relate="related?.openRelate()"
       />
       <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
       <UiButton
@@ -457,6 +470,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         :focus="focusEscalations"
         @changed="escalationChanged"
         @open-count="(count) => (openEscalations = count)"
+      />
+      <RelatedTicketsSection
+        ref="related"
+        :ticket="ticket"
+        :lookup="lookup"
+        :owner-help-desk="ownerHelpDesk"
+        @count="(count) => (relatedCount = count)"
+        @changed="relationChanged"
       />
       </div>
       <div class="detail__main">

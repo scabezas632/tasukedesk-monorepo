@@ -344,3 +344,6 @@ export const escalationNoteBody = z.object({ body: freeText(5000) }).strict();
 /** ADR-0066 §6: the ticket to link to an escalation, and the escalation and ticket of an unlink. */
 export const escalationLinkBody = z.object({ ticketId: uuid }).strict();
 export const escalationTicketParams = z.object({ id: uuid, ticketId: uuid });
+/** ADR-0076 §1: relating a ticket names the other one by id; the API decides which tickets take a relation. */
+export const relatedTicketBody = z.object({ relatedTicketId: uuid }).strict();
+export const relatedTicketParams = z.object({ id: uuid, relatedId: uuid });
