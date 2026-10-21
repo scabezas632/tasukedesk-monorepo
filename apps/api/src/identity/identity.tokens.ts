@@ -74,3 +74,6 @@ export const AGENT_INVITATION_MODEL = Symbol('AgentInvitationModel');
 export const AGENT_INVITATION_STORE = Symbol('AgentInvitationStore');
 /** ADR-0069 §8: the per-address limit of the sign-in starts that bring an agent invitation. */
 export const INVITATION_RATE_LIMITER = Symbol('InvitationRateLimiter');
+
+/** `AgentActors` (shared): the actor an agent acts as now, for work done later on its behalf (ADR-0076 §2). */
+export const AGENT_ACTORS = Symbol('AgentActors');
