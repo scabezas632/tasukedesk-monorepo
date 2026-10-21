@@ -264,7 +264,7 @@ float64, whose toString is "9464"; a string with anything but digits is refused.
 {{- with $p.store }}
 {{- if not (has . (list "gridfs" "s3")) }}{{ fail "api.attachments.previous.store must be empty, gridfs or s3" }}{{ end -}}
 {{- if and (eq . "gridfs") (eq $a.store "gridfs") }}{{ fail "api.attachments.previous.store cannot be the current store (gridfs)" }}{{ end -}}
-{{- if and (eq . "s3") (eq $a.store "s3") (eq ($ps.bucket | default "") $a.s3.bucket) (eq (trimAll "/" ($ps.prefix | default "")) (trimAll "/" ($a.s3.prefix | default ""))) (eq (trimSuffix "/" ($ps.endpoint | default "")) (trimSuffix "/" ($a.s3.endpoint | default ""))) }}{{ fail "api.attachments.previous cannot be the current store (same bucket, prefix and endpoint)" }}{{ end }}
+{{- if and (eq . "s3") (eq $a.store "s3") (eq ($ps.bucket | default "") $a.s3.bucket) (eq (trimAll "/" ($ps.prefix | default "")) (trimAll "/" ($a.s3.prefix | default ""))) (eq (regexReplaceAll "/+$" ($ps.endpoint | default "") "" | lower) (regexReplaceAll "/+$" ($a.s3.endpoint | default "") "" | lower)) }}{{ fail "api.attachments.previous cannot be the current store (same bucket, prefix and endpoint)" }}{{ end }}
 - name: ATTACHMENT_STORE_PREVIOUS
   value: {{ . | quote }}
 {{- if eq . "s3" }}

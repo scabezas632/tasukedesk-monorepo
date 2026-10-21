@@ -89,6 +89,10 @@ refused "previous gridfs while the current store is gridfs" "api.attachments.pre
 refused "previous s3 with the current bucket, prefix and endpoint" "api.attachments.previous cannot be the current store" \
   --set api.attachments.previous.store=s3 --set api.attachments.previous.s3.bucket=example-tasuke-attachments \
   --set api.attachments.previous.s3.region=sa-east-1 --set api.attachments.previous.s3.prefix=/attachments/
+refused "previous s3 whose endpoint differs only in case and trailing slashes" "api.attachments.previous cannot be the current store" \
+  --set api.attachments.s3.endpoint=http://minio.storage:9000 --set api.attachments.previous.store=s3 \
+  --set api.attachments.previous.s3.bucket=example-tasuke-attachments --set api.attachments.previous.s3.region=sa-east-1 \
+  --set api.attachments.previous.s3.prefix=attachments --set api.attachments.previous.s3.endpoint=HTTP://MinIO.storage:9000//
 refused "previous s3 without a bucket" "api.attachments.previous.s3.bucket is required" \
   --set api.attachments.previous.store=s3 --set api.attachments.previous.s3.region=sa-east-1
 refused "previous s3 without a region" "api.attachments.previous.s3.region is required" \
