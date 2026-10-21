@@ -4,7 +4,7 @@ import type { NotifyAgents, NotifyAgentsCommand } from '../../../../notification
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { Ok } from '../../../../shared/kernel/result.js';
 import type { CheckLevelSlaNotice, LevelSlaNoticeDecision } from '../../../application/check-level-sla-notice.js';
-import { LEVEL_SLA_NOTICE_TASK } from '../../../application/level-sla-notices.js';
+import { LEVEL_SLA_NOTICE_TASK, levelSlaNoticeKeyOf } from '../../../application/level-sla-notices.js';
 import { perTicketKeyOf } from '../../messaging/escalation-notifications.handler.js';
 import { LevelSlaNoticeTaskHandler } from '../level-sla-notice.task-handler.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -87,7 +87,7 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     ]);
   });
 
-  it('records no fact for a notice it did not tell, and lets an outbox that is down retry the task, telling nobody twice', async () => {
+  it('records no fact for a notice it did not tell, and records the fact before telling anyone, so an outbox that is down loses neither (T15)', async () => {
     const quiet = handlerOf({ kind: 'STALE' });
     await quiet.handler.handle(run(payload));
     expect(quiet.recorded).toEqual([]);
@@ -95,12 +95,14 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     const notified: NotifyAgentsCommand[] = [];
     const notify = { execute: (command: NotifyAgentsCommand) => (notified.push(command), Promise.resolve(Ok({ recipients: 1 }))) } as unknown as NotifyAgents;
     const check = { execute: () => Promise.resolve({ ...NOTIFY, ticketIds: [TICKET], takerId: null, teamId: TEAM, round: 0 }) } as unknown as CheckLevelSlaNotice;
-    const events = recorderOf(1);
+    // The outbox stays down for as many runs as the scheduler would make: no run tells anybody, so no notice is stored without its fact.
+    const events = recorderOf(3);
     const handler = new LevelSlaNoticeTaskHandler(check, notify, events, contextsOf());
-    await expect(handler.handle(run(payload))).rejects.toThrow('outbox unavailable');
+    for (let attempt = 0; attempt < 3; attempt += 1) await expect(handler.handle(run(payload))).rejects.toThrow('outbox unavailable');
+    expect(notified).toEqual([]);
     expect(await handler.handle(run(payload))).toEqual({ kind: 'COMPLETED' });
     expect(events.recorded.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk']);
-    expect(new Set(notified.map((command) => command.sourceEventId)).size).toBe(1); // the same key both times: the store keeps one notice
+    expect(notified.map((command) => command.sourceEventId)).toEqual([perTicketKeyOf(levelSlaNoticeKeyOf({ escalationId: ESCALATION, leg: 1, clock: 'TAKE', kind: 'AT_RISK' }), TICKET)]);
   });
 
   it('runs again at the new instant of a clock that moved ahead, and completes without a notice when stale', async () => {
@@ -126,11 +128,15 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     };
     const notify = new RealNotifyAgents({ notifications: store, tickets: flaky, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), supervisors: { supervisorsOf: () => Promise.resolve([LEAD, SAM]) } });
     const check = { execute: () => Promise.resolve({ ...NOTIFY, ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0 }) } as unknown as CheckLevelSlaNotice;
-    const handler = new LevelSlaNoticeTaskHandler(check, notify, recorderOf(), contextsOf());
+    const events = recorderOf();
+    const handler = new LevelSlaNoticeTaskHandler(check, notify, events, contextsOf());
     await expect(handler.handle(run(payload))).rejects.toThrow(); // the first ticket was told, the second failed: the scheduler retries the task
     expect(store.all().map((n) => [n.recipientId, n.ticketId])).toEqual([[LEAD, TICKET], [SAM, TICKET]]);
+    expect(events.recorded.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk']); // T15: the fact is already durable
     expect(await handler.handle(run(payload))).toEqual({ kind: 'COMPLETED' });
     expect(store.all().map((n) => [n.recipientId, n.ticketId]).sort()).toEqual([[LEAD, TICKET], [SAM, TICKET], [LEAD, TICKET_2], [SAM, TICKET_2]].sort());
+    // The retry records the fact again: its only consumer (the Slack Home refresher) schedules a refresh deduplicated per user, so twice is harmless.
+    expect(events.recorded.map((event) => event.type)).toEqual(['escalations.level-sla-at-risk', 'escalations.level-sla-at-risk']);
   });
 
   it('fails for good on a payload it never schedules', async () => {
