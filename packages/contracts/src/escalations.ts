@@ -85,9 +85,21 @@ const escalationLegSchema = z
  * What a list of escalations shows of each of its tickets, so that a queue needs no read per ticket: the number, what it is about (the subject, or the excerpt
  * of the first customer message when it has none, ADR-0039) and the priority. PERSONAL DATA (the subject and excerpt): read by those who read the escalation,
  * who read its tickets too (ADR-0055 §6). Never the contact.
+ *
+ * ADR-0076 §3: the category of its status (`null` while it has none: discarded, or in triage) and whether it was `discarded`, so that «Responder a todos los
+ * tickets» offers a SOLVED one unchecked and a CLOSED or discarded one without a checkbox. Optional on the wire only so that a client built before them still
+ * reads a row.
  */
 export const escalationTicketSchema = z
-  .object({ id, number: z.string(), subject: z.string().nullable(), excerpt: z.string(), priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']) })
+  .object({
+    id,
+    number: z.string(),
+    subject: z.string().nullable(),
+    excerpt: z.string(),
+    priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']),
+    statusCategory: z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']).nullable().optional(),
+    discarded: z.boolean().optional(),
+  })
   .meta({ id: 'EscalationTicket' });
 export type EscalationTicket = z.infer<typeof escalationTicketSchema>;
 

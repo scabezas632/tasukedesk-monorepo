@@ -103,6 +103,14 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(escalationTicketSchema.parse({ ...ticket, contact: { email: 'jane@acme.example.com' } })).toEqual(ticket);
     expect(escalationTicketSchema.safeParse({ ...ticket, priority: 'CRITICAL' }).success).toBe(false);
   });
+
+  it('carries the status category of each ticket and whether it was discarded, for a common reply to its tickets (ADR-0076 §3), optional for older rows', () => {
+    const ticket = { id: TEAM, number: 'IBU-7', subject: null, excerpt: 'It fails', priority: 'NORMAL' };
+    expect(escalationTicketSchema.parse({ ...ticket, statusCategory: 'SOLVED', discarded: false })).toEqual({ ...ticket, statusCategory: 'SOLVED', discarded: false });
+    expect(escalationTicketSchema.parse({ ...ticket, statusCategory: null, discarded: true })).toEqual({ ...ticket, statusCategory: null, discarded: true });
+    expect(escalationTicketSchema.parse(ticket)).toEqual(ticket);
+    expect(escalationTicketSchema.safeParse({ ...ticket, statusCategory: 'DONE' }).success).toBe(false);
+  });
 });
 
 describe('linking tickets to an escalation (ADR-0066 §6)', () => {

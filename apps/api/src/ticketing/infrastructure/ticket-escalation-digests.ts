@@ -3,6 +3,7 @@ import type { EscalationTicketCustomer, EscalationTicketDigest, EscalationTicket
 import { SlaReadUnavailableError } from '../../escalations/application/ports/sla-read-unavailable.error.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
 
@@ -18,8 +19,8 @@ const isStoreFailure = (error: unknown): boolean =>
   (error instanceof mongoose.Error && error.name === 'MongooseError' && /buffering timed out/.test(error.message)) ||
   (error instanceof TypeError && error.message === 'fetch failed');
 
-/** What a list of escalations shows of a ticket: never its contact, a message or its working state. */
-const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1 } as const;
+/** What a list of escalations shows of a ticket: its status category and whether it was discarded (ADR-0076 §3), never its contact or a message. */
+const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1, statusCategory: 1, 'discard.discardedAt': 1 } as const;
 
 /**
  * Implements the escalations context's `EscalationTicketDigests` over the tickets of the tenant of the context, in one read for a whole page (like
@@ -38,7 +39,20 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
       ids.flatMap((id) => {
         const doc = found.get(id);
         if (doc === undefined) return [];
-        return [[id, { id, number: doc.number, subject: doc.pii?.subject ?? null, excerpt: doc.pii?.excerpt ?? '', priority: doc.priority as EscalationTicketPriority }] as const];
+        return [
+          [
+            id,
+            {
+              id,
+              number: doc.number,
+              subject: doc.pii?.subject ?? null,
+              excerpt: doc.pii?.excerpt ?? '',
+              priority: doc.priority as EscalationTicketPriority,
+              statusCategory: doc.statusCategory !== null && isStatusCategory(doc.statusCategory) ? doc.statusCategory : null,
+              discarded: doc.discard !== null && doc.discard !== undefined,
+            },
+          ] as const,
+        ];
       }),
     );
   }

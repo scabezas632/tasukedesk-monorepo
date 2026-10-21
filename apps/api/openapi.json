@@ -3354,6 +3354,9 @@
       "EscalationTicket": {
         "additionalProperties": false,
         "properties": {
+          "discarded": {
+            "type": "boolean"
+          },
           "excerpt": {
             "type": "string"
           },
@@ -3372,6 +3375,18 @@
               "HIGH",
               "URGENT"
             ],
+            "type": "string"
+          },
+          "statusCategory": {
+            "enum": [
+              "NEW",
+              "OPEN",
+              "WAITING_CUSTOMER",
+              "ON_HOLD",
+              "SOLVED",
+              "CLOSED"
+            ],
+            "nullable": true,
             "type": "string"
           },
           "subject": {

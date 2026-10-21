@@ -1829,12 +1829,30 @@ export const EscalationTicketPriority = {
   URGENT: 'URGENT',
 } as const;
 
+/**
+ * @nullable
+ */
+export type EscalationTicketStatusCategory = typeof EscalationTicketStatusCategory[keyof typeof EscalationTicketStatusCategory] | null;
+
+
+export const EscalationTicketStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
 export interface EscalationTicket {
+  discarded?: boolean;
   excerpt: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   number: string;
   priority: EscalationTicketPriority;
+  /** @nullable */
+  statusCategory?: EscalationTicketStatusCategory;
   /** @nullable */
   subject: string | null;
 }

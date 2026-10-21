@@ -1,9 +1,16 @@
+import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+
 /** The fixed priorities of a ticket (ADR-0020), as ticketing names them. */
 export type EscalationTicketPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+
+/** The fixed category of a ticket's status (ADR-0002, golden rule 5). */
+export type EscalationTicketStatusCategory = StatusCategory;
 
 /**
  * What a list of escalations shows of each of its tickets: the number, what it is about (the subject, or the excerpt of the first customer message, ADR-0039)
  * and the priority. PERSONAL DATA (subject, excerpt): only for those who read the escalation, who read its tickets too (ADR-0055 §6). Never the contact.
+ * ADR-0076 §3: the category of its status (`null` while it has none) and whether it was discarded, for a common reply to the tickets of the escalation; ticketing
+ * always answers both, a digest built without them (a test double of another context) leaves them out of the wire.
  */
 export interface EscalationTicketDigest {
   readonly id: string;
@@ -11,6 +18,8 @@ export interface EscalationTicketDigest {
   readonly subject: string | null;
   readonly excerpt: string;
   readonly priority: EscalationTicketPriority;
+  readonly statusCategory?: EscalationTicketStatusCategory | null;
+  readonly discarded?: boolean;
 }
 
 /**

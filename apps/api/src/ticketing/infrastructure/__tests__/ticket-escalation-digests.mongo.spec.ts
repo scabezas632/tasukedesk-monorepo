@@ -85,10 +85,25 @@ describe('TicketEscalationDigests', () => {
     const found = await digests.digestsOf([titled.id.toUpperCase(), untitled.id, '00000000-0000-7000-8000-0000000000ff', 'not-an-id']);
 
     expect([...found.entries()]).toEqual([
-      [titled.id, { id: titled.id, number: titled.toSnapshot().number, subject: 'Invoice', excerpt: 'My invoice is wrong', priority: 'NORMAL' }],
-      [untitled.id, { id: untitled.id, number: untitled.toSnapshot().number, subject: null, excerpt: 'My invoice is wrong', priority: 'NORMAL' }],
+      [titled.id, { id: titled.id, number: titled.toSnapshot().number, subject: 'Invoice', excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false }],
+      [untitled.id, { id: untitled.id, number: untitled.toSnapshot().number, subject: null, excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false }],
     ]);
     expect(JSON.stringify([...found.values()])).not.toContain('jane@');
+  });
+
+  it('answers the status category of each ticket and whether it was discarded, so a common reply knows which tickets take it (ADR-0076 §3)', async () => {
+    const solved = await open('Solved');
+    const discarded = await open('Spam');
+    await tickets.collection.updateOne({ _id: toBinary(solved.id) }, { $set: { statusCategory: 'SOLVED' } });
+    await tickets.collection.updateOne(
+      { _id: toBinary(discarded.id) },
+      { $set: { state: 'DISCARDED', statusId: null, statusCategory: null, discard: { reason: 'SPAM', discardedAt: new Date('2026-10-21T10:00:00.000Z'), previous: null } } },
+    );
+
+    const found = await digests.digestsOf([solved.id, discarded.id]);
+
+    expect(found.get(solved.id)).toMatchObject({ statusCategory: 'SOLVED', discarded: false });
+    expect(found.get(discarded.id)).toMatchObject({ statusCategory: null, discarded: true });
   });
 
   it('never answers a ticket of another organization', async () => {
