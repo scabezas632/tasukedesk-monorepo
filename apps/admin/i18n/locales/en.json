@@ -2585,6 +2585,7 @@
       "copyManifest": "Copy manifest",
       "copied": "Copied.",
       "copyFailed": "The browser did not let us copy: select the text and copy it by hand.",
+      "manifestUpdate": "An app created before this version has no Home tab (the agent's personal inbox) until its manifest is updated: at api.slack.com/apps, open the existing app, go to «App Manifest», paste the manifest above and save. Do not create a new app. The scopes do not change, so no reinstall is expected; if Slack asks for one, reinstall once and paste the new bot token here.",
       "noSealing": "This installation has no sealing key (SECRET_SEALING_KEYS): it cannot keep the Slack tokens. Configure it and come back.",
       "form": {
         "title": "App tokens",

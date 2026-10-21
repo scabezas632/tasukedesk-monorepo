@@ -20,6 +20,17 @@ describe('the Slack app on the «Instalación» page (ADR-0054 §2-3)', () => {
     wrapper.unmount();
   });
 
+  /** ADR-0074 §7: the Home tab arrives with the manifest, so an app created before has none until its manifest is edited, never a new app. */
+  it('warns that an app created before has no Home tab until its manifest is updated', () => {
+    const wrapper = make(app({ connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' } }));
+
+    const notice = wrapper.get('[data-part="slack-manifest-update"]').text();
+    expect(notice).toContain('Inicio');
+    expect(notice).toContain('App Manifest');
+    expect(notice).toContain('No crees una app nueva');
+    wrapper.unmount();
+  });
+
   it('sends both tokens from password fields and forgets them at once', async () => {
     const wrapper = make(app());
     expect(wrapper.get('[data-part="bot-token"] input').attributes('type')).toBe('password');

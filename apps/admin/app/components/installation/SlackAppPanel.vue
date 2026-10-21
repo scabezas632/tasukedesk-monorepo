@@ -113,6 +113,12 @@ async function copyManifest(): Promise<void> {
         >{{ copied === 'yes' ? t('slack.app.copied') : t('slack.app.copyFailed') }}</span>
       </div>
     </div>
+    <p
+      class="slack__hint"
+      data-part="slack-manifest-update"
+    >
+      {{ t('slack.app.manifestUpdate') }}
+    </p>
 
     <p
       v-if="!app.sealingAvailable"

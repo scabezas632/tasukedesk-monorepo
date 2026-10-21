@@ -2585,6 +2585,7 @@
       "copyManifest": "Copiar manifiesto",
       "copied": "Copiado.",
       "copyFailed": "El navegador no dejó copiar: selecciona el texto y cópialo a mano.",
+      "manifestUpdate": "Una app creada antes de esta versión no tiene la pestaña Inicio (la bandeja personal del agente) hasta que se actualiza su manifiesto: en api.slack.com/apps, abre la app existente, entra en «App Manifest», pega el manifiesto de arriba y guarda. No crees una app nueva. Los alcances no cambian, así que no se espera reinstalar; si Slack lo pide, reinstala una vez y pega aquí el token del bot nuevo.",
       "noSealing": "Esta instalación no tiene clave de sellado (SECRET_SEALING_KEYS): no puede guardar los tokens de Slack. Configúrala y vuelve.",
       "form": {
         "title": "Tokens de la app",

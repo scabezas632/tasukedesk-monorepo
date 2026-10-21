@@ -117,11 +117,32 @@ cambian el estado y responden al cliente con la ventana para deshacer ([06](../0
 - La **interactividad** (botones y modales) ya viene activada por el manifiesto y llega por Socket Mode: no hay
   *Request URL* que configurar.
 - Los **eventos** a los que se suscribe el bot son `message.channels` y `message.groups` (mensajes de los canales
-  públicos y privados donde está el bot); el manifiesto los trae.
+  públicos y privados donde está el bot) y `app_home_opened` (la pestaña **Inicio** de la app); el manifiesto los trae.
+- La pestaña **Inicio** de la app es la bandeja personal de cada agente
+  ([ADR-0074](../adr/0074-app-home-de-slack-como-bandeja-personal.md)): sus tickets, sus derivaciones y las de sus
+  equipos, con enlaces al panel. Un usuario de Slack sin agente activo ve solo un aviso, sin datos.
 - Cada agente debe tener en Tasuke Desk el **mismo correo** que en Slack: un usuario de Slack sin agente activo con ese
   correo recibe un aviso y no puede hacer nada.
 - No se pide ningún alcance nuevo: los mensajes efímeros usan `chat:write` y los modales no necesitan alcance. Los
   adjuntos escritos en Slack no se importan (no se pide `files:read`).
+
+### Actualizar el manifiesto de una app ya creada
+
+Una app creada antes de que el manifiesto trajera la pestaña **Inicio** no la tiene hasta que se actualiza su
+manifiesto. Se edita la **app existente**; nunca se crea una app nueva desde el manifiesto: una app nueva deja sin
+funcionar los botones de los mensajes ya publicados, obliga a invitar de nuevo al bot a cada canal y Tasuke no puede
+actualizar los hilos que publicó la app anterior.
+
+1. En la página **Instalación** del panel, sección **Slack**, copiar el manifiesto.
+2. En [api.slack.com/apps](https://api.slack.com/apps), abrir la app de Tasuke Desk que ya está instalada, entrar en
+   **App Manifest**, reemplazar el contenido por el manifiesto copiado y guardar (**Save Changes**).
+3. Los alcances no cambian (`app_home_opened` y la publicación del Inicio no piden alcances), así que no se espera
+   reinstalar. Si Slack lo pidiera, reinstalar la app una vez (**Install to Workspace**) y, si emite un **Bot User OAuth
+   Token** nuevo, pegarlo en **Instalación › Slack** junto con el token de nivel de app, que no cambia.
+4. **Comprobarlo** (por ejemplo en staging): en Slack, abrir la app de Tasuke Desk y su pestaña **Inicio**. Un agente
+   ve su bandeja con la hora de la última actualización y el botón **Actualizar**; un usuario sin agente activo ve el
+   aviso de que no corresponde a un agente. Si la pestaña no aparece, revisar que el manifiesto guardado tenga
+   `features.app_home.home_tab_enabled: true` y el evento `app_home_opened`.
 
 Variables opcionales de la API: `SLACK_LOCALE` (`es` o `en`, el idioma de lo que se publica y de las respuestas) y
 `SLACK_SOCKET_MODE_ENABLED=false` para un proceso que no deba mantener la conexión. Los enlaces de los hilos usan

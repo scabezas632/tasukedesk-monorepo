@@ -23,8 +23,13 @@ describe('the Slack app manifest', () => {
     expect(listUnder(SLACK_APP_MANIFEST, 'bot')).toEqual(['chat:write', 'channels:read', 'groups:read', 'channels:history', 'groups:history', 'users:read', 'users:read.email']);
   });
 
-  it('subscribes to the messages of the channels where the bot is, and nothing else', () => {
-    expect(listUnder(SLACK_APP_MANIFEST, 'bot_events')).toEqual(['message.channels', 'message.groups']);
+  it('subscribes to the messages of the channels where the bot is and to the opening of the Home tab, and nothing else', () => {
+    expect(listUnder(SLACK_APP_MANIFEST, 'bot_events')).toEqual(['message.channels', 'message.groups', 'app_home_opened']);
+  });
+
+  /** ADR-0074 §7: the Home tab is the agent's personal inbox; the Messages tab stays off until an assistant has its own ADR. */
+  it('turns on the Home tab and leaves the Messages tab off', () => {
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}app_home:\n {4}home_tab_enabled: true\n {4}messages_tab_enabled: false$/m);
   });
 
   it('turns on Socket Mode and interactivity, without org-wide deploy or token rotation', () => {
@@ -34,7 +39,7 @@ describe('the Slack app manifest', () => {
     expect(SLACK_APP_MANIFEST).toMatch(/^ {2}token_rotation_enabled: false$/m);
   });
 
-  it.each(['chat:write.public', 'im:write', 'commands', 'reactions:', 'files:read', 'request_url'])('leaves out %s on purpose', (excluded) => {
+  it.each(['chat:write.public', 'im:write', 'im:history', 'assistant:write', 'mcp:connect', 'commands', 'reactions:', 'files:read', 'request_url'])('leaves out %s on purpose', (excluded) => {
     expect(SLACK_APP_MANIFEST).not.toContain(excluded);
   });
 });
