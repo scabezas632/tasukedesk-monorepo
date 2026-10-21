@@ -180,6 +180,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect((await world.repository.findById(marked.id)).unwrap().toSnapshot()).toEqual({ ...marked.toSnapshot(), version: 1 });
       });
 
+      it('persists the common reply that holds a reply, and until when (ADR-0076 §5)', async () => {
+        const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000fd', until: new Date(clock.now().getTime() + 3_600_000) };
+        const held = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'The outage is over', signature: null, senderName: 'Ada · Acme', sendAt: heldBy.until, heldBy }, ctx()));
+        expectOk(await world.repository.save(held));
+        const loaded = (await world.repository.findById(held.id)).unwrap();
+        expect(loaded.heldBy).toEqual(heldBy);
+        expect(loaded.toSnapshot()).toEqual({ ...held.toSnapshot(), version: 1 });
+        const plain = reply('not held');
+        expectOk(await world.repository.save(plain));
+        expect((await world.repository.findById(plain.id)).unwrap().heldBy).toBeUndefined();
+      });
+
       it('keeps every move of the delivery, each on the version it was loaded with', async () => {
         const sent = await savedThrough(
           reply('x'),

@@ -17,6 +17,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import type { CommonReplyHolds } from './common-reply-holds.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from './reply-delivery.metrics.js';
 
@@ -64,6 +65,8 @@ export interface DeliverReplyDeps {
   readonly channelCheck?: CustomerChannelCheck;
   /** The operational metrics (SP-14): sent by channel and delay, failed by reason, transient failures and waits. Without it, none. */
   readonly metrics?: Metrics;
+  /** The check of a reply held by a common reply (ADR-0076 §5); without it, a held reply is a wiring fault. */
+  readonly holds?: Pick<CommonReplyHolds, 'decide'>;
 }
 
 /**
@@ -87,6 +90,8 @@ const MAX_REFERENCES = 20;
  *
  * - It claims the reply first (`SCHEDULED → SENDING`, saved): the claim races the author's cancel on the message version and exactly one wins. A reply
  *   that is CANCELLED, SENT or FAILED is left alone, so a task that runs again never sends twice.
+ * - A reply held by a common reply is claimed only once its record says so (`CommonReplyHolds`): it waits for the release, and is withdrawn instead of sent
+ *   when the common reply was undone or never released (ADR-0076 §5).
  * - A reply found SENDING was handed to the channel by an earlier run that may have reached it: the channel is told (`previousAttemptUncertain`) and looks
  *   it up by its delivery id before sending again.
  * - A ticket that came by the widget or the API has no outbound channel: the customer reads the reply where they wrote (ADR-0034), so the reply is
@@ -112,6 +117,13 @@ export class DeliverReply {
     const status = found.unwrap().deliveryStatus;
     if (status !== DeliveryStatus.SCHEDULED && status !== DeliveryStatus.SENDING) return TaskOutcome.completed();
 
+    if (status === DeliveryStatus.SCHEDULED && found.unwrap().heldBy !== undefined) {
+      // A reply of a common reply leaves only with the others, once its record was released (decision of 2026-10-21): never alone.
+      if (this.deps.holds === undefined) throw new Error('DeliverReply was wired without the holds of the common replies');
+      const decision = await this.deps.holds.decide(found.unwrap(), ctx);
+      if (decision.kind === 'WAIT') return TaskOutcome.deferred(decision.until);
+      if (decision.kind === 'WITHDRAWN') return TaskOutcome.completed();
+    }
     const previousAttemptUncertain = status === DeliveryStatus.SENDING;
     const reply = previousAttemptUncertain ? found.unwrap() : await this.claim(run.messageId);
     if (reply === undefined) return TaskOutcome.completed(); // the author cancelled it first

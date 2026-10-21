@@ -177,6 +177,40 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
     });
   });
 
+  describe('held by a common reply (ADR-0076 §5, decision of 2026-10-21: never sent alone)', () => {
+    const COMMON_REPLY = '00000000-0000-7000-8000-0000000000f9';
+    const held = () => scheduled({ sendAt: inSeconds(3600), heldBy: { commonReplyId: COMMON_REPLY, until: inSeconds(3600) } });
+
+    it('keeps the common reply that holds it and until when, through its snapshot', () => {
+      const message = held();
+      expect(message.heldBy).toEqual({ commonReplyId: COMMON_REPLY, until: inSeconds(3600) });
+      expect(Message.fromSnapshot(message.toSnapshot()).toSnapshot()).toEqual(message.toSnapshot());
+      expect(scheduled().heldBy).toBeUndefined();
+    });
+
+    it('is withdrawn by the system, CANCELLED with ReplyCancelled, while SCHEDULED', () => {
+      const message = held();
+      expectOk(message.withdrawHeld(asSystem()));
+      expect(message.deliveryStatus).toBe('CANCELLED');
+      expect(types(message)).toEqual(['ticketing.reply-cancelled']);
+    });
+
+    it('withdraws only a held reply, and only while SCHEDULED', () => {
+      expectErr(scheduled().withdrawHeld(asSystem()), ReplyCancelNotAllowedError);
+      const leaving = held();
+      expectOk(leaving.startSending());
+      expect(expectErr(leaving.withdrawHeld(asSystem()), ReplyDeliveryStateError).status).toBe('SENDING');
+    });
+
+    it('is no longer held once resent by an agent on its ticket: a resend is a send of its own', () => {
+      const message = held();
+      expectOk(message.startSending());
+      expectOk(message.markFailed('RECIPIENT_REJECTED', asSystem()));
+      expectOk(message.resend(asAgent()));
+      expect(message.heldBy).toBeUndefined();
+    });
+  });
+
   describe('delivering (the scheduler claims it: SCHEDULED → SENDING → SENT | FAILED)', () => {
     it('claims a scheduled reply silently: sending is no fact yet', () => {
       const message = scheduled();

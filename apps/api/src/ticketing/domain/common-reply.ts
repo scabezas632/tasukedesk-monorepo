@@ -18,20 +18,28 @@ export type CommonReplyGroup = { readonly kind: 'RELATED'; readonly ticketId: st
  * - `PREPARING`: the fan-out is writing the reply of each ticket, held (ADR-0076 §5, decision of 2026-10-21: all replies leave together).
  * - `RELEASED`: every ticket was processed and the prepared replies share `sendAt`, the end of the one undo window.
  * - `CANCELLED`: the author undid it; nothing more is prepared, and every prepared reply is cancelled unless it had already left.
+ * - `FAILED`: the hold of a prepared reply expired before the release (every run of the fan-out died, decision of 2026-10-21): nothing more is prepared and
+ *   every prepared reply is cancelled, never sent alone, so the agent can send it again.
  */
-export const CommonReplyStatus = { PREPARING: 'PREPARING', RELEASED: 'RELEASED', CANCELLED: 'CANCELLED' } as const;
+export const CommonReplyStatus = { PREPARING: 'PREPARING', RELEASED: 'RELEASED', CANCELLED: 'CANCELLED', FAILED: 'FAILED' } as const;
 export type CommonReplyStatus = (typeof CommonReplyStatus)[keyof typeof CommonReplyStatus];
 
 /**
  * What became of one ticket (ADR-0076 §4): not processed yet; its reply written (held, then released); left out with the code of the error that refused it
- * (a closed set of error codes, never text); cancelled by the undo (with the reply it cancelled, if one was written); or SENT: the undo came after it left.
+ * (a closed set of error codes, never text); cancelled by the undo or the failure (with the reply it cancelled, if one was written). Once withdrawn, what
+ * the reply written had become: SENT (it left before), FAILED (its delivery failed for good) or MISSING (it is gone from the store).
  */
 export type CommonReplyTicketResult =
   | { readonly status: 'PENDING' }
   | { readonly status: 'PREPARED'; readonly messageId: string }
   | { readonly status: 'SKIPPED'; readonly code: string }
   | { readonly status: 'CANCELLED'; readonly messageId: string | null }
-  | { readonly status: 'SENT'; readonly messageId: string };
+  | { readonly status: 'SENT'; readonly messageId: string }
+  | { readonly status: 'FAILED'; readonly messageId: string }
+  | { readonly status: 'MISSING'; readonly messageId: string };
+
+/** What the withdrawal of one prepared reply found. */
+export type CommonReplySettlement = 'CANCELLED' | 'SENT' | 'FAILED' | 'MISSING';
 
 export interface CommonReplyTicket {
   readonly ticketId: string;
@@ -62,6 +70,8 @@ export interface CommonReplySnapshot {
   requestedAt: Date;
   releasedAt: Date | null;
   cancelledAt: Date | null;
+  /** When the hold of a prepared reply expired before the release (FAILED). */
+  failedAt: Date | null;
 }
 
 export interface CommonReplyRequest {
@@ -85,6 +95,7 @@ const copyOf = (s: CommonReplySnapshot): CommonReplySnapshot => ({
   requestedAt: new Date(s.requestedAt),
   releasedAt: s.releasedAt === null ? null : new Date(s.releasedAt),
   cancelledAt: s.cancelledAt === null ? null : new Date(s.cancelledAt),
+  failedAt: s.failedAt === null ? null : new Date(s.failedAt),
 });
 
 /**
@@ -121,6 +132,7 @@ export class CommonReply extends AggregateRoot<string> {
       requestedAt: ctx.now,
       releasedAt: null,
       cancelledAt: null,
+      failedAt: null,
     });
     const payload = { commonReplyId: reply.id, productId: input.productId, ticketCount: ticketIds.length };
     reply.record(eventOf(COMMON_REPLY_REQUESTED, { type: 'CommonReply', id: reply.id, productId: input.productId }, payload, ctx));
@@ -137,6 +149,11 @@ export class CommonReply extends AggregateRoot<string> {
 
   get isCancelled(): boolean {
     return this.state.status === CommonReplyStatus.CANCELLED;
+  }
+
+  /** Undone or failed: no reply of it may leave any more, and each prepared one is withdrawn and settled. */
+  get isWithdrawn(): boolean {
+    return this.state.status === CommonReplyStatus.CANCELLED || this.state.status === CommonReplyStatus.FAILED;
   }
 
   get authorId(): string {
@@ -202,28 +219,37 @@ export class CommonReply extends AggregateRoot<string> {
    */
   cancel(agentId: string, now: Date): Result<boolean, CommonReplyCancelNotAllowedError> {
     if (agentId !== this.state.authorId) return Err(new CommonReplyCancelNotAllowedError());
-    if (this.isCancelled) return Ok(false);
-    this.state = {
-      ...this.state,
-      status: CommonReplyStatus.CANCELLED,
-      cancelledAt: new Date(now),
-      tickets: this.state.tickets.map((ticket) => (ticket.result.status === 'PENDING' ? { ...ticket, result: { status: 'CANCELLED', messageId: null } } : ticket)),
-    };
+    if (this.isWithdrawn) return Ok(false); // undone already, or failed: nothing left to undo
+    this.state = { ...this.withdrawn(), status: CommonReplyStatus.CANCELLED, cancelledAt: new Date(now) };
     return Ok(true);
   }
 
-  /** After the undo, what the undo of one prepared reply found: CANCELLED, or SENT when it had already left. False unless cancelled and that reply is unsettled. */
-  settle(ticketId: string, outcome: 'CANCELLED' | 'SENT'): boolean {
-    if (!this.isCancelled) return false;
+  /**
+   * Decision of 2026-10-21: a prepared reply's hold expired and the common reply was never released (every run of the fan-out died). It FAILS: nothing more
+   * is prepared, the tickets not processed get no reply, and every prepared reply is withdrawn (`settle`), never sent alone. False unless preparing.
+   */
+  fail(now: Date): boolean {
+    if (this.state.status !== CommonReplyStatus.PREPARING) return false;
+    this.state = { ...this.withdrawn(), status: CommonReplyStatus.FAILED, failedAt: new Date(now) };
+    return true;
+  }
+
+  /** Once withdrawn, what the withdrawal of one prepared reply found (see `CommonReplyTicketResult`). False unless withdrawn and that reply is unsettled. */
+  settle(ticketId: string, outcome: CommonReplySettlement): boolean {
+    if (!this.isWithdrawn) return false;
     const ticket = this.state.tickets.find((each) => each.ticketId === ticketId);
     if (ticket?.result.status !== 'PREPARED') return false;
-    const messageId = ticket.result.messageId;
-    this.replaceResult(ticketId, outcome === 'SENT' ? { status: 'SENT', messageId } : { status: 'CANCELLED', messageId });
+    this.replaceResult(ticketId, { status: outcome, messageId: ticket.result.messageId });
     return true;
   }
 
   toSnapshot(): CommonReplySnapshot {
     return copyOf({ ...this.state, version: this.version });
+  }
+
+  /** The state with every ticket not processed cancelled with no reply. */
+  private withdrawn(): CommonReplySnapshot {
+    return { ...this.state, tickets: this.state.tickets.map((ticket) => (ticket.result.status === 'PENDING' ? { ...ticket, result: { status: 'CANCELLED', messageId: null } } : ticket)) };
   }
 
   private processPending(ticketId: string, result: CommonReplyTicketResult): boolean {

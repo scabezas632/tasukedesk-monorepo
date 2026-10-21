@@ -8,6 +8,7 @@ import { SenderNameOption } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { Message } from '../domain/message.js';
+import type { ReplyHold } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -38,10 +39,11 @@ export interface ReplyToCustomerCommand {
   /** ADR-0058 §3 (D11): «Esperar respuesta del cliente», only while the ticket has open escalations (`ReplyMarkNotApplicableError` otherwise). */
   readonly awaitCustomerReply?: boolean;
   /**
-   * INTERNAL, never taken from a request: the fan-out of a common reply writes each reply held (ADR-0076 §5, decision of 2026-10-21), due at this instant
-   * instead of the end of the product's window, and then releases them all together to leave at one instant. Everything else is a reply as any other.
+   * INTERNAL, never taken from a request: the fan-out of a common reply writes each reply held by its record (ADR-0076 §5, decision of 2026-10-21), due at
+   * `until` instead of the end of the product's window; the record then releases them all to leave at one instant, and a reply it never released is withdrawn,
+   * never sent alone. Everything else is a reply as any other.
    */
-  readonly heldUntil?: Date;
+  readonly heldBy?: ReplyHold;
   readonly correlationId?: string;
 }
 
@@ -106,11 +108,11 @@ export class ReplyToCustomer {
     if (found.isNone()) return Err(new ReplySettingsUnavailableError());
     const product = found.unwrap();
     const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId);
-    const sendAt = command.heldUntil === undefined ? new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000) : new Date(command.heldUntil);
+    const sendAt = command.heldBy === undefined ? new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000) : new Date(command.heldBy.until);
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds, awaitCustomerReply }, ctx);
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }) }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
     const agentId = command.actor.agentId;

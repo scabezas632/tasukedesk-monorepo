@@ -75,6 +75,25 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     });
   });
 
+  it('keeps a failed record and the outcomes of its withdrawn replies', async () => {
+    const reply = requested();
+    expectOk(await world.repository.save(reply));
+    const loaded = await reload(reply.id);
+    loaded.prepare(T1, M1);
+    loaded.prepare(T2, M3);
+    loaded.fail(new Date('2026-10-21T13:00:00.000Z'));
+    loaded.settle(T1, 'FAILED');
+    loaded.settle(T2, 'MISSING');
+    expectOk(await world.repository.save(loaded));
+    const failed = await reload(reply.id);
+    expect(failed.toSnapshot()).toEqual({ ...loaded.toSnapshot(), version: 2 });
+    expect(failed.toSnapshot()).toMatchObject({
+      status: 'FAILED',
+      failedAt: new Date('2026-10-21T13:00:00.000Z'),
+      tickets: [{ result: { status: 'FAILED', messageId: M1 } }, { result: { status: 'MISSING', messageId: M3 } }, { result: { status: 'CANCELLED', messageId: null } }],
+    });
+  });
+
   it('keeps a ticket cancelled before it got a reply', async () => {
     const reply = requested();
     expectOk(reply.cancel(AGENT, clock.now()));

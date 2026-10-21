@@ -17,3 +17,19 @@ export const commonReplyTaskOf = (commonReplyId: string, runAt: Date): ScheduleT
   runAt,
   dedupeKey: commonReplyTaskKeyOf(commonReplyId),
 });
+
+/**
+ * ADR-0076 §5: the scheduler task that withdraws every prepared reply of a common reply that was undone or failed, and records what each withdrawal found.
+ * Its payload is the record's id. Correctness never waits for it: a reply whose delivery comes first is withdrawn at its delivery (`CommonReplyHolds`).
+ */
+export const SETTLE_COMMON_REPLY_TASK = 'ticketing.settle-common-reply';
+
+/** One settling per record at a time: an undo again, or a failure seen by several deliveries, schedules nothing more while it is pending. */
+export const settleTaskKeyOf = (commonReplyId: string): string => `${SETTLE_COMMON_REPLY_TASK}:${commonReplyId}`;
+
+export const settleTaskOf = (commonReplyId: string, runAt: Date): ScheduleTask => ({
+  type: SETTLE_COMMON_REPLY_TASK,
+  payload: { commonReplyId },
+  runAt,
+  dedupeKey: settleTaskKeyOf(commonReplyId),
+});

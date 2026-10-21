@@ -27,8 +27,9 @@ import type { ReplyToCustomer, ReplyToCustomerError } from './reply-to-customer.
 
 /**
  * How long a reply of a common reply is held at most (ADR-0076 §5): its delivery task waits this long after it was written, and the release brings it forward
- * to the shared instant. Only a fan-out that died for good, closing run included, leaves it there: then each reply still leaves once, as a normal reply, instead
- * of staying unsent forever. The fan-out's retries take a couple of minutes at most, far less than this.
+ * to the shared instant. Only a fan-out that died for good, closing run included, leaves it there: then its delivery finds the record never released, and
+ * (decision of 2026-10-21) the reply is withdrawn, never sent alone, and the common reply FAILS for the agent to send again (`CommonReplyHolds`). The
+ * fan-out's retries take a couple of minutes at most, far less than this.
  */
 export const COMMON_REPLY_HOLD_MS = 60 * 60 * 1000;
 
@@ -139,9 +140,10 @@ export class RunCommonReply {
     const heldUntil = new Date(this.deps.clock.now().getTime() + COMMON_REPLY_HOLD_MS);
     const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<void, ReplyToCustomerError | Stopped>> => {
       const fresh = await this.load(record.id);
-      if (fresh.isCancelled) return Err(new Stopped());
+      if (fresh.isWithdrawn) return Err(new Stopped());
       if (fresh.ticket(ticketId)?.result.status !== 'PENDING' || fresh.status !== CommonReplyStatus.PREPARING) return Ok(undefined); // another run did it
-      const written = await this.deps.reply.execute({ actor, ticketId, body: fresh.body, attachmentIds: copies.unwrap(), heldUntil, correlationId: fresh.id });
+      const heldBy = { commonReplyId: fresh.id, until: heldUntil };
+      const written = await this.deps.reply.execute({ actor, ticketId, body: fresh.body, attachmentIds: copies.unwrap(), heldBy, correlationId: fresh.id });
       if (written.isErr()) return written;
       fresh.prepare(ticketId, written.unwrap().messageId);
       return this.deps.replies.save(fresh);
@@ -195,7 +197,7 @@ export class RunCommonReply {
   private async recordSkip(id: string, ticketId: string, code: string): Promise<'DONE' | 'STOPPED'> {
     const outcome = await this.retryOnConflict(async () => {
       const fresh = await this.load(id);
-      if (fresh.isCancelled) return Ok('STOPPED' as const);
+      if (fresh.isWithdrawn) return Ok('STOPPED' as const);
       if (!fresh.skip(ticketId, code)) return Ok('DONE' as const);
       const saved = await this.deps.replies.save(fresh);
       return saved.isErr() ? saved : Ok('DONE' as const);

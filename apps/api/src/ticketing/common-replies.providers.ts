@@ -27,10 +27,12 @@ import type { ReplySettingsDirectory } from './application/ports/reply-settings.
 import type { StatusDirectory } from './application/ports/status.directory.js';
 import { CancelCommonReply } from './application/cancel-common-reply.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
+import { CommonReplyHolds } from './application/common-reply-holds.js';
 import { GetCommonReply } from './application/get-common-reply.js';
 import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { RunCommonReply } from './application/run-common-reply.js';
 import { SendCommonReply } from './application/send-common-reply.js';
+import { SettleCommonReply } from './application/settle-common-reply.js';
 import { TicketAccessPolicy } from './application/ticket-access.policy.js';
 import type { AttachmentRepository } from './domain/attachment.repository.js';
 import type { CommonReplyRepository } from './domain/common-reply.repository.js';
@@ -39,6 +41,7 @@ import type { TicketRelationRepository } from './domain/ticket-relation.reposito
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import { SendCommonReplyTaskHandler } from './infrastructure/common-replies/send-common-reply.task-handler.js';
+import { SettleCommonReplyTaskHandler } from './infrastructure/common-replies/settle-common-reply.task-handler.js';
 import { CommonReplySchema } from './infrastructure/persistence/common-reply.schema.js';
 import type { CommonReplyDoc } from './infrastructure/persistence/common-reply.schema.js';
 import { MongoCommonReplyRepository } from './infrastructure/persistence/mongo-common-reply.repository.js';
@@ -53,16 +56,19 @@ import {
   TICKET_REPOSITORY,
 } from './ticketing.tokens.js';
 
-/** Registers the fan-out of the common replies (ADR-0076 §4) before the runner starts. */
+/** Registers the fan-out and the settling of the common replies (ADR-0076 §4-5) before the runner starts. */
 @Injectable()
 export class CommonReplyHandlerRegistration implements OnModuleInit {
   constructor(
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(RunCommonReply) private readonly run: RunCommonReply,
+    @Inject(SettleCommonReply) private readonly settle: SettleCommonReply,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new SendCommonReplyTaskHandler(this.run));
+    this.tasks.register(new SettleCommonReplyTaskHandler(this.settle, this.clock));
   }
 }
 
@@ -146,6 +152,18 @@ export const COMMON_REPLY_PROVIDERS: Provider[] = [
     useFactory: (replies: CommonReplyRepository, messages: MessageRepository, cancelReply: CancelReplyDelivery, scheduler: Scheduler, unitOfWork: UnitOfWork, clock: Clock) =>
       new CancelCommonReply({ replies, messages, cancelReply, scheduler, unitOfWork, clock, logger: new NestAppLogger(CancelCommonReply.name) }),
     inject: [COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY, CancelReplyDelivery, SCHEDULER, UNIT_OF_WORK, CLOCK],
+  },
+  {
+    provide: SettleCommonReply,
+    useFactory: (replies: CommonReplyRepository, messages: MessageRepository, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+      new SettleCommonReply({ replies, messages, scheduler, unitOfWork, contexts, logger: new NestAppLogger(SettleCommonReply.name) }),
+    inject: [COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: CommonReplyHolds,
+    useFactory: (replies: CommonReplyRepository, messages: MessageRepository, scheduler: Scheduler, unitOfWork: UnitOfWork) =>
+      new CommonReplyHolds({ replies, messages, scheduler, unitOfWork, logger: new NestAppLogger(CommonReplyHolds.name) }),
+    inject: [COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY, SCHEDULER, UNIT_OF_WORK],
   },
   CommonReplyHandlerRegistration,
 ];

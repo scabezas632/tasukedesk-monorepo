@@ -137,6 +137,62 @@ describe('CommonReply', () => {
     });
   });
 
+  describe('fail (decision of 2026-10-21: a hold that expired without a release)', () => {
+    it('fails a common reply still preparing: nothing more is prepared or released, the pending tickets get no reply, the prepared ones wait to be settled', () => {
+      const reply = requested();
+      reply.prepare(ORIGIN, 'message-1');
+      reply.skip(SECOND, 'TICKET_NOT_MODIFIABLE');
+      const at = new Date('2026-10-21T13:00:00.000Z');
+      expect(reply.fail(at)).toBe(true);
+      expect(reply.toSnapshot()).toMatchObject({ status: 'FAILED', failedAt: at, sendAt: null });
+      expect(reply.isWithdrawn).toBe(true);
+      expect(reply.prepare(THIRD, 'message-3')).toBe(false);
+      expect(reply.release(at, at)).toBe(false);
+      expect(reply.toSnapshot().tickets.map((ticket) => ticket.result)).toEqual([
+        { status: 'PREPARED', messageId: 'message-1' },
+        { status: 'SKIPPED', code: 'TICKET_NOT_MODIFIABLE' },
+        { status: 'CANCELLED', messageId: null },
+      ]);
+      expect(reply.settle(ORIGIN, 'CANCELLED')).toBe(true);
+      expect(reply.toSnapshot().tickets[0]?.result).toEqual({ status: 'CANCELLED', messageId: 'message-1' });
+    });
+
+    it('fails only while preparing', () => {
+      const released = requested({ ticketIds: [ORIGIN] });
+      released.prepare(ORIGIN, 'message-1');
+      released.release(clock.now(), clock.now());
+      expect(released.fail(clock.now())).toBe(false);
+      const cancelled = requested();
+      expectOk(cancelled.cancel(ADA, clock.now()));
+      expect(cancelled.fail(clock.now())).toBe(false);
+      expect(cancelled.status).toBe('CANCELLED');
+    });
+
+    it('takes no undo once failed: there is nothing left to undo', () => {
+      const reply = requested();
+      reply.fail(clock.now());
+      const before = reply.toSnapshot();
+      expect(expectOk(reply.cancel(ADA, clock.now()))).toBe(false);
+      expect(reply.toSnapshot()).toEqual(before);
+    });
+  });
+
+  describe('settle (what became of each prepared reply once withdrawn)', () => {
+    it.each([
+      ['CANCELLED', { status: 'CANCELLED', messageId: 'message-1' }],
+      ['SENT', { status: 'SENT', messageId: 'message-1' }],
+      ['FAILED', { status: 'FAILED', messageId: 'message-1' }],
+      ['MISSING', { status: 'MISSING', messageId: 'message-1' }],
+    ] as const)('records %s as its own outcome', (outcome, result) => {
+      const reply = requested({ ticketIds: [ORIGIN] });
+      reply.prepare(ORIGIN, 'message-1');
+      expectOk(reply.cancel(ADA, clock.now()));
+      expect(reply.settle(ORIGIN, outcome)).toBe(true);
+      expect(reply.toSnapshot().tickets[0]?.result).toEqual(result);
+      expect(reply.preparedReplies()).toEqual([]);
+    });
+  });
+
   it('round-trips through its snapshot', () => {
     const reply = requested();
     reply.prepare(ORIGIN, 'message-1');

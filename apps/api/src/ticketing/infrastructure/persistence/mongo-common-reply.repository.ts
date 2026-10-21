@@ -26,7 +26,9 @@ function resultOf(doc: CommonReplyTicketDoc): CommonReplyTicketResult {
     case 'CANCELLED':
       return { status: 'CANCELLED', messageId };
     case 'SENT':
-      return { status: 'SENT', messageId: messageId as string };
+    case 'FAILED':
+    case 'MISSING':
+      return { status: doc.status, messageId: messageId as string };
   }
 }
 
@@ -56,6 +58,7 @@ const toAggregate = (doc: CommonReplyDoc): CommonReply =>
     requestedAt: doc.requestedAt,
     releasedAt: doc.releasedAt,
     cancelledAt: doc.cancelledAt,
+    failedAt: doc.failedAt ?? null,
   });
 
 function toDocument(s: CommonReplySnapshot): Omit<CommonReplyDoc, 'version' | 'tenantId'> {
@@ -73,6 +76,7 @@ function toDocument(s: CommonReplySnapshot): Omit<CommonReplyDoc, 'version' | 't
     requestedAt: s.requestedAt,
     releasedAt: s.releasedAt,
     cancelledAt: s.cancelledAt,
+    failedAt: s.failedAt,
     pii: { body: s.body },
   };
 }

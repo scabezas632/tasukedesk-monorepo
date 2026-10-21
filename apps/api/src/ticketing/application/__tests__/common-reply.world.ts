@@ -1,5 +1,6 @@
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeCustomerReplyChannel } from '../../../../test/fakes/fake-customer-reply-channel.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
@@ -28,6 +29,12 @@ import type { EscalationGroup, EscalationGroupReader } from '../ports/escalation
 import { CancelCommonReply } from '../cancel-common-reply.js';
 import type { CancelCommonReplyDeps } from '../cancel-common-reply.js';
 import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { CommonReplyHolds } from '../common-reply-holds.js';
+import type { CommonReplyHoldsDeps } from '../common-reply-holds.js';
+import { DeliverReply } from '../deliver-reply.js';
+import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
+import { SettleCommonReply } from '../settle-common-reply.js';
+import type { SettleCommonReplyDeps } from '../settle-common-reply.js';
 import { GetCommonReply } from '../get-common-reply.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { RunCommonReply } from '../run-common-reply.js';
@@ -111,6 +118,7 @@ export class CommonReplyWorld {
   readonly unitOfWork = new InMemoryUnitOfWork();
   readonly actors = new FakeAgentActors();
   readonly logger = new FakeAppLogger();
+  readonly channel = new FakeCustomerReplyChannel();
   private sequence = 1041;
 
   constructor() {
@@ -156,6 +164,35 @@ export class CommonReplyWorld {
   cancel(cancelReply: CancelCommonReplyDeps['cancelReply'] = this.cancelReplyDelivery()): CancelCommonReply {
     const { replies, messages, scheduler, unitOfWork, clock, logger } = this;
     return new CancelCommonReply({ replies, messages, cancelReply, scheduler, unitOfWork, clock, logger });
+  }
+
+  holds(overrides: Partial<CommonReplyHoldsDeps> = {}): CommonReplyHolds {
+    const { replies, messages, scheduler, unitOfWork, logger } = this;
+    return new CommonReplyHolds({ replies, messages, scheduler, unitOfWork, logger, ...overrides });
+  }
+
+  /** The delivery of the replies (ADR-0008), with the check of the held ones and the files, to the fake channel. */
+  deliver(): DeliverReply {
+    const { tickets, messages, channel, contexts, logger, attachments, store } = this;
+    return new DeliverReply({ tickets, messages, channel, contexts, logger, attachments, store, holds: this.holds() });
+  }
+
+  /** Runs, as the scheduler would, the delivery of every reply whose task is pending and due now; answers what each run decided. */
+  async deliverDue(): Promise<string[]> {
+    const due = this.scheduler.pending().filter((task) => task.type === DELIVER_REPLY_TASK && task.runAt.getTime() <= this.clock.now().getTime());
+    const outcomes: string[] = [];
+    for (const task of due) {
+      const outcome = await this.deliver().execute({ tenantId: TEST_TENANT_ID, messageId: task.payload['messageId'] as string, attempt: 1 });
+      if (outcome.kind !== 'DEFERRED') this.scheduler.complete(task.dedupeKey as string);
+      else Object.assign(task, { runAt: outcome.until }); // a pause: due again then
+      outcomes.push(outcome.kind);
+    }
+    return outcomes;
+  }
+
+  settle(overrides: Partial<SettleCommonReplyDeps> = {}): SettleCommonReply {
+    const { replies, messages, scheduler, unitOfWork, contexts, logger } = this;
+    return new SettleCommonReply({ replies, messages, scheduler, unitOfWork, contexts, logger, ...overrides });
   }
 
   get(): GetCommonReply {

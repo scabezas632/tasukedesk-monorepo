@@ -137,10 +137,11 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
     });
 
-    it('holds the reply of a common reply until the instant it is given, its delivery task there too (ADR-0076 §5, internal only)', async () => {
-      const held = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldUntil: inSeconds(3600), correlationId: 'common-1' }));
+    it('holds the reply of a common reply by its record until the instant it is given, its delivery task there too (ADR-0076 §5, internal only)', async () => {
+      const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
+      const held = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
       expect(held.sendAt).toEqual(inSeconds(3600));
-      expect((await stored(held.messageId)).toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: inSeconds(3600) });
+      expect((await stored(held.messageId)).toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: inSeconds(3600), heldBy });
       expect(scheduler.pending().map((task) => [task.dedupeKey, task.runAt])).toEqual([[deliveryKeyOf(held.messageId), inSeconds(3600)]]);
       expect(messages.outbox.map((event) => event.correlationId)).toEqual(['common-1']);
     });

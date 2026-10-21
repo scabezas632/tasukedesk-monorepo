@@ -32,7 +32,8 @@ await google.start();
 
 /**
  * The common reply through the real wiring and the Gmail fake (ADR-0076 §3-7, decision of 2026-10-21): one reply per ticket through ReplyToCustomer, each to its
- * own customer alone with its own ticket's signature, all held until every one is written and then leaving together, one undo for all of them.
+ * own customer alone with its own ticket's signature, all held until every one is written and then leaving together, one undo for all of them, and none ever
+ * sent alone.
  */
 describe('common replies through the app (ADR-0076)', () => {
   const world = configurationWorld({
@@ -84,6 +85,29 @@ describe('common replies through the app (ADR-0076)', () => {
   const undo = async (id: string): Promise<CommonReply> => commonReplySchema.parse((await w.as(w.http.post(`/v1/common-replies/${id}/cancel`), w.agent(w.ada)).expect(200)).body);
   const ours = async () => Promise.all(google.sent(SUPPORT).map((sent) => PostalMime.parse(sent.raw))).then((mails) => mails.filter((mail) => (mail.text ?? '').includes('The outage is over')));
   const states = (view: CommonReply) => view.tickets.map((ticket) => [ticket.status, ticket.deliveryStatus]);
+  /** The record and its replies as stored, for when the agents' tokens have expired with the clock. */
+  const recorded = async (id: string) => {
+    const doc = await w.connection.collection('common_replies').findOne({});
+    expect(fromBinary(doc?._id as never)).toBe(id);
+    const replies = await w.connection.collection('messages').find({ 'reply.status': { $exists: true } }).toArray();
+    return { status: doc?.['status'], tickets: (doc?.['tickets'] as Array<{ status: string }>).map((ticket) => ticket.status), replies: replies.map((reply) => (reply['reply'] as { status: string }).status) };
+  };
+  /** The fan-out as the app wires it, writing each reply through `reply`. */
+  const fanOutWith = (reply: Pick<ReplyToCustomer, 'execute'>): RunCommonReply =>
+    new RunCommonReply({
+      replies: w.app.get(COMMON_REPLY_REPOSITORY),
+      reply,
+      actors: w.app.get(AGENT_ACTORS),
+      messages: w.app.get(MESSAGE_REPOSITORY),
+      settings: w.app.get(TICKET_REPLY_SETTINGS_DIRECTORY),
+      attachments: w.app.get(ATTACHMENT_REPOSITORY),
+      store: w.app.get(ATTACHMENT_STORE),
+      limits: AttachmentLimits.DEFAULTS,
+      scheduler: w.app.get(SCHEDULER),
+      unitOfWork: w.app.get(UNIT_OF_WORK),
+      clock: w.app.get(CLOCK),
+      logger: new FakeAppLogger(),
+    });
 
   it('sends every customer exactly one e-mail, to them alone, with their own ticket signature and their own copy of the file, all at one instant', async () => {
     const id = await send({ attachmentIds: [await upload()] });
@@ -133,6 +157,24 @@ describe('common replies through the app (ADR-0076)', () => {
     expect(await ours()).toEqual([]);
   });
 
+  it('cancels a held reply whose hold expires without a release, never sending it alone, and marks the common reply FAILED (decision of 2026-10-21)', async () => {
+    const id = await send();
+    const inner = w.app.get(ReplyToCustomer);
+    const dying = fanOutWith({ execute: (command) => (command.ticketId === tickets[0] ? inner.execute(command) : Promise.reject(new Error('mongo went away'))) });
+    await expect(dying.execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false })).rejects.toThrow('mongo went away');
+    await w.connection.collection('scheduled_tasks').deleteMany({ type: 'ticketing.send-common-reply' }); // every run of the fan-out died, the closing one too
+    expect(states(await read(id))).toEqual([
+      ['PREPARED', 'SCHEDULED'],
+      ['PENDING', null],
+      ['PENDING', null],
+    ]);
+    w.clock.advance({ seconds: 3600 }); // the hold of the reply written ends (and the agents' tokens with it: the record is read from the store)
+    await runner.runDue();
+    await runner.runDue();
+    expect(await ours()).toEqual([]);
+    expect(await recorded(id)).toEqual({ status: 'FAILED', tickets: ['CANCELLED', 'CANCELLED', 'CANCELLED'], replies: ['CANCELLED'] });
+  });
+
   it('reports a ticket left out with its reason and still sends the others', async () => {
     const id = await send();
     await w.as(w.http.post(`/v1/tickets/${tickets[2]}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
@@ -177,20 +219,7 @@ describe('common replies through the app (ADR-0076)', () => {
         return inner.execute(command);
       },
     };
-    const fanOut = new RunCommonReply({
-      replies: w.app.get(COMMON_REPLY_REPOSITORY),
-      reply: racing,
-      actors: w.app.get(AGENT_ACTORS),
-      messages: w.app.get(MESSAGE_REPOSITORY),
-      settings: w.app.get(TICKET_REPLY_SETTINGS_DIRECTORY),
-      attachments: w.app.get(ATTACHMENT_REPOSITORY),
-      store: w.app.get(ATTACHMENT_STORE),
-      limits: AttachmentLimits.DEFAULTS,
-      scheduler: w.app.get(SCHEDULER),
-      unitOfWork: w.app.get(UNIT_OF_WORK),
-      clock: w.app.get(CLOCK),
-      logger: new FakeAppLogger(),
-    });
+    const fanOut = fanOutWith(racing);
     const running = fanOut.execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false }).catch(() => 'THROWN'); // a lost race may be thrown, for a retry
     await reachedSecond;
     await undo(id);

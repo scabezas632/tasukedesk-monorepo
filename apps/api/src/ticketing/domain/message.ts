@@ -220,6 +220,14 @@ export interface ReplyDetails {
   deliveryDelayedAt: Date | null;
   /** ADR-0061 §6: why it bounced, while it is FAILED with the reason `BOUNCED`; `null` otherwise. */
   bounceCode: BounceCode | null;
+  /** ADR-0076 §5: the common reply that holds this reply until it releases it (never sent alone); absent for every other reply, and after a resend. */
+  heldBy?: ReplyHold;
+}
+
+/** A reply of a common reply, written held (ADR-0076 §5, decision of 2026-10-21): which record releases it, and until when at most it waits for that. */
+export interface ReplyHold {
+  readonly commonReplyId: string;
+  readonly until: Date;
 }
 
 export interface ScheduleReplyInput {
@@ -234,6 +242,8 @@ export interface ScheduleReplyInput {
   readonly attachmentIds?: readonly string[];
   /** ADR-0058 §3: «Esperar respuesta del cliente»; whether the ticket is escalated is the use case's to check. */
   readonly awaitCustomerReply?: boolean;
+  /** ADR-0076 §5: written held by a common reply, due at `until` unless released before. */
+  readonly heldBy?: ReplyHold;
 }
 
 export const CUSTOMER_MESSAGE_ADDED = 'ticketing.customer-message-added';
@@ -338,7 +348,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy) };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -393,6 +403,12 @@ export class Message extends AggregateRoot<string> {
     return this.state.reply?.sendNumber;
   }
 
+  /** The common reply that holds this reply (ADR-0076 §5); `undefined` for any other message. */
+  get heldBy(): ReplyHold | undefined {
+    const hold = this.state.reply?.heldBy;
+    return hold === undefined ? undefined : { commonReplyId: hold.commonReplyId, until: new Date(hold.until) };
+  }
+
   /** Whether this reply was marked «Esperar respuesta del cliente» (ADR-0058 §3); `false` for any other message. */
   get awaitsCustomerReply(): boolean {
     return this.state.reply?.awaitCustomerReply === true;
@@ -431,6 +447,19 @@ export class Message extends AggregateRoot<string> {
     if (reply.isErr()) return reply;
     const details = reply.unwrap();
     if (details.sendAt.getTime() > at.getTime()) this.moveTo({ ...details, sendAt: new Date(at) });
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0076 §5 (decision of 2026-10-21): the system withdraws a held reply of a common reply that was undone, or whose hold expired before its release, so
+   * that no customer receives a reply outside the joint send. CANCELLED, with `ReplyCancelled`, as an undo; only a held reply, only while SCHEDULED.
+   */
+  withdrawHeld(ctx: DomainContext): Result<void, ReplyCancelNotAllowedError | ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SCHEDULED);
+    if (reply.isErr()) return reply;
+    if (reply.unwrap().heldBy === undefined) return Err(new ReplyCancelNotAllowedError());
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.CANCELLED });
+    this.recordReply(REPLY_CANCELLED, undefined, {}, ctx);
     return Ok(undefined);
   }
 
@@ -518,7 +547,8 @@ export class Message extends AggregateRoot<string> {
   resend(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.FAILED);
     if (reply.isErr()) return reply;
-    const failed = reply.unwrap();
+    const failed: ReplyDetails = { ...reply.unwrap() };
+    delete failed.heldBy; // a resend is the agent's own send on the ticket: no common reply holds it any more
     // `effectsAppliedAt` stays (ADR-0061 §5): the ReplyDelivered of the next send never applies the effects again.
     this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, bounceCode: null, deliveryDelayedAt: null, sendNumber: failed.sendNumber + 1 });
     this.recordReply(REPLY_RESENT, undefined, {}, ctx);
@@ -606,6 +636,12 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
             sendNumber: reply.sendNumber ?? 1, // a reply stored before ADR-0061 is on its first send
             deliveryDelayedAt: reply.deliveryDelayedAt === null || reply.deliveryDelayedAt === undefined ? null : new Date(reply.deliveryDelayedAt),
             bounceCode: reply.bounceCode ?? null, // neither before ADR-0061
+            ...holdOf(reply.heldBy),
           },
   };
+}
+
+/** The hold of a reply, copied, as a field to spread: none for a reply no common reply holds. */
+function holdOf(hold: ReplyHold | undefined): { heldBy?: ReplyHold } {
+  return hold === undefined ? {} : { heldBy: { commonReplyId: hold.commonReplyId, until: new Date(hold.until) } };
 }

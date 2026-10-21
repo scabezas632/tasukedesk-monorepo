@@ -42,6 +42,7 @@ import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
 import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
 import { SendReplyNow } from './application/send-reply-now.js';
+import { CommonReplyHolds } from './application/common-reply-holds.js';
 import { DeliverReply } from './application/deliver-reply.js';
 import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { RecordReplyDeliveryReport } from './application/record-reply-delivery-report.js';
@@ -632,10 +633,12 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         conversations: EmailConversationRepository,
         channelCheck: CustomerChannelCheck,
         metrics: Metrics | undefined,
-      ) => new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS }),
+        holds: CommonReplyHolds,
+      ) => new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck,
         { token: METRICS, optional: true },
+        CommonReplyHolds,
       ],
     },
     {

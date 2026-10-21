@@ -33,6 +33,7 @@ const requestedSnapshot = (): CommonReplySnapshot => ({
   requestedAt: new Date('2026-10-21T12:00:00.000Z'),
   releasedAt: null,
   cancelledAt: null,
+  failedAt: null,
 });
 
 describe('MongoCommonReplyRepository', () => {

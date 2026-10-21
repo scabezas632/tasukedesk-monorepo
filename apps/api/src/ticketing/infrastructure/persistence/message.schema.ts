@@ -51,6 +51,8 @@ export interface ReplyDoc {
   /** ADR-0061 §4: when the last report of a delay of the current send arrived, and why the reply bounced (a closed code, never the report's text); absent before. */
   deliveryDelayedAt?: Date | null;
   bounceCode?: string | null;
+  /** ADR-0076 §5: the common reply that holds the reply, and until when at most; absent for every other reply. */
+  heldBy?: { commonReplyId: Binary; until: Date } | null;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -106,6 +108,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     sendNumber: { type: Number, required: false, default: 1 },
     deliveryDelayedAt: { type: Date, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
+    heldBy: { type: new Schema({ commonReplyId: { type: Schema.Types.UUID, required: true }, until: { type: Date, required: true } }, { _id: false }), required: false },
   },
   { _id: false },
 );

@@ -8,7 +8,7 @@ export const COMMON_REPLIES_COLLECTION = 'common_replies';
 export interface CommonReplyTicketDoc {
   ticketId: Binary;
   attachmentIds: Binary[];
-  status: 'PENDING' | 'PREPARED' | 'SKIPPED' | 'CANCELLED' | 'SENT';
+  status: 'PENDING' | 'PREPARED' | 'SKIPPED' | 'CANCELLED' | 'SENT' | 'FAILED' | 'MISSING';
   messageId: Binary | null;
   code: string | null;
 }
@@ -27,11 +27,13 @@ export interface CommonReplyDoc extends VersionedDoc {
   authorId: Binary;
   attachmentIds: Binary[];
   tickets: CommonReplyTicketDoc[];
-  status: 'PREPARING' | 'RELEASED' | 'CANCELLED';
+  status: 'PREPARING' | 'RELEASED' | 'CANCELLED' | 'FAILED';
   sendAt: Date | null;
   requestedAt: Date;
   releasedAt: Date | null;
   cancelledAt: Date | null;
+  /** Absent on a record written before FAILED existed, which is null. */
+  failedAt?: Date | null;
   pii: { body: string };
 }
 
@@ -63,6 +65,7 @@ export const CommonReplySchema = new Schema<CommonReplyDoc>(
     requestedAt: { type: Date, required: true },
     releasedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
+    failedAt: { type: Date, default: null },
     pii: new Schema({ body: { type: String, default: '' } }, { _id: false }), // empty when files go alone (ADR-0049 §7)
   },
   { collection: COMMON_REPLIES_COLLECTION, versionKey: false, timestamps: false, minimize: false },

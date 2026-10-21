@@ -1,0 +1,88 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { CommonReplyStatus } from '../domain/common-reply.js';
+import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
+import type { Message, ReplyHold } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
+import { commonReplyTaskKeyOf, settleTaskOf } from './common-reply-task.js';
+import { moveReply } from './load-reply.js';
+
+/** What the delivery of a held reply does: send it now, wait until an instant (without spending an attempt), or nothing (it was withdrawn). */
+export type HoldDecision = { readonly kind: 'SEND' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'WITHDRAWN' };
+
+export interface CommonReplyHoldsDeps {
+  readonly replies: CommonReplyRepository;
+  readonly messages: MessageRepository;
+  readonly scheduler: Scheduler;
+  readonly unitOfWork: UnitOfWork;
+  readonly logger: AppLogger;
+}
+
+/** How many times the decision is taken again on a fresh read after its write lost the race on a version (the fan-out and the undo write the record too). */
+const ATTEMPTS = 3;
+
+/**
+ * The delivery-time check of a reply held by a common reply (ADR-0076 §5, decision of 2026-10-21: no customer receives a reply outside the joint send). The
+ * delivery asks it before it claims the reply, so no reply of a common reply leaves unless its record was RELEASED, whatever the state of any other task:
+ *
+ * - RELEASED: it is sent at the shared instant, the record's `sendAt` (it waits for it, if its task came early).
+ * - CANCELLED or FAILED: it is withdrawn (CANCELLED, as an undo) and the settling is scheduled. So the undo only has to mark the record: a reply whose delivery
+ *   comes before the settling is never sent.
+ * - PREPARING before its hold ends: it waits for the hold (the release moves it to the shared instant).
+ * - PREPARING once its hold ended: the fan-out never released it. The common reply FAILS (its fan-out task cancelled), and the reply is withdrawn, never sent
+ *   alone, so the agent can send it again. Failing races the release on the record's version: exactly one of them wins.
+ *
+ * Nothing here is an effect of a delivery: those follow `ReplyDelivered` only (golden rule 4), and a withdrawn reply had none.
+ */
+export class CommonReplyHolds {
+  constructor(private readonly deps: CommonReplyHoldsDeps) {}
+
+  async decide(message: Message, ctx: DomainContext): Promise<HoldDecision> {
+    const hold = message.heldBy;
+    if (hold === undefined) return { kind: 'SEND' };
+    for (let attempt = 1; ; attempt += 1) {
+      const decided = await this.deps.unitOfWork.run(() => this.decideOnce(message, hold, ctx));
+      if (decided.isOk()) {
+        const { decision, failed } = decided.unwrap();
+        if (failed) this.deps.logger.warn('common_reply_failed', { commonReplyId: hold.commonReplyId, messageId: message.id });
+        return decision;
+      }
+      if (attempt >= ATTEMPTS) throw decided.unwrapErr(); // still racing: the delivery runs again
+    }
+  }
+
+  private async decideOnce(message: Message, hold: ReplyHold, ctx: DomainContext): Promise<Result<{ decision: HoldDecision; failed: boolean }, ConcurrencyError>> {
+    const { replies, scheduler } = this.deps;
+    const found = await replies.findById(hold.commonReplyId);
+    if (found.isNone()) throw new Error('The common reply that holds a reply is gone'); // never deleted: a broken store
+    const record = found.unwrap();
+    const now = ctx.now;
+    if (record.status === CommonReplyStatus.RELEASED) {
+      const due = record.toSnapshot().sendAt ?? now; // the shared instant: never earlier, whatever moved this reply (a release after its hold, «Enviar ahora»)
+      return Ok({ decision: due.getTime() > now.getTime() ? { kind: 'WAIT', until: due } : { kind: 'SEND' }, failed: false });
+    }
+    let failed = false;
+    if (record.status === CommonReplyStatus.PREPARING) {
+      if (now.getTime() < hold.until.getTime()) return Ok({ decision: { kind: 'WAIT', until: hold.until }, failed: false });
+      record.fail(now);
+      const saved = await replies.save(record);
+      if (saved.isErr()) return saved;
+      await scheduler.cancelByKey(commonReplyTaskKeyOf(record.id));
+      failed = true;
+    }
+    await scheduler.schedule(settleTaskOf(record.id, now));
+    const withdrawn = await moveReply(this.deps.messages, message.id, (reply) => Promise.resolve(reply.withdrawHeld(ctx)));
+    if (withdrawn.isErr()) {
+      const error = withdrawn.unwrapErr();
+      if (error instanceof ConcurrencyError) return Err(error); // the reply kept moving: decided again
+      if (!(error instanceof ReplyDeliveryStateError)) throw error; // the reply vanished: a broken store
+    }
+    return Ok({ decision: { kind: 'WITHDRAWN' }, failed }); // or no longer SCHEDULED (its author undid it on its ticket): nothing left to withdraw
+  }
+}
