@@ -132,7 +132,7 @@ const MAX_FILE_NAME_CHARACTERS = 100;
 const MAX_LISTED_FILES = 10;
 
 /** `text` escaped and cut to at most `max` UTF-16 units of escaped text, between characters: never inside an escape or a surrogate pair. Marked with `…`. */
-const escapedCut = (text: string, max: number): string => {
+export const escapedCut = (text: string, max: number): string => {
   const escaped = escapeMrkdwn(text);
   if (escaped.length <= max) return escaped;
   let kept = '';
