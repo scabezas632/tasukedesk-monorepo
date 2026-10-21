@@ -25,17 +25,23 @@ function readingsOf(path: string): readonly string[] | undefined {
   const readings = [path];
   let current = path;
   for (let round = 0; round < DECODE_ROUNDS; round += 1) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(current);
-    } catch {
-      return undefined;
-    }
+    const decoded = decodeOnce(current);
+    if (decoded === undefined) return undefined;
     if (decoded === current) return readings;
     readings.push(decoded);
     current = decoded;
   }
-  return current === decodeURIComponent(current) ? readings : undefined;
+  // Still encoded after every round, or malformed one level deeper: refused rather than thrown, so a crafted link gets the plain login page and not a 500.
+  return decodeOnce(current) === current ? readings : undefined;
+}
+
+/** One `decodeURIComponent`, or undefined when the value does not decode. */
+function decodeOnce(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

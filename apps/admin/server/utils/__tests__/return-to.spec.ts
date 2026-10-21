@@ -32,6 +32,7 @@ describe('safeReturnTo', () => {
     ['encoded slashes that decode to a protocol-relative address', '/%2F%2Fevil.com'],
     ['an encoded backslash', '/%5Cevil.com'],
     ['twice encoded slashes', '/%252F%252Fevil.com'],
+    ['a malformed escape left after every decoding round', '/a%252525'],
     ['dot segments that end protocol-relative', '/.//evil.com'],
     ['a tab', '/in\tbox'],
     ['a new line', '/inbox\n//evil.com'],
