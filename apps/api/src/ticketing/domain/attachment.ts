@@ -203,6 +203,17 @@ export class Attachment {
     return Ok(undefined);
   }
 
+  /**
+   * ADR-0072 §10: `EXPIRING → LINKED`, the claim given back when the policy saved now no longer makes the file due (the period was lengthened, the mode
+   * changed, its ticket was reopened). Only a claimed file: an expired one's bytes are gone.
+   */
+  releaseExpiryClaim(): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.EXPIRING) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.LINKED };
+    return Ok(undefined);
+  }
+
   /** ADR-0072 §8: `EXPIRING → EXPIRED` once the bytes are gone: the name and the SHA-256 go with them, and `now` is kept as `expiredAt`. Only a claimed file. */
   expire(now: Date): Result<void, AttachmentNotAvailableError> {
     const s = this.state;

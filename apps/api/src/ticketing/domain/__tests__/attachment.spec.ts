@@ -158,6 +158,18 @@ describe('the expiry of a file (ADR-0072 §7, §8)', () => {
     expectErr(attachment.claimForExpiry(), AttachmentNotAvailableError);
   });
 
+  it('gives a claim back, EXPIRING → LINKED, when the retention no longer makes it due (ADR-0072 §10): only a claimed file', () => {
+    expectErr(linkedOne().releaseExpiryClaim(), AttachmentNotAvailableError);
+    expectErr(expectOk(upload()).releaseExpiryClaim(), AttachmentNotAvailableError);
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    expectOk(attachment.releaseExpiryClaim());
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, filename: 'factura.pdf', sha256: SHA, expiredAt: null });
+    expectOk(attachment.claimForExpiry());
+    expectOk(attachment.expire(EXPIRED_AT));
+    expectErr(attachment.releaseExpiryClaim(), AttachmentNotAvailableError);
+  });
+
   it('is expired only once claimed', () => {
     expectErr(linkedOne().expire(EXPIRED_AT), AttachmentNotAvailableError);
     expectErr(expectOk(upload()).expire(EXPIRED_AT), AttachmentNotAvailableError);

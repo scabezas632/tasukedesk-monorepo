@@ -53,6 +53,11 @@ export interface AttachmentRepository {
   /** `LINKED → EXPIRING`, conditional: false when it was not `LINKED` (another run claimed it first, or it is the cleanup's). */
   claimForExpiry(attachmentId: string): Promise<boolean>;
   /**
+   * `EXPIRING → LINKED`, conditional (ADR-0072 §10): the claim given back when the policy saved now no longer makes the file due. False when it was not
+   * `EXPIRING`.
+   */
+  releaseExpiryClaim(attachmentId: string): Promise<boolean>;
+  /**
    * `EXPIRING → EXPIRED` once its bytes are gone, conditional: the name and the SHA-256 are removed from the row (ADR-0072 §8), and `expiredAt` is `now`.
    * False when it was not `EXPIRING`.
    */

@@ -162,6 +162,21 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect(await world.repository.claimForDeletion(attachment.id)).toBe(false); // never the cleanup's
     });
 
+    it('gives a claim back to LINKED, once, and only a claimed file', async () => {
+      const attachment = await linkedOn(TICKET, at(0));
+      expect(await world.repository.releaseExpiryClaim(attachment.id)).toBe(false); // not claimed
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
+      expect(await world.repository.releaseExpiryClaim(attachment.id)).toBe(true);
+      expect(await world.repository.releaseExpiryClaim(attachment.id)).toBe(false);
+      expect(await world.repository.releaseExpiryClaim('not-an-id')).toBe(false);
+      expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual(attachment.toSnapshot());
+      expect(await world.repository.findExpiring(10)).toEqual([]);
+      expect(ids(await world.repository.findExpirable(byTickets(TICKET), 10))).toEqual([attachment.id]);
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
+      expect(await world.repository.markExpired(attachment.id, EXPIRED_AT)).toBe(true);
+      expect(await world.repository.releaseExpiryClaim(attachment.id)).toBe(false); // expired: its bytes are gone
+    });
+
     it('hands the next run the files a run claimed and did not finish, oldest first', async () => {
       const [late, early, untouched] = [await linkedOn(TICKET, at(3)), await linkedOn(TICKET, at(1)), await linkedOn(TICKET, at(0))];
       for (const attachment of [late, early]) expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
@@ -201,6 +216,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
         expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60) })).toEqual({ count: 0, bytes: 0 });
         expect(await world.repository.claimForExpiry(linkedOne.id)).toBe(false);
         expect(await world.repository.markExpired(linkedOne.id, at(60))).toBe(false);
+        expect(await world.repository.releaseExpiryClaim(linkedOne.id)).toBe(false);
         await world.repository.remove(attachment.id);
       });
       expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot().state).toBe(AttachmentState.PENDING);

@@ -89,6 +89,10 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.claimForExpiry().isOk()));
   }
 
+  releaseExpiryClaim(attachmentId: string): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.releaseExpiryClaim().isOk()));
+  }
+
   markExpired(attachmentId: string, now: Date): Promise<boolean> {
     return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.expire(now).isOk()));
   }

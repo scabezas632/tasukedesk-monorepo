@@ -151,6 +151,13 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     return matchedCount === 1;
   }
 
+  async releaseExpiryClaim(attachmentId: string): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), state: AttachmentState.EXPIRING }, { $set: { state: AttachmentState.LINKED } });
+    return matchedCount === 1;
+  }
+
   async markExpired(attachmentId: string, now: Date): Promise<boolean> {
     const id = canonicalUuid(attachmentId);
     if (id === undefined) return false;

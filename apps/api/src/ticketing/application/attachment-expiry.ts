@@ -14,7 +14,7 @@ import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository, ExpirableTotals } from '../domain/attachment.repository.js';
 import type { RetentionStartedTicket, TicketRepository } from '../domain/ticket.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import type { AttachmentRetentionReader } from './ports/attachment-retention.reader.js';
+import type { AttachmentRetentionPolicy, AttachmentRetentionReader } from './ports/attachment-retention.reader.js';
 
 const DAY_MS = 86_400_000;
 /** Tickets per page of the walk over the resolved ones: each page is one count of their files. */
@@ -105,6 +105,12 @@ export interface ExpireAttachmentsDeps {
  * claimed and did not finish (`EXPIRING`), then claims the files due by the SAME cutoff as the preview (`LINKED → EXPIRING`, conditional: a claim another
  * run won is skipped), deletes their bytes (idempotent; in both stores during a change of store) and marks them `EXPIRED` without name nor SHA-256.
  *
+ * Deleting is irreversible, so it is never broader than the policy saved NOW (§10): right before the bytes of a ticket's files go, the policy and the ticket
+ * are read again and each claimed file is checked against them. One that is no longer due (the period was lengthened, the mode changed, the ticket was
+ * reopened, or a run that died claimed it under an older policy) is given back (`EXPIRING → LINKED`) instead. A leftover of a run that died is given back
+ * only while the store still holds its bytes: when that run already deleted them, the expiry is finished, since a linked file without content could never
+ * be downloaded.
+ *
  * The marks of the files of one ticket and its `ticketing.attachments-expired` are written in ONE unit of work, after the bytes are gone: a run that dies
  * before it commits leaves `EXPIRING` rows, which the next run deletes again (idempotent), marks and records. So the event is recorded at least once and
  * never for a file still in the store. It answers when to run again: at once when a batch was full, else in a day.
@@ -133,7 +139,7 @@ export class ExpireAttachments {
     }
     const totals = { count: 0, bytes: 0 };
     const leftovers = await attachments.findExpiring(this.batch);
-    await this.finish(leftovers, policy.startsFrom, ctx, totals);
+    await this.finish(leftovers, ctx, totals, { leftovers: true });
     const full = leftovers.length === this.batch || (await this.expireDue(policy, ctx, totals));
     logger.info('attachments_expired', { count: totals.count, bytes: totals.bytes });
     if (totals.count > 0) metrics.increment(ATTACHMENTS_EXPIRED_TOTAL, {}, totals.count);
@@ -145,7 +151,7 @@ export class ExpireAttachments {
     const cutoff = expiryCutoffOf(policy, ctx.now);
     if (policy.startsFrom === AttachmentRetentionStart.UPLOADED) {
       const due = await this.deps.attachments.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff }, this.batch);
-      await this.finish(await this.claimed(due), policy.startsFrom, ctx, totals);
+      await this.finish(await this.claimed(due), ctx, totals, { leftovers: false });
       return due.length === this.batch;
     }
     let left = this.batch;
@@ -154,12 +160,20 @@ export class ExpireAttachments {
       const page = await this.deps.tickets.findRetentionStartedBefore(cutoff, this.ticketPage, after);
       if (page.length === 0) return false;
       const due = await this.deps.attachments.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: page.map((ticket) => ticket.id) }, left);
-      await this.finish(await this.claimed(due), policy.startsFrom, ctx, totals);
+      await this.finish(await this.claimed(due), ctx, totals, { leftovers: false });
       left -= due.length;
       if (left === 0) return true;
       if (page.length < this.ticketPage) return false;
       after = page.at(-1);
     }
+  }
+
+  /** Whether the store still holds the bytes of the file; the stream opened to learn it is closed at once, unread. */
+  private async contentRemains(file: Attachment, ctx: DomainContext): Promise<boolean> {
+    const content = await this.deps.store.open({ tenantId: ctx.tenantId, attachmentId: file.id });
+    if (content.isNone()) return false;
+    await content.unwrap()[Symbol.asyncIterator]().return?.();
+    return true;
   }
 
   /** The files this run claimed (`LINKED → EXPIRING`); one another run claimed first is skipped. */
@@ -169,18 +183,31 @@ export class ExpireAttachments {
     return mine;
   }
 
-  /** Deletes the bytes of claimed files, then, per ticket, marks them expired and records the event in one unit of work. */
-  private async finish(files: readonly Attachment[], startsFrom: AttachmentRetentionStart, ctx: DomainContext, totals: { count: number; bytes: number }): Promise<void> {
-    const { attachments, store, tickets, events, unitOfWork } = this.deps;
+  /**
+   * Per ticket: gives back the claimed files the policy saved now no longer makes due, deletes the bytes of the others, then marks them expired and records
+   * the event in one unit of work. `leftovers`: claims of a run that died, which may have deleted their bytes already; a fresh claim of this run has not.
+   */
+  private async finish(files: readonly Attachment[], ctx: DomainContext, totals: { count: number; bytes: number }, claims: { readonly leftovers: boolean }): Promise<void> {
+    const { attachments, store, tickets, events, unitOfWork, retention, logger } = this.deps;
     const byTicket = new Map<string, Attachment[]>();
     for (const file of files) {
       const ticketId = file.toSnapshot().ticketId;
       byTicket.set(ticketId, [...(byTicket.get(ticketId) ?? []), file]);
     }
-    for (const [ticketId, group] of byTicket) {
-      for (const file of group) await store.delete({ tenantId: ctx.tenantId, attachmentId: file.id });
+    for (const [ticketId, claimed] of byTicket) {
+      // ADR-0072 §10: read again right before deleting; an administrator may have saved another policy, or an agent reopened the ticket, since the claim.
+      const policy = await retention.policyFor(ctx.tenantId, null);
       const ticket = await tickets.findById(ticketId);
+      const retentionStartsAt = ticket.isSome() ? ticket.unwrap().toSnapshot().retentionStartsAt : null;
+      const group: Attachment[] = [];
+      for (const file of claimed) {
+        if (isStillDue(file, policy, retentionStartsAt, ctx.now) || (claims.leftovers && !(await this.contentRemains(file, ctx)))) group.push(file);
+        else if (await attachments.releaseExpiryClaim(file.id)) logger.info('attachment_expiry_released', { tenant: ctx.tenantId, attachment: file.id });
+      }
+      if (group.length === 0) continue;
+      for (const file of group) await store.delete({ tenantId: ctx.tenantId, attachmentId: file.id });
       const productId = ticket.isSome() ? ticket.unwrap().productId : null;
+      const { startsFrom } = policy;
       let expired: Attachment[] = [];
       await unitOfWork.run(async () => {
         expired = []; // the work may run again after a transient error
@@ -194,5 +221,17 @@ export class ExpireAttachments {
       totals.count += expired.length;
       totals.bytes += expired.reduce((sum, file) => sum + file.size, 0);
     }
+  }
+}
+
+/** ADR-0072 §7, §10: whether a claimed file is due under the policy saved now, by the same cutoff as the preview. Nothing is due before the first save. */
+function isStillDue(file: Attachment, policy: AttachmentRetentionPolicy, retentionStartsAt: Date | null, now: Date): boolean {
+  if (!policy.configured) return false;
+  const cutoff = expiryCutoffOf(policy, now);
+  switch (policy.startsFrom) {
+    case AttachmentRetentionStart.UPLOADED:
+      return file.toSnapshot().uploadedAt < cutoff;
+    case AttachmentRetentionStart.TICKET_RESOLVED:
+      return retentionStartsAt !== null && retentionStartsAt < cutoff;
   }
 }

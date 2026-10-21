@@ -41,12 +41,19 @@ class FakeRetention implements AttachmentRetentionReader {
   }
 }
 
-/** A repository whose claim of the files listed in `taken` is lost: another run claimed them first. */
+/**
+ * A repository whose claim of the files listed in `taken` is lost: another run claimed them first. `afterClaim` runs once a claim is won, before the run
+ * deletes anything: what an administrator or an agent does while a run is in progress.
+ */
 class ContestedAttachments extends InMemoryAttachmentRepository {
   readonly taken = new Set<string>();
+  afterClaim: (() => Promise<void>) | undefined;
 
-  override claimForExpiry(attachmentId: string): Promise<boolean> {
-    return this.taken.has(attachmentId) ? Promise.resolve(false) : super.claimForExpiry(attachmentId);
+  override async claimForExpiry(attachmentId: string): Promise<boolean> {
+    if (this.taken.has(attachmentId)) return false;
+    const won = await super.claimForExpiry(attachmentId);
+    if (won) await this.afterClaim?.();
+    return won;
   }
 }
 
@@ -114,6 +121,11 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
     );
     await attachments.add(received);
     return received.id;
+  };
+  /** The ticket `id` back in an OPEN status: a reopen clears its `retentionStartsAt`. */
+  const reopen = async (id: string): Promise<void> => {
+    const stored = (await tickets.findById(id)).unwrap().toSnapshot();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 }, retentionStartsAt: null })));
   };
   const stateOf = (id: string) => attachments.snapshots().find((row) => row.id === id);
   const deleted = () => store.deleted.map((key) => key.attachmentId).sort();
@@ -201,13 +213,14 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
       await run();
 
       expect(store.deleted).toHaveLength(1);
-      expect(retention.asked).toEqual([null, null]);
+      expect(retention.asked.length).toBeGreaterThanOrEqual(2);
+      expect(retention.asked.every((productId) => productId === null)).toBe(true);
     });
 
-    it('first finishes the files a run claimed and did not finish, even when they are no longer due', async () => {
-      retention.policy = { days: 3650, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+    it('first finishes the files a run claimed and did not finish that are still due', async () => {
+      retention.policy = { days: 30, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
       const owner = await ticket(1, null);
-      const leftover = await file(1, owner, daysAgo(1));
+      const leftover = await file(1, owner, daysAgo(40));
       expect(await attachments.claimForExpiry(leftover)).toBe(true);
 
       await run();
@@ -215,6 +228,103 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
       expect(stateOf(leftover)?.state).toBe(AttachmentState.EXPIRED);
       expect(deleted()).toEqual([leftover]);
       expect(events.events.map((event) => event.payload)).toEqual([{ ticketId: owner, attachmentIds: [leftover], count: 1, bytes: 100, startsFrom: 'UPLOADED' }]);
+    });
+
+    it('gives back a file a run claimed and did not finish once the current policy no longer makes it due (§10)', async () => {
+      retention.policy = { days: 3650, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+      const owner = await ticket(1, null);
+      const leftover = await file(1, owner, daysAgo(1));
+      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: leftover }, [Buffer.from('%PDF')]);
+      expect(await attachments.claimForExpiry(leftover)).toBe(true);
+
+      await run();
+
+      expect(stateOf(leftover)).toMatchObject({ state: AttachmentState.LINKED, filename: 'Jane Canary 1.pdf' });
+      expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: leftover })).toBe(true);
+      expect(store.deleted).toHaveLength(0);
+      expect(events.events).toHaveLength(0);
+      expect(logger.infos).toContainEqual({ event: 'attachment_expiry_released', fields: { tenant: TEST_TENANT_ID, attachment: leftover } });
+      expect(logger.infos).toContainEqual({ event: 'attachments_expired', fields: { count: 0, bytes: 0 } });
+    });
+
+    it('finishes a leftover no longer due whose bytes the run that died already deleted: a linked file without content would fail every download', async () => {
+      retention.policy = { days: 3650, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+      const owner = await ticket(1, null);
+      const gone = await file(1, owner, daysAgo(1));
+      const kept = await file(2, owner, daysAgo(1));
+      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: kept }, [Buffer.from('%PDF')]);
+      for (const id of [gone, kept]) expect(await attachments.claimForExpiry(id)).toBe(true);
+
+      await run();
+
+      expect(stateOf(gone)).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: NOW });
+      expect(stateOf(kept)?.state).toBe(AttachmentState.LINKED);
+      expect(events.events.map((event) => event.payload)).toEqual([{ ticketId: owner, attachmentIds: [gone], count: 1, bytes: 100, startsFrom: 'UPLOADED' }]);
+      expect(logger.infos).toContainEqual({ event: 'attachments_expired', fields: { count: 1, bytes: 100 } });
+      expect(metrics.count(ATTACHMENTS_EXPIRED_TOTAL, {})).toBe(1);
+    });
+
+    describe('when the retention or the ticket changes while a run is in progress (§10: never broader than the policy saved now)', () => {
+      it('gives the claim back when the period is lengthened between the run start and the delete', async () => {
+        retention.policy = { days: 30, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+        const owner = await ticket(1, null);
+        const id = await file(1, owner, daysAgo(40));
+        attachments.afterClaim = () => {
+          retention.policy = { ...retention.policy, days: 60 };
+          return Promise.resolve();
+        };
+
+        await run();
+
+        expect(stateOf(id)?.state).toBe(AttachmentState.LINKED);
+        expect(store.deleted).toHaveLength(0);
+        expect(events.events).toHaveLength(0);
+        expect(metrics.count(ATTACHMENTS_EXPIRED_TOTAL, {})).toBe(0);
+        expect(logger.infos).toContainEqual({ event: 'attachment_expiry_released', fields: { tenant: TEST_TENANT_ID, attachment: id } });
+      });
+
+      it('gives the claim back when the mode changes from UPLOADED to TICKET_RESOLVED and the ticket is still open', async () => {
+        retention.policy = { days: 30, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+        const id = await file(1, await ticket(1, null), daysAgo(40));
+        attachments.afterClaim = () => {
+          retention.policy = { ...retention.policy, startsFrom: AttachmentRetentionStart.TICKET_RESOLVED };
+          return Promise.resolve();
+        };
+
+        await run();
+
+        expect(stateOf(id)?.state).toBe(AttachmentState.LINKED);
+        expect(store.deleted).toHaveLength(0);
+      });
+
+      it('gives the claim back when the ticket is reopened during the run', async () => {
+        retention.policy = { days: 30, startsFrom: AttachmentRetentionStart.TICKET_RESOLVED, configured: true };
+        const owner = await ticket(1, daysAgo(40));
+        const id = await file(1, owner, daysAgo(50));
+        attachments.afterClaim = () => reopen(owner);
+
+        await run();
+
+        expect(stateOf(id)?.state).toBe(AttachmentState.LINKED);
+        expect(store.deleted).toHaveLength(0);
+        expect(events.events).toHaveLength(0);
+      });
+
+      it('still expires what the changed policy keeps due, recording the mode that rules now', async () => {
+        retention.policy = { days: 30, startsFrom: AttachmentRetentionStart.UPLOADED, configured: true };
+        const owner = await ticket(1, daysAgo(45));
+        const id = await file(1, owner, daysAgo(50));
+        attachments.afterClaim = () => {
+          retention.policy = { days: 40, startsFrom: AttachmentRetentionStart.TICKET_RESOLVED, configured: true };
+          return Promise.resolve();
+        };
+
+        await run();
+
+        expect(stateOf(id)?.state).toBe(AttachmentState.EXPIRED);
+        expect(deleted()).toEqual([id]);
+        expect(events.events.map((event) => event.payload)).toEqual([{ ticketId: owner, attachmentIds: [id], count: 1, bytes: 100, startsFrom: 'TICKET_RESOLVED' }]);
+      });
     });
 
     it('skips a file another run claimed first: never deletes it nor counts it', async () => {
