@@ -77,6 +77,9 @@ export const ticketActivityEntrySchema = z
     fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
     /** ADR-0072 §9: the retention of `count` files of the ticket ran out and they were deleted by the system; never their names. */
     fact('ATTACHMENTS_EXPIRED', { count: z.number().int().min(1) }),
+    /** ADR-0076 §1: the ticket was related with (or unrelated from) `relatedTicketId`; the fact is on both tickets, each naming the other. */
+    fact('TICKET_RELATED', { relatedTicketId: id }),
+    fact('TICKET_UNRELATED', { relatedTicketId: id }),
   ])
   .meta({ id: 'TicketActivityEntry' });
 export type TicketActivityEntry = z.infer<typeof ticketActivityEntrySchema>;

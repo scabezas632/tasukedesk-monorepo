@@ -466,3 +466,37 @@ export class EmailAlreadyReceivedError extends DomainError {
     super('A message with this Message-ID was received already');
   }
 }
+
+/**
+ * Why two tickets cannot be related (ADR-0076 §1): the same ticket twice, tickets of another product or help desk, or a ticket in triage, discarded or
+ * CLOSED (a SOLVED one can be related). A closed set.
+ */
+export type TicketNotRelatableReason = 'SAME_TICKET' | 'OTHER_PRODUCT' | 'PENDING_TRIAGE' | 'DISCARDED' | 'CLOSED';
+
+/** ADR-0076 §1: the two tickets cannot be related. Names the field and the reason, never a value. */
+export class TicketNotRelatableError extends DomainError {
+  readonly code = 'TICKET_NOT_RELATABLE';
+  constructor(readonly reason: TicketNotRelatableReason) {
+    super(`The tickets cannot be related: ${reason}`, { problemField: { field: 'relatedTicketId', reason } });
+  }
+}
+
+/** ADR-0076 §1: a ticket has at most 200 related tickets, checked on both tickets of a new relation. */
+export class RelationLimitReachedError extends DomainError {
+  readonly code = 'RELATION_LIMIT_REACHED';
+  readonly what = 'relatedTickets';
+  constructor() {
+    super('The ticket has as many related tickets as it can keep');
+  }
+}
+
+/**
+ * ADR-0076 §1 (the rule of ADR-0066 §1): relating, unrelating and reading the related tickets are for the members of the OWNER help desk of the tickets. Who
+ * sees a ticket without being of that team (a SUPERVISOR outside it, a specialist, another agent of the product) is refused.
+ */
+export class TicketRelationNotAllowedError extends DomainError {
+  readonly code = 'TICKET_RELATION_NOT_ALLOWED';
+  constructor() {
+    super('The actor may not relate tickets of this help desk');
+  }
+}

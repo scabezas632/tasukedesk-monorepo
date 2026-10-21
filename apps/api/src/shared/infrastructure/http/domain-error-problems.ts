@@ -171,6 +171,9 @@ import {
   TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotModifiableError,
+  TicketNotRelatableError,
+  RelationLimitReachedError,
+  TicketRelationNotAllowedError,
   TicketNotReopenableError,
   TicketNotRestorableError,
   TopicNotAvailableError,
@@ -406,6 +409,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [EscalationLimitReachedError, 409, 'Escalation limit reached'],
   // ADR-0066: a ticket that takes no link (another product, not escalatable) and the origin ticket, never unlinked.
   [TicketNotLinkableError, 409, 'Ticket not linkable'],
+  [TicketNotRelatableError, 409, 'Ticket not relatable'],
+  [RelationLimitReachedError, 409, 'Relation limit reached'],
+  [TicketRelationNotAllowedError, 403, 'Ticket relation not allowed'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;

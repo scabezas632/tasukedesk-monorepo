@@ -146,4 +146,11 @@ export const ticketingEventSchemas = {
     bytes: z.number().int().min(0),
     startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
   }),
+  /**
+   * ADR-0076 §1, §7: two tickets of one product were related (or unrelated) without an escalation. `ticketId` is the ticket the action was taken from and
+   * `relatedTicketId` the other one; the relation is symmetric. Ids only (golden rule 7): never a number, a subject or a customer. An unrelate by the system
+   * (the owner help desk of a ticket changed) carries the SYSTEM actor in the envelope.
+   */
+  'ticketing.tickets-related': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
+  'ticketing.tickets-unrelated': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
 } as const;

@@ -262,3 +262,5 @@ export type {
 } from './escalations.js';
 export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema } from './ticket-activity.js';
 export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityType } from './ticket-activity.js';
+export { MAX_RELATED_TICKETS, relatedTicketListSchema, relatedTicketSchema, relateTicketRequestSchema, ticketsRelatedSchema, ticketsUnrelatedSchema } from './ticket-relations.js';
+export type { RelatedTicket, RelatedTicketList, RelateTicketRequest, TicketsRelated, TicketsUnrelated } from './ticket-relations.js';

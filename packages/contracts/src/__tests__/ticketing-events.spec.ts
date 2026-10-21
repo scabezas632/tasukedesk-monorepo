@@ -12,6 +12,7 @@ const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const COMPANY = '00000000-0000-7000-8000-0000000000ee';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a3';
 
 const valid = {
   'ticketing.ticket-opened': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE },
@@ -44,6 +45,9 @@ const valid = {
   'ticketing.sla-breached': { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' },
   // ADR-0072 §9: the files of a ticket whose retention ran out, by id, with how many and their bytes: never a name nor a SHA-256.
   'ticketing.attachments-expired': { ticketId: TICKET, attachmentIds: [MESSAGE, AGENT], count: 2, bytes: 2048, startsFrom: 'TICKET_RESOLVED' },
+  // ADR-0076 §7: two tickets of one product were related or unrelated: the two by id and the product, never a number or a subject.
+  'ticketing.tickets-related': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
+  'ticketing.tickets-unrelated': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -65,6 +69,8 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the SHA-256 of an expired file', 'ticketing.attachments-expired', { sha256: 'a'.repeat(64) }],
     ['no file at all', 'ticketing.attachments-expired', { attachmentIds: [], count: 0 }],
     ['a mode outside the closed set', 'ticketing.attachments-expired', { startsFrom: 'FOREVER' }],
+    ['the number of the related ticket', 'ticketing.tickets-related', { relatedTicketId: 'IBU-1042' }],
+    ['no product', 'ticketing.tickets-unrelated', { productId: null }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

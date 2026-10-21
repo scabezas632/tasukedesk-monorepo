@@ -50,6 +50,9 @@ import {
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
+  TicketNotRelatableError,
+  RelationLimitReachedError,
+  TicketRelationNotAllowedError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
 import {
   IdentityProviderIssuerImmutableError,
@@ -193,9 +196,18 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketListNotAllowedError(), 403, 'Ticket list not allowed', 'TICKET_LIST_NOT_ALLOWED'],
     [new TicketNotLinkableError('OTHER_PRODUCT'), 409, 'Ticket not linkable', 'TICKET_NOT_LINKABLE'],
     [new TicketNotUnlinkableError('ORIGIN'), 409, 'Ticket not unlinkable', 'TICKET_NOT_UNLINKABLE'],
+    [new TicketNotRelatableError('OTHER_PRODUCT'), 409, 'Ticket not relatable', 'TICKET_NOT_RELATABLE'],
+    [new RelationLimitReachedError(), 409, 'Relation limit reached', 'RELATION_LIMIT_REACHED'],
+    [new TicketRelationNotAllowedError(), 403, 'Ticket relation not allowed', 'TICKET_RELATION_NOT_ALLOWED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
     expect(problem).toMatchObject({ status, title, code });
+  });
+
+  // ADR-0076 §1: a refused relation names the field and the reason, never a value.
+  it.each(['SAME_TICKET', 'OTHER_PRODUCT', 'PENDING_TRIAGE', 'DISCARDED', 'CLOSED'] as const)('names the field and the reason %s of a refused relation', (reason) => {
+    const { problem } = buildProblem({ kind: 'domain', error: new TicketNotRelatableError(reason) }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ code: 'TICKET_NOT_RELATABLE', field: 'relatedTicketId', reason });
   });
 });
