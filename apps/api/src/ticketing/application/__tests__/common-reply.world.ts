@@ -25,6 +25,10 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import type { EscalationGroup, EscalationGroupReader } from '../ports/escalation-group.reader.js';
+import { CancelCommonReply } from '../cancel-common-reply.js';
+import type { CancelCommonReplyDeps } from '../cancel-common-reply.js';
+import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { GetCommonReply } from '../get-common-reply.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { RunCommonReply } from '../run-common-reply.js';
 import type { RunCommonReplyDeps } from '../run-common-reply.js';
@@ -142,6 +146,20 @@ export class CommonReplyWorld {
 
   run(reply?: RunCommonReplyDeps['reply']): RunCommonReply {
     return new RunCommonReply(this.runDeps(reply));
+  }
+
+  cancelReplyDelivery(): CancelReplyDelivery {
+    const { tickets, messages, access, scheduler, unitOfWork, contexts } = this;
+    return new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork, contexts });
+  }
+
+  cancel(cancelReply: CancelCommonReplyDeps['cancelReply'] = this.cancelReplyDelivery()): CancelCommonReply {
+    const { replies, messages, scheduler, unitOfWork, clock, logger } = this;
+    return new CancelCommonReply({ replies, messages, cancelReply, scheduler, unitOfWork, clock, logger });
+  }
+
+  get(): GetCommonReply {
+    return new GetCommonReply({ replies: this.replies, messages: this.messages });
   }
 
   /** A ticket of the help desk (or of another product's), in the place asked. */
