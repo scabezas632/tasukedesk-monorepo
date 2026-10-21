@@ -213,6 +213,7 @@ export class ComposeSlackHome {
           sla: item.sla === null ? null : homeSlaBadgeOf([item.sla.take, item.sla.resolve], at),
           linkedTickets: item.ticketIds.length,
           yours: item.takerId === actor.agentId,
+          takeable: item.state === 'PENDING' && actor.teamIds.includes(item.teamId),
         };
       }),
     );

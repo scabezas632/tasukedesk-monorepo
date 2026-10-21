@@ -166,7 +166,7 @@ describe('ComposeSlackHome', () => {
     expect(home.myEscalations).toEqual({
       kind: 'ROWS',
       more: false,
-      rows: [{ escalationId: escalationId(1), ticket: expect.objectContaining({ ticketId: ticketId(1), contactName: 'Ana Pérez' }), state: 'AWAITING_INFORMATION', teamName: 'Tecnología', level: 2, sla: null, linkedTickets: 2, yours: false }],
+      rows: [{ escalationId: escalationId(1), ticket: expect.objectContaining({ ticketId: ticketId(1), contactName: 'Ana Pérez' }), state: 'AWAITING_INFORMATION', teamName: 'Tecnología', level: 2, sla: null, linkedTickets: 2, yours: false, takeable: false }],
     });
   });
 
@@ -190,6 +190,22 @@ describe('ComposeSlackHome', () => {
       [escalationId(3), 'Tecnología', false],
       [escalationId(4), 'Facturación', false],
       [escalationId(5), 'Tecnología', true],
+    ]);
+  });
+
+  // ADR-0074 §3: «Take escalation» is a hint, like the panel's: only a PENDING escalation at a team the agent is a member of; TakeEscalation decides.
+  it('marks as takeable only the pending escalations at a team of mine', async () => {
+    const { queues, compose } = setup();
+    const outsider: AgentActorRef = { ...ADA, teamIds: [HELP_DESK, TECH] };
+    queues.answer = () => Ok({ items: [escalationItem(1), escalationItem(2, { state: 'IN_PROGRESS', takerId: 'someone' }), escalationItem(3, { teamId: BILLING })], nextCursor: null });
+
+    const home = await compose.execute({ actor: outsider });
+
+    const rows = home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : [];
+    expect(rows.map((row) => [row.escalationId, row.takeable])).toEqual([
+      [escalationId(1), true],
+      [escalationId(2), false],
+      [escalationId(3), false], // at a team the agent is not a member of
     ]);
   });
 

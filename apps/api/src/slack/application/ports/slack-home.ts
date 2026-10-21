@@ -74,6 +74,11 @@ export interface HomeEscalationRow {
   readonly linkedTickets: number;
   /** The agent took it (section 5's «Yours»). */
   readonly yours: boolean;
+  /**
+   * ADR-0074 §3: PENDING at a team the agent is a member of now, so «Take escalation» is offered (section 5). A hint, like the panel's: `TakeEscalation`
+   * decides when it is pressed.
+   */
+  readonly takeable: boolean;
 }
 
 /**
@@ -115,7 +120,8 @@ export interface HomeContent {
 
 /** Writes the Home views (Block Kit), in the installation's language, with links to the panel when its address is known. */
 export interface SlackHomeViews {
-  home(content: HomeContent): SlackHomeView;
+  /** `notice`: what came of the agent's last action from the Home (ADR-0074 §3), already in the installation's language, said first. */
+  home(content: HomeContent, notice?: string): SlackHomeView;
   /** ADR-0074 §4: the fixed view of a Slack user who maps to no active agent: no data, no buttons, only the way to sign in to the panel. */
   unmapped(): SlackHomeView;
 }

@@ -26,6 +26,7 @@ const escalationRow = (n: number, overrides: Partial<HomeEscalationRow> = {}): H
   sla: null,
   linkedTickets: 1,
   yours: false,
+  takeable: false,
   ...overrides,
 });
 const rows = <R>(items: readonly R[], more = false): HomeSection<R> => ({ kind: 'ROWS', rows: items, more });
@@ -186,6 +187,31 @@ describe('BlockKitHomeViews', () => {
     expect(textOf(english.unmapped())).toContain('Your Slack user is not an active agent of Tasuke Desk');
   });
 
+  // ADR-0074 §3: «Take escalation» on a PENDING row of section 5 the agent may probably take (a hint: TakeEscalation decides), as the row's own accessory.
+  it('offers «Take escalation» on the takeable rows of my teams\' escalations only, naming the escalation alone', () => {
+    const takeable = escalationRow(1, { takeable: true });
+    const view = views.home(
+      content({
+        myEscalations: rows([escalationRow(2, { takeable: true })]),
+        teamEscalations: rows([takeable, escalationRow(3, { state: 'IN_PROGRESS' })]),
+      }),
+    );
+
+    const takes = buttonsOf(view).filter((button) => (button as { action_id: string }).action_id === SlackHomeAction.TAKE_ESCALATION);
+    expect(takes).toEqual([{ type: 'button', action_id: SlackHomeAction.TAKE_ESCALATION, text: { type: 'plain_text', text: 'Tomar derivación' }, value: JSON.stringify({ escalationId: takeable.escalationId }) }]);
+    const row = view.blocks.find((block) => block['accessory'] !== undefined);
+    expect(row?.['type']).toBe('section');
+    expect(String((row?.['text'] as { text: string }).text)).toContain(takeable.ticket?.number ?? '');
+  });
+
+  it('says first what came of the agent\'s last action, when there is a notice', () => {
+    const view = views.home(content({ myTickets: rows([ticketRow(1)]) }), 'Tomaste la derivación.');
+
+    expect(view.blocks[0]).toEqual({ type: 'section', text: { type: 'mrkdwn', text: ':information_source: Tomaste la derivación.' } });
+    expect(view.blocks[1]).toMatchObject({ type: 'context' });
+    expect(textOf(views.home(content({ myTickets: rows([ticketRow(1)]) })))).not.toContain(':information_source:');
+  });
+
   it('stays well under Slack\'s 100 blocks with every section full', () => {
     const five = [1, 2, 3, 4, 5];
     const view = views.home(
@@ -195,9 +221,10 @@ describe('BlockKitHomeViews', () => {
         pendingCommunication: rows(five.map((n) => ticketRow(n + 30)), true),
         pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'] },
         myEscalations: rows(five.map((n) => escalationRow(n)), true),
-        teamEscalations: rows(five.map((n) => escalationRow(n + 10)), true),
+        teamEscalations: rows(five.map((n) => escalationRow(n + 10, { takeable: true })), true),
         teamIds: ['t1'],
       }),
+      'Tomaste la derivación.',
     );
 
     expect(view.blocks.length).toBeLessThan(70);

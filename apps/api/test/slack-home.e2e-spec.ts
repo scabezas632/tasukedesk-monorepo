@@ -69,6 +69,16 @@ describe('the Slack Home tab (ADR-0074)', () => {
     view: { id: `VHOME${user}`, type: 'home', ...(hash === undefined ? {} : { hash }) },
     actions: [{ action_id: SlackHomeAction.REFRESH, value: '{}' }],
   });
+  const homeAction = (user: string, action: string, value: Record<string, unknown>) => ({
+    type: 'block_actions',
+    user: { id: user },
+    trigger_id: `trigger-${randomUUID()}`,
+    container: { type: 'view', view_id: `VHOME${user}` },
+    view: { id: `VHOME${user}`, type: 'home' },
+    actions: [{ action_id: action, value: JSON.stringify(value) }],
+  });
+  const escalationAs = async (agentId: string) =>
+    (await w.as(w.http.get(`/v1/escalations/${escalationId}`), w.agent(agentId)).expect(200)).body as { state: string; takerId: string | null; ticketIds: string[] };
   const homesOf = (user: string) => slack.homes.filter((home) => home.userId === user);
   const textOf = (value: unknown): string => JSON.stringify(value);
 
@@ -184,5 +194,35 @@ describe('the Slack Home tab (ADR-0074)', () => {
     expect(text).not.toContain(`${PANEL}/inbox/${nobodys}`); // the unassigned one is only counted
     expect(text).not.toContain(SECRET_EMAIL);
     expect(text).not.toContain('secreto');
+  });
+
+  // ADR-0074 slice 3: «Take escalation» from the Home, through TakeEscalation with the mapped agent; the Home is published again with the outcome.
+  it('lets a specialist take a pending escalation of their team from the Home, and publishes it again with the outcome', async () => {
+    await envelope('events_api', opened(GRACE));
+    expect(textOf(homesOf(GRACE)[0]?.view)).toContain(JSON.stringify(JSON.stringify({ escalationId })).slice(1, -1));
+
+    await envelope('interactive', homeAction(GRACE, SlackHomeAction.TAKE_ESCALATION, { escalationId }));
+
+    expect(await escalationAs(w.grace)).toMatchObject({ state: 'IN_PROGRESS', takerId: w.grace });
+    const text = textOf(homesOf(GRACE)[1]?.view);
+    expect(text).toContain('Tomaste la derivación.');
+    expect(text).toContain('*Tuya*');
+    expect(text).not.toContain(SlackHomeAction.TAKE_ESCALATION);
+    expect(text).not.toContain(SECRET_EMAIL);
+    expect(text).not.toContain('secreto');
+  });
+
+  it('executes nothing when a Slack user who maps to no agent presses «Take escalation»', async () => {
+    await envelope('interactive', homeAction(NOBODY, SlackHomeAction.TAKE_ESCALATION, { escalationId }));
+
+    expect(await escalationAs(w.grace)).toMatchObject({ state: 'PENDING', takerId: null });
+    expect(textOf(homesOf(NOBODY)[0]?.view)).toContain('Tu usuario de Slack no corresponde a un agente activo de Tasuke Desk');
+  });
+
+  it('tells an agent outside the escalation\'s team why it was not taken, at the top of their Home', async () => {
+    await envelope('interactive', homeAction(ADA, SlackHomeAction.TAKE_ESCALATION, { escalationId }));
+
+    expect(await escalationAs(w.grace)).toMatchObject({ state: 'PENDING', takerId: null });
+    expect(textOf(homesOf(ADA)[0]?.view)).toContain('No eres miembro del equipo que tiene esta derivación');
   });
 });

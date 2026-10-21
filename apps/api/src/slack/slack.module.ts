@@ -84,6 +84,7 @@ import { InboxedEnvelopeSink } from './infrastructure/inbound/inboxed-envelope.s
 import { DirectorySlackActors } from './infrastructure/inbound/directory-slack-actors.js';
 import { slackInboundCopyOf } from './infrastructure/inbound/slack-inbound-copy.js';
 import { SlackInboundTranslator } from './infrastructure/inbound/slack-inbound.translator.js';
+import { SlackHomeInteractions } from './infrastructure/inbound/slack-home-interactions.js';
 import type { SlackInboundUseCases } from './infrastructure/inbound/slack-inbound.translator.js';
 import { MongoSlackEnvelopeInbox, SlackInboxSchema } from './infrastructure/persistence/mongo-slack-envelope-inbox.js';
 import type { SlackInboxDoc } from './infrastructure/persistence/mongo-slack-envelope-inbox.js';
@@ -242,18 +243,20 @@ class SlackHandlerRegistration implements OnModuleInit {
         home: PublishSlackHome,
       ): SlackEnvelopeSink => {
         const logger = new NestAppLogger('SlackInbound');
+        const actors = new DirectorySlackActors(users, agents, assembler, () => tenants.current());
+        const copy = slackInboundCopyOf(config.locale);
         const translator = new SlackInboundTranslator({
           useCases,
-          actors: new DirectorySlackActors(users, agents, assembler, () => tenants.current()),
+          actors,
           audiences: new CachedSlackChannelAudiences(channels, clock, () => app.current()?.workspace.teamId),
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
           bindings,
           echoes,
           responder: new WebApiSlackResponder(clients, app, logger),
-          copy: slackInboundCopyOf(config.locale),
+          copy,
           clock,
           logger,
-          home: { tenantId: DEFAULT_TENANT_ID, publish: home },
+          home: new SlackHomeInteractions({ tenantId: DEFAULT_TENANT_ID, actors, publish: home, useCases: { takeEscalation: useCases.takeEscalation }, copy, logger }),
         });
         const inbox = new MongoSlackEnvelopeInbox(new TenantScopedCollection(models.model<SlackInboxDoc>('SlackInbox', SlackInboxSchema), tenants));
         return new InboxedEnvelopeSink({ inbox, translator, tenants, tenantId: DEFAULT_TENANT_ID, clock, logger });

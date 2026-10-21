@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SlackEnvelope } from '../../application/ports/slack-envelope.js';
-import { actionValueSchema, homeActionValueSchema, isSlackAction, isSlackHomeAction, isSlackView, viewContextSchema } from './slack-actions.js';
+import { actionValueSchema, homeActionValueSchemaOf, isSlackAction, isSlackHomeAction, isSlackView, viewContextSchema } from './slack-actions.js';
 import type { ActionValue, HomeActionValue, SlackAction, SlackHomeAction, SlackView, ViewContext } from './slack-actions.js';
 
 /**
@@ -156,7 +156,7 @@ function homeActionOf(payload: unknown): InboundEnvelope | undefined {
   if (!parsed.success) return undefined;
   const [pressed] = parsed.data.actions;
   if (pressed === undefined || !isSlackHomeAction(pressed.action_id)) return undefined;
-  const value = homeActionValueSchema.safeParse(pressed.value === undefined ? {} : json(pressed.value));
+  const value = homeActionValueSchemaOf(pressed.action_id).safeParse(pressed.value === undefined ? {} : json(pressed.value));
   if (!value.success) return undefined;
   return {
     kind: 'HOME_ACTION',

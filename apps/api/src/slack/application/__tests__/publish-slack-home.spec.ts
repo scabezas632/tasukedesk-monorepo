@@ -21,14 +21,15 @@ const UNMAPPED: SlackHomeView = { type: 'home', blocks: [{ type: 'section', text
 function setup(outcome: SlackHomePublishOutcome = { kind: 'PUBLISHED' }) {
   const composed: AgentActorRef[] = [];
   const published: SlackHomePublication[] = [];
+  const notices: Array<string | undefined> = [];
   const logger = new FakeAppLogger();
   const publish = new PublishSlackHome({
     compose: { execute: ({ actor }) => (composed.push(actor), Promise.resolve(CONTENT)) },
-    views: { home: (content) => (content === CONTENT ? HOME : UNMAPPED), unmapped: () => UNMAPPED },
+    views: { home: (content, notice) => (notices.push(notice), content === CONTENT ? HOME : UNMAPPED), unmapped: () => UNMAPPED },
     publisher: { publish: (publication) => (published.push(publication), Promise.resolve(outcome)) },
     logger,
   });
-  return { composed, published, logger, publish };
+  return { composed, published, notices, logger, publish };
 }
 
 /** ADR-0074 §4, §5, §6: the Home of one Slack user, read as their agent, or the fixed view when they map to none. */
@@ -40,6 +41,15 @@ describe('PublishSlackHome', () => {
 
     expect(composed).toEqual([ADA]);
     expect(published).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', view: HOME, hash: 'h1' }]);
+  });
+
+  it('writes the notice of the agent\'s last action at the top of their Home', async () => {
+    const { notices, publish } = setup();
+
+    await publish.execute({ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: 'Tomaste la derivación.' });
+    await publish.execute({ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined });
+
+    expect(notices).toEqual(['Tomaste la derivación.', undefined]);
   });
 
   it('publishes the fixed view, reading nothing, for a Slack user without an agent', async () => {

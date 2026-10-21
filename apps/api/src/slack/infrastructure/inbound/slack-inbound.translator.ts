@@ -2,7 +2,6 @@ import type { AgentActorRef } from '../../../identity/application/actor-ref.asse
 import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
 import type { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
 import type { ListTicketEscalations } from '../../../escalations/application/escalation-queries.js';
-import { EscalationTransitionNotAllowedError } from '../../../escalations/domain/escalation.errors.js';
 import type { GetStatusCatalog } from '../../../products/application/get-status-catalog.js';
 import type { GetWorkflowVersion } from '../../../products/application/get-workflow-version.js';
 import type { ListTeams } from '../../../products/application/list-teams.js';
@@ -17,17 +16,18 @@ import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
 import type { ReplyToCustomer } from '../../../ticketing/application/reply-to-customer.js';
 import type { SendReplyNow } from '../../../ticketing/application/send-reply-now.js';
 import type { TransitionTicket } from '../../../ticketing/application/transition-ticket.js';
-import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { PublishSlackHome } from '../../application/publish-slack-home.js';
 import type { SlackChannelBindings } from '../../application/ports/slack-channels.js';
 import type { SlackAck } from '../../application/ports/slack-envelope.js';
 import type { ChannelAudiences, SlackNoteEchoes, SlackThreads } from '../../application/ports/slack-threads.js';
 import { SlackAction, SlackView } from './slack-actions.js';
 import type { ViewContext } from './slack-actions.js';
+import { escalationRefusalTextOf, escalationStateRefusalTextOf } from './escalation-refusals.js';
+import type { EscalationSide } from './escalation-refusals.js';
 import { errorTextOf } from './slack-inbound-copy.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 import type { InboundEnvelope } from './slack-inbound-payloads.js';
 import type { EphemeralTarget, SlackActors, SlackResponder } from './slack-inbound-ports.js';
+import type { HomeInbound } from './slack-home-interactions.js';
 import { escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
 import { plainTextOfMrkdwn } from './mrkdwn-text.js';
 import { changeStatusModal, escalateModal, fitsMetadata, helpDeskNoteModal, ModalInput, provideInformationModal, redirectEscalationModal, replyComposeModal, replyConfirmModal, requestInformationModal, returnEscalationModal, scheduledReplyBlocks } from './slack-modals.js';
@@ -69,22 +69,16 @@ export interface SlackInboundDeps {
   readonly copy: SlackInboundCopy;
   readonly clock: Clock;
   readonly logger: AppLogger;
-  /** ADR-0074: the Home tab of the installation's organization (Slack is single mode only, ADR-0054), published as the mapped agent. */
-  readonly home: { readonly tenantId: TenantId; readonly publish: Pick<PublishSlackHome, 'execute'> };
+  /** ADR-0074: what happens in the Home tab, the agent's own view (`SlackHomeInteractions`). */
+  readonly home: { handle(inbound: HomeInbound): Promise<void> };
 }
 
 /** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
 const OPEN_ESCALATION_STATES = new Set(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
-/** ADR-0055 §5: a RESOLVED or RETURNED escalation is closed. */
-const CLOSED_ESCALATION_STATES = new Set(['RESOLVED', 'RETURNED']);
 /** The most teams a modal offers (one page of the listing; a product has a handful). */
 const TEAMS_PAGE = 100;
 
-/** Whose command on an escalation it is (escalation.policy): the team the escalation is at, or another side (the help desk, either side). */
-type EscalationSide = 'TARGET_TEAM' | 'OTHER';
-
 type Action = Extract<InboundEnvelope, { kind: 'ACTION' }>;
-type HomeEnvelope = Extract<InboundEnvelope, { kind: 'HOME_OPENED' | 'HOME_ACTION' }>;
 type Submission = Extract<InboundEnvelope, { kind: 'SUBMISSION' }>;
 
 /** What the status options are read from: the ticket as an agent reads it. */
@@ -140,7 +134,7 @@ export class SlackInboundTranslator {
    * fails in silence, and let through for the sink to log. A message in a thread is answered only once it is known to be a ticket's.
    */
   async handle(inbound: InboundEnvelope): Promise<void> {
-    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return this.home(inbound);
+    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return this.deps.home.handle(inbound);
     const answer: { to: EphemeralTarget | undefined } = { to: inbound.kind === 'THREAD_MESSAGE' ? undefined : this.targetOf(inbound) };
     try {
       switch (inbound.kind) {
@@ -155,17 +149,6 @@ export class SlackInboundTranslator {
       if (answer.to !== undefined) await this.say(answer.to, this.deps.copy.failed).catch(() => undefined);
       throw error;
     }
-  }
-
-  /**
-   * ADR-0074 §4, §5: the Home tab was opened, or its Refresh pressed: it is published again, read as the agent the Slack user maps to now, over the view Slack
-   * had (its hash). The Home is the person's own view, not a channel, so there is no audience to check (golden rule 2 is about channels) and no ephemeral
-   * answer: a Slack user without an agent gets the fixed view, with no data. A fault goes to the sink, which logs its class only.
-   */
-  private async home(inbound: HomeEnvelope): Promise<void> {
-    const actor = await this.deps.actors.actorOf(inbound.userId);
-    if (actor === undefined) this.deps.logger.warn('slack_actor_unmapped', {});
-    await this.deps.home.publish.execute({ tenantId: this.deps.home.tenantId, slackUserId: inbound.userId, actor, hash: inbound.hash });
   }
 
   /**
@@ -516,23 +499,13 @@ export class SlackInboundTranslator {
     await this.say(to, done);
   }
 
-  /**
-   * Why an escalation command was refused, from what the use case answered and never beyond it: a refused command of the team the escalation is at
-   * (escalation.policy, `TARGET_TEAM`) means the agent is not a member of it; the state machine names the state it refused in (an escalation nobody took yet,
-   * or a closed one). Anything else is told from its code. The same buttons show for everyone in the channel, so the reason is the only guide.
-   */
+  /** Why an escalation command was refused (`escalationRefusalTextOf`). */
   private escalationRefusalText(error: DomainError, side: EscalationSide): string {
-    const { copy } = this.deps;
-    if (side === 'TARGET_TEAM' && error.code === 'ESCALATION_ACTION_NOT_ALLOWED') return copy.escalationNotTargetMember;
-    return (error instanceof EscalationTransitionNotAllowedError ? this.stateRefusalText(error.state, side) : undefined) ?? errorTextOf(copy, error.code);
+    return escalationRefusalTextOf(this.deps.copy, error, side);
   }
 
-  /** Why an escalation in `state` refuses a command, when the state tells it: a closed one, or (for the team it is at) one nobody took yet. */
   private stateRefusalText(state: string, side: EscalationSide): string | undefined {
-    const { copy } = this.deps;
-    if (CLOSED_ESCALATION_STATES.has(state)) return copy.escalationClosed;
-    if (side === 'TARGET_TEAM' && state === 'PENDING') return copy.escalationNotTaken;
-    return undefined;
+    return escalationStateRefusalTextOf(this.deps.copy, state, side);
   }
 
   /** A refusal, told from its code (errors-and-results): never the error's message. */

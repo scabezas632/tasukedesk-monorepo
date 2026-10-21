@@ -100,6 +100,32 @@ describe('the envelopes SP-19 acts on', () => {
     expect(inboundOf(home([{ action_id: SlackHomeAction.REFRESH, value: '{}' }], { id: 'V1', hash: 'h', type: 'modal' }))).toBeUndefined();
   });
 
+  it('reads «Take escalation» in the Home tab with the escalation it names, and nothing without one', () => {
+    const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+    const take = (value: string | undefined): SlackEnvelope =>
+      interactive({
+        type: 'block_actions',
+        user: { id: 'U0GRACE' },
+        trigger_id: 't3',
+        container: { type: 'view', view_id: 'V1' },
+        view: { id: 'V1', type: 'home' },
+        actions: [{ action_id: SlackHomeAction.TAKE_ESCALATION, ...(value === undefined ? {} : { value }) }],
+      });
+
+    expect(inboundOf(take(JSON.stringify({ escalationId: ESCALATION, reason: 'not carried' })))).toEqual({
+      kind: 'HOME_ACTION',
+      userId: 'U0GRACE',
+      triggerId: 't3',
+      viewId: 'V1',
+      hash: undefined,
+      action: SlackHomeAction.TAKE_ESCALATION,
+      value: { escalationId: ESCALATION },
+    });
+    expect(inboundOf(take(undefined))).toBeUndefined();
+    expect(inboundOf(take('{}'))).toBeUndefined();
+    expect(inboundOf(take(JSON.stringify({ escalationId: '' })))).toBeUndefined();
+  });
+
   it('keys an event by its event id and an interaction by its envelope id (ADR-0054 §1)', () => {
     expect(inboxKeyOf(event({}))).toBe('event:Ev1');
     expect(inboxKeyOf(interactive({}))).toBe('envelope:env-2');

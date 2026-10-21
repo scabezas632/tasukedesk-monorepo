@@ -1,6 +1,7 @@
 import type { SlackBlock } from '../../application/ports/slack-threads.js';
 import type { HomeContent, HomeEscalationRow, HomePendingUnassigned, HomeSection, HomeSlaBadge, HomeTicketFacts, HomeTicketRow, SlackHomeView, SlackHomeViews } from '../../application/ports/slack-home.js';
 import { homeActionValueOf, SlackHomeAction } from '../inbound/slack-actions.js';
+import type { HomeActionValue } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 import { escapedCut, escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
 import { slackHomeCopyOf } from './home-copy.js';
@@ -26,6 +27,8 @@ const dateTimeOf = (at: Date): string =>
 const context = (text: string): SlackBlock => ({ type: 'context', elements: [{ type: 'mrkdwn', text }] });
 const section = (text: string): SlackBlock => ({ type: 'section', text: { type: 'mrkdwn', text } });
 const header = (text: string): SlackBlock => ({ type: 'header', text: { type: 'plain_text', text } });
+/** A row: one section block, its action (if any) as the block's own accessory, so a button costs no block of Slack's 100. */
+const rowBlock = (text: string, accessory: SlackBlock | undefined): SlackBlock => (accessory === undefined ? section(text) : { ...section(text), accessory });
 const DIVIDER: SlackBlock = { type: 'divider' };
 
 /**
@@ -44,24 +47,26 @@ export class BlockKitHomeViews implements SlackHomeViews {
     this.copy = slackHomeCopyOf(locale);
   }
 
-  home(content: HomeContent): SlackHomeView {
+  home(content: HomeContent, notice?: string): SlackHomeView {
     // The panel has no address for «at risk» or for a sync role yet: sections 1 and 3 open the closest view, my open tickets (ADR-0074 §2).
     const myOpenTickets = this.url(`/assigned?sort=triage&${OPEN_CATEGORIES.map((category) => `status=${category}`).join('&')}`);
     const unassigned = this.pendingUnassignedLine(content.pendingUnassigned);
     const sections = [
-      this.section('slaAtRisk', content.slaAtRisk, (row) => this.ticketRow(row), myOpenTickets),
-      this.section('myTickets', content.myTickets, (row) => this.ticketRow(row), myOpenTickets),
-      this.section('pendingCommunication', content.pendingCommunication, (row) => this.ticketRow(row), myOpenTickets, unassigned),
-      this.section('myEscalations', content.myEscalations, (row) => this.escalationRow(row, 'HELP_DESK'), this.url('/my-escalations?scope=assigned')),
+      this.section('slaAtRisk', content.slaAtRisk, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
+      this.section('myTickets', content.myTickets, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
+      this.section('pendingCommunication', content.pendingCommunication, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets, unassigned),
+      this.section('myEscalations', content.myEscalations, (row) => rowBlock(this.escalationRow(row, 'HELP_DESK'), undefined), this.url('/my-escalations?scope=assigned')),
       this.section(
         'teamEscalations',
         content.teamEscalations,
-        (row) => this.escalationRow(row, 'TEAM'),
+        (row) => rowBlock(this.escalationRow(row, 'TEAM'), row.takeable ? this.button(SlackHomeAction.TAKE_ESCALATION, this.copy.take, { escalationId: row.escalationId }) : undefined),
         this.url(content.teamIds.length === 1 ? `/escalations?teamId=${encodeURIComponent(content.teamIds[0] ?? '')}` : '/escalations'),
       ),
     ].flat();
     const body = sections.length === 0 ? [section(this.copy.empty)] : sections;
-    return { type: 'home', blocks: [...this.top(content.at), ...body, this.footer()] };
+    // ADR-0074 §3: what came of the agent's last action, first; our own words, never what a person wrote.
+    const said = notice === undefined ? [] : [section(`:information_source: ${notice}`)];
+    return { type: 'home', blocks: [...said, ...this.top(content.at), ...body, this.footer()] };
   }
 
   unmapped(): SlackHomeView {
@@ -85,12 +90,12 @@ export class BlockKitHomeViews implements SlackHomeViews {
    * A section's blocks: its title, at most five rows and, when there are others, a link to the whole list, then its `closing` line if it has one; nothing for an
    * unreadable section, nor for an empty one without a closing line.
    */
-  private section<R>(name: SectionName, read: HomeSection<R>, row: (row: R) => string, more: string | undefined, closing?: SlackBlock): SlackBlock[] {
+  private section<R>(name: SectionName, read: HomeSection<R>, row: (row: R) => SlackBlock, more: string | undefined, closing?: SlackBlock): SlackBlock[] {
     const last = closing === undefined ? [] : [closing];
     if (read.kind === 'HIDDEN' || (read.kind === 'ROWS' && read.rows.length === 0 && closing === undefined)) return [];
     const title = header(this.copy.sections[name]);
     if (read.kind === 'FAILED') return [title, context(this.copy.failed), ...last, DIVIDER];
-    const shown = read.rows.slice(0, HOME_SECTION_ROWS).map((item) => section(row(item)));
+    const shown = read.rows.slice(0, HOME_SECTION_ROWS).map((item) => row(item));
     const others = read.more || read.rows.length > HOME_SECTION_ROWS;
     return [title, ...shown, ...(others ? [context(more === undefined ? this.copy.more : `<${more}|${this.copy.more}>`)] : []), ...last, DIVIDER];
   }
@@ -104,6 +109,11 @@ export class BlockKitHomeViews implements SlackHomeViews {
     const text = this.copy.pendingUnassigned(`${counted.count}${counted.capped ? '+' : ''}`, counted.count === 1 && !counted.capped);
     const url = this.url(counted.teamIds.length === 1 ? `/unassigned?team=${encodeURIComponent(counted.teamIds[0] ?? '')}` : '/unassigned');
     return context(url === undefined ? text : `<${url}|${text}>`);
+  }
+
+  /** A button of a row: its value names ids only (the use case decides with the mapped actor). */
+  private button(action: SlackHomeAction, text: string, value: HomeActionValue): SlackBlock {
+    return { type: 'button', action_id: action, text: { type: 'plain_text', text }, value: homeActionValueOf(value) };
   }
 
   private ticketRow(row: HomeTicketRow): string {

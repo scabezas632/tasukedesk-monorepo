@@ -4,6 +4,7 @@ import type { SlackLocale } from '../slack.config.js';
 const ES = {
   updatedAt: 'Actualizado a las',
   refresh: 'Actualizar',
+  take: 'Tomar derivación',
   sections: {
     slaAtRisk: 'SLA en riesgo o vencido',
     myTickets: 'Mis tickets',
@@ -34,6 +35,7 @@ const ES = {
 const EN: typeof ES = {
   updatedAt: 'Updated at',
   refresh: 'Refresh',
+  take: 'Take escalation',
   sections: {
     slaAtRisk: 'SLA at risk or breached',
     myTickets: 'My tickets',

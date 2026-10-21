@@ -28,6 +28,8 @@ export const isSlackAction = (value: string): value is SlackAction => (Object.va
  */
 export const SlackHomeAction = {
   REFRESH: 'tasuke_home_refresh',
+  /** ADR-0074 §3: «Tomar derivación» on a PENDING row of «Derivaciones de mi equipo». */
+  TAKE_ESCALATION: 'tasuke_home_take_escalation',
 } as const;
 export type SlackHomeAction = (typeof SlackHomeAction)[keyof typeof SlackHomeAction];
 
@@ -65,6 +67,19 @@ export const homeActionValueSchema = z.object({ ticketId: slackId.optional(), es
 export type HomeActionValue = z.infer<typeof homeActionValueSchema>;
 
 export const homeActionValueOf = (value: HomeActionValue): string => JSON.stringify(value);
+
+/** What «Take escalation» names: the escalation, and nothing else. */
+const homeEscalationValueSchema = z.object({ escalationId: slackId });
+
+/** Each Home button's value, read with its own schema: one that does not name what its action needs is not one of Tasuke's. */
+export const homeActionValueSchemaOf = (action: SlackHomeAction): z.ZodType<HomeActionValue> => {
+  switch (action) {
+    case SlackHomeAction.REFRESH:
+      return homeActionValueSchema;
+    case SlackHomeAction.TAKE_ESCALATION:
+      return homeEscalationValueSchema;
+  }
+};
 
 /**
  * What a modal keeps between its opening and its submission (`private_metadata`, at most 3000 characters): where it was opened (the channel and the thread, to

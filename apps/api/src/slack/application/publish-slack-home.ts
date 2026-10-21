@@ -18,6 +18,8 @@ export interface PublishSlackHomeCommand {
   readonly actor: AgentActorRef | undefined;
   /** The hash of the view it replaces, from the event or the press. */
   readonly hash: string | undefined;
+  /** ADR-0074 §3: what came of the agent's action from the Home (done, or why not), said at the top; the Home has no channel for an ephemeral answer. */
+  readonly notice?: string | undefined;
 }
 
 /**
@@ -30,7 +32,7 @@ export class PublishSlackHome {
 
   async execute(command: PublishSlackHomeCommand): Promise<SlackHomePublishOutcome> {
     const { views } = this.deps;
-    const view = command.actor === undefined ? views.unmapped() : views.home(await this.deps.compose.execute({ actor: command.actor }));
+    const view = command.actor === undefined ? views.unmapped() : views.home(await this.deps.compose.execute({ actor: command.actor }), command.notice);
     const outcome = await this.deps.publisher.publish({ tenantId: command.tenantId, slackUserId: command.slackUserId, view, hash: command.hash });
     this.report(outcome);
     return outcome;
