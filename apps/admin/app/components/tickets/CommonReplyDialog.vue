@@ -1,0 +1,533 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, RelatedTicket, ReplySettings } from '@tasuke/sdk';
+import { startPolling } from '../../composables/usePolling';
+import { useNow } from '../../composables/useNow';
+import { COMMON_REPLIES_URL, canUndoCommonReply, commonReplyErrorKey, commonReplyUrl, defaultSelection, isSelectable, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../../utils/common-replies';
+import type { Recipient } from '../../utils/common-replies';
+import { secondsUntil } from '../../utils/delivery';
+import type { Lookup } from '../../utils/directory';
+import { problemCode, problemReason } from '../../utils/problem';
+import { previewSignature } from '../../utils/reply-settings';
+import { relatedTicketsUrl } from '../../utils/ticket-relations';
+import { pushToast } from '../../utils/toasts';
+import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiDialog from '../ui/UiDialog.vue';
+import UiState from '../ui/UiState.vue';
+import AttachmentPicker from './AttachmentPicker.vue';
+
+/**
+ * «Responder a los relacionados» (ADR-0076 §3-5, §8): one public text for the open ticket and the tickets related directly with it. Before sending it lists EXACTLY who receives it: one
+ * checkbox per ticket, a solved one unchecked with why, a closed or discarded one without a checkbox. The files are uploaded to the origin ticket, as the API expects; the preview shows
+ * the product's signature and the dialog says each customer gets only their own copy. After sending it follows the progress of each ticket (`GET /v1/common-replies/:id`, every two
+ * seconds until every ticket has its outcome) and offers ONE «Deshacer» while the shared window is open; a cancelled or failed common reply offers to send it again with the same text.
+ * The API decides who may send it and which tickets take it.
+ */
+const props = withDefaults(defineProps<{ open: boolean; origin: AgentTicketView; me: AgentMe; lookup: Lookup; productName?: string }>(), { productName: undefined });
+/** `sent`: a common reply was sent from this ticket (its conversation has a new reply to read). */
+const emit = defineEmits<{ close: []; sent: [] }>();
+const { t, te, locale } = useI18n();
+const api = useApi();
+const id = useId();
+
+/** What the group holds when the dialog opens: read fresh, so the list is the one the API will check. */
+const status = ref<'loading' | 'ready' | 'error'>('loading');
+const loadError = ref<unknown>();
+const recipients = ref<Recipient[]>([]);
+const selected = ref<string[]>([]);
+const settings = ref<Pick<ReplySettings, 'signature' | 'undoWindowSeconds'>>();
+const body = ref('');
+const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+const picker = useTemplateRef<{ clear: () => void }>('picker');
+const busy = ref(false);
+const errorKey = ref<string>();
+/** The common reply on its way, once sent; `undefined` while the agent writes it. */
+const record = ref<CommonReply>();
+const phase = computed<'compose' | 'progress'>(() => (record.value === undefined ? 'compose' : 'progress'));
+let generation = 0;
+
+async function load(): Promise<void> {
+  const mine = ++generation;
+  status.value = 'loading';
+  try {
+    const [related, replySettings] = await Promise.all([
+      api<{ items?: RelatedTicket[] } | undefined>(relatedTicketsUrl(props.origin.id)),
+      api<ReplySettings>(`/api/products/${encodeURIComponent(props.origin.productId)}/reply-settings`).catch(() => undefined), // the preview is a courtesy: the list still opens without it
+    ]);
+    if (mine !== generation) return;
+    recipients.value = recipientsOf(props.origin, related?.items ?? []);
+    selected.value = defaultSelection(recipients.value);
+    settings.value = replySettings;
+    status.value = 'ready';
+  } catch (failure) {
+    if (mine !== generation) return;
+    loadError.value = failure;
+    status.value = 'error';
+  }
+}
+
+
+const isChecked = (ticketId: string): boolean => selected.value.includes(ticketId);
+function toggle(ticketId: string, checked: boolean): void {
+  selected.value = checked ? [...new Set([...selected.value, ticketId])] : selected.value.filter((each) => each !== ticketId);
+}
+/** The tickets checked, in the order of the list. */
+const chosen = computed(() => recipients.value.filter((recipient) => isSelectable(recipient) && selected.value.includes(recipient.id)).map((recipient) => recipient.id));
+const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
+const canSend = computed(() => status.value === 'ready' && chosen.value.length > 0 && !blank.value && !busy.value);
+
+const signaturePreview = computed(() => {
+  const signature = settings.value?.signature ?? null;
+  if (signature === null) return undefined;
+  return previewSignature(signature, {
+    'agent.displayName': props.me.displayName,
+    'product.name': props.productName ?? '—',
+    'team.name': props.lookup.teamName(props.origin.ownerTeamId) ?? '—',
+    'ticket.number': t('tickets.commonReply.eachNumber'),
+  });
+});
+
+/** The progress, read every two seconds until every ticket has its outcome; the countdown moves every second. */
+const now = useNow(1000);
+let stopTimer: (() => void) | undefined;
+function stopPolling(): void {
+  stopTimer?.();
+  stopTimer = undefined;
+}
+async function readProgress(): Promise<void> {
+  const current = record.value;
+  if (current === undefined) return;
+  try {
+    const fresh = await api<CommonReply>(commonReplyUrl(current.id));
+    if (record.value?.id !== fresh.id) return;
+    record.value = fresh;
+    if (isSettled(fresh)) stopPolling();
+  } catch {
+    // The next read tries again; the last progress stays on screen.
+  }
+}
+function follow(): void {
+  stopPolling();
+  if (record.value === undefined || isSettled(record.value)) return;
+  stopTimer = startPolling(() => void readProgress(), 2000);
+}
+onBeforeUnmount(stopPolling);
+
+async function send(): Promise<void> {
+  if (!canSend.value) return;
+  busy.value = true;
+  errorKey.value = undefined;
+  const request = { group: { kind: 'RELATED' as const, ticketId: props.origin.id }, ticketIds: chosen.value, body: body.value.trim(), ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
+  try {
+    const sent = await api<CommonReplySent>(COMMON_REPLIES_URL, { method: 'POST', body: request });
+    record.value = { id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) };
+    pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
+    emit('sent');
+    await readProgress();
+    follow();
+  } catch (failure) {
+    errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+  } finally {
+    busy.value = false;
+  }
+}
+
+const canUndo = computed(() => record.value !== undefined && record.value.authorId === props.me.id && canUndoCommonReply(record.value, now.value));
+async function undo(): Promise<void> {
+  const current = record.value;
+  if (current === undefined || busy.value) return;
+  busy.value = true;
+  errorKey.value = undefined;
+  try {
+    record.value = await api<CommonReply>(commonReplyUrl(current.id, 'cancel'), { method: 'POST' });
+    pushToast({ kind: 'success', message: t('tickets.commonReply.toast.cancelled') });
+    emit('sent');
+    follow();
+  } catch (failure) {
+    errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** A cancelled or failed common reply goes back to the composer with its text and files, and the group is read again. */
+function sendAgain(): void {
+  stopPolling();
+  record.value = undefined;
+  errorKey.value = undefined;
+  void load();
+}
+
+// Each opening starts a new common reply: the group read again, an empty composer.
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return;
+    stopPolling();
+    record.value = undefined;
+    errorKey.value = undefined;
+    body.value = '';
+    picker.value?.clear();
+    void load();
+  },
+  { immediate: true },
+);
+
+const time = (iso: string): string => new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium' }).format(new Date(iso));
+const statusLine = computed(() => {
+  const current = record.value;
+  if (current === undefined) return '';
+  if (current.status === 'RELEASED' && current.sendAt !== null) {
+    const seconds = secondsUntil(current.sendAt, now.value);
+    return seconds > 0 ? t('tickets.commonReply.status.RELEASED_COUNTDOWN', { time: time(current.sendAt), seconds }) : t('tickets.commonReply.status.RELEASED', { time: time(current.sendAt) });
+  }
+  return te(`tickets.commonReply.status.${current.status}`) ? t(`tickets.commonReply.status.${current.status}`) : '';
+});
+const canSendAgain = computed(() => record.value !== undefined && (record.value.status === 'CANCELLED' || record.value.status === 'FAILED'));
+
+/** Each ticket of the progress by its number, as the list named it before sending. */
+const numberOf = (ticketId: string): string => recipients.value.find((recipient) => recipient.id === ticketId)?.number ?? '—';
+const outcomeText = (ticket: CommonReply['tickets'][number]): string => {
+  const outcome = outcomeOf(ticket);
+  if (outcome === 'SKIPPED') return t('tickets.commonReply.outcome.SKIPPED', { reason: t(skipReasonKey(ticket.code, (key) => te(key))) });
+  return te(`tickets.commonReply.outcome.${outcome}`) ? t(`tickets.commonReply.outcome.${outcome}`) : '';
+};
+const recipientLabel = (recipient: Recipient): string =>
+  `${recipient.number} · ${recipient.subject ?? t('tickets.commonReply.noSubject')}${recipient.origin ? ` (${t('tickets.commonReply.origin')})` : ''}`;
+</script>
+
+<template>
+  <UiDialog
+    :open="open"
+    :title="t('tickets.commonReply.title')"
+    @close="emit('close')"
+  >
+    <form
+      v-show="phase === 'compose'"
+      :id="`${id}-form`"
+      class="common"
+      novalidate
+      @submit.prevent="send"
+    >
+      <p class="common__muted">
+        {{ t('tickets.commonReply.guidance') }}
+      </p>
+      <UiState
+        v-if="status === 'loading'"
+        kind="loading"
+        :title="t('tickets.commonReply.loading')"
+      />
+      <UiState
+        v-else-if="status === 'error'"
+        kind="error"
+        :code="problemCode(loadError)"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="load()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <fieldset
+        v-else
+        class="common__recipients"
+      >
+        <legend class="common__legend">
+          {{ t('tickets.commonReply.recipients') }}
+        </legend>
+        <div
+          v-for="recipient in recipients"
+          :key="recipient.id"
+          class="common__recipient"
+          :class="{ 'common__recipient--out': !isSelectable(recipient) }"
+          :data-recipient="recipient.id"
+        >
+          <UiCheckbox
+            v-if="isSelectable(recipient)"
+            :label="recipientLabel(recipient)"
+            :model-value="isChecked(recipient.id)"
+            @update:model-value="(checked) => toggle(recipient.id, checked)"
+          />
+          <span
+            v-else
+            class="common__label"
+          >{{ recipientLabel(recipient) }}</span>
+          <span
+            v-if="recipient.state !== 'open'"
+            class="common__why"
+          >{{ t(`tickets.commonReply.reason.${recipient.state}`) }}</span>
+        </div>
+      </fieldset>
+      <label
+        class="common__field-label"
+        :for="`${id}-body`"
+      >{{ t('tickets.commonReply.body') }}</label>
+      <textarea
+        :id="`${id}-body`"
+        v-model="body"
+        class="common__field"
+        data-part="common-reply-body"
+        rows="5"
+        maxlength="20000"
+        :aria-describedby="`${id}-hint`"
+      />
+      <p
+        :id="`${id}-hint`"
+        class="common__muted"
+      >
+        {{ t('tickets.commonReply.hint') }}
+      </p>
+      <AttachmentPicker
+        ref="picker"
+        :ticket-id="origin.id"
+        :disabled="busy"
+        @change="files = $event"
+      />
+      <section
+        class="common__signature"
+        data-part="common-reply-signature"
+      >
+        <p class="common__field-label">
+          {{ t('tickets.commonReply.signature') }}
+        </p>
+        <p class="common__signature-text">
+          {{ signaturePreview ?? t('tickets.commonReply.noSignature') }}
+        </p>
+      </section>
+      <p
+        class="common__muted"
+        data-part="common-reply-privacy"
+      >
+        {{ t('tickets.commonReply.privacy') }}
+      </p>
+      <p
+        v-if="settings?.undoWindowSeconds === 0"
+        class="common__warning"
+        data-part="common-reply-no-window"
+      >
+        {{ t('tickets.commonReply.noWindow') }}
+      </p>
+    </form>
+
+    <section
+      v-if="phase === 'progress' && record"
+      class="common"
+      data-part="common-reply-progress"
+    >
+      <p
+        class="common__status"
+        role="status"
+        data-part="common-reply-status"
+      >
+        {{ statusLine }}
+      </p>
+      <h3 class="common__legend">
+        {{ t('tickets.commonReply.progress') }}
+      </h3>
+      <ul class="common__outcomes">
+        <li
+          v-for="ticket in record.tickets"
+          :key="ticket.ticketId"
+          class="common__outcome"
+          :data-common-reply-ticket="ticket.ticketId"
+          :data-outcome="outcomeOf(ticket)"
+        >
+          <span class="common__number">{{ numberOf(ticket.ticketId) }}</span>
+          <span>{{ outcomeText(ticket) }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <p
+      v-if="errorKey"
+      class="common__error"
+      role="alert"
+      data-part="common-reply-error"
+    >
+      {{ t(errorKey) }}
+    </p>
+
+    <template #footer>
+      <template v-if="phase === 'compose'">
+        <UiButton
+          variant="quiet"
+          data-part="cancel"
+          @click="emit('close')"
+        >
+          {{ t('common.cancel') }}
+        </UiButton>
+        <UiButton
+          type="submit"
+          data-part="submit"
+          :form="`${id}-form`"
+          :busy="busy"
+          :disabled="!canSend"
+        >
+          {{ t('tickets.commonReply.submit', { count: chosen.length }, chosen.length) }}
+        </UiButton>
+      </template>
+      <template v-else>
+        <UiButton
+          v-if="canUndo"
+          variant="secondary"
+          data-part="common-undo"
+          :busy="busy"
+          @click="undo"
+        >
+          {{ t('tickets.commonReply.undo') }}
+        </UiButton>
+        <UiButton
+          v-if="canSendAgain"
+          variant="secondary"
+          data-part="common-send-again"
+          @click="sendAgain"
+        >
+          {{ t('tickets.commonReply.sendAgain') }}
+        </UiButton>
+        <UiButton
+          variant="quiet"
+          data-part="common-close"
+          @click="emit('close')"
+        >
+          {{ t('tickets.commonReply.close') }}
+        </UiButton>
+      </template>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.common {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.common__muted {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.common__recipients {
+  display: grid;
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+}
+
+.common__legend {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* One flat row per ticket: the checkbox with the number and subject, and why when it is not checked by default or takes no reply. */
+.common__recipient {
+  display: grid;
+  align-content: center;
+  min-height: var(--tap);
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.common__recipient:last-child {
+  border-bottom: 0;
+}
+
+/* A ticket that takes no reply: the blocked ground, a dashed edge and a sentence, never colour alone (DESIGN.md). */
+.common__recipient--out {
+  margin-block: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.common__label {
+  font-weight: 600;
+}
+
+.common__why {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.common__field-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.common__field {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.common__signature {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.common__signature-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.common__warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.common__status {
+  margin: 0;
+  font-weight: 600;
+}
+
+.common__outcomes {
+  display: grid;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.common__outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--tap);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.common__number {
+  font-weight: 700;
+}
+
+.common__error {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+</style>

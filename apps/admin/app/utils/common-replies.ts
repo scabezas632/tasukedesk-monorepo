@@ -1,0 +1,100 @@
+import type { CommonReply, CommonReplyTicket } from '@tasuke/sdk';
+import { problemMessageKey } from './problem';
+
+/** The BFF routes of a common reply (ADR-0076 §7): sent to the collection, read and undone by its id. */
+export const COMMON_REPLIES_URL = '/api/common-replies';
+export const commonReplyUrl = (id: string, action?: 'cancel'): string => `${COMMON_REPLIES_URL}/${encodeURIComponent(id)}${action === undefined ? '' : `/${action}`}`;
+
+/**
+ * Whether a ticket of the group can receive the reply (ADR-0076 §3, ADR-0035): an `open` one is checked by default, a `solved` one is offered unchecked with why, a `closed` or
+ * `discarded` one is listed without a checkbox, because the API refuses it.
+ */
+export type RecipientState = 'open' | 'solved' | 'closed' | 'discarded';
+
+export interface Recipient {
+  readonly id: string;
+  readonly number: string;
+  readonly subject: string | null;
+  readonly statusCategory: string;
+  readonly state: RecipientState;
+  /** The ticket the reply is written from: it is in the group too. */
+  readonly origin: boolean;
+}
+
+interface GroupTicket {
+  readonly id: string;
+  readonly number: string;
+  readonly subject: string | null;
+  readonly statusCategory: string;
+  readonly discard: unknown;
+}
+
+const stateOf = (ticket: GroupTicket): RecipientState => {
+  if (ticket.discard !== null && ticket.discard !== undefined) return 'discarded';
+  if (ticket.statusCategory === 'CLOSED') return 'closed';
+  return ticket.statusCategory === 'SOLVED' ? 'solved' : 'open';
+};
+
+/** The group of «Responder a los relacionados»: the origin ticket first, then its related tickets as the API lists them (direct relations only, ADR-0076 §1). */
+export function recipientsOf(origin: GroupTicket, related: readonly GroupTicket[]): Recipient[] {
+  return [origin, ...related.filter((ticket) => ticket.id !== origin.id)].map((ticket, index) => ({
+    id: ticket.id,
+    number: ticket.number,
+    subject: ticket.subject,
+    statusCategory: ticket.statusCategory,
+    state: stateOf(ticket),
+    origin: index === 0,
+  }));
+}
+
+/** The tickets checked when the dialog opens: every open one; a solved one only when the agent checks it. */
+export const defaultSelection = (recipients: readonly Recipient[]): string[] => recipients.filter((recipient) => recipient.state === 'open').map((recipient) => recipient.id);
+
+/** A ticket can take the reply (with or without a check): neither closed nor discarded. */
+export const isSelectable = (recipient: Recipient): boolean => recipient.state === 'open' || recipient.state === 'solved';
+
+/**
+ * The common reply no longer moves: the replies were prepared (or the send was undone or failed) and every ticket has its outcome. A released reply stays PREPARED in the record (the
+ * API settles only an undone or failed send, owner decision of 2026-10-21), so its live delivery decides; the panel keeps reading until then.
+ */
+export const isSettled = (record: Pick<CommonReply, 'status' | 'tickets'>): boolean => record.status !== 'PREPARING' && record.tickets.every((ticket) => FINAL.has(outcomeOf(ticket)));
+
+/** The one «Deshacer» (ADR-0076 §5): while the replies are being prepared, and until the shared instant every reply leaves at. */
+export function canUndoCommonReply(record: Pick<CommonReply, 'status' | 'sendAt'>, now: number): boolean {
+  if (record.status === 'PREPARING') return true;
+  return record.status === 'RELEASED' && record.sendAt !== null && Date.parse(record.sendAt) > now;
+}
+
+/**
+ * Where the reply of one ticket is. A prepared reply is told by its live delivery: waiting for the shared instant, «enviándose», sent, failed or cancelled; one whose delivery cannot be
+ * read stays prepared.
+ */
+export type TicketOutcome = 'PENDING' | 'PREPARED' | 'SENDING' | 'SENT' | 'SKIPPED' | 'CANCELLED' | 'FAILED' | 'MISSING';
+export function outcomeOf(ticket: Pick<CommonReplyTicket, 'status' | 'deliveryStatus'>): TicketOutcome {
+  if (ticket.status !== 'PREPARED') return ticket.status;
+  switch (ticket.deliveryStatus) {
+    case 'SENDING':
+    case 'SENT':
+    case 'FAILED':
+    case 'CANCELLED':
+      return ticket.deliveryStatus;
+    default:
+      return 'PREPARED';
+  }
+}
+const FINAL: ReadonlySet<TicketOutcome> = new Set(['SENT', 'SKIPPED', 'CANCELLED', 'FAILED', 'MISSING']);
+
+/** Why a ticket was left out, by the code the API recorded (`tickets.commonReply.skip.<code>`); a code the catalog has no words for says it in general words, never the code. */
+export function skipReasonKey(code: string | null, hasMessage: (key: string) => boolean): string {
+  const key = `tickets.commonReply.skip.${code ?? ''}`;
+  return code !== null && hasMessage(key) ? key : 'tickets.commonReply.skip.unknown';
+}
+
+/** The words of a refused send: why the tickets were refused by its `reason`; anything else by its code (`errors.<code>`). */
+export function commonReplyErrorKey(code: string, reason: string | undefined, hasMessage: (key: string) => boolean): string {
+  if (code === 'COMMON_REPLY_TICKETS_REFUSED' && reason !== undefined) {
+    const key = `tickets.commonReply.refused.${reason}`;
+    return hasMessage(key) ? key : 'errors.UNKNOWN';
+  }
+  return problemMessageKey(code, hasMessage);
+}

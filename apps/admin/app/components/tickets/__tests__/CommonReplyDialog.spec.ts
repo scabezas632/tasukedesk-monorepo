@@ -1,0 +1,196 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentMe, CommonReply, CommonReplyTicket, RelatedTicket } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import CommonReplyDialog from '../CommonReplyDialog.vue';
+import { lookup, ticket } from './fixtures';
+
+interface Call {
+  readonly url: string;
+  readonly method: string;
+  readonly body?: unknown;
+}
+
+const me: AgentMe = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team1'], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' } };
+const related = (id: string, overrides: Partial<RelatedTicket> = {}): RelatedTicket => ({ id, number: `IBU-${id}`, subject: `Asunto ${id}`, statusId: 's-prog', statusCategory: 'OPEN', assigneeId: null, discard: null, relatedAt: '2026-10-21T10:00:00.000Z', ...overrides });
+const outcome = (ticketId: string, overrides: Partial<CommonReplyTicket> = {}): CommonReplyTicket => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null, ...overrides });
+const record = (overrides: Partial<CommonReply> = {}): CommonReply => ({
+  id: 'cr1',
+  status: 'PREPARING',
+  group: { kind: 'RELATED', ticketId: 'tk1' },
+  authorId: 'a1',
+  body: 'Ya está resuelto',
+  attachmentIds: [],
+  requestedAt: '2026-10-21T12:00:00.000Z',
+  sendAt: null,
+  tickets: [outcome('tk1'), outcome('tk2')],
+  ...overrides,
+});
+
+let calls: Call[];
+let relatedItems: RelatedTicket[];
+let reads: CommonReply[];
+let cancelled: CommonReply;
+let settings: { signature: string | null; undoWindowSeconds: number };
+beforeEach(() => {
+  calls = [];
+  relatedItems = [related('tk2'), related('tk3', { statusCategory: 'SOLVED' }), related('tk4', { statusCategory: 'CLOSED' }), related('tk5', { discard: { reason: 'SPAM', discardedAt: '2026-10-20T10:00:00.000Z' } })];
+  reads = [record()];
+  cancelled = record({ status: 'CANCELLED', tickets: [outcome('tk1', { status: 'CANCELLED' }), outcome('tk2', { status: 'CANCELLED' })] });
+  settings = { signature: '{{agent.displayName}} · {{product.name}} · {{ticket.number}}', undoWindowSeconds: 10 };
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    const method = options?.method ?? 'GET';
+    calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+    if (url.endsWith('/related-tickets')) return Promise.resolve({ items: relatedItems });
+    if (url.endsWith('/reply-settings')) return Promise.resolve({ customerLanguage: 'es', quoteMode: 'NONE', senderName: 'AGENT_AND_PRODUCT', ...settings });
+    if (url === '/api/common-replies') return Promise.resolve({ id: 'cr1' });
+    if (url.endsWith('/cancel')) return Promise.resolve(cancelled);
+    return Promise.resolve(reads.length > 1 ? reads.shift() : reads[0]);
+  });
+  Object.assign(globalThis, { useApi: () => api });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
+
+const dialog = (props: Record<string, unknown> = {}) =>
+  mount(CommonReplyDialog, { props: { open: true, origin: ticket({ statusCategory: 'OPEN' }), me, lookup, productName: 'Portal de obras', ...props }, attachTo: document.body });
+const checkbox = (wrapper: ReturnType<typeof dialog>, id: string) => wrapper.find(`[data-recipient="${id}"] input[type="checkbox"]`);
+
+async function send(wrapper: ReturnType<typeof dialog>): Promise<void> {
+  await wrapper.get('[data-part="common-reply-body"]').setValue('Ya está resuelto');
+  await wrapper.get('form').trigger('submit');
+  await flushPromises();
+}
+
+describe('who receives a common reply (ADR-0076 §3)', () => {
+  it('lists exactly the tickets of the group: the origin ticket first, then its related tickets', async () => {
+    const wrapper = dialog();
+    await flushPromises();
+    expect(calls.map((call) => call.url)).toEqual(expect.arrayContaining(['/api/tickets/tk1/related-tickets', '/api/products/p/reply-settings']));
+    expect(wrapper.findAll('[data-recipient]').map((row) => row.attributes('data-recipient'))).toEqual(['tk1', 'tk2', 'tk3', 'tk4', 'tk5']);
+    expect(wrapper.get('[data-recipient="tk1"]').text()).toContain(es.tickets.commonReply.origin);
+    wrapper.unmount();
+  });
+
+  it('checks the open tickets, leaves a solved one unchecked with why, and shows a closed or discarded one without a checkbox', async () => {
+    const wrapper = dialog();
+    await flushPromises();
+    expect((checkbox(wrapper, 'tk1').element as HTMLInputElement).checked).toBe(true);
+    expect((checkbox(wrapper, 'tk2').element as HTMLInputElement).checked).toBe(true);
+    expect((checkbox(wrapper, 'tk3').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.get('[data-recipient="tk3"]').text()).toContain(es.tickets.commonReply.reason.solved);
+    expect(checkbox(wrapper, 'tk4').exists()).toBe(false);
+    expect(wrapper.get('[data-recipient="tk4"]').text()).toContain(es.tickets.commonReply.reason.closed);
+    expect(checkbox(wrapper, 'tk5').exists()).toBe(false);
+    expect(wrapper.get('[data-recipient="tk5"]').text()).toContain(es.tickets.commonReply.reason.discarded);
+    wrapper.unmount();
+  });
+
+  it('previews the signature of the product, says each customer gets only their own copy, and warns when the product sends without a window', async () => {
+    settings = { signature: '{{agent.displayName}} · {{product.name}} · {{ticket.number}}', undoWindowSeconds: 0 };
+    const wrapper = dialog();
+    await flushPromises();
+    expect(wrapper.get('[data-part="common-reply-signature"]').text()).toContain(`Ada Agent · Portal de obras · ${es.tickets.commonReply.eachNumber}`);
+    expect(wrapper.get('[data-part="common-reply-privacy"]').text()).toBe(es.tickets.commonReply.privacy);
+    expect(wrapper.get('[data-part="common-reply-no-window"]').text()).toBe(es.tickets.commonReply.noWindow);
+    wrapper.unmount();
+  });
+
+  it('sends one public text to the tickets checked, a solved one only when the agent checks it', async () => {
+    const wrapper = dialog();
+    await flushPromises();
+    await checkbox(wrapper, 'tk3').setValue(true);
+    await send(wrapper);
+    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/common-replies', method: 'POST', body: { group: { kind: 'RELATED', ticketId: 'tk1' }, ticketIds: ['tk1', 'tk2', 'tk3'], body: 'Ya está resuelto' } });
+    wrapper.unmount();
+  });
+
+  it('says in words why the API refused the tickets, and keeps the text', async () => {
+    const api = vi.fn((url: string, options?: { method?: string }) => {
+      if (url.endsWith('/related-tickets')) return Promise.resolve({ items: relatedItems });
+      if (url.endsWith('/reply-settings')) return Promise.resolve({ signature: null, undoWindowSeconds: 10 });
+      if (options?.method === 'POST') return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'COMMON_REPLY_TICKETS_REFUSED', reason: 'CLOSED' } } }));
+      return Promise.resolve(record());
+    });
+    Object.assign(globalThis, { useApi: () => api });
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    expect(wrapper.get('[data-part="common-reply-error"]').text()).toBe(es.tickets.commonReply.refused.CLOSED);
+    expect((wrapper.get('[data-part="common-reply-body"]').element as HTMLTextAreaElement).value).toBe('Ya está resuelto');
+    wrapper.unmount();
+  });
+});
+
+describe('after sending (ADR-0076 §5)', () => {
+  it('shows where the reply of each ticket is, with one undo while the shared window is open', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:05.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    reads = [record({ status: 'RELEASED', sendAt: '2026-10-21T12:00:15.000Z', tickets: [outcome('tk1', { status: 'PREPARED', messageId: 'm1', deliveryStatus: 'SCHEDULED' }), outcome('tk2', { status: 'SKIPPED', code: 'MAILBOX_READ_ONLY' })] })];
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    expect(wrapper.get('[data-common-reply-ticket="tk1"]').attributes('data-outcome')).toBe('PREPARED');
+    expect(wrapper.get('[data-common-reply-ticket="tk2"]').text()).toContain(es.tickets.commonReply.skip.MAILBOX_READ_ONLY);
+    expect(wrapper.findAll('[data-part="common-undo"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('hides the undo once the shared instant passed, and while nothing can be undone', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:20.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    reads = [record({ status: 'RELEASED', sendAt: '2026-10-21T12:00:15.000Z', tickets: [outcome('tk1', { status: 'PREPARED', messageId: 'm1', deliveryStatus: 'SENDING' }), outcome('tk2', { status: 'SENT', messageId: 'm2' })] })];
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    expect(wrapper.find('[data-part="common-undo"]').exists()).toBe(false);
+    expect(wrapper.get('[data-common-reply-ticket="tk1"]').text()).toContain(es.tickets.commonReply.outcome.SENDING);
+    wrapper.unmount();
+  });
+
+  it('undoes the whole send with one press, and offers to send it again', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:05.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    reads = [record()];
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    await wrapper.get('[data-part="common-undo"]').trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual(['/api/common-replies', '/api/common-replies/cr1/cancel']);
+    expect(wrapper.findAll('[data-common-reply-ticket]').map((row) => row.attributes('data-outcome'))).toEqual(['CANCELLED', 'CANCELLED']);
+    expect(wrapper.find('[data-part="common-undo"]').exists()).toBe(false);
+    await wrapper.get('[data-part="common-send-again"]').trigger('click');
+    expect((wrapper.get('[data-part="common-reply-body"]').element as HTMLTextAreaElement).value).toBe('Ya está resuelto');
+    wrapper.unmount();
+  });
+
+  it('says a failed common reply went to nobody and offers to send it again', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:05.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    reads = [record({ status: 'FAILED', tickets: [outcome('tk1', { status: 'CANCELLED', messageId: 'm1' }), outcome('tk2', { status: 'CANCELLED', messageId: 'm2' })] })];
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    expect(wrapper.get('[data-part="common-reply-status"]').text()).toBe(es.tickets.commonReply.status.FAILED);
+    expect(wrapper.find('[data-part="common-send-again"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('reads the progress every two seconds and stops once every ticket has its outcome', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:05.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    const sent = record({ status: 'RELEASED', sendAt: '2026-10-21T12:00:06.000Z', tickets: [outcome('tk1', { status: 'SENT', messageId: 'm1' }), outcome('tk2', { status: 'SENT', messageId: 'm2' })] });
+    reads = [record(), record({ status: 'RELEASED', sendAt: '2026-10-21T12:00:06.000Z', tickets: [outcome('tk1', { status: 'PREPARED', messageId: 'm1' }), outcome('tk2', { status: 'PREPARED', messageId: 'm2' })] }), sent];
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    const progressReads = (): number => calls.filter((call) => call.url === '/api/common-replies/cr1').length;
+    expect(progressReads()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(progressReads()).toBe(3);
+    expect(wrapper.findAll('[data-common-reply-ticket]').map((row) => row.attributes('data-outcome'))).toEqual(['SENT', 'SENT']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(progressReads()).toBe(3);
+    wrapper.unmount();
+  });
+});

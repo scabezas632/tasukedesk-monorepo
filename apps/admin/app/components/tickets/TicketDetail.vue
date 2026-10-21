@@ -34,6 +34,7 @@ import { readActivityView, storeActivityView } from '../../utils/ticket-activity
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 
 /**
@@ -103,6 +104,8 @@ async function linkCompany(companyId: string | null, includeOthers: boolean): Pr
 }
 /** Changing the topic of the open ticket (ADR-0042): the dialog belongs to the ticket it was opened on, and keeps the reason of a refusal until it is opened again. */
 const changingTopic = ref(false);
+/** «Responder a los relacionados» (ADR-0076 §8): the dialog belongs to the ticket it was opened on. */
+const replyingRelated = ref(false);
 const topicFailure = ref<string>();
 const openTopic = (): void => {
   topicFailure.value = undefined;
@@ -159,6 +162,7 @@ watch(
     confirmingSplit.value = false;
     linkingCompany.value = false;
     changingTopic.value = false;
+    replyingRelated.value = false;
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
     otherOpenCountFailed.value = false;
@@ -185,6 +189,17 @@ const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(
 /** A relation changed: the history of the ticket has a new fact. */
 const relationChanged = (): void => {
   activityRevision.value += 1;
+};
+/**
+ * «Responder a los relacionados» (ADR-0076 §3, §8): the owner help desk, on a ticket that takes replies and has related tickets. The dialog reads the group again when it opens, so the
+ * list it shows is the one the API checks. A common reply that was sent or undone puts a reply in this ticket's conversation: it is read again, and the countdown of the ticket follows it.
+ */
+const canReplyRelated = computed(() => relatedCount.value > 0 && capabilities.value !== undefined && (capabilities.value.reply || capabilities.value.replyLocked));
+const { productList } = useWorkspace();
+const productName = computed(() => productList.value.find((product) => product.id === ticket.value?.productId)?.name);
+const commonReplySent = (): void => {
+  activityRevision.value += 1;
+  void store.refresh();
 };
 /** An escalation changed: the API may have moved the ticket (ADR-0055 §5), so it is read again, and the list too. */
 const escalationChanged = (): void => {
@@ -308,9 +323,11 @@ const onTouchEnd = (event: TouchEvent): void => {
         @restore="store.restore"
         :can-link="canLink"
         :can-relate="canRelate"
+        :can-reply-related="canReplyRelated"
         @escalate="escalations?.openEscalate()"
         @link="escalations?.openLink()"
         @relate="related?.openRelate()"
+        @reply-related="replyingRelated = true"
       />
       <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
       <UiButton
@@ -582,6 +599,17 @@ const onTouchEnd = (event: TouchEvent): void => {
       </div>
       </div>
       </div>
+      <CommonReplyDialog
+        v-if="replyingRelated"
+        :key="`common-reply-${ticketId}`"
+        open
+        :origin="ticket"
+        :me="me"
+        :lookup="lookup"
+        :product-name="productName"
+        @sent="commonReplySent"
+        @close="replyingRelated = false"
+      />
       <TopicDialog
         :key="`topic-${ticketId}`"
         :open="changingTopic"

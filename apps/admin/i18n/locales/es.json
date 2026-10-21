@@ -207,7 +207,12 @@
     "INVALID_ATTACHMENT_RETENTION_DATA": "El plazo de retención debe ser un número entero de días entre 7 y 3650.",
     "TICKET_NOT_RELATABLE": "Estos tickets no se pueden relacionar: son de otro producto, o uno está en triage, descartado o cerrado.",
     "RELATION_LIMIT_REACHED": "Uno de los tickets ya tiene 200 relacionados, el máximo. Quita alguna relación para agregar otra.",
-    "TICKET_RELATION_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets los relaciona."
+    "TICKET_RELATION_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets los relaciona.",
+    "COMMON_REPLY_NOT_FOUND": "La respuesta común no existe o no es de tu mesa de ayuda.",
+    "COMMON_REPLY_GROUP_NOT_FOUND": "No encontramos los tickets a los que iba la respuesta común. Recarga el ticket y vuelve a intentarlo.",
+    "COMMON_REPLY_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets les envía una respuesta común.",
+    "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Solo quien envió la respuesta común puede deshacerla.",
+    "COMMON_REPLY_TICKETS_REFUSED": "Los tickets elegidos no pueden recibir la respuesta común. Revisa la lista y vuelve a intentarlo."
   },
   "tickets": {
     "priority": {
@@ -707,6 +712,76 @@
         "alreadyRelated": "Los tickets ya estaban relacionados.",
         "unrelated": "Se quitó la relación.",
         "alreadyUnrelated": "Los tickets ya no estaban relacionados."
+      },
+      "replyAll": "Responder a los relacionados"
+    },
+    "commonReply": {
+      "title": "Responder a los relacionados",
+      "guidance": "Solo reciben la respuesta este ticket y los relacionados directamente con él. Revisa la lista antes de enviar.",
+      "recipients": "Tickets que recibirán la respuesta",
+      "origin": "este ticket",
+      "noSubject": "Sin asunto",
+      "reason": {
+        "solved": "Resuelto: márcalo si también debe recibirla; sigue resuelto.",
+        "closed": "Cerrado: no recibe respuestas.",
+        "discarded": "Descartado: no recibe respuestas."
+      },
+      "loading": "Leyendo los tickets relacionados…",
+      "body": "Respuesta para todos los clientes",
+      "hint": "Es pública: cada cliente la lee en su ticket. Se puede deshacer toda junta mientras dure la ventana del producto.",
+      "signature": "Firma que lleva cada respuesta",
+      "eachNumber": "[número de cada ticket]",
+      "noSignature": "El producto no tiene firma: las respuestas salen sin ella.",
+      "privacy": "Cada cliente recibe solo su copia, en su ticket, con la firma y la cita de su producto. Nadie ve a los demás clientes ni sus tickets.",
+      "noWindow": "Este producto envía sin ventana para deshacer: las respuestas salen apenas estén preparadas.",
+      "submit": "Enviar a {count} ticket | Enviar a {count} tickets",
+      "status": {
+        "PREPARING": "Preparando las respuestas. Todas salen juntas al terminar la ventana.",
+        "RELEASED": "Todas las respuestas salen juntas a las {time}.",
+        "RELEASED_COUNTDOWN": "Todas las respuestas salen juntas a las {time} (en {seconds} s).",
+        "CANCELLED": "Se deshizo la respuesta común: las respuestas que no habían salido se cancelaron.",
+        "FAILED": "La respuesta común no se pudo preparar a tiempo y no salió a ningún cliente. Puedes enviarla de nuevo."
+      },
+      "outcome": {
+        "PENDING": "Preparando",
+        "PREPARED": "Lista para salir",
+        "SENDING": "Enviándose",
+        "SENT": "Enviada",
+        "SKIPPED": "No se envió: {reason}",
+        "CANCELLED": "Cancelada",
+        "FAILED": "Falló el envío: reenvíala desde su ticket.",
+        "MISSING": "No encontramos la respuesta de este ticket."
+      },
+      "skip": {
+        "NOT_PROCESSED": "no se llegó a preparar",
+        "REPLY_NOT_ALLOWED": "ya no podías responder este ticket",
+        "TICKET_NOT_FOUND": "el ticket ya no existe o no se puede leer",
+        "MAILBOX_READ_ONLY": "la casilla del ticket es de solo lectura",
+        "REPLY_MARK_NOT_APPLICABLE": "el ticket no admitía la respuesta",
+        "TICKET_NOT_MODIFIABLE": "el ticket cambió: está cerrado, descartado o en triage",
+        "INVALID_MESSAGE_DATA": "la respuesta no era válida para este ticket",
+        "ATTACHMENT_NOT_FOUND": "un adjunto ya no existe",
+        "ATTACHMENT_NOT_AVAILABLE": "un adjunto ya no estaba disponible",
+        "TOO_MANY_ATTACHMENTS": "tenía demasiados adjuntos",
+        "ATTACHMENT_TOO_LARGE": "un adjunto es demasiado grande",
+        "unknown": "el ticket no admitía la respuesta"
+      },
+      "refused": {
+        "EMPTY": "Elige al menos un ticket.",
+        "TOO_MANY": "Una respuesta común llega a 200 tickets como máximo.",
+        "DUPLICATE": "Un ticket está dos veces en la lista. Cierra y vuelve a abrir el diálogo.",
+        "NOT_IN_GROUP": "Un ticket ya no está relacionado con este. Cierra y vuelve a abrir el diálogo para ver la lista actual.",
+        "PENDING_TRIAGE": "Un ticket elegido está en triage y no recibe respuestas.",
+        "DISCARDED": "Un ticket elegido está descartado y no recibe respuestas.",
+        "CLOSED": "Un ticket elegido está cerrado y no recibe respuestas."
+      },
+      "progress": "Respuesta de cada ticket",
+      "undo": "Deshacer",
+      "sendAgain": "Enviar de nuevo",
+      "close": "Cerrar",
+      "toast": {
+        "sent": "Respuesta común en preparación.",
+        "cancelled": "Se deshizo la respuesta común."
       }
     }
   },

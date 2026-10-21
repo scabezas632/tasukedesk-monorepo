@@ -207,7 +207,12 @@
     "INVALID_ATTACHMENT_RETENTION_DATA": "The retention term must be a whole number of days between 7 and 3650.",
     "TICKET_NOT_RELATABLE": "These tickets cannot be related: they belong to another product, or one is in triage, discarded or closed.",
     "RELATION_LIMIT_REACHED": "One of the tickets already has 200 related tickets, the maximum. Remove a relation to add another.",
-    "TICKET_RELATION_NOT_ALLOWED": "Only the help desk that owns the tickets relates them."
+    "TICKET_RELATION_NOT_ALLOWED": "Only the help desk that owns the tickets relates them.",
+    "COMMON_REPLY_NOT_FOUND": "The common reply does not exist or is not your help desk's.",
+    "COMMON_REPLY_GROUP_NOT_FOUND": "We could not find the tickets the common reply was for. Reload the ticket and try again.",
+    "COMMON_REPLY_NOT_ALLOWED": "Only the help desk that owns the tickets sends them a common reply.",
+    "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Only whoever sent the common reply can undo it.",
+    "COMMON_REPLY_TICKETS_REFUSED": "The chosen tickets cannot receive the common reply. Check the list and try again."
   },
   "tickets": {
     "priority": {
@@ -707,6 +712,76 @@
         "alreadyRelated": "The tickets were already related.",
         "unrelated": "The relation was removed.",
         "alreadyUnrelated": "The tickets were no longer related."
+      },
+      "replyAll": "Reply to the related tickets"
+    },
+    "commonReply": {
+      "title": "Reply to the related tickets",
+      "guidance": "Only this ticket and the tickets related directly to it receive the reply. Check the list before sending.",
+      "recipients": "Tickets that will receive the reply",
+      "origin": "this ticket",
+      "noSubject": "No subject",
+      "reason": {
+        "solved": "Solved: check it if it should receive it too; it stays solved.",
+        "closed": "Closed: takes no replies.",
+        "discarded": "Discarded: takes no replies."
+      },
+      "loading": "Reading the related tickets…",
+      "body": "Reply for every customer",
+      "hint": "It is public: each customer reads it in their ticket. It can be undone as a whole while the product's window lasts.",
+      "signature": "Signature of each reply",
+      "eachNumber": "[number of each ticket]",
+      "noSignature": "The product has no signature: the replies leave without one.",
+      "privacy": "Each customer receives only their own copy, in their ticket, with their product's signature and quote. Nobody sees the other customers or their tickets.",
+      "noWindow": "This product sends without an undo window: the replies leave as soon as they are prepared.",
+      "submit": "Send to {count} ticket | Send to {count} tickets",
+      "status": {
+        "PREPARING": "Preparing the replies. They all leave together when the window ends.",
+        "RELEASED": "All the replies leave together at {time}.",
+        "RELEASED_COUNTDOWN": "All the replies leave together at {time} (in {seconds} s).",
+        "CANCELLED": "The common reply was undone: the replies that had not left were cancelled.",
+        "FAILED": "The common reply could not be prepared in time and reached no customer. You can send it again."
+      },
+      "outcome": {
+        "PENDING": "Preparing",
+        "PREPARED": "Ready to leave",
+        "SENDING": "Being sent",
+        "SENT": "Sent",
+        "SKIPPED": "Not sent: {reason}",
+        "CANCELLED": "Cancelled",
+        "FAILED": "Sending failed: resend it from its ticket.",
+        "MISSING": "We could not find the reply of this ticket."
+      },
+      "skip": {
+        "NOT_PROCESSED": "it was never prepared",
+        "REPLY_NOT_ALLOWED": "you could no longer reply to this ticket",
+        "TICKET_NOT_FOUND": "the ticket no longer exists or cannot be read",
+        "MAILBOX_READ_ONLY": "the ticket's mailbox is read only",
+        "REPLY_MARK_NOT_APPLICABLE": "the ticket did not take the reply",
+        "TICKET_NOT_MODIFIABLE": "the ticket changed: it is closed, discarded or in triage",
+        "INVALID_MESSAGE_DATA": "the reply was not valid for this ticket",
+        "ATTACHMENT_NOT_FOUND": "an attachment no longer exists",
+        "ATTACHMENT_NOT_AVAILABLE": "an attachment was no longer available",
+        "TOO_MANY_ATTACHMENTS": "it had too many attachments",
+        "ATTACHMENT_TOO_LARGE": "an attachment is too large",
+        "unknown": "the ticket did not take the reply"
+      },
+      "refused": {
+        "EMPTY": "Choose at least one ticket.",
+        "TOO_MANY": "A common reply reaches 200 tickets at most.",
+        "DUPLICATE": "A ticket is twice in the list. Close and open the dialog again.",
+        "NOT_IN_GROUP": "A ticket is no longer related to this one. Close and open the dialog again to see the current list.",
+        "PENDING_TRIAGE": "A chosen ticket is in triage and takes no replies.",
+        "DISCARDED": "A chosen ticket is discarded and takes no replies.",
+        "CLOSED": "A chosen ticket is closed and takes no replies."
+      },
+      "progress": "Reply of each ticket",
+      "undo": "Undo",
+      "sendAgain": "Send again",
+      "close": "Close",
+      "toast": {
+        "sent": "Common reply being prepared.",
+        "cancelled": "The common reply was undone."
       }
     }
   },

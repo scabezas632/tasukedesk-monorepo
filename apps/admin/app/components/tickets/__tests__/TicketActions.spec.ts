@@ -212,3 +212,22 @@ describe('relating the ticket with another one', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0076 §8: «Responder a los relacionados» behind «Más acciones», when the ticket has related tickets the owner help desk can reply to (the parent decides).
+describe('replying to the related tickets', () => {
+  it('is offered behind «Más acciones» and asks the parent to open the common reply', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canReplyRelated: true });
+    await openMore(wrapper);
+    const reply = wrapper.get('[data-part="menu-panel"] [data-part="reply-related"]');
+    expect(reply.text()).toBe(es.tickets.related.replyAll);
+    await reply.trigger('click');
+    expect(wrapper.emitted('reply-related')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is not offered without related tickets', () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canReplyRelated: false });
+    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

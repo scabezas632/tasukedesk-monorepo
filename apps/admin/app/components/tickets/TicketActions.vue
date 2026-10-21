@@ -10,7 +10,7 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * The actions of an open ticket, in the top bar of the detail: «Derivar» in sight, and the rare ones (link to an open escalation, relate with another ticket, discard, restore) behind «Más acciones». It shows what the agent may do and nothing
+ * The actions of an open ticket, in the top bar of the detail: «Derivar» in sight, and the rare ones (link to an open escalation, relate with another ticket, reply to the related ones, discard, restore) behind «Más acciones». It shows what the agent may do and nothing
  * else; the API decides. A «Derivar» that cannot be used is shown disabled, with why in words on a line of its own under the bar. It does not talk to the API: it asks its parent through
  * events. The fields of the ticket (topic, priority, assignee, status) are the header's (`TicketFields`).
  */
@@ -24,8 +24,10 @@ const props = withDefaults(
     canLink?: boolean;
     /** «Relacionar con otro ticket» (ADR-0076 §8): the owner help desk, on a ticket that takes relations (`canRelateTickets`). */
     canRelate?: boolean;
+    /** «Responder a los relacionados» (ADR-0076 §8): the owner help desk, on a ticket with related tickets that takes replies. */
+    canReplyRelated?: boolean;
   }>(),
-  { canLink: false, canRelate: false },
+  { canLink: false, canRelate: false, canReplyRelated: false },
 );
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   escalate: [];
   link: [];
   relate: [];
+  'reply-related': [];
 }>();
 const { t } = useI18n();
 const escalateWhyId = useId();
@@ -44,7 +47,7 @@ const reason = ref('');
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.capabilities.discard || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.capabilities.discard || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -59,6 +62,11 @@ function askLink(close: () => void): void {
 function askRelate(close: () => void): void {
   close();
   emit('relate');
+}
+
+function askReplyRelated(close: () => void): void {
+  close();
+  emit('reply-related');
 }
 
 function askRestore(close: () => void): void {
@@ -129,6 +137,15 @@ function cancelDiscard(): void {
             @click="askRelate(close)"
           >
             {{ t('tickets.related.relate.action') }}
+          </UiButton>
+          <UiButton
+            v-if="canReplyRelated"
+            variant="quiet"
+            data-part="reply-related"
+            :disabled="busy"
+            @click="askReplyRelated(close)"
+          >
+            {{ t('tickets.related.replyAll') }}
           </UiButton>
           <UiButton
             v-if="capabilities.discard"

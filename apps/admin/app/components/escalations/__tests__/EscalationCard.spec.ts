@@ -165,7 +165,11 @@ describe('the related tickets left out of an escalation', () => {
     const plain = card(escalation(), helpDesk);
     expect(plain.find('[data-part="related-skips"]').exists()).toBe(false);
     plain.unmount();
-    const skipped = card(escalation({ originTicketId: 'tk1', relatedLinkSkips: [{ ticketId: 'tk2', reason: 'CLOSED' }] }), helpDesk);
+    const skipped = mount(EscalationCard, {
+      props: { escalation: escalation({ originTicketId: 'tk1', relatedLinkSkips: [{ ticketId: 'tk2', reason: 'CLOSED' }] }), me: helpDesk, lookup, now: NOW },
+      attachTo: document.body,
+      global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } },
+    });
     expect(skipped.find('[data-part="related-skips"]').exists()).toBe(true);
     skipped.unmount();
   });
