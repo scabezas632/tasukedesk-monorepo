@@ -272,7 +272,6 @@ settings:
 - Republicar cuesta llamadas a Slack proporcionales a los agentes que usan el Inicio, no a todos.
 - Sumar alcances más adelante (por ejemplo, los de la IA) se hace **editando el manifiesto de la app existente y
   reinstalándola**, nunca creando una app nueva desde el manifiesto (ver «Rollout»).
-- Los documentos que cambian al aceptarse están en «Rollout».
 
 ## Rollout
 1. **Slice 1:** manifiesto, `app_home_opened`, vista sin agente, secciones 2, 4 y 5 con lecturas que ya existen, botón
@@ -292,16 +291,6 @@ botones de los mensajes ya publicados, obliga a invitar de nuevo al bot a cada c
 hilos que publicó el bot anterior. Una reinstalación puede emitir un **token del bot nuevo**, que el administrador pega en
 «Instalación › Slack» (ADR-0054 §3); el token de nivel de app no cambia. La página «Instalación» lo explica junto al
 manifiesto.
-
-**A actualizar al aceptarse** (fuera de este cambio):
-- [06](../06-integraciones.md), línea del App Home: entra en el piloto, con lo que muestra y sus acciones.
-- [04](../04-casos-de-uso.md), «Consultas»: la bandeja personal del App Home y los filtros `slaAtRisk` y `syncRole`.
-- [11](../11-oportunidades-y-paridad.md), fila «Canal de triage, mensajes interactivos y App Home»: el App Home pasa al
-  piloto (ADR-0074).
-- [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) §2 y §6: el manifiesto con `features.app_home` y
-  `app_home_opened`; App Home deja de estar fuera del piloto.
-- [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) §7: «Fase 3, fuera del piloto» pasa a «en el piloto, con el
-  App Home».
 
 ## Fuera de alcance
 - La IA en Slack, tanto el asistente propio en la pestaña «Mensajes» como Slackbot con un servidor MCP de Tasuke

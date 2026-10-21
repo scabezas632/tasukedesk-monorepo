@@ -2,7 +2,8 @@
 
 - Estado: Aceptada (2026-10-13)
 - Fecha: 2026-10-13
-- Modificada por: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: solicitar información, devolver y redirigir una derivación también entran en el piloto)
+- Modificada por: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: solicitar información, devolver y redirigir una derivación también entran en el piloto),
+  [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§2: el manifiesto suma el App Home; §6: el App Home entra en el piloto)
 - Resolvería, si se acepta: el punto de Socket Mode del conflicto C9 de [11](../11-oportunidades-y-paridad.md)
 - Relacionada con: [ADR-0005](0005-slack-interfaz-principal.md) (Slack como adaptador, hilo interno por defecto),
   [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (Slack es opcional),
@@ -76,6 +77,10 @@ settings:
   token_rotation_enabled: false
 ```
 
+> Modificado por [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) §7: el manifiesto suma
+> `features.app_home` (`home_tab_enabled: true`, `messages_tab_enabled: false`) y el evento `app_home_opened`, sin
+> alcances nuevos.
+
 - Quedan fuera, a propósito: `chat:write.public` (el bot solo escribe en canales a los que lo invitaron), `im:write`
   (sin mensajes directos), `commands` (sin `/tasuke`), `reactions:*` (sin emojis como acciones) y `files:read` (los
   adjuntos de un hilo no se importan en el piloto). Sumar una función fuera del piloto suma su alcance y obliga a
@@ -123,6 +128,9 @@ Dentro del piloto (decisión del dueño del producto):
 Fuera del piloto, como deseables para después ([08](../08-roadmap.md)): App Home, recordatorios por mensaje directo, el
 shortcut «Enviar al cliente» sobre un mensaje y `/tasuke`, que sigue en estado Propuesta
 ([ADR-0033](0033-creacion-de-tickets-desde-slack.md)).
+
+> Modificado por [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md): el App Home entra en el piloto, antes que
+> el widget para clientes (decisión del dueño del producto, 2026-10-20).
 
 ### 7. HTTP Events API para la versión alojada, en el futuro
 - La versión alojada podrá recibir Slack por HTTP (Events API e interactividad con firma verificada) con una app publicada,

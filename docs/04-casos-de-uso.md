@@ -222,7 +222,7 @@ Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d)
 
 ## Consultas
 
-Bandeja personal (App Home de Slack y panel), cola por equipo, cola de "pendiente de
+Bandeja personal (App Home de Slack, [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), y panel), cola por equipo, cola de "pendiente de
 comunicar", búsqueda e historial, actividad del ticket (ADR-0067), estadísticas.
 
 **Quién llama** (`GetMe`, `GET /v1/me`, slice 8a): ruta nueva, así que su respuesta distingue por `kind` sin envolver nada que

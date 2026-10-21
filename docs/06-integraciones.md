@@ -12,9 +12,9 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 
 Modelo de instalación de la instalación autohospedada: Socket Mode, una app por instalación creada desde un
 manifiesto de Tasuke, tokens sellados configurados desde el panel y una sola conexión activa; el piloto cubre
-notificaciones, trabajo en el hilo y las acciones de la derivación, y deja App Home, recordatorios por mensaje directo y
+notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home, y deja recordatorios por mensaje directo y
 `/tasuke` para después ([ADR-0054](adr/0054-modelo-de-instalacion-de-slack-autohospedado.md), Aceptada, modificada por
-[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md)). Cómo conectarlo:
+[ADR-0055](adr/0055-reglas-de-las-derivaciones-del-piloto.md) y [ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md)). Cómo conectarlo:
 [13](13-instalacion/07-gmail-y-slack.md#conectar-slack).
 
 ### Lo construido (SP-18: configuración e hilos salientes)
@@ -175,7 +175,9 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   derivación, derivar (modal con equipo destino, motivo y resumen), solicitar información (modal con la pregunta),
   devolver (modal con el motivo) y redirigir (modal con equipo destino y motivo) (ADR-0054 §6, ADR-0055 §7). Cada una
   invoca el mismo caso de uso que el panel, con las mismas políticas; lo demás se hace desde el panel.
-- **App Home**: bandeja personal (mis tickets, pendientes de comunicar, SLA en riesgo). Fuera del piloto (ADR-0054).
+- **App Home**: bandeja personal (SLA en riesgo o vencido, mis tickets, pendientes de comunicar, mis derivaciones y las
+  derivaciones de mi equipo), con «Tomar derivación», «Vincular a una derivación» y «Desvincular». En el piloto, antes
+  que el widget ([ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Aceptada).
 - Recordatorios por mensaje directo. Fuera del piloto (ADR-0054).
 - **Fase 2, triage:** los tickets de triage se anuncian en un canal de triage configurable
   (ajuste de plataforma). Al clasificarse, rigen las reglas de notificación del producto y el
