@@ -3,6 +3,7 @@ import type { Migration } from '../shared/infrastructure/migrations/migration.js
 import type { Clock } from '../shared/kernel/clock.js';
 import { PROBE_TIMEOUT_MS } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
+import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { checkAttachmentStore } from './checks/attachment-store.check.js';
 import { checkClock } from './checks/clock.check.js';
@@ -69,7 +70,6 @@ async function guardedCheck(check: DoctorCheck, run: () => Promise<DoctorFinding
 
 const skipped = (check: DoctorCheck, code: 'SKIPPED_NO_DATABASE' | 'SKIPPED_INVALID_CONFIGURATION'): DoctorFinding[] => [finding(check, DoctorStatus.SKIP, code)];
 
-const storeLabel = (config: AttachmentsConfig): string => (config.s3 === undefined ? config.store : `${config.store} (${config.s3.bucket}, ${config.s3.region})`);
 
 /**
  * ADR-0052 §5: the Gmail client saved from the panel, when `GMAIL_OAUTH_*` are not set. The API passes the one it holds; the `doctor` role reads its id from the directory,
@@ -125,10 +125,11 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
 
   const attachments = config.attachments;
   if (attachments === undefined) findings.push(...skipped('attachments', 'SKIPPED_INVALID_CONFIGURATION'));
-  else if (attachments.store === 'gridfs' && reachable === undefined) findings.push(...skipped('attachments', noDatabase));
+  else if ((attachments.store === 'gridfs' || attachments.previous?.store === 'gridfs') && reachable === undefined) findings.push(...skipped('attachments', noDatabase));
   else {
     const timeoutMs = adapters.attachmentProbeTimeoutMs ?? PROBE_TIMEOUT_MS;
-    findings.push(...(await guarded('attachments', () => checkAttachmentStore(adapters.attachmentStore(attachments), { store: storeLabel(attachments), clock: adapters.clock, timeoutMs }))));
+    const labels = { store: attachmentStoreLabel(attachments), ...(attachments.previous === undefined ? {} : { previousStore: attachmentStoreLabel(attachments.previous) }) };
+    findings.push(...(await guarded('attachments', () => checkAttachmentStore(adapters.attachmentStore(attachments), { ...labels, clock: adapters.clock, timeoutMs }))));
   }
 
   const providers = config.providers;

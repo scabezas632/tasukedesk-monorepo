@@ -150,7 +150,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -256,6 +256,32 @@ float64, whose toString is "9464"; a string with anything but digits is refused.
 {{- with $a.s3.endpoint }}
 - name: ATTACHMENT_S3_ENDPOINT
   value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- /* ADR-0072 §4: the previous store during a change of store, only when set. The API refuses one equal to the current store; the chart says so first. */ -}}
+{{- $p := $a.previous | default dict -}}
+{{- $ps := $p.s3 | default dict -}}
+{{- with $p.store }}
+{{- if not (has . (list "gridfs" "s3")) }}{{ fail "api.attachments.previous.store must be empty, gridfs or s3" }}{{ end -}}
+{{- if and (eq . "gridfs") (eq $a.store "gridfs") }}{{ fail "api.attachments.previous.store cannot be the current store (gridfs)" }}{{ end -}}
+{{- if and (eq . "s3") (eq $a.store "s3") (eq ($ps.bucket | default "") $a.s3.bucket) (eq (trimAll "/" ($ps.prefix | default "")) (trimAll "/" ($a.s3.prefix | default ""))) (eq (trimSuffix "/" ($ps.endpoint | default "")) (trimSuffix "/" ($a.s3.endpoint | default ""))) }}{{ fail "api.attachments.previous cannot be the current store (same bucket, prefix and endpoint)" }}{{ end }}
+- name: ATTACHMENT_STORE_PREVIOUS
+  value: {{ . | quote }}
+{{- if eq . "s3" }}
+- name: ATTACHMENT_PREVIOUS_S3_BUCKET
+  value: {{ required "api.attachments.previous.s3.bucket is required with a previous s3 store" $ps.bucket | quote }}
+- name: ATTACHMENT_PREVIOUS_S3_REGION
+  value: {{ required "api.attachments.previous.s3.region is required with a previous s3 store" $ps.region | quote }}
+- name: ATTACHMENT_PREVIOUS_S3_PREFIX
+  value: {{ $ps.prefix | default "" | quote }}
+{{- with $ps.kmsKeyId }}
+- name: ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- with $ps.endpoint }}
+- name: ATTACHMENT_PREVIOUS_S3_ENDPOINT
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

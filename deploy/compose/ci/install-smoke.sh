@@ -131,6 +131,8 @@ begin_case "--force --non-interactive (external MongoDB, S3 with explicit keys)"
 old_app_password=$(grep '^MONGO_APP_PASSWORD=' "$dir/.env")
 old_key=$(grep '^MONGO_REPLICA_SET_KEY=' "$dir/.env")
 old_secrets=$(cd "$dir" && cat api.secrets.env panel.secrets.env | cksum)
+# A change of store in progress (ADR-0072 §4): the operator added the previous store by hand; the rewrite keeps it.
+printf 'ATTACHMENT_STORE_PREVIOUS=gridfs\n' >> "$dir/api.env"
 input=/dev/null
 install_args="--non-interactive --force --tasuke-version 1.5.0 --public-url http://localhost:8080 --mongo external --attachments s3 --s3-bucket acme-tasuke --s3-region sa-east-1 --s3-access-key-id AKIAEXPLICIT"
 # The operator's own AWS_* variables are present and must be ignored; the explicit TASUKE_S3_* ones are written.
@@ -151,6 +153,7 @@ grep -q '^#[[:space:]]*AGENT_IDENTITY_PROVIDERS=' "$dir/api.env" && ! grep -q '^
 has_line "$dir/api.env" 'ATTACHMENT_STORE=s3' || fail "ATTACHMENT_STORE"
 has_line "$dir/api.env" 'ATTACHMENT_S3_BUCKET=acme-tasuke' || fail "ATTACHMENT_S3_BUCKET"
 has_line "$dir/api.env" 'ATTACHMENT_S3_PREFIX=attachments' || fail "ATTACHMENT_S3_PREFIX default"
+has_line "$dir/api.env" 'ATTACHMENT_STORE_PREVIOUS=gridfs' || fail "ATTACHMENT_STORE_PREVIOUS (kept by --force)"
 has_line "$dir/api.env" 'AWS_ACCESS_KEY_ID=AKIAEXPLICIT' || fail "AWS_ACCESS_KEY_ID (explicit)"
 has_line "$dir/api.env" 'AWS_SECRET_ACCESS_KEY=wJalr/K7MDENG+bPxRfiCYEXAMPLEKEY' || fail "AWS_SECRET_ACCESS_KEY (explicit)"
 grep -rqE 'AKIAAMBIENT|ambient-operator-secret' "$dir" && fail "the operator's own AWS credentials were written"

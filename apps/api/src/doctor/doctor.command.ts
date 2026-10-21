@@ -1,4 +1,3 @@
-import { S3Client } from '@aws-sdk/client-s3';
 import { GuardedProviderDiscovery } from '../identity/infrastructure/oidc/guarded-provider-discovery.js';
 import { createInstallationFetch } from '../identity/infrastructure/oidc/oidc-fetches.js';
 import { createGuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
@@ -6,9 +5,8 @@ import { MIGRATIONS } from '../shared/infrastructure/migrations/registry.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { SystemClock } from '../shared/infrastructure/system-clock.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
+import { attachmentStoreOf } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
-import { GridFsAttachmentStore } from '../ticketing/infrastructure/attachments/gridfs-attachment.store.js';
-import { S3AttachmentStore } from '../ticketing/infrastructure/attachments/s3-attachment.store.js';
 import { exitCodeOf, formatReport } from './doctor-report.js';
 import { MongoDoctorDatabase } from './mongo-doctor-database.js';
 import { NodePublicUrlProbe } from './node-public-url.probe.js';
@@ -21,22 +19,17 @@ const USAGE_ERROR = 64;
 const ALLOW_WARNINGS = '--allow-warnings';
 
 /**
- * The attachment store as the ticketing module builds it (`attachmentStoreOf`), for its probe only. GridFS probes in the shared database, the one location it
- * asks the registry of the tenants' models for, so the doctor's own connection stands in for that registry.
+ * The attachment store as the ticketing module builds it (`attachmentStoreOf`, both stores during a change of store), for its probe only. GridFS probes in the
+ * shared database, the one location it asks the registry of the tenants' models for, so the doctor's own connection stands in for that registry.
  */
-function attachmentStoreOf(config: AttachmentsConfig, database: () => MongoDoctorDatabase | undefined): AttachmentStoreProbe {
-  const s3 = config.s3;
-  if (config.store === 's3' && s3 !== undefined) {
-    const client = new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }) });
-    return new S3AttachmentStore(client, { bucket: s3.bucket, prefix: s3.prefix, ...(s3.kmsKeyId === undefined ? {} : { kmsKeyId: s3.kmsKeyId }) });
-  }
+function doctorAttachmentStoreOf(config: AttachmentsConfig, database: () => MongoDoctorDatabase | undefined): AttachmentStoreProbe {
   const shared: Pick<TenantModels, 'connectionAt'> = {
     connectionAt: () => {
       const opened = database();
       return opened === undefined ? Promise.reject(new Error('MongoDB is not configured')) : opened.sharedConnection();
     },
   };
-  return new GridFsAttachmentStore(shared as TenantModels);
+  return attachmentStoreOf(config, shared as TenantModels);
 }
 
 /**
@@ -49,7 +42,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
   try {
     return await runDoctor(env, {
       database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
-      attachmentStore: (config) => attachmentStoreOf(config, () => database),
+      attachmentStore: (config) => doctorAttachmentStoreOf(config, () => database),
       discovery: new GuardedProviderDiscovery({ STRICT: createGuardedFetch(), INSTALLATION: createInstallationFetch() }),
       publicUrl: new NodePublicUrlProbe(),
       clock,

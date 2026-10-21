@@ -51,7 +51,12 @@ export const NOTES = {
   DATABASE_WRITABLE: { text: (f) => `La base ${show(f, 'database')} admite escribir, leer y borrar con el usuario configurado.` },
   MIGRATIONS_UP_TO_DATE: { text: (f) => `Las migraciones de datos están al día (${show(f, 'applied')} registradas).` },
   CLOCK_IN_SYNC: { text: (f) => `El reloj coincide con el de MongoDB (diferencia de ${show(f, 'skewMs')} ms).` },
-  ATTACHMENT_STORE_READY: { text: (f) => `El almacén de adjuntos (${show(f, 'store')}) permite escribir, leer y borrar.` },
+  ATTACHMENT_STORE_READY: {
+    text: (f) =>
+      f['previousStore'] === undefined
+        ? `El almacén de adjuntos (${show(f, 'store')}) permite escribir, leer y borrar.`
+        : `El almacén de adjuntos (${show(f, 'store')}) y el anterior (${show(f, 'previousStore')}), del que se leen los adjuntos aún no copiados, permiten escribir, leer y borrar.`,
+  },
   PROVIDER_DISCOVERED: {
     text: (f) => `El proveedor ${show(f, 'provider')} publica su documento de descubrimiento. Las direcciones de retorno de abajo deben estar autorizadas en su cliente OAuth (Google Cloud).`,
   },
@@ -147,7 +152,7 @@ export const PROBLEMS = {
     fix: fixed('Sincronice la hora del servidor o de los nodos con NTP (en EKS, Amazon Time Sync Service) antes de usar la instalación.'),
   },
   ATTACHMENT_STORE_FAILED: {
-    text: (f) => `El almacén de adjuntos (${show(f, 'store')}) no funciona.`,
+    text: (f) => (f['previousStore'] === undefined ? `El almacén de adjuntos (${show(f, 'store')}) no funciona.` : `El almacén de adjuntos (${show(f, 'store')}) o el anterior (${show(f, 'previousStore')}) no funciona.`),
     cause: (f) => `${show(f, 'detail')} (${show(f, 'probeCode')}).`,
     fix: (f) =>
       f['permission'] === undefined

@@ -78,6 +78,17 @@ describe('runDoctor', () => {
     });
   });
 
+  it('probes both stores during a change of store, and skips them when the previous GridFS store has no database (ADR-0072 §4)', async () => {
+    const env = installationEnv({ ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-bucket', ATTACHMENT_S3_REGION: 'us-east-1', ATTACHMENT_STORE_PREVIOUS: 'gridfs' });
+    let probed: unknown;
+    const found = await runDoctor(env, adapters({ attachmentStore: (config) => ((probed = config.previous), { probe: () => Promise.resolve() }) }));
+    expect(probed).toEqual({ store: 'gridfs' });
+    expect(found.find((item) => item.check === 'attachments')).toMatchObject({ code: 'ATTACHMENT_STORE_READY', facts: { store: 's3 (example-bucket, us-east-1)', previousStore: 'gridfs' } });
+
+    const down = await runDoctor(env, adapters({ database: () => unreachable }));
+    expect(down.find((item) => item.check === 'attachments')).toMatchObject({ status: 'skip', code: 'SKIPPED_NO_DATABASE' });
+  });
+
   it('skips the checks whose configuration is invalid, and never opens a database without a valid URI', async () => {
     let opened = false;
     const findings = await runDoctor(installationEnv({ MONGODB_URI: 'nope', AGENT_IDENTITY_PROVIDERS: '[' }), adapters({ database: () => ((opened = true), reachable) }));

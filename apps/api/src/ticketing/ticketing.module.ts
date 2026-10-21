@@ -1,4 +1,3 @@
-import { S3Client } from '@aws-sdk/client-s3';
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import type { Metrics } from '../shared/application/metrics.js';
 import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
@@ -26,8 +25,7 @@ import { AttachmentStoreReadiness } from './infrastructure/attachments/attachmen
 import type { AttachmentStoreProbe } from './infrastructure/attachments/attachment-store.probe.js';
 import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
-import { GridFsAttachmentStore } from './infrastructure/attachments/gridfs-attachment.store.js';
-import { S3AttachmentStore } from './infrastructure/attachments/s3-attachment.store.js';
+import { attachmentStoreOf } from './infrastructure/attachments/attachment-store.factory.js';
 import { NoOpMalwareScanner } from './infrastructure/attachments/no-op-malware.scanner.js';
 import { PurgePendingAttachmentsTaskHandler } from './infrastructure/attachments/purge-pending-attachments.task-handler.js';
 import { AttachmentSchema } from './infrastructure/persistence/attachment.schema.js';
@@ -216,14 +214,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
   onApplicationBootstrap(): void {
     this.storeReadiness.check().catch(() => undefined); // logged by the readiness itself; the readiness route keeps asking
   }
-}
-
-/** The store `ATTACHMENT_STORE` names: GridFS in the organization's database, or S3 with the default credential chain of the SDK (IRSA on EKS, no static keys). */
-function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): AttachmentStore & AttachmentStoreProbe {
-  const s3 = config.s3;
-  if (config.store !== 's3' || s3 === undefined) return new GridFsAttachmentStore(models);
-  const client = new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }) });
-  return new S3AttachmentStore(client, { bucket: s3.bucket, prefix: s3.prefix, ...(s3.kmsKeyId === undefined ? {} : { kmsKeyId: s3.kmsKeyId }) });
 }
 
 /**

@@ -40,6 +40,32 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
     expect(config.extraTypes).toEqual(['zip']);
   });
 
+  describe('a previous store during a change of store (ADR-0072 §4: ATTACHMENT_STORE_PREVIOUS)', () => {
+    const previousS3 = { ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: 'acme-old-attachments', ATTACHMENT_PREVIOUS_S3_REGION: 'us-east-1' };
+
+    it('has no previous store unless told so: no transition', () => {
+      expect(parseAttachmentsEnv(s3)).not.toHaveProperty('previous');
+      expect(parseAttachmentsEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: ' ' })).not.toHaveProperty('previous');
+    });
+
+    it('reads GridFS as the previous store of an S3 one', () => {
+      expect(parseAttachmentsEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: ' GridFS ' }).previous).toEqual({ store: 'gridfs' });
+    });
+
+    it('reads an S3 previous store with the same shape and defaults as the current one', () => {
+      expect(parseAttachmentsEnv(previousS3)).toMatchObject({ store: 'gridfs', previous: { store: 's3', s3: { bucket: 'acme-old-attachments', region: 'us-east-1', prefix: 'attachments' } } });
+      expect(
+        parseAttachmentsEnv({ ...previousS3, ATTACHMENT_PREVIOUS_S3_PREFIX: '/old/', ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID: 'alias/old', ATTACHMENT_PREVIOUS_S3_ENDPOINT: 'http://minio:9000' }).previous,
+      ).toEqual({ store: 's3', s3: { bucket: 'acme-old-attachments', region: 'us-east-1', prefix: 'old', kmsKeyId: 'alias/old', endpoint: 'http://minio:9000' } });
+    });
+
+    it('takes another prefix or another endpoint of the same bucket as a different store', () => {
+      const sameBucket = { ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: s3.ATTACHMENT_S3_BUCKET, ATTACHMENT_PREVIOUS_S3_REGION: s3.ATTACHMENT_S3_REGION };
+      expect(parseAttachmentsEnv({ ...s3, ...sameBucket, ATTACHMENT_PREVIOUS_S3_PREFIX: 'old' }).previous?.store).toBe('s3');
+      expect(parseAttachmentsEnv({ ...s3, ...sameBucket, ATTACHMENT_PREVIOUS_S3_ENDPOINT: 'http://minio:9000' }).previous?.store).toBe('s3');
+    });
+  });
+
   it.each<[string, NodeJS.ProcessEnv, string[]]>([
     ['a limit that is not a whole number of bytes', { ATTACHMENT_MAX_FILE_BYTES: '10MB' }, ['ATTACHMENT_MAX_FILE_BYTES']],
     ['a file larger than what a reply may send', { ATTACHMENT_MAX_FILE_BYTES: String(20 * MIB) }, ['ATTACHMENT_MAX_FILE_BYTES']],
@@ -50,6 +76,21 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
     ['a region that is not one', { ...s3, ATTACHMENT_S3_REGION: 'chile' }, ['ATTACHMENT_S3_REGION']],
     ['a prefix with an empty segment', { ...s3, ATTACHMENT_S3_PREFIX: 'a//b' }, ['ATTACHMENT_S3_PREFIX']],
     ['an endpoint that is not a URL', { ...s3, ATTACHMENT_S3_ENDPOINT: 'minio:9000' }, ['ATTACHMENT_S3_ENDPOINT']],
+    ['an unknown previous store', { ATTACHMENT_STORE_PREVIOUS: 'disk' }, ['ATTACHMENT_STORE_PREVIOUS']],
+    ['GridFS as the previous store of GridFS', { ATTACHMENT_STORE_PREVIOUS: 'gridfs' }, ['ATTACHMENT_STORE_PREVIOUS']],
+    ['a previous S3 store without a bucket nor a region', { ATTACHMENT_STORE_PREVIOUS: 's3' }, ['ATTACHMENT_PREVIOUS_S3_BUCKET', 'ATTACHMENT_PREVIOUS_S3_REGION']],
+    ['a previous bucket name S3 refuses', { ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: 'Old_Bucket', ATTACHMENT_PREVIOUS_S3_REGION: 'us-east-1' }, ['ATTACHMENT_PREVIOUS_S3_BUCKET']],
+    ['a previous endpoint that is not a URL', { ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: 'old-bucket', ATTACHMENT_PREVIOUS_S3_REGION: 'us-east-1', ATTACHMENT_PREVIOUS_S3_ENDPOINT: 'minio' }, ['ATTACHMENT_PREVIOUS_S3_ENDPOINT']],
+    [
+      'the current bucket and prefix as the previous store',
+      { ...s3, ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: s3.ATTACHMENT_S3_BUCKET, ATTACHMENT_PREVIOUS_S3_REGION: s3.ATTACHMENT_S3_REGION, ATTACHMENT_PREVIOUS_S3_PREFIX: '/attachments/' },
+      ['ATTACHMENT_STORE_PREVIOUS'],
+    ],
+    [
+      'the current bucket in another region as the previous store',
+      { ...s3, ATTACHMENT_STORE_PREVIOUS: 's3', ATTACHMENT_PREVIOUS_S3_BUCKET: s3.ATTACHMENT_S3_BUCKET, ATTACHMENT_PREVIOUS_S3_REGION: 'us-east-1' },
+      ['ATTACHMENT_STORE_PREVIOUS'],
+    ],
   ])('fails the boot for %s, naming the variables only', (_, env, variables) => {
     let failure: unknown;
     try {

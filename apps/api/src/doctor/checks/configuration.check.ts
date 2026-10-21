@@ -18,6 +18,7 @@ import { parseSchedulerEnv } from '../../shared/infrastructure/scheduling/schedu
 import { parseSecretSealingEnv } from '../../shared/infrastructure/secrets/secret-sealing.config.js';
 import { parseTenancyEnv, TenancyMode } from '../../shared/infrastructure/tenancy/tenancy.config.js';
 import { parseTenantLookupRateLimitEnv } from '../../tenancy/infrastructure/config/tenant-lookup-rate-limit.config.js';
+import { attachmentStoreLabel } from '../../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import { parseAttachmentsEnv } from '../../ticketing/infrastructure/attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../../ticketing/infrastructure/attachments/attachments.config.js';
 import { DoctorStatus, finding } from '../doctor-finding.js';
@@ -75,10 +76,6 @@ export interface DoctorConfig {
 /** `entry 2` from `Invalid environment configuration: X (entry 2)`: a position, never a value. */
 const whereOf = (error: InvalidEnvironmentError): string | undefined => /\(([^()]*)\)$/.exec(error.message)?.[1];
 
-function attachmentStoreOf(config: AttachmentsConfig): string {
-  return config.s3 === undefined ? config.store : `${config.store} (${config.s3.bucket}, ${config.s3.region})`;
-}
-
 function featuresOf(parsed: Required<Parsed>): Facts {
   const mode = parsed.tenancy.mode;
   return {
@@ -86,7 +83,8 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     ...(parsed.publicUrl === undefined ? {} : { publicUrl: parsed.publicUrl }),
     signInProviders: parsed.agentAuth.providers.map((provider) => `${provider.name} (${provider.kind ?? 'BRIDGE'})`),
     ...(mode === TenancyMode.SINGLE && { firstAdministrator: parsed.bootstrapAdmin === undefined ? 'setup code' : 'BOOTSTRAP_ADMIN_*' }),
-    attachmentStore: attachmentStoreOf(parsed.attachments),
+    attachmentStore: attachmentStoreLabel(parsed.attachments),
+    ...(parsed.attachments.previous !== undefined && { previousAttachmentStore: attachmentStoreLabel(parsed.attachments.previous) }),
     secretSealing: parsed.secretSealing.keyring !== undefined,
     scheduler: parsed.scheduler.enabled,
     migrationsAutoRun: parsed.migrations.autoRun,

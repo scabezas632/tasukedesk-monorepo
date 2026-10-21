@@ -69,6 +69,12 @@ describe('the configuration check', () => {
     expect(JSON.stringify(findings)).not.toContain('100000000000000000000');
   });
 
+  it('reports the previous attachment store during a change of store, and none otherwise (ADR-0072 §4)', () => {
+    const s3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-bucket', ATTACHMENT_S3_REGION: 'us-east-1' };
+    expect(checkConfiguration(installationEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: 'gridfs' })).findings[0]?.facts).toMatchObject({ attachmentStore: 's3 (example-bucket, us-east-1)', previousAttachmentStore: 'gridfs' });
+    expect(checkConfiguration(installationEnv(s3)).findings[0]?.facts).not.toHaveProperty('previousAttachmentStore');
+  });
+
   it('says whether the operational metrics are on, and names a metrics port the boot would refuse (SP-14)', () => {
     expect(checkConfiguration(installationEnv({ METRICS_ENABLED: 'true' })).findings[0]?.facts).toMatchObject({ metrics: true });
     expect(checkConfiguration(installationEnv({ METRICS_ENABLED: 'true', METRICS_PORT: '3000' })).findings[0]?.facts).toMatchObject({ variables: ['METRICS_PORT'] });

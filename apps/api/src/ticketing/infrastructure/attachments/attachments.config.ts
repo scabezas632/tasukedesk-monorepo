@@ -19,11 +19,19 @@ export interface S3AttachmentsConfig {
   readonly endpoint?: string;
 }
 
+/** One store of the attachments: GridFS, or S3 with its settings. */
+export type AttachmentStoreConfig = { readonly store: 'gridfs' } | { readonly store: 's3'; readonly s3: S3AttachmentsConfig };
+
 /** Where the bytes of the attachments live and how big they may be (ADR-0049 §1-3, P10). The limits are the installation's; a product cannot raise them. */
 export interface AttachmentsConfig {
   /** `ATTACHMENT_STORE`: `gridfs` (default, the organization's database) or `s3`. */
   readonly store: 'gridfs' | 's3';
   readonly s3?: S3AttachmentsConfig;
+  /**
+   * `ATTACHMENT_STORE_PREVIOUS` and `ATTACHMENT_PREVIOUS_S3_*` (ADR-0072 §4): the store the attachments are moving away from, during a change of store. New
+   * content goes to the current store only; what it does not have yet is read from this one. Unset, no transition. Never the current store itself.
+   */
+  readonly previous?: AttachmentStoreConfig;
   /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`. */
   readonly limits: AttachmentLimitsConfig;
   /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (only `zip` exists). */
@@ -64,27 +72,50 @@ function extraTypesOf(env: NodeJS.ProcessEnv): readonly ExtraAttachmentType[] {
   return [...new Set(types)] as ExtraAttachmentType[];
 }
 
-function s3Of(env: NodeJS.ProcessEnv): S3AttachmentsConfig {
-  const bucket = read(env, 'ATTACHMENT_S3_BUCKET');
-  const region = read(env, 'ATTACHMENT_S3_REGION');
-  const missing = [...(bucket === '' ? ['ATTACHMENT_S3_BUCKET'] : []), ...(region === '' ? ['ATTACHMENT_S3_REGION'] : [])];
+/** The S3 settings under `<variables>_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID` and `_ENDPOINT`: the same shape and rules for the current store and the previous one. */
+function s3Of(env: NodeJS.ProcessEnv, variables: 'ATTACHMENT_S3' | 'ATTACHMENT_PREVIOUS_S3'): S3AttachmentsConfig {
+  const name = (suffix: string): string => `${variables}_${suffix}`;
+  const bucket = read(env, name('BUCKET'));
+  const region = read(env, name('REGION'));
+  const missing = [...(bucket === '' ? [name('BUCKET')] : []), ...(region === '' ? [name('REGION')] : [])];
   if (missing.length > 0) throw new InvalidEnvironmentError(missing);
-  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new InvalidEnvironmentError(['ATTACHMENT_S3_BUCKET']);
-  if (!/^[a-z]{2}(-[a-z0-9]+)+-\d$/.test(region)) throw new InvalidEnvironmentError(['ATTACHMENT_S3_REGION']);
-  const rawPrefix = env['ATTACHMENT_S3_PREFIX'] === undefined ? 'attachments' : read(env, 'ATTACHMENT_S3_PREFIX');
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new InvalidEnvironmentError([name('BUCKET')]);
+  if (!/^[a-z]{2}(-[a-z0-9]+)+-\d$/.test(region)) throw new InvalidEnvironmentError([name('REGION')]);
+  const rawPrefix = env[name('PREFIX')] === undefined ? 'attachments' : read(env, name('PREFIX'));
   const prefix = rawPrefix.replace(/^\/+|\/+$/g, '');
-  if (prefix.length > 200 || !/^[A-Za-z0-9!_.*'()/-]*$/.test(prefix) || prefix.split('/').some((segment) => segment === '' && prefix !== '')) throw new InvalidEnvironmentError(['ATTACHMENT_S3_PREFIX']);
-  const kmsKeyId = read(env, 'ATTACHMENT_S3_KMS_KEY_ID');
-  const endpoint = read(env, 'ATTACHMENT_S3_ENDPOINT');
-  if (endpoint !== '' && !/^https?:\/\/[^\s/?#]+\/?$/.test(endpoint)) throw new InvalidEnvironmentError(['ATTACHMENT_S3_ENDPOINT']);
+  if (prefix.length > 200 || !/^[A-Za-z0-9!_.*'()/-]*$/.test(prefix) || prefix.split('/').some((segment) => segment === '' && prefix !== '')) throw new InvalidEnvironmentError([name('PREFIX')]);
+  const kmsKeyId = read(env, name('KMS_KEY_ID'));
+  const endpoint = read(env, name('ENDPOINT'));
+  if (endpoint !== '' && !/^https?:\/\/[^\s/?#]+\/?$/.test(endpoint)) throw new InvalidEnvironmentError([name('ENDPOINT')]);
   return { bucket, region, prefix, ...(kmsKeyId === '' ? {} : { kmsKeyId }), ...(endpoint === '' ? {} : { endpoint }) };
+}
+
+const endpointOf = (s3: S3AttachmentsConfig): string => (s3.endpoint ?? '').replace(/\/+$/, '').toLowerCase();
+
+/**
+ * Whether two configurations reach the same objects: GridFS is one store per installation; two S3 stores are the same when the bucket, the prefix and the
+ * endpoint are. The region is left out on purpose: a bucket name is unique within an endpoint, so another region only misnames the same bucket.
+ */
+function sameStore(current: AttachmentStoreConfig, previous: AttachmentStoreConfig): boolean {
+  if (current.store === 'gridfs' || previous.store === 'gridfs') return current.store === previous.store;
+  return current.s3.bucket === previous.s3.bucket && current.s3.prefix === previous.s3.prefix && endpointOf(current.s3) === endpointOf(previous.s3);
+}
+
+function previousOf(env: NodeJS.ProcessEnv, current: AttachmentStoreConfig): AttachmentStoreConfig | undefined {
+  const store = read(env, 'ATTACHMENT_STORE_PREVIOUS').toLowerCase();
+  if (store === '') return undefined;
+  if (store !== 'gridfs' && store !== 's3') throw new InvalidEnvironmentError(['ATTACHMENT_STORE_PREVIOUS']);
+  const previous: AttachmentStoreConfig = store === 's3' ? { store, s3: s3Of(env, 'ATTACHMENT_PREVIOUS_S3') } : { store };
+  if (sameStore(current, previous)) throw new InvalidEnvironmentError(['ATTACHMENT_STORE_PREVIOUS']);
+  return previous;
 }
 
 export function parseAttachmentsEnv(env: NodeJS.ProcessEnv): AttachmentsConfig {
   const store = read(env, 'ATTACHMENT_STORE').toLowerCase() || 'gridfs';
   if (store !== 'gridfs' && store !== 's3') throw new InvalidEnvironmentError(['ATTACHMENT_STORE']);
-  const rest = { limits: limitsOf(env), extraTypes: extraTypesOf(env) };
-  return store === 's3' ? { store, s3: s3Of(env), ...rest } : { store, ...rest };
+  const current: AttachmentStoreConfig = store === 's3' ? { store, s3: s3Of(env, 'ATTACHMENT_S3') } : { store };
+  const previous = previousOf(env, current);
+  return { ...current, ...(previous === undefined ? {} : { previous }), limits: limitsOf(env), extraTypes: extraTypesOf(env) };
 }
 
 export const attachmentsConfig = registerAs('attachments', (): AttachmentsConfig => parseAttachmentsEnv(process.env));

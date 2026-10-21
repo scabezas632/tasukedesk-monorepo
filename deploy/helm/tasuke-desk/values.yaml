@@ -138,6 +138,19 @@ api:
       prefix: attachments
       kmsKeyId: ""       # optional: SSE-KMS with this key (the bucket's KMS key); empty, SSE-S3
       endpoint: ""       # optional: an S3-compatible store, addressed path-style; empty, AWS itself
+    # Only while changing the store with data in it (ADR-0072 §4): the store the attachments move away from, with the same
+    # shape as above (ATTACHMENT_STORE_PREVIOUS / ATTACHMENT_PREVIOUS_S3_*). New uploads go to `store`; what it does not
+    # have yet is read from here until `attachments copy-store` copied it; deletions reach both; readiness probes both, so
+    # the role also needs the three permissions on the previous bucket. It cannot be the current store (same bucket,
+    # prefix and endpoint). Empty store: no change in progress. Remove it once `copy-store --verify` reports nothing missing.
+    previous:
+      store: ""          # "" | gridfs | s3
+      s3:
+        bucket: ""       # required with s3
+        region: ""       # required with s3
+        prefix: attachments
+        kmsKeyId: ""
+        endpoint: ""
 
   # The support mailboxes (ADR-0048, docs/09 "Casillas de correo"): the installation's OAuth client of type Internal in the
   # company's Google Cloud project, with the Gmail API enabled and <publicUrl>/mailboxes/callback (or
@@ -151,7 +164,8 @@ api:
   #   BOOTSTRAP_ADMIN_PROVIDER: google
   # An OIDC or Google entry may leave out redirectUris with publicUrl: the API uses <publicUrl>/auth/oidc/callback.
   # Set by the chart, not here: PORT, NO_COLOR, PUBLIC_URL, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
-  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments), GMAIL_* (see gmail),
+  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* / ATTACHMENT_STORE_PREVIOUS /
+  # ATTACHMENT_PREVIOUS_S3_* (see attachments), GMAIL_* (see gmail),
   # METRICS_ENABLED / METRICS_PORT (see metrics) and METRICS_HOST, which the chart sets to 0.0.0.0: the Service and the
   # scraper reach the pod's own address, so binding the server to another one (127.0.0.1) would hide the metrics.
   # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.

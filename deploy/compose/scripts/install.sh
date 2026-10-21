@@ -562,6 +562,18 @@ if [ "$attachments" = s3 ]; then
   fi
 fi
 
+# --force: ATTACHMENT_STORE_PREVIOUS and ATTACHMENT_PREVIOUS_S3_* are added to api.env by hand while the attachments move to
+# another store (ADR-0072 §4, docs/14-operacion); they stay, since dropping them mid-change would hide what is not copied yet.
+kept_previous=
+for name in ATTACHMENT_STORE_PREVIOUS ATTACHMENT_PREVIOUS_S3_BUCKET ATTACHMENT_PREVIOUS_S3_REGION ATTACHMENT_PREVIOUS_S3_PREFIX \
+  ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID ATTACHMENT_PREVIOUS_S3_ENDPOINT; do
+  if grep -q "^$name=" api.env 2>/dev/null; then
+    [ -n "$kept_previous" ] || printf '\n# The previous attachment store during a change of store (ADR-0072), kept by scripts/install.sh --force.\n' >> "$staging/api.env"
+    kept_previous=yes
+    set_value "$staging/api.env" "$name" "$(raw_value "$name" api.env)"
+  fi
+done
+
 # Validated before anything is replaced: the staged files next to links to the kit's Compose files (only a check; the
 # paths it resolves are not used).
 for compose in compose*.yaml; do

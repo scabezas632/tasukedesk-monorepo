@@ -35,6 +35,12 @@ describe('the attachment store check', () => {
     ]);
   });
 
+  it('names the previous store too during a change of store (ADR-0072 §4)', async () => {
+    const findings = await checkAttachmentStore({ probe: () => Promise.resolve() }, { store: 's3 (bucket, us-east-1)', previousStore: 'gridfs', clock: new FakeClock(NOW), timeoutMs: 1000 });
+
+    expect(findings).toEqual([{ check: 'attachments', status: 'ok', code: 'ATTACHMENT_STORE_READY', facts: { store: 's3 (bucket, us-east-1)', previousStore: 'gridfs' } }]);
+  });
+
   it('fails a store that never answers within the probe timeout', async () => {
     const findings = await checkAttachmentStore({ probe: () => new Promise<void>(() => undefined) }, { store: 'gridfs', clock: new FakeClock(NOW), timeoutMs: 10 });
 
