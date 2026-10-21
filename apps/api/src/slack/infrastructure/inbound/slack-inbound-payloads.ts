@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { SlackEnvelope } from '../../application/ports/slack-envelope.js';
-import { actionValueSchema, isSlackAction, isSlackView, viewContextSchema } from './slack-actions.js';
-import type { ActionValue, SlackAction, SlackView, ViewContext } from './slack-actions.js';
+import { actionValueSchema, homeActionValueSchema, isSlackAction, isSlackHomeAction, isSlackView, viewContextSchema } from './slack-actions.js';
+import type { ActionValue, HomeActionValue, SlackAction, SlackHomeAction, SlackView, ViewContext } from './slack-actions.js';
 
 /**
  * What SP-19 understands of an envelope (ADR-0054 §1), parsed at the boundary: a message in a thread (Events API), a press of one of Tasuke's buttons, the
- * submission of one of Tasuke's modals. Anything else (another event, a subtype, a button or a modal of another app, a payload that breaks the shape) is
+ * submission of one of Tasuke's modals, the opening of the Home tab and a press of one of its buttons (ADR-0074 §5). Anything else (another event, a subtype, a button or a modal of another app, a payload that breaks the shape) is
  * `undefined`: acknowledged and dropped. The texts people wrote travel inside but are never logged.
  */
 export type InboundEnvelope =
@@ -28,6 +28,24 @@ export type InboundEnvelope =
       readonly threadTs: string;
       readonly action: SlackAction;
       readonly value: ActionValue;
+    }
+  | {
+      /** ADR-0074 §5: the agent opened the app's Home tab (the Messages tab is off and ignored). */
+      readonly kind: 'HOME_OPENED';
+      readonly userId: string;
+      readonly teamId: string | undefined;
+      /** The hash of the view Slack shows now, if any: publishing with it loses to a publication made meanwhile. */
+      readonly hash: string | undefined;
+    }
+  | {
+      /** A press of one of Tasuke's buttons in the Home tab: no channel, no thread, only the agent's own view. */
+      readonly kind: 'HOME_ACTION';
+      readonly userId: string;
+      readonly triggerId: string;
+      readonly viewId: string;
+      readonly hash: string | undefined;
+      readonly action: SlackHomeAction;
+      readonly value: HomeActionValue;
     }
   | {
       readonly kind: 'SUBMISSION';
@@ -59,6 +77,28 @@ const messageEventSchema = z.object({
     text: z.string().max(40_000).default(''),
     files: z.array(z.unknown()).max(100).optional(),
   }),
+});
+
+/** ADR-0074 §5: the Home tab was opened. The view is absent the first time the agent opens it. */
+const homeOpenedSchema = z.object({
+  type: z.literal('event_callback'),
+  team_id: id.optional(),
+  event: z.object({
+    type: z.literal('app_home_opened'),
+    user: id,
+    tab: z.literal('home'),
+    view: z.object({ hash: id.optional() }).optional(),
+  }),
+});
+
+/** A press in the Home tab: the container is the view, never a channel. */
+const homeActionsSchema = z.object({
+  type: z.literal('block_actions'),
+  user: z.object({ id }),
+  trigger_id: id,
+  container: z.object({ type: z.literal('view'), view_id: id }),
+  view: z.object({ type: z.literal('home'), hash: id.optional() }),
+  actions: z.array(z.object({ action_id: id, value: z.string().max(2000).optional() })).min(1),
 });
 
 const blockActionsSchema = z.object({
@@ -100,7 +140,37 @@ function threadMessageOf(payload: unknown): InboundEnvelope | undefined {
   return { kind: 'THREAD_MESSAGE', userId: event.user, channelId: event.channel, threadTs: event.thread_ts, text: event.text, files: event.files?.length ?? 0 };
 }
 
+function eventOf(payload: unknown): InboundEnvelope | undefined {
+  const type = (payload as { event?: { type?: unknown } } | null)?.event?.type;
+  return type === 'app_home_opened' ? homeOpenedOf(payload) : threadMessageOf(payload);
+}
+
+function homeOpenedOf(payload: unknown): InboundEnvelope | undefined {
+  const parsed = homeOpenedSchema.safeParse(payload);
+  if (!parsed.success) return undefined;
+  return { kind: 'HOME_OPENED', userId: parsed.data.event.user, teamId: parsed.data.team_id, hash: parsed.data.event.view?.hash };
+}
+
+function homeActionOf(payload: unknown): InboundEnvelope | undefined {
+  const parsed = homeActionsSchema.safeParse(payload);
+  if (!parsed.success) return undefined;
+  const [pressed] = parsed.data.actions;
+  if (pressed === undefined || !isSlackHomeAction(pressed.action_id)) return undefined;
+  const value = homeActionValueSchema.safeParse(pressed.value === undefined ? {} : json(pressed.value));
+  if (!value.success) return undefined;
+  return {
+    kind: 'HOME_ACTION',
+    userId: parsed.data.user.id,
+    triggerId: parsed.data.trigger_id,
+    viewId: parsed.data.container.view_id,
+    hash: parsed.data.view.hash,
+    action: pressed.action_id,
+    value: value.data,
+  };
+}
+
 function actionOf(payload: unknown): InboundEnvelope | undefined {
+  if ((payload as { container?: { type?: unknown } } | null)?.container?.type === 'view') return homeActionOf(payload);
   const parsed = blockActionsSchema.safeParse(payload);
   if (!parsed.success) return undefined;
   const [pressed] = parsed.data.actions;
@@ -137,7 +207,7 @@ function submissionOf(payload: unknown): InboundEnvelope | undefined {
 
 /** The envelope as SP-19 understands it, or `undefined` for anything it does not act on. */
 export function inboundOf(envelope: SlackEnvelope): InboundEnvelope | undefined {
-  if (envelope.type === 'events_api') return threadMessageOf(envelope.payload);
+  if (envelope.type === 'events_api') return eventOf(envelope.payload);
   if (envelope.type !== 'interactive') return undefined;
   const type = (envelope.payload as { type?: unknown } | null)?.type;
   if (type === 'block_actions') return actionOf(envelope.payload);

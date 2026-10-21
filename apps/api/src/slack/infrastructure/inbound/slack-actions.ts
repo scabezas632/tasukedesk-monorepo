@@ -22,6 +22,17 @@ export type SlackAction = (typeof SlackAction)[keyof typeof SlackAction];
 
 export const isSlackAction = (value: string): value is SlackAction => (Object.values(SlackAction) as string[]).includes(value);
 
+/**
+ * The buttons of the Home tab (ADR-0074 §2-3), a vocabulary of their own: they are pressed in the agent's private view, not in a channel, so they never name
+ * a thread and their value needs no ticket.
+ */
+export const SlackHomeAction = {
+  REFRESH: 'tasuke_home_refresh',
+} as const;
+export type SlackHomeAction = (typeof SlackHomeAction)[keyof typeof SlackHomeAction];
+
+export const isSlackHomeAction = (value: string): value is SlackHomeAction => (Object.values(SlackHomeAction) as string[]).includes(value);
+
 /** The modals (`callback_id`), each submitted to one use case. */
 export const SlackView = {
   ESCALATE: 'tasuke_escalate_view',
@@ -48,6 +59,12 @@ export const actionValueSchema = z.object({ ticketId: slackId, teamId: slackId.o
 export type ActionValue = z.infer<typeof actionValueSchema>;
 
 export const actionValueOf = (value: ActionValue): string => JSON.stringify(value);
+
+/** What a Home button names: ids only, none required (Refresh names nothing). An id never authorizes anything: the use case decides with the mapped actor. */
+export const homeActionValueSchema = z.object({ ticketId: slackId.optional(), escalationId: slackId.optional() });
+export type HomeActionValue = z.infer<typeof homeActionValueSchema>;
+
+export const homeActionValueOf = (value: HomeActionValue): string => JSON.stringify(value);
 
 /**
  * What a modal keeps between its opening and its submission (`private_metadata`, at most 3000 characters): where it was opened (the channel and the thread, to

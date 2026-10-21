@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SlackEnvelope } from '../../../application/ports/slack-envelope.js';
-import { SlackAction, SlackView } from '../slack-actions.js';
+import { SlackAction, SlackHomeAction, SlackView } from '../slack-actions.js';
 import { inboundOf, inboxKeyOf } from '../slack-inbound-payloads.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
@@ -61,6 +61,43 @@ describe('the envelopes SP-19 acts on', () => {
     });
     expect(inboundOf(interactive({ type: 'view_submission', user: { id: 'U0ADA' }, view: { ...view, private_metadata: 'x' } }))).toBeUndefined();
     expect(inboundOf(interactive({ type: 'view_submission', user: { id: 'U0ADA' }, view: { ...view, callback_id: 'another_apps_modal' } }))).toBeUndefined();
+  });
+
+  /** ADR-0074 §5: opening the Home tab publishes the agent's inbox, with the hash of the view Slack had. */
+  it('reads the opening of the Home tab, with the team and the hash of the view it shows', () => {
+    const opened = (event: Record<string, unknown>): SlackEnvelope => ({
+      envelopeId: 'env-3',
+      type: 'events_api',
+      eventId: 'Ev3',
+      payload: { type: 'event_callback', team_id: 'T0ACME', event_id: 'Ev3', event: { type: 'app_home_opened', user: 'U0ADA', channel: 'D0HOME', tab: 'home', event_ts: '5.0', ...event } },
+    });
+
+    expect(inboundOf(opened({ view: { id: 'V1', hash: '1760.abc', type: 'home' } }))).toEqual({ kind: 'HOME_OPENED', userId: 'U0ADA', teamId: 'T0ACME', hash: '1760.abc' });
+    expect(inboundOf(opened({}))).toEqual({ kind: 'HOME_OPENED', userId: 'U0ADA', teamId: 'T0ACME', hash: undefined });
+    expect(inboundOf(opened({ tab: 'messages' }))).toBeUndefined();
+    expect(inboundOf(opened({ user: undefined }))).toBeUndefined();
+    expect(inboxKeyOf(opened({}))).toBe('event:Ev3');
+  });
+
+  it('reads a press of one of Tasuke\'s buttons in the Home tab, with the view and its hash', () => {
+    const home = (actions: unknown[], view: Record<string, unknown> = { id: 'V1', hash: '1760.abc', type: 'home' }): SlackEnvelope =>
+      interactive({ type: 'block_actions', user: { id: 'U0ADA' }, team: { id: 'T0ACME' }, trigger_id: 't2', container: { type: 'view', view_id: 'V1' }, view, actions });
+
+    expect(inboundOf(home([{ action_id: SlackHomeAction.REFRESH, value: '{}' }]))).toEqual({
+      kind: 'HOME_ACTION',
+      userId: 'U0ADA',
+      triggerId: 't2',
+      viewId: 'V1',
+      hash: '1760.abc',
+      action: SlackHomeAction.REFRESH,
+      value: {},
+    });
+    expect(inboundOf(home([{ action_id: SlackHomeAction.REFRESH }]))).toMatchObject({ kind: 'HOME_ACTION', value: {} });
+    expect(inboundOf(home([{ action_id: 'another_apps_button', value: '{}' }]))).toBeUndefined();
+    expect(inboundOf(home([{ action_id: SlackHomeAction.REFRESH, value: 'not json' }]))).toBeUndefined();
+    // A thread's button pressed in the Home tab, or Tasuke's Home button pressed in a modal, is nothing Tasuke posted there.
+    expect(inboundOf(home([{ action_id: SlackAction.TAKE_TICKET, value: JSON.stringify({ ticketId: TICKET }) }]))).toBeUndefined();
+    expect(inboundOf(home([{ action_id: SlackHomeAction.REFRESH, value: '{}' }], { id: 'V1', hash: 'h', type: 'modal' }))).toBeUndefined();
   });
 
   it('keys an event by its event id and an interaction by its envelope id (ADR-0054 §1)', () => {

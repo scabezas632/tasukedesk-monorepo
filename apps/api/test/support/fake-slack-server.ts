@@ -1,6 +1,7 @@
 /**
  * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`,
- * `conversations.history`, `chat.postMessage`, `users.info`, and SP-19's answers to who acted: `chat.postEphemeral` and `views.open`. No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
+ * `conversations.history`, `chat.postMessage`, `users.info`, SP-19's answers to who acted: `chat.postEphemeral` and `views.open`, and the Home tab of ADR-0074:
+ * `views.publish` (one view per user, with Slack's `hash` check). No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
  * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
  *
  * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node apps/api/test/support/fake-slack-server.ts` from the
@@ -55,6 +56,13 @@ export interface FakeSlackView {
   readonly view: Record<string, unknown>;
 }
 
+export interface FakeSlackHome {
+  readonly userId: string;
+  readonly view: Record<string, unknown>;
+  /** The hash the publication was sent with, if any. */
+  readonly hash: string | undefined;
+}
+
 export interface FakeSlackOptions {
   readonly botToken: string;
   readonly appToken: string;
@@ -102,6 +110,10 @@ export class FakeSlackServer {
   readonly posts: FakeSlackPost[] = [];
   readonly ephemerals: FakeSlackEphemeral[] = [];
   readonly views: FakeSlackView[] = [];
+  /** Every Home view published, in order (`views.publish`). */
+  readonly homes: FakeSlackHome[] = [];
+  /** The hash of each user's current Home view: a publication with another hash is a `hash_conflict`, as in Slack. */
+  private readonly homeHashes = new Map<string, string>();
   readonly channels = new Map<string, FakeSlackChannel>();
   readonly users = new Map<string, FakeSlackUser>();
   private readonly failures: Failure[] = [];
@@ -139,6 +151,11 @@ export class FakeSlackServer {
     this.users.set(user.id, user);
   }
 
+  /** The hash of the Home view Slack shows `userId` now (what `app_home_opened` and a press in the Home tab carry), if one was published. */
+  homeHashOf(userId: string): string | undefined {
+    return this.homeHashes.get(userId);
+  }
+
   /** The next `times` calls of `method` answer a 429 with this `Retry-After` (seconds). */
   rateLimit(method: string, retryAfterSeconds: number, times = 1): void {
     this.failures.push({ method, status: 429, body: { ok: false, error: 'ratelimited' }, headers: { 'retry-after': String(retryAfterSeconds) }, remaining: times });
@@ -170,6 +187,8 @@ export class FakeSlackServer {
     this.posts.length = 0;
     this.ephemerals.length = 0;
     this.views.length = 0;
+    this.homes.length = 0;
+    this.homeHashes.clear();
     this.failures.length = 0;
     this.delays.length = 0;
     this.channels.clear();
@@ -263,6 +282,17 @@ export class FakeSlackServer {
         this.views.push({ triggerId: body['trigger_id'], view: body['view'] as Record<string, unknown> });
         return { ok: true, view: { id: `V${String(this.views.length).padStart(6, '0')}` } };
       }
+      case 'views.publish': {
+        const userId = body['user_id'];
+        const view = body['view'];
+        if (typeof userId !== 'string' || typeof view !== 'object' || view === null) return { ok: false, error: 'invalid_arguments' };
+        const hash = typeof body['hash'] === 'string' ? body['hash'] : undefined;
+        if (hash !== undefined && hash !== this.homeHashes.get(userId)) return { ok: false, error: 'hash_conflict' };
+        this.homes.push({ userId, view: view as Record<string, unknown>, hash });
+        const next = `1760000002.${String(this.homes.length).padStart(6, '0')}`;
+        this.homeHashes.set(userId, next);
+        return { ok: true, view: { id: `VHOME${userId}`, type: 'home', hash: next } };
+      }
       case 'users.info': {
         const user = this.users.get(String(body['user']));
         if (user === undefined) return { ok: false, error: 'user_not_found' };
@@ -288,6 +318,7 @@ export class FakeSlackServer {
       return json(res, 200, { ok: true });
     }
     if (action === 'posts') return json(res, 200, { posts: this.posts });
+    if (action === 'homes') return json(res, 200, { homes: this.homes });
     return json(res, 404, { ok: false });
   }
 }

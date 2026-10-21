@@ -135,6 +135,8 @@ export class SlackInboundTranslator {
    * fails in silence, and let through for the sink to log. A message in a thread is answered only once it is known to be a ticket's.
    */
   async handle(inbound: InboundEnvelope): Promise<void> {
+    // ADR-0074: the Home tab is published by its own composition (rollout slice 1, task T4); until it is wired, its envelopes do nothing.
+    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return;
     const answer: { to: EphemeralTarget | undefined } = { to: inbound.kind === 'THREAD_MESSAGE' ? undefined : this.targetOf(inbound) };
     try {
       switch (inbound.kind) {
