@@ -141,6 +141,7 @@ import { MyTicketsController } from './infrastructure/http/my-tickets.controller
 import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
 import { RelatedTicketsController } from './infrastructure/http/related-tickets.controller.js';
+import { CommonRepliesController } from './infrastructure/http/common-replies.controller.js';
 import { RelateTickets } from './application/relate-tickets.js';
 import type { TicketRelationDeps } from './application/relate-tickets.js';
 import { UnrelateTickets } from './application/unrelate-tickets.js';
@@ -255,7 +256,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController],
+  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },

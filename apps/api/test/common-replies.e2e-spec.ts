@@ -1,0 +1,227 @@
+import { randomBytes } from 'node:crypto';
+import { commonReplySchema, commonReplySentSchema } from '@tasuke/contracts';
+import type { CommonReply } from '@tasuke/contracts';
+import type { Connection } from 'mongoose';
+import PostalMime from 'postal-mime';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PollMailbox } from '../src/email/application/poll-mailbox.js';
+import { AGENT_ACTORS } from '../src/identity/identity.tokens.js';
+import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../src/products/products.tokens.js';
+import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER, SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { CLOCK } from '../src/shared/shared.tokens.js';
+import { ReplyToCustomer } from '../src/ticketing/application/reply-to-customer.js';
+import { RunCommonReply } from '../src/ticketing/application/run-common-reply.js';
+import { AttachmentLimits } from '../src/ticketing/domain/attachment.js';
+import { ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { FakeAppLogger } from './fakes/fake-app-logger.js';
+import { FakeGoogle } from './support/fake-google-server.js';
+import { connectMailbox } from './support/mailbox-connection.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const SUPPORT = 'soporte@acme.example.com';
+const CUSTOMERS = ['jane@example.org', 'joe@example.net', 'ann@example.com'];
+const BODY = 'The outage is over: everything works again since 10:40.';
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
+await google.start();
+
+/**
+ * The common reply through the real wiring and the Gmail fake (ADR-0076 §3-7, decision of 2026-10-21): one reply per ticket through ReplyToCustomer, each to its
+ * own customer alone with its own ticket's signature, all held until every one is written and then leaving together, one undo for all of them.
+ */
+describe('common replies through the app (ADR-0076)', () => {
+  const world = configurationWorld({
+    gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
+    secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+    scheduler: { enabled: false },
+  });
+  const { w } = world;
+  let runner: ScheduledTaskRunner;
+  let admin: Headers;
+  let support: string;
+  let tickets: string[];
+  let numbers: string[];
+
+  beforeAll(() => {
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+  });
+  afterAll(async () => {
+    await google.stop();
+  });
+  beforeEach(async () => {
+    await Promise.all(
+      ['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'attachments', 'scheduled_tasks', 'common_replies', 'ticket_relations'].map((name) =>
+        w.connection.collection(name).deleteMany({}),
+      ),
+    );
+    await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    google.reset();
+    admin = await world.productAdminOf(w.productA);
+    support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
+    const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: '{{agent.displayName}} · {{ticket.number}}', customerLanguage: 'es', quoteMode: 'NONE' };
+    await w.as(w.http.put(`/v1/products/${w.productA}/reply-settings`), admin).send(settings).expect(204);
+    for (const [index, customer] of CUSTOMERS.entries()) {
+      google.deliver(SUPPORT, [`From: ${customer}`, `To: ${SUPPORT}`, 'Subject: No puedo entrar', `Message-ID: <down-${index}@example.org>`, 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', '', 'La app no carga'].join('\r\n'));
+    }
+    await w.app.get(PollMailbox).execute({ tenantId: TEST_TENANT_ID, mailboxId: support });
+    const docs = await w.connection.collection('tickets').find({}, { sort: { number: 1 } }).toArray();
+    tickets = docs.map((doc) => fromBinary(doc._id as never));
+    numbers = docs.map((doc) => String(doc['number']));
+    for (const other of tickets.slice(1)) await w.as(w.http.post(`/v1/tickets/${tickets[0]}/related-tickets`), w.agent(w.ada)).send({ relatedTicketId: other }).expect(200);
+    await runner.runDue(); // whatever the intake scheduled (acknowledgements, ...) runs now, before the common reply
+  });
+
+  const upload = async (): Promise<string> =>
+    ((await w.as(w.http.post(`/v1/tickets/${tickets[0]}/attachments`), w.agent(w.ada)).attach('file', PNG, { filename: 'estado.png', contentType: 'image/png' }).expect(201)).body as { id: string }).id;
+  const send = async (extra: Record<string, unknown> = {}): Promise<string> =>
+    commonReplySentSchema.parse((await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: BODY, ...extra }).expect(201)).body).id;
+  const read = async (id: string, who = w.agent(w.ada)): Promise<CommonReply> => commonReplySchema.parse((await w.as(w.http.get(`/v1/common-replies/${id}`), who).expect(200)).body);
+  const undo = async (id: string): Promise<CommonReply> => commonReplySchema.parse((await w.as(w.http.post(`/v1/common-replies/${id}/cancel`), w.agent(w.ada)).expect(200)).body);
+  const ours = async () => Promise.all(google.sent(SUPPORT).map((sent) => PostalMime.parse(sent.raw))).then((mails) => mails.filter((mail) => (mail.text ?? '').includes('The outage is over')));
+  const states = (view: CommonReply) => view.tickets.map((ticket) => [ticket.status, ticket.deliveryStatus]);
+
+  it('sends every customer exactly one e-mail, to them alone, with their own ticket signature and their own copy of the file, all at one instant', async () => {
+    const id = await send({ attachmentIds: [await upload()] });
+    expect((await read(id)).status).toBe('PREPARING');
+    await runner.runDue(); // the fan-out
+    const released = await read(id);
+    expect(released).toMatchObject({ status: 'RELEASED', sendAt: new Date(w.clock.now().getTime() + 10_000).toISOString() });
+    expect(states(released)).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED']));
+    expect(await ours()).toEqual([]); // nothing leaves before the window ends
+
+    w.clock.advance({ seconds: 11 });
+    await runner.runDue();
+    const mails = await ours();
+    expect(mails).toHaveLength(3);
+    for (const [index, customer] of CUSTOMERS.entries()) {
+      const mine = mails.filter((mail) => mail.to?.some((to) => to.address === customer));
+      expect(mine).toHaveLength(1);
+      const [mail] = mine;
+      expect(mail?.to?.map((to) => to.address)).toEqual([customer]);
+      expect(mail?.cc ?? []).toEqual([]);
+      expect(mail?.bcc ?? []).toEqual([]);
+      expect(mail?.text).toContain(numbers[index]);
+      for (const other of numbers.filter((_, n) => n !== index)) expect(mail?.text).not.toContain(other);
+      for (const other of CUSTOMERS.filter((address) => address !== customer)) expect(JSON.stringify(mail)).not.toContain(other);
+      expect(mail?.attachments.map((file) => file.filename)).toEqual(['estado.png']);
+    }
+    const copies = await w.connection.collection('attachments').find({ state: 'LINKED' }).toArray();
+    expect(new Set(copies.map((copy) => fromBinary(copy['ticketId'] as never)))).toEqual(new Set(tickets));
+    expect(states(await read(id))).toEqual(tickets.map(() => ['PREPARED', 'SENT']));
+
+    const late = await undo(id); // after sendAt: nothing comes back, and the panel is told which left
+    expect(states(late)).toEqual(tickets.map(() => ['SENT', 'SENT']));
+    const events = await w.connection.collection('outbox').find({ type: 'ticketing.common-reply-requested' }).toArray();
+    expect(events.map((event): unknown => event['payload'])).toEqual([{ commonReplyId: id, productId: w.productA, ticketCount: 3 }]);
+    expect(JSON.stringify(events)).not.toContain('outage');
+  });
+
+  it('cancels every reply with one undo before sendAt, and nothing reaches any customer', async () => {
+    const id = await send();
+    await runner.runDue();
+    const view = await undo(id);
+    expect(view.status).toBe('CANCELLED');
+    expect(states(view)).toEqual(tickets.map(() => ['CANCELLED', 'CANCELLED']));
+    expect(states(await undo(id))).toEqual(states(view)); // idempotent
+    w.clock.advance({ seconds: 3600 }); // past the window and the hold
+    await runner.runDue();
+    expect(await ours()).toEqual([]);
+  });
+
+  it('reports a ticket left out with its reason and still sends the others', async () => {
+    const id = await send();
+    await w.as(w.http.post(`/v1/tickets/${tickets[2]}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
+    await runner.runDue();
+    const view = await read(id);
+    expect(view.tickets.map((ticket) => [ticket.status, ticket.code])).toEqual([
+      ['PREPARED', null],
+      ['PREPARED', null],
+      ['SKIPPED', 'TICKET_NOT_MODIFIABLE'],
+    ]);
+    w.clock.advance({ seconds: 11 });
+    await runner.runDue();
+    expect((await ours()).map((mail) => mail.to?.[0]?.address).sort()).toEqual(CUSTOMERS.slice(0, 2).sort());
+  });
+
+  it('writes no second reply when the fan-out runs again', async () => {
+    const id = await send();
+    await runner.runDue();
+    await w.app.get(RunCommonReply).execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false });
+    expect(await w.connection.collection('messages').countDocuments({ 'reply.status': { $exists: true } })).toBe(3);
+    w.clock.advance({ seconds: 11 });
+    await runner.runDue();
+    expect(await ours()).toHaveLength(3);
+  });
+
+  it('rolls back the reply a fan-out was writing when the undo commits first (the race on the record, real transactions)', async () => {
+    const id = await send();
+    const inner = w.app.get(ReplyToCustomer);
+    // The fan-out stops inside the transaction of the second ticket; the undo is a request of its own (another transaction), made from outside that one.
+    let inside!: () => void;
+    let proceed!: () => void;
+    const reachedSecond = new Promise<void>((resolve) => (inside = resolve));
+    const resumed = new Promise<void>((resolve) => (proceed = resolve));
+    let calls = 0;
+    const racing: Pick<ReplyToCustomer, 'execute'> = {
+      execute: async (command) => {
+        calls += 1;
+        if (calls === 2) {
+          inside();
+          await resumed;
+        }
+        return inner.execute(command);
+      },
+    };
+    const fanOut = new RunCommonReply({
+      replies: w.app.get(COMMON_REPLY_REPOSITORY),
+      reply: racing,
+      actors: w.app.get(AGENT_ACTORS),
+      messages: w.app.get(MESSAGE_REPOSITORY),
+      settings: w.app.get(TICKET_REPLY_SETTINGS_DIRECTORY),
+      attachments: w.app.get(ATTACHMENT_REPOSITORY),
+      store: w.app.get(ATTACHMENT_STORE),
+      limits: AttachmentLimits.DEFAULTS,
+      scheduler: w.app.get(SCHEDULER),
+      unitOfWork: w.app.get(UNIT_OF_WORK),
+      clock: w.app.get(CLOCK),
+      logger: new FakeAppLogger(),
+    });
+    const running = fanOut.execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false }).catch(() => 'THROWN'); // a lost race may be thrown, for a retry
+    await reachedSecond;
+    await undo(id);
+    proceed();
+    await running;
+    await fanOut.execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false }); // the scheduler's next run, if any, writes nothing
+    const replies = await w.connection.collection('messages').find({ 'reply.status': { $exists: true } }).toArray();
+    expect(replies.map((reply) => [fromBinary(reply['ticketId'] as never), (reply['reply'] as { status: string }).status])).toEqual([[tickets[0], 'CANCELLED']]);
+    const view = await read(id);
+    expect(view.status).toBe('CANCELLED');
+    expect(states(view)).toEqual([
+      ['CANCELLED', 'CANCELLED'],
+      ['CANCELLED', null],
+      ['CANCELLED', null],
+    ]);
+    w.clock.advance({ seconds: 3600 }); // past the hold too
+    await runner.runDue();
+    expect(await ours()).toEqual([]);
+  });
+
+  it('answers every refusal with a problem: 404 to who does not see, 403 to who sees and is not the help desk, 409 for a ticket outside the group', async () => {
+    const outside = await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'RELATED', ticketId: tickets[1] }, ticketIds: [tickets[1], tickets[2]], body: BODY }).expect(409);
+    expect(w.problem(outside)).toMatchObject({ code: 'COMMON_REPLY_TICKETS_REFUSED', field: 'ticketIds', reason: 'NOT_IN_GROUP' });
+    expect(w.problem(await w.as(w.http.post('/v1/common-replies'), w.agent(w.bob)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: BODY }).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
+    expect(w.problem(await w.as(w.http.post('/v1/common-replies'), w.agent(w.sam)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: BODY }).expect(403))).toMatchObject({ code: 'COMMON_REPLY_NOT_ALLOWED' });
+    expect(w.problem(await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: BODY, cc: ['all@example.org'] }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    const id = await send();
+    expect(w.problem(await w.as(w.http.get(`/v1/common-replies/${id}`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'COMMON_REPLY_NOT_FOUND' });
+    expect(w.problem(await w.as(w.http.post(`/v1/common-replies/${id}/cancel`), w.agent(w.sam)).expect(404))).toMatchObject({ code: 'COMMON_REPLY_NOT_FOUND' });
+    expect(w.problem(await w.as(w.http.get('/v1/common-replies/not-an-id'), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'COMMON_REPLY_NOT_FOUND' });
+    await w.http.post('/v1/common-replies').send({}).expect(401);
+    await w.http.get(`/v1/common-replies/${id}`).expect(401);
+  });
+});

@@ -38,6 +38,8 @@ import type {
   ChosenSlackChannel,
   ClientJwks,
   ClientKeyCreated,
+  CommonReply,
+  CommonReplySent,
   CompaniesListParams,
   Company,
   CompanyCreated,
@@ -144,6 +146,7 @@ import type {
   ReturnEscalationRequest,
   RevokeSessionRequest,
   SearchContactsRequest,
+  SendCommonReplyRequest,
   SetDefaultNewStatusRequest,
   SetDefaultSlaPolicyRequest,
   SignInOptions,
@@ -858,6 +861,83 @@ export const authSignInOptionsOf = async (params?: AuthSignInOptionsOfParams, op
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCommonRepliesSendUrl = () => {
+
+
+
+
+  return `/v1/common-replies`
+}
+
+export const commonRepliesSend = async (sendCommonReplyRequest: SendCommonReplyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CommonReplySent> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CommonReplySent>(getCommonRepliesSendUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sendCommonReplyRequest)
+  }
+);}
+
+
+
+export const getCommonRepliesGetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/common-replies/${encodeURIComponent(String(id))}`
+}
+
+export const commonRepliesGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CommonReply> => {
+
+  return tasukeFetch<CommonReply>(getCommonRepliesGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCommonRepliesCancelUrl = (id: string,) => {
+
+
+
+
+  return `/v1/common-replies/${encodeURIComponent(String(id))}/cancel`
+}
+
+export const commonRepliesCancel = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CommonReply> => {
+
+  return tasukeFetch<CommonReply>(getCommonRepliesCancelUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

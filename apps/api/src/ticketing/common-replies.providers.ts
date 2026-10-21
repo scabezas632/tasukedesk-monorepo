@@ -25,6 +25,9 @@ import type { AttachmentStore } from './application/ports/attachment.store.js';
 import type { EscalationGroupReader } from './application/ports/escalation-group.reader.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import type { StatusDirectory } from './application/ports/status.directory.js';
+import { CancelCommonReply } from './application/cancel-common-reply.js';
+import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
+import { GetCommonReply } from './application/get-common-reply.js';
 import { ReplyToCustomer } from './application/reply-to-customer.js';
 import { RunCommonReply } from './application/run-common-reply.js';
 import { SendCommonReply } from './application/send-common-reply.js';
@@ -132,6 +135,17 @@ export const COMMON_REPLY_PROVIDERS: Provider[] = [
       UNIT_OF_WORK,
       CLOCK,
     ],
+  },
+  {
+    provide: GetCommonReply,
+    useFactory: (replies: CommonReplyRepository, messages: MessageRepository) => new GetCommonReply({ replies, messages }),
+    inject: [COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY],
+  },
+  {
+    provide: CancelCommonReply,
+    useFactory: (replies: CommonReplyRepository, messages: MessageRepository, cancelReply: CancelReplyDelivery, scheduler: Scheduler, unitOfWork: UnitOfWork, clock: Clock) =>
+      new CancelCommonReply({ replies, messages, cancelReply, scheduler, unitOfWork, clock, logger: new NestAppLogger(CancelCommonReply.name) }),
+    inject: [COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY, CancelReplyDelivery, SCHEDULER, UNIT_OF_WORK, CLOCK],
   },
   CommonReplyHandlerRegistration,
 ];
