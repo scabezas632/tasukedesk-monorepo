@@ -1,0 +1,71 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { scoped } from '../../../../../test/support/tenant.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { CommonReply } from '../../../domain/common-reply.js';
+import type { CommonReplySnapshot } from '../../../domain/common-reply.js';
+import { CommonReplySchema } from '../common-reply.schema.js';
+import type { CommonReplyDoc } from '../common-reply.schema.js';
+import { MongoCommonReplyRepository } from '../mongo-common-reply.repository.js';
+import { commonReplyRepositoryContract } from './common-reply.repository.contract.js';
+
+const requestedSnapshot = (): CommonReplySnapshot => ({
+  id: '00000000-0000-7000-8000-0000000000f9',
+  version: 0,
+  productId: '00000000-0000-7000-8000-0000000000aa',
+  ownerTeamId: '00000000-0000-7000-8000-0000000000b1',
+  group: { kind: 'RELATED', ticketId: '00000000-0000-7000-8000-0000000000a1' },
+  sourceTicketId: '00000000-0000-7000-8000-0000000000a1',
+  authorId: '00000000-0000-7000-8000-0000000000e1',
+  body: 'The outage is over',
+  attachmentIds: [],
+  tickets: [{ ticketId: '00000000-0000-7000-8000-0000000000a1', attachmentIds: [], result: { status: 'PENDING' } }],
+  status: 'PREPARING',
+  sendAt: null,
+  requestedAt: new Date('2026-10-21T12:00:00.000Z'),
+  releasedAt: null,
+  cancelledAt: null,
+});
+
+describe('MongoCommonReplyRepository', () => {
+  let db: TestDatabase;
+  let replies: Model<CommonReplyDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoCommonReplyRepository;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    replies = db.connection.model<CommonReplyDoc>('CommonReply', CommonReplySchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([replies.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
+    repository = new MongoCommonReplyRepository(scoped(replies), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([replies.deleteMany({}), outbox.deleteMany({})]);
+  };
+  const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
+
+  commonReplyRepositoryContract(() => Promise.resolve({ repository, reset, events }));
+
+  it('keeps the text apart under pii, and only the tenant-first _id index', async () => {
+    await repository.save(CommonReply.fromSnapshot({ ...requestedSnapshot(), version: 0 }));
+    const [doc] = await replies.find().lean();
+    expect(doc?.pii.body).toBe('The outage is over');
+    expect(Object.keys(doc ?? {})).not.toContain('body');
+    const indexes = await replies.collection.indexes();
+    expect(indexes.map((index) => index.name)).toEqual(['_id_']);
+  });
+});

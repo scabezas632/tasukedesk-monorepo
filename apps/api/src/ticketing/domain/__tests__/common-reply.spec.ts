@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { COMMON_REPLY_REQUESTED, CommonReply, MAX_COMMON_REPLY_TICKETS } from '../common-reply.js';
+import type { CommonReplyRequest } from '../common-reply.js';
+import { CommonReplyCancelNotAllowedError, CommonReplyTicketsRefusedError, InvalidMessageDataError } from '../ticketing.errors.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SOURCE = '00000000-0000-7000-8000-0000000000f1';
+const ticketId = (n: number): string => `00000000-0000-7000-8000-${(0x100 + n).toString(16).padStart(12, '0')}`;
+const [ORIGIN, SECOND, THIRD] = [ticketId(1), ticketId(2), ticketId(3)];
+const SECRET_BODY = 'The outage is over, jane@acme.example.com';
+
+const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
+const clock = new FakeClock(new Date('2026-10-21T12:00:00.000Z'));
+const ids = new FakeIdGenerator();
+const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: ada, correlationId: 'corr-1' });
+
+const request = (overrides: Partial<CommonReplyRequest> = {}): CommonReplyRequest => ({
+  productId: PRODUCT,
+  ownerTeamId: TEAM,
+  group: { kind: 'RELATED', ticketId: ORIGIN },
+  sourceTicketId: ORIGIN,
+  authorId: ADA,
+  body: SECRET_BODY,
+  attachmentIds: [SOURCE],
+  ticketIds: [ORIGIN, SECOND, THIRD],
+  ...overrides,
+});
+const requested = (overrides: Partial<CommonReplyRequest> = {}): CommonReply => expectOk(CommonReply.request(request(overrides), ctx()));
+
+/** ADR-0076 §4-5: the record of a common reply, one result per ticket, and one undo for the whole send. */
+describe('CommonReply', () => {
+  describe('request', () => {
+    it('starts PREPARING with every chosen ticket PENDING, a copy of each file per ticket, and an event with ids only (golden rule 7)', () => {
+      const reply = requested();
+      const s = reply.toSnapshot();
+      expect(s).toMatchObject({ status: 'PREPARING', sendAt: null, authorId: ADA, body: SECRET_BODY, attachmentIds: [SOURCE], productId: PRODUCT, ownerTeamId: TEAM });
+      expect(s.tickets.map((ticket) => [ticket.ticketId, ticket.result])).toEqual([ORIGIN, SECOND, THIRD].map((id) => [id, { status: 'PENDING' }]));
+      const copies = s.tickets.flatMap((ticket) => ticket.attachmentIds);
+      expect(copies).toHaveLength(3);
+      expect(new Set([...copies, SOURCE]).size).toBe(4); // a file of its own on every ticket
+      const events = reply.peekEvents();
+      expect(events.map((event) => [event.type, event.payload, event.correlationId])).toEqual([[COMMON_REPLY_REQUESTED, { commonReplyId: reply.id, productId: PRODUCT, ticketCount: 3 }, 'corr-1']]);
+      expect(JSON.stringify(events)).not.toContain('jane@');
+    });
+
+    it.each([
+      ['no ticket', [], 'EMPTY'],
+      ['the same ticket twice', [ORIGIN, ORIGIN], 'DUPLICATE'],
+      [`more than ${MAX_COMMON_REPLY_TICKETS} tickets`, Array.from({ length: MAX_COMMON_REPLY_TICKETS + 1 }, (_, n) => ticketId(n + 1)), 'TOO_MANY'],
+    ] as const)('refuses %s', (_, ticketIds, reason) => {
+      expect(expectErr(CommonReply.request(request({ ticketIds: [...ticketIds] }), ctx()), CommonReplyTicketsRefusedError).reason).toBe(reason);
+    });
+
+    it(`takes ${MAX_COMMON_REPLY_TICKETS} tickets, the origin one included`, () => {
+      expect(CommonReply.request(request({ ticketIds: Array.from({ length: MAX_COMMON_REPLY_TICKETS }, (_, n) => ticketId(n + 1)) }), ctx()).isOk()).toBe(true);
+    });
+
+    it('refuses an empty body without files, and takes one with files', () => {
+      expect(expectErr(CommonReply.request(request({ body: '  ', attachmentIds: [] }), ctx()), InvalidMessageDataError).field).toBe('body');
+      expect(CommonReply.request(request({ body: '', attachmentIds: [SOURCE] }), ctx()).isOk()).toBe(true);
+    });
+  });
+
+  describe('fan-out and release', () => {
+    it('records each ticket once, prepared or skipped, and releases only when none is pending', () => {
+      const reply = requested();
+      expect(reply.prepare(ORIGIN, 'message-1')).toBe(true);
+      expect(reply.prepare(ORIGIN, 'message-2')).toBe(false); // processed already: never two replies
+      expect(reply.skip(SECOND, 'REPLY_NOT_ALLOWED')).toBe(true);
+      expect(reply.release(new Date('2026-10-21T12:00:10.000Z'), clock.now())).toBe(false); // THIRD still pending
+      expect(reply.pendingTicketIds()).toEqual([THIRD]);
+      expect(reply.prepare(THIRD, 'message-3')).toBe(true);
+      const sendAt = new Date('2026-10-21T12:00:10.000Z');
+      expect(reply.release(sendAt, clock.now())).toBe(true);
+      expect(reply.toSnapshot()).toMatchObject({ status: 'RELEASED', sendAt });
+      expect(reply.toSnapshot().tickets.map((ticket) => ticket.result)).toEqual([
+        { status: 'PREPARED', messageId: 'message-1' },
+        { status: 'SKIPPED', code: 'REPLY_NOT_ALLOWED' },
+        { status: 'PREPARED', messageId: 'message-3' },
+      ]);
+      expect(reply.preparedReplies()).toEqual([
+        { ticketId: ORIGIN, messageId: 'message-1' },
+        { ticketId: THIRD, messageId: 'message-3' },
+      ]);
+      expect(reply.release(sendAt, clock.now())).toBe(false);
+    });
+  });
+
+  describe('cancel (the one undo, ADR-0076 §5)', () => {
+    it('is for the author only', () => {
+      expectErr(requested().cancel(GRACE, clock.now()), CommonReplyCancelNotAllowedError);
+    });
+
+    it('stops the fan-out: the pending tickets are cancelled with no reply, the prepared ones wait to be settled, and nothing more is prepared', () => {
+      const reply = requested();
+      reply.prepare(ORIGIN, 'message-1');
+      reply.skip(SECOND, 'TICKET_NOT_MODIFIABLE');
+      expect(expectOk(reply.cancel(ADA, clock.now()))).toBe(true);
+      expect(reply.isCancelled).toBe(true);
+      expect(reply.prepare(THIRD, 'message-3')).toBe(false);
+      expect(reply.release(clock.now(), clock.now())).toBe(false);
+      expect(reply.toSnapshot().tickets.map((ticket) => ticket.result)).toEqual([
+        { status: 'PREPARED', messageId: 'message-1' },
+        { status: 'SKIPPED', code: 'TICKET_NOT_MODIFIABLE' },
+        { status: 'CANCELLED', messageId: null },
+      ]);
+      expect(reply.settle(ORIGIN, 'SENT')).toBe(true);
+      expect(reply.settle(ORIGIN, 'CANCELLED')).toBe(false); // settled once
+      expect(reply.toSnapshot().tickets[0]?.result).toEqual({ status: 'SENT', messageId: 'message-1' });
+    });
+
+    it('is idempotent: a second undo changes nothing', () => {
+      const reply = requested();
+      expectOk(reply.cancel(ADA, clock.now()));
+      const before = reply.toSnapshot();
+      expect(expectOk(reply.cancel(ADA, clock.now()))).toBe(false);
+      expect(reply.toSnapshot()).toEqual(before);
+    });
+
+    it('settles a released reply that was cancelled before it left', () => {
+      const reply = requested({ ticketIds: [ORIGIN] });
+      reply.prepare(ORIGIN, 'message-1');
+      reply.release(clock.now(), clock.now());
+      expect(reply.settle(ORIGIN, 'CANCELLED')).toBe(false); // not cancelled yet
+      expectOk(reply.cancel(ADA, clock.now()));
+      expect(reply.settle(ORIGIN, 'CANCELLED')).toBe(true);
+      expect(reply.toSnapshot()).toMatchObject({ status: 'CANCELLED', tickets: [{ result: { status: 'CANCELLED', messageId: 'message-1' } }] });
+    });
+  });
+
+  it('round-trips through its snapshot', () => {
+    const reply = requested();
+    reply.prepare(ORIGIN, 'message-1');
+    expect(CommonReply.fromSnapshot(reply.toSnapshot()).toSnapshot()).toEqual(reply.toSnapshot());
+  });
+});

@@ -51,6 +51,11 @@ import {
   TransitionNotAllowedError,
   TransitionValidationFailedError,
   TicketNotRelatableError,
+  CommonReplyCancelNotAllowedError,
+  CommonReplyGroupNotFoundError,
+  CommonReplyNotAllowedError,
+  CommonReplyNotFoundError,
+  CommonReplyTicketsRefusedError,
   RelationLimitReachedError,
   TicketRelationNotAllowedError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
@@ -199,10 +204,21 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotRelatableError('OTHER_PRODUCT'), 409, 'Ticket not relatable', 'TICKET_NOT_RELATABLE'],
     [new RelationLimitReachedError(), 409, 'Relation limit reached', 'RELATION_LIMIT_REACHED'],
     [new TicketRelationNotAllowedError(), 403, 'Ticket relation not allowed', 'TICKET_RELATION_NOT_ALLOWED'],
+    [new CommonReplyNotFoundError(), 404, 'Common reply not found', 'COMMON_REPLY_NOT_FOUND'],
+    [new CommonReplyGroupNotFoundError(), 404, 'Common reply group not found', 'COMMON_REPLY_GROUP_NOT_FOUND'],
+    [new CommonReplyNotAllowedError(), 403, 'Common reply not allowed', 'COMMON_REPLY_NOT_ALLOWED'],
+    [new CommonReplyCancelNotAllowedError(), 403, 'Common reply cancel not allowed', 'COMMON_REPLY_CANCEL_NOT_ALLOWED'],
+    [new CommonReplyTicketsRefusedError('NOT_IN_GROUP'), 409, 'Common reply tickets refused', 'COMMON_REPLY_TICKETS_REFUSED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
     expect(problem).toMatchObject({ status, title, code });
+  });
+
+  // ADR-0076 §3: refused tickets of a common reply name the field and the reason, never a ticket.
+  it.each(['EMPTY', 'TOO_MANY', 'DUPLICATE', 'NOT_IN_GROUP', 'PENDING_TRIAGE', 'DISCARDED', 'CLOSED'] as const)('names the field and the reason %s of refused common reply tickets', (reason) => {
+    const { problem } = buildProblem({ kind: 'domain', error: new CommonReplyTicketsRefusedError(reason) }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ code: 'COMMON_REPLY_TICKETS_REFUSED', field: 'ticketIds', reason });
   });
 
   // ADR-0076 §1: a refused relation names the field and the reason, never a value.

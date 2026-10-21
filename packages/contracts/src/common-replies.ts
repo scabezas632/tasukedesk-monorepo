@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { deliveryStatusSchema } from './tickets.js';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+
+/** ADR-0076 §3: a common reply goes to at most this many tickets, the one it is sent from included. */
+export const MAX_COMMON_REPLY_TICKETS = 200;
+
+/** The same limit as the body of any message. */
+const MAX_BODY = 20_000;
+
+/**
+ * ADR-0076 §3: the tickets a common reply is for: a ticket and the tickets related with it DIRECTLY, or the tickets linked to an escalation. The files are
+ * uploaded to the ticket of a `RELATED` group, or to the origin ticket of the escalation (`POST /v1/tickets/:id/attachments`).
+ */
+export const commonReplyGroupSchema = z
+  .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('RELATED'), ticketId: id }), z.strictObject({ kind: z.literal('ESCALATION'), escalationId: id })])
+  .meta({ id: 'CommonReplyGroup' });
+export type CommonReplyGroup = z.infer<typeof commonReplyGroupSchema>;
+
+/**
+ * `POST /v1/common-replies` (ADR-0076 §4): the group, EXACTLY the tickets that get the reply (a subset of the group, at most 200, each once), the text and the
+ * files (pending uploads of the author on the origin ticket, at most 18 MB together by default). PUBLIC only (golden rule 2). STRICT: nothing else is taken;
+ * each ticket's reply leaves to that ticket's customer alone, never in copy (golden rule 7).
+ */
+export const sendCommonReplyRequestSchema = z
+  .strictObject({
+    group: commonReplyGroupSchema,
+    ticketIds: z.array(id).min(1).max(MAX_COMMON_REPLY_TICKETS),
+    body: z.string().max(MAX_BODY),
+    attachmentIds: z.array(id).max(100).optional(),
+  })
+  .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'], error: 'validation.required' })
+  .meta({ id: 'SendCommonReplyRequest' });
+export type SendCommonReplyRequest = z.infer<typeof sendCommonReplyRequestSchema>;
+
+/** What `POST /v1/common-replies` answers: the record, to follow with `GET /v1/common-replies/:id`. */
+export const commonReplySentSchema = z.object({ id }).meta({ id: 'CommonReplySent' });
+export type CommonReplySent = z.infer<typeof commonReplySentSchema>;
+
+/**
+ * - `PREPARING`: the replies are being written, and wait; none leaves before every one is ready (decision of 2026-10-21).
+ * - `RELEASED`: they all leave at `sendAt`, the end of the one undo window.
+ * - `CANCELLED`: the author undid it.
+ */
+export const commonReplyStatusSchema = z.enum(['PREPARING', 'RELEASED', 'CANCELLED']).meta({ id: 'CommonReplyStatus' });
+
+/**
+ * What became of one ticket: `PENDING` (not processed yet), `PREPARED` (its reply was written; see `deliveryStatus`), `SKIPPED` (left out: `code` is the error
+ * code that refused it, such as `REPLY_NOT_ALLOWED`), `CANCELLED` (by the undo, with or without a reply) or `SENT` (the undo came after it left).
+ * `deliveryStatus` is the live state of the ticket's reply, when one was written.
+ */
+export const commonReplyTicketSchema = z
+  .object({
+    ticketId: id,
+    status: z.enum(['PENDING', 'PREPARED', 'SKIPPED', 'CANCELLED', 'SENT']),
+    messageId: id.nullable(),
+    code: z.string().regex(/^[A-Z][A-Z0-9_]*$/).max(100).nullable(),
+    deliveryStatus: deliveryStatusSchema.nullable(),
+  })
+  .meta({ id: 'CommonReplyTicket' });
+export type CommonReplyTicket = z.infer<typeof commonReplyTicketSchema>;
+
+/**
+ * `GET /v1/common-replies/:id` and what the undo answers: the progress and the result per ticket, and when every reply leaves (`sendAt`, once released). For the
+ * help desk that sent it; the text is the author's own words, for the undo to give back.
+ */
+export const commonReplySchema = z
+  .object({
+    id,
+    status: commonReplyStatusSchema,
+    group: commonReplyGroupSchema,
+    authorId: id,
+    body: z.string(),
+    attachmentIds: z.array(id),
+    requestedAt: instant,
+    sendAt: instant.nullable(),
+    tickets: z.array(commonReplyTicketSchema),
+  })
+  .meta({ id: 'CommonReply' });
+export type CommonReply = z.infer<typeof commonReplySchema>;

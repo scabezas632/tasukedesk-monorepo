@@ -153,4 +153,9 @@ export const ticketingEventSchemas = {
    */
   'ticketing.tickets-related': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
   'ticketing.tickets-unrelated': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
+  /**
+   * ADR-0076 §4: an agent sent a common reply; its fan-out task writes one reply per ticket, and each reply records its own events. The record and the
+   * product by id and how many tickets were chosen: never the text, a ticket or a customer (golden rule 7).
+   */
+  'ticketing.common-reply-requested': z.strictObject({ commonReplyId: id, productId: id, ticketCount: z.number().int().min(1).max(200) }),
 } as const;

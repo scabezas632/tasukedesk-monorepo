@@ -254,7 +254,7 @@ const invalid = (field: ConstructorParameters<typeof InvalidMessageDataError>[0]
 export const isAcceptableMessageBody = (body: string): boolean => body.trim() !== '' && body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
 
 /** ADR-0049 §7 (modifies ADR-0034 §4): a message that carries at least one file may have no text; the other rules of the body stay. */
-const isAcceptableBodyWithFiles = (body: string): boolean => body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
+export const isAcceptableBodyWithFiles = (body: string): boolean => body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a

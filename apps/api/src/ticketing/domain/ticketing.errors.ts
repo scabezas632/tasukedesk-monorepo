@@ -500,3 +500,49 @@ export class TicketRelationNotAllowedError extends DomainError {
     super('The actor may not relate tickets of this help desk');
   }
 }
+
+/** ADR-0076 §3: no common reply with this id in the organization, or the actor is not of the help desk it was sent from. */
+export class CommonReplyNotFoundError extends DomainError {
+  readonly code = 'COMMON_REPLY_NOT_FOUND';
+  constructor() {
+    super('Common reply not found');
+  }
+}
+
+/** ADR-0076 §3: the escalation whose tickets a common reply would go to does not exist, or the actor does not see its origin ticket. */
+export class CommonReplyGroupNotFoundError extends DomainError {
+  readonly code = 'COMMON_REPLY_GROUP_NOT_FOUND';
+  constructor() {
+    super('The group of tickets of the common reply was not found');
+  }
+}
+
+/** ADR-0076 §3 (golden rule 1): only a member of the help desk that owns the tickets of the group sends them a common reply. */
+export class CommonReplyNotAllowedError extends DomainError {
+  readonly code = 'COMMON_REPLY_NOT_ALLOWED';
+  constructor() {
+    super('The actor may not send a common reply to these tickets');
+  }
+}
+
+/** ADR-0076 §5: only the author undoes a common reply. */
+export class CommonReplyCancelNotAllowedError extends DomainError {
+  readonly code = 'COMMON_REPLY_CANCEL_NOT_ALLOWED';
+  constructor() {
+    super('Only the author may undo a common reply');
+  }
+}
+
+/**
+ * Why the tickets chosen for a common reply were refused (ADR-0076 §3): none, more than 200, the same one twice, one outside the group, or one that can never
+ * take a reply (in triage, discarded, CLOSED). A closed set.
+ */
+export type CommonReplyTicketsRefusal = 'EMPTY' | 'TOO_MANY' | 'DUPLICATE' | 'NOT_IN_GROUP' | 'PENDING_TRIAGE' | 'DISCARDED' | 'CLOSED';
+
+/** ADR-0076 §3: the tickets chosen for a common reply are refused as a whole. Names the field and the reason, never a ticket. */
+export class CommonReplyTicketsRefusedError extends DomainError {
+  readonly code = 'COMMON_REPLY_TICKETS_REFUSED';
+  constructor(readonly reason: CommonReplyTicketsRefusal) {
+    super(`The tickets of the common reply were refused: ${reason}`, { problemField: { field: 'ticketIds', reason } });
+  }
+}

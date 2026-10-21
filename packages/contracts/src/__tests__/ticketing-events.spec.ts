@@ -48,6 +48,8 @@ const valid = {
   // ADR-0076 §7: two tickets of one product were related or unrelated: the two by id and the product, never a number or a subject.
   'ticketing.tickets-related': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
   'ticketing.tickets-unrelated': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
+  // ADR-0076 §4: a common reply was sent: the record, the product and how many tickets, never its text nor the tickets.
+  'ticketing.common-reply-requested': { commonReplyId: MESSAGE, productId: PRODUCT, ticketCount: 3 },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -71,6 +73,9 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a mode outside the closed set', 'ticketing.attachments-expired', { startsFrom: 'FOREVER' }],
     ['the number of the related ticket', 'ticketing.tickets-related', { relatedTicketId: 'IBU-1042' }],
     ['no product', 'ticketing.tickets-unrelated', { productId: null }],
+    ['the text of a common reply', 'ticketing.common-reply-requested', { body: 'The outage is over' }],
+    ['the tickets of a common reply', 'ticketing.common-reply-requested', { ticketIds: [TICKET] }],
+    ['no ticket at all', 'ticketing.common-reply-requested', { ticketCount: 0 }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });
