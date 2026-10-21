@@ -1,23 +1,38 @@
 import type { TakeEscalation } from '../../../escalations/application/escalation-actions.js';
+import type { EscalationSummaryRow, GetEscalation, ListMyHelpDeskEscalations } from '../../../escalations/application/escalation-queries.js';
+import type { LinkTicketToEscalation } from '../../../escalations/application/link-ticket-to-escalation.js';
+import type { UnlinkTicketFromEscalation } from '../../../escalations/application/unlink-ticket-from-escalation.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import type { ListTeams } from '../../../products/application/list-teams.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import type { GetTicket } from '../../../ticketing/application/get-ticket.js';
+import type { TicketDigests } from '../../application/ports/slack-threads.js';
 import type { PublishSlackHome } from '../../application/publish-slack-home.js';
 import { escalationRefusalTextOf } from './escalation-refusals.js';
-import { SlackHomeAction } from './slack-actions.js';
+import { SlackHomeAction, SlackHomeModal } from './slack-actions.js';
+import { errorTextOf } from './slack-inbound-copy.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 import type { InboundEnvelope } from './slack-inbound-payloads.js';
-import type { SlackActors } from './slack-inbound-ports.js';
+import type { SlackActors, SlackResponder } from './slack-inbound-ports.js';
+import { fitsMetadata, linkTicketModal, ModalInput, unlinkTicketModal } from './slack-modals.js';
+import type { ModalOption } from './slack-modals.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
 
-/** What comes in from the Home tab: its opening, and a press of one of its buttons. */
-export type HomeInbound = Extract<InboundEnvelope, { kind: 'HOME_OPENED' | 'HOME_ACTION' }>;
+/** What comes in from the Home tab: its opening, a press of one of its buttons and the submission of one of its modals. */
+export type HomeInbound = Extract<InboundEnvelope, { kind: 'HOME_OPENED' | 'HOME_ACTION' | 'HOME_SUBMISSION' }>;
 
 /** The use cases the Home's actions reach (ADR-0074 §3): the panel's own, with the same policies. Nothing here decides who may do what. */
 export interface SlackHomeUseCases {
   readonly takeEscalation: UseCase<TakeEscalation>;
+  readonly getTicket: UseCase<GetTicket>;
+  readonly listTeams: UseCase<ListTeams>;
+  readonly myEscalations: UseCase<ListMyHelpDeskEscalations>;
+  readonly getEscalation: UseCase<GetEscalation>;
+  readonly linkTicket: UseCase<LinkTicketToEscalation>;
+  readonly unlinkTicket: UseCase<UnlinkTicketFromEscalation>;
 }
 
 export interface SlackHomeInteractionsDeps {
@@ -26,16 +41,27 @@ export interface SlackHomeInteractionsDeps {
   readonly actors: SlackActors;
   readonly publish: Pick<PublishSlackHome, 'execute'>;
   readonly useCases: SlackHomeUseCases;
+  /** Opens the Home's modals for the press that carries the trigger id. */
+  readonly responder: Pick<SlackResponder, 'openView'>;
+  /** What the internal threads say of a ticket: its working subject with the contact's exact e-mail replaced (ADR-0070 §6). */
+  readonly digests: Pick<TicketDigests, 'ticketOf'>;
   /** Today's texts of SP-19: what an agent is told of an outcome or a refusal anywhere in Slack. */
   readonly copy: SlackInboundCopy;
   readonly logger: AppLogger;
 }
 
+/** Slack's most options of a select, and the most pages of «Mis derivaciones» read to fill it (100 rows each). */
+const MAX_OPTIONS = 100;
+const MAX_PAGES = 10;
+/** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
+const OPEN_ESCALATION_STATES = new Set(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION']);
+
 /**
  * ADR-0074 §3-§5: what an agent does in their Home tab. The Home is the person's own view, not a channel, so there is no audience to check (golden rule 2 is
  * about channels): the Slack user is mapped to their agent now (golden rules 3 and 9), and a Slack user without one gets the fixed view, with nothing executed.
- * An action goes to the panel's use case with the mapped agent, which decides; there is no channel for an ephemeral answer, so the outcome (done, or today's
- * text of the refusal) is said at the top of the Home, published again right away for that agent and read as them. Nothing here reaches the customer.
+ * An action goes to the panel's use case with the mapped agent, which decides. There is no channel for an ephemeral answer, and a modal is closed by its
+ * acknowledgement before its use case runs, so the outcome (done, or today's text of the refusal) is said at the top of the Home, published again right away
+ * for that agent and read as them. Nothing here reaches the customer: the ADR-0053 notice a link may schedule is the system's, through its own port.
  */
 export class SlackHomeInteractions {
   constructor(private readonly deps: SlackHomeInteractionsDeps) {}
@@ -44,15 +70,22 @@ export class SlackHomeInteractions {
     const actor = await this.deps.actors.actorOf(inbound.userId);
     if (actor === undefined) {
       this.deps.logger.warn('slack_actor_unmapped', {});
-      // Opened or Refresh: over the view Slack had; an action's press: the fixed view, read now.
-      return this.publish(inbound.userId, undefined, inbound.kind === 'HOME_ACTION' && inbound.action !== SlackHomeAction.REFRESH ? undefined : inbound.hash);
+      // Opened or Refresh: over the view Slack had; an action: the fixed view, read now.
+      const refreshed = inbound.kind === 'HOME_OPENED' || (inbound.kind === 'HOME_ACTION' && inbound.action === SlackHomeAction.REFRESH);
+      return this.publish(inbound.userId, undefined, refreshed ? inbound.hash : undefined);
     }
     if (inbound.kind === 'HOME_OPENED') return this.publish(inbound.userId, actor, inbound.hash);
+    if (inbound.kind === 'HOME_SUBMISSION') return this.acted(inbound.userId, actor, () => this.submitted(inbound, actor));
+    const { value, triggerId } = inbound;
     switch (inbound.action) {
       case SlackHomeAction.REFRESH:
         return this.publish(inbound.userId, actor, inbound.hash);
       case SlackHomeAction.TAKE_ESCALATION:
-        return this.acted(inbound.userId, actor, () => this.take(actor, inbound.value.escalationId ?? ''));
+        return this.acted(inbound.userId, actor, () => this.take(actor, value.escalationId ?? ''));
+      case SlackHomeAction.LINK_TICKET:
+        return this.acted(inbound.userId, actor, () => this.openLink(actor, triggerId, value.ticketId ?? ''));
+      case SlackHomeAction.UNLINK_TICKET:
+        return this.acted(inbound.userId, actor, () => this.openUnlink(actor, triggerId, value.escalationId ?? ''));
     }
   }
 
@@ -64,18 +97,100 @@ export class SlackHomeInteractions {
   }
 
   /**
-   * Runs an action and publishes the agent's Home again with what to say of it, read now: no hash, so the outcome is never lost to a publication made
-   * meanwhile. A fault (not a refusal) is said there too, then let through for the sink to log its class.
+   * ADR-0074 §3, ADR-0066 §7: the modal of the open escalations the agent's help desk sees in «Mis derivaciones» («Todas»), of the ticket's product, but those
+   * linking it already, each named by facts (its first ticket's number, team, level and state), never by its texts. `undefined` once the modal opened.
    */
-  private async acted(slackUserId: string, actor: AgentActorRef, action: () => Promise<string>): Promise<void> {
-    let notice: string;
+  private async openLink(actor: AgentActorRef, triggerId: string, ticketId: string): Promise<string | undefined> {
+    const { useCases, copy } = this.deps;
+    const read = await useCases.getTicket.execute({ actor, ticketId });
+    if (read.isErr()) return this.refused(read.unwrapErr(), errorTextOf(copy, read.unwrapErr().code));
+    const ticket = read.unwrap();
+    if (ticket.viewer !== 'AGENT') return errorTextOf(copy, 'TICKET_NOT_FOUND');
+    const escalations = await this.linkableEscalations(actor, ticket.id, ticket.productId);
+    if (typeof escalations === 'string') return escalations;
+    if (escalations.length === 0) return copy.noEscalationToLink;
+    const teams = await useCases.listTeams.execute({ actor, productId: ticket.productId, limit: MAX_OPTIONS });
+    const names = new Map(teams.isOk() ? teams.unwrap().items.map((team) => [team.id, team.name]) : []);
+    const options = escalations.map(
+      (row): ModalOption => ({
+        id: row.id,
+        name: [row.tickets[0]?.number ?? '—', names.get(row.teamId) ?? copy.modal.unknownTeam, copy.modal.level(row.level), copy.escalationState[row.state] ?? row.state].join(' · '),
+      }),
+    );
+    return this.open(triggerId, linkTicketModal(copy, { home: true, ticketId: ticket.id }, options));
+  }
+
+  /** The open escalations of «Mis derivaciones» of `productId` not linking the ticket, at most one select's worth; a refusal's text when they cannot be read. */
+  private async linkableEscalations(actor: AgentActorRef, ticketId: string, productId: string): Promise<EscalationSummaryRow[] | string> {
+    const found: EscalationSummaryRow[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_PAGES && found.length < MAX_OPTIONS; page += 1) {
+      const read = await this.deps.useCases.myEscalations.execute({ actor, scope: 'all', limit: MAX_OPTIONS, ...(cursor === undefined ? {} : { cursor }) });
+      if (read.isErr()) return this.refused(read.unwrapErr(), errorTextOf(this.deps.copy, read.unwrapErr().code));
+      const { items, nextCursor } = read.unwrap();
+      found.push(...items.filter((row) => row.productId === productId && OPEN_ESCALATION_STATES.has(row.state) && !row.ticketIds.includes(ticketId)));
+      if (nextCursor === null) break;
+      cursor = nextCursor;
+    }
+    return found.slice(0, MAX_OPTIONS);
+  }
+
+  /**
+   * ADR-0074 §3, ADR-0066 §5: the modal of the escalation's linked tickets the agent reads, but the one it was opened with (never unlinked), each by its number
+   * and working subject (from the threads' digest, never a message's text). `undefined` once the modal opened.
+   */
+  private async openUnlink(actor: AgentActorRef, triggerId: string, escalationId: string): Promise<string | undefined> {
+    const { useCases, copy, digests } = this.deps;
+    const read = await useCases.getEscalation.execute({ actor, escalationId });
+    if (read.isErr()) return this.refused(read.unwrapErr(), errorTextOf(copy, read.unwrapErr().code));
+    const escalation = read.unwrap();
+    const linked = escalation.tickets.filter((ticket) => ticket.id !== escalation.originTicketId);
+    if (linked.length === 0) return copy.noTicketToUnlink;
+    const options = await Promise.all(
+      linked.map(async (ticket): Promise<ModalOption> => {
+        const digest = ticket.subject === null ? undefined : await digests.ticketOf(ticket.id);
+        const number = digest?.number ?? ticket.number;
+        return { id: ticket.id, name: digest?.subject == null ? number : `${number} · ${digest.subject}` };
+      }),
+    );
+    return this.open(triggerId, unlinkTicketModal(copy, { home: true, escalationId: escalation.id }, options));
+  }
+
+  /** A modal submitted: the link or the unlink, with the ids its metadata kept and the option chosen; the use case decides. */
+  private async submitted(inbound: Extract<HomeInbound, { kind: 'HOME_SUBMISSION' }>, actor: AgentActorRef): Promise<string> {
+    const { useCases, copy } = this.deps;
+    const { context, values } = inbound;
+    switch (inbound.view) {
+      case SlackHomeModal.LINK_TICKET: {
+        const linked = await useCases.linkTicket.execute({ actor, escalationId: values[ModalInput.ESCALATION] ?? '', ticketId: context.ticketId ?? '' });
+        return linked.isOk() ? copy.ticketLinked : this.refused(linked.unwrapErr(), escalationRefusalTextOf(copy, linked.unwrapErr(), 'OTHER'));
+      }
+      case SlackHomeModal.UNLINK_TICKET: {
+        const unlinked = await useCases.unlinkTicket.execute({ actor, escalationId: context.escalationId ?? '', ticketId: values[ModalInput.TICKET] ?? '' });
+        return unlinked.isOk() ? copy.ticketUnlinked : this.refused(unlinked.unwrapErr(), escalationRefusalTextOf(copy, unlinked.unwrapErr(), 'OTHER'));
+      }
+    }
+  }
+
+  /** Opens a modal (Slack accepts the trigger id for 3 seconds): `undefined` once it opened, else what to say (the responder logged why). */
+  private async open(triggerId: string, view: Parameters<typeof fitsMetadata>[0]): Promise<string | undefined> {
+    if (!fitsMetadata(view)) return this.deps.copy.failed;
+    return (await this.deps.responder.openView(triggerId, view)) ? undefined : this.deps.copy.failed;
+  }
+
+  /**
+   * Runs an action and, when it has something to say (not a modal that opened), publishes the agent's Home again with it, read now: no hash, so the outcome is
+   * never lost to a publication made meanwhile. A fault (not a refusal) is said there too, then let through for the sink to log its class.
+   */
+  private async acted(slackUserId: string, actor: AgentActorRef, action: () => Promise<string | undefined>): Promise<void> {
+    let notice: string | undefined;
     try {
       notice = await action();
     } catch (error) {
       await this.publish(slackUserId, actor, undefined, this.deps.copy.failed).catch(() => undefined);
       throw error;
     }
-    await this.publish(slackUserId, actor, undefined, notice);
+    if (notice !== undefined) await this.publish(slackUserId, actor, undefined, notice);
   }
 
   /** A refusal, logged with its code only (never its message), told with today's texts. */

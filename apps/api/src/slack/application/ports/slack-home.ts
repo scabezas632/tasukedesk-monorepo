@@ -58,6 +58,11 @@ export interface HomeTicketFacts {
 export interface HomeTicketRow {
   readonly ticket: HomeTicketFacts;
   readonly sla: HomeSlaBadge | null;
+  /**
+   * ADR-0074 §3, ADR-0066 §1: owned by a help desk team the agent is a member of now, so «Link to an escalation» is offered (section 2). A hint, like the
+   * panel's: `LinkTicketToEscalation` decides when the modal is submitted.
+   */
+  readonly linkable: boolean;
 }
 
 /** A row of an escalation: facts only (ADR-0074 §6), never its reason, summary, questions, answers or notes. */

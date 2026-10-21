@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SlackEnvelope } from '../../../application/ports/slack-envelope.js';
-import { SlackAction, SlackHomeAction, SlackView } from '../slack-actions.js';
+import { SlackAction, SlackHomeAction, SlackHomeModal, SlackView } from '../slack-actions.js';
 import { inboundOf, inboxKeyOf } from '../slack-inbound-payloads.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
@@ -124,6 +124,37 @@ describe('the envelopes SP-19 acts on', () => {
     expect(inboundOf(take(undefined))).toBeUndefined();
     expect(inboundOf(take('{}'))).toBeUndefined();
     expect(inboundOf(take(JSON.stringify({ escalationId: '' })))).toBeUndefined();
+  });
+
+  it('reads «Link to an escalation» and «Unlink» in the Home tab, each with the one id it needs', () => {
+    const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+    const press = (action: string, value: Record<string, unknown>): SlackEnvelope =>
+      interactive({ type: 'block_actions', user: { id: 'U0ADA' }, trigger_id: 't4', container: { type: 'view', view_id: 'V1' }, view: { id: 'V1', type: 'home' }, actions: [{ action_id: action, value: JSON.stringify(value) }] });
+
+    expect(inboundOf(press(SlackHomeAction.LINK_TICKET, { ticketId: TICKET }))).toMatchObject({ kind: 'HOME_ACTION', action: SlackHomeAction.LINK_TICKET, value: { ticketId: TICKET } });
+    expect(inboundOf(press(SlackHomeAction.UNLINK_TICKET, { escalationId: ESCALATION }))).toMatchObject({ kind: 'HOME_ACTION', action: SlackHomeAction.UNLINK_TICKET, value: { escalationId: ESCALATION } });
+    expect(inboundOf(press(SlackHomeAction.LINK_TICKET, { escalationId: ESCALATION }))).toBeUndefined();
+    expect(inboundOf(press(SlackHomeAction.UNLINK_TICKET, { ticketId: TICKET }))).toBeUndefined();
+  });
+
+  it('reads the submission of a Home modal with the ids it keeps and the option chosen, and nothing of another shape', () => {
+    const view = (callbackId: string, metadata: unknown) => ({
+      callback_id: callbackId,
+      private_metadata: JSON.stringify(metadata),
+      state: { values: { escalation: { escalation: { type: 'static_select', selected_option: { value: 'e1', text: { type: 'plain_text', text: 'IBU-1 · Tecnología' } } } } } },
+    });
+    const submitted = (callbackId: string, metadata: unknown): SlackEnvelope => interactive({ type: 'view_submission', user: { id: 'U0ADA' }, trigger_id: 't5', view: view(callbackId, metadata) });
+
+    expect(inboundOf(submitted(SlackHomeModal.LINK_TICKET, { home: true, ticketId: TICKET }))).toEqual({
+      kind: 'HOME_SUBMISSION',
+      userId: 'U0ADA',
+      view: SlackHomeModal.LINK_TICKET,
+      context: { home: true, ticketId: TICKET },
+      values: { escalation: 'e1' },
+    });
+    // A Home modal never carries a channel's context, and a thread's modal never a Home's.
+    expect(inboundOf(submitted(SlackHomeModal.LINK_TICKET, { ticketId: TICKET, channelId: 'C0SUPPORT' }))).toBeUndefined();
+    expect(inboundOf(submitted(SlackView.ESCALATE, { home: true, ticketId: TICKET }))).toBeUndefined();
   });
 
   it('keys an event by its event id and an interaction by its envelope id (ADR-0054 §1)', () => {

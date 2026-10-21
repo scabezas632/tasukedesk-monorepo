@@ -7,9 +7,10 @@ import { DomainError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { PublishSlackHomeCommand } from '../../../application/publish-slack-home.js';
-import { SlackHomeAction } from '../slack-actions.js';
+import type { SlackBlock, TicketDigest } from '../../../application/ports/slack-threads.js';
+import { SlackHomeAction, SlackHomeModal } from '../slack-actions.js';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
-import type { SlackActors } from '../slack-inbound-ports.js';
+import type { SlackActors, SlackResponder } from '../slack-inbound-ports.js';
 import { SlackHomeInteractions } from '../slack-home-interactions.js';
 import type { HomeInbound } from '../slack-home-interactions.js';
 
@@ -17,6 +18,11 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
 const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
+const OTHER_ESCALATION = '00000000-0000-7000-8000-0000000000e2';
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const SECOND = '00000000-0000-7000-8000-0000000000c2';
+const THIRD = '00000000-0000-7000-8000-0000000000c3';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000a2';
 const copy = slackInboundCopyOf('es');
 
 const agent = (agentId: string, teamIds: readonly string[]): AgentActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds });
@@ -55,8 +61,64 @@ class FakeActors implements SlackActors {
   }
 }
 
+class FakeResponder implements Pick<SlackResponder, 'openView'> {
+  readonly views: Array<{ readonly triggerId: string; readonly view: SlackBlock }> = [];
+  fails = false;
+  openView(triggerId: string, view: SlackBlock): Promise<boolean> {
+    if (this.fails) return Promise.resolve(false);
+    this.views.push({ triggerId, view });
+    return Promise.resolve(true);
+  }
+}
+
+/** A row of «Mis derivaciones», as ListMyHelpDeskEscalations reads it: with its texts nowhere, as a list never carries them. */
+const summary = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  productId: PRODUCT,
+  ownerTeamId: HELP_DESK,
+  ticketIds: [THIRD],
+  state: 'PENDING',
+  teamId: SPECIALISTS,
+  level: 2,
+  takerId: null,
+  tickets: [{ id: THIRD, number: 'IBU-1003', subject: 'Raw subject', excerpt: 'Raw excerpt', priority: 'NORMAL' }],
+  sla: null,
+  ...overrides,
+});
+
+const digest = (id: string, number: string): TicketDigest => ({
+  id,
+  number,
+  productId: PRODUCT,
+  productName: 'iBuilder',
+  subject: 'Working subject [correo del cliente]',
+  contactName: 'Ana Pérez',
+  companyName: 'Acme',
+  assigneeName: 'Ada',
+  statusCategory: 'OPEN',
+});
+
 const useCasesOf = () => ({
   takeEscalation: new Recorded({ escalationId: ESCALATION, state: 'IN_PROGRESS' }),
+  getTicket: new Recorded<unknown, unknown>({ viewer: 'AGENT', id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK }),
+  listTeams: new Recorded<unknown, unknown>({ items: [{ id: HELP_DESK, name: 'Mesa de ayuda', level: 1 }, { id: SPECIALISTS, name: 'Facturación', level: 2 }], nextCursor: null }),
+  myEscalations: new Recorded<unknown, unknown>({ items: [summary(ESCALATION)], nextCursor: null }),
+  getEscalation: new Recorded<unknown, unknown>({
+    id: ESCALATION,
+    productId: PRODUCT,
+    originTicketId: TICKET,
+    ticketIds: [TICKET, SECOND, THIRD],
+    state: 'IN_PROGRESS',
+    reason: 'Secret reason',
+    summary: 'Secret summary',
+    tickets: [
+      { id: TICKET, number: 'IBU-1001', subject: 'Origin raw', excerpt: 'Origin excerpt', priority: 'NORMAL' },
+      { id: SECOND, number: 'IBU-1002', subject: 'Raw subject', excerpt: 'Raw excerpt', priority: 'NORMAL' },
+      { id: THIRD, number: 'IBU-1003', subject: null, excerpt: 'Hola, mi correo es secreto', priority: 'NORMAL' },
+    ],
+  }),
+  linkTicket: new Recorded({ escalationId: ESCALATION, ticketId: TICKET, linked: true }),
+  unlinkTicket: new Recorded({ escalationId: ESCALATION, ticketId: SECOND, unlinked: true }),
 });
 
 const opened = (userId: string, hash?: string): HomeInbound => ({ kind: 'HOME_OPENED', userId, teamId: 'T0ACME', hash });
@@ -70,6 +132,7 @@ describe('SlackHomeInteractions', () => {
   let logger: FakeAppLogger;
   let homes: PublishSlackHomeCommand[];
   let interactions: SlackHomeInteractions;
+  let responder: FakeResponder;
 
   beforeEach(() => {
     homes = [];
@@ -77,7 +140,9 @@ describe('SlackHomeInteractions', () => {
     actors = new FakeActors();
     logger = new FakeAppLogger();
     const publish = { execute: (command: PublishSlackHomeCommand) => (homes.push(command), Promise.resolve({ kind: 'PUBLISHED' as const })) };
-    interactions = new SlackHomeInteractions({ tenantId: TEST_TENANT_ID, actors, publish, useCases, copy, logger });
+    responder = new FakeResponder();
+    const digests = { ticketOf: (id: string) => Promise.resolve(id === SECOND ? digest(SECOND, 'IBU-1002') : id === THIRD ? digest(THIRD, 'IBU-1003') : undefined) };
+    interactions = new SlackHomeInteractions({ tenantId: TEST_TENANT_ID, actors, publish, useCases, responder, digests, copy, logger });
   });
 
   const nothingExecuted = (): boolean => Object.values(useCases).every((useCase) => useCase.calls.length === 0);
@@ -154,6 +219,175 @@ describe('SlackHomeInteractions', () => {
       await expect(interactions.handle(take('U0GRACE'))).rejects.toThrow(TypeError);
 
       expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0GRACE', actor: GRACE, hash: undefined, notice: copy.failed }]);
+    });
+  });
+
+  // ADR-0074 §3, ADR-0066 §1, §7, ADR-0053: «Link to an escalation» from a row of «My tickets».
+  describe('«Link to an escalation»', () => {
+    const link = (userId: string): HomeInbound => ({ kind: 'HOME_ACTION', userId, triggerId: 'trigger-link', viewId: 'V1', hash: 'h1', action: SlackHomeAction.LINK_TICKET, value: { ticketId: TICKET } });
+    const submitted = (userId: string, escalationId: string): HomeInbound => ({ kind: 'HOME_SUBMISSION', userId, view: SlackHomeModal.LINK_TICKET, context: { home: true, ticketId: TICKET }, values: { escalation: escalationId } });
+    const modal = () => responder.views[0]?.view as { callback_id: string; private_metadata: string; blocks: Array<{ block_id?: string; element?: { options?: Array<{ value: string; text: { text: string } }> } }> };
+    const options = () => (modal().blocks.find((block) => block.block_id === 'escalation')?.element?.options ?? []).map((option) => [option.value, option.text.text]);
+
+    it('offers the open escalations my help desk sees in the ticket\'s product, not those linking it already, by facts alone', async () => {
+      useCases.myEscalations.next = Ok({
+        items: [
+          summary(ESCALATION, { reason: 'Secret reason', summary: 'Secret summary' }),
+          summary('00000000-0000-7000-8000-0000000000e3', { productId: OTHER_PRODUCT }),
+          summary('00000000-0000-7000-8000-0000000000e4', { ticketIds: [TICKET, THIRD] }),
+          summary('00000000-0000-7000-8000-0000000000e5', { state: 'RESOLVED' }),
+        ],
+        nextCursor: null,
+      });
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(useCases.getTicket.calls).toEqual([{ actor: ADA, ticketId: TICKET }]);
+      expect(useCases.myEscalations.calls).toEqual([{ actor: ADA, scope: 'all', limit: 100 }]);
+      expect(responder.views[0]?.triggerId).toBe('trigger-link');
+      expect(modal().callback_id).toBe(SlackHomeModal.LINK_TICKET);
+      expect(JSON.parse(modal().private_metadata)).toEqual({ home: true, ticketId: TICKET });
+      expect(options()).toEqual([[ESCALATION, 'IBU-1003 · Facturación · nivel 2 · pendiente']]);
+      expect(JSON.stringify(modal())).toContain(copy.modal.linkWarning);
+      expect(JSON.stringify(modal())).not.toContain('Secret');
+      expect(JSON.stringify(modal())).not.toContain('Raw');
+      expect(homes).toEqual([]);
+      expect(useCases.linkTicket.calls).toEqual([]);
+    });
+
+    it('reads the next pages of «My escalations» while there are more and room for options', async () => {
+      useCases.myEscalations.execute = (query: unknown): Promise<never> => {
+        useCases.myEscalations.calls.push(query);
+        const second = (query as { cursor?: string }).cursor === 'next';
+        return Promise.resolve(Ok({ items: [summary(second ? OTHER_ESCALATION : ESCALATION)], nextCursor: second ? null : 'next' }) as never);
+      };
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(useCases.myEscalations.calls).toEqual([
+        { actor: ADA, scope: 'all', limit: 100 },
+        { actor: ADA, scope: 'all', limit: 100, cursor: 'next' },
+      ]);
+      expect(options().map(([id]) => id)).toEqual([ESCALATION, OTHER_ESCALATION]);
+    });
+
+    it('says at the top of the Home when there is no open escalation to link the ticket to, and opens nothing', async () => {
+      useCases.myEscalations.next = Ok({ items: [summary(ESCALATION, { productId: OTHER_PRODUCT })], nextCursor: null });
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(responder.views).toEqual([]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.noEscalationToLink }]);
+    });
+
+    it('tells a ticket the agent cannot read with today\'s text, and opens nothing', async () => {
+      useCases.getTicket.refuse('TICKET_NOT_FOUND');
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(responder.views).toEqual([]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.errors['TICKET_NOT_FOUND'] }]);
+    });
+
+    it('says the action failed when Slack does not open the modal', async () => {
+      responder.fails = true;
+
+      await interactions.handle(link('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
+    });
+
+    it('links the ticket as the mapped agent when the modal is submitted, and publishes the Home again with the outcome', async () => {
+      await interactions.handle(submitted('U0ADA', ESCALATION));
+
+      expect(useCases.linkTicket.calls).toEqual([{ actor: ADA, escalationId: ESCALATION, ticketId: TICKET }]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.ticketLinked }]);
+    });
+
+    it.each([
+      ['a ticket that cannot be linked', 'TICKET_NOT_LINKABLE', copy.errors['TICKET_NOT_LINKABLE']],
+      ['an agent outside the help desk', 'ESCALATION_ACTION_NOT_ALLOWED', copy.errors['ESCALATION_ACTION_NOT_ALLOWED']],
+      ['a closed escalation', new EscalationTransitionNotAllowedError('RETURNED'), copy.escalationClosed],
+    ])('tells %s at the top of the Home with today\'s texts, logged with its code only', async (_, error, said) => {
+      useCases.linkTicket.refuse(error);
+
+      await interactions.handle(submitted('U0ADA', ESCALATION));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: said }]);
+      expect(logger.warnings.map((warning) => warning.event)).toEqual(['slack_action_refused']);
+    });
+
+    it.each([
+      ['press', link('U0NOBODY')],
+      ['submission', submitted('U0NOBODY', ESCALATION)],
+    ])('executes nothing for a Slack user who maps to no agent on a %s, and publishes the fixed view', async (_, inbound) => {
+      await interactions.handle(inbound);
+
+      expect(nothingExecuted()).toBe(true);
+      expect(responder.views).toEqual([]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0NOBODY', actor: undefined, hash: undefined }]);
+    });
+  });
+
+  // ADR-0074 §3, ADR-0066 §5: «Unlink» from a row of «My escalations» with other linked tickets.
+  describe('«Unlink»', () => {
+    const unlink = (userId: string): HomeInbound => ({ kind: 'HOME_ACTION', userId, triggerId: 'trigger-unlink', viewId: 'V1', hash: 'h1', action: SlackHomeAction.UNLINK_TICKET, value: { escalationId: ESCALATION } });
+    const submitted = (userId: string, ticketId: string): HomeInbound => ({ kind: 'HOME_SUBMISSION', userId, view: SlackHomeModal.UNLINK_TICKET, context: { home: true, escalationId: ESCALATION }, values: { ticket: ticketId } });
+    const modal = () => responder.views[0]?.view as { callback_id: string; private_metadata: string; blocks: Array<{ block_id?: string; element?: { options?: Array<{ value: string; text: { text: string } }> } }> };
+
+    it('asks which linked ticket to unlink, the origin left out, by number and working subject only', async () => {
+      await interactions.handle(unlink('U0ADA'));
+
+      expect(useCases.getEscalation.calls).toEqual([{ actor: ADA, escalationId: ESCALATION }]);
+      expect(modal().callback_id).toBe(SlackHomeModal.UNLINK_TICKET);
+      expect(JSON.parse(modal().private_metadata)).toEqual({ home: true, escalationId: ESCALATION });
+      const options = (modal().blocks.find((block) => block.block_id === 'ticket')?.element?.options ?? []).map((option) => [option.value, option.text.text]);
+      expect(options).toEqual([
+        [SECOND, 'IBU-1002 · Working subject [correo del cliente]'],
+        [THIRD, 'IBU-1003'], // no working subject: never the excerpt of a message
+      ]);
+      const text = JSON.stringify(modal());
+      for (const hidden of ['Secret', 'Raw', 'secreto', 'Origin']) expect(text).not.toContain(hidden);
+      expect(homes).toEqual([]);
+    });
+
+    it('says at the top of the Home when only the origin ticket is left, and opens nothing', async () => {
+      useCases.getEscalation.next = Ok({ id: ESCALATION, originTicketId: TICKET, ticketIds: [TICKET], tickets: [{ id: TICKET, number: 'IBU-1001', subject: null, excerpt: '', priority: 'NORMAL' }] });
+
+      await interactions.handle(unlink('U0ADA'));
+
+      expect(responder.views).toEqual([]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.noTicketToUnlink }]);
+    });
+
+    it('tells an escalation the agent cannot read with today\'s text', async () => {
+      useCases.getEscalation.refuse('ESCALATION_NOT_FOUND');
+
+      await interactions.handle(unlink('U0ADA'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.errors['ESCALATION_NOT_FOUND'] }]);
+    });
+
+    it('unlinks the chosen ticket as the mapped agent when the modal is submitted, and publishes the Home again with the outcome', async () => {
+      await interactions.handle(submitted('U0ADA', SECOND));
+
+      expect(useCases.unlinkTicket.calls).toEqual([{ actor: ADA, escalationId: ESCALATION, ticketId: SECOND }]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.ticketUnlinked }]);
+    });
+
+    it('tells a refusal at the top of the Home with today\'s text', async () => {
+      useCases.unlinkTicket.refuse('TICKET_NOT_UNLINKABLE');
+
+      await interactions.handle(submitted('U0ADA', TICKET));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.errors['TICKET_NOT_UNLINKABLE'] }]);
+    });
+
+    it('executes nothing for a Slack user who maps to no agent', async () => {
+      await interactions.handle(submitted('U0NOBODY', SECOND));
+
+      expect(nothingExecuted()).toBe(true);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0NOBODY', actor: undefined, hash: undefined }]);
     });
   });
 });

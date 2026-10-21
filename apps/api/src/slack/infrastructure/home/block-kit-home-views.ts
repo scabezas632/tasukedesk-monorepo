@@ -53,9 +53,20 @@ export class BlockKitHomeViews implements SlackHomeViews {
     const unassigned = this.pendingUnassignedLine(content.pendingUnassigned);
     const sections = [
       this.section('slaAtRisk', content.slaAtRisk, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
-      this.section('myTickets', content.myTickets, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
+      this.section(
+        'myTickets',
+        content.myTickets,
+        (row) => rowBlock(this.ticketRow(row), row.linkable ? this.button(SlackHomeAction.LINK_TICKET, this.copy.link, { ticketId: row.ticket.ticketId }) : undefined),
+        myOpenTickets,
+      ),
       this.section('pendingCommunication', content.pendingCommunication, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets, unassigned),
-      this.section('myEscalations', content.myEscalations, (row) => rowBlock(this.escalationRow(row, 'HELP_DESK'), undefined), this.url('/my-escalations?scope=assigned')),
+      this.section(
+        'myEscalations',
+        content.myEscalations,
+        // «+N tickets»: there is a ticket besides the one it was opened with, which is never unlinked (ADR-0066 §5).
+        (row) => rowBlock(this.escalationRow(row, 'HELP_DESK'), row.linkedTickets > 1 ? this.button(SlackHomeAction.UNLINK_TICKET, this.copy.unlink, { escalationId: row.escalationId }) : undefined),
+        this.url('/my-escalations?scope=assigned'),
+      ),
       this.section(
         'teamEscalations',
         content.teamEscalations,

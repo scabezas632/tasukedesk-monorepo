@@ -1,7 +1,7 @@
 import type { SlackBlock } from '../../application/ports/slack-threads.js';
 import { escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
-import { actionValueOf, SlackAction, SlackView } from './slack-actions.js';
-import type { ViewContext } from './slack-actions.js';
+import { actionValueOf, SlackAction, SlackHomeModal, SlackView } from './slack-actions.js';
+import type { HomeViewContext, ViewContext } from './slack-actions.js';
 import type { SlackInboundCopy } from './slack-inbound-copy.js';
 
 /** An option of a select: an id and the name people read (a team, a status). */
@@ -11,7 +11,7 @@ export interface ModalOption {
 }
 
 /** The inputs of the modals (`block_id`), read back from a submission. */
-export const ModalInput = { TEAM: 'team', REASON: 'reason', SUMMARY: 'summary', STATUS: 'status', REPLY_TEXT: 'reply_text', QUESTION: 'question', ESCALATION: 'escalation', NOTE: 'note', ANSWER: 'answer' } as const;
+export const ModalInput = { TEAM: 'team', REASON: 'reason', SUMMARY: 'summary', STATUS: 'status', REPLY_TEXT: 'reply_text', QUESTION: 'question', ESCALATION: 'escalation', NOTE: 'note', ANSWER: 'answer', TICKET: 'ticket' } as const;
 
 /** The limits of the use cases (ADR-0055 §3, docs/04), told to Slack so it refuses longer text before submitting. */
 const REASON_MAX = 1000;
@@ -28,6 +28,8 @@ const CONTACT_NAME_MAX = 100;
 /** Slack's limits: 75 characters of a select's option, 100 options. */
 const OPTION_TEXT_MAX = 75;
 const OPTIONS_MAX = 100;
+/** Slack's limit of radio buttons: past it, a select. */
+const RADIOS_MAX = 10;
 
 const plain = (text: string) => ({ type: 'plain_text', text });
 const cut = (text: string, max: number): string => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text);
@@ -50,7 +52,15 @@ const text = (label: string, blockId: string, maxLength: number, multiline: bool
   element: { type: 'plain_text_input', action_id: blockId, multiline, min_length: 1, max_length: maxLength, ...(initial === undefined ? {} : { initial_value: cut(initial, maxLength) }) },
 });
 
-const modal = (callbackId: string, title: string, copy: SlackInboundCopy, context: ViewContext & Readonly<Record<string, unknown>>, blocks: readonly SlackBlock[]): SlackBlock => ({
+/** One of a few choices, all in sight (radio buttons, at most ten), required. */
+const radios = (label: string, blockId: string, options: readonly ModalOption[]): SlackBlock => ({
+  type: 'input',
+  block_id: blockId,
+  label: plain(label),
+  element: { type: 'radio_buttons', action_id: blockId, options: options.map((option) => ({ text: plain(cut(option.name, OPTION_TEXT_MAX)), value: option.id })) },
+});
+
+const modal = (callbackId: string, title: string, copy: SlackInboundCopy, context: Readonly<Record<string, unknown>>, blocks: readonly SlackBlock[]): SlackBlock => ({
   type: 'modal',
   callback_id: callbackId,
   title: plain(title),
@@ -119,6 +129,22 @@ export const provideInformationModal = (copy: SlackInboundCopy, context: ViewCon
   modal(SlackView.PROVIDE_ESCALATION_INFORMATION, copy.modal.provideInformation, copy, context, [
     select(copy.modal.escalation, ModalInput.ESCALATION, escalations, false, initial),
     text(copy.modal.answer, ModalInput.ANSWER, SUMMARY_MAX, true),
+  ]);
+
+/**
+ * ADR-0074 §3, ADR-0066 §7: «Vincular a una derivación» from the Home: one of the open escalations the help desk sees in «Mis derivaciones», named by facts
+ * only. ADR-0053: it says first that linking may move the ticket and send the customer the configured notice, which the system sends by its own port.
+ */
+export const linkTicketModal = (copy: SlackInboundCopy, context: HomeViewContext, escalations: readonly ModalOption[]): SlackBlock =>
+  modal(SlackHomeModal.LINK_TICKET, copy.modal.linkTicket, copy, context, [
+    { type: 'context', elements: [{ type: 'mrkdwn', text: copy.modal.linkWarning }] },
+    select(copy.modal.escalation, ModalInput.ESCALATION, escalations),
+  ]);
+
+/** ADR-0074 §3, ADR-0066 §5: «Desvincular» from the Home: which of the escalation's linked tickets, by number and working subject only. */
+export const unlinkTicketModal = (copy: SlackInboundCopy, context: HomeViewContext, tickets: readonly ModalOption[]): SlackBlock =>
+  modal(SlackHomeModal.UNLINK_TICKET, copy.modal.unlinkTicket, copy, context, [
+    tickets.length <= RADIOS_MAX ? radios(copy.modal.ticket, ModalInput.TICKET, tickets) : select(copy.modal.ticket, ModalInput.TICKET, tickets),
   ]);
 
 /** The ephemeral message of a scheduled reply (ADR-0008, docs/05): when it leaves, with "Deshacer" and "Enviar ahora" bound to that reply. */

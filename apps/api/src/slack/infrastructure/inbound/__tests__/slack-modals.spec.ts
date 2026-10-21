@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
-import { changeStatusModal, MAX_PRIVATE_METADATA, replyComposeModal, replyConfirmModal, REPLY_MAX } from '../slack-modals.js';
+import { SlackHomeModal } from '../slack-actions.js';
+import { changeStatusModal, linkTicketModal, MAX_PRIVATE_METADATA, replyComposeModal, replyConfirmModal, REPLY_MAX, unlinkTicketModal } from '../slack-modals.js';
 
 const copy = slackInboundCopyOf('es');
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const context = { ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: '1760000000.000001' };
 
-type Modal = { private_metadata: string; blocks: Array<{ block_id?: string; element?: { initial_value?: string; options?: Array<{ text: { text: string }; value: string }> } }> };
+type Modal = { private_metadata: string; blocks: Array<{ block_id?: string; element?: { type?: string; initial_value?: string; options?: Array<{ text: { text: string }; value: string }> } }> };
 
 /** SP-19: the modals Slack opens. Slack refuses metadata past 3000 characters, more than 100 options and option texts past 75. */
 describe('the Slack modals', () => {
@@ -38,5 +39,26 @@ describe('the Slack modals', () => {
     const modal = replyComposeModal(copy, context, []) as Modal;
 
     expect(modal.blocks.some((block) => block.block_id === 'status')).toBe(false);
+  });
+
+  // ADR-0074 §3, ADR-0053: the Home's modals keep ids only, and «Link» says what linking may do before it is submitted.
+  it('asks which open escalation to link the ticket to, saying it may move the ticket and send the configured notice', () => {
+    const modal = linkTicketModal(copy, { home: true, ticketId: TICKET }, [{ id: 'e1', name: 'IBU-1 · Tecnología · nivel 2 · pendiente' }]) as Modal & { callback_id: string };
+
+    expect(modal.callback_id).toBe(SlackHomeModal.LINK_TICKET);
+    expect(JSON.parse(modal.private_metadata)).toEqual({ home: true, ticketId: TICKET });
+    expect(JSON.stringify(modal.blocks)).toContain(copy.modal.linkWarning);
+    expect(modal.blocks.find((block) => block.block_id === 'escalation')?.element?.options).toEqual([{ text: { type: 'plain_text', text: 'IBU-1 · Tecnología · nivel 2 · pendiente' }, value: 'e1' }]);
+  });
+
+  it('asks which linked ticket to unlink with radio buttons, or a select past the ten Slack allows', () => {
+    const tickets = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, name: `IBU-${i}` }));
+    const radios = unlinkTicketModal(copy, { home: true, escalationId: 'e1' }, tickets(10)) as Modal & { callback_id: string };
+    const select = unlinkTicketModal(copy, { home: true, escalationId: 'e1' }, tickets(11)) as Modal;
+
+    expect(radios.callback_id).toBe(SlackHomeModal.UNLINK_TICKET);
+    expect(JSON.parse(radios.private_metadata)).toEqual({ home: true, escalationId: 'e1' });
+    expect(radios.blocks.find((block) => block.block_id === 'ticket')?.element?.type).toBe('radio_buttons');
+    expect(select.blocks.find((block) => block.block_id === 'ticket')?.element?.type).toBe('static_select');
   });
 });

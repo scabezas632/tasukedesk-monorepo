@@ -16,7 +16,7 @@ const ticket = (n: number, overrides: Partial<HomeTicketRow['ticket']> = {}): Ho
   companyName: 'Acme',
   ...overrides,
 });
-const ticketRow = (n: number, overrides: Partial<HomeTicketRow> = {}): HomeTicketRow => ({ ticket: ticket(n), sla: null, ...overrides });
+const ticketRow = (n: number, overrides: Partial<HomeTicketRow> = {}): HomeTicketRow => ({ ticket: ticket(n), sla: null, linkable: false, ...overrides });
 const escalationRow = (n: number, overrides: Partial<HomeEscalationRow> = {}): HomeEscalationRow => ({
   escalationId: `00000000-0000-7000-8000-e${String(n).padStart(11, '0')}`,
   ticket: ticket(n),
@@ -204,6 +204,25 @@ describe('BlockKitHomeViews', () => {
     expect(String((row?.['text'] as { text: string }).text)).toContain(takeable.ticket?.number ?? '');
   });
 
+  // ADR-0074 §3: «Link to an escalation» on «My tickets» rows of the help desk that owns them; «Unlink» on «My escalations» rows with other linked tickets.
+  it('offers «Link to an escalation» on my linkable tickets and «Unlink» on my escalations with other tickets, naming ids only', () => {
+    const linkable = ticketRow(1, { linkable: true });
+    const several = escalationRow(4, { linkedTickets: 3 });
+    const view = views.home(
+      content({
+        slaAtRisk: rows([ticketRow(7, { linkable: true })]),
+        myTickets: rows([linkable, ticketRow(2)]),
+        pendingCommunication: rows([ticketRow(8, { linkable: true })]),
+        myEscalations: rows([several, escalationRow(5)]),
+        teamEscalations: rows([escalationRow(6, { linkedTickets: 2 })]),
+      }),
+    );
+    const of = (action: string) => buttonsOf(view).filter((button) => (button as { action_id: string }).action_id === action);
+
+    expect(of(SlackHomeAction.LINK_TICKET)).toEqual([{ type: 'button', action_id: SlackHomeAction.LINK_TICKET, text: { type: 'plain_text', text: 'Vincular a derivación' }, value: JSON.stringify({ ticketId: linkable.ticket.ticketId }) }]);
+    expect(of(SlackHomeAction.UNLINK_TICKET)).toEqual([{ type: 'button', action_id: SlackHomeAction.UNLINK_TICKET, text: { type: 'plain_text', text: 'Desvincular' }, value: JSON.stringify({ escalationId: several.escalationId }) }]);
+  });
+
   it('says first what came of the agent\'s last action, when there is a notice', () => {
     const view = views.home(content({ myTickets: rows([ticketRow(1)]) }), 'Tomaste la derivación.');
 
@@ -217,10 +236,10 @@ describe('BlockKitHomeViews', () => {
     const view = views.home(
       content({
         slaAtRisk: rows(five.map((n) => ticketRow(n + 20)), true),
-        myTickets: rows(five.map((n) => ticketRow(n)), true),
+        myTickets: rows(five.map((n) => ticketRow(n, { linkable: true })), true),
         pendingCommunication: rows(five.map((n) => ticketRow(n + 30)), true),
         pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'] },
-        myEscalations: rows(five.map((n) => escalationRow(n)), true),
+        myEscalations: rows(five.map((n) => escalationRow(n, { linkedTickets: 4 })), true),
         teamEscalations: rows(five.map((n) => escalationRow(n + 10, { takeable: true })), true),
         teamIds: ['t1'],
       }),

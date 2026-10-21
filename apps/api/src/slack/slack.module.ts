@@ -98,7 +98,9 @@ import { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, Re
 import type { EscalationRepository } from '../escalations/domain/escalation.repository.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
-import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { LinkTicketToEscalation } from '../escalations/application/link-ticket-to-escalation.js';
+import { UnlinkTicketFromEscalation } from '../escalations/application/unlink-ticket-from-escalation.js';
 import { CountTicketsByStatus } from '../ticketing/application/count-tickets-by-status.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
 import { ComposeSlackHome } from './application/compose-slack-home.js';
@@ -241,10 +243,17 @@ class SlackHandlerRegistration implements OnModuleInit {
         clock: Clock,
         bindings: SlackChannelBindings,
         home: PublishSlackHome,
+        myEscalations: ListMyHelpDeskEscalations,
+        getEscalation: GetEscalation,
+        linkTicket: LinkTicketToEscalation,
+        unlinkTicket: UnlinkTicketFromEscalation,
+        digests: TicketDigests,
       ): SlackEnvelopeSink => {
+        const homeUseCases = { myEscalations, getEscalation, linkTicket, unlinkTicket };
         const logger = new NestAppLogger('SlackInbound');
         const actors = new DirectorySlackActors(users, agents, assembler, () => tenants.current());
         const copy = slackInboundCopyOf(config.locale);
+        const responder = new WebApiSlackResponder(clients, app, logger);
         const translator = new SlackInboundTranslator({
           useCases,
           actors,
@@ -252,16 +261,28 @@ class SlackHandlerRegistration implements OnModuleInit {
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
           bindings,
           echoes,
-          responder: new WebApiSlackResponder(clients, app, logger),
+          responder,
           copy,
           clock,
           logger,
-          home: new SlackHomeInteractions({ tenantId: DEFAULT_TENANT_ID, actors, publish: home, useCases: { takeEscalation: useCases.takeEscalation }, copy, logger }),
+          home: new SlackHomeInteractions({
+            tenantId: DEFAULT_TENANT_ID,
+            actors,
+            publish: home,
+            useCases: { takeEscalation: useCases.takeEscalation, getTicket: useCases.getTicket, listTeams: useCases.listTeams, ...homeUseCases },
+            responder,
+            digests,
+            copy,
+            logger,
+          }),
         });
         const inbox = new MongoSlackEnvelopeInbox(new TenantScopedCollection(models.model<SlackInboxDoc>('SlackInbox', SlackInboxSchema), tenants));
         return new InboxedEnvelopeSink({ inbox, translator, tenants, tenantId: DEFAULT_TENANT_ID, clock, logger });
       },
-      inject: [SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK, SLACK_CHANNEL_BINDINGS, SLACK_HOME],
+      inject: [
+        SLACK_USE_CASES, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, TENANT_MODELS, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, SLACK_CHANNEL_DIRECTORY, SLACK_NOTE_ECHOES, slackConfig.KEY, CLOCK, SLACK_CHANNEL_BINDINGS, SLACK_HOME,
+        ListMyHelpDeskEscalations, GetEscalation, LinkTicketToEscalation, UnlinkTicketFromEscalation, SLACK_TICKET_DIGESTS,
+      ],
     },
     {
       provide: SLACK_CONNECTION_SUPERVISOR,

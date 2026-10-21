@@ -5,6 +5,8 @@ const ES = {
   updatedAt: 'Actualizado a las',
   refresh: 'Actualizar',
   take: 'Tomar derivación',
+  link: 'Vincular a derivación',
+  unlink: 'Desvincular',
   sections: {
     slaAtRisk: 'SLA en riesgo o vencido',
     myTickets: 'Mis tickets',
@@ -36,6 +38,8 @@ const EN: typeof ES = {
   updatedAt: 'Updated at',
   refresh: 'Refresh',
   take: 'Take escalation',
+  link: 'Link to an escalation',
+  unlink: 'Unlink',
   sections: {
     slaAtRisk: 'SLA at risk or breached',
     myTickets: 'My tickets',

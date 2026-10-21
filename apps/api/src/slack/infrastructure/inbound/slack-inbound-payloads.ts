@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { SlackEnvelope } from '../../application/ports/slack-envelope.js';
-import { actionValueSchema, homeActionValueSchemaOf, isSlackAction, isSlackHomeAction, isSlackView, viewContextSchema } from './slack-actions.js';
-import type { ActionValue, HomeActionValue, SlackAction, SlackHomeAction, SlackView, ViewContext } from './slack-actions.js';
+import { actionValueSchema, homeActionValueSchemaOf, homeViewContextSchema, isSlackAction, isSlackHomeAction, isSlackHomeModal, isSlackView, viewContextSchema } from './slack-actions.js';
+import type { ActionValue, HomeActionValue, HomeViewContext, SlackAction, SlackHomeAction, SlackHomeModal, SlackView, ViewContext } from './slack-actions.js';
 
 /**
  * What SP-19 understands of an envelope (ADR-0054 §1), parsed at the boundary: a message in a thread (Events API), a press of one of Tasuke's buttons, the
- * submission of one of Tasuke's modals, the opening of the Home tab and a press of one of its buttons (ADR-0074 §5). Anything else (another event, a subtype, a button or a modal of another app, a payload that breaks the shape) is
+ * submission of one of Tasuke's modals, the opening of the Home tab, a press of one of its buttons and the submission of one of its modals (ADR-0074 §3, §5). Anything else (another event, a subtype, a button or a modal of another app, a payload that breaks the shape) is
  * `undefined`: acknowledged and dropped. The texts people wrote travel inside but are never logged.
  */
 export type InboundEnvelope =
@@ -46,6 +46,15 @@ export type InboundEnvelope =
       readonly hash: string | undefined;
       readonly action: SlackHomeAction;
       readonly value: HomeActionValue;
+    }
+  | {
+      /** ADR-0074 §3: the submission of a modal opened from the Home tab: no channel, only the ids it keeps and what was chosen. */
+      readonly kind: 'HOME_SUBMISSION';
+      readonly userId: string;
+      readonly view: SlackHomeModal;
+      readonly context: HomeViewContext;
+      /** `block_id` → the option chosen in it. */
+      readonly values: Readonly<Record<string, string | undefined>>;
     }
   | {
       readonly kind: 'SUBMISSION';
@@ -191,18 +200,23 @@ function actionOf(payload: unknown): InboundEnvelope | undefined {
 
 function submissionOf(payload: unknown): InboundEnvelope | undefined {
   const parsed = viewSubmissionSchema.safeParse(payload);
-  if (!parsed.success || !isSlackView(parsed.data.view.callback_id)) return undefined;
-  const metadata = json(parsed.data.view.private_metadata);
-  const context = viewContextSchema.loose().safeParse(metadata);
-  if (!context.success) return undefined;
+  if (!parsed.success) return undefined;
+  const { callback_id: callbackId, private_metadata: metadata, state } = parsed.data.view;
   const values: Record<string, string | undefined> = {};
   const labels: Record<string, string | undefined> = {};
-  for (const [blockId, actions] of Object.entries(parsed.data.view.state.values)) {
+  for (const [blockId, actions] of Object.entries(state.values)) {
     const [first] = Object.values(actions);
     values[blockId] = first?.selected_option?.value ?? first?.value ?? undefined;
     labels[blockId] = first?.selected_option?.text?.text;
   }
-  return { kind: 'SUBMISSION', userId: parsed.data.user.id, view: parsed.data.view.callback_id, context: context.data, values, labels };
+  if (isSlackHomeModal(callbackId)) {
+    const context = homeViewContextSchema.safeParse(json(metadata));
+    return context.success ? { kind: 'HOME_SUBMISSION', userId: parsed.data.user.id, view: callbackId, context: context.data, values } : undefined;
+  }
+  if (!isSlackView(callbackId)) return undefined;
+  const context = viewContextSchema.loose().safeParse(json(metadata));
+  if (!context.success) return undefined;
+  return { kind: 'SUBMISSION', userId: parsed.data.user.id, view: callbackId, context: context.data, values, labels };
 }
 
 /** The envelope as SP-19 understands it, or `undefined` for anything it does not act on. */

@@ -99,15 +99,16 @@ export class ComposeSlackHome {
     const teams = await this.teamsOf(actor);
     const specialist = teams.filter(({ team }) => team.level > HELP_DESK_LEVEL).map(({ teamId }) => teamId);
     const helpDesk = teams.filter(({ team }) => team.level === HELP_DESK_LEVEL);
+    const owners = new Set(helpDesk.map(({ teamId }) => teamId));
     const mine = async (): Promise<{ slaAtRisk: HomeSection<HomeTicketRow>; myTickets: HomeSection<HomeTicketRow> }> => {
-      const slaAtRisk = await this.tickets('slaAtRisk', actor, { ...MY_OPEN, slaAtRisk: true, sort: 'due' }, [], at);
+      const slaAtRisk = await this.tickets('slaAtRisk', actor, { ...MY_OPEN, slaAtRisk: true, sort: 'due' }, [], at, owners);
       // ADR-0074 §1: a ticket section 1 shows is not repeated in «Mis tickets».
       const shown = slaAtRisk.kind === 'ROWS' ? slaAtRisk.rows.map((row) => row.ticket.ticketId) : [];
-      return { slaAtRisk, myTickets: await this.tickets('myTickets', actor, { ...MY_OPEN, sort: 'triage' }, shown, at) };
+      return { slaAtRisk, myTickets: await this.tickets('myTickets', actor, { ...MY_OPEN, sort: 'triage' }, shown, at, owners) };
     };
     const [first, pendingCommunication, pendingUnassigned, myEscalations, team] = await Promise.all([
       mine(),
-      helpDesk.length === 0 ? Promise.resolve<HomeSection<HomeTicketRow>>({ kind: 'HIDDEN' }) : this.tickets('pendingCommunication', actor, { assignees: ['me'], syncRole: PENDING_COMMUNICATION, sort: 'triage' }, [], at),
+      helpDesk.length === 0 ? Promise.resolve<HomeSection<HomeTicketRow>>({ kind: 'HIDDEN' }) : this.tickets('pendingCommunication', actor, { assignees: ['me'], syncRole: PENDING_COMMUNICATION, sort: 'triage' }, [], at, owners),
       this.pendingUnassigned(actor, helpDesk),
       this.myEscalations(actor, at),
       this.teamEscalations(actor, specialist, at),
@@ -119,12 +120,19 @@ export class ComposeSlackHome {
    * A section of my tickets: five rows read with one more, past the `excluded` ones (the rows another section shows): the page asks for as many more as they are, so
    * whether there are others is still known once they are taken out.
    */
-  private tickets(section: SectionName, actor: AgentActorRef, query: MyTicketsQuery, excluded: readonly string[], at: Date): Promise<HomeSection<HomeTicketRow>> {
+  private tickets(
+    section: SectionName,
+    actor: AgentActorRef,
+    query: MyTicketsQuery,
+    excluded: readonly string[],
+    at: Date,
+    owners: ReadonlySet<string>,
+  ): Promise<HomeSection<HomeTicketRow>> {
     return this.isolated(section, async () => {
       const page = await this.deps.listTickets.execute({ actor, ...query, limit: READ + excluded.length });
       if (page.isErr()) return this.refused(section, page.unwrapErr());
       const items = page.unwrap().items.filter((item) => !excluded.includes(item.id));
-      const rows = await Promise.all(items.slice(0, SHOWN).map((item) => this.ticketRow(item, at)));
+      const rows = await Promise.all(items.slice(0, SHOWN).map((item) => this.ticketRow(item, at, owners)));
       return { kind: 'ROWS', rows, more: items.length > SHOWN };
     });
   }
@@ -194,9 +202,11 @@ export class ComposeSlackHome {
     return teams;
   }
 
-  private async ticketRow(item: TicketListItem, at: Date): Promise<HomeTicketRow> {
+  /** A ticket row; `owners`: the agent's help desk teams, whose tickets may be linked to an escalation (a hint, ADR-0066 §1). */
+  private async ticketRow(item: TicketListItem, at: Date, owners: ReadonlySet<string>): Promise<HomeTicketRow> {
     const sla = item.sla === undefined ? null : homeSlaBadgeOf([item.sla.firstResponse, item.sla.resolution], at);
-    return { ticket: await this.factsOf(item.id, item.number, item.subject !== null), sla };
+    const linkable = item.ownerTeamId !== null && owners.has(item.ownerTeamId);
+    return { ticket: await this.factsOf(item.id, item.number, item.subject !== null), sla, linkable };
   }
 
   private escalationRows(actor: AgentActorRef, items: readonly EscalationSummaryRow[], at: Date): Promise<HomeEscalationRow[]> {

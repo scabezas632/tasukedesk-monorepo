@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { InboxedEnvelopeSink } from '../src/slack/infrastructure/inbound/inboxed-envelope.sink.js';
-import { SlackHomeAction } from '../src/slack/infrastructure/inbound/slack-actions.js';
+import { SlackHomeAction, SlackHomeModal } from '../src/slack/infrastructure/inbound/slack-actions.js';
 import { deliverEnvelope } from '../src/slack/infrastructure/socket/socket-mode.opener.js';
 import { SLACK_ENVELOPE_SINK } from '../src/slack/slack.tokens.js';
 import { FakeAppLogger } from './fakes/fake-app-logger.js';
@@ -224,5 +224,68 @@ describe('the Slack Home tab (ADR-0074)', () => {
 
     expect(await escalationAs(w.grace)).toMatchObject({ state: 'PENDING', takerId: null });
     expect(textOf(homesOf(ADA)[0]?.view)).toContain('No eres miembro del equipo que tiene esta derivación');
+  });
+
+  // ADR-0074 slice 3, ADR-0066: «Link to an escalation» and «Unlink» from the Home, through modals, with the mapped agent.
+  describe('linking and unlinking tickets from the Home', () => {
+    let second: string;
+    const submission = (user: string, view: Record<string, unknown>, values: Record<string, string>) => ({
+      type: 'view_submission',
+      user: { id: user },
+      trigger_id: `trigger-${randomUUID()}`,
+      view: {
+        id: 'VMODAL',
+        callback_id: view['callback_id'],
+        private_metadata: view['private_metadata'],
+        state: { values: Object.fromEntries(Object.entries(values).map(([block, value]) => [block, { [block]: { type: 'static_select', selected_option: { value } } }])) },
+      },
+    });
+    const lastModal = () => slack.views.at(-1)?.view as Record<string, unknown>;
+
+    beforeEach(async () => {
+      second = ((await w.as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL })).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+      await w.as(w.http.put(`/v1/tickets/${second}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    });
+
+    it('links a ticket of «My tickets» to an open escalation through the modal, then unlinks it, publishing the Home again each time', async () => {
+      await envelope('events_api', opened(ADA));
+      expect(textOf(homesOf(ADA)[0]?.view)).toContain(SlackHomeAction.LINK_TICKET);
+
+      await envelope('interactive', homeAction(ADA, SlackHomeAction.LINK_TICKET, { ticketId: second }));
+      const link = lastModal();
+      expect(link['callback_id']).toBe(SlackHomeModal.LINK_TICKET);
+      expect(textOf(link)).toContain(escalationId);
+      expect(textOf(link)).toContain('aviso de derivación');
+
+      await envelope('interactive', submission(ADA, link, { escalation: escalationId }));
+
+      expect((await escalationAs(w.ada)).ticketIds).toContain(second);
+      expect(textOf(homesOf(ADA).at(-1)?.view)).toContain('Ticket vinculado a la derivación.');
+      expect(textOf(homesOf(ADA).at(-1)?.view)).toContain(SlackHomeAction.UNLINK_TICKET);
+
+      await envelope('interactive', homeAction(ADA, SlackHomeAction.UNLINK_TICKET, { escalationId }));
+      const unlink = lastModal();
+      expect(unlink['callback_id']).toBe(SlackHomeModal.UNLINK_TICKET);
+      expect(textOf(unlink)).toContain(second);
+      expect(textOf(unlink)).not.toContain(ticketId); // the origin ticket is never unlinked
+
+      await envelope('interactive', submission(ADA, unlink, { ticket: second }));
+
+      expect((await escalationAs(w.ada)).ticketIds).not.toContain(second);
+      expect(textOf(homesOf(ADA).at(-1)?.view)).toContain('Ticket desvinculado de la derivación.');
+      const said = textOf([slack.views, slack.homes]);
+      expect(said).not.toContain(SECRET_EMAIL);
+      expect(said).not.toContain('secreto');
+      expect(said).not.toContain('Canary body');
+    });
+
+    it('executes nothing when a Slack user who maps to no agent submits the modal', async () => {
+      await envelope('interactive', homeAction(ADA, SlackHomeAction.LINK_TICKET, { ticketId: second }));
+
+      await envelope('interactive', submission(NOBODY, lastModal(), { escalation: escalationId }));
+
+      expect((await escalationAs(w.ada)).ticketIds).not.toContain(second);
+      expect(textOf(homesOf(NOBODY)[0]?.view)).toContain('Tu usuario de Slack no corresponde a un agente activo de Tasuke Desk');
+    });
   });
 });

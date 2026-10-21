@@ -11,7 +11,7 @@ import { DomainError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { ChannelAudiences, SlackAudience, SlackBlock } from '../../../application/ports/slack-threads.js';
-import { actionValueOf, SlackAction, SlackHomeAction, SlackView } from '../slack-actions.js';
+import { actionValueOf, SlackAction, SlackHomeAction, SlackHomeModal, SlackView } from '../slack-actions.js';
 import { slackInboundCopyOf } from '../slack-inbound-copy.js';
 import type { InboundEnvelope } from '../slack-inbound-payloads.js';
 import type { EphemeralTarget, SlackActors, SlackResponder } from '../slack-inbound-ports.js';
@@ -799,8 +799,10 @@ describe('translating what comes in from Slack', () => {
   it.each([
     ['opened', { kind: 'HOME_OPENED', userId: 'U0ADA', teamId: 'T0ACME', hash: 'h1' } as const],
     ['pressed', { kind: 'HOME_ACTION', userId: 'U0ADA', triggerId: 't', viewId: 'V1', hash: 'h1', action: SlackHomeAction.REFRESH, value: {} } as const],
+    ['modal submitted', { kind: 'HOME_SUBMISSION', userId: 'U0ADA', view: SlackHomeModal.LINK_TICKET, context: { home: true, ticketId: TICKET }, values: { escalation: ESCALATION } } as const],
   ])('hands the Home tab %s to the Home, and nothing else', async (_, inbound) => {
     audiences.unknown = true;
+    expect(translator.immediate(inbound)).toBeUndefined(); // a Home modal closes: its outcome is said in the Home
 
     await translator.handle(inbound);
 

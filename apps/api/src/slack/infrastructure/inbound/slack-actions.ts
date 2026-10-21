@@ -30,6 +30,10 @@ export const SlackHomeAction = {
   REFRESH: 'tasuke_home_refresh',
   /** ADR-0074 §3: «Tomar derivación» on a PENDING row of «Derivaciones de mi equipo». */
   TAKE_ESCALATION: 'tasuke_home_take_escalation',
+  /** ADR-0074 §3, ADR-0066 §7: «Vincular a una derivación» on a row of «Mis tickets»: opens the modal of open escalations. */
+  LINK_TICKET: 'tasuke_home_link_ticket',
+  /** ADR-0074 §3, ADR-0066 §5: «Desvincular» on a row of «Mis derivaciones» with other linked tickets: opens the modal of its tickets. */
+  UNLINK_TICKET: 'tasuke_home_unlink_ticket',
 } as const;
 export type SlackHomeAction = (typeof SlackHomeAction)[keyof typeof SlackHomeAction];
 
@@ -68,8 +72,10 @@ export type HomeActionValue = z.infer<typeof homeActionValueSchema>;
 
 export const homeActionValueOf = (value: HomeActionValue): string => JSON.stringify(value);
 
-/** What «Take escalation» names: the escalation, and nothing else. */
+/** What «Take escalation» and «Unlink» name: the escalation, and nothing else. */
 const homeEscalationValueSchema = z.object({ escalationId: slackId });
+/** What «Link to an escalation» names: the ticket, and nothing else. */
+const homeTicketValueSchema = z.object({ ticketId: slackId });
 
 /** Each Home button's value, read with its own schema: one that does not name what its action needs is not one of Tasuke's. */
 export const homeActionValueSchemaOf = (action: SlackHomeAction): z.ZodType<HomeActionValue> => {
@@ -77,9 +83,25 @@ export const homeActionValueSchemaOf = (action: SlackHomeAction): z.ZodType<Home
     case SlackHomeAction.REFRESH:
       return homeActionValueSchema;
     case SlackHomeAction.TAKE_ESCALATION:
+    case SlackHomeAction.UNLINK_TICKET:
       return homeEscalationValueSchema;
+    case SlackHomeAction.LINK_TICKET:
+      return homeTicketValueSchema;
   }
 };
+
+/** The modals opened from the Home tab (`callback_id`), a vocabulary of their own: their metadata names no channel, only the ids they act on. */
+export const SlackHomeModal = {
+  LINK_TICKET: 'tasuke_home_link_ticket_view',
+  UNLINK_TICKET: 'tasuke_home_unlink_ticket_view',
+} as const;
+export type SlackHomeModal = (typeof SlackHomeModal)[keyof typeof SlackHomeModal];
+
+export const isSlackHomeModal = (value: string): value is SlackHomeModal => (Object.values(SlackHomeModal) as string[]).includes(value);
+
+/** What a Home modal keeps between its opening and its submission: that it is the Home's, and the ids it acts on. Never a text a person wrote. */
+export const homeViewContextSchema = z.object({ home: z.literal(true), ticketId: slackId.optional(), escalationId: slackId.optional() });
+export type HomeViewContext = z.infer<typeof homeViewContextSchema>;
 
 /**
  * What a modal keeps between its opening and its submission (`private_metadata`, at most 3000 characters): where it was opened (the channel and the thread, to

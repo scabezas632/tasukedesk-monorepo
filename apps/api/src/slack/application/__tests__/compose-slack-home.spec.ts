@@ -209,6 +209,21 @@ describe('ComposeSlackHome', () => {
     ]);
   });
 
+  // ADR-0074 §3, ADR-0066 §1: «Link to an escalation» is a hint for the help desk that owns the ticket; LinkTicketToEscalation decides.
+  it('marks as linkable only my tickets owned by a help desk team of mine', async () => {
+    const { tickets, compose } = setup();
+    tickets.answer = () => Ok({ items: [ticketItem(1), ticketItem(2, { ownerTeamId: TECH }), ticketItem(3, { ownerTeamId: '00000000-0000-7000-8000-0000000000ff' })], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    const rows = home.myTickets.kind === 'ROWS' ? home.myTickets.rows : [];
+    expect(rows.map((row) => [row.ticket.ticketId, row.linkable])).toEqual([
+      [ticketId(1), true],
+      [ticketId(2), false], // a specialist team of mine does not own customers
+      [ticketId(3), false],
+    ]);
+  });
+
   it('says there are more team escalations when the queues hold more than five together', async () => {
     const { queues, compose } = setup();
     queues.answer = (query) => Ok({ items: (query.teamId === TECH ? [1, 2, 3] : [4, 5, 6]).map((n) => escalationItem(n)), nextCursor: null });
@@ -292,7 +307,7 @@ describe('ComposeSlackHome', () => {
 
     const home = await compose.execute({ actor: ADA });
 
-    expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, sla: null }] });
+    expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, sla: null, linkable: false }] });
   });
 });
 

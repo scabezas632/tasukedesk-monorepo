@@ -134,7 +134,7 @@ export class SlackInboundTranslator {
    * fails in silence, and let through for the sink to log. A message in a thread is answered only once it is known to be a ticket's.
    */
   async handle(inbound: InboundEnvelope): Promise<void> {
-    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION') return this.deps.home.handle(inbound);
+    if (inbound.kind === 'HOME_OPENED' || inbound.kind === 'HOME_ACTION' || inbound.kind === 'HOME_SUBMISSION') return this.deps.home.handle(inbound);
     const answer: { to: EphemeralTarget | undefined } = { to: inbound.kind === 'THREAD_MESSAGE' ? undefined : this.targetOf(inbound) };
     try {
       switch (inbound.kind) {
