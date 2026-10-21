@@ -1,16 +1,18 @@
 # ADR-0077: Servidor MCP de solo lectura para consultar la mesa desde Slackbot
 
 - Estado: Propuesta
-- Decidida por: pendiente. La dirección es del dueño del producto (decisión del 2026-10-20 anotada en
-  [11](../11-oportunidades-y-paridad.md): servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA
-  externa ni claves de API); el resto queda en «Preguntas abiertas».
+- Decidida por: el dueño del producto (la dirección, el 2026-10-20, anotada en [11](../11-oportunidades-y-paridad.md):
+  servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA externa ni claves de API; las preguntas
+  abiertas, el 2026-10-21: ver «Preguntas abiertas»). Falta la aceptación del ADR.
 - Fecha: 2026-10-21
 - Origen: la fila «Consultar la mesa desde un asistente de IA» de [11](../11-oportunidades-y-paridad.md) §2 («Necesita su
   propio ADR», anotado el 2026-10-20) y la pregunta abierta 1 de
   [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (cada forma de IA en Slack pide lo suyo con su propio ADR).
 - Modificaría a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§1: la instalación pasaría a recibir
   una conexión entrante, solo para el endpoint MCP; §2: el manifiesto sumaría `mcp_servers` y `mcp:connect`; §3: el
-  secreto de firma se sumaría a los tokens sellados)
+  secreto de firma se sumaría a los tokens sellados); [12](../12-modelo-de-producto.md) y
+  [07](../07-requisitos-no-funcionales.md) (la IA local sin terceros es la que opera Tasuke Desk; Slack entraría en el
+  registro de terceros que procesan datos de la versión alojada)
 - Complementaría a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
   reinstalación de la app existente de «Rollout»)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (autenticación),
@@ -86,8 +88,8 @@ el 2026-10-21; lo que no dicen queda marcado **sin verificar**.
 ## Decisión
 **En una línea:** Tasuke Desk expone un **servidor MCP de solo lectura** sobre Streamable HTTP, cuyas herramientas leen
 con los mismos casos de uso y políticas que el panel **como el agente que pregunta**; Slackbot es su cliente en el
-piloto, identificado con `slack_identity_auth` y firma verificada. Apagado por defecto, se enciende por organización, no
-se ofrece en la versión alojada y no devuelve texto escrito por personas ni notas internas. Los nombres marcados
+piloto, identificado con `slack_identity_auth` y firma verificada. Apagado por defecto, se enciende por organización, también
+en la versión alojada, y no devuelve texto escrito por personas ni notas internas. Los nombres marcados
 *(propuesto)* todavía no existen en el código.
 
 | Tema | Decisión |
@@ -100,7 +102,7 @@ se ofrece en la versión alojada y no devuelve texto escrito por personas ni not
 | Respaldo | OAuth por agente (`manual_auth`) con una audiencia propia, fuera del piloto (punto 6) |
 | Manifiesto | `mcp_servers` y `mcp:connect`, editando y reinstalando la app existente (punto 7) |
 | Activación | Apagado por defecto; lo enciende el administrador de la organización (punto 8) |
-| Versión alojada | No se ofrece hasta que se decida (punto 9) |
+| Versión alojada | Se ofrece como opción por organización, con Slack registrado como tercero (punto 9) |
 
 ### 1. Capa común de herramientas de solo lectura
 - **Decisión:** un adaptador de entrada nuevo, `mcp` *(propuesto)*, traduce cada `tools/call` en una **consulta** de un
@@ -153,8 +155,9 @@ se ofrece en la versión alojada y no devuelve texto escrito por personas ni not
     **ningún contenido `INTERNAL`** sale por el MCP, y el canal que mencione la IA no se usa ni como filtro.
 - **Razón:** la regla de oro 7 deja llegar texto escrito por personas solo a canales internos de Slack, y una conversación
   con Slackbot no es un canal de Tasuke: Slack la procesa con su LLM y su retención no está verificada (contexto). Sin
-  texto, el MCP no necesita reglas de contenido propias ni cambiar la regla de oro. Si el piloto pide leer la conversación
-  desde Slackbot, es la pregunta abierta 2.
+  texto, el MCP no necesita reglas de contenido propias ni cambiar la regla de oro. El MCP sirve para saber en qué está
+  un ticket y si algo lo bloquea (una derivación abierta, una meta vencida), no para leer la conversación (pregunta
+  abierta 2, decidida el 2026-10-21).
 
 ### 4. Transporte: Streamable HTTP en un endpoint público, solo para el MCP
 - **Decisión:** la API expone `POST /mcp/slack` *(propuesto)* con Streamable HTTP sin estado (cada `tools/call` es una
@@ -166,8 +169,8 @@ se ofrece en la versión alojada y no devuelve texto escrito por personas ni not
     piloto hasta decidir el transporte HTTP de ADR-0054 §7: no se cambia todo Slack a HTTP por este ADR.
 - **Razón:** Slackbot solo habla Streamable HTTP con una URL HTTPS; Socket Mode no lo sirve. Limitar la exposición a una
   ruta de solo lectura deja intacto el resto del modelo de ADR-0054.
-- **Consecuencia para el piloto:** el EKS del piloto no acepta conexiones entrantes (ADR-0054). El MCP necesita abrir esa
-  única ruta al público; es una decisión de infraestructura del dueño (pregunta abierta 1).
+- **Consecuencia para el piloto:** el EKS del piloto no acepta conexiones entrantes (ADR-0054). El MCP abre esa
+  única ruta al público (pregunta abierta 1, decidida el 2026-10-21).
 
 ### 5. Identidad con `slack_identity_auth`
 - **Decisión:** el manifiesto declara el servidor con `auth_type: slack_identity_auth`. Cada petición pasa, en este
@@ -235,13 +238,22 @@ mcp_servers:
 - **Razón:** es una salida de datos a un tercero (Slack y su LLM); la decide quien responde por la organización, no cada
   producto ni cada agente.
 
-### 9. Versión alojada: no se ofrece hasta que se decida
-- **Decisión:** en la versión alojada el MCP **no se ofrece**: la configuración del punto 8 no existe y la ruta responde
-  `404`. En el autohospedado, encenderlo es una elección de la organización bajo su responsabilidad, como cualquier
-  proveedor de IA ([12](../12-modelo-de-producto.md)).
-- **Razón:** la versión alojada promete IA local, sin terceros (conflicto C15 de [11](../11-oportunidades-y-paridad.md));
-  con Slackbot, la salida de las herramientas la procesa el LLM de Slack, que es un tercero para Tasuke aunque corra en la
-  infraestructura de Slack. Ofrecerlo allí es una decisión de producto (pregunta abierta 3).
+### 9. Versión alojada: una opción que cada organización enciende
+- **Decisión:** en la versión alojada el MCP **se ofrece** con la misma configuración del punto 8, apagada por defecto, que
+  cada organización alojada enciende por su cuenta. En el autohospedado es igual, bajo la responsabilidad de la
+  organización, como cualquier proveedor de IA ([12](../12-modelo-de-producto.md)).
+  - Slack queda en el **registro de terceros que procesan datos** de la versión alojada
+    ([07](../07-requisitos-no-funcionales.md)), con lo que el MCP le entrega: los hechos del punto 3, nunca texto escrito
+    por personas, contenido `INTERNAL`, correo ni teléfono.
+  - Al encenderla, el panel le avisa al `TENANT_ADMIN`, con un texto fijo, que las respuestas las procesa la IA de Slack,
+    un tercero, y no la IA local de Tasuke Desk; el evento del punto 8 registra quién lo aceptó.
+  - La organización se resuelve por el `team_id` verificado (punto 5, paso 2) contra el workspace de su instalación;
+    cómo se instala Slack en la versión alojada lo decide ADR-0054 §7, no este ADR.
+- **Razón:** la promesa de IA local, sin terceros ([12](../12-modelo-de-producto.md), conflicto C15 de
+  [11](../11-oportunidades-y-paridad.md)) es sobre la IA que **opera Tasuke Desk**, y sigue en pie. Slackbot es la IA que
+  la organización ya usa en su propio Slack: Tasuke no llama a ningún modelo, solo responde hechos a quien la
+  organización autorizó. Encenderlo es una salida de datos que elige la organización, no una IA de Tasuke, y por eso se
+  registra y se avisa en vez de prohibirse (pregunta abierta 3, decidida el 2026-10-21).
 
 ### 10. Registros y trazas
 - **Decisión:** cada llamada registra la herramienta, el `agentId`, el `tenantId`, el resultado y la duración; nunca los
@@ -299,20 +311,22 @@ Staging tiene datos, pero nada existente cambia de forma: el campo de `integrati
   abierta 2).
 
 ## Preguntas abiertas
-1. **Ruta entrante en el piloto.** El EKS del piloto no acepta conexiones desde Internet (ADR-0054). **Recomendación:**
-   abrir solo `/mcp/slack` en el ingress, con TLS y límites de ritmo. **Alternativa:** dejar el MCP fuera del piloto
-   autohospedado hasta tener una red que lo permita. Abrir una ruta de solo lectura con firma es poco riesgo, pero es una
-   decisión de infraestructura y de seguridad de la organización.
-2. **Texto en la salida.** **Recomendación:** hechos solamente (punto 3) en el piloto. **Alternativa:** con la
-   configuración de ADR-0070 encendida, devolver también el texto de los mensajes **públicos** (del cliente y respuestas
-   entregadas) recortado, nunca notas internas ni texto de la derivación. Exige cambiar la redacción de la regla de oro 7,
-   que hoy limita ese texto a canales internos de Slack, y aceptar que lo procese el LLM de Slack.
-3. **Versión alojada.** **Recomendación:** no ofrecerlo hasta decidir C15 (punto 9). **Alternativa:** ofrecerlo como
-   opción que cada organización alojada enciende, registrando a Slack como tercero que procesa datos
-   ([07](../07-requisitos-no-funcionales.md)); contradice la promesa de IA local sin terceros de
-   [12](../12-modelo-de-producto.md).
-4. **Enterprise Grid.** **Recomendación:** rechazar las llamadas con `team_id` nulo en el piloto (punto 5) y resolverlo con
-   el OAuth del punto 6 si una organización lo necesita. **Alternativa:** aceptar las de usuarios de la organización de
-   Enterprise cuyo `enterprise_id` coincida, mapeando por correo igual.
-5. **Herramientas de la primera versión.** **Recomendación:** las tres del punto 2. **Alternativa:** solo `get_ticket` y
+1. **Ruta entrante en el piloto.** El EKS del piloto no acepta conexiones desde Internet (ADR-0054). **Decidida
+   (dueño del producto, 2026-10-21):** se abre solo `/mcp/slack` en el ingress, con TLS y límites de ritmo; el resto de
+   la instalación sigue sin conexiones entrantes. Descartado: dejar el MCP fuera del piloto autohospedado.
+2. **Texto en la salida.** **Decidida (dueño del producto, 2026-10-21):** hechos solamente (punto 3). El objetivo del
+   MCP es que las personas conozcan el estado de un ticket y si algo lo bloquea, y eso lo dicen los hechos: la categoría
+   de estado, el asignado, la insignia de SLA y las derivaciones abiertas con su equipo, nivel y meta. Descartado:
+   devolver, con la configuración de ADR-0070 encendida, el texto recortado de los mensajes públicos, que exigía cambiar
+   la regla de oro 7 y que lo procese el LLM de Slack.
+3. **Versión alojada.** **Decidida (dueño del producto, 2026-10-21):** se ofrece como opción que cada organización
+   alojada enciende, con Slack en el registro de terceros que procesan datos ([07](../07-requisitos-no-funcionales.md))
+   y un aviso al encenderla (punto 9). La promesa de IA local de [12](../12-modelo-de-producto.md) sigue en pie para la
+   IA que opera Tasuke Desk. Descartado: no ofrecerlo hasta decidir C15.
+4. **Enterprise Grid.** **Decidida (dueño del producto, 2026-10-21):** se rechazan las llamadas con `team_id` nulo
+   (punto 5) y, si una organización lo necesita, se resuelve con el OAuth del punto 6. El Slack del piloto es Business+,
+   no Enterprise Grid, así que sus llamadas siempre traen `team_id`. Descartado: aceptar las de usuarios de la
+   organización de Enterprise cuyo `enterprise_id` coincida.
+5. **Herramientas de la primera versión.** **Decidida (dueño del producto, 2026-10-21):** las tres del punto 2;
+   `list_my_escalations` es la que responde directo si algo bloquea el trabajo del agente. Descartado: solo `get_ticket` y
    `search_tickets`, dejando las derivaciones al Inicio (ADR-0074).
