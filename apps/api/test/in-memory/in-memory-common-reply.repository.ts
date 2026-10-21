@@ -28,6 +28,12 @@ export class InMemoryCommonReplyRepository implements CommonReplyRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** No transaction to conflict with here: only the condition. */
+  countClaim(id: string): Promise<boolean> {
+    const canonical = canonicalUuid(id);
+    return Promise.resolve(canonical !== undefined && this.rows.get(canonical)?.status === 'RELEASED');
+  }
+
   /** The stored record, as it is (for tests). */
   snapshotOf(id: string): CommonReplySnapshot | undefined {
     const row = this.rows.get(id);

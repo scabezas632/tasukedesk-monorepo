@@ -34,6 +34,8 @@ export interface CommonReplyDoc extends VersionedDoc {
   cancelledAt: Date | null;
   /** Absent on a record written before FAILED existed, which is null. */
   failedAt?: Date | null;
+  /** How many of its replies the delivery claimed once released: a write the claim and the undo conflict on (ADR-0076 §5), never read. */
+  claims?: number;
   pii: { body: string };
 }
 
@@ -66,6 +68,7 @@ export const CommonReplySchema = new Schema<CommonReplyDoc>(
     releasedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
     failedAt: { type: Date, default: null },
+    claims: { type: Number, required: false },
     pii: new Schema({ body: { type: String, default: '' } }, { _id: false }), // empty when files go alone (ADR-0049 §7)
   },
   { collection: COMMON_REPLIES_COLLECTION, versionKey: false, timestamps: false, minimize: false },

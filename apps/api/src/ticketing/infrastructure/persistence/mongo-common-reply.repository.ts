@@ -98,4 +98,12 @@ export class MongoCommonReplyRepository implements CommonReplyRepository {
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>> {
     return this.writer.saveAggregate(this.replies, reply, { aggregateType: AGGREGATE_TYPE, document: toDocument(reply.toSnapshot()) });
   }
+
+  /** `$inc` of a counter nothing reads, filtered by RELEASED: its only purpose is the write conflict with the undo inside the claim's transaction. */
+  async countClaim(id: string): Promise<boolean> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return false;
+    const updated = await this.replies.updateOne({ _id: toBinary(canonical), status: 'RELEASED' }, { $inc: { claims: 1 } });
+    return updated.matchedCount === 1;
+  }
 }

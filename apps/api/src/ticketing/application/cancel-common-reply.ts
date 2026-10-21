@@ -39,9 +39,11 @@ const ATTEMPTS = 3;
  * The one «Deshacer» of a common reply (ADR-0076 §5), its author's only (403 to anybody else of the help desk; 404 to whoever is not of it). ONE write, so the
  * request never waits for the replies:
  *
- * - The record is marked CANCELLED, conditional on its version, the fan-out task is cancelled and the settling task scheduled, in one unit of work. That alone
- *   guarantees no prepared reply is delivered: every delivery of a held reply checks its record first and withdraws itself once it is withdrawn
- *   (`CommonReplyHolds`), and a run of the fan-out writing a reply when the undo committed loses the race on the record and rolls that reply back.
+ * - The record is marked CANCELLED, conditional on its version, the fan-out task is cancelled and the settling task scheduled, in one unit of work. No reply
+ *   is claimed after that: a delivery claims a held reply in one unit of work with a write on its record conditional on RELEASED, so the claim and this write
+ *   conflict and only one commits (`CommonReplyHolds.claim`); a delivery after the undo withdraws its reply. A reply claimed BEFORE the undo committed is
+ *   leaving: the answer shows it PREPARED with its live state (SENDING or SENT), never as cancelled, and the settling records what it became. A run of the
+ *   fan-out writing a reply when the undo committed loses the race on the record and rolls that reply back.
  * - The settling (`SettleCommonReply`, a scheduled task) then withdraws each prepared reply and records what it found; the readback shows the outcomes as they
  *   settle (a prepared one stays PREPARED, with its live delivery state, until then).
  * - Idempotent: undoing again changes nothing but schedules the settling again if it is not pending, to settle what was left; a FAILED one has nothing to undo.

@@ -66,7 +66,7 @@ export interface DeliverReplyDeps {
   /** The operational metrics (SP-14): sent by channel and delay, failed by reason, transient failures and waits. Without it, none. */
   readonly metrics?: Metrics;
   /** The check of a reply held by a common reply (ADR-0076 §5); without it, a held reply is a wiring fault. */
-  readonly holds?: Pick<CommonReplyHolds, 'decide'>;
+  readonly holds?: Pick<CommonReplyHolds, 'claim'>;
 }
 
 /**
@@ -90,8 +90,8 @@ const MAX_REFERENCES = 20;
  *
  * - It claims the reply first (`SCHEDULED → SENDING`, saved): the claim races the author's cancel on the message version and exactly one wins. A reply
  *   that is CANCELLED, SENT or FAILED is left alone, so a task that runs again never sends twice.
- * - A reply held by a common reply is claimed only once its record says so (`CommonReplyHolds`): it waits for the release, and is withdrawn instead of sent
- *   when the common reply was undone or never released (ADR-0076 §5).
+ * - A reply held by a common reply is claimed only once its record says so, in one unit of work with a write on that record (`CommonReplyHolds.claim`): it
+ *   waits for the release, and is withdrawn instead of sent when the common reply was undone or never released (ADR-0076 §5).
  * - A reply found SENDING was handed to the channel by an earlier run that may have reached it: the channel is told (`previousAttemptUncertain`) and looks
  *   it up by its delivery id before sending again.
  * - A ticket that came by the widget or the API has no outbound channel: the customer reads the reply where they wrote (ADR-0034), so the reply is
@@ -117,15 +117,17 @@ export class DeliverReply {
     const status = found.unwrap().deliveryStatus;
     if (status !== DeliveryStatus.SCHEDULED && status !== DeliveryStatus.SENDING) return TaskOutcome.completed();
 
-    if (status === DeliveryStatus.SCHEDULED && found.unwrap().heldBy !== undefined) {
-      // A reply of a common reply leaves only with the others, once its record was released (decision of 2026-10-21): never alone.
-      if (this.deps.holds === undefined) throw new Error('DeliverReply was wired without the holds of the common replies');
-      const decision = await this.deps.holds.decide(found.unwrap(), ctx);
-      if (decision.kind === 'WAIT') return TaskOutcome.deferred(decision.until);
-      if (decision.kind === 'WITHDRAWN') return TaskOutcome.completed();
-    }
     const previousAttemptUncertain = status === DeliveryStatus.SENDING;
-    const reply = previousAttemptUncertain ? found.unwrap() : await this.claim(run.messageId);
+    let reply: Message | undefined;
+    if (previousAttemptUncertain) reply = found.unwrap();
+    else if (found.unwrap().heldBy !== undefined) {
+      // A reply of a common reply leaves only with the others, once its record was released (decision of 2026-10-21): never alone. The claim and the
+      // undo both write the record, so exactly one of them wins.
+      if (this.deps.holds === undefined) throw new Error('DeliverReply was wired without the holds of the common replies');
+      const claim = await this.deps.holds.claim(found.unwrap(), ctx);
+      if (claim.kind === 'WAIT') return TaskOutcome.deferred(claim.until);
+      reply = claim.kind === 'CLAIMED' ? claim.message : undefined;
+    } else reply = await this.claim(run.messageId);
     if (reply === undefined) return TaskOutcome.completed(); // the author cancelled it first
     if (run.attempt > REPLY_DELIVERY_ATTEMPTS) return this.fail(reply, ReplyFailureReason.RETRIES_EXHAUSTED, ctx);
 

@@ -16,6 +16,12 @@ import { moveReply } from './load-reply.js';
 /** What the delivery of a held reply does: send it now, wait until an instant (without spending an attempt), or nothing (it was withdrawn). */
 export type HoldDecision = { readonly kind: 'SEND' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'WITHDRAWN' };
 
+/** What the delivery gets: the reply claimed (SENDING, for the channel), a wait, or nothing to send (withdrawn, or no longer SCHEDULED: its author undid it). */
+export type HeldClaim = { readonly kind: 'CLAIMED'; readonly message: Message } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'WITHDRAWN' } | { readonly kind: 'GONE' };
+
+/** The record was no longer RELEASED when the claim wrote it: decided again. */
+class NotReleased {}
+
 export interface CommonReplyHoldsDeps {
   readonly replies: CommonReplyRepository;
   readonly messages: MessageRepository;
@@ -42,6 +48,28 @@ const ATTEMPTS = 3;
  */
 export class CommonReplyHolds {
   constructor(private readonly deps: CommonReplyHoldsDeps) {}
+
+  /**
+   * Decides, then claims a reply that may leave (`SCHEDULED → SENDING`) in ONE unit of work with a write on its record conditional on RELEASED, so the claim
+   * and the undo (which writes the record too) conflict and exactly one of them commits: an undo first makes the claim decide again (and withdraw the reply);
+   * a claim first makes the undo see the reply SENDING, never cancelled. The driver re-runs a unit of work that hit a write conflict, so the claims of one
+   * record queue up on it instead of failing; the scheduler runs a few at a time per replica.
+   */
+  async claim(message: Message, ctx: DomainContext): Promise<HeldClaim> {
+    const hold = message.heldBy as ReplyHold; // only a held reply comes here
+    for (let attempt = 1; ; attempt += 1) {
+      const decision = await this.decide(message, ctx);
+      if (decision.kind !== 'SEND') return decision;
+      const claimed = await this.deps.unitOfWork.run(async (): Promise<Result<Message, unknown>> => {
+        if (!(await this.deps.replies.countClaim(hold.commonReplyId))) return Err(new NotReleased());
+        return moveReply(this.deps.messages, message.id, (reply) => Promise.resolve(reply.startSending()));
+      });
+      if (claimed.isOk()) return { kind: 'CLAIMED', message: claimed.unwrap() };
+      const error = claimed.unwrapErr();
+      if (error instanceof ReplyDeliveryStateError) return { kind: 'GONE' };
+      if (!(error instanceof NotReleased) || attempt >= ATTEMPTS) throw error; // the version kept moving, or the message vanished: the runner retries
+    }
+  }
 
   async decide(message: Message, ctx: DomainContext): Promise<HoldDecision> {
     const hold = message.heldBy;
