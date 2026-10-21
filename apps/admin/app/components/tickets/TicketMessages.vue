@@ -6,11 +6,13 @@ import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
 import { formatBytes } from '../../utils/attachments';
-import { splitQuote } from '../../utils/email-message';
+import { inlineSegments, splitEmailBody } from '../../utils/email-message';
+import type { BodySegment } from '../../utils/email-message';
 import { mergeTimeline } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import ActivityFact from './ActivityFact.vue';
+import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
 import MessageAttachments from './MessageAttachments.vue';
 
@@ -64,6 +66,22 @@ const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string
   return seconds === 0 ? t('tickets.delivery.SCHEDULED_DUE') : t('tickets.delivery.SCHEDULED', { seconds });
 };
 const timeline = computed(() => mergeTimeline(props.messages, props.facts));
+/**
+ * The body of a public message in its parts (ADR-0048 §6, ADR-0073 §1-§2): the text with its inline images, the signature folded behind «Firma» and the quote
+ * folded as before. A message without e-mail offsets is all text.
+ */
+interface MessageBody { readonly text: readonly BodySegment[]; readonly signature: readonly BodySegment[]; readonly quote: string }
+const bodyOf = (message: Message): MessageBody => {
+  const parts = splitEmailBody(message.body, { signatureStart: message.email?.signatureStart, quoteStart: message.email?.quoteStart });
+  const images = message.email?.inlineImages ?? [];
+  return {
+    text: inlineSegments(parts.text, 0, images, message.attachments),
+    signature: parts.signature === '' ? [] : inlineSegments(parts.signature, parts.signatureStart, images, message.attachments),
+    quote: parts.quote,
+  };
+};
+const bodies = computed(() => new Map(props.messages.map((message) => [message.id, bodyOf(message)])));
+const bodyText = (message: Message): MessageBody => bodies.value.get(message.id) ?? bodyOf(message);
 const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : cellText(message.author.id, lookup.agentName(message.author.id)));
 </script>
 
@@ -130,14 +148,29 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         <p
           class="message__body"
           data-part="body"
-        >{{ splitQuote(item.message.body, item.message.email?.quoteStart).visible }}</p>
+        ><EmailText
+          :ticket-id="ticketId"
+          :segments="bodyText(item.message).text"
+        /></p>
         <details
-          v-if="splitQuote(item.message.body, item.message.email?.quoteStart).quoted !== ''"
+          v-if="bodyText(item.message).signature.length > 0"
+          class="message__quote"
+          data-part="customer-signature"
+        >
+          <summary>{{ t('tickets.email.signature') }}</summary>
+          <p class="message__body"><EmailText
+            :ticket-id="ticketId"
+            :segments="bodyText(item.message).signature"
+            compact
+          /></p>
+        </details>
+        <details
+          v-if="bodyText(item.message).quote !== ''"
           class="message__quote"
           data-part="quoted"
         >
           <summary>{{ t('tickets.email.showQuoted') }}</summary>
-          <p class="message__body">{{ splitQuote(item.message.body, item.message.email?.quoteStart).quoted }}</p>
+          <p class="message__body">{{ bodyText(item.message).quote }}</p>
         </details>
         <p
           v-if="item.message.email?.truncated"

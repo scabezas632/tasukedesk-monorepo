@@ -197,6 +197,13 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     }
   });
 
+  it('takes the quote of the reply, optional as the API takes it (ADR-0073 §3)', () => {
+    const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' };
+    for (const quoteMode of ['NONE', 'LAST_CUSTOMER_MESSAGE']) expect(replySettingsBody.parse({ ...settings, quoteMode })).toEqual({ ...settings, quoteMode });
+    expect(replySettingsBody.parse(settings)).toEqual(settings);
+    for (const quoteMode of ['ALL', null, '']) expect(() => replySettingsBody.parse({ ...settings, quoteMode })).toThrow(ZodError);
+  });
+
   it('takes the acknowledgement the API takes, and nothing else (ADR-0050)', () => {
     expect(acknowledgementBody.parse({ enabled: true, template: '  Ticket {{ticket.number}} ' })).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}' });
     expect(acknowledgementBody.parse({ enabled: false, template: null })).toEqual({ enabled: false, template: null });

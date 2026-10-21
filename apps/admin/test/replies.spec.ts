@@ -31,6 +31,16 @@ test.describe('replying to the customer', () => {
       await expect(page.getByRole('status').filter({ hasText: message('config.toast.repliesConfigured') })).toBeVisible();
     });
 
+    await test.step('the reply carries no quote until the administrator asks for the last customer message (ADR-0073 §3)', async () => {
+      const quote = page.getByRole('group', { name: message('config.replies.quote') });
+      await expect(quote.getByRole('radio', { name: message('config.replies.quoteOption.NONE.label') })).toBeChecked();
+      await quote.getByRole('radio', { name: message('config.replies.quoteOption.LAST_CUSTOMER_MESSAGE.label') }).check();
+      await page.getByRole('button', { name: message('config.replies.save'), exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: message('config.toast.repliesConfigured') }).last()).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('group', { name: message('config.replies.quote') }).getByRole('radio', { name: message('config.replies.quoteOption.LAST_CUSTOMER_MESSAGE.label') })).toBeChecked();
+    });
+
     await test.step('a reply is scheduled: the agent sees the countdown, the customer does not see it yet', async () => {
       await page.goto('/inbox');
       await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();

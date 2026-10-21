@@ -434,6 +434,7 @@
       "unverified": "Remitente no verificado",
       "unverifiedHint": "El correo no pasó SPF ni DKIM alineados con su remitente: puede no ser de quien dice.",
       "showQuoted": "Mostrar texto citado",
+      "signature": "Firma",
       "truncated": "El correo era más largo: el texto completo está en el adjunto «mensaje-completo.txt».",
       "rejected": "No se guardó {name} ({size}): {reason}.",
       "rejectedReason": {
@@ -1409,10 +1410,10 @@
     "replies": {
       "card": {
         "title": "Respuestas al cliente",
-        "purpose": "Cómo y cuándo sale lo que escribe la mesa de ayuda: el tiempo para deshacer, el remitente, la firma y el idioma."
+        "purpose": "Cómo y cuándo sale lo que escribe la mesa de ayuda: el tiempo para deshacer, el remitente, la firma, la cita y el idioma."
       },
       "title": "Respuestas al cliente",
-      "description": "Cómo salen las respuestas de este producto: el tiempo para deshacer, el nombre del remitente, la firma y el idioma de los textos del sistema. La dirección siempre es la casilla del producto.",
+      "description": "Cómo salen las respuestas de este producto: el tiempo para deshacer, el nombre del remitente, la firma, la cita del mensaje del cliente y el idioma de los textos del sistema. La dirección siempre es la casilla del producto.",
       "window": "Tiempo para deshacer (segundos)",
       "windowHint": "De 0 a 60. Con 0 la respuesta sale de inmediato y no se puede deshacer.",
       "windowInvalid": "Escribe un número entero entre 0 y 60.",
@@ -1437,6 +1438,18 @@
         "agent": "Ana Pérez",
         "team": "Mesa de ayuda",
         "ticket": "ABC-1042"
+      },
+      "quote": "Cita en la respuesta",
+      "quoteHint": "Qué parte del correo del cliente lleva la respuesta al final. Su programa de correo ya guarda el historial.",
+      "quoteOption": {
+        "NONE": {
+          "label": "Sin cita",
+          "explanation": "La respuesta lleva solo lo que escribe el agente, la firma del producto y el número del ticket."
+        },
+        "LAST_CUSTOMER_MESSAGE": {
+          "label": "Último mensaje del cliente, sin firma",
+          "explanation": "Cita lo último que escribió el cliente, sin su firma ni el historial anterior."
+        }
       },
       "languageLabel": "Idioma del cliente",
       "language": {

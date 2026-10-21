@@ -91,6 +91,8 @@ export const replySettingsBody = z
     /** Characters of the trimmed NFC text (code points), as the API counts them. */
     signature: z.string().trim().normalize('NFC').max(1000).nullable(),
     customerLanguage: z.enum(['es', 'en']),
+    /** ADR-0073 §3: optional, as the API takes it; a product that never chose reads as `NONE`. */
+    quoteMode: z.enum(['NONE', 'LAST_CUSTOMER_MESSAGE']).optional(),
   })
   .strict();
 /**

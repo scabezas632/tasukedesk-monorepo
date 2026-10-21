@@ -12,22 +12,26 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * How the replies of the product leave (ADR-0008, ADR-0048 §8, decisions P4 and P6): the undo window, the sender name (each option says what it costs), one signature with smart
- * fields only (previewed with sample values; a field the API does not know is named before saving) and the language of the customer's system texts. The API decides.
+ * fields only (previewed with sample values; a field the API does not know is named before saving), the quote the reply carries (ADR-0073 §3) and the language of the
+ * customer's system texts. The API decides.
  */
 const props = defineProps<{ productId: string; productName: string; settings: ReplySettings; submit: SubmitAction }>();
 const { t, te } = useI18n();
 const action = useDialogAction(props.submit);
-const ids = { sender: useId() };
+const ids = { sender: useId(), quote: useId() };
 
 const undoWindow = ref('');
 const senderName = ref<ReplySettings['senderName']>('AGENT_AND_PRODUCT');
 const signature = ref('');
 const customerLanguage = ref<ReplySettings['customerLanguage']>('es');
+const quoteMode = ref<ReplySettings['quoteMode']>('NONE');
 const load = (settings: ReplySettings): void => {
   undoWindow.value = String(settings.undoWindowSeconds);
   senderName.value = settings.senderName;
   signature.value = settings.signature ?? '';
   customerLanguage.value = settings.customerLanguage;
+  // ADR-0073 §3: settings saved before the quote existed read as «Sin cita», as the API reads them.
+  quoteMode.value = settings.quoteMode ?? 'NONE';
 };
 watch(() => props.settings, load, { immediate: true });
 
@@ -46,6 +50,7 @@ const languages = computed(() => [
   { value: 'en', label: t('config.replies.language.en') },
 ]);
 const options = ['AGENT_AND_PRODUCT', 'PRODUCT_ONLY'] as const;
+const quoteOptions = ['NONE', 'LAST_CUSTOMER_MESSAGE'] as const;
 
 async function save(): Promise<void> {
   if (windowError.value !== undefined || signatureError.value !== undefined) return;
@@ -53,7 +58,7 @@ async function save(): Promise<void> {
   await action.run({
     kind: 'replies.configure',
     productId: props.productId,
-    settings: { undoWindowSeconds: windowSeconds.value, senderName: senderName.value, signature: text === '' ? null : text, customerLanguage: customerLanguage.value },
+    settings: { undoWindowSeconds: windowSeconds.value, senderName: senderName.value, signature: text === '' ? null : text, customerLanguage: customerLanguage.value, quoteMode: quoteMode.value },
   });
 }
 </script>
@@ -123,6 +128,35 @@ async function save(): Promise<void> {
       <figcaption>{{ t('config.replies.preview') }}</figcaption>
       <p>{{ preview === '' ? t('config.replies.noSignature') : preview }}</p>
     </figure>
+
+    <fieldset
+      class="replies__group"
+      data-part="quote-mode"
+    >
+      <legend class="replies__legend">
+        {{ t('config.replies.quote') }}
+      </legend>
+      <p class="replies__note">
+        {{ t('config.replies.quoteHint') }}
+      </p>
+      <label
+        v-for="option in quoteOptions"
+        :key="option"
+        class="replies__option"
+        :data-part="`quote-${option}`"
+      >
+        <input
+          v-model="quoteMode"
+          type="radio"
+          :name="ids.quote"
+          :value="option"
+        >
+        <span class="replies__option-text">
+          <strong>{{ t(`config.replies.quoteOption.${option}.label`) }}</strong>
+          <span class="replies__tradeoff">{{ t(`config.replies.quoteOption.${option}.explanation`) }}</span>
+        </span>
+      </label>
+    </fieldset>
 
     <UiSelect
       v-model="customerLanguage"

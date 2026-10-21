@@ -60,6 +60,69 @@ describe('the conversation', () => {
     expect(article.find('[data-part="quoted"]').exists()).toBe(false);
   });
 
+  // ADR-0073 §2: text, then the signature folded behind «Firma», then the quote folded as before.
+  it('folds the customer signature behind «Firma», between the text and the quote', () => {
+    const body = 'Gracias!\n\nAna Pérez\n+56 9 1234\n\nEl lunes Ana escribió:\n> hola';
+    const email = { senderAuthenticated: true, quoteStart: body.indexOf('El lunes'), signatureStart: body.indexOf('Ana Pérez'), inlineImages: [], truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, email }] }).find('article');
+    expect(article.get('[data-part="body"]').text()).toBe('Gracias!');
+    const fold = article.get('[data-part="customer-signature"]');
+    expect(fold.element.tagName).toBe('DETAILS');
+    expect(fold.attributes('open')).toBeUndefined();
+    expect(fold.get('summary').text()).toBe('Firma');
+    expect(fold.get('.message__body').text()).toBe('Ana Pérez\n+56 9 1234');
+    const parts = article.findAll('[data-part="body"], [data-part="customer-signature"], [data-part="quoted"]').map((part) => part.attributes('data-part'));
+    expect(parts).toEqual(['body', 'customer-signature', 'quoted']);
+  });
+
+  it('shows a message without a detected signature as before, with no «Firma»', () => {
+    const body = 'Gracias!\n\nEl lunes Ana escribió:\n> hola';
+    const email = { senderAuthenticated: true, quoteStart: 10, signatureStart: null, inlineImages: [], truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, email }] }).find('article');
+    expect(article.get('[data-part="body"]').text()).toBe('Gracias!');
+    expect(article.find('[data-part="customer-signature"]').exists()).toBe(false);
+    expect(article.get('[data-part="quoted"]').text()).toContain('> hola');
+  });
+
+  // ADR-0073 §1: a registered `[image: X]` becomes its image in place, through the authorized route; otherwise its words stay.
+  it('draws an inline image in its place, in the text and in the signature, and keeps the marker when the file cannot be shown', async () => {
+    const body = 'Mira [image: Error]\n\nAna [image: Logo]\n[image: Mapa]';
+    const signatureStart = body.indexOf('Ana');
+    const inlineImages = [
+      { start: body.indexOf('[image: Error]'), length: 14, attachmentId: 'i1' },
+      { start: body.indexOf('[image: Logo]'), length: 13, attachmentId: 'i2' },
+      { start: body.indexOf('[image: Mapa]'), length: 13, attachmentId: 'i3' },
+    ];
+    const attachments = [
+      { id: 'i1', filename: 'error.png', contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: null },
+      { id: 'i2', filename: 'logo.gif', contentType: 'image/gif', size: 512, scanStatus: 'CLEAN' as const, expiredAt: null },
+      { id: 'i3', filename: null, contentType: 'image/png', size: 512, scanStatus: 'CLEAN' as const, expiredAt: '2027-01-11T12:00:00.000Z' },
+    ];
+    const email = { senderAuthenticated: true, quoteStart: null, signatureStart, inlineImages, truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, attachments, email }] }).find('article');
+    const text = article.get('[data-part="body"]');
+    const image = text.get('img[data-part="inline-image"]');
+    expect(image.attributes()).toMatchObject({ src: '/api/tickets/t1/attachments/i1?disposition=inline', alt: 'Error', loading: 'lazy' });
+    expect(text.text()).toBe('Mira');
+    const signature = article.get('[data-part="customer-signature"]');
+    expect(signature.findAll('img[data-part="inline-image"]').map((img) => img.attributes('alt'))).toEqual(['Logo']);
+    expect(signature.text()).toContain('[image: Mapa]');
+    expect(article.html()).not.toContain('/attachments/i3');
+
+    await image.trigger('error');
+    expect(text.find('img').exists()).toBe(false);
+    expect(text.text()).toBe('Mira [image: Error]');
+  });
+
+  it('never reads the words of a message as HTML, around an inline image either', () => {
+    const body = '<b>hola</b> [image: X]';
+    const attachments = [{ id: 'i1', filename: 'x.png', contentType: 'image/png', size: 10, scanStatus: 'CLEAN' as const, expiredAt: null }];
+    const email = { senderAuthenticated: true, quoteStart: null, signatureStart: null, inlineImages: [{ start: 12, length: 10, attachmentId: 'i1' }], truncated: false, rejectedAttachments: [] };
+    const text = make({ messages: [{ ...ticket().messages[0]!, body, attachments, email }] }).get('[data-part="body"]');
+    expect(text.find('b').exists()).toBe(false);
+    expect(text.text()).toBe('<b>hola</b>');
+  });
+
   it('shows the body as text, never as markup', () => {
     const wrapper = make({ messages: [{ ...ticket().messages[0]!, body: '<img src=x onerror=alert(1)>' }] });
     expect(wrapper.find('img').exists()).toBe(false);

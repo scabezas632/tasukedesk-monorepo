@@ -434,6 +434,7 @@
       "unverified": "Unverified sender",
       "unverifiedHint": "The e-mail did not pass SPF or DKIM aligned with its sender: it may not be from who it says.",
       "showQuoted": "Show quoted text",
+      "signature": "Signature",
       "truncated": "The e-mail was longer: the whole text is in the attachment «mensaje-completo.txt».",
       "rejected": "{name} ({size}) was not kept: {reason}.",
       "rejectedReason": {
@@ -1409,10 +1410,10 @@
     "replies": {
       "card": {
         "title": "Replies to the customer",
-        "purpose": "How and when what the help desk writes goes out: the time to undo, the sender, the signature and the language."
+        "purpose": "How and when what the help desk writes goes out: the time to undo, the sender, the signature, the quote and the language."
       },
       "title": "Replies to the customer",
-      "description": "How the replies of this product leave: the time to undo, the sender name, the signature and the language of the system texts. The address is always the product mailbox.",
+      "description": "How the replies of this product leave: the time to undo, the sender name, the signature, the quote of the customer's message and the language of the system texts. The address is always the product mailbox.",
       "window": "Time to undo (seconds)",
       "windowHint": "From 0 to 60. With 0 the reply leaves at once and cannot be undone.",
       "windowInvalid": "Type a whole number between 0 and 60.",
@@ -1437,6 +1438,18 @@
         "agent": "Ana Pérez",
         "team": "Help desk",
         "ticket": "ABC-1042"
+      },
+      "quote": "Quote in the reply",
+      "quoteHint": "Which part of the customer's e-mail the reply carries at the end. Their mail program already keeps the history.",
+      "quoteOption": {
+        "NONE": {
+          "label": "No quote",
+          "explanation": "The reply carries only what the agent writes, the product signature and the ticket number."
+        },
+        "LAST_CUSTOMER_MESSAGE": {
+          "label": "Last customer message, without signature",
+          "explanation": "Quotes what the customer last wrote, without their signature or the earlier history."
+        }
       },
       "languageLabel": "Customer language",
       "language": {
