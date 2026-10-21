@@ -6,8 +6,17 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { Escalation } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationActionNotAllowedError, InvalidEscalationTargetError, TicketNotEscalatableError } from '../domain/escalation.errors.js';
 import type { InvalidEscalationDataError, TicketNotEscalatableReason } from '../domain/escalation.errors.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { EscalationDeps } from './escalation-deps.js';
+import { linkRelatedTicketsTaskOf } from './link-related-tickets.js';
 import type { EscalatedTicket } from './ports/escalated-tickets.js';
+import type { RelatedTicketsReader } from './ports/related-tickets.reader.js';
+
+/** ADR-0076 §2: what escalating needs to have the related tickets of the ticket linked after it (`LinkRelatedTickets`). */
+export interface EscalationRelatedLinks {
+  readonly reader: RelatedTicketsReader;
+  readonly scheduler: Pick<Scheduler, 'schedule'>;
+}
 
 export interface EscalateTicketCommand {
   readonly actor: ActorRef;
@@ -53,10 +62,15 @@ export function notEscalatableReasonOf(ticket: EscalatedTicket): TicketNotEscala
  * 4. The target team exists, is of the product and of level 2 or more.
  *
  * The escalation and the ticket's synchronization are ONE unit of work: the first open escalation of the ticket opens its window (the ticket moves to the status
- * with the INTERNAL_REVIEW role and the ADR-0053 notice is scheduled); a later one joins that window and moves nothing (ADR-0055 §5).
+ * with the INTERNAL_REVIEW role and the ADR-0053 notice is scheduled); a later one joins that window and moves nothing (ADR-0055 §5). When the ticket has
+ * related tickets (ADR-0076 §2), the same unit of work schedules their link to the new escalation, as the agent who escalated: one task per escalation, ids
+ * only, which links them one ticket at a time.
  */
 export class EscalateTicket {
-  constructor(private readonly deps: EscalationDeps) {}
+  constructor(
+    private readonly deps: EscalationDeps,
+    private readonly related: EscalationRelatedLinks,
+  ) {}
 
   async execute(command: EscalateTicketCommand): Promise<Result<{ readonly escalationId: string }, EscalateTicketError>> {
     const { escalations, tickets, teams, policy, unitOfWork, contexts } = this.deps;
@@ -86,6 +100,9 @@ export class EscalateTicket {
       if (saved.isErr()) return saved;
       const synced = await tickets.escalationOpened({ ticketId: ticket.id, windowKey: windowKey ?? escalation.id, opensWindow: windowKey === null }, ctx);
       if (synced.isErr()) return synced;
+      if (command.actor.type === 'AGENT' && (await this.related.reader.relatedTicketIdsOf(ticket.id)).length > 0) {
+        await this.related.scheduler.schedule(linkRelatedTicketsTaskOf({ escalationId: escalation.id, ticketId: ticket.id, agentId: command.actor.agentId }, ctx.now));
+      }
       return Ok({ escalationId: escalation.id });
     });
   }

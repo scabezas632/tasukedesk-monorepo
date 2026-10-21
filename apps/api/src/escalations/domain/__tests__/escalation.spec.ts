@@ -241,6 +241,24 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     });
   });
 
+  describe('the related tickets that were not linked (ADR-0076 §2)', () => {
+    it('has none at first, records the list of a run in place of the last one, and says when nothing changed, with no event', () => {
+      const escalation = anEscalation();
+      expect(escalation.relatedLinkSkips).toEqual([]);
+      const skips = [
+        { ticketId: OTHER_TICKET, reason: 'SOLVED' as const },
+        { ticketId: UNLINKED_TICKET, reason: 'ESCALATION_LIMIT_REACHED' as const },
+      ];
+      expect(escalation.recordRelatedLinkSkips(skips)).toBe(true);
+      expect(escalation.recordRelatedLinkSkips(skips.map((skip) => ({ ...skip })))).toBe(false);
+      expect(escalation.relatedLinkSkips).toEqual(skips);
+      expect(Escalation.fromSnapshot(escalation.toSnapshot()).relatedLinkSkips).toEqual(skips);
+      expect(escalation.recordRelatedLinkSkips([])).toBe(true);
+      expect(escalation.relatedLinkSkips).toEqual([]);
+      expect(types(escalation)).toEqual([]);
+    });
+  });
+
   describe('take', () => {
     it('puts a PENDING escalation IN_PROGRESS with the taker on the current leg, and says so with ids', () => {
       const escalation = anEscalation();

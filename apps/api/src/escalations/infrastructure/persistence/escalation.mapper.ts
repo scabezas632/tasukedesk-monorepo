@@ -1,7 +1,7 @@
 import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { Escalation, isEscalationState, levelSlaDueKeyOf } from '../../domain/escalation.js';
-import type { EscalationLeg, EscalationSnapshot, EscalationTicketLink } from '../../domain/escalation.js';
+import { Escalation, isEscalationState, levelSlaDueKeyOf, RELATED_LINK_SKIP_REASONS } from '../../domain/escalation.js';
+import type { EscalationLeg, EscalationSnapshot, EscalationTicketLink, RelatedLinkSkip, RelatedLinkSkipReason } from '../../domain/escalation.js';
 import type { EscalationDoc, LegSlaDoc, LevelClockDoc } from './escalation.schema.js';
 import { SLA_CLOCK_STATES } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../../shared/kernel/sla-clock.js';
@@ -79,9 +79,13 @@ export function toAggregate(doc: EscalationDoc, unreadable: () => void = () => u
     notes: (doc.notes ?? []).map((note) => ({ id: fromBinary(note.id), authorId: fromBinary(note.authorId), body: note.pii.body, createdAt: note.createdAt })),
     closure: closure === null ? null : { kind: closure.kind as 'RESOLVED' | 'RETURNED', text: closure.pii.text, by: fromBinary(closure.by), at: closure.at },
     levelSlaSuspended: doc.levelSlaSuspended === true,
+    relatedLinkSkips: (doc.relatedLinkSkips ?? []).flatMap((skip): RelatedLinkSkip[] => (isSkipReason(skip.reason) ? [{ ticketId: fromBinary(skip.ticketId), reason: skip.reason }] : [])),
   };
   return Escalation.fromSnapshot(snapshot);
 }
+
+/** A reason this code never writes is left out of the list rather than shown as something it is not. */
+const isSkipReason = (reason: string): reason is RelatedLinkSkipReason => (RELATED_LINK_SKIP_REASONS as readonly string[]).includes(reason);
 
 /** R3 review: both customer fields absent on a link is a customer never recorded (none); present, even as `null`, is a known customer, ids or not. */
 function linkOf(link: EscalationDoc['windows'][number]): EscalationTicketLink {
@@ -144,5 +148,7 @@ export function toDocument(s: EscalationSnapshot): Omit<UnscopedDoc<EscalationDo
     pii: { reason: s.reason, summary: s.summary },
     levelSlaSuspended: s.levelSlaSuspended,
     levelSlaDueKey: levelSlaDueKeyOf(s),
+    // Always written, an empty list too: an update that left the field out would keep what the document had.
+    relatedLinkSkips: s.relatedLinkSkips.map((skip) => ({ ticketId: toBinary(skip.ticketId), reason: skip.reason })),
   };
 }

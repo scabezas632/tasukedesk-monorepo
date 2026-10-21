@@ -1669,6 +1669,27 @@ export interface EscalationNote {
   id: string;
 }
 
+export type EscalationRelatedLinkSkipReason = typeof EscalationRelatedLinkSkipReason[keyof typeof EscalationRelatedLinkSkipReason];
+
+
+export const EscalationRelatedLinkSkipReason = {
+  PENDING_TRIAGE: 'PENDING_TRIAGE',
+  DISCARDED: 'DISCARDED',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+  OTHER_PRODUCT: 'OTHER_PRODUCT',
+  ESCALATION_LIMIT_REACHED: 'ESCALATION_LIMIT_REACHED',
+  NOT_ALLOWED: 'NOT_ALLOWED',
+  NOT_FOUND: 'NOT_FOUND',
+  ESCALATION_CLOSED: 'ESCALATION_CLOSED',
+} as const;
+
+export interface EscalationRelatedLinkSkip {
+  reason: EscalationRelatedLinkSkipReason;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+}
+
 export type EscalationSlaClockStanding = typeof EscalationSlaClockStanding[keyof typeof EscalationSlaClockStanding];
 
 
@@ -1778,6 +1799,7 @@ export interface Escalation {
      * @maximum 2
      */
   redirectCount: number;
+  relatedLinkSkips?: EscalationRelatedLinkSkip[];
   sla?: EscalationSla | null;
   state: EscalationState;
   summary: string;

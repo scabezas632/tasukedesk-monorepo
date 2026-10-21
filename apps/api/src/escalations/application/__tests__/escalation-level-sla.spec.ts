@@ -9,6 +9,7 @@ import {
   FakeLevelSlaTermsDirectory,
   levelSlaOn,
   DEFAULT_LEVEL_SLA_POLICY,
+  noRelatedLinks,
 } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
@@ -89,7 +90,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
   });
 
   const advance = (minutes: number): void => clock.advance({ minutes });
-  const escalate = async (): Promise<string> => expectOk(await new EscalateTicket(deps).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since Monday' })).escalationId;
+  const escalate = async (): Promise<string> => expectOk(await new EscalateTicket(deps, noRelatedLinks()).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since Monday' })).escalationId;
   const legs = (id: string): Array<LegSlaSnapshot | null> => escalations.snapshots().find((s) => s.id === id)?.legs.map((leg) => leg.sla) ?? [];
   const current = (id: string): LegSlaSnapshot | null | undefined => legs(id).at(-1);
 

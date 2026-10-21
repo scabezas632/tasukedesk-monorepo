@@ -63,6 +63,15 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect((await saved(escalation)).toSnapshot()).toEqual(expected);
     });
 
+    it('persists the related tickets that were not linked (ADR-0076 §2), then an empty list in their place', async () => {
+      const escalation = await saved(anEscalation());
+      escalation.recordRelatedLinkSkips([{ ticketId: OTHER_TICKET, reason: 'ESCALATION_LIMIT_REACHED' }]);
+      const reloaded = await saved(escalation);
+      expect(reloaded.relatedLinkSkips).toEqual([{ ticketId: OTHER_TICKET, reason: 'ESCALATION_LIMIT_REACHED' }]);
+      reloaded.recordRelatedLinkSkips([]);
+      expect((await saved(reloaded)).relatedLinkSkips).toEqual([]);
+    });
+
     it('persists and reloads the level clocks of every leg (ADR-0058 §6)', async () => {
       const escalation = anEscalation();
       const calendar = { businessMinutesBetween: (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000, addBusinessMinutes: (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000) };

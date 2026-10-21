@@ -43,6 +43,8 @@ export interface EscalationDoc extends VersionedDoc {
    * `NO_LEVEL_SLA_DUE`. Derived on every save; absent on an escalation stored before it.
    */
   levelSlaDueKey?: Date;
+  /** ADR-0076 §2: the related tickets the link after escalating left out, with why (ids and closed words). Absent on an escalation stored before it: none. */
+  relatedLinkSkips?: Array<{ ticketId: Binary; reason: string }>;
 }
 
 /** One level clock of a leg, as `SlaClockSnapshot` (ADR-0058 §6). */
@@ -165,6 +167,7 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
     levelSlaSuspended: { type: Boolean, required: false, default: false },
     levelSlaDueKey: { type: Date, required: false },
+    relatedLinkSkips: { type: [new Schema({ ticketId: uuid, reason: { type: String, required: true } }, { _id: false })], required: false, default: undefined },
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },
 );

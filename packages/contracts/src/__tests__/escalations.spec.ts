@@ -128,4 +128,12 @@ describe('linking tickets to an escalation (ADR-0066 §6)', () => {
     expect(shape.safeParse(undefined).success).toBe(true);
     expect(shape.safeParse('IBU-1').success).toBe(false);
   });
+
+  it('lists the related tickets that were not linked when the ticket was escalated, by id and reason (ADR-0076 §2); optional on the wire', () => {
+    const shape = escalationSchema.shape.relatedLinkSkips;
+    expect(shape.parse([{ ticketId: TICKET, reason: 'SOLVED' }, { ticketId: TICKET, reason: 'ESCALATION_LIMIT_REACHED' }])).toHaveLength(2);
+    expect(shape.safeParse(undefined).success).toBe(true);
+    expect(shape.safeParse([{ ticketId: TICKET, reason: 'BECAUSE' }]).success).toBe(false);
+    expect(shape.safeParse([{ ticketId: 'IBU-1', reason: 'SOLVED' }]).success).toBe(false);
+  });
 });

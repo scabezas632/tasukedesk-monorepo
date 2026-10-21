@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { FakeEscalatedTickets, FakeEscalationAgentAccess, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeEscalatedTickets, FakeEscalationAgentAccess, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, noRelatedLinks } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -98,7 +98,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
   });
 
   const escalate = (overrides: Partial<Parameters<EscalateTicket['execute']>[0]> = {}) =>
-    new EscalateTicket(deps).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since the update', ...overrides });
+    new EscalateTicket(deps, noRelatedLinks()).execute({ actor: HELPER, ticketId: TICKET, teamId: TECH, reason: 'Login fails', summary: 'Since the update', ...overrides });
   const anEscalation = async (ticketId = TICKET): Promise<string> => expectOk(await escalate({ ticketId })).escalationId;
   const takenBy = async (actor: ActorRef = SPECIALIST): Promise<string> => {
     const id = await anEscalation();

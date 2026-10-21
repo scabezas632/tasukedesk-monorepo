@@ -53,7 +53,14 @@ import { TicketEscalationDigests } from '../ticketing/infrastructure/ticket-esca
 import type { TicketDoc } from '../ticketing/infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
+import { TICKET_MODEL, TICKET_RELATION_MODEL } from '../ticketing/ticketing.tokens.js';
+import type { TicketRelationDoc } from '../ticketing/infrastructure/persistence/ticket-relation.schema.js';
+import { AGENT_ACTORS } from '../identity/identity.tokens.js';
+import type { AgentActors } from '../shared/application/agent-actors.js';
+import { LinkRelatedTickets } from './application/link-related-tickets.js';
+import type { RelatedTicketsReader } from './application/ports/related-tickets.reader.js';
+import { LinkRelatedTicketsTaskHandler } from './infrastructure/link-related-tickets.task-handler.js';
+import { MongoRelatedTicketsReader } from './infrastructure/persistence/mongo-related-tickets.reader.js';
 import { EscalateTicket } from './application/escalate-ticket.js';
 import { LinkTicketToEscalation } from './application/link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from './application/unlink-ticket-from-escalation.js';
@@ -85,6 +92,7 @@ import type { MongoEscalationRepository } from './infrastructure/persistence/mon
 const ESCALATION_DEPS = Symbol('EscalationDeps');
 const LEVEL_SLA_TERMS = Symbol('LevelSlaTermsDirectory');
 const ESCALATION_TICKET_DIGESTS = Symbol('EscalationTicketDigests');
+const RELATED_TICKETS_READER = Symbol('RelatedTicketsReader');
 
 /** Registers the consumers of the escalations' events before the dispatcher starts: the personal notices of the team an escalation reaches (SP-17). */
 @Injectable()
@@ -103,6 +111,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(EVENT_RECORDER) private readonly events: EventRecorder,
     @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
+    @Inject(LinkRelatedTickets) private readonly linkRelated: LinkRelatedTickets,
   ) {}
 
   onModuleInit(): void {
@@ -120,6 +129,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks, each recorded as a fact once told (ADR-0074 §5).
     this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify, this.events, this.contexts));
+    // ADR-0076 §2: escalating a ticket links its related tickets, one at a time, as the agent who escalated.
+    this.tasks.register(new LinkRelatedTicketsTaskHandler(this.linkRelated));
   }
 }
 
@@ -190,7 +201,18 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
         new RecomputeLevelSlaDueInstants({ escalations, terms, keeper, unitOfWork, contexts, logger: new NestAppLogger(RecomputeLevelSlaDueInstants.name) }),
       inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, EscalationSlaKeeper, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
-    useCase(EscalateTicket),
+    {
+      provide: RELATED_TICKETS_READER,
+      useFactory: (model: Model<TicketRelationDoc>, tenants: TenantContext): RelatedTicketsReader => new MongoRelatedTicketsReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_RELATION_MODEL, TENANT_CONTEXT],
+    },
+    { provide: EscalateTicket, useFactory: (deps: EscalationDeps, reader: RelatedTicketsReader, scheduler: Scheduler) => new EscalateTicket(deps, { reader, scheduler }), inject: [ESCALATION_DEPS, RELATED_TICKETS_READER, SCHEDULER] },
+    {
+      provide: LinkRelatedTickets,
+      useFactory: (deps: EscalationDeps, related: RelatedTicketsReader, actors: AgentActors, link: LinkTicketToEscalation) =>
+        new LinkRelatedTickets({ escalations: deps.escalations, related, actors, link, unitOfWork: deps.unitOfWork }),
+      inject: [ESCALATION_DEPS, RELATED_TICKETS_READER, AGENT_ACTORS, LinkTicketToEscalation],
+    },
     useCase(TakeEscalation),
     // ADR-0071: assigning reads the agent's role in the product now (the same identity adapter as the release of a deactivated agent).
     { provide: AssignEscalation, useFactory: (deps: EscalationDeps, agents: EscalationAgentAccess) => new AssignEscalation(deps, agents), inject: [ESCALATION_DEPS, AGENT_PRODUCT_ACCESS] },

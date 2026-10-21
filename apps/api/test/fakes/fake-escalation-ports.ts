@@ -1,4 +1,6 @@
 import type { EscalatedTicket, EscalatedTickets } from '../../src/escalations/application/ports/escalated-tickets.js';
+import type { EscalationRelatedLinks } from '../../src/escalations/application/escalate-ticket.js';
+import type { RelatedTicketsReader } from '../../src/escalations/application/ports/related-tickets.reader.js';
 import type { EscalationTicketDigest, EscalationTicketDigests, EscalationTicketSlaFacts, EscalationTicketCustomer } from '../../src/escalations/application/ports/escalation-ticket-digests.js';
 import type { EscalationAgentAccess } from '../../src/escalations/application/ports/escalation-agent-access.js';
 import type { EscalationTeam, EscalationTeamDirectory } from '../../src/escalations/application/ports/escalation-team.directory.js';
@@ -179,3 +181,20 @@ export function levelSlaOn(override: Partial<Omit<LevelSlaTerms, 'targetsFor'>> 
     ...rest,
   };
 }
+
+/** ADR-0076 §2: the related tickets of each ticket, set by the test, each with when it was related (oldest first, as the store answers). */
+export class FakeRelatedTicketsReader implements RelatedTicketsReader {
+  private readonly related = new Map<string, Array<{ ticketId: string; relatedAt: Date }>>();
+
+  put(ticketId: string, relatedTicketIds: readonly string[], relatedAt = new Date(0)): void {
+    this.related.set(ticketId, [...(this.related.get(ticketId) ?? []), ...relatedTicketIds.map((id) => ({ ticketId: id, relatedAt }))]);
+  }
+
+  relatedTicketIdsOf(ticketId: string, relatedBy?: Date): Promise<readonly string[]> {
+    const rows = this.related.get(canonicalUuid(ticketId) ?? '') ?? [];
+    return Promise.resolve(rows.filter((row) => relatedBy === undefined || row.relatedAt <= relatedBy).map((row) => row.ticketId));
+  }
+}
+
+/** `EscalateTicket` for a ticket with no related tickets: nothing to read, nothing to schedule. */
+export const noRelatedLinks = (): EscalationRelatedLinks => ({ reader: new FakeRelatedTicketsReader(), scheduler: { schedule: () => Promise.reject(new Error('Nothing is scheduled without related tickets')) } });

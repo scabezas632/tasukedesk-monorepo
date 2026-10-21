@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
-import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn } from '../../../../test/fakes/fake-escalation-ports.js';
+import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn, noRelatedLinks } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
@@ -90,7 +90,7 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
   });
 
   const escalate = async (ticketId = ORIGIN, teamId = TECH): Promise<string> =>
-    expectOk(await new EscalateTicket(deps).execute({ actor: HELPER, ticketId, teamId, reason: 'Login fails', summary: 'Since Monday' })).escalationId;
+    expectOk(await new EscalateTicket(deps, noRelatedLinks()).execute({ actor: HELPER, ticketId, teamId, reason: 'Login fails', summary: 'Since Monday' })).escalationId;
   const link = async (escalationId: string, ticketId = TICKET): Promise<void> => {
     expect(expectOk(await new LinkTicketToEscalation(deps).execute({ actor: HELPER, escalationId, ticketId })).linked).toBe(true);
   };

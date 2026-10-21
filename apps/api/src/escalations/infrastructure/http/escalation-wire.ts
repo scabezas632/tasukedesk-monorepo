@@ -69,5 +69,6 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     tickets: ticketsToWire(view.tickets),
     sla: slaToWire(view.sla),
     closedAt: view.closure === null ? null : iso(view.closure.at),
+    relatedLinkSkips: view.relatedLinkSkips.map((skip) => ({ ticketId: skip.ticketId, reason: skip.reason })),
   };
 }

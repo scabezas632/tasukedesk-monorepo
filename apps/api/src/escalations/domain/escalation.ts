@@ -172,6 +172,24 @@ export interface EscalationSnapshot {
    * every change of the escalation and by the walk that runs when the product's SLA is configured.
    */
   levelSlaSuspended: boolean;
+  /**
+   * ADR-0076 §2: the related tickets of the origin ticket that the link after escalating left out, with why (ids and closed words only). Replaced by every run
+   * of that link; empty when every related ticket was linked, or the origin ticket had none.
+   */
+  relatedLinkSkips: RelatedLinkSkip[];
+}
+
+/**
+ * Why a related ticket was not linked when its related ticket was escalated (ADR-0076 §2): the reasons of `TICKET_NOT_LINKABLE` (ADR-0066 §2), the cap of
+ * tickets of an escalation, the agent who escalated may no longer link (deactivated, or out of the help desk), the ticket is gone, or the escalation closed
+ * before the link ran.
+ */
+export const RELATED_LINK_SKIP_REASONS = ['PENDING_TRIAGE', 'DISCARDED', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED'] as const;
+export type RelatedLinkSkipReason = (typeof RELATED_LINK_SKIP_REASONS)[number];
+
+export interface RelatedLinkSkip {
+  readonly ticketId: string;
+  readonly reason: RelatedLinkSkipReason;
 }
 
 /**
@@ -265,6 +283,7 @@ export class Escalation extends AggregateRoot<string> {
       notes: [],
       closure: null,
       levelSlaSuspended: false,
+      relatedLinkSkips: [],
     });
     escalation.emit(ESCALATION_OPENED, { ticketIds: escalation.ticketIds, ownerTeamId: input.ownerTeamId, teamId: input.target.id, level: input.target.level }, ctx);
     return Ok(escalation);
@@ -635,6 +654,23 @@ export class Escalation extends AggregateRoot<string> {
     return true;
   }
 
+  /** ADR-0076 §2: the related tickets the link after escalating left out, with why. */
+  get relatedLinkSkips(): readonly RelatedLinkSkip[] {
+    return this.data.relatedLinkSkips.map((skip) => ({ ...skip }));
+  }
+
+  /**
+   * ADR-0076 §2: the related tickets a run of the link after escalating left out, in place of what an earlier run recorded (a run links every related ticket
+   * it can, so its list is the whole answer). Open or closed: it is a fact about the link, not a change of the escalation. `false` when it is the same list. No
+   * event: each link that was made has its own.
+   */
+  recordRelatedLinkSkips(skips: readonly RelatedLinkSkip[]): boolean {
+    const same = skips.length === this.data.relatedLinkSkips.length && skips.every((skip, index) => skip.ticketId === this.data.relatedLinkSkips[index]?.ticketId && skip.reason === this.data.relatedLinkSkips[index]?.reason);
+    if (same) return false;
+    this.data = { ...this.data, relatedLinkSkips: skips.map((skip) => ({ ticketId: skip.ticketId, reason: skip.reason })) };
+    return true;
+  }
+
   toSnapshot(): EscalationSnapshot {
     return copy({ ...this.data, version: this.version });
   }
@@ -699,5 +735,6 @@ function copy(snapshot: EscalationSnapshot): EscalationSnapshot {
     informationRequests: snapshot.informationRequests.map((request) => ({ ...request, askedAt: new Date(request.askedAt), answeredAt: copyDate(request.answeredAt) })),
     notes: snapshot.notes.map((note) => ({ ...note, createdAt: new Date(note.createdAt) })),
     closure: snapshot.closure === null ? null : { ...snapshot.closure, at: new Date(snapshot.closure.at) },
+    relatedLinkSkips: snapshot.relatedLinkSkips.map((skip) => ({ ...skip })),
   };
 }

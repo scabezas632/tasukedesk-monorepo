@@ -174,6 +174,15 @@ export type ListMyEscalationsQuery = z.infer<typeof listMyEscalationsQuerySchema
 export const escalationQueueSchema = z.object({ items: z.array(escalationSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'EscalationQueue' });
 export type EscalationQueue = z.infer<typeof escalationQueueSchema>;
 
+/** A related ticket that was not linked when its related ticket was escalated (ADR-0076 §2): its id and why. */
+export const escalationRelatedLinkSkipSchema = z
+  .object({
+    ticketId: id,
+    reason: z.enum(['PENDING_TRIAGE', 'DISCARDED', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED']),
+  })
+  .meta({ id: 'EscalationRelatedLinkSkip' });
+export type EscalationRelatedLinkSkip = z.infer<typeof escalationRelatedLinkSkipSchema>;
+
 /**
  * `GET /v1/escalations/:id`: the whole escalation for the help desk that owns the ticket, the team it is at and the product's supervisors. Internal (golden
  * rule 2): never served to a customer. Its texts are personal data.
@@ -194,6 +203,13 @@ export const escalationSchema = escalationSummarySchema
      * built before it still reads an escalation.
      */
     originTicketId: id.optional(),
+    /**
+     * ADR-0076 §2: the related tickets of the origin ticket that were not linked when it was escalated, each with why: the reasons of `TICKET_NOT_LINKABLE`,
+     * the cap of tickets (`ESCALATION_LIMIT_REACHED`), the agent who escalated may no longer link (`NOT_ALLOWED`), the ticket is gone (`NOT_FOUND`), or the
+     * escalation closed first (`ESCALATION_CLOSED`). Ids only, for the help desk that owns the ticket: empty for anyone else. Optional on the wire only so that
+     * a client built before it still reads an escalation.
+     */
+    relatedLinkSkips: z.array(escalationRelatedLinkSkipSchema).optional(),
   })
   .meta({ id: 'Escalation' });
 export type Escalation = z.infer<typeof escalationSchema>;

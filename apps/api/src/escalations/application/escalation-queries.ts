@@ -6,7 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.js';
-import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest } from '../domain/escalation.js';
+import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest, RelatedLinkSkip } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
 import { decodeClosedCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
@@ -52,6 +52,8 @@ export interface EscalationView {
   readonly levelSla: LegSlaSnapshot | null;
   /** The level SLA of the current leg as it stands now; `null` without clocks, or with the product's SLA off. */
   readonly sla: LevelSlaView | null;
+  /** ADR-0076 §2: the related tickets left out when the origin ticket was escalated, with why. Shown to its help desk, which escalated; empty for anyone else. */
+  readonly relatedLinkSkips: readonly RelatedLinkSkip[];
 }
 
 /**
@@ -82,7 +84,7 @@ async function withTickets<T extends { readonly ticketIds: readonly string[]; re
   return rows.map((row, index) => ({ ...row, tickets: row.ticketIds.flatMap((id) => found.get(id) ?? []), sla: slas[index] ?? null }));
 }
 
-const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets' | 'sla'> => {
+const viewOf = (escalation: Escalation, helpDesk: boolean): Omit<EscalationView, 'tickets' | 'sla'> => {
   const snapshot = escalation.toSnapshot();
   return {
     id: snapshot.id,
@@ -104,6 +106,7 @@ const viewOf = (escalation: Escalation): Omit<EscalationView, 'tickets' | 'sla'>
     notes: snapshot.notes,
     closure: snapshot.closure,
     levelSla: escalation.levelSla,
+    relatedLinkSkips: helpDesk ? escalation.relatedLinkSkips : [],
   };
 };
 
@@ -137,7 +140,8 @@ export class GetEscalation {
     const id = canonicalUuid(query.escalationId);
     const found = id === undefined ? undefined : await this.deps.escalations.findById(id);
     if (found === undefined || found.isNone() || !this.deps.policy.canRead(query.actor, partiesOf(found.unwrap()))) return Err(new EscalationNotFoundError());
-    const [view] = await withTickets(this.deps, query.actor, [viewOf(found.unwrap())]);
+    const escalation = found.unwrap();
+    const [view] = await withTickets(this.deps, query.actor, [viewOf(escalation, this.deps.policy.isHelpDesk(query.actor, escalation))]);
     if (view === undefined) throw new Error('A view of one escalation is one row'); // our own list
     return Ok(view);
   }
