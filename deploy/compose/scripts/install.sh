@@ -431,6 +431,35 @@ case ${attachments:-gridfs} in
   *) refuse "ATTACHMENT_STORE / --attachments must be gridfs or s3" ;;
 esac
 
+# --force keeps ATTACHMENT_STORE_PREVIOUS and ATTACHMENT_PREVIOUS_S3_* from api.env (see below). The API refuses to start
+# when they describe the new current store itself, so this refuses first, with the API's rule (attachments.config.ts,
+# sameStore): GridFS is one store; two S3 stores are the same when the bucket, the prefix (without leading or trailing
+# slashes, default attachments) and the endpoint (lowercase, without trailing slashes) are. The region is left out.
+previous_value() { raw_value "$1" api.env | sed "s/^[[:space:]]*//; s/[[:space:]]*\$//; s/^\"\(.*\)\"\$/\1/; s/^'\(.*\)'\$/\1/"; }
+trim_slashes() { printf '%s' "$1" | sed 's|^/*||; s|/*$||'; }
+endpoint_key() { printf '%s' "$1" | sed 's|/*$||' | tr '[:upper:]' '[:lower:]'; }
+previous_store=$(previous_value ATTACHMENT_STORE_PREVIOUS | tr '[:upper:]' '[:lower:]')
+same_store=
+case $previous_store in
+  gridfs) [ "$attachments" = gridfs ] && same_store=yes ;;
+  s3)
+    if [ "$attachments" = s3 ]; then
+      if grep -q '^ATTACHMENT_PREVIOUS_S3_PREFIX=' api.env 2>/dev/null; then
+        previous_prefix=$(previous_value ATTACHMENT_PREVIOUS_S3_PREFIX)
+      else
+        previous_prefix=attachments
+      fi
+      [ "$(previous_value ATTACHMENT_PREVIOUS_S3_BUCKET)" = "$s3_bucket" ] &&
+        [ "$(trim_slashes "$previous_prefix")" = "$(trim_slashes "$s3_prefix")" ] &&
+        [ "$(endpoint_key "$(previous_value ATTACHMENT_PREVIOUS_S3_ENDPOINT)")" = "$(endpoint_key "$s3_endpoint")" ] &&
+        same_store=yes
+    fi
+    ;;
+esac
+if [ -n "$same_store" ]; then
+  refuse "the previous attachment store kept from api.env (ATTACHMENT_STORE_PREVIOUS) is the new store itself, and the API would not start. Nothing was changed. If the change of store is finished, remove ATTACHMENT_STORE_PREVIOUS and the ATTACHMENT_PREVIOUS_S3_* lines from api.env (docs/14-operacion/06-cambiar-el-almacen-de-adjuntos.md, step 4); otherwise choose the store the attachments move to."
+fi
+
 is_set() { if [ -n "$1" ]; then echo set; else echo 'not set'; fi; }
 
 printf '\nConfiguration (secrets are never shown):\n'

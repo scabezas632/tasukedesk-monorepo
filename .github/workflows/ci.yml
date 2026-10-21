@@ -400,6 +400,10 @@ jobs:
       - name: Installer smoke tests
         run: sh deploy/compose/ci/install-smoke.sh
 
+      # ADR-0072 §4: --force refuses a kept previous attachment store that is the new store itself.
+      - name: Installer keeps only another previous attachment store
+        run: sh deploy/compose/ci/install-previous-store.test.sh
+
   # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
   # objects. No cluster is involved. Tools are pinned by version and checksum.
   helm-chart:

@@ -75,7 +75,8 @@ Todos los comandos se ejecutan en la carpeta del kit (por ejemplo `/opt/tasuke`)
 
    Aplicar con `docker compose up -d --wait` y comprobar con `docker compose run --rm api doctor`: el almacén de
    adjuntos y el anterior deben permitir escribir, leer y borrar. `scripts/install.sh --force` conserva las líneas
-   `ATTACHMENT_STORE_PREVIOUS` y `ATTACHMENT_PREVIOUS_S3_*` agregadas a mano.
+   `ATTACHMENT_STORE_PREVIOUS` y `ATTACHMENT_PREVIOUS_S3_*` agregadas a mano; si describen el mismo almacén que el
+   nuevo vigente, se niega sin cambiar nada (la API no arrancaría) y pide quitarlas, como en el paso 4.
 2. **Copia.**
 
    ```bash
