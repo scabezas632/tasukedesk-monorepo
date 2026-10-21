@@ -19,8 +19,10 @@ import { ScheduledTaskSchema } from '../../../shared/infrastructure/scheduling/s
 import type { ScheduledTaskDoc } from '../../../shared/infrastructure/scheduling/scheduled-task.schema.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Ok } from '../../../shared/kernel/result.js';
 import { CancelCommonReply } from '../../application/cancel-common-reply.js';
 import { CommonReplyHolds } from '../../application/common-reply-holds.js';
+import { SettleCommonReply } from '../../application/settle-common-reply.js';
 import { CommonReply } from '../../domain/common-reply.js';
 import { Message } from '../../domain/message.js';
 import { CommonReplySchema } from '../persistence/common-reply.schema.js';
@@ -133,6 +135,41 @@ describe('the claim of a held reply against the undo (MongoDB)', () => {
         expect(status).toBe('CANCELLED');
       }
     }
+  });
+
+  it('settles a reply whose delivery ends after an undo the settling already ran for while it was SENDING (the end must not trust its snapshot)', async () => {
+    const { id, replies: [written] } = await released(1);
+    const reply = written as Message;
+    expect((await holds.claim(reply, ctx())).kind).toBe('CLAIMED');
+    // The undo and its settling, committed by a unit of work of their own while the delivery's end is inside its transaction.
+    const other = new MongoTransactionRunner(db.connection);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
+    const otherWriter = new AggregateWriter(other, outbox, new OutboxMapper(schemas));
+    const otherReplies = new MongoCommonReplyRepository(scoped(replyDocs), otherWriter);
+    const otherMessages = new MongoMessageRepository(scoped(messageDocs), otherWriter);
+    const otherScheduler = new MongoScheduler(scoped(tasks), clock, new FakeIdGenerator());
+    const settle = (repository = otherReplies, store = otherMessages, unitOfWork: MongoTransactionRunner = other) =>
+      new SettleCommonReply({ replies: repository, messages: store, scheduler: otherScheduler, unitOfWork, contexts, logger: new FakeAppLogger() }).execute({ tenantId: TEST_TENANT_ID, commonReplyId: id });
+    let interleaved = false;
+    const save = messages.save.bind(messages);
+    vi.spyOn(messages, 'save').mockImplementation(async (message) => {
+      const saved = await save(message);
+      if (!interleaved) {
+        interleaved = true;
+        expectOk(await new CancelCommonReply({ replies: otherReplies, messages: otherMessages, scheduler: otherScheduler, unitOfWork: other, clock, logger: new FakeAppLogger() }).execute({ actor: ada, commonReplyId: id }));
+        // run in a transaction of its own, so it reads what is committed and not the delivery's snapshot
+        expect(expectOk(await other.run(async () => Ok(await settle())))).toEqual({ unsettled: 1 }); // the reply is still SENDING for everybody else
+        await other.run(async () => Ok(await tasks.deleteMany({ type: 'ticketing.settle-common-reply' }))); // that settling task completed
+      }
+      return saved;
+    });
+    expectOk(await holds.endDelivery(reply.id, reply.heldBy as NonNullable<Message['heldBy']>, clock.now(), (message) => message.markDelivered(ctx())));
+    vi.restoreAllMocks();
+    expect(await statusOf(reply.id)).toBe('SENT');
+    expect(await tasks.countDocuments({ type: 'ticketing.settle-common-reply', status: 'PENDING' })).toBe(1); // the end scheduled it again
+    await settle(replies, messages, new MongoTransactionRunner(db.connection));
+    expect((await replies.findById(id)).unwrap().toSnapshot().tickets[0]?.result).toEqual({ status: 'SENT', messageId: reply.id });
   });
 
   it('converges when 200 replies of one common reply are claimed at once (the conflicts on the record are retried)', async () => {

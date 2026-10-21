@@ -8,8 +8,9 @@ export interface CommonReplyRepository {
   /** Writes the record with its events (ADR-0021), conditional on the version it was loaded with: a stale write is `Err(ConcurrencyError)` and writes nothing. */
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>>;
   /**
-   * The claim of one of its replies by the delivery (ADR-0076 §5): a write on the record, conditional on it being RELEASED, that joins the unit of work of the
-   * claim, so that a concurrent write of the record (the undo) conflicts with it. False, and nothing written, when it is not RELEASED. Leaves the version.
+   * A write on the record conditional on it being RELEASED (ADR-0076 §5), joining the unit of work it is called in, so a concurrent write of the record (the
+   * undo) conflicts with it: the claim of a reply, and the end of its delivery, rely on it instead of a read. False, and nothing written, when it is not
+   * RELEASED. Leaves the version.
    */
-  countClaim(id: string): Promise<boolean>;
+  touchReleased(id: string): Promise<boolean>;
 }

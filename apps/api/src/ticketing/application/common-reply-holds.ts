@@ -62,7 +62,7 @@ export class CommonReplyHolds {
       const decision = await this.decide(message, ctx);
       if (decision.kind !== 'SEND') return decision;
       const claimed = await this.deps.unitOfWork.run(async (): Promise<Result<Message, unknown>> => {
-        if (!(await this.deps.replies.countClaim(hold.commonReplyId))) return Err(new NotReleased());
+        if (!(await this.deps.replies.touchReleased(hold.commonReplyId))) return Err(new NotReleased());
         return moveReply(this.deps.messages, message.id, (reply) => Promise.resolve(reply.startSending()));
       });
       if (claimed.isOk()) return { kind: 'CLAIMED', message: claimed.unwrap() };
@@ -73,15 +73,17 @@ export class CommonReplyHolds {
   }
 
   /**
-   * The delivery of a held reply ends (SENT or FAILED): `change` is applied and, in the same unit of work, the settling is scheduled when the record was
-   * withdrawn meanwhile, so the outcome of a reply the settling found still SENDING is recorded as its delivery ends it; the settling never waits on it.
+   * The delivery of a held reply ends (SENT or FAILED): `change` is applied and, in the same unit of work, the settling is scheduled unless a write on the
+   * record proves it still RELEASED, so the outcome of a reply the settling found still SENDING is recorded as its delivery ends it; the settling never waits
+   * on it.
    */
   async endDelivery<E>(messageId: string, hold: ReplyHold, now: Date, change: (message: Message) => Result<void, E>): Promise<Result<Message, E | MessageNotFoundError | ConcurrencyError>> {
     return this.deps.unitOfWork.run(async () => {
       const moved = await moveReply(this.deps.messages, messageId, (message) => Promise.resolve(change(message)));
       if (moved.isErr()) return moved;
-      const record = await this.deps.replies.findById(hold.commonReplyId);
-      if (record.isSome() && record.unwrap().isWithdrawn) await this.deps.scheduler.schedule(settleTaskOf(hold.commonReplyId, now));
+      // A write, not a read: a read could come from a snapshot taken before an undo that committed meanwhile (and whose settling already found this reply
+      // SENDING). The write conflicts with that undo, so either the record is still RELEASED when this commits, or the settling is scheduled again.
+      if (!(await this.deps.replies.touchReleased(hold.commonReplyId))) await this.deps.scheduler.schedule(settleTaskOf(hold.commonReplyId, now));
       return moved;
     });
   }

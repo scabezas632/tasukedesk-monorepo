@@ -34,7 +34,7 @@ export interface CommonReplyDoc extends VersionedDoc {
   cancelledAt: Date | null;
   /** Absent on a record written before FAILED existed, which is null. */
   failedAt?: Date | null;
-  /** How many of its replies the delivery claimed once released: a write the claim and the undo conflict on (ADR-0076 §5), never read. */
+  /** Touched by the claim and the end of the delivery of its replies once released: a write they and the undo conflict on (ADR-0076 §5), never read. */
   claims?: number;
   pii: { body: string };
 }

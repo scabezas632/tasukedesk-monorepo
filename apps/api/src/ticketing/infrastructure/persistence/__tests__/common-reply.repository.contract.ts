@@ -94,21 +94,21 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     });
   });
 
-  it('counts a claim of a reply only while the record is RELEASED, leaving its version and its content', async () => {
+  it('touches the record only while it is RELEASED, leaving its version and its content', async () => {
     const reply = requested();
     expectOk(await world.repository.save(reply));
-    expect(await world.repository.countClaim(reply.id)).toBe(false); // preparing
+    expect(await world.repository.touchReleased(reply.id)).toBe(false); // preparing
     const loaded = await reload(reply.id);
     for (const ticketId of [T1, T2, T3]) loaded.prepare(ticketId, M1);
     loaded.release(clock.now(), clock.now());
     expectOk(await world.repository.save(loaded));
-    expect(await world.repository.countClaim(reply.id.toUpperCase())).toBe(true);
+    expect(await world.repository.touchReleased(reply.id.toUpperCase())).toBe(true);
     expect((await reload(reply.id)).toSnapshot()).toEqual({ ...loaded.toSnapshot(), version: 2 });
     const cancelled = await reload(reply.id);
     expectOk(cancelled.cancel(AGENT, clock.now()));
     expectOk(await world.repository.save(cancelled));
-    expect(await world.repository.countClaim(reply.id)).toBe(false);
-    expect(await world.repository.countClaim('not-an-id')).toBe(false);
+    expect(await world.repository.touchReleased(reply.id)).toBe(false);
+    expect(await world.repository.touchReleased('not-an-id')).toBe(false);
   });
 
   it('keeps a ticket cancelled before it got a reply', async () => {

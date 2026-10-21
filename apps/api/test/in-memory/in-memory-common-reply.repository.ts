@@ -29,7 +29,7 @@ export class InMemoryCommonReplyRepository implements CommonReplyRepository {
   }
 
   /** No transaction to conflict with here: only the condition. */
-  countClaim(id: string): Promise<boolean> {
+  touchReleased(id: string): Promise<boolean> {
     const canonical = canonicalUuid(id);
     return Promise.resolve(canonical !== undefined && this.rows.get(canonical)?.status === 'RELEASED');
   }
