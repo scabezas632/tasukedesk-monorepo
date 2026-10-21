@@ -44,6 +44,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
   let runner: ScheduledTaskRunner;
   let ticketId: string;
   let escalationId: string;
+  let productId: string;
   // Fresh Slack users each test: the directory caches a mapping for 10 minutes of a clock that restarts.
   let round = 0;
   let ADA = '';
@@ -100,6 +101,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
     const specialists = (await w.teamIdsOf(w.grace))[0] as string;
     ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL })).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
     await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+    productId = ((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { productId: string }).productId;
     escalationId = ((await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Cobro duplicado secreto', summary: 'Resumen secreto' }).expect(201)).body as { escalationId: string }).escalationId;
   });
 
@@ -112,7 +114,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
     const text = textOf(home?.view);
     expect(text).toContain('Mis tickets');
     expect(text).toContain('Mis derivaciones');
-    expect(text).toContain(`${PANEL}/inbox/${ticketId}`);
+    expect(text).toContain(`${PANEL}/inbox/${ticketId}?product=${productId}|`); // ADR-0074 §2: the panel opens it in its product
     expect(text).not.toContain('Derivaciones de mi equipo'); // the help desk agent is in no specialist team
     expect(text).not.toContain(SECRET_EMAIL);
     expect(text).not.toContain('secreto');
@@ -127,7 +129,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
     expect(slack.homes.map((home) => home.userId)).toEqual([GRACE]);
     const text = textOf(homesOf(GRACE)[0]?.view);
     expect(text).toContain('Derivaciones de mi equipo');
-    expect(text).toContain(`${PANEL}/escalations/${escalationId}`);
+    expect(text).toContain(`${PANEL}/escalations/${escalationId}?product=${productId}|`);
     expect(text).toContain('*Tuya*');
     expect(text).not.toContain('Mis tickets');
     expect(text).not.toContain(SECRET_EMAIL);
@@ -197,7 +199,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
     const text = textOf(homesOf(ADA)[0]?.view);
     expect(text).toContain('SLA en riesgo o vencido');
     expect(text).toContain(':red_circle: Vencido');
-    expect(text.split(`${PANEL}/inbox/${ticketId}|`)).toHaveLength(2); // one row, in section 1 only
+    expect(text.split(`${PANEL}/inbox/${ticketId}?product=${productId}|`)).toHaveLength(2); // one row, in section 1 only
     expect(text).not.toContain('Mis tickets'); // its only ticket is in section 1
     expect(text).not.toContain(SECRET_EMAIL);
   });

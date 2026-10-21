@@ -52,6 +52,12 @@ export interface HomeSlaClock {
   readonly dueAt: Date | null;
 }
 
+/** ADR-0074 §2: the product a set of teams shares, which a link to their queue opens in; `null` for none or several. */
+const oneProductOf = (teams: readonly { readonly team: HomeTeam }[]): string | null => {
+  const products = new Set(teams.map(({ team }) => team.productId));
+  return products.size === 1 ? ([...products][0] ?? null) : null;
+};
+
 const RANK: Record<HomeSlaTone, number> = { BREACHED: 4, AT_RISK: 3, ON_TIME: 2, PAUSED: 1 };
 
 /**
@@ -97,7 +103,7 @@ export class ComposeSlackHome {
     const { actor } = query;
     const at = this.deps.clock.now();
     const teams = await this.teamsOf(actor);
-    const specialist = teams.filter(({ team }) => team.level > HELP_DESK_LEVEL).map(({ teamId }) => teamId);
+    const specialist = teams.filter(({ team }) => team.level > HELP_DESK_LEVEL);
     const helpDesk = teams.filter(({ team }) => team.level === HELP_DESK_LEVEL);
     const owners = new Set(helpDesk.map(({ teamId }) => teamId));
     const mine = async (): Promise<{ slaAtRisk: HomeSection<HomeTicketRow>; myTickets: HomeSection<HomeTicketRow> }> => {
@@ -111,9 +117,10 @@ export class ComposeSlackHome {
       helpDesk.length === 0 ? Promise.resolve<HomeSection<HomeTicketRow>>({ kind: 'HIDDEN' }) : this.tickets('pendingCommunication', actor, { assignees: ['me'], syncRole: PENDING_COMMUNICATION, sort: 'triage' }, [], at, owners),
       this.pendingUnassigned(actor, helpDesk),
       this.myEscalations(actor, at),
-      this.teamEscalations(actor, specialist, at),
+      this.teamEscalations(actor, specialist.map(({ teamId }) => teamId), at),
     ]);
-    return { at, ...first, pendingCommunication, pendingUnassigned, myEscalations, teamEscalations: team.section, teamIds: team.teamIds };
+    const teamProductId = oneProductOf(specialist.filter(({ teamId }) => team.teamIds.includes(teamId)));
+    return { at, ...first, pendingCommunication, pendingUnassigned, myEscalations, teamEscalations: team.section, teamIds: team.teamIds, teamProductId };
   }
 
   /**
@@ -153,7 +160,7 @@ export class ComposeSlackHome {
         }
         for (const row of counted.unwrap().counts) [count, capped] = [count + row.count, capped || row.capped];
       }
-      return { count, capped, teamIds: helpDesk.map(({ teamId }) => teamId) };
+      return { count, capped, teamIds: helpDesk.map(({ teamId }) => teamId), productId: oneProductOf(helpDesk) };
     } catch (error) {
       this.deps.logger.warn('slack_home_section_failed', { section: 'pendingUnassigned', error: error instanceof Error ? error.name : 'unknown' });
       return null;
@@ -206,7 +213,7 @@ export class ComposeSlackHome {
   private async ticketRow(item: TicketListItem, at: Date, owners: ReadonlySet<string>): Promise<HomeTicketRow> {
     const sla = item.sla === undefined ? null : homeSlaBadgeOf([item.sla.firstResponse, item.sla.resolution], at);
     const linkable = item.ownerTeamId !== null && owners.has(item.ownerTeamId);
-    return { ticket: await this.factsOf(item.id, item.number, item.subject !== null), sla, linkable };
+    return { ticket: await this.factsOf(item.id, item.number, item.subject !== null), productId: item.productId, sla, linkable };
   }
 
   private escalationRows(actor: AgentActorRef, items: readonly EscalationSummaryRow[], at: Date): Promise<HomeEscalationRow[]> {
@@ -216,6 +223,7 @@ export class ComposeSlackHome {
         const [ticket, team] = await Promise.all([first === undefined ? null : this.factsOf(first.id, first.number, first.subject !== null), this.deps.teams.teamOf(item.teamId)]);
         return {
           escalationId: item.id,
+          productId: item.productId,
           ticket,
           state: item.state,
           teamName: team?.name ?? null,

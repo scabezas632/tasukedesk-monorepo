@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, toRef, useTemplateRef, watch } from 'vue';
+import type { LocationQueryRaw } from 'vue-router';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
@@ -24,6 +25,13 @@ const hasHelpDesk = computed(() => agent.value !== undefined && helpDeskTeams(ag
 // SP-13d: the first steps of a claimed self-hosted installation, for its administrator, everywhere but on their own page.
 const { steps: firstSteps } = useFirstSteps();
 refreshFirstStepsOnNavigation(toRef(() => route.path), firstSteps);
+// ADR-0074 §2: a link that names its product (`?product=`, from the Slack Home) opens in it when the agent has it; the parameter is then dropped.
+const router = useRouter();
+selectProductFromAddress(
+  toRef(() => route.query),
+  computed(() => products.data.value?.items),
+  { select: selectProduct, replaceQuery: (query) => router.replace({ path: route.path, query: query as LocationQueryRaw, hash: route.hash }) },
+);
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());

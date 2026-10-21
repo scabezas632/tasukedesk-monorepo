@@ -30,6 +30,12 @@ const header = (text: string): SlackBlock => ({ type: 'header', text: { type: 'p
 /** A row: one section block, its action (if any) as the block's own accessory, so a button costs no block of Slack's 100. */
 const rowBlock = (text: string, accessory: SlackBlock | undefined): SlackBlock => (accessory === undefined ? section(text) : { ...section(text), accessory });
 const DIVIDER: SlackBlock = { type: 'divider' };
+/**
+ * ADR-0074 §2: a panel address that belongs to one product names it (`product=<id>`), so the panel opens it in that product instead of the one the agent had in
+ * use; an address that spans several products names none.
+ */
+const inProduct = (path: string, productId: string | null): string =>
+  productId === null ? path : `${path}${path.includes('?') ? '&' : '?'}product=${encodeURIComponent(productId)}`;
 
 /**
  * `SlackHomeViews` in Block Kit (ADR-0074 §1, §2, §4, §6): a header with when it was read and a Refresh button, one block a row, a closing link to the panel.
@@ -71,7 +77,7 @@ export class BlockKitHomeViews implements SlackHomeViews {
         'teamEscalations',
         content.teamEscalations,
         (row) => rowBlock(this.escalationRow(row, 'TEAM'), row.takeable ? this.button(SlackHomeAction.TAKE_ESCALATION, this.copy.take, { escalationId: row.escalationId }) : undefined),
-        this.url(content.teamIds.length === 1 ? `/escalations?teamId=${encodeURIComponent(content.teamIds[0] ?? '')}` : '/escalations'),
+        this.url(inProduct(content.teamIds.length === 1 ? `/escalations?teamId=${encodeURIComponent(content.teamIds[0] ?? '')}` : '/escalations', content.teamProductId)),
       ),
     ].flat();
     const body = sections.length === 0 ? [section(this.copy.empty)] : sections;
@@ -118,7 +124,7 @@ export class BlockKitHomeViews implements SlackHomeViews {
   private pendingUnassignedLine(counted: HomePendingUnassigned | null): SlackBlock | undefined {
     if (counted === null || counted.count === 0) return undefined;
     const text = this.copy.pendingUnassigned(`${counted.count}${counted.capped ? '+' : ''}`, counted.count === 1 && !counted.capped);
-    const url = this.url(counted.teamIds.length === 1 ? `/unassigned?team=${encodeURIComponent(counted.teamIds[0] ?? '')}` : '/unassigned');
+    const url = this.url(inProduct(counted.teamIds.length === 1 ? `/unassigned?team=${encodeURIComponent(counted.teamIds[0] ?? '')}` : '/unassigned', counted.productId));
     return context(url === undefined ? text : `<${url}|${text}>`);
   }
 
@@ -129,14 +135,16 @@ export class BlockKitHomeViews implements SlackHomeViews {
 
   private ticketRow(row: HomeTicketRow): string {
     const facts = row.ticket;
-    const second = [this.contactOf(facts), this.slaOf(row.sla), this.link(`/inbox/${encodeURIComponent(facts.ticketId)}`)];
+    const second = [this.contactOf(facts), this.slaOf(row.sla), this.link(inProduct(`/inbox/${encodeURIComponent(facts.ticketId)}`, row.productId))];
     return [this.ticketLine(facts), second.filter((part) => part !== undefined).join(' · ')].filter((line) => line !== '').join('\n');
   }
 
   private escalationRow(row: HomeEscalationRow, side: 'HELP_DESK' | 'TEAM'): string {
     const copy = this.copy;
     const path =
-      side === 'TEAM' || row.ticket === null ? `/escalations/${encodeURIComponent(row.escalationId)}` : `/inbox/${encodeURIComponent(row.ticket.ticketId)}#escalations`;
+      side === 'TEAM' || row.ticket === null
+        ? inProduct(`/escalations/${encodeURIComponent(row.escalationId)}`, row.productId)
+        : `${inProduct(`/inbox/${encodeURIComponent(row.ticket.ticketId)}`, row.productId)}#escalations`;
     const facts = [
       row.teamName === null ? copy.unknownTeam : escapedCut(row.teamName, MAX_NAME_CHARACTERS),
       copy.level(row.level),

@@ -4,6 +4,8 @@ import { SlackHomeAction } from '../../inbound/slack-actions.js';
 import { BlockKitHomeViews } from '../block-kit-home-views.js';
 
 const PANEL = 'https://desk.example';
+const PRODUCT = '00000000-0000-7000-8000-00000000p001';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-00000000p002';
 const AT = new Date('2026-10-20T14:05:00.000Z');
 const UNIX = AT.getTime() / 1000;
 
@@ -16,9 +18,10 @@ const ticket = (n: number, overrides: Partial<HomeTicketRow['ticket']> = {}): Ho
   companyName: 'Acme',
   ...overrides,
 });
-const ticketRow = (n: number, overrides: Partial<HomeTicketRow> = {}): HomeTicketRow => ({ ticket: ticket(n), sla: null, linkable: false, ...overrides });
+const ticketRow = (n: number, overrides: Partial<HomeTicketRow> = {}): HomeTicketRow => ({ ticket: ticket(n), productId: PRODUCT, sla: null, linkable: false, ...overrides });
 const escalationRow = (n: number, overrides: Partial<HomeEscalationRow> = {}): HomeEscalationRow => ({
   escalationId: `00000000-0000-7000-8000-e${String(n).padStart(11, '0')}`,
+  productId: PRODUCT,
   ticket: ticket(n),
   state: 'PENDING',
   teamName: 'Tecnología',
@@ -40,6 +43,7 @@ const content = (overrides: Partial<HomeContent> = {}): HomeContent => ({
   myEscalations: HIDDEN,
   teamEscalations: HIDDEN,
   teamIds: [],
+  teamProductId: null,
   ...overrides,
 });
 
@@ -69,7 +73,7 @@ describe('BlockKitHomeViews', () => {
     expect(text).toContain('Ana Pérez (Acme)');
     expect(text).toContain(':red_circle: Vencido');
     expect(text).toContain(`:large_orange_circle: En riesgo · vence <!date^${new Date('2026-10-20T15:00:00.000Z').getTime() / 1000}^{date_short_pretty} {time}|2026-10-20 15:00 UTC>`);
-    expect(text).toContain(`<${PANEL}/inbox/${ticket(1).ticketId}|Abrir en el panel>`);
+    expect(text).toContain(`<${PANEL}/inbox/${ticket(1).ticketId}?product=${PRODUCT}|Abrir en el panel>`);
   });
 
   it('lists my escalations and my teams\' with state, team, level, badge, linked tickets and the «Yours» mark', () => {
@@ -78,6 +82,7 @@ describe('BlockKitHomeViews', () => {
         myEscalations: rows([escalationRow(1, { state: 'AWAITING_INFORMATION', linkedTickets: 3 })]),
         teamEscalations: rows([escalationRow(2, { state: 'IN_PROGRESS', yours: true, sla: { tone: 'ON_TIME', dueAt: AT } }), escalationRow(3)]),
         teamIds: ['t1'],
+        teamProductId: PRODUCT,
       }),
     );
     const text = textOf(view);
@@ -85,10 +90,10 @@ describe('BlockKitHomeViews', () => {
     expect(text).toContain('Mis derivaciones');
     expect(text).toContain('Derivaciones de mi equipo');
     expect(text).toContain('Tecnología · nivel 2 · Esperando información · +2 tickets');
-    expect(text).toContain(`<${PANEL}/inbox/${ticket(1).ticketId}#escalations|Abrir en el panel>`);
+    expect(text).toContain(`<${PANEL}/inbox/${ticket(1).ticketId}?product=${PRODUCT}#escalations|Abrir en el panel>`);
     expect(text).toContain('Tecnología · nivel 2 · En curso · :large_green_circle: Vence');
     expect(text).toContain('*Tuya*');
-    expect(text).toContain(`<${PANEL}/escalations/${escalationRow(2).escalationId}|Abrir en el panel>`);
+    expect(text).toContain(`<${PANEL}/escalations/${escalationRow(2).escalationId}?product=${PRODUCT}|Abrir en el panel>`);
     expect(text.match(/\*Tuya\*/g)).toHaveLength(1);
   });
 
@@ -99,6 +104,7 @@ describe('BlockKitHomeViews', () => {
         myEscalations: rows([escalationRow(1)], true),
         teamEscalations: rows([escalationRow(2)], true),
         teamIds: ['00000000-0000-7000-8000-0000000000t1'],
+        teamProductId: PRODUCT,
       }),
     );
     const text = textOf(view);
@@ -107,13 +113,50 @@ describe('BlockKitHomeViews', () => {
     expect(text).not.toContain('IBU-1006');
     expect(text).toContain(`<${PANEL}/assigned?sort=triage&status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD|Hay más: ver todo en el panel>`);
     expect(text).toContain(`<${PANEL}/my-escalations?scope=assigned|Hay más: ver todo en el panel>`);
-    expect(text).toContain(`<${PANEL}/escalations?teamId=00000000-0000-7000-8000-0000000000t1|Hay más: ver todo en el panel>`);
+    expect(text).toContain(`<${PANEL}/escalations?teamId=00000000-0000-7000-8000-0000000000t1&product=${PRODUCT}|Hay más: ver todo en el panel>`);
   });
 
-  it('links the queue page without a team when the agent is in several', () => {
-    const text = textOf(views.home(content({ teamEscalations: rows([escalationRow(2)], true), teamIds: ['t1', 't2'] })));
+  it('links the queue page without a team when the agent is in several, naming their product only when they share one', () => {
+    const one = textOf(views.home(content({ teamEscalations: rows([escalationRow(2)], true), teamIds: ['t1', 't2'], teamProductId: PRODUCT })));
+    expect(one).toContain(`<${PANEL}/escalations?product=${PRODUCT}|Hay más: ver todo en el panel>`);
 
-    expect(text).toContain(`<${PANEL}/escalations|Hay más: ver todo en el panel>`);
+    const several = textOf(views.home(content({ teamEscalations: rows([escalationRow(2)], true), teamIds: ['t1', 't2'], teamProductId: null })));
+    expect(several).toContain(`<${PANEL}/escalations|Hay más: ver todo en el panel>`);
+  });
+
+  it('names the product of each row in its link, so the panel opens it in that product (ADR-0074 §2)', () => {
+    const text = textOf(
+      views.home(
+        content({
+          myTickets: rows([ticketRow(1, { productId: OTHER_PRODUCT })]),
+          myEscalations: rows([escalationRow(2, { productId: OTHER_PRODUCT })]),
+          teamEscalations: rows([escalationRow(3, { productId: OTHER_PRODUCT })]),
+          teamIds: ['t1'],
+          teamProductId: OTHER_PRODUCT,
+        }),
+      ),
+    );
+
+    expect(text).toContain(`<${PANEL}/inbox/${ticket(1).ticketId}?product=${OTHER_PRODUCT}|Abrir en el panel>`);
+    expect(text).toContain(`<${PANEL}/inbox/${ticket(2).ticketId}?product=${OTHER_PRODUCT}#escalations|Abrir en el panel>`);
+    expect(text).toContain(`<${PANEL}/escalations/${escalationRow(3).escalationId}?product=${OTHER_PRODUCT}|Abrir en el panel>`);
+    expect(text).not.toContain(PRODUCT);
+  });
+
+  it('keeps the sections that span every product of the agent linked without a product', () => {
+    const text = textOf(
+      views.home(
+        content({
+          slaAtRisk: rows([ticketRow(1)], true),
+          myTickets: rows([ticketRow(2)], true),
+          myEscalations: rows([escalationRow(3)], true),
+        }),
+      ),
+    );
+
+    expect(text).toContain(`<${PANEL}/assigned?sort=triage&status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD|Hay más: ver todo en el panel>`);
+    expect(text).toContain(`<${PANEL}/my-escalations?scope=assigned|Hay más: ver todo en el panel>`);
+    expect(text).not.toMatch(/(assigned|my-escalations)\?[^|]*product=/);
   });
 
   it('always ends with a link to the panel', () => {
@@ -238,7 +281,7 @@ describe('BlockKitHomeViews', () => {
         slaAtRisk: rows(five.map((n) => ticketRow(n + 20)), true),
         myTickets: rows(five.map((n) => ticketRow(n, { linkable: true })), true),
         pendingCommunication: rows(five.map((n) => ticketRow(n + 30)), true),
-        pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'] },
+        pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'], productId: PRODUCT },
         myEscalations: rows(five.map((n) => escalationRow(n, { linkedTickets: 4 })), true),
         teamEscalations: rows(five.map((n) => escalationRow(n + 10, { takeable: true })), true),
         teamIds: ['t1'],
@@ -271,17 +314,17 @@ describe('BlockKitHomeViews', () => {
   });
 
   it('says below section 3 how many tickets of my help desk wait for an assignee, linking to the queue nobody has taken, only when there are some', () => {
-    const one = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 1, capped: false, teamIds: ['00000000-0000-7000-8000-0000000000b1'] } })));
-    expect(one).toContain(`<${PANEL}/unassigned?team=00000000-0000-7000-8000-0000000000b1|1 ticket de tu mesa de ayuda está pendiente de comunicar sin asignado>`);
+    const one = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 1, capped: false, teamIds: ['00000000-0000-7000-8000-0000000000b1'], productId: PRODUCT } })));
+    expect(one).toContain(`<${PANEL}/unassigned?team=00000000-0000-7000-8000-0000000000b1&product=${PRODUCT}|1 ticket de tu mesa de ayuda está pendiente de comunicar sin asignado>`);
 
-    const many = textOf(views.home(content({ pendingCommunication: rows([]), pendingUnassigned: { count: 1000, capped: true, teamIds: ['t1', 't2'] } })));
+    const many = textOf(views.home(content({ pendingCommunication: rows([]), pendingUnassigned: { count: 1000, capped: true, teamIds: ['t1', 't2'], productId: null } })));
     expect(many).toContain('Pendientes de comunicar'); // the line alone still shows the section
     expect(many).toContain(`<${PANEL}/unassigned|1000+ tickets de tu mesa de ayuda están pendientes de comunicar sin asignado>`);
 
-    const none = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 0, capped: false, teamIds: ['t1'] } })));
+    const none = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 0, capped: false, teamIds: ['t1'], productId: PRODUCT } })));
     expect(none).not.toContain('sin asignado');
 
-    const english = textOf(new BlockKitHomeViews('en', PANEL).home(content({ slaAtRisk: rows([ticketRow(1)]), pendingCommunication: rows([]), pendingUnassigned: { count: 2, capped: false, teamIds: ['t1'] } })));
+    const english = textOf(new BlockKitHomeViews('en', PANEL).home(content({ slaAtRisk: rows([ticketRow(1)]), pendingCommunication: rows([]), pendingUnassigned: { count: 2, capped: false, teamIds: ['t1'], productId: PRODUCT } })));
     expect(english).toContain('SLA at risk or breached');
     expect(english).toContain('Pending communication');
     expect(english).toContain('2 tickets of your help desk are pending communication without an assignee');

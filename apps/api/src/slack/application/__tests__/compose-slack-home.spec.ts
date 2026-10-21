@@ -112,7 +112,7 @@ class Count {
   };
 }
 
-function setup() {
+function setup(teams: Record<string, HomeTeam> = TEAMS) {
   // ListTickets serves sections 1, 2 and 3: each read goes to its own fake, by the filter that tells it.
   const atRisk = new Read<object, TicketListItem>();
   const tickets = new Read<object, TicketListItem>();
@@ -131,7 +131,7 @@ function setup() {
     myEscalations: mine,
     teamEscalations: queues,
     digests: { ticketOf: (id) => Promise.resolve(digest(id)) },
-    teams: { teamOf: (id) => Promise.resolve(TEAMS[id]) },
+    teams: { teamOf: (id) => Promise.resolve(teams[id]) },
     clock: new FakeClock(NOW),
     logger,
   });
@@ -166,7 +166,7 @@ describe('ComposeSlackHome', () => {
     expect(home.myEscalations).toEqual({
       kind: 'ROWS',
       more: false,
-      rows: [{ escalationId: escalationId(1), ticket: expect.objectContaining({ ticketId: ticketId(1), contactName: 'Ana Pérez' }), state: 'AWAITING_INFORMATION', teamName: 'Tecnología', level: 2, sla: null, linkedTickets: 2, yours: false, takeable: false }],
+      rows: [{ escalationId: escalationId(1), productId: PRODUCT, ticket: expect.objectContaining({ ticketId: ticketId(1), contactName: 'Ana Pérez' }), state: 'AWAITING_INFORMATION', teamName: 'Tecnología', level: 2, sla: null, linkedTickets: 2, yours: false, takeable: false }],
     });
   });
 
@@ -185,12 +185,32 @@ describe('ComposeSlackHome', () => {
     expect(queues.calls.map((call) => call.teamId)).toEqual([TECH, BILLING]);
     expect(queues.calls[0]).toEqual({ actor: ADA, teamId: TECH, limit: 6 });
     expect(home.teamIds).toEqual([TECH, BILLING]);
+    expect(home.teamProductId).toBe(PRODUCT);
     const rows = home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : [];
     expect(rows.map((row) => [row.escalationId, row.teamName, row.yours])).toEqual([
       [escalationId(3), 'Tecnología', false],
       [escalationId(4), 'Facturación', false],
       [escalationId(5), 'Tecnología', true],
     ]);
+  });
+
+  // ADR-0074 §2: the panel opens a link in the product it names; a queue link names one only when every team read is in that product.
+  it('names the product of each row, and of the queues only when the teams read share one', async () => {
+    const OTHER = '00000000-0000-7000-8000-0000000000a2';
+    const { queues, compose } = setup({ ...TEAMS, [BILLING]: { name: 'Facturación', level: 2, productId: OTHER } });
+    queues.answer = (query) => Ok({ items: [query.teamId === TECH ? escalationItem(3) : escalationItem(4, { teamId: BILLING, productId: OTHER })], nextCursor: null });
+
+    const both = await compose.execute({ actor: ADA });
+
+    expect(both.teamProductId).toBeNull();
+    const rows = both.teamEscalations.kind === 'ROWS' ? both.teamEscalations.rows : [];
+    expect(rows.map((row) => [row.escalationId, row.productId])).toEqual([
+      [escalationId(3), PRODUCT],
+      [escalationId(4), OTHER],
+    ]);
+
+    queues.answer = (query) => (query.teamId === TECH ? Ok({ items: [escalationItem(3)], nextCursor: null }) : Err(new EscalationQueueNotAllowedError()));
+    expect((await compose.execute({ actor: ADA })).teamProductId).toBe(PRODUCT); // a queue no longer read does not count
   });
 
   // ADR-0074 §3: «Take escalation» is a hint, like the panel's: only a PENDING escalation at a team the agent is a member of; TakeEscalation decides.
@@ -307,7 +327,7 @@ describe('ComposeSlackHome', () => {
 
     const home = await compose.execute({ actor: ADA });
 
-    expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, sla: null, linkable: false }] });
+    expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, productId: PRODUCT, sla: null, linkable: false }] });
   });
 });
 
@@ -360,13 +380,13 @@ describe('ComposeSlackHome, sections 1 and 3', () => {
     expect(pending.calls).toEqual([{ actor: ADA, ...PENDING_FILTER, sort: 'triage', limit: 6 }]);
     expect(home.pendingCommunication).toMatchObject({ kind: 'ROWS', more: false, rows: [expect.objectContaining({ ticket: expect.objectContaining({ ticketId: ticketId(8) }) })] });
     expect(counts.calls).toEqual([{ actor: ADA, productId: PRODUCT, ownerTeamIds: [HELP_DESK], assignees: ['unassigned'], syncRole: 'PENDING_COMMUNICATION' }]);
-    expect(home.pendingUnassigned).toEqual({ count: 3, capped: false, teamIds: [HELP_DESK] });
+    expect(home.pendingUnassigned).toEqual({ count: 3, capped: false, teamIds: [HELP_DESK], productId: PRODUCT });
   });
 
   it('says the count reached the cap, and gives no count when it cannot be read', async () => {
     const capped = setup();
     capped.counts.answer = () => Ok({ counts: [{ statusId: 's2', count: 1000, capped: true }] });
-    expect((await capped.compose.execute({ actor: ADA })).pendingUnassigned).toEqual({ count: 1000, capped: true, teamIds: [HELP_DESK] });
+    expect((await capped.compose.execute({ actor: ADA })).pendingUnassigned).toEqual({ count: 1000, capped: true, teamIds: [HELP_DESK], productId: PRODUCT });
 
     const failing = setup();
     failing.counts.fail = true;

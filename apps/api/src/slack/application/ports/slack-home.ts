@@ -57,6 +57,8 @@ export interface HomeTicketFacts {
 
 export interface HomeTicketRow {
   readonly ticket: HomeTicketFacts;
+  /** The ticket's product: its panel link opens in it (ADR-0074 §2). */
+  readonly productId: string;
   readonly sla: HomeSlaBadge | null;
   /**
    * ADR-0074 §3, ADR-0066 §1: owned by a help desk team the agent is a member of now, so «Link to an escalation» is offered (section 2). A hint, like the
@@ -68,6 +70,8 @@ export interface HomeTicketRow {
 /** A row of an escalation: facts only (ADR-0074 §6), never its reason, summary, questions, answers or notes. */
 export interface HomeEscalationRow {
   readonly escalationId: string;
+  /** The escalation's product (its tickets'): its panel link opens in it (ADR-0074 §2). */
+  readonly productId: string;
   /** The first of its tickets the agent may read, `null` when there is none. */
   readonly ticket: HomeTicketFacts | null;
   readonly state: string;
@@ -101,6 +105,8 @@ export interface HomePendingUnassigned {
   readonly capped: boolean;
   /** The help desk teams it was counted for: the panel's queue nobody has taken, of that team when there is one. */
   readonly teamIds: readonly string[];
+  /** The one product of those teams, which the link opens in; `null` when they are in several. */
+  readonly productId: string | null;
 }
 
 /** The agent's Home, already read as the agent (ADR-0074 §1), in the order of its sections: 1, 2, 3, 4 and 5. */
@@ -121,6 +127,8 @@ export interface HomeContent {
   readonly teamEscalations: HomeSection<HomeEscalationRow>;
   /** The teams section 5 was read from: the panel's queue of the team when there is one. */
   readonly teamIds: readonly string[];
+  /** The one product of those teams, which the queue's link opens in (ADR-0074 §2); `null` when there are none or they are in several. */
+  readonly teamProductId: string | null;
 }
 
 /** Writes the Home views (Block Kit), in the installation's language, with links to the panel when its address is known. */

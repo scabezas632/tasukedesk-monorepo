@@ -1,10 +1,14 @@
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
+import type { Ref } from 'vue';
 import type { AgentMe, Product } from '@tasuke/sdk';
-import { BUILT_ENTRIES, isView, navigation, pickProduct } from '../utils/navigation';
+import { BUILT_ENTRIES, isView, navigation } from '../utils/navigation';
+import type { ProductRef } from '../utils/navigation';
+import { productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 
 /**
  * Who the agent is, which products they work in and which one is in use. The product in use is remembered in a cookie (not a secret: an id); a product the agent no longer has is
- * forgotten. Every caller shares the same fetches through their keys, so the layout and the pages never ask twice.
+ * forgotten. An address that names a product the agent has (`?product=`, ADR-0074 §2) uses it from the first render, before the layout remembers it
+ * (`selectProductFromAddress`). Every caller shares the same fetches through their keys, so the layout and the pages never ask twice.
  */
 export function useWorkspace() {
   const api = useApi();
@@ -18,7 +22,7 @@ export function useWorkspace() {
 
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
   const productList = computed<Product[]>(() => products.data.value?.items ?? []);
-  const productId = computed(() => pickProduct(productList.value, preferred.value));
+  const productId = computed(() => productInUse(productList.value, preferred.value, requestedProduct(route.query)));
   const nav = computed(() => (agent.value === undefined ? { product: null, platform: null, directory: null } : navigation(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value })));
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
@@ -37,4 +41,26 @@ export function useWorkspace() {
       preferred.value = id;
     },
   };
+}
+
+/**
+ * ADR-0074 §2: a link that names a product (`?product=<id>`, the Slack Home's) selects it once the agent's products are read, when the agent has it; a product they
+ * do not have is ignored. Either way the parameter is then dropped from the address (replaced, not added to the history), so the agent's later choice of product
+ * is not overridden by a stale address. Nothing is decided while the products are unread (a failed read leaves the address as it is, harmlessly).
+ */
+export function selectProductFromAddress(
+  query: Ref<Readonly<Record<string, unknown>>>,
+  products: Ref<readonly ProductRef[] | undefined>,
+  act: { readonly select: (id: string) => void; readonly replaceQuery: (query: Record<string, unknown>) => Promise<unknown> },
+): void {
+  watch(
+    [query, products],
+    ([current, list]) => {
+      const requested = requestedProduct(current);
+      if (requested === undefined || list === undefined) return;
+      if (list.some((product) => product.id === requested)) act.select(requested);
+      void act.replaceQuery(withoutRequestedProduct(current));
+    },
+    { immediate: true },
+  );
 }
