@@ -116,8 +116,10 @@ por el equipo destino, y en Slack tomar, derivar, solicitar información, devolv
 producto, 2026-10-18) vincular y desvincular varios tickets a una derivación desde el panel, que rige
 [ADR-0066](adr/0066-vincular-varios-tickets-a-una-derivacion.md) (construido en el panel; en Slack llega con el
 App Home, que entra en el piloto antes que el widget por decisión del dueño del producto del 2026-10-20,
-[ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Aceptada). Fuera del piloto: la respuesta común, los borradores compartidos, la sugerencia de
-derivaciones similares y resolver con derivaciones abiertas.
+[ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Aceptada). También entra en el piloto (decisión del
+dueño del producto, 2026-10-21) la respuesta común a tickets relacionados, con los tickets relacionados sin derivación
+([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md), Aceptada). Fuera del piloto: los borradores
+compartidos, la sugerencia de derivaciones similares y resolver con derivaciones abiertas.
 
 - Agregado `Escalation` (con instantánea del nivel y `ticketIds[]` desde el inicio): derivar, tomar, solicitar
   información, responder a la derivación (`ProvideEscalationInformation`), resolver, redirigir, devolver (en el piloto);
@@ -125,8 +127,10 @@ derivaciones similares y resolver con derivaciones abiertas.
   panel y en Slack** (ADR-0037); vincular y desvincular llegan a Slack con el App Home.
 - Respuesta común a tickets relacionados (caídas generalizadas): se redacta una vez y se envía como un
   `ReplyToCustomer` por ticket, cada uno con su autorización, su ventana para deshacer y sus efectos en
-  `ReplyDelivered` (reglas de oro 1 y 4). Requiere su propio ADR; se apoya en los tickets vinculados de ADR-0066.
-  Fuera del piloto.
+  `ReplyDelivered` (reglas de oro 1 y 4), con un solo «Deshacer» para todo el envío. Va a los relacionados directos de
+  un ticket (vínculo «relacionado», sin derivación, del mismo producto) o a los tickets vinculados a una derivación
+  (ADR-0066); derivar un ticket con relacionados los vincula a la derivación. Lo rige
+  [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Aceptada). En el piloto.
 - «Escalado» no es un estado manual: el estado sembrado «En revisión interna» (rol `INTERNAL_REVIEW`) puede
   renombrarse «Escalado» y lo fijan las derivaciones; la regla de oro 6 no cambia.
 - Sincronización con estados del ticket, también con varias derivaciones abiertas; validador de `SOLVED` con el
@@ -219,7 +223,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de
   derivaciones (Fase 3).
 - Seguidores y CC.
-- Vínculos entre tickets: duplicado, relacionado, padre/hijo, incidente/problema.
+- Vínculos entre tickets: duplicado, padre/hijo, incidente/problema. El vínculo «relacionado» lo decide
+  [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Fase 3, en el piloto); los demás siguen aquí.
 - Fusión de tickets duplicados.
 - Conversaciones laterales con terceros.
 - Snooze.

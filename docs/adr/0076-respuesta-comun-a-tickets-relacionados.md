@@ -1,11 +1,10 @@
 # ADR-0076: Respuesta común a tickets relacionados y tickets relacionados sin derivación
 
-- Estado: Propuesta
+- Estado: Aceptada
+- Decidida por: el dueño del producto (decisión de producto del 2026-10-21: qué agrupa los tickets, la firma y la cita de
+  cada producto, las preguntas abiertas y la aceptación del ADR, que entra en el piloto; ver «Preguntas abiertas»)
 - Fecha: 2026-10-21
-- Origen: decisiones del dueño del producto del 2026-10-21: qué agrupa los tickets, la firma y la cita de cada producto,
-  quién relaciona, los tickets que el agente no puede responder, un solo deshacer, los adjuntos, el tope y el alcance de
-  la relación. No quedan preguntas abiertas.
-- Complementaría a: [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§8 dejó la respuesta común para su
+- Complementa a: [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§8 dejó la respuesta común para su
   propio ADR; al derivar un ticket con relacionados, estos se vinculan a la derivación con las reglas de §2 y §3)
 - Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
   [ADR-0006](0006-scheduler-en-mongo.md) (scheduler), [ADR-0008](0008-envio-diferido.md) (ventana para deshacer),
@@ -49,6 +48,7 @@ Lo que ya existe y este ADR reutiliza:
   mensaje los vincula (ADR-0049 §1); la retención cuenta por ticket (ADR-0072 §6).
 
 ## Decisión
+Los nombres marcados *(propuesto)* todavía no existen en el código.
 
 ### 1. Tickets relacionados, sin derivación
 - Un ticket puede marcarse como **relacionado** con otro. El vínculo es **simétrico** (A relacionado con B es B
@@ -180,7 +180,7 @@ Lo que ya existe y este ADR reutiliza:
   Textos por claves i18n.
 
 ## Preguntas abiertas
-Ninguna. El dueño del producto las respondió el **2026-10-21**: quién relaciona y los tickets que el agente no puede
+Ninguna. El dueño del producto decidió todas el **2026-10-21**: quién relaciona y los tickets que el agente no puede
 responder (punto 1 y punto 4, red de seguridad), los adjuntos (punto 4), el tope (puntos 1 y 3), el deshacer (punto 5)
 y el alcance de la relación (puntos 1 y 8).
 
@@ -199,8 +199,9 @@ y el alcance de la relación (puntos 1 y 8).
 - Aparecen dos colecciones, `ticket_relations` y `common_replies`, cuatro casos de uso (`RelateTickets`,
   `UnrelateTickets`, `SendCommonReply`, `CancelCommonReply`), dos tareas del scheduler y tres eventos, todos
   *(propuestos)*.
-- Al aceptarse, la Fase 3 de [08](../08-roadmap.md), la fila de [11](../11-oportunidades-y-paridad.md), los casos de uso
-  de [04](../04-casos-de-uso.md) y el modelo de [03](../03-modelo-de-dominio.md) apuntarían a este ADR.
+- La Fase 3 de [08](../08-roadmap.md) y la fila de [11](../11-oportunidades-y-paridad.md) apuntan a este ADR, y la
+  respuesta común entra en el piloto. Los casos de uso de [04](../04-casos-de-uso.md) y el modelo de
+  [03](../03-modelo-de-dominio.md) lo describen con la implementación.
 
 ## Rollout
 - **Aditivo.** Staging tiene datos del piloto: las dos colecciones son nuevas y nada existente cambia de forma, así que
