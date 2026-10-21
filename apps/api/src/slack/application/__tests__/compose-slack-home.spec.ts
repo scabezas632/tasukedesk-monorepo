@@ -92,15 +92,42 @@ class Read<Q, T> {
   };
 }
 
-const TEAMS: Record<string, HomeTeam> = { [HELP_DESK]: { name: 'Mesa de ayuda', level: 1 }, [TECH]: { name: 'Tecnología', level: 2 }, [BILLING]: { name: 'Facturación', level: 2 } };
+const TEAMS: Record<string, HomeTeam> = {
+  [HELP_DESK]: { name: 'Mesa de ayuda', level: 1, productId: PRODUCT },
+  [TECH]: { name: 'Tecnología', level: 2, productId: PRODUCT },
+  [BILLING]: { name: 'Facturación', level: 2, productId: PRODUCT },
+};
+
+type CountAnswer = Result<{ readonly counts: readonly { readonly statusId: string; readonly count: number; readonly capped: boolean }[] }, DomainError>;
+
+/** The counts by status of the inbox (ADR-0064 §5): records what it was asked and answers what the test set. */
+class Count {
+  readonly calls: object[] = [];
+  answer: () => CountAnswer = () => Ok({ counts: [] });
+  fail = false;
+  execute = (query: object): Promise<never> => {
+    this.calls.push(query);
+    if (this.fail) return Promise.reject(new Error('store down'));
+    return Promise.resolve(this.answer() as never);
+  };
+}
 
 function setup() {
+  // ListTickets serves sections 1, 2 and 3: each read goes to its own fake, by the filter that tells it.
+  const atRisk = new Read<object, TicketListItem>();
   const tickets = new Read<object, TicketListItem>();
+  const pending = new Read<object, TicketListItem>();
+  const listTickets = {
+    execute: (query: { readonly slaAtRisk?: boolean; readonly syncRole?: string }): Promise<never> =>
+      (query.slaAtRisk === true ? atRisk : query.syncRole !== undefined ? pending : tickets).execute(query),
+  };
+  const counts = new Count();
   const mine = new Read<object, EscalationSummaryRow>();
   const queues = new Read<{ readonly teamId: string }, EscalationSummaryRow>();
   const logger = new FakeAppLogger();
   const compose = new ComposeSlackHome({
-    listTickets: tickets,
+    listTickets,
+    countTickets: counts,
     myEscalations: mine,
     teamEscalations: queues,
     digests: { ticketOf: (id) => Promise.resolve(digest(id)) },
@@ -108,7 +135,7 @@ function setup() {
     clock: new FakeClock(NOW),
     logger,
   });
-  return { tickets, mine, queues, logger, compose };
+  return { atRisk, tickets, pending, counts, mine, queues, logger, compose };
 }
 
 /** ADR-0074 §1, §2: the Home is read as the agent, with the panel's own use cases and policies; each section on its own. */
@@ -177,14 +204,18 @@ describe('ComposeSlackHome', () => {
   });
 
   it('keeps every section on its own: a read that fails is a failed section and a refusal hides it, while the rest is read', async () => {
-    const { tickets, mine, queues, logger, compose } = setup();
+    const { atRisk, tickets, pending, mine, queues, logger, compose } = setup();
     tickets.fail = true;
     mine.answer = () => Err(new EscalationQueueNotAllowedError());
     queues.answer = () => Ok({ items: [escalationItem(1)], nextCursor: null });
+    atRisk.answer = () => Ok({ items: [ticketItem(1)], nextCursor: null });
+    pending.answer = () => Ok({ items: [ticketItem(2)], nextCursor: null });
 
     const home = await compose.execute({ actor: ADA });
 
     expect(home.myTickets).toEqual({ kind: 'FAILED' });
+    expect(home.slaAtRisk).toMatchObject({ kind: 'ROWS' });
+    expect(home.pendingCommunication).toMatchObject({ kind: 'ROWS' });
     expect(home.myEscalations).toEqual({ kind: 'HIDDEN' });
     expect(home.teamEscalations).toMatchObject({ kind: 'ROWS' });
     expect(logger.warnings).toHaveLength(2);
@@ -233,7 +264,8 @@ describe('ComposeSlackHome', () => {
     const tickets = new Read<object, TicketListItem>();
     tickets.answer = () => Ok({ items: [ticketItem(1)], nextCursor: null });
     const compose = new ComposeSlackHome({
-      listTickets: tickets,
+      listTickets: { execute: (query: { readonly slaAtRisk?: boolean; readonly syncRole?: string }) => (query.slaAtRisk === true || query.syncRole !== undefined ? new Read<object, TicketListItem>() : tickets).execute(query) },
+      countTickets: new Count(),
       myEscalations: new Read<object, EscalationSummaryRow>(),
       teamEscalations: new Read<object, EscalationSummaryRow>(),
       digests: { ticketOf: () => Promise.resolve(undefined) },
@@ -245,6 +277,81 @@ describe('ComposeSlackHome', () => {
     const home = await compose.execute({ actor: ADA });
 
     expect(home.myTickets).toEqual({ kind: 'ROWS', more: false, rows: [{ ticket: { ticketId: ticketId(1), number: 'IBU-1001', productName: null, subject: null, contactName: null, companyName: null }, sla: null }] });
+  });
+});
+
+/** ADR-0074 §1, §2 (rollout slice 2): sections 1 (SLA at risk or breached) and 3 (pending communication, with the unassigned count of my help desk). */
+describe('ComposeSlackHome, sections 1 and 3', () => {
+  const PENDING_FILTER = { assignees: ['me'], syncRole: 'PENDING_COMMUNICATION' } as const;
+
+  it('reads my open tickets at risk or breached nearest due first, one more than it shows, before the others', async () => {
+    const { atRisk, compose } = setup();
+    atRisk.answer = () => Ok({ items: [1, 2, 3, 4, 5, 6].map((n) => ticketItem(n)), nextCursor: 'next' });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(atRisk.calls).toEqual([{ actor: ADA, assignees: ['me'], statusCategories: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'], slaAtRisk: true, sort: 'due', limit: 6 }]);
+    expect(home.slaAtRisk).toMatchObject({ kind: 'ROWS', more: true });
+    expect(home.slaAtRisk.kind === 'ROWS' ? home.slaAtRisk.rows.map((row) => row.ticket.ticketId) : []).toEqual([1, 2, 3, 4, 5].map(ticketId));
+  });
+
+  it('never repeats in «My tickets» a ticket shown in section 1, and still knows whether there are others', async () => {
+    const { atRisk, tickets, compose } = setup();
+    atRisk.answer = () => Ok({ items: [ticketItem(2), ticketItem(4)], nextCursor: null });
+    tickets.answer = () => Ok({ items: [1, 2, 3, 4, 5, 6, 7].map((n) => ticketItem(n)), nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(tickets.calls).toEqual([{ actor: ADA, assignees: ['me'], statusCategories: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'], sort: 'triage', limit: 8 }]); // six, plus the two shown above
+    expect(home.myTickets.kind === 'ROWS' ? home.myTickets.rows.map((row) => row.ticket.ticketId) : []).toEqual([1, 3, 5, 6, 7].map(ticketId));
+    expect(home.myTickets).toMatchObject({ more: false }); // five left once the two are taken out: nothing else
+  });
+
+  it('reads «My tickets» as before when section 1 fails', async () => {
+    const { atRisk, tickets, compose } = setup();
+    atRisk.fail = true;
+    tickets.answer = () => Ok({ items: [ticketItem(1)], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(home.slaAtRisk).toEqual({ kind: 'FAILED' });
+    expect(tickets.calls).toEqual([expect.objectContaining({ limit: 6 })]);
+    expect(home.myTickets).toMatchObject({ kind: 'ROWS', rows: [expect.objectContaining({ ticket: expect.objectContaining({ ticketId: ticketId(1) }) })] });
+  });
+
+  it('reads my tickets pending communication and how many of my help desk wait for an assignee, for a help desk agent', async () => {
+    const { pending, counts, compose } = setup();
+    pending.answer = () => Ok({ items: [ticketItem(8)], nextCursor: null });
+    counts.answer = () => Ok({ counts: [{ statusId: 's1', count: 0, capped: false }, { statusId: 's2', count: 3, capped: false }] });
+
+    const home = await compose.execute({ actor: ADA });
+
+    expect(pending.calls).toEqual([{ actor: ADA, ...PENDING_FILTER, sort: 'triage', limit: 6 }]);
+    expect(home.pendingCommunication).toMatchObject({ kind: 'ROWS', more: false, rows: [expect.objectContaining({ ticket: expect.objectContaining({ ticketId: ticketId(8) }) })] });
+    expect(counts.calls).toEqual([{ actor: ADA, productId: PRODUCT, ownerTeamIds: [HELP_DESK], assignees: ['unassigned'], syncRole: 'PENDING_COMMUNICATION' }]);
+    expect(home.pendingUnassigned).toEqual({ count: 3, capped: false, teamIds: [HELP_DESK] });
+  });
+
+  it('says the count reached the cap, and gives no count when it cannot be read', async () => {
+    const capped = setup();
+    capped.counts.answer = () => Ok({ counts: [{ statusId: 's2', count: 1000, capped: true }] });
+    expect((await capped.compose.execute({ actor: ADA })).pendingUnassigned).toEqual({ count: 1000, capped: true, teamIds: [HELP_DESK] });
+
+    const failing = setup();
+    failing.counts.fail = true;
+    expect((await failing.compose.execute({ actor: ADA })).pendingUnassigned).toBeNull();
+    expect(failing.logger.warnings).toEqual([{ event: 'slack_home_section_failed', fields: { section: 'pendingUnassigned', error: 'Error' } }]);
+  });
+
+  it('reads no section 3 for an agent in no help desk team', async () => {
+    const { pending, counts, compose } = setup();
+
+    const home = await compose.execute({ actor: { ...ADA, teamIds: [TECH] } });
+
+    expect(pending.calls).toEqual([]);
+    expect(counts.calls).toEqual([]);
+    expect(home.pendingCommunication).toEqual({ kind: 'HIDDEN' });
+    expect(home.pendingUnassigned).toBeNull();
   });
 });
 

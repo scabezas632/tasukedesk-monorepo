@@ -4,7 +4,15 @@ import type { SlackLocale } from '../slack.config.js';
 const ES = {
   updatedAt: 'Actualizado a las',
   refresh: 'Actualizar',
-  sections: { myTickets: 'Mis tickets', myEscalations: 'Mis derivaciones', teamEscalations: 'Derivaciones de mi equipo' },
+  sections: {
+    slaAtRisk: 'SLA en riesgo o vencido',
+    myTickets: 'Mis tickets',
+    pendingCommunication: 'Pendientes de comunicar',
+    myEscalations: 'Mis derivaciones',
+    teamEscalations: 'Derivaciones de mi equipo',
+  },
+  pendingUnassigned: (count: string, one: boolean) =>
+    one ? `${count} ticket de tu mesa de ayuda está pendiente de comunicar sin asignado` : `${count} tickets de tu mesa de ayuda están pendientes de comunicar sin asignado`,
   more: 'Hay más: ver todo en el panel',
   failed: 'No se pudo cargar esta sección.',
   empty: 'No tienes trabajo pendiente en Tasuke Desk.',
@@ -26,7 +34,15 @@ const ES = {
 const EN: typeof ES = {
   updatedAt: 'Updated at',
   refresh: 'Refresh',
-  sections: { myTickets: 'My tickets', myEscalations: 'My escalations', teamEscalations: "My teams' escalations" },
+  sections: {
+    slaAtRisk: 'SLA at risk or breached',
+    myTickets: 'My tickets',
+    pendingCommunication: 'Pending communication',
+    myEscalations: 'My escalations',
+    teamEscalations: "My teams' escalations",
+  },
+  pendingUnassigned: (count: string, one: boolean) =>
+    one ? `${count} ticket of your help desk is pending communication without an assignee` : `${count} tickets of your help desk are pending communication without an assignee`,
   more: 'There is more: see all in the panel',
   failed: 'This section could not be loaded.',
   empty: 'You have no pending work in Tasuke Desk.',

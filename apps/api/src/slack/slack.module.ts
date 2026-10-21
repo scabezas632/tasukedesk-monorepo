@@ -98,6 +98,7 @@ import type { EscalationRepository } from '../escalations/domain/escalation.repo
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
 import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { CountTicketsByStatus } from '../ticketing/application/count-tickets-by-status.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
 import { ComposeSlackHome } from './application/compose-slack-home.js';
 import { PublishSlackHome } from './application/publish-slack-home.js';
@@ -202,6 +203,7 @@ class SlackHandlerRegistration implements OnModuleInit {
       provide: SLACK_HOME,
       useFactory: (
         listTickets: ListTickets,
+        countTickets: CountTicketsByStatus,
         myEscalations: ListMyHelpDeskEscalations,
         teamEscalations: ListTeamEscalations,
         digests: TicketDigests,
@@ -213,13 +215,13 @@ class SlackHandlerRegistration implements OnModuleInit {
       ): PublishSlackHome => {
         const logger = new NestAppLogger('SlackHome');
         return new PublishSlackHome({
-          compose: new ComposeSlackHome({ listTickets, myEscalations, teamEscalations, digests, teams: new RepositoryHomeTeams(teams), clock, logger }),
+          compose: new ComposeSlackHome({ listTickets, countTickets, myEscalations, teamEscalations, digests, teams: new RepositoryHomeTeams(teams), clock, logger }),
           views: new BlockKitHomeViews(config.locale, config.panelUrl),
           publisher: new WebApiSlackHomePublisher(clients, app),
           logger,
         });
       },
-      inject: [ListTickets, ListMyHelpDeskEscalations, ListTeamEscalations, SLACK_TICKET_DIGESTS, TEAM_REPOSITORY, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, slackConfig.KEY, CLOCK],
+      inject: [ListTickets, CountTicketsByStatus, ListMyHelpDeskEscalations, ListTeamEscalations, SLACK_TICKET_DIGESTS, TEAM_REPOSITORY, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, slackConfig.KEY, CLOCK],
     },
     {
       provide: SLACK_ENVELOPE_SINK,

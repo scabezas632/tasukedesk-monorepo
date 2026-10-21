@@ -147,4 +147,42 @@ describe('the Slack Home tab (ADR-0074)', () => {
 
     expect(homesOf(ADA)).toHaveLength(1);
   });
+
+  // ADR-0074 slice 2: section 1 (SLA at risk or breached, never repeated in section 2) and section 3 (pending communication, with the unassigned count).
+  it('shows a breached ticket in section 1 and not again in «My tickets», with no contact e-mail', async () => {
+    w.clock.advance({ milliseconds: 30 * 86_400_000 }); // a month later: the first response is long breached
+
+    await envelope('events_api', opened(ADA));
+
+    const text = textOf(homesOf(ADA)[0]?.view);
+    expect(text).toContain('SLA en riesgo o vencido');
+    expect(text).toContain(':red_circle: Vencido');
+    expect(text.split(`${PANEL}/inbox/${ticketId}|`)).toHaveLength(2); // one row, in section 1 only
+    expect(text).not.toContain('Mis tickets'); // its only ticket is in section 1
+    expect(text).not.toContain(SECRET_EMAIL);
+  });
+
+  it('shows a help desk agent their tickets pending communication and how many of the help desk wait for an assignee', async () => {
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    const resolve = async (id: string): Promise<void> => {
+      await w.as(w.http.post(`/v1/escalations/${id}/take`), w.agent(w.grace)).expect(200);
+      await w.as(w.http.post(`/v1/escalations/${id}/resolve`), w.agent(w.grace)).send({ resolution: 'Resuelto secreto' }).expect(200);
+    };
+    const nobodys = ((await w.as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL })).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const other = ((await w.as(w.http.post(`/v1/tickets/${nobodys}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Otro secreto', summary: 'Resumen secreto' }).expect(201)).body as { escalationId: string }).escalationId;
+    await resolve(escalationId);
+    await resolve(other);
+    await w.dispatcher.drain(); // the resolutions move both tickets to the PENDING_COMMUNICATION role status
+
+    await envelope('events_api', opened(ADA));
+
+    const text = textOf(homesOf(ADA)[0]?.view);
+    expect(text).toContain('Pendientes de comunicar');
+    expect(text.indexOf('Pendientes de comunicar')).toBeGreaterThan(text.indexOf('Mis tickets'));
+    expect(text).toContain('1 ticket de tu mesa de ayuda está pendiente de comunicar sin asignado');
+    expect(text).toContain(`${PANEL}/unassigned`);
+    expect(text).not.toContain(`${PANEL}/inbox/${nobodys}`); // the unassigned one is only counted
+    expect(text).not.toContain(SECRET_EMAIL);
+    expect(text).not.toContain('secreto');
+  });
 });

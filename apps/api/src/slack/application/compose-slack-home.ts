@@ -3,8 +3,9 @@ import type { AgentActorRef } from '../../identity/application/actor-ref.assembl
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainError } from '../../shared/kernel/domain-error.js';
+import type { CountTicketsByStatus } from '../../ticketing/application/count-tickets-by-status.js';
 import type { ListTickets, TicketListItem } from '../../ticketing/application/list-tickets.js';
-import type { HomeContent, HomeEscalationRow, HomeSection, HomeSlaBadge, HomeSlaTone, HomeTicketFacts, HomeTicketRow } from './ports/slack-home.js';
+import type { HomeContent, HomeEscalationRow, HomePendingUnassigned, HomeSection, HomeSlaBadge, HomeSlaTone, HomeTicketFacts, HomeTicketRow } from './ports/slack-home.js';
 import type { TicketDigests } from './ports/slack-threads.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
@@ -14,13 +15,16 @@ const SHOWN = 5;
 const READ = SHOWN + 1;
 /** «Mis tickets»: the open categories, as the help desk's «assigned to me» view reads them (ADR-0062). */
 const OPEN_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] as const;
-/** ADR-0025: the help desk is the level-1 team; section 5 is the queues of specialist teams. */
+/** ADR-0025: the help desk is the level-1 team; section 3 is for its members and section 5 is the queues of specialist teams. */
 const HELP_DESK_LEVEL = 1;
+/** Section 3 (ADR-0074 §1): the sync role, never a status name (golden rule 5). */
+const PENDING_COMMUNICATION = 'PENDING_COMMUNICATION';
 
-/** What section 5 needs of a team: its name for the rows and its level to tell a specialist team. */
+/** What the Home needs of a team: its name for the rows, its level to tell the help desk from a specialist team, and its product for the counts. */
 export interface HomeTeam {
   readonly name: string;
   readonly level: number;
+  readonly productId: string;
 }
 
 /** Application port: a team of the organization by id, `undefined` for one it does not have. */
@@ -30,6 +34,8 @@ export interface HomeTeams {
 
 export interface ComposeSlackHomeDeps {
   readonly listTickets: UseCase<ListTickets>;
+  /** ADR-0064 §5: the inbox's counts by status, for the one exact total of the Home (section 3). */
+  readonly countTickets: UseCase<CountTicketsByStatus>;
   readonly myEscalations: UseCase<ListMyHelpDeskEscalations>;
   readonly teamEscalations: UseCase<ListTeamEscalations>;
   /** What the internal threads say of a ticket: the contact by name, the subject with the contact's exact e-mail replaced (ADR-0070 §6). */
@@ -70,14 +76,19 @@ function clockBadge(clock: HomeSlaClock, now: Date): HomeSlaBadge | null {
   return { tone: clock.standing === 'AT_RISK' ? 'AT_RISK' : 'ON_TIME', dueAt: clock.dueAt };
 }
 
-type SectionName = 'myTickets' | 'myEscalations' | 'teamEscalations';
+type SectionName = 'slaAtRisk' | 'myTickets' | 'pendingCommunication' | 'pendingUnassigned' | 'myEscalations' | 'teamEscalations';
+type MyTicketsQuery = Omit<Parameters<ListTickets['execute']>[0], 'actor' | 'limit'>;
+/** «Mis tickets» and section 1 read the open categories assigned to me. */
+const MY_OPEN = { assignees: ['me'], statusCategories: [...OPEN_CATEGORIES] } as const;
 
 /**
- * ADR-0074 §1, §2, §6: the agent's Home, read AS the agent with the panel's own use cases, so Slack never sees more than the panel (ADR-0037 §1): section 2
- * (`ListTickets`, assigned to me, open, inbox order), section 4 (`ListMyHelpDeskEscalations`, «assigned to me»; empty for an agent in no help desk) and
- * section 5 (`ListTeamEscalations` of each specialist team the agent is a member of, merged nearest due first; a supervisor's queues of other teams are not
- * read). Each section is read on its own: a fault fails that section and a refusal hides it, never the whole Home. What a row says comes from the threads'
- * digests (never the list's own subject, excerpt or contact display name) and facts with no personal data. It writes nothing.
+ * ADR-0074 §1, §2, §6: the agent's Home, read AS the agent with the panel's own use cases, so Slack never sees more than the panel (ADR-0037 §1): section 1
+ * (`ListTickets`, assigned to me, open, at risk or breached, nearest due first), section 2 (the same without the tickets section 1 shows, inbox order), section 3
+ * (help desk agents: my tickets in the PENDING_COMMUNICATION role status, and the count by status of my help desk's unassigned ones, the only exact total),
+ * section 4 (`ListMyHelpDeskEscalations`, «assigned to me»; empty for an agent in no help desk) and section 5 (`ListTeamEscalations` of each specialist team the
+ * agent is a member of, merged nearest due first; a supervisor's queues of other teams are not read). Each section is read on its own: a fault fails that section
+ * and a refusal hides it, never the whole Home. What a row says comes from the threads' digests (never the list's own subject, excerpt or contact display name)
+ * and facts with no personal data. It writes nothing.
  */
 export class ComposeSlackHome {
   constructor(private readonly deps: ComposeSlackHomeDeps) {}
@@ -85,19 +96,60 @@ export class ComposeSlackHome {
   async execute(query: { readonly actor: AgentActorRef }): Promise<HomeContent> {
     const { actor } = query;
     const at = this.deps.clock.now();
-    const teams = await this.specialistTeamsOf(actor);
-    const [myTickets, myEscalations, team] = await Promise.all([this.myTickets(actor, at), this.myEscalations(actor, at), this.teamEscalations(actor, teams, at)]);
-    return { at, myTickets, myEscalations, teamEscalations: team.section, teamIds: team.teamIds };
+    const teams = await this.teamsOf(actor);
+    const specialist = teams.filter(({ team }) => team.level > HELP_DESK_LEVEL).map(({ teamId }) => teamId);
+    const helpDesk = teams.filter(({ team }) => team.level === HELP_DESK_LEVEL);
+    const mine = async (): Promise<{ slaAtRisk: HomeSection<HomeTicketRow>; myTickets: HomeSection<HomeTicketRow> }> => {
+      const slaAtRisk = await this.tickets('slaAtRisk', actor, { ...MY_OPEN, slaAtRisk: true, sort: 'due' }, [], at);
+      // ADR-0074 §1: a ticket section 1 shows is not repeated in «Mis tickets».
+      const shown = slaAtRisk.kind === 'ROWS' ? slaAtRisk.rows.map((row) => row.ticket.ticketId) : [];
+      return { slaAtRisk, myTickets: await this.tickets('myTickets', actor, { ...MY_OPEN, sort: 'triage' }, shown, at) };
+    };
+    const [first, pendingCommunication, pendingUnassigned, myEscalations, team] = await Promise.all([
+      mine(),
+      helpDesk.length === 0 ? Promise.resolve<HomeSection<HomeTicketRow>>({ kind: 'HIDDEN' }) : this.tickets('pendingCommunication', actor, { assignees: ['me'], syncRole: PENDING_COMMUNICATION, sort: 'triage' }, [], at),
+      this.pendingUnassigned(actor, helpDesk),
+      this.myEscalations(actor, at),
+      this.teamEscalations(actor, specialist, at),
+    ]);
+    return { at, ...first, pendingCommunication, pendingUnassigned, myEscalations, teamEscalations: team.section, teamIds: team.teamIds };
   }
 
-  private myTickets(actor: AgentActorRef, at: Date): Promise<HomeSection<HomeTicketRow>> {
-    return this.isolated('myTickets', async () => {
-      const page = await this.deps.listTickets.execute({ actor, assignees: ['me'], statusCategories: [...OPEN_CATEGORIES], sort: 'triage', limit: READ });
-      if (page.isErr()) return this.refused('myTickets', page.unwrapErr());
-      const { items, nextCursor } = page.unwrap();
+  /**
+   * A section of my tickets: five rows read with one more, past the `excluded` ones (the rows another section shows): the page asks for as many more as they are, so
+   * whether there are others is still known once they are taken out.
+   */
+  private tickets(section: SectionName, actor: AgentActorRef, query: MyTicketsQuery, excluded: readonly string[], at: Date): Promise<HomeSection<HomeTicketRow>> {
+    return this.isolated(section, async () => {
+      const page = await this.deps.listTickets.execute({ actor, ...query, limit: READ + excluded.length });
+      if (page.isErr()) return this.refused(section, page.unwrapErr());
+      const items = page.unwrap().items.filter((item) => !excluded.includes(item.id));
       const rows = await Promise.all(items.slice(0, SHOWN).map((item) => this.ticketRow(item, at)));
-      return { kind: 'ROWS', rows, more: items.length > SHOWN || nextCursor !== null };
+      return { kind: 'ROWS', rows, more: items.length > SHOWN };
     });
+  }
+
+  /**
+   * ADR-0074 §1, §2: how many tickets each help desk team of mine owns in its product's PENDING_COMMUNICATION status with nobody assigned, as the inbox counts them by
+   * status with the same filters (ADR-0064 §5), summed. `null` when it cannot be read or is refused: the line is left out and the rest still shows.
+   */
+  private async pendingUnassigned(actor: AgentActorRef, helpDesk: readonly { readonly teamId: string; readonly team: HomeTeam }[]): Promise<HomePendingUnassigned | null> {
+    if (helpDesk.length === 0) return null;
+    try {
+      let [count, capped] = [0, false];
+      for (const { teamId, team } of helpDesk) {
+        const counted = await this.deps.countTickets.execute({ actor, productId: team.productId, ownerTeamIds: [teamId], assignees: ['unassigned'], syncRole: PENDING_COMMUNICATION });
+        if (counted.isErr()) {
+          this.refused('pendingUnassigned', counted.unwrapErr());
+          return null;
+        }
+        for (const row of counted.unwrap().counts) [count, capped] = [count + row.count, capped || row.capped];
+      }
+      return { count, capped, teamIds: helpDesk.map(({ teamId }) => teamId) };
+    } catch (error) {
+      this.deps.logger.warn('slack_home_section_failed', { section: 'pendingUnassigned', error: error instanceof Error ? error.name : 'unknown' });
+      return null;
+    }
   }
 
   private myEscalations(actor: AgentActorRef, at: Date): Promise<HomeSection<HomeEscalationRow>> {
@@ -132,12 +184,12 @@ export class ComposeSlackHome {
     return { section, teamIds: section.kind === 'ROWS' ? read : [] };
   }
 
-  /** The specialist teams the agent is a member of now (the actor's teams come from Tasuke, never from Slack: golden rule 9). */
-  private async specialistTeamsOf(actor: AgentActorRef): Promise<readonly string[]> {
-    const teams: string[] = [];
+  /** The teams the agent is a member of now (the actor's teams come from Tasuke, never from Slack: golden rule 9); one that cannot be read is left out. */
+  private async teamsOf(actor: AgentActorRef): Promise<readonly { readonly teamId: string; readonly team: HomeTeam }[]> {
+    const teams: { teamId: string; team: HomeTeam }[] = [];
     for (const teamId of actor.teamIds) {
       const team = await this.deps.teams.teamOf(teamId).catch(() => undefined);
-      if (team !== undefined && team.level > HELP_DESK_LEVEL) teams.push(teamId);
+      if (team !== undefined) teams.push({ teamId, team });
     }
     return teams;
   }

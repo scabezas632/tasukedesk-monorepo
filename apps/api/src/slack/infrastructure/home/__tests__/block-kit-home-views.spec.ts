@@ -30,7 +30,17 @@ const escalationRow = (n: number, overrides: Partial<HomeEscalationRow> = {}): H
 });
 const rows = <R>(items: readonly R[], more = false): HomeSection<R> => ({ kind: 'ROWS', rows: items, more });
 const HIDDEN = { kind: 'HIDDEN' } as const;
-const content = (overrides: Partial<HomeContent> = {}): HomeContent => ({ at: AT, myTickets: HIDDEN, myEscalations: HIDDEN, teamEscalations: HIDDEN, teamIds: [], ...overrides });
+const content = (overrides: Partial<HomeContent> = {}): HomeContent => ({
+  at: AT,
+  slaAtRisk: HIDDEN,
+  myTickets: HIDDEN,
+  pendingCommunication: HIDDEN,
+  pendingUnassigned: null,
+  myEscalations: HIDDEN,
+  teamEscalations: HIDDEN,
+  teamIds: [],
+  ...overrides,
+});
 
 /** Everything the view says, as one text: what a test looks for, whatever block it is in. */
 const textOf = (view: SlackHomeView): string => JSON.stringify(view.blocks);
@@ -180,7 +190,10 @@ describe('BlockKitHomeViews', () => {
     const five = [1, 2, 3, 4, 5];
     const view = views.home(
       content({
+        slaAtRisk: rows(five.map((n) => ticketRow(n + 20)), true),
         myTickets: rows(five.map((n) => ticketRow(n)), true),
+        pendingCommunication: rows(five.map((n) => ticketRow(n + 30)), true),
+        pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'] },
         myEscalations: rows(five.map((n) => escalationRow(n)), true),
         teamEscalations: rows(five.map((n) => escalationRow(n + 10)), true),
         teamIds: ['t1'],
@@ -188,5 +201,43 @@ describe('BlockKitHomeViews', () => {
     );
 
     expect(view.blocks.length).toBeLessThan(70);
+  });
+
+  // ADR-0074 §1, §2 (rollout slice 2): sections 1 and 3, in the order 1, 2, 3, 4, 5.
+  it('puts the SLA at risk or breached first and pending communication after my tickets, before the escalations', () => {
+    const view = views.home(
+      content({
+        slaAtRisk: rows([ticketRow(1, { sla: { tone: 'BREACHED', dueAt: AT } })], true),
+        myTickets: rows([ticketRow(2)]),
+        pendingCommunication: rows([ticketRow(3)], true),
+        myEscalations: rows([escalationRow(4)]),
+        teamEscalations: rows([escalationRow(5)]),
+        teamIds: ['t1'],
+      }),
+    );
+    const text = textOf(view);
+    const order = ['SLA en riesgo o vencido', 'Mis tickets', 'Pendientes de comunicar', 'Mis derivaciones', 'Derivaciones de mi equipo'].map((title) => text.indexOf(title));
+
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The panel has no address for these filters yet: «see all» opens the closest view, my open tickets.
+    expect(text.match(new RegExp(`<${PANEL}/assigned\\?sort=triage&status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD\\|Hay más: ver todo en el panel>`, 'g'))).toHaveLength(2);
+  });
+
+  it('says below section 3 how many tickets of my help desk wait for an assignee, linking to the queue nobody has taken, only when there are some', () => {
+    const one = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 1, capped: false, teamIds: ['00000000-0000-7000-8000-0000000000b1'] } })));
+    expect(one).toContain(`<${PANEL}/unassigned?team=00000000-0000-7000-8000-0000000000b1|1 ticket de tu mesa de ayuda está pendiente de comunicar sin asignado>`);
+
+    const many = textOf(views.home(content({ pendingCommunication: rows([]), pendingUnassigned: { count: 1000, capped: true, teamIds: ['t1', 't2'] } })));
+    expect(many).toContain('Pendientes de comunicar'); // the line alone still shows the section
+    expect(many).toContain(`<${PANEL}/unassigned|1000+ tickets de tu mesa de ayuda están pendientes de comunicar sin asignado>`);
+
+    const none = textOf(views.home(content({ pendingCommunication: rows([ticketRow(3)]), pendingUnassigned: { count: 0, capped: false, teamIds: ['t1'] } })));
+    expect(none).not.toContain('sin asignado');
+
+    const english = textOf(new BlockKitHomeViews('en', PANEL).home(content({ slaAtRisk: rows([ticketRow(1)]), pendingCommunication: rows([]), pendingUnassigned: { count: 2, capped: false, teamIds: ['t1'] } })));
+    expect(english).toContain('SLA at risk or breached');
+    expect(english).toContain('Pending communication');
+    expect(english).toContain('2 tickets of your help desk are pending communication without an assignee');
   });
 });

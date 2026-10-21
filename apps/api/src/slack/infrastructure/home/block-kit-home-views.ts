@@ -1,5 +1,5 @@
 import type { SlackBlock } from '../../application/ports/slack-threads.js';
-import type { HomeContent, HomeEscalationRow, HomeSection, HomeSlaBadge, HomeTicketFacts, HomeTicketRow, SlackHomeView, SlackHomeViews } from '../../application/ports/slack-home.js';
+import type { HomeContent, HomeEscalationRow, HomePendingUnassigned, HomeSection, HomeSlaBadge, HomeTicketFacts, HomeTicketRow, SlackHomeView, SlackHomeViews } from '../../application/ports/slack-home.js';
 import { homeActionValueOf, SlackHomeAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 import { escapedCut, escapeMrkdwn } from '../threads/mrkdwn-thread-composer.js';
@@ -45,8 +45,13 @@ export class BlockKitHomeViews implements SlackHomeViews {
   }
 
   home(content: HomeContent): SlackHomeView {
+    // The panel has no address for «at risk» or for a sync role yet: sections 1 and 3 open the closest view, my open tickets (ADR-0074 §2).
+    const myOpenTickets = this.url(`/assigned?sort=triage&${OPEN_CATEGORIES.map((category) => `status=${category}`).join('&')}`);
+    const unassigned = this.pendingUnassignedLine(content.pendingUnassigned);
     const sections = [
-      this.section('myTickets', content.myTickets, (row) => this.ticketRow(row), this.url(`/assigned?sort=triage&${OPEN_CATEGORIES.map((category) => `status=${category}`).join('&')}`)),
+      this.section('slaAtRisk', content.slaAtRisk, (row) => this.ticketRow(row), myOpenTickets),
+      this.section('myTickets', content.myTickets, (row) => this.ticketRow(row), myOpenTickets),
+      this.section('pendingCommunication', content.pendingCommunication, (row) => this.ticketRow(row), myOpenTickets, unassigned),
       this.section('myEscalations', content.myEscalations, (row) => this.escalationRow(row, 'HELP_DESK'), this.url('/my-escalations?scope=assigned')),
       this.section(
         'teamEscalations',
@@ -76,14 +81,29 @@ export class BlockKitHomeViews implements SlackHomeViews {
     ];
   }
 
-  /** A section's blocks: its title, at most five rows and, when there are others, a link to the whole list; nothing for an empty or unreadable one. */
-  private section<R>(name: SectionName, read: HomeSection<R>, row: (row: R) => string, more: string | undefined): SlackBlock[] {
-    if (read.kind === 'HIDDEN' || (read.kind === 'ROWS' && read.rows.length === 0)) return [];
+  /**
+   * A section's blocks: its title, at most five rows and, when there are others, a link to the whole list, then its `closing` line if it has one; nothing for an
+   * unreadable section, nor for an empty one without a closing line.
+   */
+  private section<R>(name: SectionName, read: HomeSection<R>, row: (row: R) => string, more: string | undefined, closing?: SlackBlock): SlackBlock[] {
+    const last = closing === undefined ? [] : [closing];
+    if (read.kind === 'HIDDEN' || (read.kind === 'ROWS' && read.rows.length === 0 && closing === undefined)) return [];
     const title = header(this.copy.sections[name]);
-    if (read.kind === 'FAILED') return [title, context(this.copy.failed), DIVIDER];
+    if (read.kind === 'FAILED') return [title, context(this.copy.failed), ...last, DIVIDER];
     const shown = read.rows.slice(0, HOME_SECTION_ROWS).map((item) => section(row(item)));
     const others = read.more || read.rows.length > HOME_SECTION_ROWS;
-    return [title, ...shown, ...(others ? [context(more === undefined ? this.copy.more : `<${more}|${this.copy.more}>`)] : []), DIVIDER];
+    return [title, ...shown, ...(others ? [context(more === undefined ? this.copy.more : `<${more}|${this.copy.more}>`)] : []), ...last, DIVIDER];
+  }
+
+  /**
+   * ADR-0074 §1, §2: below section 3, how many tickets of my help desk are pending communication with nobody assigned, linking to the panel's queue nobody has taken
+   * (of the team, when there is one); only when there are some.
+   */
+  private pendingUnassignedLine(counted: HomePendingUnassigned | null): SlackBlock | undefined {
+    if (counted === null || counted.count === 0) return undefined;
+    const text = this.copy.pendingUnassigned(`${counted.count}${counted.capped ? '+' : ''}`, counted.count === 1 && !counted.capped);
+    const url = this.url(counted.teamIds.length === 1 ? `/unassigned?team=${encodeURIComponent(counted.teamIds[0] ?? '')}` : '/unassigned');
+    return context(url === undefined ? text : `<${url}|${text}>`);
   }
 
   private ticketRow(row: HomeTicketRow): string {

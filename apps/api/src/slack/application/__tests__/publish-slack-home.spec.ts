@@ -6,7 +6,15 @@ import type { HomeContent, SlackHomePublication, SlackHomePublishOutcome, SlackH
 import { PublishSlackHome } from '../publish-slack-home.js';
 
 const ADA: AgentActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a9', tenantAdmin: false, memberships: [], teamIds: [] };
-const CONTENT: HomeContent = { at: new Date('2026-10-20T14:00:00.000Z'), myTickets: { kind: 'HIDDEN' }, myEscalations: { kind: 'HIDDEN' }, teamEscalations: { kind: 'HIDDEN' }, teamIds: [] };
+const CONTENT: HomeContent = {
+  at: new Date('2026-10-20T14:00:00.000Z'),
+  slaAtRisk: { kind: 'HIDDEN' },
+  myTickets: { kind: 'HIDDEN' },
+  pendingCommunication: { kind: 'HIDDEN' },
+  pendingUnassigned: null,
+  myEscalations: { kind: 'HIDDEN' }, teamEscalations: { kind: 'HIDDEN' },
+  teamIds: [],
+};
 const HOME: SlackHomeView = { type: 'home', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'home of Ana Pérez' } }] };
 const UNMAPPED: SlackHomeView = { type: 'home', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'unmapped' } }] };
 

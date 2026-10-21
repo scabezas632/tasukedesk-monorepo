@@ -83,14 +83,31 @@ export interface HomeEscalationRow {
 export type HomeSection<R> = { readonly kind: 'ROWS'; readonly rows: readonly R[]; readonly more: boolean } | { readonly kind: 'FAILED' } | { readonly kind: 'HIDDEN' };
 
 /**
- * The agent's Home, already read as the agent (ADR-0074 §1): section 2 (my tickets), 4 (my escalations, assigned to me) and 5 (my teams' escalations). Sections
- * 1 and 3 come with rollout slice 2 as new fields.
+ * ADR-0074 §1, §2: the one exact total of the Home: how many tickets of the agent's help desk teams are pending communication with nobody assigned, read with
+ * the inbox's counts by status (ADR-0064 §5) and the same filters; `capped` when a count reached its cap (there may be more).
  */
+export interface HomePendingUnassigned {
+  readonly count: number;
+  readonly capped: boolean;
+  /** The help desk teams it was counted for: the panel's queue nobody has taken, of that team when there is one. */
+  readonly teamIds: readonly string[];
+}
+
+/** The agent's Home, already read as the agent (ADR-0074 §1), in the order of its sections: 1, 2, 3, 4 and 5. */
 export interface HomeContent {
   /** When it was read: the «Updated at» line. */
   readonly at: Date;
+  /** Section 1: my open tickets at risk or breached, nearest due first. */
+  readonly slaAtRisk: HomeSection<HomeTicketRow>;
+  /** Section 2: my other open tickets (none shown in section 1). */
   readonly myTickets: HomeSection<HomeTicketRow>;
+  /** Section 3 (help desk agents): my tickets pending communication. */
+  readonly pendingCommunication: HomeSection<HomeTicketRow>;
+  /** Below section 3: the unassigned ones of my help desk; `null` when there is no count to show (no help desk team, or it could not be read). */
+  readonly pendingUnassigned: HomePendingUnassigned | null;
+  /** Section 4: my escalations, assigned to me. */
   readonly myEscalations: HomeSection<HomeEscalationRow>;
+  /** Section 5: my teams' escalations. */
   readonly teamEscalations: HomeSection<HomeEscalationRow>;
   /** The teams section 5 was read from: the panel's queue of the team when there is one. */
   readonly teamIds: readonly string[];
