@@ -4,7 +4,8 @@
 - Fecha: 2026-10-20
 - Origen: decisión del dueño del producto del 2026-10-20: el App Home de Slack entra en el piloto autohospedado **antes que
   el widget para clientes**, porque los agentes de la organización del piloto trabajan en Slack y sus clientes llegan por
-  correo ([08](../08-roadmap.md)). La prioridad está decidida; el diseño de este ADR es una propuesta.
+  correo ([08](../08-roadmap.md)). La prioridad está decidida; el diseño de este ADR es una propuesta, con sus
+  preguntas abiertas decididas por el usuario el 2026-10-20 (ver «Preguntas abiertas»).
 - Modificaría, si se acepta: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§2: el manifiesto suma el
   App Home; §6: App Home deja de estar fuera del piloto)
 - Complementa: [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§7: vincular y desvincular desde Slack
@@ -93,7 +94,7 @@ existen en el código.
 |---|---|---|---|
 | 1 | **SLA en riesgo o vencido** | quien tiene tickets asignados | `ListTickets` con `assignees=me`, estados abiertos y un filtro nuevo `slaAtRisk` *(propuesto)* que incluye los vencidos; orden por vencimiento más cercano |
 | 2 | **Mis tickets** | quien tiene tickets asignados | `ListTickets` con `assignees=me`, categorías abiertas; orden de la bandeja (prioridad y vencimiento, ADR-0058 §4) |
-| 3 | **Pendientes de comunicar** | mesa de ayuda | `ListTickets` con `assignees=me` y un filtro nuevo por rol de sincronización, `syncRole=PENDING_COMMUNICATION` *(propuesto)* |
+| 3 | **Pendientes de comunicar** | mesa de ayuda | `ListTickets` con `assignees=me` y un filtro nuevo por rol de sincronización, `syncRole=PENDING_COMMUNICATION` *(propuesto)*; debajo, una línea con cuántos tickets de mi mesa de ayuda están en ese estado sin asignado, con enlace al panel (decisión del 2026-10-20) |
 | 4 | **Mis derivaciones** | mesa de ayuda | `ListMyHelpDeskEscalations`, vista «Asignadas a mí» (ADR-0062): las que esperan a la mesa de ayuda primero |
 | 5 | **Derivaciones de mi equipo** | miembros de un equipo especialista | `ListTeamEscalations` de cada equipo del agente, abiertas, por vencimiento de la meta por nivel; las que tiene el agente marcadas «Tuya» |
 
@@ -116,7 +117,8 @@ existen en el código.
 - **Decisión:**
   - Hasta **5 filas por sección**. Si hay más, la sección termina con «Hay más: ver todo en el panel», que abre la vista
     equivalente del panel con sus filtros en la URL (por ejemplo la bandeja con `assignee=me`). Se lee una fila de más
-    (`limit` 6) para saberlo; el Inicio no pide totales exactos, así no suma lecturas de conteo.
+    (`limit` 6) para saberlo; el Inicio no pide totales exactos, salvo uno: el conteo de «Pendientes de comunicar» sin
+    asignado de la mesa de ayuda (punto 1), con la lectura de conteos de la bandeja (ADR-0064 §5) y los mismos filtros.
   - Arriba, una línea de contexto: «Actualizado a las HH:MM» (zona horaria de la instalación) y un botón **«Actualizar»**
     que vuelve a publicar (punto 5).
   - Abajo, siempre, **«Abrir Tasuke Desk»**: el panel es el espacio de trabajo completo (ADR-0037 §2).
@@ -216,6 +218,8 @@ existen en el código.
     llevan el contenido de la vista.
 - **Razón:** el Inicio resume; leer el diálogo es trabajo del ticket, que está en el hilo y en el panel. Sin texto, el
   Inicio no necesita reglas propias de contenido.
+- **Evolución posible** (decisión del 2026-10-20): más adelante, el Inicio podría mostrar lo mismo que el hilo interno con
+  la configuración de ADR-0070 encendida. Requiere cambiar este punto, no se hace ahora.
 
 ### 7. Manifiesto y reinstalación
 - **Decisión:** el manifiesto de ADR-0054 §2 suma la pestaña Inicio y su evento, sin alcances nuevos:
@@ -265,8 +269,9 @@ settings:
 - Vincular y desvincular quedan disponibles en Slack, como pedía ADR-0066 §7; los vínculos se muestran como «+N tickets»
   en el Inicio, y el hilo los sigue ignorando (ADR-0067 §8).
 - Republicar cuesta llamadas a Slack proporcionales a los agentes que usan el Inicio, no a todos.
-- Al aceptarse se actualizan [06](../06-integraciones.md) (App Home dentro del piloto), [04](../04-casos-de-uso.md)
-  (bandeja personal), [11](../11-oportunidades-y-paridad.md) (fila del App Home) y la nota de alcance de ADR-0054 §6.
+- Sumar alcances más adelante (por ejemplo, los de la IA) se hace **editando el manifiesto de la app existente y
+  reinstalándola**, nunca creando una app nueva desde el manifiesto (ver «Rollout»).
+- Los documentos que cambian al aceptarse están en «Rollout».
 
 ## Rollout
 1. **Slice 1:** manifiesto, `app_home_opened`, vista sin agente, secciones 2, 4 y 5 con lecturas que ya existen, botón
@@ -275,8 +280,27 @@ settings:
 3. **Slice 3:** acciones («Tomar», «Vincular», «Desvincular») con sus modales.
 4. **Slice 4:** `SlackHomeRefresher`, `slack_home_views` y el ritmo de `views.publish`.
 
+La republicación dirigida entra en el piloto, como último slice (decisión del 2026-10-20).
+
 Cada slice se activa al desplegarse, sin configuración: sin Slack conectado no hay Inicio (ADR-0037). Staging tiene datos,
 pero nada existente cambia de forma: `slack_home_views` es nueva y los filtros son aditivos.
+
+**Cuando se sumen alcances** (decisión del 2026-10-20): quien administra Slack edita el manifiesto de la **app existente**
+y la reinstala en el workspace. Nunca se crea una app nueva desde el manifiesto: una app nueva deja sin funcionar los
+botones de los mensajes ya publicados, obliga a invitar de nuevo al bot a cada canal, y Tasuke no puede actualizar los
+hilos que publicó el bot anterior. Una reinstalación puede emitir un **token del bot nuevo**, que el administrador pega en
+«Instalación › Slack» (ADR-0054 §3); el token de nivel de app no cambia. La página «Instalación» lo explica junto al
+manifiesto.
+
+**A actualizar al aceptarse** (fuera de este cambio):
+- [06](../06-integraciones.md), línea del App Home: entra en el piloto, con lo que muestra y sus acciones.
+- [04](../04-casos-de-uso.md), «Consultas»: la bandeja personal del App Home y los filtros `slaAtRisk` y `syncRole`.
+- [11](../11-oportunidades-y-paridad.md), fila «Canal de triage, mensajes interactivos y App Home»: el App Home pasa al
+  piloto (ADR-0074).
+- [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) §2 y §6: el manifiesto con `features.app_home` y
+  `app_home_opened`; App Home deja de estar fuera del piloto.
+- [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) §7: «Fase 3, fuera del piloto» pasa a «en el piloto, con el
+  App Home».
 
 ## Fuera de alcance
 - La IA en Slack, tanto el asistente propio en la pestaña «Mensajes» como Slackbot con un servidor MCP de Tasuke
@@ -296,40 +320,14 @@ pero nada existente cambia de forma: `slack_home_views` es nueva y los filtros s
   los casos de uso del panel ya las tienen.
 
 ## Preguntas abiertas
+Ninguna. El usuario decidió todas el 2026-10-20:
 
-1. **¿Se piden en la misma reinstalación que el Inicio los alcances de la IA?** Las dos formas y lo que piden están en la
-   tabla del punto 7: el asistente propio en la pestaña «Mensajes» (`im:history`, `assistant:write` y sus eventos) y
-   Slackbot como cliente MCP de un servidor MCP de Tasuke (`mcp:connect` y `mcp_servers` con `slack_identity_auth`), que el
-   dueño del producto prefiere para el piloto. Ninguna de las dos está decidida: cada una necesita su propio ADR.
-   - (a) Pedir ahora `mcp:connect` y declarar `mcp_servers`: Slackbot llegaría sin otra reinstalación, pero la instalación
-     autohospedada necesitaría desde ya un endpoint HTTPS público, que hoy evita Socket Mode (ADR-0054 §1) y que el EKS
-     del piloto no ofrece; y el Inicio, que sin alcances nuevos no reinstala, pasaría a reinstalar.
-   - (b) Pedir ahora los alcances del asistente propio, con la pestaña apagada: no necesita endpoint público, pero el bot
-     podría leer mensajes directos sin un uso decidido, y un token filtrado leería más.
-   - (c) Nada de IA ahora: el Inicio va sin alcances nuevos y la IA que se elija pide lo suyo con su ADR, en una sola
-     reinstalación.
-   - **Recomendación:** (c). ADR-0054 §2 pide solo lo que se usa. `mcp:connect` sin el endpoint público no sirve, y
-     abrir ese endpoint en la instalación autohospedada es una decisión de despliegue y de seguridad (red, TLS, firma,
-     límites) que corresponde al ADR del MCP, no al del Inicio. Reinstalar una vez, con ese ADR, es un costo chico y
-     conocido.
-2. **¿Qué cuenta como «SLA en riesgo» en el Inicio?**
-   - (a) Un filtro nuevo `slaAtRisk` con la regla de la insignia (menos del 25 % de la meta) más los vencidos.
-   - (b) Sin filtro nuevo: «Mis tickets» ordenado por vencimiento, con la insignia, y los vencidos con `breached`.
-   - **Recomendación:** (a). Es la misma regla que la insignia y que el aviso `ticketing.sla-at-risk`, y la bandeja del
-     panel también puede usarla.
-3. **¿«Pendientes de comunicar» muestra solo los míos o los de mi mesa de ayuda?**
-   - (a) Solo los asignados a mí.
-   - (b) Los de toda mi mesa de ayuda.
-   - (c) Los míos y, en una línea aparte, cuántos de mi mesa no tienen asignado, con enlace al panel.
-   - **Recomendación:** (a) en el piloto. Coincide con «Mis tickets» y con quien recibe los avisos (ADR-0058 §5); la mesa
-     de ayuda completa se ve en el panel. (c) si el piloto muestra tickets resueltos sin asignado que nadie comunica.
-4. **¿La republicación dirigida entra en el piloto o basta con abrir y «Actualizar»?**
-   - (a) Solo al abrir y con «Actualizar» (slices 1 a 3).
-   - (b) También la republicación dirigida (slice 4).
-   - **Recomendación:** (b), después de los slices 1 a 3. Sin ella, un agente que deja el Inicio abierto no se entera de un
-     ticket asignado ni de un SLA en riesgo; la campana del panel sí, y el piloto trabaja en Slack.
-5. **¿El Inicio muestra el texto de la derivación cuando la organización enciende ADR-0070?**
-   - (a) Nunca, solo hechos (punto 6).
-   - (b) Lo mismo que el hilo interno con la configuración encendida.
-   - **Recomendación:** (a). El Inicio es un resumen para decidir qué abrir; el diálogo está en el hilo y en el panel, y
-     sin texto el Inicio no necesita su propia regla de contenido.
+1. **Alcances de la IA:** (c), nada de IA en este paso; el Inicio no suma alcances. El asistente propio y Slackbot con un
+   servidor MCP de Tasuke piden lo suyo con su propio ADR, editando la app existente y reinstalándola («Rollout»).
+2. **«SLA en riesgo»:** (a), un filtro nuevo `slaAtRisk`: menos del 25 % de la meta, más los vencidos.
+3. **«Pendientes de comunicar»:** (c), los asignados a mí y una línea con cuántos de mi mesa de ayuda no tienen asignado,
+   con enlace al panel (punto 1).
+4. **Republicación dirigida:** (b), entra en el piloto como último slice, después del Inicio base, los filtros y las
+   acciones.
+5. **Texto de la derivación en el Inicio:** (a), nunca, por ahora; queda como evolución posible mostrar lo mismo que el hilo
+   interno con ADR-0070 encendida (punto 6).
