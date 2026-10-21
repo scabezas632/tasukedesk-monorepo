@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { InboxedEnvelopeSink } from '../src/slack/infrastructure/inbound/inboxed-envelope.sink.js';
 import { SlackHomeAction, SlackHomeModal } from '../src/slack/infrastructure/inbound/slack-actions.js';
 import { deliverEnvelope } from '../src/slack/infrastructure/socket/socket-mode.opener.js';
@@ -39,6 +41,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
   });
   const { w } = world;
   let sink: InboxedEnvelopeSink;
+  let runner: ScheduledTaskRunner;
   let ticketId: string;
   let escalationId: string;
   // Fresh Slack users each test: the directory caches a mapping for 10 minutes of a clock that restarts.
@@ -49,6 +52,7 @@ describe('the Slack Home tab (ADR-0074)', () => {
 
   beforeAll(() => {
     sink = w.app.get<InboxedEnvelopeSink>(SLACK_ENVELOPE_SINK);
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
   });
 
   const envelope = async (type: 'events_api' | 'interactive', body: Record<string, unknown>): Promise<void> => {
@@ -158,6 +162,22 @@ describe('the Slack Home tab (ADR-0074)', () => {
     expect(homesOf(ADA)).toHaveLength(2);
     expect(homesOf(ADA)[1]?.hash).toBe(hash);
     expect(textOf(homesOf(ADA)[1]?.view)).toContain('Mis tickets');
+  });
+
+  // ADR-0074 §5: an opening that met a 429 is published again at Retry-After by the refresh task, read then.
+  it('publishes the Home again at Retry-After when the opening met a 429', async () => {
+    slack.rateLimit('views.publish', 30);
+
+    await envelope('events_api', opened(ADA));
+    expect(homesOf(ADA)).toHaveLength(0);
+    await runner.runDue();
+    expect(homesOf(ADA)).toHaveLength(0);
+
+    w.clock.advance({ seconds: 30 });
+    await runner.runDue();
+
+    expect(homesOf(ADA)).toHaveLength(1);
+    expect(textOf(homesOf(ADA)[0]?.view)).toContain('Mis tickets');
   });
 
   it('leaves the newer view when a stale one would replace it', async () => {

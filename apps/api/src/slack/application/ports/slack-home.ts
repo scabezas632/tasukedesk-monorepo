@@ -146,3 +146,16 @@ export interface SlackHomeViewers {
   /** The Slack users who opened the Home as one of these agents at `since` or later. */
   slackUsersOf(agentIds: readonly string[], since: Date): Promise<string[]>;
 }
+
+/**
+ * ADR-0074 §5: the pace of `views.publish` of one installation, below Slack's tier 4. A queued republication waits for a slot of its own; an opening or a
+ * Refresh goes at once and takes the next slot, so the queued ones yield to it; a 429 holds the queued ones until Slack's Retry-After.
+ */
+export interface HomePublishPace {
+  /** A queued publication: `undefined` to publish now (the slot is taken), else the instant of the slot kept for `holder`. */
+  reserve(installation: string, now: Date, holder: string): Date | undefined;
+  /** An opening or a Refresh publishes now: the next slot is taken for it. */
+  takeNow(installation: string, now: Date): void;
+  /** Slack answered a 429: no queued publication is let through before `until`. */
+  pauseUntil(installation: string, until: Date): void;
+}

@@ -31,3 +31,7 @@ export const SLACK_USE_CASES = Symbol('SlackUseCases');
 export const SLACK_HOME = Symbol('SlackHome');
 /** ADR-0074 §5: `SlackHomeViewers`, who opened the Home lately. */
 export const SLACK_HOME_VIEWERS = Symbol('SlackHomeViewers');
+/** ADR-0074 §5: the pace of `views.publish` (`HomePublishPace`), one per process. */
+export const SLACK_HOME_PACE = Symbol('SlackHomePace');
+/** ADR-0074 §5: the handler of `slack.refresh-home`. */
+export const SLACK_HOME_REFRESH_TASKS = Symbol('SlackHomeRefreshTasks');
