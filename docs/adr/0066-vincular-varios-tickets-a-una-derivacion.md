@@ -125,7 +125,7 @@ los dos se repite y vuelve a comprobar.
   lista sus tickets (las tablas ya muestran «+N») y, para la mesa de ayuda, la acción de desvincular. Textos por claves
   i18n.
 - **Slack:** vincular y desvincular llegan a Slack junto con el App Home
-  (Fase 3, [08](../08-roadmap.md)); hasta entonces se hacen en el panel (ADR-0037). Lo que ya existe sigue funcionando
+  ([ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md), que lo trae al piloto antes del widget); hasta entonces se hacen en el panel (ADR-0037). Lo que ya existe sigue funcionando
   por ticket vinculado (reflejo de notas, botones de ADR-0056 §4 en el hilo de cada ticket).
 
 ### 8. Fuera de este ADR
