@@ -347,3 +347,17 @@ export const escalationTicketParams = z.object({ id: uuid, ticketId: uuid });
 /** ADR-0076 §1: relating a ticket names the other one by id; the API decides which tickets take a relation. */
 export const relatedTicketBody = z.object({ relatedTicketId: uuid }).strict();
 export const relatedTicketParams = z.object({ id: uuid, relatedId: uuid });
+/**
+ * ADR-0076 §7: a common reply names its group (a ticket and its related tickets, or the tickets of an escalation), the tickets chosen (200 at most), the text and the files uploaded to
+ * the origin ticket; with a file the text may be empty, without one it may not. The API decides who may send it and which tickets take it; it is always public (golden rule 2).
+ */
+export const commonReplyBody = z
+  .object({
+    group: z.discriminatedUnion('kind', [z.object({ kind: z.literal('RELATED'), ticketId: uuid }).strict(), z.object({ kind: z.literal('ESCALATION'), escalationId: uuid }).strict()]),
+    ticketIds: z.array(uuid).min(1).max(200),
+    body: z.string().max(20_000),
+    attachmentIds: z.array(uuid).max(100).optional(),
+  })
+  .strict()
+  .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
+export const commonReplyParams = z.object({ id: uuid });

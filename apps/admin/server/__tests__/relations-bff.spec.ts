@@ -88,3 +88,60 @@ describe('the related tickets of a ticket (ADR-0076 §1)', () => {
     expect(await response.json()).toMatchObject({ data: { code, ...(reason === undefined ? {} : { reason }) } });
   });
 });
+
+const COMMON_REPLY = '4e1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const record = { id: COMMON_REPLY, status: 'PREPARING', group: { kind: 'RELATED', ticketId: TICKET }, authorId: TICKET, body: 'Ya está resuelto', attachmentIds: [], requestedAt: '2026-10-21T12:00:00.000Z', sendAt: null, tickets: [] };
+
+describe('the common reply (ADR-0076 §3-7)', () => {
+  it('sends it: the API gets the group, the tickets chosen, the text and the files as the agent, and the id comes back', async () => {
+    const body = { group: { kind: 'RELATED', ticketId: TICKET }, ticketIds: [TICKET, OTHER_TICKET], body: 'Ya está resuelto', attachmentIds: [COMMON_REPLY] };
+    api.stub('POST', '/v1/common-replies', { status: 201, body: { id: COMMON_REPLY } });
+    const response = await mutate(jar, 'POST', '/api/common-replies', body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: COMMON_REPLY });
+    const call = callTo('POST', '/v1/common-replies');
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it('reads its progress and undoes it as the agent, and answers as the API does', async () => {
+    api.stub('GET', `/v1/common-replies/${COMMON_REPLY}`, { status: 200, body: record });
+    api.stub('POST', `/v1/common-replies/${COMMON_REPLY}/cancel`, { status: 200, body: { ...record, status: 'CANCELLED' } });
+    const read = await send(jar, `/api/common-replies/${COMMON_REPLY}`);
+    expect(await read.json()).toEqual(record);
+    const undone = await mutate(jar, 'POST', `/api/common-replies/${COMMON_REPLY}/cancel`);
+    expect(undone.status).toBe(200);
+    expect(await undone.json()).toEqual({ ...record, status: 'CANCELLED' });
+    expect(callTo('POST', `/v1/common-replies/${COMMON_REPLY}/cancel`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a group it does not know, no ticket, more than 200, a blank text without files, a field it does not know or a change without the CSRF header, without asking the API', async () => {
+    const valid = { group: { kind: 'RELATED', ticketId: TICKET }, ticketIds: [TICKET], body: 'Hola' };
+    expect((await mutate(jar, 'POST', '/api/common-replies', { ...valid, group: { kind: 'CC', ticketId: TICKET } })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/common-replies', { ...valid, ticketIds: [] })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/common-replies', { ...valid, ticketIds: Array.from({ length: 201 }, () => TICKET) })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/common-replies', { ...valid, body: '   ' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/common-replies', { ...valid, visibility: 'INTERNAL' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/common-replies/not-an-id/cancel')).status).toBe(422);
+    expect((await send(jar, `/api/common-replies/${COMMON_REPLY}/cancel`, { method: 'POST' })).status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    [409, 'COMMON_REPLY_TICKETS_REFUSED', 'CLOSED'],
+    [403, 'COMMON_REPLY_NOT_ALLOWED', undefined],
+    [404, 'COMMON_REPLY_GROUP_NOT_FOUND', undefined],
+  ])('forwards %s %s (%s) of a send with its code and reason', async (status, code, reason) => {
+    api.stub('POST', '/v1/common-replies', { status, code, ...(reason === undefined ? {} : { field: 'ticketIds', reason }) });
+    const response = await mutate(jar, 'POST', '/api/common-replies', { group: { kind: 'RELATED', ticketId: TICKET }, ticketIds: [TICKET], body: 'Hola' });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code, ...(reason === undefined ? {} : { reason }) } });
+  });
+
+  it('forwards COMMON_REPLY_CANCEL_NOT_ALLOWED of an undo by someone who is not the author', async () => {
+    api.stub('POST', `/v1/common-replies/${COMMON_REPLY}/cancel`, { status: 403, code: 'COMMON_REPLY_CANCEL_NOT_ALLOWED' });
+    const response = await mutate(jar, 'POST', `/api/common-replies/${COMMON_REPLY}/cancel`);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'COMMON_REPLY_CANCEL_NOT_ALLOWED' } });
+  });
+});
