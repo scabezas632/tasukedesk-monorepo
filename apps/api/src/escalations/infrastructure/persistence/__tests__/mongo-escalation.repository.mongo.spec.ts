@@ -263,6 +263,16 @@ describe('MongoEscalationRepository', () => {
         expect(await reader.openWindowOf(TICKET)).toBeNull();
       });
 
+      it('answers the tickets an escalation links, the origin first, for a common reply (ADR-0076 §3)', async () => {
+        const escalation = anEscalation();
+        expectOk(escalation.linkTicket({ ticketId: OTHER_TICKET, windowKey: escalation.id }, ctxOf(HELPER)));
+        expectOk(await repository.save(escalation));
+        expect((await reader.groupOf(escalation.id.toUpperCase())).unwrap()).toEqual({ originTicketId: TICKET, ticketIds: [TICKET, OTHER_TICKET] });
+        expect((await reader.groupOf('00000000-0000-7000-8000-0000000000fe')).isNone()).toBe(true);
+        expect((await reader.groupOf('not-an-id')).isNone()).toBe(true);
+        expect((await inTenant(OTHER_TENANT_ID, () => reader.groupOf(escalation.id))).isNone()).toBe(true);
+      });
+
       it('answers every team the escalations of a ticket passed through, open or closed, and which tickets reach a team', async () => {
         const escalation = anEscalation();
         expectOk(escalation.redirect(BILLING, 'Billing', ctxOf(SPECIALIST)));

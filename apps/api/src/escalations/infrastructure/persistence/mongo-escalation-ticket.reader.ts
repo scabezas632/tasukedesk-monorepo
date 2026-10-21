@@ -1,7 +1,10 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { EscalationGroup, EscalationGroupReader } from '../../../ticketing/application/ports/escalation-group.reader.js';
 import type { EscalatedTeamsReader } from '../../../ticketing/application/ports/escalated-teams.reader.js';
 import type { EscalatedTicketsCustomer, EscalatedTicketsReader } from '../../../ticketing/application/ports/escalated-tickets.reader.js';
 import type { OpenEscalationsReader } from '../../../ticketing/application/ports/open-escalations.reader.js';
@@ -12,10 +15,10 @@ const OPEN = { $in: [...OPEN_ESCALATION_STATES] };
 
 /**
  * Implements what ticketing asks of the escalations (like `TicketTeamOwnershipReader` does the other way): the validator `NO_OPEN_ESCALATIONS` (golden rule 6),
- * the escalation window of a ticket (ADR-0053 §4) and the teams that read a ticket through an escalation (ADR-0055 §6: every team it passed through, as history). Over the escalations of the tenant of
+ * the escalation window of a ticket (ADR-0053 §4), the tickets an escalation links for a common reply (ADR-0076 §3) and the teams that read a ticket through an escalation (ADR-0055 §6: every team it passed through, as history). Over the escalations of the tenant of
  * the context, never a text: each query projects ids and the state only. Asked inside the transaction of a move, it reads what that transaction sees.
  */
-export class MongoEscalationTicketReader implements OpenEscalationsReader, EscalatedTeamsReader, EscalatedTicketsReader {
+export class MongoEscalationTicketReader implements OpenEscalationsReader, EscalatedTeamsReader, EscalatedTicketsReader, EscalationGroupReader {
   constructor(private readonly escalations: TenantScopedCollection<EscalationDoc>) {}
 
   async hasOpenEscalations(ticketId: string): Promise<boolean> {
@@ -31,6 +34,16 @@ export class MongoEscalationTicketReader implements OpenEscalationsReader, Escal
     const doc = await this.escalations.findOne({ ticketIds: toBinary(id), state: OPEN }, { projection: { windows: 1 } });
     const link = doc?.windows.find((window) => fromBinary(window.ticketId) === id);
     return link === undefined ? null : fromBinary(link.windowKey);
+  }
+
+  /** ADR-0076 §3: the tickets the escalation links now, in the order they were linked (the origin ticket first), whatever its state. */
+  async groupOf(escalationId: string): Promise<Option<EscalationGroup>> {
+    const id = canonicalUuid(escalationId);
+    if (id === undefined) return None;
+    const doc = await this.escalations.findOne({ _id: toBinary(id) }, { projection: { ticketIds: 1 } });
+    const ticketIds = doc?.ticketIds.map(fromBinary) ?? [];
+    const originTicketId = ticketIds[0];
+    return originTicketId === undefined ? None : Some({ originTicketId, ticketIds });
   }
 
   async teamsOf(ticketId: string): Promise<readonly string[]> {
