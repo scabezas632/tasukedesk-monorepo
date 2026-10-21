@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeSlackServer } from '../../../../../test/support/fake-slack-server.js';
 import { TenantId } from '../../../../shared/kernel/tenant-id.js';
@@ -58,6 +60,24 @@ describe('WebApiSlackHomePublisher', () => {
     arrange();
 
     expect(await publisher.publish({ tenantId: TENANT, slackUserId: 'U0ADA', view: VIEW })).toEqual(expected);
+  });
+
+  // The refresh task retries an UNAVAILABLE publication (it may not have reached Slack), unlike AUTH, PLATFORM or NOT_CONNECTED.
+  it('is unavailable when Slack does not answer in time', async () => {
+    const impatient = new WebApiSlackHomePublisher(new SlackWebClients({ apiUrl: slack.apiUrl, timeoutMs: 100 }), { tokens: () => tokens });
+    slack.delay('views.publish', 400);
+
+    expect(await impatient.publish({ tenantId: TENANT, slackUserId: 'U0ADA', view: VIEW })).toEqual({ kind: 'FAILED', failure: 'UNAVAILABLE' });
+  });
+
+  it('is unavailable when Slack cannot be reached', async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const { port } = closed.address() as AddressInfo;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const unreachable = new WebApiSlackHomePublisher(new SlackWebClients({ apiUrl: `http://127.0.0.1:${port}/api/`, timeoutMs: 1_000 }), { tokens: () => tokens });
+
+    expect(await unreachable.publish({ tenantId: TENANT, slackUserId: 'U0ADA', view: VIEW })).toEqual({ kind: 'FAILED', failure: 'UNAVAILABLE' });
   });
 
   it('fails without calling Slack when Slack is not connected', async () => {
