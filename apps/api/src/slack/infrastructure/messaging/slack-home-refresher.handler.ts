@@ -32,6 +32,9 @@ const ESCALATION_EVENTS = [
   'escalations.escalation-redirected',
   'escalations.escalation-resolved',
   'escalations.escalation-returned',
+  // ADR-0058 §6: a level target of the current leg at risk or breached.
+  'escalations.level-sla-at-risk',
+  'escalations.level-sla-breached',
 ] as const;
 /** ADR-0066: a ticket linked to or unlinked from an escalation: its assignee and the members of the escalation's team. */
 const LINK_EVENTS = ['escalations.ticket-linked', 'escalations.ticket-unlinked'] as const;

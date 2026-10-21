@@ -1,4 +1,7 @@
 import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import type { DomainEvent } from '../../shared/kernel/domain-event.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
 import { atRiskFrom, SlaClockState } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 import type { Escalation } from '../domain/escalation.js';
@@ -22,6 +25,25 @@ export interface LevelSlaNoticePayload {
   readonly clock: LevelClock;
   readonly kind: LevelSlaNoticeKind;
 }
+
+/** The outbox fact of a notice that told whom it tells (ADR-0074 §5): it changes no aggregate, so it is recorded through `EventRecorder`. */
+const LEVEL_SLA_NOTICE_EVENT: Readonly<Record<LevelSlaNoticeKind, string>> = { AT_RISK: 'escalations.level-sla-at-risk', BREACHED: 'escalations.level-sla-breached' };
+
+/** What the fact of a told notice names: the escalation, its tickets, the team and level of the current leg, and the clock. Ids and closed words only. */
+export interface LevelSlaNoticeFacts {
+  readonly productId: string;
+  readonly ticketIds: readonly string[];
+  readonly teamId: string;
+  readonly level: number;
+}
+
+export const levelSlaNoticeEventOf = (notice: LevelSlaNoticePayload, facts: LevelSlaNoticeFacts, ctx: DomainContext): DomainEvent =>
+  eventOf(
+    LEVEL_SLA_NOTICE_EVENT[notice.kind],
+    { type: 'Escalation', id: notice.escalationId, productId: facts.productId },
+    { escalationId: notice.escalationId, productId: facts.productId, ticketIds: [...facts.ticketIds], teamId: facts.teamId, level: facts.level, clock: notice.clock },
+    ctx,
+  );
 
 /** One task per escalation, leg, clock and kind at a time (ADR-0058 §5: one notice per target and kind). */
 export const levelSlaNoticeKeyOf = (notice: LevelSlaNoticePayload): string => `${LEVEL_SLA_NOTICE_TASK}:${notice.escalationId}:${notice.leg}:${notice.clock}:${notice.kind}`;

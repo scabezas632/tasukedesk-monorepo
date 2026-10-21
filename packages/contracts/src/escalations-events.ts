@@ -5,6 +5,8 @@ const id = z.uuid();
 const level = z.number().int().min(2);
 /** The tickets an escalation is linked to (ADR-0055 §8): one in the pilot, several later, never none. */
 const ticketIds = z.array(id).min(1).max(100);
+/** The two clocks of a leg's level target (ADR-0058 §6): the time to take it and the time to resolve it. */
+const levelClock = z.enum(['TAKE', 'RESOLVE']);
 
 /**
  * Payload contract of the escalations events (outbox, ADR-0021, ADR-0055 §8). Strict on purpose: the reason, the summary, the question, the answer, the
@@ -47,6 +49,12 @@ export const escalationsEventSchemas = {
   'escalations.ticket-linked': z.strictObject({ escalationId: id, productId: id, ticketId: id, windowKey: id, teamId: id }),
   /** ADR-0066 §5: the help desk unlinked a ticket (never the origin) from the open escalation; `windowKey` is the window the ticket had in it. */
   'escalations.ticket-unlinked': z.strictObject({ escalationId: id, productId: id, ticketId: id, windowKey: id, teamId: id }),
+  /**
+   * ADR-0058 §6: a clock of the level target of the current leg entered its last quarter (`level-sla-at-risk`) or reached its target (`level-sla-breached`),
+   * once per due stretch, when its notice task told whom it tells. With the team of that leg (ADR-0074 §5: whose Home changes); never who was told.
+   */
+  'escalations.level-sla-at-risk': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, clock: levelClock }),
+  'escalations.level-sla-breached': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, clock: levelClock }),
 } as const;
 
 export type EscalationsEventType = keyof typeof escalationsEventSchemas;

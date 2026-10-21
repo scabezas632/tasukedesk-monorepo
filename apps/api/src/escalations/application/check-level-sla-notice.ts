@@ -19,9 +19,12 @@ import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.j
 export type LevelSlaNoticeDecision =
   | {
       readonly kind: 'NOTIFY';
+      readonly productId: string;
       readonly ticketIds: readonly string[];
       readonly takerId: string | null;
+      /** The team of the current leg and its level: what the fact of the notice names (ADR-0074 §5). */
       readonly teamId: string;
+      readonly level: number;
       /** The due stretch of the notice (`LevelSlaRounds`): told once per stretch. */
       readonly round: number;
     }
@@ -61,6 +64,14 @@ export class CheckLevelSlaNotice {
     if (instant > now) return { kind: 'LATER', runAt: instant };
     // An at-risk notice that runs once its target is already breached has nothing left to warn of: the breach notice tells it.
     if (notice.kind === 'AT_RISK' && standingOf(clockOf(sla, notice.clock), now, calendar) === SlaStanding.BREACHED) return STALE;
-    return { kind: 'NOTIFY', ticketIds: escalation.ticketIds, takerId: escalation.takerId, teamId: escalation.teamId, round: sla.rounds[notice.clock][notice.kind] };
+    return {
+      kind: 'NOTIFY',
+      productId: escalation.productId,
+      ticketIds: escalation.ticketIds,
+      takerId: escalation.takerId,
+      teamId: escalation.teamId,
+      level: escalation.level,
+      round: sla.rounds[notice.clock][notice.kind],
+    };
   }
 }

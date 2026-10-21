@@ -55,7 +55,7 @@ describe('SlackHomeRefresher', () => {
     expect(refresher.eventTypes).toEqual(
       expect.arrayContaining([
         'ticketing.ticket-assigned', 'ticketing.ticket-unassigned', 'ticketing.ticket-status-changed', 'ticketing.sla-at-risk', 'ticketing.sla-breached',
-        'escalations.escalation-opened', 'escalations.escalation-redirected', 'escalations.ticket-linked', 'escalations.ticket-unlinked', 'identity.agent-deactivated',
+        'escalations.escalation-opened', 'escalations.escalation-redirected', 'escalations.ticket-linked', 'escalations.ticket-unlinked', 'escalations.level-sla-at-risk', 'escalations.level-sla-breached', 'identity.agent-deactivated',
       ]),
     );
   });
@@ -77,6 +77,9 @@ describe('SlackHomeRefresher', () => {
     ['escalations.escalation-released', { ...ESC, teamId: SPECIALISTS, level: 2, agentId: GRACE, releasedBy: GRACE }, ['U0ADA', 'U0GRACE', 'U0LINUS']],
     ['escalations.ticket-linked', { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: id(9), teamId: BILLING }, ['U0ADA', 'U0MARGARET']],
     ['escalations.ticket-unlinked', { escalationId: ESCALATION, productId: PRODUCT, ticketId: OTHER_TICKET, windowKey: id(9), teamId: BILLING }, ['U0MARGARET']],
+    // ADR-0074 §5: the notices of a level target, for the members of the team of the current leg and the tickets' assignee.
+    ['escalations.level-sla-at-risk', { ...ESC, teamId: SPECIALISTS, level: 2, clock: 'TAKE' }, ['U0ADA', 'U0GRACE', 'U0LINUS']],
+    ['escalations.level-sla-breached', { ...ESC, ticketIds: [OTHER_TICKET], teamId: BILLING, level: 3, clock: 'RESOLVE' }, ['U0MARGARET']],
   ])('%s republishes the Home of whom it changed, 15 s later, one task per Slack user', async (type, payload, slackUsers) => {
     await refresher.handle(envelope(type, payload));
 

@@ -24,6 +24,8 @@ const valid = {
   'escalations.escalation-released': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, agentId: AGENT, releasedBy: OTHER_AGENT },
   'escalations.ticket-linked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
   'escalations.ticket-unlinked': { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TEAM },
+  'escalations.level-sla-at-risk': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, clock: 'TAKE' },
+  'escalations.level-sla-breached': { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2, clock: 'RESOLVE' },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -72,5 +74,13 @@ describe('escalationsEventSchemas (outbox payload contracts, ADR-0021, ADR-0055 
     expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse({ ...assigned, previousAgentId: 'Jane' }).success).toBe(false);
     const { previousAgentId: _, ...without } = assigned;
     expect(escalationsEventSchemas['escalations.escalation-assigned'].safeParse(without).success).toBe(false);
+  });
+
+  // ADR-0058 §6, ADR-0074 §5: a level target at risk or breached, by ids and closed words only.
+  it('names the level clock of an at-risk or breached notice by its closed word', () => {
+    for (const type of ['escalations.level-sla-at-risk', 'escalations.level-sla-breached'] as const) {
+      expect(escalationsEventSchemas[type].safeParse({ ...valid[type], clock: 'FIRST_RESPONSE' }).success).toBe(false);
+      expect(escalationsEventSchemas[type].safeParse({ ...valid[type], level: 1 }).success).toBe(false);
+    }
   });
 });

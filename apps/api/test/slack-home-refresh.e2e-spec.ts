@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -10,6 +12,7 @@ import { SLACK_ENVELOPE_SINK } from '../src/slack/slack.tokens.js';
 import { FakeAppLogger } from './fakes/fake-app-logger.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeSlackServer } from './support/fake-slack-server.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { SECRET_BODY, SECRET_EMAIL } from './support/ticketing-world.js';
 
 const BOT = 'xoxb-e2e-bot';
@@ -136,6 +139,29 @@ describe('the targeted refresh of the Slack Home tab (ADR-0074 §5)', () => {
 
     await later(2);
     expect(homesOf(ADA)).toHaveLength(2);
+  });
+
+  // ADR-0058 §6: a level notice is a scheduler task, recorded as an outbox fact once told, so the members of the team of the leg see it in their Home.
+  it('republishes the Home of a member of the team of the leg when its level target is at risk', async () => {
+    // The world starts on a closed Sunday: Monday 10:00 in Santiago (14:00Z), where the level clocks run; a product's default take target is 4 hours.
+    w.clock.advance({ milliseconds: Date.parse('2036-06-02T14:00:00.000Z') - w.clock.now().getTime() });
+    const ada = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(w.ada, TEST_TENANT_ID)).accessToken}` };
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    const ticketId = await newTicket();
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), ada).send({ teamId: specialists, reason: 'Motivo', summary: 'Resumen' }).expect(201);
+    await later(20); // the opening is behind: Grace had not opened the Home then
+    await opened(GRACE);
+    expect(homesOf(GRACE)).toHaveLength(1);
+
+    w.clock.advance({ milliseconds: Date.parse('2036-06-02T17:00:00.000Z') - w.clock.now().getTime() }); // a quarter of the time to take left
+    await runner.runDue();
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'escalations.level-sla-at-risk' })).toBe(1);
+    await later(14);
+    expect(homesOf(GRACE)).toHaveLength(1);
+
+    await later(1);
+    expect(homesOf(GRACE)).toHaveLength(2);
+    expect(textOf(homesOf(GRACE)[1]?.view)).not.toContain(SECRET_EMAIL);
   });
 
   // Last: the deactivation takes Ada out of her teams for the rest of this file.

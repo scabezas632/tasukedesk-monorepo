@@ -65,15 +65,15 @@ describe('CheckLevelSlaNotice', () => {
   it('names the team of the current leg while nobody took it (its supervisors are told), with the tickets of the escalation', async () => {
     const id = await anEscalation();
     advanceTo(23);
-    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id, round: 0 });
+    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: null, teamId: TECH.id, level: 2, round: 0 });
     advanceTo(30);
-    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: null, teamId: TECH.id, round: 0 });
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: null, teamId: TECH.id, level: 2, round: 0 });
   });
 
   it('tells who took it once somebody did', async () => {
     const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
     advanceTo(240);
-    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id, round: 0 });
+    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id, level: 2, round: 0 });
   });
 
   it('runs again later when the clock moved its instant ahead (a pause, a priority change)', async () => {

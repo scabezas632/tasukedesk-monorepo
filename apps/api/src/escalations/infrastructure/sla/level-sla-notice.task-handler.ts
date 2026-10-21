@@ -1,10 +1,12 @@
 import type { NotifyAgents } from '../../../notifications/application/notify-agents.js';
+import type { EventRecorder } from '../../../shared/application/event-recorder.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
+import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { CheckLevelSlaNotice } from '../../application/check-level-sla-notice.js';
-import { LEVEL_SLA_NOTICE_KINDS, LEVEL_SLA_NOTICE_TASK, levelSlaNoticeKeyOf } from '../../application/level-sla-notices.js';
+import { LEVEL_SLA_NOTICE_KINDS, LEVEL_SLA_NOTICE_TASK, levelSlaNoticeEventOf, levelSlaNoticeKeyOf } from '../../application/level-sla-notices.js';
 import type { LevelSlaNoticeKind, LevelSlaNoticePayload } from '../../application/level-sla-notices.js';
 import { LEVEL_CLOCKS } from '../../domain/level-sla.js';
 import type { LevelClock } from '../../domain/level-sla.js';
@@ -26,7 +28,10 @@ function payloadOf(raw: Readonly<Record<string, unknown>>): LevelSlaNoticePayloa
  * came, records the bell notice of each ticket of the escalation through the notifications context, as the system. The source key of a notice is derived from
  * the escalation, the leg, the clock, the kind, its due stretch and the ticket, so a task that runs twice, or a notice rescheduled after a pause, never tells
  * anybody twice for the same stretch; a priority change that took the clock out of risk starts a new stretch, told again when it re-enters.
- * A clock that moved ahead runs again at its new instant; a stale task completes without a notice. A payload it never schedules fails for good.
+ * Once every ticket was told, the notice is recorded as an outbox fact (`escalations.level-sla-at-risk` / `-breached`, ADR-0074 §5) for whom it changes the
+ * view of: the outbox failing throws, and the retry tells nobody twice (same keys) before recording it. A crash between the two may record it twice: at
+ * least once, as every fact. A clock that moved ahead runs again at its new instant; a stale task completes without a notice. A payload it never schedules
+ * fails for good.
  */
 export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
   readonly type = LEVEL_SLA_NOTICE_TASK;
@@ -34,6 +39,8 @@ export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
   constructor(
     private readonly check: CheckLevelSlaNotice,
     private readonly notify: NotifyAgents,
+    private readonly events: EventRecorder,
+    private readonly contexts: DomainContextFactory,
   ) {}
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
@@ -44,14 +51,16 @@ export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
     if (decision.kind === 'STALE') return TaskOutcome.completed();
     // One notice per due stretch (product owner, 2026-10-15): the first stretch keeps the plain key, a later one is keyed apart.
     const source = decision.round === 0 ? levelSlaNoticeKeyOf(notice) : `${levelSlaNoticeKeyOf(notice)}:${decision.round}`;
+    const actor = { type: 'SYSTEM', tenantId: run.tenantId, reason: REASON } as const;
     for (const ticketId of decision.ticketIds) {
       const result = await this.notify.execute({
-        actor: { type: 'SYSTEM', tenantId: run.tenantId, reason: REASON },
+        actor,
         sourceEventId: perTicketKeyOf(source, ticketId),
         trigger: { kind: KIND_OF[notice.kind], ticketId, clock: notice.clock, takerId: decision.takerId, teamId: decision.teamId },
       });
       if (result.isErr()) throw result.unwrapErr(); // the system is always allowed: an Err here is a bug, retried and then failed
     }
+    await this.events.record([levelSlaNoticeEventOf(notice, decision, this.contexts.create({ actor }))]);
     return TaskOutcome.completed();
   }
 }

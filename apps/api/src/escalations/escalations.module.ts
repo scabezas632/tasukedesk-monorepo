@@ -5,7 +5,8 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
-import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import { EscalationNotificationsHandler } from './infrastructure/messaging/escalation-notifications.handler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -100,6 +101,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(CheckLevelSlaNotice) private readonly checkNotice: CheckLevelSlaNotice,
     @Inject(ReleaseDeactivatedAgentEscalations) private readonly releaseDeactivated: ReleaseDeactivatedAgentEscalations,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(EVENT_RECORDER) private readonly events: EventRecorder,
+    @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
   ) {}
 
   onModuleInit(): void {
@@ -115,8 +118,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new AgentDeactivatedWorkScheduler('escalations-deactivated-agent-release', RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler));
     this.tasks.register(new DeactivatedAgentTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.releaseDeactivated, this.clock));
     this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
-    // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks.
-    this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify));
+    // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks, each recorded as a fact once told (ADR-0074 §5).
+    this.tasks.register(new LevelSlaNoticeTaskHandler(this.checkNotice, this.notify, this.events, this.contexts));
   }
 }
 
