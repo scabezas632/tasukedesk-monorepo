@@ -187,6 +187,23 @@ describe('SlackHomeInteractions', () => {
       expect(viewers.entries.size).toBe(0);
     });
 
+    // Review finding: the bookkeeping of who opened the Home is best-effort; a store that is down never leaves the Home unpublished.
+    it.each([
+      ['records the opening of a mapped agent', 'opened', 'U0ADA', ADA],
+      ['forgets a Slack user who maps to no agent', 'forget', 'U0NOBODY', undefined],
+    ] as const)('publishes the Home when it cannot record who opened it (%s), and logs the fault by its code only', async (_, operation, userId, actor) => {
+      const fault = Object.assign(new Error('mongo down: U0ADA opened their Home'), { code: 'ECONNREFUSED' });
+      viewers[operation] = () => Promise.reject(fault);
+
+      await interactions.handle(opened(userId, 'h1'));
+
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: userId, actor, hash: 'h1' }]);
+      expect(logger.warnings.filter((warning) => warning.event === 'slack_home_viewers_failed')).toEqual([
+        { event: 'slack_home_viewers_failed', fields: { operation, error: 'Error', code: 'ECONNREFUSED' } },
+      ]);
+      expect(JSON.stringify(logger.warnings)).not.toContain('mongo down');
+    });
+
     it('lets a fault through for the sink to log', async () => {
       actors.actorOf = () => Promise.reject(new TypeError('slack down'));
 

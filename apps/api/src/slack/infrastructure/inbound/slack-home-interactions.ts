@@ -5,6 +5,7 @@ import type { UnlinkTicketFromEscalation } from '../../../escalations/applicatio
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { ListTeams } from '../../../products/application/list-teams.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
+import { classifyError } from '../../../shared/infrastructure/safe-error-code.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
@@ -76,13 +77,13 @@ export class SlackHomeInteractions {
     if (actor === undefined) {
       this.deps.logger.warn('slack_actor_unmapped', {});
       // Nothing of theirs is republished until they open it again as an agent.
-      await this.deps.viewers.forget(inbound.userId);
+      await this.bookkeeping('forget', () => this.deps.viewers.forget(inbound.userId));
       // Opened or Refresh: over the view Slack had; an action: the fixed view, read now.
       const refreshed = inbound.kind === 'HOME_OPENED' || (inbound.kind === 'HOME_ACTION' && inbound.action === SlackHomeAction.REFRESH);
       return this.publish(inbound.userId, undefined, refreshed ? inbound.hash : undefined);
     }
     if (inbound.kind === 'HOME_OPENED') {
-      await this.deps.viewers.opened(inbound.userId, actor.agentId, this.deps.clock.now());
+      await this.bookkeeping('opened', () => this.deps.viewers.opened(inbound.userId, actor.agentId, this.deps.clock.now()));
       return this.publish(inbound.userId, actor, inbound.hash);
     }
     if (inbound.kind === 'HOME_SUBMISSION') return this.acted(inbound.userId, actor, () => this.submitted(inbound, actor));
@@ -201,6 +202,19 @@ export class SlackHomeInteractions {
       throw error;
     }
     if (notice !== undefined) await this.publish(slackUserId, actor, undefined, notice);
+  }
+
+  /**
+   * ADR-0074 §5: who opened the Home lately only decides who gets a later republication, so a store that fails never keeps this one from being published: the
+   * fault is logged by its class and code (never its message), and the next opening records it again.
+   */
+  private async bookkeeping(operation: 'opened' | 'forget', work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      const { name, code } = classifyError(error);
+      this.deps.logger.warn('slack_home_viewers_failed', { operation, error: name, ...(code === undefined ? {} : { code }) });
+    }
   }
 
   /** A refusal, logged with its code only (never its message), told with today's texts. */
