@@ -35,7 +35,28 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   descargar un adjunto expirado responde 410 `ATTACHMENT_EXPIRED`; una respuesta programada cuyo adjunto expira antes de
   salir queda «Fallida» con `ATTACHMENTS_EXPIRED`.
 
+**Correo del cliente y respuestas** ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md))
+
+- **Cambio de comportamiento: las respuestas dejan de citar.** Por defecto, una respuesta por correo ya no cita el
+  último mensaje del cliente, **también en los productos que ya existen**, hasta que un `PRODUCT_ADMIN` elija la cita
+  en los ajustes de respuesta del producto («Cita en la respuesta»: «Último mensaje del cliente, sin firma») o por la
+  API (`PUT /v1/products/:productId/reply-settings` con `quoteMode: "LAST_CUSTOMER_MESSAGE"`). Con la cita elegida, la
+  firma del cliente nunca se cita. **Avisar al piloto antes de desplegar.**
+- **Cuerpo limpio.** Del correo que llega se quitan los enlaces y teléfonos repetidos de Gmail (`texto <url>`) y las
+  marcas de imágenes remotas dentro de la firma; las imágenes remotas nunca se descargan. El HTML original sigue
+  guardado como adjunto derivado ([detalle](05-flujos.md#cuerpo-limpio-firma-plegada-e-imágenes-en-línea-adr-0073)).
+- **Firma plegada e imágenes en línea.** El panel pliega la firma del cliente tras «Firma» (el texto completo sigue
+  guardado) y muestra las imágenes en línea en su lugar. El reflejo en los hilos internos de Slack omite la firma.
+- **Solo correo nuevo.** No hay backfill: los mensajes anteriores se ven como antes.
+- Operación: el log `signature_detected` y los contadores `tasuke_email_signatures_detected_total{source}` y
+  `tasuke_email_body_cleaned_total{kind}`, sin texto ([logs](14-operacion/03-logs.md#casillas-de-correo)).
+- API (aditivo): `email.signatureStart` y `email.inlineImages` en los mensajes de correo, y `quoteMode` en los ajustes
+  de respuesta del producto (`NONE` por defecto o `LAST_CUSTOMER_MESSAGE`; opcional en el `PUT`).
+
 ### Actualizar desde 0.3.0
+
+**Antes de desplegar, avisar al piloto** de que las respuestas dejan de citar el último mensaje del cliente hasta que
+un `PRODUCT_ADMIN` elija la cita (ver arriba).
 
 No hay variables obligatorias nuevas. Las del almacén anterior (`ATTACHMENT_STORE_PREVIOUS` y
 `ATTACHMENT_PREVIOUS_S3_*`; `api.attachments.previous` en el chart) solo se usan mientras se cambia de almacén.
@@ -45,6 +66,8 @@ No hay variables obligatorias nuevas. Las del almacén anterior (`ATTACHMENT_STO
 `2026-10-21-001-ticket-retention-starts-at`, por organización: fija desde cuándo cuenta la retención en los tickets ya
 resueltos, cerrados o descartados (con la fecha del último cambio de estado o del descarte). Es idempotente y no cambia
 ningún adjunto.
+
+ADR-0073 no trae migración: un producto sin `quoteMode` se lee como `NONE` y los mensajes guardados no se recalculan.
 
 ### Cambios que rompen
 

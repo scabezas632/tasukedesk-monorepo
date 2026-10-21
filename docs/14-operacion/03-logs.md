@@ -56,6 +56,10 @@ docker compose logs caddy mongo
   **Cuenta de Google › Seguridad › Apps de terceros** de la casilla.
 - **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
   subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
+- **`signature_detected`** ([ADR-0073](../adr/0073-firma-y-limpieza-del-correo-entrante.md) §5): un correo aceptado
+  trae una firma del cliente marcada. Lleva solo `mailboxId`, `providerMessageId` y `source` (`html`, `delimiter` o
+  `heuristic`: qué señal la encontró). Nunca el texto de la firma, una URL ni un teléfono. Con las
+  [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_email_signatures_detected_total` las cuenta por `source`.
 
 ## Adjuntos
 

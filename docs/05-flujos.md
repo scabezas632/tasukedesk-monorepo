@@ -36,6 +36,46 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
 5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
    entregaron: un corte a mitad se vuelve a leer (sin duplicar nada).
 
+### Cuerpo limpio, firma plegada e imágenes en línea (ADR-0073)
+
+Al ingresar, el adaptador limpia el cuerpo con reglas fijas (sin modelos) y marca dónde empieza la firma del cliente.
+**Solo para el correo nuevo:** los mensajes guardados antes de este cambio no se recalculan y se ven como antes
+([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §4).
+
+| Qué | Regla |
+|---|---|
+| Enlace repetido | `texto <url>` (o `texto [url]` en un correo que solo trae HTML) queda como `texto` cuando el texto ya es esa URL (sin esquema ni barra final) o el mismo teléfono (mismos dígitos). Si el texto visible es otro, la URL se conserva |
+| `[image: X]` de una imagen en línea guardada (`cid:`) | Se conserva y se registra su posición (`inlineImages`). La imagen se elige por su `alt` o, si no, por el nombre del archivo, cada una una sola vez y en orden |
+| `[image: X]` sin imagen guardada (una imagen remota) | Dentro de la firma se quita (la línea entera si está sola). Fuera de la firma se conserva: su texto alternativo puede decir algo |
+| Imágenes remotas | Nunca se descargan |
+| HTML original | Sigue guardado como adjunto derivado, solo para agentes: es la referencia si la limpieza se equivoca. La retención de [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md) también lo borra |
+
+**Firma.** El cuerpo guarda el texto completo, también la firma; el mensaje marca dónde empieza (`signatureStart`),
+siempre antes de la cita. La primera fuente que encuentra una firma gana:
+
+1. **`html`:** el bloque que el programa de correo marca como firma (`div.gmail_signature` de Gmail, `#Signature` de
+   Outlook), buscado en el texto antes de la cita.
+2. **`delimiter`:** la firma que reconoce `email-reply-parser` (una línea `--`, «Enviado desde…», «Sent from…»).
+3. **`heuristic`:** el último párrafo del texto propio del cliente, o lo que sigue en él a una línea de cierre
+   («Saludos», «Atte.», «Gracias», «Regards»…). Es firma solo si hay texto antes, tiene al menos 2 líneas de hasta 60
+   caracteres, al menos una línea es solo un teléfono, una URL, una dirección de correo, un dominio o un `[image: …]`
+   (quizás tras una etiqueta corta como `Tel.`), y además sigue a una línea de cierre, tiene 2 de esas líneas o tiene
+   3 líneas o más. Una frase que menciona un enlace no cuenta.
+
+**Panel.** Muestra el texto, la firma plegada tras **«Firma»** y la cita plegada tras «Mostrar texto citado», en ese
+orden. Cada `[image: X]` registrado se reemplaza en su lugar por la imagen, solo si es raster, descargada por la ruta
+autorizada de los adjuntos ([ADR-0049](adr/0049-adjuntos.md) §4); si el adjunto se rechazó, falta o expiró, se ve el
+texto `[image: X]`. Una firma mal detectada (sobre todo por la heurística) queda a un clic.
+
+**Slack.** El reflejo de un correo del cliente en los hilos internos omite lo que va desde `signatureStart`: muestra
+solo lo que escribió el cliente. Un mensaje sin firma detectada se refleja como antes. El reemplazo del correo y el
+teléfono del contacto ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md) §6) se sigue aplicando
+al texto que queda.
+
+**Respuesta.** La firma del cliente nunca entra en una cita saliente, y por defecto la respuesta no cita nada (ver
+[Envío diferido con deshacer](#envío-diferido-con-deshacer) y los ajustes de respuesta en
+[04](04-casos-de-uso.md#administración)).
+
 ## Acuse de recibo y aviso de `NOT_SUPPORT` (ADR-0050, ADR-0035 §3-4)
 
 El aviso al cliente al derivar (ADR-0053) usa el mismo puerto y el mismo registro; se describe en [Derivación](#derivación).
@@ -224,8 +264,9 @@ panel de derivaciones del ticket.
    ejecución anterior pudo haber enviado (un `SENDING` que vuelve), el canal lo busca por ese id antes de
    enviar de nuevo. Un ticket del widget o de la API no tiene canal de salida: el cliente lee la respuesta
    donde escribió, así que se marca `SENT` al reclamarla. Un ticket de correo sale por la casilla conectada de su
-   producto, en el hilo de Gmail del cliente, con `In-Reply-To`/`References`, la cita del último mensaje del cliente,
-   el número al pie y, si la casilla lo activa (apagado por defecto), `Reply-To` con subdirección; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
+   producto, en el hilo de Gmail del cliente, con `In-Reply-To`/`References`, la cita del último mensaje del cliente
+   solo si el producto la pide (`quoteMode`, por defecto sin cita; la cita se corta antes de la firma del cliente,
+   [ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §3), el número al pie y, si la casilla lo activa (apagado por defecto), `Reply-To` con subdirección; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
    de reenviar un intento dudoso busca el envío por su registro y en los enviados por `rfc822msgid:`.
 6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): la
    primera respuesta del SLA, el conteo de mensajes, la última actividad del ticket y el cambio de estado

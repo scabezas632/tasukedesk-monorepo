@@ -159,6 +159,8 @@ Lo que no cambia, se encienda o no:
   especialista lee la conversación en el panel, en solo lectura (ADR-0055 §6).
 - **Razón:** apagada debe ser exactamente lo de hoy; llevar la conversación del cliente al canal de un equipo es otra
   decisión, con más datos personales, sin pedido del piloto.
+- **Complementado por [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) §2:** el reflejo de un correo del
+  cliente omite la firma detectada (desde `signatureStart`); un mensaje sin firma detectada se refleja como hoy.
 
 ### 8. Dónde se guarda
 - **Decisión:** una colección nueva por organización, `integration_settings` *(propuesto)*, con un documento por

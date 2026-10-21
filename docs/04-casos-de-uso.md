@@ -86,8 +86,13 @@ excepciones por prioridad/tema, canales marcados `external`); fuentes de ingreso
 (casillas de correo, claves de widget); respuestas al cliente (`ConfigureReplySettings`, `GET`/`PUT /v1/products/:productId/reply-settings`,
 ADR-0048 §8: la ventana de envío diferido en segundos enteros de 0 a 60, 10 por defecto; el nombre del remitente, `AGENT_AND_PRODUCT` por
 defecto o `PRODUCT_ONLY`; una firma de texto plano cuyos únicos campos inteligentes son `{{agent.displayName}}`, `{{product.name}}`,
-`{{team.name}}` y `{{ticket.number}}`, cualquier otro se rechaza con 422 `INVALID_REPLY_SETTINGS`; y el idioma del cliente, `es` por defecto o
-`en`; la leen todos los agentes con rol en el producto y la cambia el `PRODUCT_ADMIN`; evento `products.reply-settings-configured` sin su
+`{{team.name}}` y `{{ticket.number}}`, cualquier otro se rechaza con 422 `INVALID_REPLY_SETTINGS`; el idioma del cliente, `es` por defecto o
+`en`; y la cita en la respuesta por correo (`quoteMode`, ADR-0073 §3; en el panel, «Cita en la respuesta»): `NONE`, «Sin cita» (**por
+defecto**: el cuerpo del agente, la firma del producto y la línea con el número, sin cita ni su encabezado), o `LAST_CUSTOMER_MESSAGE`,
+«Último mensaje del cliente, sin firma» (el último mensaje público del cliente cortado antes de su firma y de su cita; si no queda texto, no
+se cita; un mensaje guardado antes de ADR-0073 no tiene firma marcada, se corta solo en la cita y puede llevarla). Un producto que nunca lo
+eligió, también uno anterior a ADR-0073, se lee como `NONE`, sin migración. En el `PUT`, `quoteMode` es opcional: si falta, se conserva el
+valor guardado; la leen todos los agentes con rol en el producto y la cambia el `PRODUCT_ADMIN`; evento `products.reply-settings-configured` sin su
 contenido); acuse de recibo de los tickets nuevos por correo (`ConfigureAcknowledgement`, `GET`/`PUT /v1/products/:productId/acknowledgement`,
 ADR-0050: apagado por defecto; una plantilla de texto plano de hasta 2.000 caracteres cuyos únicos campos son `{{ticket.number}}`,
 `{{ticket.subject}}` y `{{product.name}}`, cualquier otro, o encenderlo sin plantilla, se rechaza con 422 `INVALID_ACKNOWLEDGEMENT_SETTINGS`; la

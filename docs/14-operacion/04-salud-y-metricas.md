@@ -68,6 +68,8 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_email_ignored_messages_total` | contador | `reason` | Correos ignorados por motivo (los de `email_ignored`, ADR-0024) |
 | `tasuke_email_mailbox_poll_duration_seconds` | histograma | `result` | Duración de cada sondeo de una casilla: `NEXT`, `PAUSED` (sin conectar o Gmail no disponible), `STOPPED` |
 | `tasuke_email_mailboxes` | gauge | `status` | Casillas por estado: `NOT_CONNECTED`, `CONNECTED`, `DISCONNECTED` (Google revocó el acceso); siempre las tres |
+| `tasuke_email_signatures_detected_total` | contador | `source` | Firmas del cliente marcadas en correos aceptados ([ADR-0073](../adr/0073-firma-y-limpieza-del-correo-entrante.md)), por la señal que las encontró: `html`, `delimiter`, `heuristic` (las de `signature_detected`) |
+| `tasuke_email_body_cleaned_total` | contador | `kind` | Lo que la limpieza quitó del cuerpo de los correos aceptados (ADR-0073): `link` (enlace repetido), `phone` (teléfono repetido), `image` (marca `[image: …]` de una imagen remota en la firma). Solo cantidades, nunca el texto, la URL ni el teléfono |
 | `tasuke_replies_sent_total` | contador | `channel` | Respuestas entregadas: `EMAIL`, o `IN_APP` (widget y API: el cliente la lee donde escribió) |
 | `tasuke_reply_delivery_delay_seconds` | histograma | `channel` | Desde que la respuesta venció (terminó la ventana para deshacer) hasta que salió |
 | `tasuke_replies_failed_total` | contador | `reason` | Respuestas que quedaron «Fallida»: `RECIPIENT_REJECTED`, `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED`, `ATTACHMENTS_NOT_CLEARED`, `ATTACHMENTS_EXPIRED` (un adjunto expiró antes de salir), `MAILBOX_READ_ONLY` |

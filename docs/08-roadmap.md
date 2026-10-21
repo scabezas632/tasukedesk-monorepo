@@ -54,6 +54,8 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   y prueba de que una persona en copia que responde al correo original se hila por `References`
   ([ADR-0048](adr/0048-canal-de-correo.md)). El número sale del asunto de las respuestas y viaja en el `Message-ID`, en
   un `Reply-To` con subdirección y al pie (conflicto C10 resuelto por ADR-0048, decisión del usuario 2026-10-11).
+  Cuerpo limpio, firma del cliente plegada y cita configurable por producto (por defecto sin cita):
+  [ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md).
 - Adjuntos de entrada y de salida ([ADR-0049](adr/0049-adjuntos.md)).
 - Acuse de recibo configurable por producto, apagado por defecto
   ([ADR-0050](adr/0050-acuse-de-recibo-configurable.md)).

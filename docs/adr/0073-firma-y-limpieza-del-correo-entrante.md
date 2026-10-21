@@ -174,6 +174,10 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
    rediseño del panel de administración**. Hasta entonces el panel ignora los campos nuevos y muestra el cuerpo limpio
    con la cita plegada, como hoy. El selector no existe todavía en el panel: el ajuste solo se cambia por la API.
 
+   > **Nota de implementación (2026-10-21):** el rediseño del panel llegó antes que este ADR, así que el paso 3 se
+   > entregó junto con los pasos 1 y 2: la firma plegada, las imágenes en línea y el selector «Cita en la respuesta»
+   > existen en el panel desde la misma versión.
+
 ## Fuera de alcance
 - Recalcular mensajes guardados (punto 4).
 - Mostrar el HTML del correo en el panel.

@@ -31,7 +31,8 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   cambio de estado (por categoría), reabierto, descartado, mensaje del cliente, nota interna y respuesta entregada
   (en `ReplyDelivered`, regla de oro 4). El hilo de cada ticket y canal se guarda en `slack_threads` (es el
   `slackThreadTs` de [03](03-modelo-de-dominio.md)). El mensaje padre lleva número, asunto de trabajo, nombre del
-  contacto, empresa, estado y enlace al panel; nunca correo ni teléfono.
+  contacto, empresa, estado y enlace al panel; nunca correo ni teléfono. El mensaje de un correo del cliente se refleja
+  sin su firma detectada ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §2).
 - **Canales `external`.** Reciben el número, la categoría del estado, el enlace y el aviso de que el cliente escribió o
   recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones, notas internas ni
   decisiones de triage (el producto al que se clasificó, el descarte) (regla de oro 2). Se pueden elegir para que la
@@ -226,7 +227,9 @@ Lo que sigue es el resumen.
 - **Remitente autenticado para hilar (ADR-0048):** un correo que apunta a un ticket existente solo entra si pasó SPF o
   DKIM alineado con su `From` y es participante del ticket; si no, abre un ticket nuevo.
 - **Respuestas (ADR-0048):** sale de la casilla del producto con el nombre de remitente que elige el producto (agente y
-  producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Un
+  producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Cita
+  el último mensaje del cliente, sin su firma, solo si el producto lo pide; por defecto, sin cita
+  ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §3). Un
   fallo de entrega pasa a `FAILED` tras 3 reintentos (4 intentos en total) y el panel ofrece reenviar.
 - **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
   a través de la API, con la autorización del mensaje. La entrega de una respuesta ya entrega al canal sus propios

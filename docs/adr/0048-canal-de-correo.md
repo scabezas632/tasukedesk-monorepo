@@ -14,7 +14,9 @@
   [ADR-0050](0050-acuse-de-recibo-configurable.md) (acuse de recibo)
 - Modificada por: [ADR-0061](0061-rebotes-del-correo-saliente.md) (§8: desde el segundo envío, el `Message-ID` de una
   respuesta lleva el número de envío; §9: un rebote autenticado se correlaciona con la respuesta y la lleva de `SENT` a
-  `FAILED`)
+  `FAILED`), [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) (§6: el cuerpo se limpia de artefactos de Gmail y
+  se marca dónde empieza la firma; §8: la cita del último mensaje del cliente es configurable por producto, por defecto
+  sin cita)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -159,6 +161,11 @@ configurada en el directorio, para que Tasuke nunca se responda a sí mismo.
   de ticket.
 - **Adjuntos:** los del correo, también las imágenes en línea (`cid:`), se guardan según ADR-0049. Un adjunto rechazado
   (tipo o tamaño) no detiene el mensaje: el mensaje registra su nombre, tamaño y motivo para los agentes.
+> Modificado por [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) §1-2 (solo correo nuevo): antes de guardar,
+> el cuerpo pierde los enlaces y teléfonos repetidos de la parte `text/plain` y las marcas `[image: …]` de imágenes
+> remotas dentro de la firma; el adaptador marca dónde empieza la firma (`signatureStart`) y dónde va cada imagen en
+> línea (`inlineImages`). El cuerpo sigue guardando el texto completo, también la firma, y el HTML original sigue como
+> adjunto derivado.
 
 ### 7. Actor del correo
 El adaptador resuelve el contacto del remitente con la cadena de ADR-0032 (pasos 2 a 4: por correo y por dominio). Un
@@ -175,6 +182,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
 - **Qué sale:** el cuerpo que escribió el agente, la firma del producto y, debajo, la cita del último mensaje `PUBLIC`
   del cliente con una línea de encabezado en el idioma del producto. Nunca una nota interna ni un adjunto de una nota
   interna (regla de oro 2): el adaptador arma el correo solo con el mensaje que entrega.
+  > Modificado por [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) §3: la cita es un ajuste del producto
+  > (`quoteMode`). Por defecto, `NONE`: la respuesta sale sin cita ni su encabezado. Con `LAST_CUSTOMER_MESSAGE`, la cita
+  > se corta antes de la firma detectada del cliente.
 - **Destinatarios:** `To`, el contacto del ticket; `Cc`, los participantes del ticket (punto 4). En el piloto el agente
   no agrega destinatarios.
 - **Remitente (`From`):** la dirección es siempre la casilla del producto. El nombre visible lo elige el
