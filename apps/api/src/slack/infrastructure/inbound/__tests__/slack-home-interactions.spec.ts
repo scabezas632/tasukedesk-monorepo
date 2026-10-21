@@ -393,13 +393,13 @@ describe('SlackHomeInteractions', () => {
       expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
     });
 
-    it('says the action failed at the top of the Home when Slack fails to replace the loading modal with what to say', async () => {
+    it('keeps the refusal at the top of the Home when Slack fails to replace the loading modal with it', async () => {
       useCases.getTicket.refuse('TICKET_NOT_FOUND');
       responder.updateAnswer = 'FAILED';
 
       await interactions.handle(link('U0ADA'));
 
-      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.errors['TICKET_NOT_FOUND'] }]);
     });
 
     it('stays silent when the person closed the modal before what to say replaced it, beyond the Home\'s notice of the outcome', async () => {
@@ -503,15 +503,15 @@ describe('SlackHomeInteractions', () => {
     });
 
     it.each([
-      ['the linked tickets', () => undefined],
-      ['what to say', () => useCases.getEscalation.refuse('ESCALATION_NOT_FOUND')],
-    ])('says the action failed at the top of the Home when Slack fails to replace the loading modal with %s', async (_, arrange) => {
+      ['says the action failed', 'the linked tickets', () => undefined, () => copy.failed],
+      ['keeps the refusal', 'the refusal', () => useCases.getEscalation.refuse('ESCALATION_NOT_FOUND'), () => copy.errors['ESCALATION_NOT_FOUND']],
+    ])('%s at the top of the Home when Slack fails to replace the loading modal with %s', async (_, __, arrange, said) => {
       arrange();
       responder.updateAnswer = 'FAILED';
 
       await interactions.handle(unlink('U0ADA'));
 
-      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: copy.failed }]);
+      expect(homes).toEqual([{ tenantId: TEST_TENANT_ID, slackUserId: 'U0ADA', actor: ADA, hash: undefined, notice: said() }]);
     });
 
     it('tells an escalation the agent cannot read with today\'s text, in the modal and at the top of the Home', async () => {

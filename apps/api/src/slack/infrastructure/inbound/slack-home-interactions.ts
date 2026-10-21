@@ -199,7 +199,8 @@ export class SlackHomeInteractions {
    * first, loading, and is replaced by its id and hash once `read` answers. What `read` says instead of a modal (a refusal, nothing to choose) or a fault is
    * shown in it with nothing to submit, and answered to be said at the top of the Home as before. A loading modal that does not open is said there too, with
    * nothing read. A replacement is logged by the responder with its code when Slack refuses it: a modal the person closed (or that changed meanwhile) stops
-   * there in silence; any other failure leaves the modal loading, so the Home says the action failed (review finding R3-silent-update-failure).
+   * there in silence; any other failure leaves the modal loading, so the Home says the action failed, or keeps the refusal it already says (review finding
+   * R3-silent-update-failure).
    */
   private async loaded(triggerId: string, view: SlackHomeModal, context: HomeViewContext, read: () => Promise<SlackBlock | string>): Promise<string | undefined> {
     const { copy, responder } = this.deps;
@@ -214,7 +215,11 @@ export class SlackHomeInteractions {
       throw error;
     }
     if (typeof outcome !== 'string' && !fitsMetadata(outcome)) outcome = copy.failed;
-    if (typeof outcome === 'string') return (await replace(homeNoticeModal(copy, view, context, outcome))) === 'FAILED' ? copy.failed : outcome;
+    if (typeof outcome === 'string') {
+      // Said at the top of the Home whether the modal shows it or not: the refusal itself is the best answer either way.
+      await replace(homeNoticeModal(copy, view, context, outcome));
+      return outcome;
+    }
     return (await replace(outcome)) === 'FAILED' ? copy.failed : undefined;
   }
 
