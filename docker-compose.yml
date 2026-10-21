@@ -28,5 +28,34 @@ services:
       retries: 20
       start_period: 5s
 
+  # Optional S3-compatible store to run the API's S3 attachment adapter against a real store (ADR-0072 §1).
+  # Off by default: `docker compose --profile s3 up -d minio minio-bucket` (docs/09-autenticacion.md, "Adjuntos en S3
+  # en local"). The official MinIO images are no longer published; pgsty/minio is a community build of MinIO.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    profiles: ["s3"]
+    command: ["minio", "server", "/data", "--console-address", ":9001"]
+    environment:
+      # Development-only credentials; the ports below listen on loopback only.
+      MINIO_ROOT_USER: tasuke-dev
+      MINIO_ROOT_PASSWORD: tasuke-dev-secret
+    ports:
+      - "127.0.0.1:9000:9000" # S3 API
+      - "127.0.0.1:9001:9001" # web console
+    volumes:
+      - minio-data:/data
+
+  # One-shot: creates the bucket the API writes to, retried until MinIO answers. Idempotent.
+  minio-bucket:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    profiles: ["s3"]
+    depends_on:
+      - minio
+    environment:
+      MC_HOST_local: http://tasuke-dev:tasuke-dev-secret@minio:9000
+    command: ["mb", "--ignore-existing", "local/tasuke-attachments"]
+    restart: on-failure:10
+
 volumes:
   mongo-data:
+  minio-data:

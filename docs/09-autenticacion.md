@@ -418,6 +418,30 @@ lleva al navegador a `/login?error=TENANT_SUSPENDED`, que muestra `errors.TENANT
 desactivar agentes se hace por la API (`/v1/agents`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`;
 nadie administra sus propios roles ni se desactiva a sí mismo (ADR-0026).
 
+### Adjuntos en S3 en local (MinIO, opcional)
+
+En local los adjuntos van a GridFS. Para probar el adaptador S3 contra un almacén real, el Compose de desarrollo trae un
+MinIO bajo el perfil `s3`, apagado por defecto ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md) §1). Escucha
+solo en `127.0.0.1` (API S3 en el puerto 9000, consola en el 9001) con credenciales de desarrollo fijas (`tasuke-dev` /
+`tasuke-dev-secret`), y el servicio `minio-bucket` crea el bucket `tasuke-attachments`:
+
+```bash
+docker compose --profile s3 up -d minio minio-bucket
+ATTACHMENT_STORE=s3 ATTACHMENT_S3_BUCKET=tasuke-attachments ATTACHMENT_S3_REGION=us-east-1 \
+  ATTACHMENT_S3_ENDPOINT=http://localhost:9000 \
+  AWS_ACCESS_KEY_ID=tasuke-dev AWS_SECRET_ACCESS_KEY=tasuke-dev-secret \
+  corepack pnpm --filter api dev
+```
+
+- Las variables de la consola ganan a las de `apps/api/.env` (`node --env-file` no reemplaza una variable que ya existe),
+  así que no hace falta tocar ese archivo. Las claves llegan al SDK por su cadena de credenciales por defecto; con
+  `ATTACHMENT_S3_ENDPOINT` el adaptador usa direcciones por ruta. La región debe tener la forma de una región de AWS
+  (`us-east-1` es la de MinIO por defecto).
+- Para probar un cambio de almacén con datos, agregar `ATTACHMENT_STORE_PREVIOUS=gridfs` y, desde `apps/api` con la API
+  compilada, `node --env-file-if-exists=./.env dist/main.js attachments copy-store [--verify]` con las mismas variables
+  ([14 · Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).
+- `docker compose stop minio` lo detiene; el contenido queda en el volumen `minio-data`.
+
 ### Datos de ejemplo (`tools/dev-seed`)
 
 Un panel recién instalado está vacío. `tools/dev-seed` llena una instalación local con datos ficticios de todas las entidades, **solo a través de la API pública** (con `@tasuke/sdk`): nada

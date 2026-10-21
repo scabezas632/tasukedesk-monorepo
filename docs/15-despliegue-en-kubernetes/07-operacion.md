@@ -30,6 +30,14 @@ La operación diaria en Kubernetes: respaldo, logs, salud y límites del piloto.
 - Practicar una restauración en un cluster aparte antes de necesitarla, como el simulacro de
   [14](../14-operacion/02-respaldo-y-restauracion.md#simulacro-probado).
 
+### Cambiar el almacén de adjuntos
+
+Pasar de GridFS (el valor por defecto del chart) a S3, o de un bucket a otro, con datos guardados: no basta con cambiar
+`api.attachments.store`. Se declara el almacén anterior en `api.attachments.previous`, se copia con el rol
+`attachments copy-store` de la imagen en un Job con el ServiceAccount de la API y se verifica con `--verify` antes de
+quitarlo. Los valores, el Job y el cierre están en
+[Cambiar el almacén de adjuntos](../14-operacion/06-cambiar-el-almacen-de-adjuntos.md#pasos-en-kubernetes).
+
 ## Logs
 
 ```bash

@@ -61,6 +61,21 @@ gzip -t tasuke.archive.gz tasuke_directory.archive.gz
 docker compose start api
 ```
 
+### Adjuntos en S3
+
+Con GridFS (el valor por defecto), el contenido de los adjuntos está en la base de la organización y este respaldo lo
+incluye. **Con `ATTACHMENT_STORE=s3`, `mongodump` ya no respalda los adjuntos**: solo sus filas (nombre, tipo, tamaño,
+SHA-256). El respaldo del contenido es el **versionado del bucket**: un objeto borrado o reemplazado se conserva como
+versión anterior hasta 35 días (`noncurrent_version_expiration_days` del módulo de Terraform `attachments-bucket`); para
+más tiempo o una restauración a un punto en el tiempo, AWS Backup para S3.
+
+- **Restaurar la base a una fecha anterior puede dejar filas cuyo contenido ya no existe** en el bucket (se borró después
+  de esa fecha y su versión anterior ya expiró): esos adjuntos aparecen en la conversación, pero no se pueden descargar.
+  Restaurar también las versiones del bucket a la misma fecha, y no restaurar la base más atrás que lo que cubren.
+- Un adjunto subido después del respaldo queda en el bucket sin fila: no se muestra en ninguna parte.
+- Para pasar los adjuntos existentes de GridFS a S3 (o al revés), ver
+  [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
+
 ## Restauración
 
 ```bash

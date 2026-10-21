@@ -136,6 +136,16 @@ pregunta), de un usuario de IAM con solo estos permisos y sin acceso a la consol
 `kms:Decrypt` con una clave KMS); no necesita listar el bucket. Si falta un permiso, `GET /v1/health/ready` responde 503 y
 el log de la API dice cuál (`attachment_store_probe_failed code=S3_PUT_OBJECT_DENIED permission=s3:PutObject`).
 
+**Cambiar de almacén con adjuntos guardados** (de GridFS a S3, de S3 a GridFS o entre buckets) no se hace solo con
+`ATTACHMENT_STORE`: los adjuntos existentes quedarían sin contenido. Se sigue
+[Cambiar el almacén de adjuntos](../14-operacion/06-cambiar-el-almacen-de-adjuntos.md), que usa estas variables solo
+durante el cambio:
+
+| Variable | Valor |
+|---|---|
+| `ATTACHMENT_STORE_PREVIOUS` | `gridfs` o `s3`: el almacén del que se sale. Sin valor, no hay cambio en curso. No puede ser el vigente |
+| `ATTACHMENT_PREVIOUS_S3_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID`, `_ENDPOINT` | Como las `ATTACHMENT_S3_*`, para un anterior `s3` |
+
 ## MongoDB externo
 
 En lugar del servicio `mongo` del kit, la API puede usar un MongoDB externo: un cluster de MongoDB Atlas (los requisitos
