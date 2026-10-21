@@ -11,7 +11,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActors } from '../../../shared/application/agent-actors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { None, Some } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { MAX_TICKETS } from '../../domain/escalation.js';
 import { EscalateTicket } from '../escalate-ticket.js';
@@ -23,6 +24,7 @@ import { LevelSlaNotices } from '../level-sla-notices.js';
 import { LevelSlaViews } from '../level-sla-views.js';
 import { LINK_RELATED_TICKETS_TASK, LinkRelatedTickets } from '../link-related-tickets.js';
 import { LinkTicketToEscalation } from '../link-ticket-to-escalation.js';
+import type { EscalationTicketLinkCommand } from '../link-ticket-to-escalation.js';
 import type { EscalatedTicketPlace } from '../ports/escalated-tickets.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -212,6 +214,54 @@ describe('escalating a ticket with related tickets (ADR-0076 §2)', () => {
       expectOk(await escalations.save(escalation));
       expect(await run(escalationId)).toEqual({ linked: 0, skipped: [] });
       expect(snapshotOf(escalationId)?.tickets.map((link) => link.ticketId)).toEqual([ORIGIN, first]);
+    });
+
+    it('rethrows a link failure that is not about the ticket, and a second run converges: earlier links passed by, the skips recorded once', async () => {
+      const [first, second, solved] = [relatedTicket(1), relatedTicket(2), relatedTicket(3, 'SOLVED')];
+      const escalationId = await escalate();
+      const inner = new LinkTicketToEscalation(deps);
+      let failOn: string | undefined = second;
+      const flaky = {
+        execute: (command: EscalationTicketLinkCommand) =>
+          command.ticketId === failOn ? ((failOn = undefined), Promise.resolve(Err(new ConcurrencyError('Escalation', escalationId)))) : inner.execute(command),
+      } as Pick<LinkTicketToEscalation, 'execute'>;
+      const flakyRun = new LinkRelatedTickets({ escalations, related, actors, link: flaky, unitOfWork: deps.unitOfWork });
+      const again = () => flakyRun.execute({ tenantId: TEST_TENANT_ID, escalationId, ticketId: ORIGIN, agentId: HELPER_ID });
+
+      await expect(again()).rejects.toBeInstanceOf(ConcurrencyError);
+      expect(snapshotOf(escalationId)?.tickets.map((link) => link.ticketId)).toEqual([ORIGIN, first]);
+      expect(snapshotOf(escalationId)?.relatedLinkSkips).toEqual([]);
+
+      expect(await again()).toEqual({ linked: 1, skipped: [{ ticketId: solved, reason: 'SOLVED' }] });
+      expect(snapshotOf(escalationId)?.tickets.map((link) => link.ticketId)).toEqual([ORIGIN, first, second]);
+      expect(tickets.opened.map((change) => change.ticketId)).toEqual([ORIGIN, first, second]);
+      const version = snapshotOf(escalationId)?.version;
+      expect(await again()).toEqual({ linked: 0, skipped: [{ ticketId: solved, reason: 'SOLVED' }] });
+      expect(snapshotOf(escalationId)?.version).toBe(version);
+    });
+
+    it('rethrows when recording the skips fails, and a second run records them once without linking anything twice', async () => {
+      const [first, solved] = [relatedTicket(1), relatedTicket(2, 'SOLVED')];
+      const escalationId = await escalate();
+      let failSave = true;
+      const flakyStore = {
+        findById: (id: string) => escalations.findById(id),
+        save: (escalation: Parameters<InMemoryEscalationRepository['save']>[0]) =>
+          failSave ? ((failSave = false), Promise.resolve(Err(new ConcurrencyError('Escalation', escalationId)))) : escalations.save(escalation),
+      };
+      const flakyRun = new LinkRelatedTickets({ escalations: flakyStore, related, actors, link: new LinkTicketToEscalation(deps), unitOfWork: deps.unitOfWork });
+      const again = () => flakyRun.execute({ tenantId: TEST_TENANT_ID, escalationId, ticketId: ORIGIN, agentId: HELPER_ID });
+
+      await expect(again()).rejects.toBeInstanceOf(ConcurrencyError);
+      expect(snapshotOf(escalationId)?.tickets.map((link) => link.ticketId)).toEqual([ORIGIN, first]);
+      expect(snapshotOf(escalationId)?.relatedLinkSkips).toEqual([]);
+      const linkedEvents = escalations.outbox.filter((event) => event.type === 'escalations.ticket-linked').length;
+      const version = snapshotOf(escalationId)?.version ?? 0;
+
+      expect(await again()).toEqual({ linked: 0, skipped: [{ ticketId: solved, reason: 'SOLVED' }] });
+      expect(snapshotOf(escalationId)?.relatedLinkSkips).toEqual([{ ticketId: solved, reason: 'SOLVED' }]);
+      expect(snapshotOf(escalationId)?.version).toBe(version + 1);
+      expect(escalations.outbox.filter((event) => event.type === 'escalations.ticket-linked')).toHaveLength(linkedEvents);
     });
 
     it('shows the related tickets left out to the help desk that escalated, and to nobody else', async () => {
