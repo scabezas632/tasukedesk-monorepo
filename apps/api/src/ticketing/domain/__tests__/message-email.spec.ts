@@ -112,4 +112,25 @@ describe('the signature and the inline images of an e-mail (ADR-0073 §1-2)', ()
   it('drops every marker of a message without files', () => {
     expect(received({ inlineImages: [logo] }, [])?.inlineImages).toEqual([]);
   });
+
+  describe('the text the customer wrote, without the signature (ADR-0073 §2: what Slack mirrors)', () => {
+    const message = (overrides: Partial<EmailDetails> | undefined, text = body) =>
+      expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: JANE, body: text, ...(overrides === undefined ? {} : { email: email(overrides) }) }, system()));
+
+    it('leaves out everything from where the signature starts, and the blanks before it', () => {
+      expect(message({ quoteStart, signatureStart }).textWithoutSignature()).toBe('Hola');
+    });
+
+    it('is the whole body of an e-mail without a detected signature, its quote included', () => {
+      expect(message({ quoteStart }).textWithoutSignature()).toBe(body);
+    });
+
+    it('is the whole body of a message that did not come by e-mail', () => {
+      expect(message(undefined, 'Hola\n\n-- \nJane').textWithoutSignature()).toBe('Hola\n\n-- \nJane');
+    });
+
+    it('is empty when the whole text is the signature', () => {
+      expect(message({ signatureStart: 0 }, '-- \nJane').textWithoutSignature()).toBe('');
+    });
+  });
 });

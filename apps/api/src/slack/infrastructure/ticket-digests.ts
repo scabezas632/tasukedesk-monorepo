@@ -148,6 +148,8 @@ export class StoreTicketDigests implements TicketDigests {
     const found = await this.sources.messages.findById(messageId);
     if (found.isNone()) return undefined;
     const message = found.unwrap().toSnapshot();
+    // ADR-0073 §2: a customer e-mail is mirrored without its detected signature, cut in ticketing before the address replacement of what stays.
+    const text = found.unwrap().textWithoutSignature();
     const foundTicket = await this.sources.tickets.findById(message.ticketId);
     const ticket = foundTicket.isSome() ? foundTicket.unwrap().toSnapshot() : undefined;
     let authorName: string | null;
@@ -162,7 +164,7 @@ export class StoreTicketDigests implements TicketDigests {
       visibility: message.visibility,
       author: message.author.type === 'AGENT' ? 'AGENT' : 'CUSTOMER',
       authorName,
-      body: withoutAddresses(message.body, ticket === undefined ? [] : await this.addressesOf([ticket]), this.mark),
+      body: withoutAddresses(text, ticket === undefined ? [] : await this.addressesOf([ticket]), this.mark),
       attachments: message.attachmentIds.length,
     };
   }

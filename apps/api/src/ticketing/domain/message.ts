@@ -369,6 +369,15 @@ export class Message extends AggregateRoot<string> {
     return this.state.email?.messageId;
   }
 
+  /**
+   * ADR-0073 §2: the text the customer wrote, without the signature: the body cut where the detected signature starts (the quote after it goes too), with the
+   * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one).
+   */
+  textWithoutSignature(): string {
+    const signatureStart = this.state.email?.signatureStart ?? null;
+    return signatureStart === null ? this.state.body : this.state.body.slice(0, signatureStart).trimEnd();
+  }
+
   /** The files of the message (ADR-0049), in the order they were given. */
   get attachmentIds(): readonly string[] {
     return this.state.attachmentIds;

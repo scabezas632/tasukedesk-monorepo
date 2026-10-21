@@ -87,6 +87,41 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 �
     expect(digest?.body).toBe('Saludos,\nJane\n[correo del cliente] · [correo del cliente] · soporte@acme.example.com');
   });
 
+  describe('a customer e-mail with a detected signature (ADR-0073 §2)', () => {
+    const anEmail = (body: string, signatureStart: number | null): Promise<unknown> =>
+      run(() =>
+        messages.save(
+          Message.fromSnapshot({
+            id: MESSAGE,
+            version: 0,
+            ticketId,
+            visibility: 'PUBLIC',
+            author: { type: 'CONTACT', id: CONTACT },
+            body,
+            createdAt: new Date('2026-10-20T10:00:00Z'),
+            reply: null,
+            attachmentIds: [],
+            email: { messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart, inlineImages: [] },
+          }),
+        ),
+      );
+    const signed = `No puedo entrar, escríbanme a ${SNAPSHOT_EMAIL}\n\n-- \nJane Doe\nGerente · +56 9 1234 5678\n${CURRENT_EMAIL}`;
+
+    it('mirrors only what the customer wrote: the signature is left out, and the e-mail is still replaced in the rest', async () => {
+      await anEmail(signed, signed.indexOf('-- '));
+
+      expect((await run(() => digests.messageOf(MESSAGE)))?.body).toBe('No puedo entrar, escríbanme a [correo del cliente]');
+    });
+
+    it('mirrors an e-mail without a detected signature as it is', async () => {
+      await anEmail(signed, null);
+
+      expect((await run(() => digests.messageOf(MESSAGE)))?.body).toBe(
+        'No puedo entrar, escríbanme a [correo del cliente]\n\n-- \nJane Doe\nGerente · +56 9 1234 5678\n[correo del cliente]',
+      );
+    });
+  });
+
   it('replaces it in the subject the parent shows', async () => {
     expect((await run(() => digests.ticketOf(ticketId)))?.subject).toBe('Escribe a [correo del cliente]');
   });
