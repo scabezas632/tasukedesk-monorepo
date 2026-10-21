@@ -139,6 +139,12 @@ import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/htt
 import { MyTicketsController } from './infrastructure/http/my-tickets.controller.js';
 import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
+import { RelatedTicketsController } from './infrastructure/http/related-tickets.controller.js';
+import { RelateTickets } from './application/relate-tickets.js';
+import type { TicketRelationDeps } from './application/relate-tickets.js';
+import { UnrelateTickets } from './application/unrelate-tickets.js';
+import { ListRelatedTickets } from './application/list-related-tickets.js';
+import type { TicketRelationRepository } from './domain/ticket-relation.repository.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
@@ -151,7 +157,7 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -248,7 +254,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController],
+  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },
@@ -264,6 +270,15 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       useFactory: (model: Model<TicketRelationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTicketRelationRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [TICKET_RELATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    {
+      provide: RELATED_TICKETS_DEPS,
+      useFactory: (tickets: TicketRepository, relations: TicketRelationRepository, statuses: StatusDirectory, access: TicketAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory): TicketRelationDeps =>
+        ({ tickets, relations, statuses, access, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, TICKET_RELATION_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: RelateTickets, useFactory: (deps: TicketRelationDeps) => new RelateTickets(deps), inject: [RELATED_TICKETS_DEPS] },
+    { provide: UnrelateTickets, useFactory: (deps: TicketRelationDeps) => new UnrelateTickets(deps), inject: [RELATED_TICKETS_DEPS] },
+    { provide: ListRelatedTickets, useFactory: (deps: TicketRelationDeps) => new ListRelatedTickets(deps), inject: [RELATED_TICKETS_DEPS] },
     // Attachments (ADR-0049, P10).
     { provide: ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<AttachmentDoc>('Attachment', AttachmentSchema), inject: [TENANT_MODELS] },
     {

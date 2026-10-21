@@ -4,6 +4,7 @@ import { InMemoryTicketActivity } from '../../../../../test/in-memory/in-memory-
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import { TICKET_THREAD_EVENT_TYPES } from '../../../../shared/application/ticket-thread-events.js';
 import type { ActorSummary } from '../../../../shared/kernel/actor-ref.js';
 import type { TicketActivityEntry } from '../../../application/ticket-activity.js';
 import { TicketActivityHandler } from '../ticket-activity.handler.js';
@@ -135,6 +136,24 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     expect(entries).toEqual([line({ type: factType, escalationId: ESCALATION, teamId: TEAM }, OTHER_TICKET)]);
   });
 
+  // ADR-0076 §1: a relation is symmetric, so the fact is on both tickets, each naming the other.
+  it.each([
+    ['ticketing.tickets-related', 'TICKET_RELATED'],
+    ['ticketing.tickets-unrelated', 'TICKET_UNRELATED'],
+  ] as const)('writes %s on both tickets, each naming the other', async (type, factType) => {
+    const entries = await project(envelope(type, { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT }));
+    expect(entries).toEqual([line({ type: factType, relatedTicketId: OTHER_TICKET }, TICKET), line({ type: factType, relatedTicketId: TICKET }, OTHER_TICKET)]);
+  });
+
+  it('writes an unrelate by the system (the owner help desk changed) without an actor id', async () => {
+    const entries = await project(envelope('ticketing.tickets-unrelated', { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT }, { type: 'SYSTEM', id: 'owner-team-changed' }));
+    expect(entries.map((entry) => entry.actor)).toEqual([{ type: 'SYSTEM', id: null }, { type: 'SYSTEM', id: null }]);
+  });
+
+  it('keeps relating and unrelating out of the ticket threads: Slack does not reflect them (ADR-0076 §6)', () => {
+    for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
+  });
+
   it('names the system without an id, and keeps the id of any other actor', async () => {
     const breached = (actor: ActorSummary) => project(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, actor));
     expect((await breached({ type: 'SYSTEM', id: 'sla-notices' }))[0]?.actor).toEqual({ type: 'SYSTEM', id: null });
@@ -157,7 +176,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(30);
+    expect(types).toHaveLength(32);
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

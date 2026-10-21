@@ -36,7 +36,10 @@ export interface TicketSnapshot {
   number: string;
   /** Empty only while the ticket is in triage (ADR-0018). */
   productId: string | null;
-  /** The level-1 team that owns the customer relationship (ADR-0025); empty only in triage. It never changes. */
+  /**
+   * The level-1 team that owns the customer relationship (ADR-0025); empty only in triage. It never changes. A future change of owner must call
+   * `UnrelateAllOf` in its unit of work (ADR-0076 §1): a relation always joins two tickets of one help desk.
+   */
   ownerTeamId: string | null;
   assigneeId: string | null;
   state: TicketState;

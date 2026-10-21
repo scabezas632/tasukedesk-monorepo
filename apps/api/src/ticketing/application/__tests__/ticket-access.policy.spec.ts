@@ -261,6 +261,30 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
+  // ADR-0076 §1 (the rule of ADR-0066 §1): relating tickets, unrelating them and reading the related list are the owner help desk's.
+  describe('canRelate (relate, unrelate and list related tickets: members of the owner team, like replying to the customer)', () => {
+    it.each([
+      ['an AGENT of the owner team', helpDeskAgent, true],
+      ['a SUPERVISOR in the owner team', supervisorInside, true],
+      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not their help desk', supervisorOutside, false],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
+      ['an AGENT of a specialist team: an escalation does not make the list theirs', specialist, false],
+      ['a member of the owner team without a role in the product', agent(ADA, null, [TEAM]), false],
+      ['a platform admin without a membership', tenantAdmin, false],
+      ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
+      ['the contact who opened the ticket', contact(CONTACT), false],
+      ['a service', service, false],
+      ['the system', system, false],
+    ])('%s: %s', (_, actor, allowed) => {
+      expect(policy.canRelate(actor, ticket())).toBe(allowed);
+    });
+
+    it('is no for a ticket in triage, whoever asks: it has no help desk yet', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, tenantAdmin]) expect(policy.canRelate(actor, triage)).toBe(false);
+    });
+  });
+
   // ADR-0063 §3: taking, reassigning and unassigning are one action, for every agent with a role in the product; no SUPERVISOR needed.
   describe('canAssign (every agent with a role in the product, ADR-0063)', () => {
     it.each([

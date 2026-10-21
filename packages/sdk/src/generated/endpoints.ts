@@ -128,6 +128,8 @@ import type {
   RefreshSessionRequest,
   RegisterAgentRequest,
   RegisterMailboxRequest,
+  RelateTicketRequest,
+  RelatedTicketList,
   RenameCompanyRequest,
   RenameProductRequest,
   RenameStatusRequest,
@@ -170,7 +172,9 @@ import type {
   TicketView,
   TicketsActivityParams,
   TicketsListParams,
+  TicketsRelated,
   TicketsStatusCountsParams,
+  TicketsUnrelated,
   TopicCreated,
   TopicList,
   TopicsListParams,
@@ -4500,6 +4504,86 @@ return tasukeFetch<void>(getTicketsChangePriorityUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeTicketPriorityRequest)
+  }
+);}
+
+
+
+export const getRelatedTicketsListUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/related-tickets`
+}
+
+export const relatedTicketsList = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<RelatedTicketList> => {
+
+  return tasukeFetch<RelatedTicketList>(getRelatedTicketsListUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getRelatedTicketsRelateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/related-tickets`
+}
+
+export const relatedTicketsRelate = async (id: string,
+    relateTicketRequest: RelateTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketsRelated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketsRelated>(getRelatedTicketsRelateUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(relateTicketRequest)
+  }
+);}
+
+
+
+export const getRelatedTicketsUnrelateUrl = (id: string,
+    relatedTicketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/related-tickets/${encodeURIComponent(String(relatedTicketId))}`
+}
+
+export const relatedTicketsUnrelate = async (id: string,
+    relatedTicketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketsUnrelated> => {
+
+  return tasukeFetch<TicketsUnrelated>(getRelatedTicketsUnrelateUrl(id,relatedTicketId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

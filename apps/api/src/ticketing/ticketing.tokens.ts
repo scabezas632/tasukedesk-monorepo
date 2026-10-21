@@ -48,3 +48,5 @@ export const ATTACHMENT_RETENTION_READER = Symbol('AttachmentRetentionReader');
 export const TICKET_RELATION_MODEL = Symbol('TicketRelationModel');
 /** `TicketRelationRepository`: `ticket_relations`, tickets related without an escalation (ADR-0076 §1). */
 export const TICKET_RELATION_REPOSITORY = Symbol('TicketRelationRepository');
+/** The ports the use cases of related tickets share (`TicketRelationDeps`). */
+export const RELATED_TICKETS_DEPS = Symbol('RelatedTicketsDeps');

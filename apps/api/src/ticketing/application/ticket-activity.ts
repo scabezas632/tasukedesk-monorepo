@@ -38,7 +38,9 @@ export type TicketActivityFact =
   | { readonly type: 'SLA_AT_RISK' | 'SLA_BREACHED'; readonly clock: SlaClock; readonly targetMinutes: number | null }
   | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode }
   /** ADR-0072 §9: the retention of `count` files of the ticket ran out; never their names. */
-  | { readonly type: 'ATTACHMENTS_EXPIRED'; readonly count: number };
+  | { readonly type: 'ATTACHMENTS_EXPIRED'; readonly count: number }
+  /** ADR-0076 §1: the ticket was related with (or unrelated from) another one, named by id. */
+  | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string };
 
 export type TicketActivityType = TicketActivityFact['type'];
 

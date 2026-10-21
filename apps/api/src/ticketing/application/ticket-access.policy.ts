@@ -103,6 +103,15 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Relate the ticket with another one, unrelate it and read its related tickets (ADR-0076 §1, the rule of ADR-0066 §1): the members of the ticket's OWNER help
+   * desk team, as for replying to the customer, since the related tickets are who a common reply goes to. A SUPERVISOR outside the team, a specialist of an
+   * escalation team or another agent of the product sees the ticket and is refused; the use case asks it of BOTH tickets.
+   */
+  canRelate(actor: ActorRef, ticket: Ticket): boolean {
+    return this.canReplyToCustomer(actor, ticket);
+  }
+
+  /**
    * Discard and restore (ADR-0024, ADR-0025): the members of the ticket's OWNER team, with at least `AGENT` in the product. It asks
    * for the team of THE ticket, never the product's help desk looked up now. Seeing the ticket is not enough: a `SUPERVISOR` outside
    * the team sees it and does not discard it, as they do not take it for themselves. A ticket in triage has its own branch (the triage
