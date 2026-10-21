@@ -11,6 +11,8 @@
 | Ticket | ticketing | Caso frente al cliente. Dueño: la mesa de ayuda |
 | Mensaje | ticketing | Público o interno. Las respuestas públicas tienen estado de entrega |
 | Derivación | escalations | Solicitud interna de la mesa de ayuda a un equipo especialista, vinculada a uno o más tickets |
+| Relación entre tickets | ticketing | `TicketRelation`: dos tickets del mismo producto relacionados sin derivación (ADR-0076 §1) |
+| Respuesta común | ticketing | `CommonReply`: un texto enviado como una respuesta por ticket a un grupo de tickets, con un solo «Deshacer» (ADR-0076) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
 | Respuesta rápida | canned-responses | Plantilla con variables, personal o de equipo, filtrable por tema |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
@@ -499,6 +501,49 @@ derivación de esa ventana se resolvió, o al de rol `REOPEN` si todas se devolv
 no tiene la transición el ticket se mueve igual y queda un aviso en el log con ids solamente. El cliente sigue viendo
 «En curso» (ADR-0053 §7, ADR-0043). El validador `NO_OPEN_ESCALATIONS` usa el lector real de derivaciones abiertas.
 
+## Tickets relacionados y respuesta común (ADR-0076)
+
+[ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) agrega dos agregados del contexto `ticketing`, cada uno en
+su colección, sin cambiar el agregado `Ticket`.
+
+**`TicketRelation`** (`ticket_relations`). Une dos tickets del mismo producto, y por lo tanto de la misma mesa de ayuda
+(ADR-0025), sin derivación, sin estado y sin aviso al cliente: solo agrupa.
+
+- Es simétrica: guarda el par ordenado de ids (un índice único por par), el producto, quién relacionó y cuándo.
+- Solo relaciones directas: si A está relacionado con B y B con C, A no lo está con C.
+- Relaciona y desrelaciona solo la mesa de ayuda dueña. Ningún ticket en triage, descartado ni `CLOSED`, ni un ticket
+  consigo mismo (409 `TICKET_NOT_RELATABLE` con el motivo); un `SOLVED` sí. Como máximo 200 relacionados por ticket
+  (`RELATION_LIMIT_REACHED`). Relacionar y desrelacionar son idempotentes.
+- Un ticket que después se cierra o se descarta sigue relacionado: se muestra, pero no recibe una respuesta común.
+- Desrelacionar no toca las derivaciones a las que el ticket ya se vinculó.
+- Si cambia la mesa de ayuda dueña de un ticket, ese ticket se desrelaciona de todos (`UnrelateAllOf`, actor `system`).
+  Hoy ningún camino cambia el dueño, así que el caso de uso existe sin conectarse.
+- Derivar un ticket vincula a la derivación sus relacionados (los relacionados hasta que se abrió), uno por vez con las
+  reglas de ADR-0066 §2. Los que no se vinculan quedan en la derivación con el motivo (`relatedLinkSkips`).
+- Eventos `ticketing.tickets-related` y `ticketing.tickets-unrelated`, con ids solamente; el historial de cada uno de
+  los dos tickets registra el hecho nombrando al otro.
+
+**`CommonReply`** (`common_replies`). Un texto `PUBLIC` para un grupo de tickets: el ticket de origen y sus relacionados
+directos (`RELATED`) o los tickets vinculados a una derivación (`ESCALATION`). Guarda el autor, el texto, los adjuntos,
+los tickets elegidos (como máximo 200) y el resultado de cada uno. No envía nada por su cuenta: una tarea llama a
+`ReplyToCustomer` una vez por ticket (regla de oro 1).
+
+- Estados: `PREPARING → RELEASED`, `PREPARING | RELEASED → CANCELLED` (el «Deshacer» del autor) y `PREPARING → FAILED`
+  (la preparación no terminó dentro de la hora de retención). `CANCELLED` y `FAILED` son terminales; deshacer una
+  `FAILED` no hace nada.
+- Resultado de cada ticket: `PENDING` (aún sin preparar), `PREPARED` (su respuesta está lista), `SKIPPED` (con el
+  código del rechazo, por ejemplo `TICKET_NOT_MODIFIABLE` o `NOT_PROCESSED`), `CANCELLED`, `SENT`, `FAILED` o `MISSING`
+  (la respuesta ya no existe). Una respuesta liberada sigue `PREPARED` en el registro: dónde está se lee del estado de
+  entrega de su mensaje.
+- **Respuesta retenida:** la respuesta de cada ticket nace `SCHEDULED` con la marca de su respuesta común
+  (`reply.heldBy`) y una retención de una hora. Al liberarse, todas comparten un instante de envío: el fin de la
+  preparación más la ventana del producto. Su entrega consulta la respuesta común antes de reclamarla, así que ninguna
+  sale fuera del envío conjunto. Desde su ticket no se deshace (409 `REPLY_IN_COMMON_REPLY`) y «Enviar ahora» espera
+  el envío conjunto.
+- Los adjuntos se suben una vez al ticket de origen del grupo y se copian como adjuntos propios de cada ticket.
+- Evento `ticketing.common-reply-requested` (`commonReplyId`, `productId`, cuántos tickets), con ids solamente. Cada
+  respuesta emite los eventos de siempre (`ReplyScheduled`, `ReplyDelivered`...).
+
 ## Resolución de contacto
 
 1. Usuario del sistema identificado por el token firmado del producto (`iss` + `sub`; ADR-0023).
@@ -609,6 +654,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Responder a la derivación (a una solicitud de información) | `ProvideEscalationInformation` |
 | Resolver derivación | `ResolveEscalation` |
 | Responder al cliente | `ReplyToCustomer` |
+| Ticket relacionado / relacionar / desrelacionar | `TicketRelation` / `RelateTickets` / `UnrelateTickets` (eventos `ticketing.tickets-related`, `ticketing.tickets-unrelated`) |
+| Respuesta común / deshacer la respuesta común | `CommonReply` (`SendCommonReply`, evento `ticketing.common-reply-requested`) / `CancelCommonReply` |
 | Cancelar envío | `CancelReplyDelivery` |
 | Respuesta rápida | `CannedResponse` |
 | Estado / categoría de estado | `Status` / `StatusCategory` |

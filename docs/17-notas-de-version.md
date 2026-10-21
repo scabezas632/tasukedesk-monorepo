@@ -53,6 +53,26 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 - API (aditivo): `email.signatureStart` y `email.inlineImages` en los mensajes de correo, y `quoteMode` en los ajustes
   de respuesta del producto (`NONE` por defecto o `LAST_CUSTOMER_MESSAGE`; opcional en el `PUT`).
 
+**Tickets relacionados y respuesta común** ([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md))
+
+- **Tickets relacionados.** La mesa de ayuda relaciona tickets del mismo producto desde «Más acciones» › «Relacionar con
+  otro ticket», sin derivarlos: solo los agrupa. El ticket muestra sus relacionados. Solo cuentan las relaciones
+  directas, así que en una caída conviene relacionar todos los tickets afectados con un ticket principal.
+- **Respuesta común con un solo «Deshacer».** «Responder a los relacionados» (desde el ticket) y «Responder a todos los
+  tickets» (desde la página de una derivación) envían un mismo texto a cada ticket del grupo. Antes de enviar, el
+  diálogo lista exactamente quién la recibe (un ticket resuelto aparece desmarcado). Cada cliente recibe su propia
+  respuesta en su ticket, con la firma y la cita de su producto, sin ver a los demás. Las respuestas se preparan
+  primero y salen **todas juntas** al terminar la ventana del producto; un solo «Deshacer» las cancela a todas mientras
+  tanto. En cada ticket, la respuesta dice «Parte de una respuesta común» y no tiene «Deshacer» propio.
+- **Derivar vincula los relacionados.** Al derivar un ticket que tiene relacionados, cada relacionado que lo admite se
+  vincula a la derivación (y su cliente puede recibir el aviso de derivación). El diálogo de derivar dice cuántos son,
+  y la derivación muestra los que no se vincularon y por qué.
+- Operación: logs `common_reply_*` con ids solamente ([logs](14-operacion/03-logs.md#respuesta-común)).
+- API (aditivo): `GET`/`POST /v1/tickets/:id/related-tickets`, `DELETE /v1/tickets/:id/related-tickets/:relatedTicketId`,
+  `POST /v1/common-replies`, `GET /v1/common-replies/:id` y `POST /v1/common-replies/:id/cancel`; `relatedLinkSkips` y,
+  en cada ticket, `statusCategory` y `discarded` en la derivación; `commonReplyId` en la entrega de una respuesta.
+  Deshacer desde su ticket una respuesta de una respuesta común responde 409 `REPLY_IN_COMMON_REPLY`.
+
 ### Actualizar desde 0.3.0
 
 **Antes de desplegar, avisar al piloto** de que las respuestas dejan de citar el último mensaje del cliente hasta que
@@ -68,6 +88,9 @@ resueltos, cerrados o descartados (con la fecha del último cambio de estado o d
 ningún adjunto.
 
 ADR-0073 no trae migración: un producto sin `quoteMode` se lee como `NONE` y los mensajes guardados no se recalculan.
+
+ADR-0076 no trae migración: `ticket_relations` y `common_replies` son colecciones nuevas, y los campos nuevos de mensajes
+y derivaciones son opcionales.
 
 ### Cambios que rompen
 

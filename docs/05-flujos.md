@@ -207,6 +207,21 @@ ADR-0043).
 **Validador:** el ticket no puede pasar a un estado `SOLVED` con derivaciones abiertas; el validador consulta el lector
 real de derivaciones abiertas.
 
+**Derivar un ticket con relacionados ([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) §2):**
+
+1. Antes de derivar, el diálogo dice cuántos tickets relacionados tiene el ticket y que se vincularán los que lo admitan.
+2. `EscalateTicket` crea la derivación como siempre y, en su misma unidad de trabajo, programa la tarea
+   `escalations.link-related-tickets` (una por derivación).
+3. La tarea lee los relacionados directos creados hasta que la derivación se abrió y vincula cada uno con
+   `LinkTicketToEscalation`, en su propia transacción y actuando quien derivó. Cada vinculado abre su ventana (si no
+   tenía derivaciones abiertas), pasa al estado con el rol `INTERNAL_REVIEW` y puede recibir el aviso de arriba, con
+   sus condiciones por ticket.
+4. Los que no se vinculan (triage, descartado, `SOLVED`, `CLOSED`, el tope de 50, quien derivó ya no puede vincular, el
+   ticket ya no existe o la derivación se cerró) quedan en la derivación con el motivo; la página de la derivación se
+   los muestra a la mesa de ayuda dueña. Reintentar la tarea es seguro: el vínculo es idempotente.
+
+Una relación creada después de derivar no vincula sola: la mesa de ayuda usa «Vincular a una derivación abierta».
+
 **Aviso al cliente ([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md)):** al derivarse un ticket, el equipo destino
 recibe el aviso interno del diagrama y el cliente puede recibir un aviso del sistema, si el producto lo encendió
 (Producto › Respuestas al cliente, apagado por defecto):
@@ -279,6 +294,46 @@ panel de derivaciones del ticket.
 7. Si el cliente escribe durante la ventana, se muestra un aviso (no se cancela solo).
 
 Cancelar y enviar usan la misma actualización condicional: exactamente uno gana.
+
+## Respuesta común ([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md))
+
+```
+Agente            Tasuke Desk                                         Cada ticket del grupo
+  │ Enviar ───▶ CommonReply PREPARING (tarea send-common-reply)
+  │             ├─ por ticket: copia de adjuntos + ReplyToCustomer ─▶ respuesta SCHEDULED, retenida (1 h)
+  │             └─ fin de la preparación: RELEASED,
+  │                sendAt = fin + ventana del producto ─────────────▶ todas con el mismo sendAt
+  │ [Deshacer] (uno solo, hasta sendAt)                               │ al llegar sendAt: entrega y ReplyDelivered
+```
+
+1. **Grupo.** El agente abre «Responder a los relacionados» desde un ticket, o «Responder a todos los tickets» desde la
+   página de una derivación. El diálogo lee el grupo de nuevo y lista exactamente quién recibe la respuesta: los
+   abiertos marcados, un `SOLVED` desmarcado con el motivo y un `CLOSED` o descartado sin casilla. Muestra la vista
+   previa de la firma y advierte si el producto envía sin ventana. Los adjuntos se suben al ticket de origen del grupo.
+2. **Pedido.** `SendCommonReply` comprueba la mesa de ayuda y los tickets elegidos, guarda la respuesta común
+   (`PREPARING`) con el resultado `PENDING` de cada ticket y programa `ticketing.send-common-reply` en la misma unidad
+   de trabajo. El panel muestra el avance por ticket y lo vuelve a leer cada dos segundos.
+3. **Preparación.** La tarea copia los adjuntos como adjuntos propios del ticket y llama a `ReplyToCustomer` con el
+   mismo actor, un ticket por vez. La respuesta nace `SCHEDULED`, retenida por la respuesta común durante una hora, y
+   el resultado del ticket (`PREPARED`, o `SKIPPED` con el código del rechazo) se escribe en la misma unidad de trabajo.
+   Un reintento salta los tickets que ya tienen resultado. Si la tarea falla tres veces, una corrida de cierre deja
+   fuera los pendientes (`NOT_PROCESSED`).
+4. **Liberación.** Al terminar, en una unidad de trabajo, la respuesta común pasa a `RELEASED` y todas las respuestas
+   toman el mismo instante de envío: el fin de la preparación más la ventana del producto. En cada ticket la respuesta
+   dice «Parte de una respuesta común» y «Preparándose» o la hora a la que sale con las demás.
+5. **Entrega.** La entrega de cada respuesta consulta la respuesta común antes de reclamarla: con `RELEASED` sale en el
+   instante compartido como cualquier respuesta (punto 5 de «Envío diferido con deshacer»), con sus efectos en
+   `ReplyDelivered`. El reclamo y el deshacer escriben el mismo registro, así que exactamente uno de los dos gana.
+6. **Deshacer.** El autor pulsa el único «Deshacer» mientras se prepara o antes del instante compartido.
+   `CancelCommonReply` marca la respuesta común `CANCELLED`, detiene la preparación y programa
+   `ticketing.settle-common-reply`. Cada respuesta que no salió se retira (`CANCELLED`) y la tarea registra el
+   resultado de cada ticket; una que ya había salido queda `SENT`. El panel ofrece «Enviar de nuevo» con el texto.
+7. **Retención vencida.** Si la preparación no se libera dentro de la hora, la primera entrega que lo nota marca la
+   respuesta común `FAILED` y retira las respuestas: ninguna sale sola. El agente puede enviarla de nuevo.
+
+Desde el ticket, una respuesta de una respuesta común no tiene «Deshacer» propio (la API responde 409
+`REPLY_IN_COMMON_REPLY`) y «Enviar ahora» espera el envío conjunto. Cada respuesta se refleja en el hilo de Slack de
+su ticket al entregarse, como cualquier otra.
 
 ## Estado automático de la conversación (P18)
 

@@ -77,6 +77,25 @@ docker compose logs caddy mongo
   `attachments_copy_failed`, `attachment_copy_missing`, `attachment_copy_mismatch`, `attachment_verify_mismatch`) se
   explican en [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
 
+## Respuesta común
+
+Las líneas de la respuesta común ([ADR-0076](../adr/0076-respuesta-comun-a-tickets-relacionados.md)) llevan solo ids,
+conteos y códigos; nunca el texto, nombres de archivo ni direcciones.
+
+- `common_reply_released` (`commonReplyId`, `replies`): la preparación terminó y las respuestas salen juntas.
+- `common_reply_ticket_skipped` (`commonReplyId`, `ticketId`, `code`): un ticket quedó fuera con el código del rechazo,
+  por ejemplo `TICKET_NOT_MODIFIABLE` o `NOT_PROCESSED` (la tarea falló tres veces antes de llegar a él).
+- `common_reply_cancelled` (`commonReplyId`, `prepared`): el autor deshizo el envío.
+- `common_reply_settled` (`commonReplyId` y cuántas respuestas quedaron `cancelled`, `sent`, `failed`, `missing` y
+  `unsettled`): la tarea `ticketing.settle-common-reply` registró el resultado. `unsettled` cuenta las que seguían
+  enviándose; su entrega vuelve a programar la tarea al terminar.
+- `common_reply_failed` (`commonReplyId`, `messageId`, aviso): la preparación no terminó dentro de la hora de retención;
+  las respuestas se cancelan y el agente puede enviarla de nuevo.
+- `common_reply_settle_stopped` (`commonReplyId`, `unsettled`, aviso): la tarea dejó de esperar a respuestas que siguen
+  enviándose (pasados unos 86 minutos, normalmente porque la casilla está desconectada). El fin de su entrega igual
+  registra el resultado.
+- `common_reply_missing` (`commonReplyId`, aviso): una tarea no encontró la respuesta común.
+
 ## Slack
 
 - **Conexión:** `slack_socket_connected` y `slack_socket_closed` los escribe la réplica que tiene el lease de Socket

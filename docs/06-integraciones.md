@@ -193,6 +193,21 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
   cola con reintentos; verificación de firma.
 - Las ediciones o borrados en Slack después del envío no modifican lo enviado.
 
+### Tickets relacionados y respuesta común ([ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md))
+
+- **Slack no cambia.** Relacionar, desrelacionar y la respuesta común se hacen en el panel (ADR-0037). Cada respuesta de
+  una respuesta común es una respuesta normal de su ticket y se refleja en el hilo de **su** ticket al entregarse
+  (`ReplyDelivered`). No hay un mensaje que agrupe el envío ni que mencione los otros tickets.
+- **Eventos nuevos, con ids solamente** (regla de oro 7): `ticketing.tickets-related` y `ticketing.tickets-unrelated`
+  (los dos tickets, el producto y quien actuó) y `ticketing.common-reply-requested` (`commonReplyId`, `productId` y
+  cuántos tickets). Ninguno lleva texto, nombres ni direcciones, y ninguno abre ni actualiza un hilo de Slack: el
+  historial de cada ticket los registra (ADR-0067).
+- **Sin texto para `REPLY_IN_COMMON_REPLY` en Slack.** El «Deshacer» y el «Enviar ahora» del mensaje efímero solo
+  aparecen en las respuestas enviadas desde Slack, y una respuesta común nunca se envía desde Slack, así que ese
+  rechazo no puede llegar a Slack.
+- **Correo:** cada cliente recibe solo su copia, desde la casilla de su producto y en el hilo de su ticket. Nunca hay
+  varios destinatarios, ni en CC ni en CCO.
+
 ## Correo
 
 Transporte, hilado, contenido y respuestas: [ADR-0048](adr/0048-canal-de-correo.md); adjuntos:
