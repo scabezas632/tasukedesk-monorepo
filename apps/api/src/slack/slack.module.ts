@@ -111,6 +111,8 @@ import { WebApiSlackHomePublisher } from './infrastructure/web-api/slack-home-pu
 import type { HomePublishPace, SlackHomeViewers } from './application/ports/slack-home.js';
 import { InMemoryHomePublishPace } from './infrastructure/home/in-memory-home-publish-pace.js';
 import { SlackHomeRefreshTaskHandler } from './infrastructure/messaging/slack-home-refresh.task-handler.js';
+import { SlackHomeRefresher } from './infrastructure/messaging/slack-home-refresher.handler.js';
+import { RepositoryHomeAudience } from './infrastructure/home/repository-home-audience.js';
 import { MongoSlackHomeViewers, SlackHomeViewSchema } from './infrastructure/persistence/mongo-slack-home-viewers.js';
 import type { SlackHomeViewDoc } from './infrastructure/persistence/mongo-slack-home-viewers.js';
 import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
@@ -130,7 +132,7 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { SLACK_HOME, SLACK_HOME_PACE, SLACK_HOME_REFRESH_TASKS, SLACK_HOME_VIEWERS, SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
+import { SLACK_HOME, SLACK_HOME_PACE, SLACK_HOME_REFRESHER, SLACK_HOME_REFRESH_TASKS, SLACK_HOME_VIEWERS, SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { MongoSlackNoteEchoes, SlackNoteEchoSchema } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoes, SlackThreadOrder } from './application/ports/slack-threads.js';
@@ -150,10 +152,12 @@ class SlackHandlerRegistration implements OnModuleInit {
     @Inject(SLACK_THREAD_EVENTS) private readonly threadEvents: SlackThreadEventsHandler,
     @Inject(SLACK_THREAD_UPDATE_TASKS) private readonly threadTasks: SlackThreadUpdateTaskHandler,
     @Inject(SLACK_HOME_REFRESH_TASKS) private readonly homeTasks: SlackHomeRefreshTaskHandler,
+    @Inject(SLACK_HOME_REFRESHER) private readonly homeEvents: SlackHomeRefresher,
   ) {}
 
   onModuleInit(): void {
     this.events.register(this.threadEvents);
+    this.events.register(this.homeEvents);
     this.tasks.register(this.threadTasks);
     this.tasks.register(this.homeTasks);
   }
@@ -245,6 +249,13 @@ class SlackHandlerRegistration implements OnModuleInit {
       useFactory: (app: InstallationSlackApp, users: SlackUserDirectory, agents: AgentRepository, assembler: ActorRefAssembler, tenants: TenantContext, publish: PublishSlackHome, viewers: SlackHomeViewers, pace: HomePublishPace, clock: Clock) =>
         new SlackHomeRefreshTaskHandler({ connected: connectedOf(app), actors: new DirectorySlackActors(users, agents, assembler, () => tenants.current()), publish, viewers, pace, clock }),
       inject: [INSTALLATION_SLACK_APP, SlackUserDirectory, AGENT_REPOSITORY, ActorRefAssembler, TENANT_CONTEXT, SLACK_HOME, SLACK_HOME_VIEWERS, SLACK_HOME_PACE, CLOCK],
+    },
+    // ADR-0074 §5: the facts that change someone's Home schedule its republication, for who opened it in the last 14 days.
+    {
+      provide: SLACK_HOME_REFRESHER,
+      useFactory: (scheduler: Scheduler, app: InstallationSlackApp, tickets: TicketRepository, teams: TeamRepository, viewers: SlackHomeViewers, clock: Clock) =>
+        new SlackHomeRefresher({ scheduler, connected: connectedOf(app), audience: new RepositoryHomeAudience(tickets, teams), viewers, clock }),
+      inject: [SCHEDULER, INSTALLATION_SLACK_APP, TICKET_REPOSITORY, TEAM_REPOSITORY, SLACK_HOME_VIEWERS, CLOCK],
     },
     // ADR-0074 §5, §6: who opened the Home in the last 14 days (ids and instants), the only ones a republication goes to.
     {

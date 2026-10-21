@@ -159,3 +159,14 @@ export interface HomePublishPace {
   /** Slack answered a 429: no queued publication is let through before `until`. */
   pauseUntil(installation: string, until: Date): void;
 }
+
+/**
+ * ADR-0074 §5: whom a fact changed the Home of, read as things stand now (never from what the fact carried beyond its ids): the assignee of a ticket and the
+ * members of a team.
+ */
+export interface HomeAudience {
+  /** `null` for a ticket with nobody assigned, or one that is not found. */
+  assigneeOf(ticketId: string): Promise<string | null>;
+  /** None for a team that is not found. */
+  membersOf(teamId: string): Promise<readonly string[]>;
+}

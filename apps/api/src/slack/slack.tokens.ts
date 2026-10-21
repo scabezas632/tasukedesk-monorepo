@@ -35,3 +35,5 @@ export const SLACK_HOME_VIEWERS = Symbol('SlackHomeViewers');
 export const SLACK_HOME_PACE = Symbol('SlackHomePace');
 /** ADR-0074 §5: the handler of `slack.refresh-home`. */
 export const SLACK_HOME_REFRESH_TASKS = Symbol('SlackHomeRefreshTasks');
+/** ADR-0074 §5: `SlackHomeRefresher`, the consumer of the facts that change someone's Home. */
+export const SLACK_HOME_REFRESHER = Symbol('SlackHomeRefresher');
