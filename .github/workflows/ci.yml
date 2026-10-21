@@ -462,6 +462,11 @@ jobs:
       - name: Operational metrics objects and port checks
         run: sh "$CHART/ci/metrics-check.sh"
 
+      # ADR-0072 §4: api.attachments.previous renders ATTACHMENT_STORE_PREVIOUS and ATTACHMENT_PREVIOUS_S3_* on the API
+      # only when set, and is refused when it is the current store.
+      - name: Previous attachment store during a change of store
+        run: sh "$CHART/ci/previous-store-check.sh"
+
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
       # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with
       # exactly the keys it generates.
