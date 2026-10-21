@@ -27,10 +27,11 @@ const { steps: firstSteps } = useFirstSteps();
 refreshFirstStepsOnNavigation(toRef(() => route.path), firstSteps);
 // ADR-0074 §2: a link that names its product (`?product=`, from the Slack Home) opens in it when the agent has it; the parameter is then dropped.
 const router = useRouter();
-selectProductFromAddress(
+// Client-only, after mount (R3 review): nothing is selected nor navigated while the layout is set up.
+selectProductFromAddressOnClient(
   toRef(() => route.query),
   computed(() => products.data.value?.items),
-  { select: selectProduct, replaceQuery: (query) => router.replace({ path: route.path, query: query as LocationQueryRaw, hash: route.hash }) },
+  { select: selectProduct, replaceQuery: replaceQueryOf({ replace: (to) => router.replace({ ...to, query: to.query as LocationQueryRaw }) }, route) },
 );
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.

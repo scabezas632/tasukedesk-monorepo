@@ -1,4 +1,4 @@
-import { computed, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { AgentMe, Product } from '@tasuke/sdk';
 import { BUILT_ENTRIES, isView, navigation } from '../utils/navigation';
@@ -63,4 +63,26 @@ export function selectProductFromAddress(
     },
     { immediate: true },
   );
+}
+
+/**
+ * The layout's wiring of `selectProductFromAddress` (R3 review): never during setup or outside the browser, only once the layout is mounted on the client, so
+ * selecting a product and replacing the address never happen while the page is still being set up or hydrated.
+ */
+export function selectProductFromAddressOnClient(
+  query: Ref<Readonly<Record<string, unknown>>>,
+  products: Ref<readonly ProductRef[] | undefined>,
+  act: { readonly select: (id: string) => void; readonly replaceQuery: (query: Record<string, unknown>) => Promise<unknown> },
+  env: { readonly client: boolean; readonly onMounted: (hook: () => void) => void } = { client: import.meta.client, onMounted },
+): void {
+  if (!env.client) return;
+  env.onMounted(() => selectProductFromAddress(query, products, act));
+}
+
+/** Replaces the address's parameters, staying on the same path with the same hash (a link to `#escalations` keeps it). */
+export function replaceQueryOf(
+  router: { replace(to: { path: string; query: Record<string, unknown>; hash: string }): Promise<unknown> },
+  route: { readonly path: string; readonly hash: string },
+): (query: Record<string, unknown>) => Promise<unknown> {
+  return (query) => router.replace({ path: route.path, query, hash: route.hash });
 }
