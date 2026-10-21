@@ -12,7 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## v0.4.0 (sin publicar)
+## 0.4.0 — 2026-10-21
+
+Publicada desde la etiqueta `v0.4.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
 
 ### Qué trae
 
@@ -46,7 +49,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   marcas de imágenes remotas dentro de la firma; las imágenes remotas nunca se descargan. El HTML original sigue
   guardado como adjunto derivado ([detalle](05-flujos.md#cuerpo-limpio-firma-plegada-e-imágenes-en-línea-adr-0073)).
 - **Firma plegada e imágenes en línea.** El panel pliega la firma del cliente tras «Firma» (el texto completo sigue
-  guardado) y muestra las imágenes en línea en su lugar. El reflejo en los hilos internos de Slack omite la firma.
+  guardado) y muestra las imágenes en línea en su lugar. El reflejo en los hilos internos de Slack omite la firma. Un
+  último párrafo con números que no son teléfonos (un pedido, una factura, un monto) no se pliega como firma.
 - **Solo correo nuevo.** No hay backfill: los mensajes anteriores se ven como antes.
 - Operación: el log `signature_detected` y los contadores `tasuke_email_signatures_detected_total{source}` y
   `tasuke_email_body_cleaned_total{kind}`, sin texto ([logs](14-operacion/03-logs.md#casillas-de-correo)).
@@ -73,29 +77,132 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   en cada ticket, `statusCategory` y `discarded` en la derivación; `commonReplyId` en la entrega de una respuesta.
   Deshacer desde su ticket una respuesta de una respuesta común responde 409 `REPLY_IN_COMMON_REPLY`.
 
+**Asignar y soltar una derivación** ([ADR-0071](adr/0071-asignar-una-derivacion.md))
+
+- La página de una derivación ofrece «Asignar», con los miembros activos del equipo donde está, y «Soltar», con
+  confirmación. Pueden hacerlo los miembros de ese equipo y los supervisores del producto; la mesa de ayuda no, por
+  serlo. Asignar una derivación pendiente equivale a que la persona la tome; en una que ya se trabaja cambia quién la
+  tiene, sin cambiar de tramo.
+- La campana avisa a quien recibe la derivación, a quien se la quitaron y, cuando una persona la suelta, a los miembros
+  activos del equipo; nadie recibe aviso de lo que hizo. El historial del ticket dice quién asignó y quién soltó.
+- En Slack, el hilo del producto dice que la derivación se asignó a un miembro del equipo, sin nombres, y una
+  derivación soltada por una persona se avisa en el hilo del producto y en el del equipo, nunca en un canal externo.
+- API: `PUT /v1/escalations/:id/assignee` con `{ agentId }` y `POST /v1/escalations/:id/release`; 422
+  `ASSIGNEE_NOT_IN_TEAM` si la persona no es miembro activo del equipo. Avisos nuevos `ESCALATION_ASSIGNED`,
+  `ESCALATION_UNASSIGNED` y `ESCALATION_RELEASED`; en el historial, `ESCALATION_ASSIGNED` y `releasedBy` en
+  `ESCALATION_RELEASED`.
+
+**Slack: la pestaña Inicio** ([ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md))
+
+- La pestaña **Inicio** de la app de Tasuke Desk es la bandeja personal de cada agente, leída como ese agente con sus
+  permisos: «SLA en riesgo o vencido», «Mis tickets», «Pendientes de comunicar» (solo la mesa de ayuda, con cuántos
+  tickets de sus equipos están ahí sin responsable), «Mis derivaciones» y «Derivaciones de mi equipo». Cada sección
+  muestra hasta cinco filas y enlaza la lista completa en el panel, en el producto al que pertenece. Las filas llevan
+  solo hechos (número, producto, asunto, nombre del contacto y empresa, SLA, estado): nunca el correo, el teléfono ni el
+  texto de un mensaje o de una derivación.
+- Desde el Inicio se **toma** una derivación pendiente del equipo y la mesa de ayuda **vincula** un ticket suyo a una
+  derivación abierta o lo **desvincula**. Deciden los mismos casos de uso del panel; el resultado o el motivo del
+  rechazo se dice arriba del Inicio.
+- El Inicio se actualiza solo cuando algo lo cambia (asignaciones, estados, pasos de una derivación, SLA), unos 15
+  segundos después y solo para quien lo abrió en los últimos 14 días, además del botón «Actualizar». Un usuario de
+  Slack sin agente activo ve un aviso sin datos.
+- Requiere actualizar el manifiesto de la app ya creada (ver «Actualizar desde 0.3.0»). Sin `PUBLIC_URL`, el Inicio no
+  enlaza al panel.
+- API (aditivo): en `GET /v1/tickets`, los filtros `slaAtRisk=true` y `syncRole` y el orden `sort=due`.
+
+**Slack: contenido de los mensajes y avisos** ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md))
+
+- Configuración nueva de la organización, **«Mostrar el contenido de los mensajes en las integraciones»**, apagada por
+  defecto, en la sección Slack de la página **Instalación**; solo un administrador de la organización la cambia.
+  Encendida, el hilo de un canal interno muestra el motivo y el resumen de una derivación, el texto al resolverla o
+  devolverla, la pregunta y la respuesta de una solicitud de información y el motivo de una redirección; el hilo del
+  equipo recibe también ese diálogo. Un mensaje reflejado nombra sus archivos (hasta diez, enlazados al ticket en el
+  panel) en vez de contarlos; los archivos nunca se suben a Slack. Los canales externos siguen sin recibir nada de una
+  derivación. Al apagarla, el panel advierte que lo ya publicado queda en Slack.
+- Siempre, con la configuración encendida o apagada: el correo del contacto del ticket se reemplaza en todo texto que
+  Tasuke publica en Slack, y un `@channel` o `@here` escrito como texto nunca notifica.
+- Un botón de derivación rechazado en Slack dice por qué (no es miembro del equipo, hay que tomarla primero, ya está
+  cerrada). «Solicitar información» solo abre su modal en una derivación en curso, y si el envío se rechaza devuelve la
+  pregunta escrita para no perderla.
+- API (aditivo): `GET`/`PUT /v1/installation/integration-content`.
+
+**Panel**
+
+- Nuevo aspecto por capas: la barra lateral corre como franja sobre el área de trabajo, y la lista y el ticket abierto
+  se ven como hojas elevadas. La configuración del producto en la barra se agrupa en Personas, Tickets y Canales; cada
+  pantalla de configuración lleva su acción principal en el encabezado y dice siempre para qué sirve.
+- La pantalla de respuestas muestra tarjetas con su estado («Configurado», «Encendido», «Apagado»); un aviso apagado
+  ofrece empezar con el texto predeterminado. Tasu aparece en la campana cuando hay avisos sin leer.
+- **Volver a la página pedida al ingresar.** Un enlace al panel abierto sin sesión (por ejemplo, desde el Inicio de
+  Slack) lleva al ingreso y, después, a esa misma página, con su producto y su sección; también cuando la sesión vence a
+  mitad de una página.
+- Correcciones del piloto: la página de invitación se puede leer antes de llevar al proveedor de ingreso; «Primeros
+  pasos» actualiza su cuenta sin recargar y cada paso es un enlace; el selector de producto muestra su prefijo; los
+  errores y advertencias se leen en rojo y amarillo; una descarga cortada a mitad avisa del error.
+
+**Instalación**
+
+- `scripts/install.sh --force` y el chart rechazan un almacén anterior igual al nuevo con la misma regla que la API (el
+  chart compara el endpoint sin distinguir mayúsculas ni barras finales), en vez de dejar una configuración con la que
+  la API no arranca.
+
 ### Actualizar desde 0.3.0
 
-**Antes de desplegar, avisar al piloto** de que las respuestas dejan de citar el último mensaje del cliente hasta que
-un `PRODUCT_ADMIN` elija la cita (ver arriba).
+Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-actualizar.md) o
+[Kubernetes, «Actualizar»](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md#actualizar)). Además:
 
-No hay variables obligatorias nuevas. Las del almacén anterior (`ATTACHMENT_STORE_PREVIOUS` y
-`ATTACHMENT_PREVIOUS_S3_*`; `api.attachments.previous` en el chart) solo se usan mientras se cambia de almacén.
+- **Antes de desplegar, avisar al piloto** de que las respuestas dejan de citar el último mensaje del cliente hasta que
+  un `PRODUCT_ADMIN` elija la cita (ver arriba).
+- **Sin variables nuevas obligatorias.** Opcionales, solo mientras se cambia de almacén de adjuntos:
+  `ATTACHMENT_STORE_PREVIOUS` y `ATTACHMENT_PREVIOUS_S3_*` (en Kubernetes, los valores `api.attachments.previous.*` del
+  chart). Cambiar de almacén (por ejemplo, a S3) es opcional
+  ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).
+- **La retención de los adjuntos no borra nada** hasta que un administrador de la organización la guarda en el panel.
+- **Slack:** para tener la pestaña **Inicio**, actualizar el manifiesto de la app ya creada; no se crea una app nueva y
+  los alcances no cambian
+  ([Actualizar el manifiesto](13-instalacion/07-gmail-y-slack.md#actualizar-el-manifiesto-de-una-app-ya-creada)). Sin
+  ese paso, todo lo demás funciona igual.
+- **El contenido de los mensajes en las integraciones** empieza apagado: Slack recibe lo mismo que en 0.3.0, salvo el
+  correo del contacto, que ahora se reemplaza.
+- **Colecciones e índices nuevos** de MongoDB (relaciones entre tickets, respuestas comunes, retención, copias entre
+  almacenes, configuración de las integraciones, el Inicio de Slack y la clave de deduplicación del outbox): la API los
+  crea sola al arrancar.
+- **Volver a 0.3.0** después de actualizar exige restaurar el respaldo: la migración de esta versión hace que 0.3.0 se
+  niegue a arrancar sobre esos datos (`MigrationDowngradeError`).
 
 ### Migraciones de datos
 
-`2026-10-21-001-ticket-retention-starts-at`, por organización: fija desde cuándo cuenta la retención en los tickets ya
-resueltos, cerrados o descartados (con la fecha del último cambio de estado o del descarte). Es idempotente y no cambia
-ningún adjunto.
+- `2026-10-21-001-ticket-retention-starts-at`, por organización: fija desde cuándo cuenta la retención en los tickets
+  ya resueltos, cerrados o descartados (con la fecha del último cambio de estado o del descarte). Es idempotente y no
+  cambia ningún adjunto.
 
 ADR-0073 no trae migración: un producto sin `quoteMode` se lee como `NONE` y los mensajes guardados no se recalculan.
-
-ADR-0076 no trae migración: `ticket_relations` y `common_replies` son colecciones nuevas, y los campos nuevos de mensajes
-y derivaciones son opcionales.
+ADR-0076 tampoco: `ticket_relations` y `common_replies` son colecciones nuevas, y los campos nuevos de mensajes y
+derivaciones son opcionales.
 
 ### Cambios que rompen
 
-En `/v1`, el `filename` de un adjunto pasa a ser `null` cuando el adjunto expiró (`expiredAt` con valor). Un cliente que
-asuma que siempre hay nombre debe tratar ese caso.
+- **El `filename` de un adjunto puede ser `null`** cuando el adjunto expiró (`expiredAt` con valor), en
+  `GET /v1/tickets/{id}` y `POST /v1/tickets/{id}/attachments`. Un cliente que asuma que siempre hay nombre debe tratar
+  ese caso.
+- **Valores nuevos en listas cerradas:** los avisos de `GET /v1/me/notifications` pueden ser `ESCALATION_ASSIGNED`,
+  `ESCALATION_UNASSIGNED` o `ESCALATION_RELEASED`, y el historial de `GET /v1/tickets/{id}/activity` trae las entradas
+  `ESCALATION_ASSIGNED`, `ATTACHMENTS_EXPIRED`, `TICKET_RELATED` y `TICKET_UNRELATED`. Un cliente debe ignorar los
+  valores que no conoce.
+
+Estos cambios en `/v1` se aceptan mientras Tasuke Desk está en `0.x` y `/v1` no tiene consumidores
+publicados ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
+la comprobación de compatibilidad los ignora solo frente a `v0.3.0`.
+
+### Limitaciones conocidas
+
+- Asignar y soltar una derivación solo se hace desde el panel; Slack solo lo cuenta.
+- En el Inicio de Slack, el enlace a la lista completa de «SLA en riesgo o vencido» y de «Pendientes de comunicar» abre
+  los tickets abiertos del agente: el panel todavía no tiene esos filtros.
+- La pestaña de mensajes de la app de Slack sigue apagada. El servidor MCP de solo lectura para Slackbot
+  ([ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md)) está decidido, pero no construido.
+- Alargar la retención no recupera los adjuntos ya borrados, y la limpieza del correo de ADR-0073 solo se aplica al
+  correo nuevo.
 
 ## 0.3.0 — 2026-10-19
 
