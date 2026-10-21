@@ -6,9 +6,17 @@ import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentState } from '../../domain/attachment.js';
 import { Ticket } from '../../domain/ticket.js';
+import {
+  AttachmentNotAvailableError,
+  MailboxReadOnlyError,
+  ReplyNotAllowedError,
+  ReplySettingsUnavailableError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+} from '../../domain/ticketing.errors.js';
 import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
 import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
-import type { ReplyToCustomer } from '../reply-to-customer.js';
+import type { ReplyToCustomer, ReplyToCustomerError } from '../reply-to-customer.js';
 import { COMMON_REPLY_HOLD_MS, NOT_PROCESSED, RunCommonReply } from '../run-common-reply.js';
 import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0 } from './common-reply.world.js';
 
@@ -115,6 +123,38 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
     expect(record()?.tickets.map((ticket) => ticket.result)).toEqual(tickets.map(() => ({ status: 'SKIPPED', code })));
     expect(world.messages.outbox).toEqual([]);
     expect(record()?.status).toBe('RELEASED');
+  });
+
+  describe('tells a refusal of the ticket from a fault (a fault is retried, never a permanent skip)', () => {
+    const refusing = (error: ReplyToCustomerError): Pick<ReplyToCustomer, 'execute'> => {
+      const inner = world.replyToCustomer();
+      return { execute: (command) => (command.ticketId === tickets[1] ? Promise.resolve(Err(error)) : inner.execute(command)) };
+    };
+
+    it.each([
+      ['the reply settings of the product are unavailable', new ReplySettingsUnavailableError()],
+      ['a lost race on the reply', new ConcurrencyError('Message', 'x')],
+    ])('rethrows when %s, and leaves the ticket pending for the next run', async (_, error) => {
+      await expect(run(world.run(refusing(error)))).rejects.toBe(error);
+      expect(record()?.tickets.map((ticket) => ticket.result.status)).toEqual(['PREPARED', 'PENDING', 'PENDING']);
+      expect(record()?.status).toBe('PREPARING');
+    });
+
+    it.each([
+      ['the ticket is gone', new TicketNotFoundError(), 'TICKET_NOT_FOUND'],
+      ['the author may not reply', new ReplyNotAllowedError(), 'REPLY_NOT_ALLOWED'],
+      ['the mailbox is read-only', new MailboxReadOnlyError(), 'MAILBOX_READ_ONLY'],
+      ['the ticket cannot take a reply', new TicketNotModifiableError('CLOSED'), 'TICKET_NOT_MODIFIABLE'],
+      ['a file is not available', new AttachmentNotAvailableError(), 'ATTACHMENT_NOT_AVAILABLE'],
+    ])('skips the ticket for good when %s, and goes on with the others', async (_, error, code) => {
+      await run(world.run(refusing(error)));
+      expect(record()?.tickets.map((ticket) => ticket.result)).toEqual([
+        { status: 'PREPARED', messageId: expect.any(String) },
+        { status: 'SKIPPED', code },
+        { status: 'PREPARED', messageId: expect.any(String) },
+      ]);
+      expect(record()?.status).toBe('RELEASED');
+    });
   });
 
   it('skips a ticket whose copy cannot be made (the upload is gone), without a reply', async () => {

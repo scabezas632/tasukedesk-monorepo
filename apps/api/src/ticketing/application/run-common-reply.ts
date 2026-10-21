@@ -64,6 +64,34 @@ export interface RunCommonReplyCommand {
   readonly closing: boolean;
 }
 
+/**
+ * Whether `ReplyToCustomer` refused THIS ticket for good (it is gone, closed, its mailbox read-only, a file is not available, the author may not reply on it),
+ * so the ticket is left out with the code; or it failed for a reason that is not about the ticket and may pass (a lost race on the record or the reply, the
+ * reply settings of the product not readable now), so the run throws and the scheduler runs it again. Every code is classified here, none by default.
+ */
+function isRefusalOfTheTicket(error: ReplyToCustomerError): boolean {
+  switch (error.code) {
+    case 'TICKET_NOT_FOUND':
+    case 'REPLY_NOT_ALLOWED':
+    case 'MAILBOX_READ_ONLY':
+    case 'REPLY_MARK_NOT_APPLICABLE':
+    case 'TICKET_NOT_MODIFIABLE':
+    case 'INVALID_MESSAGE_DATA':
+    case 'ATTACHMENT_NOT_FOUND':
+    case 'ATTACHMENT_NOT_AVAILABLE':
+    case 'TOO_MANY_ATTACHMENTS':
+    case 'ATTACHMENT_TOO_LARGE':
+      return true;
+    case 'REPLY_SETTINGS_UNAVAILABLE':
+    case 'CONCURRENT_MODIFICATION':
+      return false;
+    default: {
+      const unclassified: never = error;
+      return unclassified;
+    }
+  }
+}
+
 /** The common reply was undone while this run worked: nothing more is written. */
 class Stopped {}
 
@@ -121,7 +149,7 @@ export class RunCommonReply {
     if (outcome.isOk()) return 'DONE';
     const error = outcome.unwrapErr();
     if (error instanceof Stopped) return 'STOPPED';
-    if (error instanceof ConcurrencyError) throw error; // the record or the reply changed meanwhile: the scheduler runs it again
+    if (!isRefusalOfTheTicket(error)) throw error; // a fault, not an answer about this ticket: the scheduler runs it all again
     return { skip: error.code };
   }
 
