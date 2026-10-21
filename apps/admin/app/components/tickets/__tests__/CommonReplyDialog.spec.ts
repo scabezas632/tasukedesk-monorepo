@@ -33,7 +33,12 @@ let relatedItems: RelatedTicket[];
 let reads: CommonReply[];
 let cancelled: CommonReply;
 let settings: { signature: string | null; undoWindowSeconds: number };
+/** When set, how a progress read or the send answers (a test holds or fails it). */
+let progressRead: (() => Promise<CommonReply>) | undefined;
+let sendAnswer: (() => Promise<unknown>) | undefined;
 beforeEach(() => {
+  progressRead = undefined;
+  sendAnswer = undefined;
   calls = [];
   relatedItems = [related('tk2'), related('tk3', { statusCategory: 'SOLVED' }), related('tk4', { statusCategory: 'CLOSED' }), related('tk5', { discard: { reason: 'SPAM', discardedAt: '2026-10-20T10:00:00.000Z' } })];
   reads = [record()];
@@ -44,8 +49,9 @@ beforeEach(() => {
     calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/related-tickets')) return Promise.resolve({ items: relatedItems });
     if (url.endsWith('/reply-settings')) return Promise.resolve({ customerLanguage: 'es', quoteMode: 'NONE', senderName: 'AGENT_AND_PRODUCT', ...settings });
-    if (url === '/api/common-replies') return Promise.resolve({ id: 'cr1' });
+    if (url === '/api/common-replies') return sendAnswer?.() ?? Promise.resolve({ id: 'cr1' });
     if (url.endsWith('/cancel')) return Promise.resolve(cancelled);
+    if (progressRead !== undefined) return progressRead();
     return Promise.resolve(reads.length > 1 ? reads.shift() : reads[0]);
   });
   Object.assign(globalThis, { useApi: () => api });
@@ -191,6 +197,89 @@ describe('after sending (ADR-0076 §5)', () => {
     expect(wrapper.findAll('[data-common-reply-ticket]').map((row) => row.attributes('data-outcome'))).toEqual(['SENT', 'SENT']);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(progressReads()).toBe(3);
+    wrapper.unmount();
+  });
+});
+
+/** A promise the test settles when it wants. */
+function held<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe('the progress as it moves', () => {
+  const FAKE = { now: Date.parse('2026-10-21T12:00:05.000Z'), toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] } as const;
+  const progressReads = (): number => calls.filter((call) => call.url === '/api/common-replies/cr1').length;
+
+  it('never lets a read that started before the undo answered overwrite the undone send', async () => {
+    vi.useFakeTimers({ ...FAKE, toFake: [...FAKE.toFake] });
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    const late = held<CommonReply>();
+    progressRead = () => late.promise;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(progressReads()).toBe(2);
+    await wrapper.get('[data-part="common-undo"]').trigger('click');
+    await flushPromises();
+    late.resolve(record());
+    await flushPromises();
+    expect(wrapper.findAll('[data-common-reply-ticket]').map((row) => row.attributes('data-outcome'))).toEqual(['CANCELLED', 'CANCELLED']);
+    expect(wrapper.get('[data-part="common-reply-status"]').text()).toBe(es.tickets.commonReply.status.CANCELLED);
+    wrapper.unmount();
+  });
+
+  it('never lets a read that is still preparing replace an undone send', async () => {
+    vi.useFakeTimers({ ...FAKE, toFake: [...FAKE.toFake] });
+    cancelled = record({ status: 'CANCELLED', tickets: [outcome('tk1', { status: 'PREPARED', messageId: 'm1', deliveryStatus: 'SENDING' }), outcome('tk2', { status: 'CANCELLED' })] });
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    await wrapper.get('[data-part="common-undo"]').trigger('click');
+    await flushPromises();
+    progressRead = () => Promise.resolve(record());
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(progressReads()).toBeGreaterThan(1);
+    expect(wrapper.get('[data-part="common-reply-status"]').text()).toBe(es.tickets.commonReply.status.CANCELLED);
+    expect(wrapper.find('[data-part="common-undo"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('reads nothing more once the dialog is gone, even when the send answers after', async () => {
+    vi.useFakeTimers({ ...FAKE, toFake: [...FAKE.toFake] });
+    const answer = held<unknown>();
+    sendAnswer = () => answer.promise;
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    wrapper.unmount();
+    answer.resolve({ id: 'cr1' });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(progressReads()).toBe(0);
+  });
+
+  it('stops reading after the progress failed several times in a row, says so and offers to try again', async () => {
+    vi.useFakeTimers({ ...FAKE, toFake: [...FAKE.toFake] });
+    const wrapper = dialog();
+    await flushPromises();
+    progressRead = () => Promise.reject(new Error('offline'));
+    await send(wrapper);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const failed = progressReads();
+    expect(failed).toBe(5);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(progressReads()).toBe(failed);
+    expect(wrapper.get('[data-part="common-reply-error"]').text()).toBe(es.tickets.commonReply.progressLost);
+    progressRead = () => Promise.resolve(record({ status: 'CANCELLED', tickets: [outcome('tk1', { status: 'CANCELLED' }), outcome('tk2', { status: 'CANCELLED' })] }));
+    await wrapper.get('[data-part="common-progress-retry"]').trigger('click');
+    await flushPromises();
+    expect(progressReads()).toBe(failed + 1);
+    expect(wrapper.find('[data-part="common-reply-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="common-reply-status"]').text()).toBe(es.tickets.commonReply.status.CANCELLED);
     wrapper.unmount();
   });
 });

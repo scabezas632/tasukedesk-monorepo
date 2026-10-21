@@ -76,7 +76,7 @@ async function unrelate(): Promise<void> {
     emit('changed');
     await load(ticketId);
   } catch (failure) {
-    unrelateError.value = relationErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+    if (ticketId === props.ticket.id) unrelateError.value = relationErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
   } finally {
     unrelateBusy.value = false;
   }
@@ -139,11 +139,13 @@ async function relate(relatedTicketId: string): Promise<void> {
   }
 }
 
-// Another ticket (j, k, a swipe) drops what belonged to the one before: its list, a confirmation waiting, the relate dialog.
+// Another ticket (j, k, a swipe) drops what belonged to the one before: its list and count (nothing may announce the previous ticket's related tickets while the next ones are
+// read), a confirmation waiting, the relate dialog.
 watch(
   () => [props.ticket.id, props.ownerHelpDesk] as const,
   ([ticketId]) => {
     items.value = [];
+    emit('count', 0);
     status.value = 'idle';
     unrelating.value = undefined;
     relating.value = false;

@@ -776,6 +776,7 @@
         "CLOSED": "Un ticket elegido está cerrado y no recibe respuestas."
       },
       "progress": "Respuesta de cada ticket",
+      "progressLost": "No se pudo leer el avance de la respuesta común. Las respuestas siguen su curso; vuelve a intentarlo para ver dónde está cada una.",
       "undo": "Deshacer",
       "sendAgain": "Enviar de nuevo",
       "close": "Cerrar",

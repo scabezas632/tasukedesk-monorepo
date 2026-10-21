@@ -88,31 +88,65 @@ const signaturePreview = computed(() => {
   });
 });
 
-/** The progress, read every two seconds until every ticket has its outcome; the countdown moves every second. */
+/**
+ * The progress, read every two seconds until every ticket has its outcome; the countdown moves every second. A read answers late: it is applied only when nothing wrote the record
+ * after it started (the send's or the undo's own answer is newer) and when it does not take an undone or failed send back to a moving one. After `MAX_FAILED_READS` failures in a
+ * row it stops and says so, with a way to try again. Nothing is read once the dialog is closed or gone.
+ */
+const MAX_FAILED_READS = 5;
 const now = useNow(1000);
 let stopTimer: (() => void) | undefined;
+let alive = true;
+/** Bumped on every write of the record that is not a progress read: a read that started before it is stale. */
+let writes = 0;
+let failedReads = 0;
+const progressLost = ref(false);
 function stopPolling(): void {
   stopTimer?.();
   stopTimer = undefined;
 }
+function write(next: CommonReply | undefined): void {
+  writes += 1;
+  record.value = next;
+}
+const ENDED: ReadonlySet<CommonReply['status']> = new Set(['CANCELLED', 'FAILED']);
 async function readProgress(): Promise<void> {
   const current = record.value;
   if (current === undefined) return;
+  const startedAt = writes;
   try {
     const fresh = await api<CommonReply>(commonReplyUrl(current.id));
-    if (record.value?.id !== fresh.id) return;
+    if (!alive || startedAt !== writes || record.value?.id !== fresh.id) return;
+    failedReads = 0;
+    if (ENDED.has(record.value.status) && !ENDED.has(fresh.status)) return;
     record.value = fresh;
     if (isSettled(fresh)) stopPolling();
   } catch {
-    // The next read tries again; the last progress stays on screen.
+    // The next read tries again and the last progress stays on screen, up to a few failures in a row.
+    if (!alive || startedAt !== writes) return;
+    failedReads += 1;
+    if (failedReads >= MAX_FAILED_READS) {
+      stopPolling();
+      progressLost.value = true;
+    }
   }
 }
 function follow(): void {
   stopPolling();
-  if (record.value === undefined || isSettled(record.value)) return;
+  failedReads = 0;
+  progressLost.value = false;
+  if (!alive || !props.open || record.value === undefined || isSettled(record.value)) return;
   stopTimer = startPolling(() => void readProgress(), 2000);
 }
-onBeforeUnmount(stopPolling);
+/** «Reintentar» after the progress could not be read: one read at once, then every two seconds again. */
+async function retryProgress(): Promise<void> {
+  follow();
+  await readProgress();
+}
+onBeforeUnmount(() => {
+  alive = false;
+  stopPolling();
+});
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
@@ -121,13 +155,14 @@ async function send(): Promise<void> {
   const request = { group: { kind: 'RELATED' as const, ticketId: props.origin.id }, ticketIds: chosen.value, body: body.value.trim(), ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
   try {
     const sent = await api<CommonReplySent>(COMMON_REPLIES_URL, { method: 'POST', body: request });
-    record.value = { id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) };
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
     emit('sent');
-    await readProgress();
+    if (!alive) return;
+    write({ id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) });
     follow();
+    await readProgress();
   } catch (failure) {
-    errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+    if (alive) errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
   } finally {
     busy.value = false;
   }
@@ -140,12 +175,14 @@ async function undo(): Promise<void> {
   busy.value = true;
   errorKey.value = undefined;
   try {
-    record.value = await api<CommonReply>(commonReplyUrl(current.id, 'cancel'), { method: 'POST' });
+    const undone = await api<CommonReply>(commonReplyUrl(current.id, 'cancel'), { method: 'POST' });
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.cancelled') });
     emit('sent');
+    if (!alive || record.value?.id !== undone.id) return;
+    write(undone);
     follow();
   } catch (failure) {
-    errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
+    if (alive) errorKey.value = commonReplyErrorKey(problemCode(failure), problemReason(failure), (key) => te(key));
   } finally {
     busy.value = false;
   }
@@ -154,7 +191,7 @@ async function undo(): Promise<void> {
 /** A cancelled or failed common reply goes back to the composer with its text and files, and the group is read again. */
 function sendAgain(): void {
   stopPolling();
-  record.value = undefined;
+  write(undefined);
   errorKey.value = undefined;
   void load();
 }
@@ -163,9 +200,9 @@ function sendAgain(): void {
 watch(
   () => props.open,
   (open) => {
-    if (!open) return;
     stopPolling();
-    record.value = undefined;
+    if (!open) return;
+    write(undefined);
     errorKey.value = undefined;
     body.value = '';
     picker.value?.clear();
@@ -343,7 +380,15 @@ const recipientLabel = (recipient: Recipient): string =>
     </section>
 
     <p
-      v-if="errorKey"
+      v-if="progressLost && phase === 'progress'"
+      class="common__error"
+      role="alert"
+      data-part="common-reply-error"
+    >
+      {{ t('tickets.commonReply.progressLost') }}
+    </p>
+    <p
+      v-else-if="errorKey"
       class="common__error"
       role="alert"
       data-part="common-reply-error"
@@ -379,6 +424,14 @@ const recipientLabel = (recipient: Recipient): string =>
           @click="undo"
         >
           {{ t('tickets.commonReply.undo') }}
+        </UiButton>
+        <UiButton
+          v-if="progressLost"
+          variant="secondary"
+          data-part="common-progress-retry"
+          @click="retryProgress"
+        >
+          {{ t('common.retry') }}
         </UiButton>
         <UiButton
           v-if="canSendAgain"

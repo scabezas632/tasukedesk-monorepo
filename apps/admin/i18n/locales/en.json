@@ -776,6 +776,7 @@
         "CLOSED": "A chosen ticket is closed and takes no replies."
       },
       "progress": "Reply of each ticket",
+      "progressLost": "The progress of the common reply could not be read. The replies go on; try again to see where each one is.",
       "undo": "Undo",
       "sendAgain": "Send again",
       "close": "Close",

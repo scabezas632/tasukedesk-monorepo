@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import EscalationCard from '../EscalationCard.vue';
@@ -12,6 +12,7 @@ const actionsOf = (wrapper: ReturnType<typeof card>): string[] => wrapper.findAl
 
 afterEach(() => {
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 describe('an escalation as the panel shows it', () => {
@@ -161,7 +162,7 @@ describe('the actions it offers (ADR-0055 §1)', () => {
 // ADR-0076 §2: the skips are the API's answer to the help desk only; the card shows them when the escalation carries them.
 describe('the related tickets left out of an escalation', () => {
   it('are shown only when the escalation carries them', () => {
-    Object.assign(globalThis, { useApi: () => () => Promise.resolve({ items: [] }) });
+    vi.stubGlobal('useApi', () => () => Promise.resolve({ items: [] }));
     const plain = card(escalation(), helpDesk);
     expect(plain.find('[data-part="related-skips"]').exists()).toBe(false);
     plain.unmount();

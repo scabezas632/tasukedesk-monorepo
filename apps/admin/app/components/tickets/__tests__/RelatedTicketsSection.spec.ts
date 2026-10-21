@@ -149,3 +149,51 @@ describe('the related tickets of a ticket (ADR-0076 §1, §8)', () => {
     wrapper.unmount();
   });
 });
+
+describe('moving to another ticket', () => {
+  it('says at once that the next ticket has no related tickets known yet, so nothing announces the previous count', async () => {
+    stored = [related(), related({ id: 'tk3', number: 'IBU-3' })];
+    let answer!: (value: unknown) => void;
+    const base = (globalThis as unknown as { useApi: () => (url: string, options?: { method?: string }) => Promise<unknown> }).useApi();
+    vi.stubGlobal('useApi', () => (url: string, options?: { method?: string }) =>
+      url.startsWith('/api/tickets/tk9/')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : base(url, options));
+    const wrapper = section();
+    await flushPromises();
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([2]);
+    await wrapper.setProps({ ticket: ticket({ id: 'tk9', statusCategory: 'OPEN', ownerTeamId: 'team1' }) });
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([0]);
+    answer({ items: [] });
+    await flushPromises();
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('never shows the refusal of an unrelate asked on the ticket before', async () => {
+    stored = [related()];
+    let refuseLater!: (reason: unknown) => void;
+    const base = (globalThis as unknown as { useApi: () => (url: string, options?: { method?: string }) => Promise<unknown> }).useApi();
+    vi.stubGlobal('useApi', () => (url: string, options?: { method?: string }) =>
+      options?.method === 'DELETE' && url.startsWith('/api/tickets/tk1/')
+        ? new Promise((_, reject) => {
+            refuseLater = reject;
+          })
+        : base(url, options));
+    const wrapper = section();
+    await flushPromises();
+    await wrapper.get('[data-related-ticket="tk2"] [data-part="unrelate"]').trigger('click');
+    (document.querySelector('[data-part="submit"]') as HTMLButtonElement).click();
+    await flushPromises();
+    await wrapper.setProps({ ticket: ticket({ id: 'tk9', statusCategory: 'OPEN', ownerTeamId: 'team1' }) });
+    await flushPromises();
+    await wrapper.get('[data-related-ticket="tk2"] [data-part="unrelate"]').trigger('click');
+    refuseLater(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_RELATION_NOT_ALLOWED' } } }));
+    await flushPromises();
+    expect(document.querySelector('[data-part="unrelate-error"]')).toBeNull();
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+});
