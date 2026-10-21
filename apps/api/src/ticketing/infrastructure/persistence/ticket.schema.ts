@@ -261,9 +261,9 @@ TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFil
 // The triage queue (ADR-0018): a ticket in triage has no product, owner team or assignee, so no index above serves it. A PARTIAL index of its own holds only
 // the tickets in PENDING_TRIAGE (a handful at any time), in the `triage` order of the inbox (URGENT first, then the oldest last activity), so a page reads in order.
 TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, { partialFilterExpression: { state: 'PENDING_TRIAGE' } });
-// ADR-0072 §6, §7: the expiry of attachments reads, per organization, the tickets whose retention started before an instant: a range after the tenant. PARTIAL:
-// only the tickets whose retention runs (SOLVED, CLOSED or discarded) are in it.
-TicketSchema.index({ tenantId: 1, retentionStartsAt: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+// ADR-0072 §6, §7: the expiry of attachments walks, per organization, the tickets whose retention started before an instant, oldest first and then by id (a
+// cursor): a range after the tenant, in the order of the walk. PARTIAL: only the tickets whose retention runs (SOLVED, CLOSED or discarded) are in it.
+TicketSchema.index({ tenantId: 1, retentionStartsAt: 1, _id: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });

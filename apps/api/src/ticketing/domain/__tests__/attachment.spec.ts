@@ -120,3 +120,66 @@ describe('a file that came with an e-mail (ADR-0048 §6, ADR-0049)', () => {
     expect(expectErr(received({ size: limits.maxFileBytes + 1 }), AttachmentTooLargeError).scope).toBe('FILE');
   });
 });
+
+describe('the expiry of a file (ADR-0072 §7, §8)', () => {
+  const EXPIRED_AT = new Date('2027-01-11T03:00:00.000Z');
+  const linkedOne = (): Attachment => {
+    const attachment = expectOk(upload());
+    expectOk(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }));
+    return attachment;
+  };
+
+  it('is claimed from LINKED, then expired: the bytes go, and the name and the SHA-256 with them', () => {
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRING, filename: 'factura.pdf', sha256: SHA, expiredAt: null });
+    expectOk(attachment.expire(EXPIRED_AT));
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: EXPIRED_AT, messageId: MESSAGE, size: 2048, type: 'pdf' });
+    expect(attachment.isExpired).toBe(true);
+  });
+
+  it('keeps its id, ticket, message, type and size once expired, and copies the instant', () => {
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    const at = new Date(EXPIRED_AT);
+    expectOk(attachment.expire(at));
+    at.setTime(0);
+    const snapshot = attachment.toSnapshot();
+    expect(snapshot.expiredAt).toEqual(EXPIRED_AT);
+    expect(Attachment.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
+  });
+
+  it('is claimed only when LINKED: a pending upload is the cleanup\'s, and a claimed or expired one is taken', () => {
+    expectErr(expectOk(upload()).claimForExpiry(), AttachmentNotAvailableError);
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    expectErr(attachment.claimForExpiry(), AttachmentNotAvailableError);
+    expectOk(attachment.expire(EXPIRED_AT));
+    expectErr(attachment.claimForExpiry(), AttachmentNotAvailableError);
+  });
+
+  it('is expired only once claimed', () => {
+    expectErr(linkedOne().expire(EXPIRED_AT), AttachmentNotAvailableError);
+    expectErr(expectOk(upload()).expire(EXPIRED_AT), AttachmentNotAvailableError);
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    expectOk(attachment.expire(EXPIRED_AT));
+    expectErr(attachment.expire(new Date(EXPIRED_AT.getTime() + 1)), AttachmentNotAvailableError);
+    expect(attachment.toSnapshot().expiredAt).toEqual(EXPIRED_AT);
+  });
+
+  it('never joins a message again once claimed or expired (ADR-0072 §8: forwarding)', () => {
+    const attachment = linkedOne();
+    expectOk(attachment.claimForExpiry());
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
+    expectOk(attachment.expire(EXPIRED_AT));
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
+  });
+
+  it('has a name and a SHA-256 in every other state, and no expiry instant', () => {
+    for (const attachment of [expectOk(upload()), linkedOne()]) {
+      expect(attachment.isExpired).toBe(false);
+      expect(attachment.toSnapshot()).toMatchObject({ filename: 'factura.pdf', sha256: SHA, expiredAt: null });
+    }
+  });
+});

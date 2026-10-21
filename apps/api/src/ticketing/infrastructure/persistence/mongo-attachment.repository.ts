@@ -3,27 +3,41 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { Attachment, AttachmentState } from '../../domain/attachment.js';
-import type { AttachmentState as State, ScanStatus } from '../../domain/attachment.js';
-import type { AttachmentRepository } from '../../domain/attachment.repository.js';
+import { Attachment, AttachmentRetentionStart, AttachmentState } from '../../domain/attachment.js';
+import type { AttachmentSnapshot, StoredAttachmentSnapshot, ScanStatus } from '../../domain/attachment.js';
+import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../domain/attachment.repository.js';
 import type { AttachmentType } from '../../domain/attachment-type.js';
 import type { AttachmentDoc } from './attachment.schema.js';
 
-const toAggregate = (doc: AttachmentDoc): Attachment =>
-  Attachment.fromSnapshot({
+function snapshotOf(doc: AttachmentDoc): AttachmentSnapshot {
+  const facts = {
     id: fromBinary(doc._id),
     ticketId: fromBinary(doc.ticketId),
     uploadedBy: fromBinary(doc.uploadedBy),
     uploadedAt: doc.uploadedAt,
     type: doc.type as AttachmentType,
     size: doc.size,
-    sha256: doc.sha256,
     scanStatus: doc.scanStatus as ScanStatus,
-    filename: doc.pii.filename,
-    state: doc.state as State,
     messageId: doc.messageId === null || doc.messageId === undefined ? null : fromBinary(doc.messageId),
     ...(doc.derived === true ? { derived: true } : {}),
-  });
+  };
+  if (doc.state === AttachmentState.EXPIRED) {
+    if (doc.expiredAt === undefined) throw new Error('An expired attachment row has no expiredAt');
+    return { ...facts, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: doc.expiredAt };
+  }
+  // Every row but an expired one has its name and its SHA-256 (the rows stored before ADR-0072 included): a missing one is a broken row, a fault.
+  if (doc.pii?.filename === undefined || doc.sha256 === undefined) throw new Error('An attachment row has no name or SHA-256');
+  return { ...facts, state: doc.state as StoredAttachmentSnapshot['state'], filename: doc.pii.filename, sha256: doc.sha256, expiredAt: null };
+}
+
+const toAggregate = (doc: AttachmentDoc): Attachment => Attachment.fromSnapshot(snapshotOf(doc));
+
+/** The query of the files the expiry selects (ADR-0072 §7): `null` when it can select none (no ticket id among the values). */
+function expirableFilter(query: ExpirableAttachments): Record<string, unknown> | null {
+  if (query.mode === AttachmentRetentionStart.UPLOADED) return { state: AttachmentState.LINKED, uploadedAt: { $lt: query.uploadedBefore } };
+  const ticketIds = idsOf(query.ticketIds);
+  return ticketIds.length === 0 ? null : { state: AttachmentState.LINKED, ticketId: { $in: ticketIds.map(toBinary) } };
+}
 
 const idsOf = (values: readonly string[]): string[] => [...new Set(values.flatMap((value) => canonicalUuid(value) ?? []))];
 
@@ -33,6 +47,7 @@ export class MongoAttachmentRepository implements AttachmentRepository {
 
   async add(attachment: Attachment): Promise<void> {
     const s = attachment.toSnapshot();
+    if (s.state === AttachmentState.EXPIRED) throw new Error('An expired attachment is never added');
     await this.attachments.create([
       {
         _id: toBinary(s.id),
@@ -101,5 +116,43 @@ export class MongoAttachmentRepository implements AttachmentRepository {
   async oldestPendingUploadedAt(): Promise<Option<Date>> {
     const doc = await this.attachments.findOne({ state: AttachmentState.PENDING }, { sort: { uploadedAt: 1 }, projection: { uploadedAt: 1 } });
     return doc === null ? None : Some(doc.uploadedAt);
+  }
+
+  async findExpirable(query: ExpirableAttachments, limit: number): Promise<readonly Attachment[]> {
+    const filter = expirableFilter(query);
+    if (filter === null) return [];
+    return (await this.attachments.find(filter, { sort: { uploadedAt: 1, _id: 1 }, limit })).map(toAggregate);
+  }
+
+  /**
+   * The sizes only, summed here: the chokepoint offers no aggregation pipeline (ADR-0030). A preview reads one small field per file, a page of tickets at a
+   * time in the `TICKET_RESOLVED` mode.
+   */
+  async countExpirable(query: ExpirableAttachments): Promise<ExpirableTotals> {
+    const filter = expirableFilter(query);
+    if (filter === null) return { count: 0, bytes: 0 };
+    const docs = await this.attachments.driver.find(filter, { projection: { size: 1 } });
+    return { count: docs.length, bytes: docs.reduce((sum, doc) => sum + doc.size, 0) };
+  }
+
+  async findExpiring(limit: number): Promise<readonly Attachment[]> {
+    return (await this.attachments.find({ state: AttachmentState.EXPIRING }, { sort: { uploadedAt: 1, _id: 1 }, limit })).map(toAggregate);
+  }
+
+  async claimForExpiry(attachmentId: string): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), state: AttachmentState.LINKED }, { $set: { state: AttachmentState.EXPIRING } });
+    return matchedCount === 1;
+  }
+
+  async markExpired(attachmentId: string, now: Date): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne(
+      { _id: toBinary(id), state: AttachmentState.EXPIRING },
+      { $set: { state: AttachmentState.EXPIRED, expiredAt: now }, $unset: { pii: '', sha256: '' } }, // ADR-0072 §8: nothing of the name nor of the content is left
+    );
+    return matchedCount === 1;
   }
 }

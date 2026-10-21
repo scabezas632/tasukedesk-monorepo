@@ -93,17 +93,22 @@ export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLE
 /**
  * A file of a message as its readers see it (ADR-0049), and what an upload answers: the name the person gave it (PERSONAL DATA: only to whoever reads the
  * message), the type detected from its content, its size and what the scanner said. Never where its bytes are: they are downloaded through the API only.
+ * An expired file (ADR-0072 §8) keeps its type and size; its name is `null` and its download answers 410.
  */
 export const attachmentSchema = z
   .object({
     id,
-    filename: z.string(),
+    /** `null` exactly when `expiredAt` is set: the name was deleted with the bytes (ADR-0072 §8). */
+    filename: z.string().nullable(),
     contentType: z.string(),
     size: z.number().int().min(0),
     scanStatus: attachmentScanStatusSchema,
     /** Made by Tasuke from an e-mail (ADR-0048 §6: the original HTML, the whole text of a long body): agents only, never in the customer's view. */
     derived: z.boolean().optional(),
+    /** When the retention of the organization deleted the file (ADR-0072 §8); `null` while it is kept. */
+    expiredAt: instant.nullable(),
   })
+  .refine((file) => (file.filename === null) === (file.expiredAt !== null), { message: 'filename is null exactly when the file expired', path: ['filename'] })
   .meta({ id: 'Attachment' });
 
 /**

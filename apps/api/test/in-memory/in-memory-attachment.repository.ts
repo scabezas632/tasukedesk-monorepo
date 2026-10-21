@@ -1,6 +1,6 @@
-import { Attachment, AttachmentState } from '../../src/ticketing/domain/attachment.js';
+import { Attachment, AttachmentRetentionStart, AttachmentState } from '../../src/ticketing/domain/attachment.js';
 import type { AttachmentSnapshot } from '../../src/ticketing/domain/attachment.js';
-import type { AttachmentRepository } from '../../src/ticketing/domain/attachment.repository.js';
+import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../src/ticketing/domain/attachment.repository.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
@@ -39,7 +39,7 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     const s = attachment.toSnapshot();
     const row = this.rows.get(s.id);
     if (row === undefined || row.state !== AttachmentState.PENDING) return Promise.resolve(false);
-    this.rows.set(s.id, { ...row, state: AttachmentState.LINKED, messageId: s.messageId });
+    this.rows.set(s.id, { ...row, state: AttachmentState.LINKED, messageId: s.messageId, expiredAt: null });
     return Promise.resolve(true);
   }
 
@@ -55,7 +55,7 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
   claimForDeletion(attachmentId: string): Promise<boolean> {
     const id = canonicalUuid(attachmentId);
     const row = id === undefined ? undefined : this.rows.get(id);
-    if (row === undefined || row.state === AttachmentState.LINKED) return Promise.resolve(false);
+    if (row === undefined || (row.state !== AttachmentState.PENDING && row.state !== AttachmentState.DELETING)) return Promise.resolve(false);
     this.rows.set(row.id, { ...row, state: AttachmentState.DELETING });
     return Promise.resolve(true);
   }
@@ -69,6 +69,48 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
   oldestPendingUploadedAt(): Promise<Option<Date>> {
     const oldest = this.rows.values().filter((row) => row.state === AttachmentState.PENDING).sort(byUpload)[0];
     return Promise.resolve(oldest === undefined ? None : Some(oldest.uploadedAt));
+  }
+
+  findExpirable(query: ExpirableAttachments, limit: number): Promise<readonly Attachment[]> {
+    return Promise.resolve(this.expirable(query).slice(0, limit).map((row) => Attachment.fromSnapshot(row)));
+  }
+
+  countExpirable(query: ExpirableAttachments): Promise<ExpirableTotals> {
+    const rows = this.expirable(query);
+    return Promise.resolve({ count: rows.length, bytes: rows.reduce((sum, row) => sum + row.size, 0) });
+  }
+
+  findExpiring(limit: number): Promise<readonly Attachment[]> {
+    const rows = this.rows.values().filter((row) => row.state === AttachmentState.EXPIRING).sort(byUpload);
+    return Promise.resolve(rows.slice(0, limit).map((row) => Attachment.fromSnapshot(row)));
+  }
+
+  claimForExpiry(attachmentId: string): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.claimForExpiry().isOk()));
+  }
+
+  markExpired(attachmentId: string, now: Date): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.expire(now).isOk()));
+  }
+
+  /** A conditional update: the domain decides whether the row's state allows it, as Mongo's filter on `state` does. */
+  private transition(attachmentId: string, change: (attachment: Attachment) => boolean): boolean {
+    const id = canonicalUuid(attachmentId);
+    const row = id === undefined ? undefined : this.rows.get(id);
+    if (row === undefined) return false;
+    const attachment = Attachment.fromSnapshot(row);
+    if (!change(attachment)) return false;
+    this.rows.set(row.id, attachment.toSnapshot());
+    return true;
+  }
+
+  private expirable(query: ExpirableAttachments): AttachmentSnapshot[] {
+    const ticketIds = query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? new Set(query.ticketIds.flatMap((value) => canonicalUuid(value) ?? [])) : undefined;
+    return this.rows
+      .values()
+      .filter((row) => row.state === AttachmentState.LINKED)
+      .filter((row) => (query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? ticketIds?.has(row.ticketId) === true : row.uploadedAt.getTime() < query.uploadedBefore.getTime()))
+      .sort(byUpload);
   }
 
   /** The rows as stored, for assertions. */

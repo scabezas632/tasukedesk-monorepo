@@ -28,7 +28,7 @@ describe('tickets through the app: attachments', () => {
     it('stores the file pending and answers its name, the type read from its bytes, its size and the scan status', async () => {
       const ticketId = await openAsCustomer();
       const res = await uploadAs(w.ada, ticketId).expect(201);
-      expect(attachmentSchema.parse(res.body)).toEqual({ id: expect.any(String), filename: FILE_NAME, contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED' });
+      expect(attachmentSchema.parse(res.body)).toEqual({ id: expect.any(String), filename: FILE_NAME, contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED', expiredAt: null });
       const id = (res.body as { id: string }).id;
       expect(await w.connection.collection('attachments').findOne({ _id: toBinary(id) })).toMatchObject({ state: 'PENDING', messageId: null, type: 'pdf', pii: { filename: FILE_NAME } });
       expect(await w.count('attachment_contents.files', { _id: toBinary(id) })).toBe(1);

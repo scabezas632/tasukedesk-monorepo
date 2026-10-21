@@ -1,24 +1,27 @@
 <script setup lang="ts">
 import type { Attachment } from '@tasuke/sdk';
-import { attachmentUrl, formatBytes, isDownloadable, isPreviewable } from '../../utils/attachments';
+import { computed } from 'vue';
+import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
 
 /**
  * The files of a message (ADR-0049): each one downloads through the BFF with the agent's session, never from the API or the store; a raster image shows a small
- * preview through the same route. A file nobody scanned says so; one the scanner holds back is shown blocked, with no link.
+ * preview through the same route. A file nobody scanned says so; one the scanner holds back is shown blocked, with no link. An expired one (ADR-0072 §8)
+ * is not listed yet: it has no name and nothing to download.
  */
-defineProps<{ ticketId: string; attachments: readonly Attachment[] }>();
+const props = defineProps<{ ticketId: string; attachments: readonly Attachment[] }>();
 const { t, locale } = useI18n();
+const kept = computed(() => props.attachments.filter((attachment) => !isExpired(attachment)));
 </script>
 
 <template>
   <ul
-    v-if="attachments.length > 0"
+    v-if="kept.length > 0"
     class="attached"
     :aria-label="t('tickets.attachments.ofMessage')"
     data-part="message-attachments"
   >
     <li
-      v-for="attachment in attachments"
+      v-for="attachment in kept"
       :key="attachment.id"
       class="attached__item"
     >

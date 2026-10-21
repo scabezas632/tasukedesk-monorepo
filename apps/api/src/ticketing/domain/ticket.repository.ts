@@ -21,6 +21,12 @@ export interface AssignedTicketPosition {
   readonly createdAt: Date;
 }
 
+/** Where a ticket sits in the walk over the tickets whose retention started (`findRetentionStartedBefore`): oldest start first, then by id. */
+export interface RetentionStartedTicket {
+  readonly id: string;
+  readonly retentionStartsAt: Date;
+}
+
 export interface TicketRepository {
   /** Any spelling of a valid id finds the ticket; a value that is not an id is `None`. */
   findById(id: string): Promise<Option<Ticket>>;
@@ -52,6 +58,12 @@ export interface TicketRepository {
    * nothing. Ids and instants only; each ticket is loaded and saved in its own unit of work.
    */
   findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]>;
+  /**
+   * ADR-0072 §7: up to `limit` tickets whose retention started strictly before `before` (resolved, closed or discarded), oldest start first and then by id,
+   * after `after` when given (a cursor: a ticket the walk passes by is never read again). A cursor that is not an id answers nothing. Ids and instants only:
+   * the expiry reads their files with `AttachmentRepository.findExpirable`.
+   */
+  findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]>;
   /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
    * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -23,7 +23,7 @@ import { ChangeTicketSubject } from '../../application/change-ticket-subject.js'
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import { GetTicketActivity } from '../../application/get-ticket-activity.js';
-import type { AgentTicketView, TicketView } from '../../application/get-ticket.js';
+import type { AgentTicketView, AttachmentView, TicketView } from '../../application/get-ticket.js';
 import type { SlaClockView, TicketSlaDetailView, TicketSlaView } from '../../application/ticket-sla-readout.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
@@ -59,13 +59,16 @@ const contactToWire = ({ addressBounce, ...contact }: AgentTicketView['contact']
   ...(addressBounce === undefined ? {} : { addressBounce: { bouncedAt: iso(addressBounce.bouncedAt), code: addressBounce.code } }),
 });
 
+/** A file of a message on the wire: its expiry instant as ISO text (ADR-0072 §8). */
+const attachmentToWire = (file: AttachmentView): Attachment => ({ ...file, expiredAt: file.expiredAt === null ? null : iso(file.expiredAt) });
+
 /**
  * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
  * so the shapes cannot drift apart without a test noticing (golden rules 2 and 7).
  */
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
-    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: [...m.attachments] })) };
+    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {
@@ -78,7 +81,7 @@ function toWire(view: TicketView): WireTicketView {
     messages: view.messages.map((m) => ({
       ...m,
       createdAt: iso(m.createdAt),
-      attachments: [...m.attachments],
+      attachments: m.attachments.map(attachmentToWire),
       email: m.email === null ? null : { ...m.email, rejectedAttachments: m.email.rejectedAttachments.map((file) => ({ ...file })) },
       reply:
         m.reply === null

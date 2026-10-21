@@ -3,7 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { Attachment, attachmentNameOf } from '../domain/attachment.js';
+import { Attachment, AttachmentState, attachmentNameOf } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
@@ -98,7 +98,8 @@ export class UploadAttachment {
       throw error;
     }
     await scheduler.schedule(purgeTaskOf(ctx.now));
-    const { filename, size } = attachment.toSnapshot();
-    return Ok({ attachmentId: id, filename, contentType: attachment.contentType, size, scanStatus });
+    const row = attachment.toSnapshot();
+    if (row.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
+    return Ok({ attachmentId: id, filename: row.filename, contentType: attachment.contentType, size: row.size, scanStatus });
   }
 }

@@ -41,4 +41,42 @@ describe('MongoAttachmentRepository', () => {
     expect(pii).toEqual({ filename: 'Jane Canary - RUT.pdf' });
     expect(JSON.stringify(facts)).not.toContain('Canary');
   });
+
+  // ADR-0072 §8: nothing of the name nor of the content is left in the store once a file expired, not even an empty field.
+  it('stores an expired file without its name and its SHA-256', async () => {
+    await attachments.deleteMany({});
+    const ticketId = '00000000-0000-7000-8000-0000000000a1';
+    const agentId = '00000000-0000-7000-8000-0000000000e1';
+    const attachment = expectOk(
+      Attachment.upload({ id: '00000000-0000-7000-8000-000000000f98', ticketId, agentId, filename: 'Jane Canary - RUT.pdf', type: 'pdf', size: 9, sha256: 'c'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt: new Date() }, AttachmentLimits.DEFAULTS),
+    );
+    await repository.add(attachment);
+    expectOk(attachment.linkTo('00000000-0000-7000-8000-0000000000d1', { ticketId, agentId }));
+    await repository.link(attachment);
+    await repository.claimForExpiry(attachment.id);
+    await repository.markExpired(attachment.id, new Date('2027-01-11T03:00:00.000Z'));
+    const stored = (await attachments.findOne({}).lean<Record<string, unknown>>()) as Record<string, unknown>;
+    expect(stored).not.toHaveProperty('sha256');
+    expect(stored).not.toHaveProperty('pii');
+    expect(stored).toMatchObject({ state: 'EXPIRED', expiredAt: new Date('2027-01-11T03:00:00.000Z'), size: 9, type: 'pdf' });
+    expect(JSON.stringify(stored)).not.toContain('Canary');
+  });
+
+  it('reads a row stored before ADR-0072 (no expiredAt) as it was', async () => {
+    await attachments.deleteMany({});
+    const attachment = expectOk(
+      Attachment.upload(
+        { id: '00000000-0000-7000-8000-000000000f97', ticketId: '00000000-0000-7000-8000-0000000000a1', agentId: '00000000-0000-7000-8000-0000000000e1', filename: 'factura.pdf', type: 'pdf', size: 9, sha256: 'c'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt: new Date() },
+        AttachmentLimits.DEFAULTS,
+      ),
+    );
+    await repository.add(attachment);
+    await attachments.collection.updateOne({}, { $unset: { expiredAt: '' } });
+    expect((await repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual(attachment.toSnapshot());
+  });
+
+  it('has the index the expiry of a ticket\'s files reads (ADR-0072 §7)', async () => {
+    const indexes = await attachments.collection.indexes();
+    expect(indexes.some((index) => JSON.stringify(index.key) === JSON.stringify({ tenantId: 1, state: 1, ticketId: 1 }))).toBe(true);
+  });
 });

@@ -157,6 +157,7 @@
     "INVALID_ATTACHMENT": "The file could not be read: it is empty or has no name.",
     "ATTACHMENT_NOT_FOUND": "The file no longer exists. Attach it again.",
     "ATTACHMENT_NOT_AVAILABLE": "That file cannot be used now: it was sent with another message or the antivirus blocked it.",
+    "ATTACHMENT_EXPIRED": "The file was deleted under the attachment retention policy.",
     "ATTACHMENT_UPLOAD_NOT_ALLOWED": "You cannot attach files on this ticket.",
     "SETUP_CODE_INVALID": "The code is not valid, expired or was already used. Copy it again from the API log.",
     "INVALID_MAILBOX_DATA": "The address or the aliases are not valid. Type plain e-mail addresses, without a subaddress (+).",

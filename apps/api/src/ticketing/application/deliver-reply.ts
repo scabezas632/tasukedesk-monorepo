@@ -12,7 +12,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
 import { moveReply } from './load-reply.js';
-import { ScanStatus } from '../domain/attachment.js';
+import { AttachmentState, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
@@ -170,7 +170,12 @@ export class DeliverReply {
     const rows = await attachments.findByMessages([reply.id]);
     const ordered = ids.map((id) => rows.find((row) => row.id === id));
     if (ordered.some((row) => row === undefined)) throw new Error('A file of a reply is gone from the store');
-    const files = ordered.map((row) => (row as NonNullable<typeof row>).toSnapshot());
+    const files = ordered.map((row) => {
+      const file = (row as NonNullable<typeof row>).toSnapshot();
+      // A reply leaves within minutes of being written, a retention runs for days: a file that expired before it left is a fault, like a row that is gone.
+      if (file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED) throw new Error('A file of a reply expired before it left');
+      return file;
+    });
     if (files.some((file) => file.scanStatus === ScanStatus.INFECTED)) return 'INFECTED';
     if (files.some((file) => file.scanStatus === ScanStatus.PENDING)) return 'HELD';
     return files.map((file, index) => ({

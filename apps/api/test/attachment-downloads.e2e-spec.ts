@@ -3,6 +3,11 @@ import type request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { AttachmentRepository } from '../src/ticketing/domain/attachment.repository.js';
+import { ATTACHMENT_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { FILES } from './support/files.js';
 import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 
@@ -81,7 +86,7 @@ describe('tickets through the app: downloading attachments', () => {
 
     // The customer's view lists the files of what they may read, and nothing of the note.
     const view = customerTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body);
-    expect(view.messages.find((m) => m.id === reply.id)?.attachments).toEqual([{ id: sent, filename: 'factura.pdf', contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED' }]);
+    expect(view.messages.find((m) => m.id === reply.id)?.attachments).toEqual([{ id: sent, filename: 'factura.pdf', contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED', expiredAt: null }]);
     expect(JSON.stringify(view)).not.toContain(internal);
     expect(JSON.stringify(view)).not.toContain('interno.png');
   });
@@ -91,7 +96,31 @@ describe('tickets through the app: downloading attachments', () => {
     const file = await uploaded(ticketId, FILES.png, 'captura.png');
     const { id } = messageCreatedSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: '', attachmentIds: [file] }).expect(201)).body);
     const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
-    expect(view.messages.find((m) => m.id === id)?.attachments).toEqual([{ id: file, filename: 'captura.png', contentType: 'image/png', size: FILES.png.length, scanStatus: 'NOT_SCANNED' }]);
+    expect(view.messages.find((m) => m.id === id)?.attachments).toEqual([{ id: file, filename: 'captura.png', contentType: 'image/png', size: FILES.png.length, scanStatus: 'NOT_SCANNED', expiredAt: null }]);
     expect(view.messages.filter((m) => m.id !== id).every((m) => m.attachments.length === 0)).toBe(true);
+  });
+
+  // ADR-0072 §8: what the expiry of the retention leaves (the task itself is ADR-0072 §7; here its repository steps stand in for it).
+  it('answers 410 without a name for an expired file to whoever may read its message, 404 to anybody else, and lists it without its name', async () => {
+    const ticketId = await openAsCustomer();
+    const file = await uploaded(ticketId, FILES.pdf, 'Jane Canary - RUT.pdf');
+    const { id } = messageCreatedSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: '', attachmentIds: [file] }).expect(201)).body);
+    const expiredAt = new Date('2027-01-11T03:00:00.000Z');
+    const attachments = w.app.get<AttachmentRepository>(ATTACHMENT_REPOSITORY);
+    await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
+      expect(await attachments.claimForExpiry(file)).toBe(true);
+      expect(await attachments.markExpired(file, expiredAt)).toBe(true);
+    });
+
+    const res = await w.as(download(ticketId, file), w.agent(w.sam)).expect(410);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(w.problem(res).code).toBe('ATTACHMENT_EXPIRED');
+    expect(JSON.stringify(res.body)).not.toContain('Canary');
+    expect(w.problem(await w.as(download(ticketId, file), await w.customer()).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND'); // an internal note's file
+    expect(w.problem(await w.as(download(ticketId, file), w.agent(w.bob)).expect(404)).code).toBe('TICKET_NOT_FOUND');
+
+    const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(view.messages.find((m) => m.id === id)?.attachments).toEqual([{ id: file, filename: null, contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED', expiredAt: expiredAt.toISOString() }]);
   });
 });

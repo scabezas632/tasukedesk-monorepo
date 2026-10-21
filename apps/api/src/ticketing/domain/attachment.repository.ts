@@ -1,5 +1,20 @@
 import type { Option } from '../../shared/kernel/result.js';
-import type { Attachment } from './attachment.js';
+import type { Attachment, AttachmentRetentionStart } from './attachment.js';
+
+/**
+ * ADR-0072 §7: which `LINKED` files have outlived their retention, by the mode that rules. `TICKET_RESOLVED`: the files of these tickets, whose retention
+ * started before the cutoff (the caller reads them with `TicketRepository.findRetentionStartedBefore`, a page at a time); `UPLOADED`: the files uploaded
+ * before the cutoff, whatever their ticket does.
+ */
+export type ExpirableAttachments =
+  | { readonly mode: typeof AttachmentRetentionStart.TICKET_RESOLVED; readonly ticketIds: readonly string[] }
+  | { readonly mode: typeof AttachmentRetentionStart.UPLOADED; readonly uploadedBefore: Date };
+
+/** How many files an expiry would delete, and how many bytes they hold together (ADR-0072 §10: what the panel shows before anything is deleted). */
+export interface ExpirableTotals {
+  readonly count: number;
+  readonly bytes: number;
+}
 
 /**
  * The `attachments` collection (ADR-0049 §1): what each file is, in the organization of the context. The bytes are the `AttachmentStore`'s. Any spelling of
@@ -29,4 +44,17 @@ export interface AttachmentRepository {
   remove(attachmentId: string): Promise<void>;
   /** When the oldest upload still pending was uploaded, for the next run of the cleanup. */
   oldestPendingUploadedAt(): Promise<Option<Date>>;
+  /** ADR-0072 §7: up to `limit` `LINKED` files the query selects, oldest upload first. A ticket id that is not an id selects nothing. */
+  findExpirable(query: ExpirableAttachments, limit: number): Promise<readonly Attachment[]>;
+  /** ADR-0072 §10: how many files `findExpirable` would select with no limit, and their bytes. */
+  countExpirable(query: ExpirableAttachments): Promise<ExpirableTotals>;
+  /** ADR-0072 §7: up to `limit` files a run claimed and did not finish (`EXPIRING`, a run that died), oldest upload first: the next run finishes them. */
+  findExpiring(limit: number): Promise<readonly Attachment[]>;
+  /** `LINKED → EXPIRING`, conditional: false when it was not `LINKED` (another run claimed it first, or it is the cleanup's). */
+  claimForExpiry(attachmentId: string): Promise<boolean>;
+  /**
+   * `EXPIRING → EXPIRED` once its bytes are gone, conditional: the name and the SHA-256 are removed from the row (ADR-0072 §8), and `expiredAt` is `now`.
+   * False when it was not `EXPIRING`.
+   */
+  markExpired(attachmentId: string, now: Date): Promise<boolean>;
 }

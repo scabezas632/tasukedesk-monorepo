@@ -290,6 +290,44 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot().retentionStartsAt).toBeNull();
     });
 
+    // ADR-0072 §7: the expiry walks the tickets whose retention started before the cutoff, a page at a time, oldest start first.
+    it('walks the tickets whose retention started before an instant, oldest first, then by id, after a cursor', async () => {
+      const resolvedAt = (minutes: number): Date => new Date(ctx.now.getTime() + minutes * 60_000);
+      const resolved = async (minutes: number, id?: string): Promise<Ticket> => {
+        const opened = aTicket();
+        const ticket = id === undefined ? opened : Ticket.fromSnapshot({ ...opened.toSnapshot(), id });
+        expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, { ...ctx, now: resolvedAt(minutes) }));
+        expectOk(await world.repository.save(ticket));
+        return ticket;
+      };
+      const late = await resolved(30);
+      const tiedB = await resolved(10, '00000000-0000-7000-8000-00000000f0b2');
+      const tiedA = await resolved(10, '00000000-0000-7000-8000-00000000f0b1');
+      const early = await resolved(5);
+      await resolved(60); // at the cutoff: not before it
+      expectOk(await world.repository.save(aTicket())); // open: its retention has not started
+      const reopened = await resolved(1);
+      const back = await stored(reopened);
+      expectOk(back.transitionTo({ statusId: STATUS, statusCategory: StatusCategory.OPEN }, { ...ctx, now: resolvedAt(2) }));
+      expectOk(await world.repository.save(back));
+
+      const all = await world.repository.findRetentionStartedBefore(resolvedAt(60), 10);
+      expect(all).toEqual([
+        { id: early.id, retentionStartsAt: resolvedAt(5) },
+        { id: tiedA.id, retentionStartsAt: resolvedAt(10) },
+        { id: tiedB.id, retentionStartsAt: resolvedAt(10) },
+        { id: late.id, retentionStartsAt: resolvedAt(30) },
+      ]);
+      expect((await world.repository.findRetentionStartedBefore(resolvedAt(60), 2)).map((ticket) => ticket.id)).toEqual([early.id, tiedA.id]);
+      for (let index = 0; index < all.length; index += 1) {
+        const after = all[index] as (typeof all)[number];
+        expect(await world.repository.findRetentionStartedBefore(resolvedAt(60), 10, after)).toEqual(all.slice(index + 1)); // after each one, the tie included
+      }
+      expect(await world.repository.findRetentionStartedBefore(resolvedAt(60), 10, { id: 'not-an-id', retentionStartsAt: resolvedAt(5) })).toEqual([]);
+      expect(await world.repository.findRetentionStartedBefore(resolvedAt(5), 10)).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findRetentionStartedBefore(resolvedAt(60), 10))).toEqual([]);
+    });
+
     it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {
       const ticket = aTicket({ topicId: TOPIC });
       expectOk(await world.repository.save(ticket));

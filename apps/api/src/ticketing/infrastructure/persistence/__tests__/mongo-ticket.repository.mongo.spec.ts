@@ -295,7 +295,7 @@ describe('MongoTicketRepository', () => {
   // tickets whose retention runs are in it.
   it('has an index by tenant and start of the retention, partial on the tickets that have one', async () => {
     const indexes = await tickets.collection.indexes();
-    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, retentionStartsAt: 1 }))).toMatchObject({ partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, retentionStartsAt: 1, _id: 1 }))).toMatchObject({ partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
   });
 
   it('treats an origin of a kind that is not the model\'s as storage it did not write: a fault, never an outcome', async () => {

@@ -427,6 +427,17 @@ export class AttachmentNotFoundError extends DomainError {
 }
 
 /**
+ * ADR-0072 §8: a file whose retention ran out (or is running out), for whoever may read its message: its bytes and its name are gone. Whoever may not read the
+ * message is told it was not found instead (nobody learns it exists). The message never carries the name.
+ */
+export class AttachmentExpiredError extends DomainError {
+  readonly code = 'ATTACHMENT_EXPIRED';
+  constructor() {
+    super('The attachment expired under the retention policy');
+  }
+}
+
+/**
  * A file that cannot join this message (it is not a pending upload of this agent on this ticket, or another message took it), or that cannot be served or
  * sent (the scanner is still at it, or found something: ADR-0049 §5).
  */

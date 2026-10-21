@@ -18,7 +18,7 @@ import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { OpenAttachment } from '../open-attachment.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
@@ -230,5 +230,53 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     scanStatus = ScanStatus.INFECTED;
     const file = await upload();
     expectErr(await open(ada, file), AttachmentNotAvailableError);
+  });
+
+  describe('a file whose retention ran out (ADR-0072 §8)', () => {
+    /** What the expiry does: claim, delete the bytes, mark expired. `claimedOnly`: a run that died between the claim and the end. */
+    const expire = async (attachmentId: string, claimedOnly = false): Promise<void> => {
+      expect(await attachments.claimForExpiry(attachmentId)).toBe(true);
+      await store.delete({ tenantId: TEST_TENANT_ID, attachmentId });
+      if (!claimedOnly) expect(await attachments.markExpired(attachmentId, clock.now())).toBe(true);
+    };
+
+    it.each([
+      ['expired', false],
+      ['being expired', true],
+    ])('answers 410 to an agent who may read its note when it is %s, without opening the store', async (_, claimedOnly) => {
+      const file = await upload(ada, FILES.pdf, 'Cotización.pdf');
+      await note([file]);
+      await expire(file, claimedOnly);
+      for (const reader of [ada, grace, sam]) expect(expectErr(await open(reader, file), AttachmentExpiredError).code).toBe('ATTACHMENT_EXPIRED');
+    });
+
+    it('answers 410 to the customer for a file of a reply they received, and never reveals a file of a note', async () => {
+      const sent = await upload(ada, FILES.pdf, 'Cotización.pdf');
+      const internal = await upload(ada, FILES.png, 'interno.png');
+      await delivered(await reply([sent]));
+      await note([internal]);
+      await expire(sent);
+      await expire(internal);
+      expectErr(await open(jane, sent), AttachmentExpiredError);
+      expectErr(await open(jane, internal), AttachmentNotFoundError); // golden rule 2: an INTERNAL note's file does not exist for the customer, expired or not
+      expectErr(await open(john, sent), TicketNotFoundError);
+      expectErr(await open({ ...specialist, memberships: [{ productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }] } as ActorRef, sent), TicketNotFoundError);
+      expectErr(await open(specialist, sent), AttachmentExpiredError); // ADR-0063 §1: an agent of the product reads the conversation
+    });
+
+    it('answers not found for an expired file of another ticket', async () => {
+      const file = await upload();
+      await note([file]);
+      await expire(file);
+      expectErr(await open(ada, file, '00000000-0000-7000-8000-0000000000ff'), TicketNotFoundError);
+      const other = expectOk(
+        Ticket.open(
+          { number: expectOk(TicketNumber.of('IBU', 1043)), productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, source: 'WEB', contactId: JANE, contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null }, firstMessageId: ids.next(), firstMessageBody: 'Other' },
+          contexts.create({ actor: jane }),
+        ),
+      );
+      expectOk(await tickets.save(other));
+      expectErr(await open(ada, file, other.id), AttachmentNotFoundError);
+    });
   });
 });

@@ -178,9 +178,9 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
 
   it('lists the files of a message, downloads them through the BFF and previews only raster images (ADR-0049)', () => {
     const files = [
-      { id: 'f1', filename: 'captura.png', contentType: 'image/png', size: 2048, scanStatus: 'NOT_SCANNED' as const },
-      { id: 'f2', filename: 'Cotización.pdf', contentType: 'application/pdf', size: 1536, scanStatus: 'CLEAN' as const },
-      { id: 'f3', filename: 'virus.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'INFECTED' as const },
+      { id: 'f1', filename: 'captura.png', contentType: 'image/png', size: 2048, scanStatus: 'NOT_SCANNED' as const, expiredAt: null },
+      { id: 'f2', filename: 'Cotización.pdf', contentType: 'application/pdf', size: 1536, scanStatus: 'CLEAN' as const, expiredAt: null },
+      { id: 'f3', filename: 'virus.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'INFECTED' as const, expiredAt: null },
     ];
     const [first, ...rest] = ticket().messages;
     const wrapper = make({ messages: [{ ...first, attachments: files }, ...rest] });
@@ -192,6 +192,17 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.findAll('[data-part="attachment-thumbnail"]').map((img) => img.attributes('src'))).toEqual(['/api/tickets/t1/attachments/f1?disposition=inline']);
     expect(wrapper.get('[data-part="attachment-blocked"]').text()).toContain('Bloqueado');
     expect(wrapper.text()).toContain('Sin analizar');
+  });
+
+  // ADR-0072 §8: «Adjunto expirado» is ADR-0072 T8; until then an expired file is offered neither as a link nor as a preview.
+  it('offers no link and no preview for an expired file', () => {
+    const expired = { id: 'f9', filename: null, contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: '2027-01-11T03:00:00.000Z' };
+    const [first, ...rest] = ticket().messages;
+    const wrapper = make({ messages: [{ ...first, attachments: [expired] }, ...rest] });
+    expect(wrapper.find('[data-part="attachment-download"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="attachment-thumbnail"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="attachment-blocked"]').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain('/attachments/f9');
   });
 });
 

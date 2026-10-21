@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectOk } from '../../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
-import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../../domain/attachment.js';
+import { Attachment, AttachmentLimits, AttachmentRetentionStart, AttachmentState, ScanStatus } from '../../../domain/attachment.js';
 import type { AttachmentRepository } from '../../../domain/attachment.repository.js';
 
 export interface AttachmentRepositoryWorld {
@@ -13,6 +13,8 @@ const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const OTHER_MESSAGE = '00000000-0000-7000-8000-0000000000d2';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a2';
+const THIRD_TICKET = '00000000-0000-7000-8000-0000000000a3';
 const T0 = new Date('2026-10-11T12:00:00.000Z');
 const at = (minutes: number): Date => new Date(T0.getTime() + minutes * 60_000);
 
@@ -24,10 +26,10 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
     world = await make();
     await world.reset();
   });
-  const upload = (uploadedAt = T0, filename = 'Cotización final.pdf'): Attachment =>
+  const upload = (uploadedAt = T0, filename = 'Cotización final.pdf', ticketId = TICKET, size = 1234): Attachment =>
     expectOk(
       Attachment.upload(
-        { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: TICKET, agentId: ADA, filename, type: 'pdf', size: 1234, sha256: 'b'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt },
+        { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId, agentId: ADA, filename, type: 'pdf', size, sha256: 'b'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt },
         AttachmentLimits.DEFAULTS,
       ),
     );
@@ -111,17 +113,98 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
     });
   });
 
+  describe('AttachmentRepository expiry (ADR-0072 §7, §8)', () => {
+    const EXPIRED_AT = at(60 * 24 * 100);
+    const linkedOn = async (ticketId: string, uploadedAt: Date, size = 1234): Promise<Attachment> => {
+      const attachment = upload(uploadedAt, 'Cotización final.pdf', ticketId, size);
+      await world.repository.add(attachment);
+      expectOk(attachment.linkTo(MESSAGE, { ticketId, agentId: ADA }));
+      expect(await world.repository.link(attachment)).toBe(true);
+      return attachment;
+    };
+    const ids = (attachments: readonly Attachment[]): string[] => attachments.map((attachment) => attachment.id);
+    const byTickets = (...ticketIds: string[]) => ({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds }) as const;
+    const uploadedBefore = (cutoff: Date) => ({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff }) as const;
+
+    it('selects the linked files of the tickets given, oldest upload first, never a pending one', async () => {
+      const later = await linkedOn(TICKET, at(5), 100);
+      const first = await linkedOn(OTHER_TICKET, at(1), 200);
+      await linkedOn(THIRD_TICKET, at(0));
+      await world.repository.add(upload(at(0))); // pending: the cleanup's
+      expect(ids(await world.repository.findExpirable(byTickets(TICKET, OTHER_TICKET, 'not-an-id'), 10))).toEqual([first.id, later.id]);
+      expect(ids(await world.repository.findExpirable(byTickets(TICKET, OTHER_TICKET), 1))).toEqual([first.id]);
+      expect(await world.repository.findExpirable(byTickets(), 10)).toEqual([]);
+      expect(await world.repository.countExpirable(byTickets(TICKET.toUpperCase(), OTHER_TICKET))).toEqual({ count: 2, bytes: 300 });
+      expect(await world.repository.countExpirable(byTickets('not-an-id'))).toEqual({ count: 0, bytes: 0 });
+    });
+
+    it('selects the linked files uploaded strictly before the cutoff, whatever their ticket', async () => {
+      const old = await linkedOn(OTHER_TICKET, at(-10), 10);
+      const older = await linkedOn(TICKET, at(-20), 20);
+      await linkedOn(TICKET, at(0), 40); // at the cutoff: not before it
+      await world.repository.add(upload(at(-30))); // pending
+      expect(ids(await world.repository.findExpirable(uploadedBefore(at(0)), 10))).toEqual([older.id, old.id]);
+      expect(ids(await world.repository.findExpirable(uploadedBefore(at(0)), 1))).toEqual([older.id]);
+      expect(await world.repository.countExpirable(uploadedBefore(at(0)))).toEqual({ count: 2, bytes: 30 });
+      expect(await world.repository.countExpirable(uploadedBefore(at(-60)))).toEqual({ count: 0, bytes: 0 });
+    });
+
+    it('claims a linked file once, and never a pending one', async () => {
+      const attachment = await linkedOn(TICKET, at(0));
+      const pending = upload(at(0));
+      await world.repository.add(pending);
+      expect(await world.repository.claimForExpiry(pending.id)).toBe(false);
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(false); // another run got there first
+      expect(await world.repository.claimForExpiry('not-an-id')).toBe(false);
+      expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot().state).toBe(AttachmentState.EXPIRING);
+      expect(await world.repository.findExpirable(byTickets(TICKET), 10)).toEqual([]); // claimed: no longer LINKED
+      expect(await world.repository.claimForDeletion(attachment.id)).toBe(false); // never the cleanup's
+    });
+
+    it('hands the next run the files a run claimed and did not finish, oldest first', async () => {
+      const [late, early, untouched] = [await linkedOn(TICKET, at(3)), await linkedOn(TICKET, at(1)), await linkedOn(TICKET, at(0))];
+      for (const attachment of [late, early]) expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
+      expect(ids(await world.repository.findExpiring(10))).toEqual([early.id, late.id]);
+      expect(ids(await world.repository.findExpiring(1))).toEqual([early.id]);
+      expect(ids(await world.repository.findExpiring(10))).not.toContain(untouched.id);
+    });
+
+    it('marks a claimed file expired without its name and its SHA-256, keeping its facts, once', async () => {
+      const attachment = await linkedOn(TICKET, at(0));
+      expect(await world.repository.markExpired(attachment.id, EXPIRED_AT)).toBe(false); // not claimed yet
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(true);
+      expect(await world.repository.markExpired(attachment.id, EXPIRED_AT)).toBe(true);
+      expect(await world.repository.markExpired(attachment.id, at(60 * 24 * 200))).toBe(false);
+      expect(await world.repository.markExpired('not-an-id', EXPIRED_AT)).toBe(false);
+      const expired = (await world.repository.findById(attachment.id)).unwrap();
+      expect(expired.toSnapshot()).toEqual({ ...attachment.toSnapshot(), state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: EXPIRED_AT });
+      expect(expired.isExpired).toBe(true);
+      expect(ids(await world.repository.findByMessages([MESSAGE]))).toEqual([attachment.id]); // the thread still lists it
+      expect(await world.repository.findExpiring(10)).toEqual([]);
+      expect(await world.repository.findExpirable(uploadedBefore(at(60)), 10)).toEqual([]);
+      expect(await world.repository.claimForExpiry(attachment.id)).toBe(false);
+    });
+  });
+
   describe('AttachmentRepository isolation between tenants (ADR-0030)', () => {
     it('never shows nor changes a row of another tenant', async () => {
       const attachment = await added();
+      const linkedOne = await added();
+      await linked(linkedOne);
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findById(attachment.id)).isNone()).toBe(true);
         expect(await world.repository.findByIds([attachment.id])).toEqual([]);
         expect(await world.repository.findPurgeable(at(60 * 24 * 365), 10)).toEqual([]);
         expect(await world.repository.claimForDeletion(attachment.id)).toBe(false);
+        expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] }, 10)).toEqual([]);
+        expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60) })).toEqual({ count: 0, bytes: 0 });
+        expect(await world.repository.claimForExpiry(linkedOne.id)).toBe(false);
+        expect(await world.repository.markExpired(linkedOne.id, at(60))).toBe(false);
         await world.repository.remove(attachment.id);
       });
       expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot().state).toBe(AttachmentState.PENDING);
+      expect((await world.repository.findById(linkedOne.id)).unwrap().toSnapshot().state).toBe(AttachmentState.LINKED);
     });
   });
 }

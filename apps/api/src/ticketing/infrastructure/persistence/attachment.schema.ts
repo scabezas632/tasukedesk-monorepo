@@ -14,7 +14,7 @@ export interface AttachmentDoc {
   ticketId: Binary;
   /** `null` while pending. */
   messageId: Binary | null;
-  /** `PENDING`, `LINKED` or `DELETING`: the one field a link and the cleanup race on (conditional updates). */
+  /** `PENDING`, `LINKED`, `DELETING`, `EXPIRING` or `EXPIRED`: the one field a link, the cleanup and the expiry race on (conditional updates). */
   state: string;
   uploadedBy: Binary;
   /** ADR-0048 §6: made by Tasuke from an e-mail, agents only. Absent on every other file. */
@@ -23,9 +23,13 @@ export interface AttachmentDoc {
   /** The detected type (`png`, `pdf`, `docx`...), never the one the browser declared. */
   type: string;
   size: number;
-  sha256: string;
+  /** Absent once `EXPIRED` (ADR-0072 §8): it identifies the content. */
+  sha256?: string;
   scanStatus: string;
-  pii: { filename: string };
+  /** Absent once `EXPIRED` (ADR-0072 §8): the name goes with the bytes. */
+  pii?: { filename: string };
+  /** ADR-0072 §8: when its retention ran out and its bytes, its name and its SHA-256 were deleted. Absent on every other file. */
+  expiredAt?: Date;
 }
 
 export const AttachmentSchema = new Schema<AttachmentDoc>(
@@ -40,9 +44,10 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     uploadedAt: { type: Date, required: true },
     type: { type: String, required: true },
     size: { type: Number, required: true },
-    sha256: { type: String, required: true },
+    sha256: { type: String, required: false },
     scanStatus: { type: String, required: true },
-    pii: { type: new Schema<AttachmentDoc['pii']>({ filename: { type: String, required: true } }, { _id: false }), required: true },
+    pii: { type: new Schema<NonNullable<AttachmentDoc['pii']>>({ filename: { type: String, required: true } }, { _id: false }), required: false },
+    expiredAt: { type: Date, required: false, default: undefined },
   },
   { collection: ATTACHMENTS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -50,3 +55,5 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
 // The files of the messages of a thread, in the order they were uploaded; and the cleanup's pending uploads, oldest first. Both start with the tenant (ADR-0030).
 AttachmentSchema.index({ tenantId: 1, messageId: 1, uploadedAt: 1, _id: 1 });
 AttachmentSchema.index({ tenantId: 1, state: 1, uploadedAt: 1 });
+// ADR-0072 §7: the expiry reads the LINKED files of the tickets whose retention started, a page of tickets at a time.
+AttachmentSchema.index({ tenantId: 1, state: 1, ticketId: 1 });

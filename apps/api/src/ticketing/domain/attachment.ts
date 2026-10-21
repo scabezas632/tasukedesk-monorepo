@@ -10,9 +10,19 @@ export const ScanStatus = { NOT_SCANNED: 'NOT_SCANNED', PENDING: 'PENDING', CLEA
 export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
 export const SCAN_STATUSES: readonly ScanStatus[] = Object.freeze(Object.values(ScanStatus));
 
-/** An upload is `PENDING` until the message that carries it is written (ADR-0049 §1), then `LINKED` for good. `DELETING`: the cleanup claimed it. */
-export const AttachmentState = { PENDING: 'PENDING', LINKED: 'LINKED', DELETING: 'DELETING' } as const;
+/**
+ * An upload is `PENDING` until the message that carries it is written (ADR-0049 §1), then `LINKED`. `DELETING`: the cleanup claimed a pending one. `EXPIRING`:
+ * the expiry of the retention claimed a linked one (ADR-0072 §7); `EXPIRED`: its bytes, its name and its SHA-256 are gone for good (ADR-0072 §8).
+ */
+export const AttachmentState = { PENDING: 'PENDING', LINKED: 'LINKED', DELETING: 'DELETING', EXPIRING: 'EXPIRING', EXPIRED: 'EXPIRED' } as const;
 export type AttachmentState = (typeof AttachmentState)[keyof typeof AttachmentState];
+
+/**
+ * ADR-0072 §6: since when the retention of a file counts. `TICKET_RESOLVED` (the default): since its ticket was resolved, closed or discarded
+ * (`retentionStartsAt`); `UPLOADED`: since the file was uploaded, whatever its ticket does.
+ */
+export const AttachmentRetentionStart = { TICKET_RESOLVED: 'TICKET_RESOLVED', UPLOADED: 'UPLOADED' } as const;
+export type AttachmentRetentionStart = (typeof AttachmentRetentionStart)[keyof typeof AttachmentRetentionStart];
 
 const MIB = 1024 * 1024;
 
@@ -37,7 +47,8 @@ export const PENDING_ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 /** The longest file name kept, in characters. */
 export const MAX_ATTACHMENT_NAME = 255;
 
-export interface AttachmentSnapshot {
+/** What a file keeps in every state. */
+interface AttachmentFacts {
   readonly id: string;
   readonly ticketId: string;
   /** The agent who uploaded it: the only one who may link it to a message. */
@@ -45,11 +56,7 @@ export interface AttachmentSnapshot {
   readonly uploadedAt: Date;
   readonly type: AttachmentType;
   readonly size: number;
-  readonly sha256: string;
   readonly scanStatus: ScanStatus;
-  /** PERSONAL DATA (a name may say who or what): stored under `pii`, never in an event, a log line or a span; it reaches an integration only as the linked name ADR-0070 allows (golden rule 7). */
-  readonly filename: string;
-  readonly state: AttachmentState;
   /** The message it belongs to once `LINKED`; `null` while pending. Its visibility is the message's (golden rule 2). */
   readonly messageId: string | null;
   /**
@@ -58,6 +65,29 @@ export interface AttachmentSnapshot {
    */
   readonly derived?: boolean;
 }
+
+/** A file whose bytes are (or, while `EXPIRING`, may still be) in the store: it has its name and its SHA-256. */
+export interface StoredAttachmentSnapshot extends AttachmentFacts {
+  readonly state: Exclude<AttachmentState, typeof AttachmentState.EXPIRED>;
+  /** PERSONAL DATA (a name may say who or what): stored under `pii`, never in an event, a log line or a span; it reaches an integration only as the linked name ADR-0070 allows (golden rule 7). */
+  readonly filename: string;
+  readonly sha256: string;
+  readonly expiredAt: null;
+}
+
+/** ADR-0072 §8: what is left of a file whose retention ran out: its facts and when it expired; no bytes, no name (personal) and no SHA-256 (it identifies the content). */
+export interface ExpiredAttachmentSnapshot extends AttachmentFacts {
+  readonly state: typeof AttachmentState.EXPIRED;
+  readonly filename: null;
+  readonly sha256: null;
+  readonly expiredAt: Date;
+}
+
+/** The name and the SHA-256 are `null` only when the file `EXPIRED`, which is exactly when `expiredAt` is set. */
+export type AttachmentSnapshot = StoredAttachmentSnapshot | ExpiredAttachmentSnapshot;
+
+const copied = (snapshot: AttachmentSnapshot): AttachmentSnapshot =>
+  snapshot.state === AttachmentState.EXPIRED ? { ...snapshot, uploadedAt: new Date(snapshot.uploadedAt), expiredAt: new Date(snapshot.expiredAt) } : { ...snapshot, uploadedAt: new Date(snapshot.uploadedAt) };
 
 /**
  * The name a person gave the file, as it is kept: the last segment of a path (a browser may send a whole one), trimmed, in NFC, without control characters.
@@ -102,6 +132,7 @@ export class Attachment {
         filename,
         state: AttachmentState.PENDING,
         messageId: null,
+        expiredAt: null,
       }),
     );
   }
@@ -117,11 +148,13 @@ export class Attachment {
     const uploaded = Attachment.upload({ id: input.id, ticketId: input.ticketId, agentId: input.contactId, filename: input.filename, type: input.type, size: input.size, sha256: input.sha256, scanStatus: input.scanStatus, uploadedAt: input.receivedAt }, limits);
     if (uploaded.isErr()) return uploaded;
     if (!isCanonicalUuid(input.messageId)) return Err(new InvalidAttachmentError('ID'));
-    return Ok(new Attachment({ ...uploaded.unwrap().state, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}) }));
+    const pending = uploaded.unwrap().state;
+    if (pending.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
+    return Ok(new Attachment({ ...pending, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}) }));
   }
 
   static fromSnapshot(snapshot: AttachmentSnapshot): Attachment {
-    return new Attachment({ ...snapshot, uploadedAt: new Date(snapshot.uploadedAt) });
+    return new Attachment(copied(snapshot));
   }
 
   get id(): string {
@@ -141,6 +174,11 @@ export class Attachment {
     return this.state.derived === true;
   }
 
+  /** ADR-0072 §8: its retention ran out; its bytes, its name and its SHA-256 are gone. */
+  get isExpired(): boolean {
+    return this.state.state === AttachmentState.EXPIRED;
+  }
+
   /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */
   get isAvailable(): boolean {
     return this.state.scanStatus !== ScanStatus.PENDING && this.state.scanStatus !== ScanStatus.INFECTED;
@@ -157,8 +195,24 @@ export class Attachment {
     return Ok(undefined);
   }
 
+  /** ADR-0072 §7: `LINKED → EXPIRING`, the expiry's claim before it deletes the bytes. Any other state is "not available": the cleanup's, or already taken. */
+  claimForExpiry(): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.LINKED) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.EXPIRING };
+    return Ok(undefined);
+  }
+
+  /** ADR-0072 §8: `EXPIRING → EXPIRED` once the bytes are gone: the name and the SHA-256 go with them, and `now` is kept as `expiredAt`. Only a claimed file. */
+  expire(now: Date): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.EXPIRING) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date(now) };
+    return Ok(undefined);
+  }
+
   toSnapshot(): AttachmentSnapshot {
-    return { ...this.state, uploadedAt: new Date(this.state.uploadedAt) };
+    return copied(this.state);
   }
 }
 

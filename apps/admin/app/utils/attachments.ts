@@ -14,6 +14,9 @@ export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scan
 /** ADR-0049 §5: a file the scanner holds back is shown blocked, never offered. */
 export const isDownloadable = (attachment: Pick<Attachment, 'scanStatus'>): boolean => attachment.scanStatus !== 'PENDING' && attachment.scanStatus !== 'INFECTED';
 
+/** ADR-0072 §8: a file whose retention ran out has no bytes and no name left: it is never offered (its own «Adjunto expirado» line is ADR-0072 T8). */
+export const isExpired = (attachment: Pick<Attachment, 'expiredAt'>): boolean => attachment.expiredAt !== null;
+
 /** The BFF route of a file: the panel never sees the API's address, its token or where the bytes are stored. */
 export const attachmentUrl = (ticketId: string, attachmentId: string, inline = false): string =>
   `/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}${inline ? '?disposition=inline' : ''}`;

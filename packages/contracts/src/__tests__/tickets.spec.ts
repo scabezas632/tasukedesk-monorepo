@@ -811,14 +811,24 @@ describe('attachments (ADR-0049)', () => {
 
   it('answers an upload with what the panel shows, never where the bytes are', async () => {
     const { attachmentSchema } = await import('../index.js');
-    const uploaded = { id: FILE, filename: 'Captura.png', contentType: 'image/png', size: 1024, scanStatus: 'NOT_SCANNED' };
+    const uploaded = { id: FILE, filename: 'Captura.png', contentType: 'image/png', size: 1024, scanStatus: 'NOT_SCANNED', expiredAt: null };
     expect(attachmentSchema.parse({ ...uploaded, sha256: 'abc', storageKey: 'org/x', url: 'https://s3.example/x' })).toEqual(uploaded);
     expect(attachmentSchema.safeParse({ ...uploaded, scanStatus: 'MAYBE' }).success).toBe(false);
   });
 
+  // ADR-0072 §8: an expired file keeps its type and size, and loses its name; the name is null exactly when expiredAt is set.
+  it('describes an expired file without its name, and a name only when it has not expired', async () => {
+    const { attachmentSchema } = await import('../index.js');
+    const expired = { id: FILE, filename: null, contentType: 'application/pdf', size: 1024, scanStatus: 'CLEAN', expiredAt: '2027-01-11T03:00:00.000Z' };
+    expect(attachmentSchema.parse(expired)).toEqual(expired);
+    expect(attachmentSchema.safeParse({ ...expired, filename: 'factura.pdf' }).success).toBe(false);
+    expect(attachmentSchema.safeParse({ ...expired, expiredAt: null }).success).toBe(false);
+    expect(attachmentSchema.safeParse({ ...expired, expiredAt: 'yesterday' }).success).toBe(false);
+  });
+
   it('lists the files of each message in the views, and strips where their bytes are', async () => {
     const { agentTicketViewSchema, customerTicketViewSchema } = await import('../index.js');
-    const file = { id: FILE, filename: 'factura.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'NOT_SCANNED' };
+    const file = { id: FILE, filename: 'factura.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'NOT_SCANNED', expiredAt: null };
     const message = { id: OTHER_FILE, author: 'SUPPORT', body: '', createdAt: '2026-10-11T12:00:00.000Z' };
     expect(customerTicketViewSchema.shape.messages.element.parse({ ...message, attachments: [{ ...file, url: 'https://x' }] }).attachments).toEqual([file]);
     expect(customerTicketViewSchema.shape.messages.element.safeParse(message).success).toBe(true); // optional for the clients built before files

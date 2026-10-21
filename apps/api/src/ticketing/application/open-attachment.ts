@@ -8,7 +8,7 @@ import { DeliveryStatus } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
@@ -41,7 +41,7 @@ export interface OpenAttachmentDeps {
   readonly escalatedTeams?: EscalatedTeamsReader;
 }
 
-export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError;
+export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError | AttachmentExpiredError;
 
 /**
  * Hands a file of a ticket to whoever may read the message it belongs to (ADR-0049 §4: the same policy as reading the message, ADR-0034 §6-7):
@@ -49,7 +49,9 @@ export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError 
  * - the customer who owns the ticket: only the files of its PUBLIC messages, and of the agents' replies only those that were SENT (golden rules 2 and 4).
  *
  * Whoever does not see the ticket is told it does not exist; a file that is not one of its messages, or that this reader may not see, is "not found" (never
- * "forbidden": nobody learns it exists). A file the scanner holds back is 409 (ADR-0049 §5). The bytes come from the store of the organization, never from a URL.
+ * "forbidden": nobody learns it exists). A file the scanner holds back is 409 (ADR-0049 §5). A file whose retention ran out, or is running out, is 410 for
+ * whoever may read its message, decided before the store is opened (ADR-0072 §8): an expired file never ends in a 500. The bytes come from the store of the
+ * organization, never from a URL.
  */
 export class OpenAttachment {
   constructor(private readonly deps: OpenAttachmentDeps) {}
@@ -75,7 +77,8 @@ export class OpenAttachment {
       const ownUpload = viewer.unwrap() === 'AGENT' && query.actor.type === 'AGENT' && query.actor.agentId === file.uploadedBy;
       if (!ownUpload) return Err(new AttachmentNotFoundError());
     } else {
-      if (file.state !== AttachmentState.LINKED || file.messageId === null) return Err(new AttachmentNotFoundError()); // being deleted
+      const linked = file.state === AttachmentState.LINKED || file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED;
+      if (!linked || file.messageId === null) return Err(new AttachmentNotFoundError()); // being deleted
       const message = await messages.findById(file.messageId);
       if (message.isNone() || message.unwrap().ticketId !== ticket.id) return Err(new AttachmentNotFoundError());
       if (viewer.unwrap() === 'CONTACT') {
@@ -85,6 +88,8 @@ export class OpenAttachment {
         if (read.visibility !== MessageVisibility.PUBLIC || !delivered) return Err(new AttachmentNotFoundError());
       }
     }
+    // Only now that the reader may read its message: an expired file is the same answer for every such reader, and nothing for anybody else.
+    if (file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED) return Err(new AttachmentExpiredError());
     if (!attachment.isAvailable) return Err(new AttachmentNotAvailableError());
 
     const content = await store.open({ tenantId: query.actor.tenantId, attachmentId: file.id });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentUrl, formatBytes, isDownloadable, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
+import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
 
 describe('attachments in the panel (ADR-0049)', () => {
   it('previews only the raster images the API shows inline, and only when they may be downloaded', () => {
@@ -8,6 +8,11 @@ describe('attachments in the panel (ADR-0049)', () => {
     expect(isPreviewable({ contentType: 'application/pdf', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'image/png', scanStatus: 'INFECTED' })).toBe(false);
     expect(isDownloadable({ scanStatus: 'PENDING' })).toBe(false);
+  });
+
+  it('tells an expired file by its expiry instant (ADR-0072 §8)', () => {
+    expect(isExpired({ expiredAt: '2027-01-11T03:00:00.000Z' })).toBe(true);
+    expect(isExpired({ expiredAt: null })).toBe(false);
   });
 
   it('downloads through the BFF, never from the API or the store', () => {

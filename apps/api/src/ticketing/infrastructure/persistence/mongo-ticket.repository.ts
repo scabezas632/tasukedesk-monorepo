@@ -13,7 +13,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import type { AssignedTicketPosition, ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
+import type { AssignedTicketPosition, ExternalTicketKey, RetentionStartedTicket, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { isDiscardReason, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -173,6 +173,12 @@ export const assignedToFilter = (agentId: string, after?: AssignedTicketPosition
 });
 export const ASSIGNED_TO_SORT = { createdAt: -1, _id: -1 } as const;
 
+/** ADR-0072 §7: `$type` repeats the partial filter of the index, so the planner may use it; the cursor is a range after the tie on the same instant. */
+const retentionStartedFilter = (before: Date, after?: RetentionStartedTicket): Record<string, unknown> => ({
+  retentionStartsAt: { $type: 'date', $lt: before },
+  ...(after === undefined ? {} : { $or: [{ retentionStartsAt: { $gt: after.retentionStartsAt } }, { retentionStartsAt: after.retentionStartsAt, _id: { $gt: toBinary(after.id) } }] }),
+});
+
 export class MongoTicketRepository implements TicketRepository {
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
@@ -244,6 +250,15 @@ export class MongoTicketRepository implements TicketRepository {
     const filter = assignedToFilter(id, cursor);
     const docs = await this.tickets.driver.find(filter, { projection: { _id: 1, createdAt: 1 }, sort: ASSIGNED_TO_SORT, limit });
     return docs.map((doc) => ({ id: fromBinary(doc._id), createdAt: doc.createdAt }));
+  }
+
+  async findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]> {
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (after !== undefined && afterId === undefined) return []; // not an id of ours
+    const cursor = after === undefined || afterId === undefined ? undefined : { id: afterId, retentionStartsAt: after.retentionStartsAt };
+    // The driver's collection, like the walk over an agent's tickets: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
+    const docs = await this.tickets.driver.find(retentionStartedFilter(before, cursor), { projection: { _id: 1, retentionStartsAt: 1 }, sort: { retentionStartsAt: 1, _id: 1 }, limit });
+    return docs.map((doc) => ({ id: fromBinary(doc._id), retentionStartsAt: doc.retentionStartsAt as Date }));
   }
 
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {

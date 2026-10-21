@@ -23,10 +23,14 @@ import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TicketSlaDetailView, TicketSlaReadout } from './ticket-sla-readout.js';
 
-/** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
+/**
+ * A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only; it is `null`
+ * once the file expired (ADR-0072 §8), which is exactly when `expiredAt` is set.
+ */
 export interface AttachmentView {
   readonly id: string;
-  readonly filename: string;
+  readonly filename: string | null;
+  readonly expiredAt: Date | null;
   readonly contentType: string;
   readonly size: number;
   readonly scanStatus: ScanStatus;
@@ -309,8 +313,8 @@ export class GetTicket {
     const rows = this.attachments === undefined || withFiles.length === 0 ? [] : await this.attachments.findByMessages(withFiles.map((message) => message.id));
     const byId = new Map(rows.map((row) => [row.id, row]));
     const view = (attachment: Attachment): AttachmentView => {
-      const { id, filename, size, scanStatus } = attachment.toSnapshot();
-      return { id, filename, contentType: attachment.contentType, size, scanStatus, ...(reader === 'AGENT' && attachment.isDerived ? { derived: true } : {}) };
+      const { id, filename, size, scanStatus, expiredAt } = attachment.toSnapshot();
+      return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...(reader === 'AGENT' && attachment.isDerived ? { derived: true } : {}) };
     };
     return (message) =>
       message.attachmentIds.flatMap((id) => {

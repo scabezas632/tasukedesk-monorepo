@@ -140,7 +140,7 @@ export class StoreTicketDigests implements TicketDigests {
     const addresses = ticket.isSome() ? await this.addressesOf([ticket.unwrap().toSnapshot()]) : [];
     return message.attachmentIds.flatMap((id) => {
       const name = files.get(id);
-      return name === undefined ? [] : [withoutAddresses(name, addresses, this.mark)];
+      return name === undefined || name === null ? [] : [withoutAddresses(name, addresses, this.mark)];
     });
   }
 

@@ -61,7 +61,7 @@ export class AttachmentsController {
   @ApiProblems(400, 401, 403, 404, 413, 415, 422, 500)
   async upload(@Param({ schema: ticketPath }) path: TicketPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<Attachment> {
     const uploaded = orProblem(await this.uploadAttachment.execute({ actor, ticketId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
-    return { id: uploaded.attachmentId, filename: uploaded.filename, contentType: uploaded.contentType, size: uploaded.size, scanStatus: uploaded.scanStatus };
+    return { id: uploaded.attachmentId, filename: uploaded.filename, contentType: uploaded.contentType, size: uploaded.size, scanStatus: uploaded.scanStatus, expiredAt: null };
   }
 
   /**
@@ -69,11 +69,12 @@ export class AttachmentsController {
    * product's token and `product-key`), who gets only the files of PUBLIC messages and of SENT replies. Anybody else gets 404. Streamed, with headers that keep it
    * from running in a browser: `Content-Disposition: attachment` (`inline` only for a raster image asked for with `disposition=inline`), `nosniff`, `CSP: sandbox`
    * and `Cache-Control: private, no-store`. A download is `application/octet-stream`; a preview carries the image's type. 409 while the scanner holds it back.
+   * 410 once its retention ran out (ADR-0072 §8), for whoever may read its message only: a Problem without the name and without `Content-Disposition`.
    */
   @Get(':id/attachments/:attachmentId')
   @UseGuards(ContactOrAgentGuard)
   @ApiResponse({ status: 200, description: 'The bytes of the file', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } })
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503) // 403: ORIGIN_NOT_ALLOWED for a customer's page of another origin (ADR-0044); 503: their key set cannot be fetched
+  @ApiProblems(401, 403, 404, 409, 410, 422, 500, 503) // 403: ORIGIN_NOT_ALLOWED for a customer's page of another origin (ADR-0044); 503: their key set cannot be fetched
   async download(
     @Param({ schema: attachmentPath }) path: AttachmentPath,
     @Query({ schema: downloadQuery }) query: DownloadQuery,

@@ -31,7 +31,8 @@ interface StoreCopyDoc {
   updatedAt: Date;
 }
 
-type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size' | 'sha256'>;
+/** A copyable row (`PENDING` or `LINKED`) always has its SHA-256: only an `EXPIRED` one lost it (ADR-0072 §8), and it has no content to copy. */
+type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
 
 /**
  * What `attachments copy-store` reads and writes in MongoDB, outside any tenant (like `migrate` and `doctor`, it serves the whole installation): the

@@ -172,7 +172,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 Â
     await run(async () => {
       for (const [id, filename] of [[FILE_1, `${SNAPSHOT_EMAIL}.pdf`], [FILE_2, 'captura.png']] as const) {
         await attachments.add(
-          Attachment.fromSnapshot({ id, ticketId, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type: AttachmentType.PDF, size: 10, sha256: 'x'.repeat(64), scanStatus: ScanStatus.CLEAN, filename, state: AttachmentState.LINKED, messageId: MESSAGE }),
+          Attachment.fromSnapshot({ id, ticketId, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type: AttachmentType.PDF, size: 10, sha256: 'x'.repeat(64), scanStatus: ScanStatus.CLEAN, filename, state: AttachmentState.LINKED, messageId: MESSAGE, expiredAt: null }),
         );
       }
     });
