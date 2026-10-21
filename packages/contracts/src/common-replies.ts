@@ -42,19 +42,21 @@ export type CommonReplySent = z.infer<typeof commonReplySentSchema>;
 /**
  * - `PREPARING`: the replies are being written, and wait; none leaves before every one is ready (decision of 2026-10-21).
  * - `RELEASED`: they all leave at `sendAt`, the end of the one undo window.
- * - `CANCELLED`: the author undid it.
+ * - `CANCELLED`: the author undid it; no reply of it leaves any more, and each ticket's outcome settles shortly after.
+ * - `FAILED`: it could not be prepared in time (decision of 2026-10-21): no reply of it was sent, each prepared one is cancelled, and it can be sent again.
  */
-export const commonReplyStatusSchema = z.enum(['PREPARING', 'RELEASED', 'CANCELLED']).meta({ id: 'CommonReplyStatus' });
+export const commonReplyStatusSchema = z.enum(['PREPARING', 'RELEASED', 'CANCELLED', 'FAILED']).meta({ id: 'CommonReplyStatus' });
 
 /**
  * What became of one ticket: `PENDING` (not processed yet), `PREPARED` (its reply was written; see `deliveryStatus`), `SKIPPED` (left out: `code` is the error
- * code that refused it, such as `REPLY_NOT_ALLOWED`), `CANCELLED` (by the undo, with or without a reply) or `SENT` (the undo came after it left).
- * `deliveryStatus` is the live state of the ticket's reply, when one was written.
+ * code that refused it, such as `REPLY_NOT_ALLOWED`), `CANCELLED` (by the undo or the failure, with or without a reply), or, for a reply the undo found no
+ * longer waiting: `SENT` (it had left), `FAILED` (its delivery had failed) or `MISSING` (it is gone). After an undo a reply stays `PREPARED` until its outcome
+ * settles; `deliveryStatus` (`SENDING`: «enviándose») is the live state of the ticket's reply, when one was written.
  */
 export const commonReplyTicketSchema = z
   .object({
     ticketId: id,
-    status: z.enum(['PENDING', 'PREPARED', 'SKIPPED', 'CANCELLED', 'SENT']),
+    status: z.enum(['PENDING', 'PREPARED', 'SKIPPED', 'CANCELLED', 'SENT', 'FAILED', 'MISSING']),
     messageId: id.nullable(),
     code: z.string().regex(/^[A-Z][A-Z0-9_]*$/).max(100).nullable(),
     deliveryStatus: deliveryStatusSchema.nullable(),

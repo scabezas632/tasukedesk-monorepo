@@ -832,6 +832,7 @@ export const CommonReplyStatus = {
   PREPARING: 'PREPARING',
   RELEASED: 'RELEASED',
   CANCELLED: 'CANCELLED',
+  FAILED: 'FAILED',
 } as const;
 
 export type CommonReplyTicketStatus = typeof CommonReplyTicketStatus[keyof typeof CommonReplyTicketStatus];
@@ -843,6 +844,8 @@ export const CommonReplyTicketStatus = {
   SKIPPED: 'SKIPPED',
   CANCELLED: 'CANCELLED',
   SENT: 'SENT',
+  FAILED: 'FAILED',
+  MISSING: 'MISSING',
 } as const;
 
 export interface CommonReplyTicket {

@@ -1313,7 +1313,8 @@
         "enum": [
           "PREPARING",
           "RELEASED",
-          "CANCELLED"
+          "CANCELLED",
+          "FAILED"
         ],
         "type": "string"
       },
@@ -1346,7 +1347,9 @@
               "PREPARED",
               "SKIPPED",
               "CANCELLED",
-              "SENT"
+              "SENT",
+              "FAILED",
+              "MISSING"
             ],
             "type": "string"
           },
