@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
@@ -35,6 +36,19 @@ class InMemoryCopySource implements AttachmentCopySource {
       .map(({ attachmentId, type, size, sha256 }) => ({ attachmentId, type, size, sha256 }));
     return Promise.resolve(rows);
   }
+
+  stateOf(tenantId: TenantId, attachmentId: string): Promise<string | undefined> {
+    return Promise.resolve(this.rows.find((row) => row.tenantId === tenantId && row.attachmentId === attachmentId)?.state);
+  }
+
+  /** Replaces the state of a row, or removes it with `undefined`: what a purge or an expiry does to it. */
+  change(tenantId: TenantId, attachmentId: string, state: string | undefined): void {
+    const index = this.rows.findIndex((row) => row.tenantId === tenantId && row.attachmentId === attachmentId);
+    const found = this.rows[index];
+    if (found === undefined) return;
+    if (state === undefined) this.rows.splice(index, 1);
+    else this.rows[index] = { ...found, state };
+  }
 }
 
 class InMemoryCheckpoints implements AttachmentCopyCheckpoints {
@@ -54,15 +68,24 @@ class InMemoryCheckpoints implements AttachmentCopyCheckpoints {
   }
 }
 
-/** A current store that fails its `put` number `failAt` (1-based), as a store that loses the network mid-copy would. */
+/**
+ * A current store that fails its `put` number `failAt` (1-based), as a store that loses the network mid-copy would, and runs `duringPut` while it writes:
+ * what a purge or an expiry running at the same time does.
+ */
 class CrashingStore extends InMemoryAttachmentStore {
   puts = 0;
   failAt: number | undefined;
+  duringPut: ((key: AttachmentContentKey) => void) | undefined;
+  /** The content of every `put`, as it was handed over. */
+  readonly handed: ByteSource[] = [];
 
-  override put(key: AttachmentContentKey, content: ByteSource, options?: { readonly contentType: string }): Promise<StoredAttachmentContent> {
+  override async put(key: AttachmentContentKey, content: ByteSource, options?: { readonly contentType: string }): Promise<StoredAttachmentContent> {
     this.puts += 1;
-    if (this.puts === this.failAt) return Promise.reject(new Error('connection reset'));
-    return super.put(key, content, options);
+    this.handed.push(content);
+    if (this.puts === this.failAt) throw new Error('connection reset');
+    const stored = await super.put(key, content, options);
+    this.duringPut?.(key);
+    return stored;
   }
 }
 
@@ -137,6 +160,36 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     expect(resumed.total.copied).toBe(2); // the fourth and the fifth only
     expect(current.puts).toBe(6);
     expect([1, 2, 3, 4, 5].every((n) => current.has({ tenantId: ACME, attachmentId: idOf(n) }))).toBe(true);
+  });
+
+  it('releases the content opened from the previous store when the current store fails to write it', async () => {
+    await given(ACME, 1);
+    current.failAt = 1;
+
+    await expect(copier().copy()).rejects.toThrow('connection reset');
+
+    expect((current.handed[0] as Readable).destroyed).toBe(true);
+  });
+
+  it.each([
+    { by: 'removed by the pending purge', state: undefined },
+    { by: 'claimed by the pending purge', state: AttachmentState.DELETING },
+    { by: 'claimed by the expiry', state: 'EXPIRING' },
+  ])('withdraws a copy whose row was $by while it was written, so deleted content never comes back', async ({ state }) => {
+    await given(ACME, 1);
+    await given(ACME, 2);
+    current.duringPut = (key) => {
+      if (key.attachmentId === idOf(1)) source.change(ACME, idOf(1), state);
+    };
+
+    const report = await copier().copy();
+
+    expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(false);
+    expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(true);
+    expect(report.total).toMatchObject({ copied: 1, alreadyPresent: 0, missing: 0, mismatched: 0 });
+    expect(report.complete).toBe(true);
+    expect(lines).toContain(`attachment_copy_withdrawn tenant=${ACME} attachment=${idOf(1)}`);
+    expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(2));
   });
 
   it('keeps one checkpoint per pair of stores: a copy towards another store starts from the beginning', async () => {

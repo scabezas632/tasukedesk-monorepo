@@ -81,6 +81,14 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
     return rows.map((row) => ({ attachmentId: fromBinary(row._id), type: row.type, size: row.size, sha256: row.sha256 }));
   }
 
+  async stateOf(tenantId: TenantId, attachmentId: string): Promise<string | undefined> {
+    const connection = await this.connectionOf(tenantId);
+    const row = await connection
+      .collection<Pick<AttachmentDoc, '_id' | 'state'>>(ATTACHMENTS_COLLECTION)
+      .findOne({ _id: toBinary(attachmentId), tenantId: toBinary(tenantId) }, { projection: { state: 1 } });
+    return row?.state;
+  }
+
   async lastCopied(tenantId: TenantId, pair: StorePair): Promise<string | undefined> {
     const doc = await (await this.checkpointsOf(tenantId)).findOne({ _id: checkpointIdOf(tenantId, pair) }, { projection: { lastAttachmentId: 1 } });
     return doc === null ? undefined : fromBinary(doc.lastAttachmentId);

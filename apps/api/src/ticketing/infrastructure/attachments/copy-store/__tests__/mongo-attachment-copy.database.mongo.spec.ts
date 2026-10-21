@@ -82,6 +82,16 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
     expect(await database.rowsAfter(INITECH, undefined, COPYABLE_ATTACHMENT_STATES, 10)).toEqual([]);
   });
 
+  it('reads the state of one row now, only within its organization', async () => {
+    await row(ACME, 1, 'EXPIRING');
+    await row(GLOBEX, 2, 'LINKED');
+
+    expect(await database.stateOf(ACME, idOf(1))).toBe('EXPIRING');
+    expect(await database.stateOf(GLOBEX, idOf(2))).toBe('LINKED');
+    expect(await database.stateOf(ACME, idOf(9))).toBeUndefined();
+    expect(await database.stateOf(INITECH, idOf(1))).toBeUndefined();
+  });
+
   it('keeps a checkpoint per organization and per pair of stores, in the organization database, with no file name or content', async () => {
     expect(await database.lastCopied(GLOBEX, PAIR)).toBeUndefined();
 

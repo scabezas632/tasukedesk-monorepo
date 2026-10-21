@@ -3,7 +3,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { AttachmentState } from '../domain/attachment.js';
 import { MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
-import type { AttachmentContentKey, AttachmentStore } from './ports/attachment.store.js';
+import type { AttachmentContentKey, AttachmentStore, StoredAttachmentContent } from './ports/attachment.store.js';
 
 /**
  * The states whose content is copied (ADR-0072 §4 step 2): an allow-list, so a row being deleted (`DELETING`) and any state added later (the expiry's
@@ -31,6 +31,8 @@ export interface AttachmentCopySource {
   organizations(): Promise<readonly TenantId[]>;
   /** Up to `limit` rows of `tenantId` in one of `states`, in `_id` order, after `after` (exclusive; `undefined`, from the first). */
   rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]>;
+  /** The state of the row `attachmentId` of `tenantId` now (`undefined`, the row is gone). */
+  stateOf(tenantId: TenantId, attachmentId: string): Promise<string | undefined>;
 }
 
 /** The last attachment a copy between `pair` went past, per organization: where a rerun resumes. */
@@ -112,9 +114,14 @@ async function measure(content: AsyncIterable<Uint8Array>): Promise<{ readonly s
   return { size, sha256: hash.digest('hex') };
 }
 
-/** Closes a stream that will not be read (a store's response body would otherwise hold its socket). */
+/**
+ * Closes a stream that will not be read (a store's response body would otherwise hold its socket). A Node stream is destroyed: `return()` on the iterator of
+ * a stream never read ends the generator without running its cleanup, so it would leave the stream open.
+ */
 async function release(content: AsyncIterable<Uint8Array>): Promise<void> {
-  await content[Symbol.asyncIterator]().return?.();
+  const destroy = (content as { destroy?: unknown }).destroy;
+  if (typeof destroy === 'function') destroy.call(content);
+  else await content[Symbol.asyncIterator]().return?.();
 }
 
 const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentType] ?? 'application/octet-stream';
@@ -129,6 +136,8 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
  *   stores, and a rerun starts after it. A failure of a store (it throws) stops the run before the checkpoint moves, so the rerun tries that row again. A
  *   missing or mismatched row is a fact about the data, not a failure of the run: the checkpoint moves past it (a rerun would find the same), and `verify`,
  *   which ignores the checkpoint and measures what the current store holds, keeps reporting it until it is fixed.
+ * - A copy whose row left the copyable states (or was removed) while it was written is withdrawn from the current store and not counted: deleted content
+ *   never comes back.
  */
 export class AttachmentStoreCopy {
   private readonly batchSize: number;
@@ -176,8 +185,13 @@ export class AttachmentStoreCopy {
       const key: AttachmentContentKey = { tenantId, attachmentId: row.attachmentId };
       const content = await previous.open(key);
       if (content.isSome()) {
-        const stored = await current.put(key, content.unwrap(), { contentType: mediaTypeOf(row.type) });
-        if (stored.sha256 === row.sha256) {
+        const stored = await this.put(key, content.unwrap(), row.type);
+        if (!(await this.stillCopyable(key))) {
+          // The pending purge and the expiry claim the row (DELETING, EXPIRING) or remove it before they delete its content from both stores, so a delete
+          // that ran while this put wrote has missed the bytes just written: withdraw them. A delete that claims the row after this check deletes them itself.
+          await current.delete(key);
+          log.log(`attachment_copy_withdrawn tenant=${tenantId} attachment=${row.attachmentId}`);
+        } else if (stored.sha256 === row.sha256) {
           counts.copied += 1;
           counts.bytes += stored.size;
         } else {
@@ -227,6 +241,22 @@ export class AttachmentStoreCopy {
     }
     log.log(`attachments_verify_organization tenant=${tenantId} present=${counts.present} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
     return { tenantId, ...counts, missingIds, mismatchedIds };
+  }
+
+  /** Writes `content` into the current store, releasing it when the store fails before reading it to its end. */
+  private async put(key: AttachmentContentKey, content: AsyncIterable<Uint8Array>, type: string): Promise<StoredAttachmentContent> {
+    try {
+      return await this.deps.current.put(key, content, { contentType: mediaTypeOf(type) });
+    } catch (error) {
+      await release(content);
+      throw error;
+    }
+  }
+
+  /** Whether the row of `key` is still in a copyable state, read again after its content was written. */
+  private async stillCopyable(key: AttachmentContentKey): Promise<boolean> {
+    const state = await this.deps.source.stateOf(key.tenantId, key.attachmentId);
+    return state !== undefined && (COPYABLE_ATTACHMENT_STATES as readonly string[]).includes(state);
   }
 
   /** The copyable rows of `tenantId` after `after`, one batch at a time. */
