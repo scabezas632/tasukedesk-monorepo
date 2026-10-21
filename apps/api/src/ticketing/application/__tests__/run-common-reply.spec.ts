@@ -190,6 +190,41 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
       expect(record()?.status).toBe('RELEASED');
     });
 
+    describe('a fault while a copy is made', () => {
+      const copyOf = (index: number) => record()?.tickets[index]?.attachmentIds[0] as string;
+      const keyOf = (attachmentId: string) => ({ tenantId: TEST_TENANT_ID, attachmentId });
+      const purges = () => world.scheduler.pending().filter((task) => task.type === 'ticketing.purge-pending-attachments');
+
+      it('never leaves bytes that no row names (nothing could purge them): the row and its cleanup come first', async () => {
+        const add = world.attachments.add.bind(world.attachments);
+        world.attachments.add = () => Promise.reject(new Error('mongo went away'));
+        await expect(run()).rejects.toThrow('mongo went away');
+        expect(world.store.has(keyOf(copyOf(0)))).toBe(false);
+
+        world.attachments.add = add;
+        await run();
+        for (const index of tickets.keys()) expect(world.store.has(keyOf(copyOf(index)))).toBe(true);
+        expect(record()?.status).toBe('RELEASED');
+      });
+
+      it('leaves a row the cleanup purges when the bytes fail, and the next run writes the bytes under the same id and converges', async () => {
+        const put = world.store.put.bind(world.store);
+        let failing = true;
+        world.store.put = (key, content, options) => (failing ? ((failing = false), Promise.reject(new Error('the bucket went away'))) : put(key, content, options));
+        await expect(run()).rejects.toThrow('the bucket went away');
+        expect((await world.attachments.findById(copyOf(0))).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.PENDING, ticketId: tickets[0] });
+        expect(purges()).not.toEqual([]);
+        expect(world.store.has(keyOf(copyOf(0)))).toBe(false);
+
+        await run();
+        const [reply] = await repliesOf(tickets[0] as string);
+        expect(reply?.attachmentIds).toEqual([copyOf(0)]);
+        expect(world.store.has(keyOf(copyOf(0)))).toBe(true);
+        expect(world.attachments.snapshots()).toHaveLength(1 + tickets.length); // the upload and one copy per ticket
+        expect(record()?.status).toBe('RELEASED');
+      });
+    });
+
     it('rethrows a lost race on the record, for the scheduler to run it again', async () => {
       const inner = world.replyToCustomer();
       const racing: Pick<ReplyToCustomer, 'execute'> = { execute: () => Promise.resolve(Err(new ConcurrencyError('Message', 'x'))) };

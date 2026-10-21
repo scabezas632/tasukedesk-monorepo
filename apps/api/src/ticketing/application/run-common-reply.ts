@@ -155,34 +155,38 @@ export class RunCommonReply {
 
   /**
    * The ticket's own copies of the files (ADR-0076 §4): pending uploads of the author on that ticket, under the ids fixed in the record, so a run that starts
-   * again finds the copies it made. The bytes first, then the row, with the cleanup that deletes a copy nobody linked (ADR-0049 §1). Err: the code to skip with.
+   * again finds the copies it made. Retry-safe in any order of failure: the row of a copy and the cleanup that deletes a copy nobody linked (ADR-0049 §1) are
+   * written first, in one unit of work, so bytes never exist that no row names; then the bytes, which a store replaces when an id is written again, so a run
+   * after a failure in between writes them again. The row takes the size and hash of its source, and the bytes kept must match them. Err: the code to skip with.
    */
   private async copyFiles(tenantId: TenantId, record: CommonReply, ticket: CommonReplyTicket): Promise<Result<string[], string>> {
     const sources = record.sourceAttachmentIds;
     if (sources.length === 0) return Ok([]);
-    const { attachments, store, scheduler, limits, clock } = this.deps;
-    const made = new Set((await attachments.findByIds(ticket.attachmentIds)).map((attachment) => attachment.id));
+    const { attachments, store, scheduler, limits, clock, unitOfWork } = this.deps;
+    const made = new Map((await attachments.findByIds(ticket.attachmentIds)).map((attachment) => [attachment.id, attachment.toSnapshot()]));
     const originals = new Map((await attachments.findByIds(sources)).map((attachment) => [attachment.id, attachment.toSnapshot()]));
     for (const [index, copyId] of ticket.attachmentIds.entries()) {
-      if (made.has(copyId)) continue;
+      if (made.get(copyId)?.state === AttachmentState.LINKED) continue; // its reply was written: so were its bytes
       const source = originals.get(sources[index] as string);
       if (source === undefined || (source.state !== AttachmentState.PENDING && source.state !== AttachmentState.LINKED)) return Err('ATTACHMENT_NOT_AVAILABLE');
-      const bytes = await store.open({ tenantId, attachmentId: source.id });
-      if (bytes.isNone()) return Err('ATTACHMENT_NOT_AVAILABLE');
-      const now = clock.now();
-      const key = { tenantId, attachmentId: copyId };
-      const stored = await store.put(key, bytes.unwrap(), { contentType: MEDIA_TYPE_OF[source.type] });
-      const copy = Attachment.upload(
-        { id: copyId, ticketId: ticket.ticketId, agentId: record.authorId, filename: source.filename, type: source.type, size: stored.size, sha256: stored.sha256, scanStatus: source.scanStatus, uploadedAt: now },
-        limits,
-      );
-      if (copy.isErr()) {
-        await store.delete(key);
-        return Err(copy.unwrapErr().code);
+      if (!made.has(copyId)) {
+        const now = clock.now();
+        const copy = Attachment.upload(
+          { id: copyId, ticketId: ticket.ticketId, agentId: record.authorId, filename: source.filename, type: source.type, size: source.size, sha256: source.sha256, scanStatus: source.scanStatus, uploadedAt: now },
+          limits,
+        );
+        if (copy.isErr()) return Err(copy.unwrapErr().code);
+        await unitOfWork.run(async () => {
+          await attachments.add(copy.unwrap());
+          await scheduler.schedule(purgeTaskOf(now));
+          await scheduler.schedule(expireTaskOf(now));
+          return Ok(undefined);
+        });
       }
-      await attachments.add(copy.unwrap());
-      await scheduler.schedule(purgeTaskOf(now));
-      await scheduler.schedule(expireTaskOf(now));
+      const bytes = await store.open({ tenantId, attachmentId: source.id });
+      if (bytes.isNone()) return Err('ATTACHMENT_NOT_AVAILABLE'); // the copy's row, without bytes, is purged with the pending uploads
+      const stored = await store.put({ tenantId, attachmentId: copyId }, bytes.unwrap(), { contentType: MEDIA_TYPE_OF[source.type] });
+      if (stored.sha256 !== source.sha256 || stored.size !== source.size) throw new Error('The copy of a file does not match its source'); // a broken store: retried
     }
     return Ok([...ticket.attachmentIds]);
   }
